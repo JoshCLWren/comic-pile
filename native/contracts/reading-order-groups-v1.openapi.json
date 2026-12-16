@@ -131,7 +131,7 @@
           "name",
           "created_at",
           "memberships",
-          "linked_plans"
+          "linked_lists"
         ],
         "properties": {
           "created_at": {
@@ -141,11 +141,12 @@
             "type": "integer",
             "format": "int32"
           },
-          "linked_plans": {
+          "linked_lists": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DependencyGroupSummary"
-            }
+            },
+            "description": "Canonical Reading Lists containing this group's members (#6509).\nReplaces the legacy Plan-node link: no Plan document is read."
           },
           "memberships": {
             "type": "array",
