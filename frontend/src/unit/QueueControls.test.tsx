@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueControls } from '../pages/QueuePage/QueueControls'
@@ -22,13 +22,13 @@ const baseProps = {
   onSearchChange: vi.fn(),
 }
 
+/** Mirrors SEARCH_DEBOUNCE_MS in QueueControls.tsx, which is not exported (#7152). */
+const SEARCH_DEBOUNCE_MS = 400
+
 const flushDebounce = async () => {
-  await waitFor(
-    () => {
-      expect(baseProps.onSearchChange).toHaveBeenCalled()
-    },
-    { timeout: 1000 },
-  )
+  await waitFor(() => {
+    expect(baseProps.onSearchChange).toHaveBeenCalled()
+  })
 }
 
 describe('QueueControls', () => {
@@ -74,21 +74,22 @@ describe('QueueControls', () => {
     expect(baseProps.onSearchChange).toHaveBeenLastCalledWith('bat')
   })
 
-  it('commits immediately when the user presses Enter with a pending debounce', async () => {
-    const user = userEvent.setup()
+  it('commits immediately when the user presses Enter with a pending debounce', () => {
+    vi.useFakeTimers()
     render(<QueueControls {...baseProps} />)
     const input = screen.getByPlaceholderText('Search...')
 
-    await user.type(input, 'spider')
+    fireEvent.change(input, { target: { value: 'spider' } })
     expect(baseProps.onSearchChange).not.toHaveBeenCalled()
     fireEvent.keyDown(input, { key: 'Enter' })
 
-    await waitFor(() =>
-      expect(baseProps.onSearchChange).toHaveBeenCalledWith('spider'),
-    )
     expect(baseProps.onSearchChange).toHaveBeenCalledTimes(1)
+    expect(baseProps.onSearchChange).toHaveBeenCalledWith('spider')
+    expect(vi.getTimerCount()).toBe(0)
 
-    await new Promise((r) => setTimeout(r, 400))
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
     expect(baseProps.onSearchChange).toHaveBeenCalledTimes(1)
   })
 
@@ -137,13 +138,16 @@ describe('QueueControls', () => {
     )
   })
 
-  it('does not commit on blur when local matches committed', async () => {
+  it('does not commit on blur when local matches committed', () => {
+    vi.useFakeTimers()
     render(<QueueControls {...baseProps} searchQuery="vision" />)
     const input = screen.getByPlaceholderText('Search...')
 
     expect(input).toHaveValue('vision')
     fireEvent.blur(input)
-    await new Promise((r) => setTimeout(r, 400))
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
     expect(baseProps.onSearchChange).not.toHaveBeenCalled()
   })
 
@@ -158,14 +162,19 @@ describe('QueueControls', () => {
     expect(input).toHaveValue('from-parent')
   })
 
-  it('clears pending debounce timer on unmount', async () => {
-    const user = userEvent.setup()
+  it('clears pending debounce timer on unmount', () => {
+    vi.useFakeTimers()
     const { unmount } = render(<QueueControls {...baseProps} />)
     const input = screen.getByPlaceholderText('Search...')
 
-    await user.type(input, 'gone')
+    fireEvent.change(input, { target: { value: 'gone' } })
+    expect(vi.getTimerCount()).toBe(1)
     unmount()
-    await new Promise((r) => setTimeout(r, 400))
+    expect(vi.getTimerCount()).toBe(0)
+
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
     expect(baseProps.onSearchChange).not.toHaveBeenCalled()
   })
 
@@ -223,19 +232,29 @@ describe('QueueControls', () => {
     expect(addButton).toHaveClass('items-center')
   })
 
-  it('Escape clears an in-flight search and cancels its old debounce', async () => {
-    const user = userEvent.setup()
+  it('Escape clears an in-flight search and cancels its old debounce', () => {
+    vi.useFakeTimers()
     render(<QueueControls {...baseProps} />)
     const input = screen.getByPlaceholderText('Search...')
-    await user.type(input, 'stale search')
-    await user.keyboard('{Escape}')
+
+    fireEvent.change(input, { target: { value: 'stale search' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
     expect(input).toHaveValue('')
     expect(input).toHaveFocus()
     expect(baseProps.onSearchChange).toHaveBeenCalledExactlyOnceWith('')
-    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(vi.getTimerCount()).toBe(0)
+
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
     expect(baseProps.onSearchChange).toHaveBeenCalledTimes(1)
-    await user.type(input, 'new search')
-    await waitFor(() => expect(baseProps.onSearchChange).toHaveBeenLastCalledWith('new search'))
+
+    fireEvent.change(input, { target: { value: 'new search' } })
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
+    expect(baseProps.onSearchChange).toHaveBeenCalledTimes(2)
+    expect(baseProps.onSearchChange).toHaveBeenLastCalledWith('new search')
   })
 
   it('the labeled clear button clears a committed search and preserves input focus', async () => {

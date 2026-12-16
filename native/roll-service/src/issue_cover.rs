@@ -366,17 +366,26 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
         Ok(conn) => conn,
         Err(_) => return,
     };
+    // Newly imported rows can outnumber the planner's last statistics by
+    // thousands. Resolve ownership and confirmed mappings once before looking
+    // up images, so a poor join order cannot rescan the reader's issue set
+    // for each candidate identity after the receipt has committed.
     let rows = match conn
         .query(
-            "SELECT DISTINCT ei.external_id
-             FROM issues i
-             JOIN threads t ON t.id=i.thread_id
-             JOIN issue_external_identity_mappings m
-               ON m.issue_id=i.id AND m.status='confirmed'
-             JOIN external_identities ei
-               ON ei.id=m.external_identity_id AND ei.provider='comicvine'
-              AND ei.entity_type='issue'
-             WHERE t.user_id=$1 AND i.id=ANY($2::int[])
+            "WITH owned AS MATERIALIZED (
+                 SELECT i.id FROM issues i
+                 JOIN threads t ON t.id=i.thread_id
+                 WHERE t.user_id=$1 AND i.id=ANY($2::int[])
+             ), mapped AS MATERIALIZED (
+                 SELECT DISTINCT m.external_identity_id
+                 FROM issue_external_identity_mappings m
+                 JOIN owned ON owned.id=m.issue_id
+                 WHERE m.status='confirmed'
+             )
+             SELECT DISTINCT ei.external_id
+             FROM external_identities ei
+             WHERE ei.id = ANY(ARRAY(SELECT external_identity_id FROM mapped))
+               AND ei.provider='comicvine' AND ei.entity_type='issue'
                AND COALESCE(ei.metadata_json::jsonb->>'primary_image', '')=''",
             &[&user_id, &bounded],
         )
