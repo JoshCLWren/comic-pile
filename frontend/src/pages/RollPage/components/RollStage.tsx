@@ -2,11 +2,9 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { AmbientCoverGallery } from '../../../components/AmbientCoverGallery'
-import { BREAKPOINTS, useMatchMedia } from '../../../utils/responsive'
 import type { IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
-import { computeHeroDieSize } from '../rollStageLayout'
-import { hasShowcaseSpace, SHOWCASE_BANK_WIDTH } from '../rollStageLayout'
+import { computeHeroDieSize, hasAmbientWallSpace } from '../rollStageLayout'
 
 interface RollStageProps {
   /** Authoritative ordered pool; never reordered here. */
@@ -21,6 +19,11 @@ interface RollStageProps {
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
   /** Rating composition owns the workspace; the idle wall stays suspended. */
   isRatingView?: boolean
+  /**
+   * Authenticated reader whose ambient pool fills the wall (#6870). The page
+   * supplies it from the session user; zero keeps the canvas unpainted.
+   */
+  ownerId?: number
 }
 
 function candidateLabel(thread: RollPoolThread, face: number, card: IssueCard | undefined): string {
@@ -51,6 +54,7 @@ export function RollStage({
   selectedThreadId,
   isRolling,
   isRatingView = false,
+  ownerId = 0,
   onThreadClick,
   candidatesTriggerRef,
 }: RollStageProps) {
@@ -58,7 +62,6 @@ export function RollStage({
   const [size, setSize] = useState(0)
   const [stageBox, setStageBox] = useState({ width: 0, height: 0 })
   const [candidatesOpen, setCandidatesOpen] = useState(false)
-  const isDesktop = useMatchMedia(`(min-width: ${BREAKPOINTS.md}px)`)
 
   const measure = useCallback(() => {
     const node = stageRef.current
@@ -82,14 +85,15 @@ export function RollStage({
     measure()
   }, [pool.length, measure])
 
-  // The wall is a desktop composition: it never mounts on a phone, and even on
-  // desktop it appears only when the measured stage leaves real spare space
-  // beside the die. A roll or the rating workspace suspends its rotation but a
+  // The wall is a full-bleed canvas, so it mounts at any width once the
+  // measured stage is large enough to tile without crowding the die (#6870);
+  // the retired banks needed spare width beside the die and never mounted on
+  // phones. A roll or the rating workspace suspends its rotation but a
   // roll never hides it: the stage must not blank out around the die while the
   // die is rolling (#6936). It stays mounted so an explicit pause survives the
   // round trip, and only the rating composition (which owns the workspace)
   // takes it out of sight.
-  const showcaseEligible = isDesktop && hasShowcaseSpace(stageBox.width, stageBox.height, size)
+  const showcaseEligible = hasAmbientWallSpace(stageBox.width, stageBox.height)
   const showcaseSuspended = isRolling || isRatingView
   const showcaseShown = showcaseEligible && !isRatingView
 
@@ -97,7 +101,6 @@ export function RollStage({
   // CSSProperties index signature; the value is a bounded pixel string.
   const stageStyle = {
     '--roll-hero-size': `${size}px`,
-    '--roll-showcase-bank-width': `${SHOWCASE_BANK_WIDTH}px`,
   } as CSSProperties
 
   return (
@@ -106,10 +109,10 @@ export function RollStage({
           pointer-inert, so a roll keeps it in place instead of blanking the
           stage around the die (#6936). CSS owns its responsive treatment. */}
       <div className="roll-stage-backdrop" data-testid="roll-stage-backdrop" aria-hidden="true" />
-      {isDesktop && (
+      {showcaseEligible && (
         <AmbientCoverGallery
           variant="wall"
-          enabled={showcaseEligible}
+          ownerId={ownerId}
           suspended={showcaseSuspended}
           className={showcaseShown ? '' : 'hidden'}
         />
