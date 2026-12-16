@@ -290,6 +290,7 @@ function createRequestInterceptor(client: ApiClient) {
     if (getRequestPathname(config.url ?? '') === '/v2/auth/refresh') {
       Object.assign(config, { credentialGeneration })
     }
+    // SAFETY: ApiRequestConfig extends AxiosRequestConfig with the optional requiredCredentialGeneration pinned by the adoption transport; reading that optional field from the internal config is safe.
     const expected = (config as ApiRequestConfig).requiredCredentialGeneration
     const checkCredential = () => {
       if (expected !== undefined && expected !== credentialGeneration) {
