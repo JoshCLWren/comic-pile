@@ -160,38 +160,21 @@ pub(super) fn pooled_map(
     out
 }
 
-type PooledFold = Vec<(f64, BTreeMap<String, f64>)>;
+/// Rating, namespace-pooled values, and whether any feature was known to the
+/// training fit *before* the winning rule's sign filter removed entities.
+pub(super) type PooledFold = Vec<(f64, BTreeMap<String, f64>, bool)>;
 
 pub(super) fn pool_fold(rows: &[PreparedRow], fit: &Fit) -> PooledFold {
     rows.iter()
-        .map(|row| (row.rating, pooled_map(row, fit, &fit.namespaces)))
+        .map(|row| {
+            let feature_known = row.features.keys().any(|key| fit.effects.contains_key(key));
+            (
+                row.rating,
+                pooled_map(row, fit, &fit.namespaces),
+                feature_known,
+            )
+        })
         .collect()
-}
-
-pub(super) fn fold_errors(
-    rows: &PooledFold,
-    mean: f64,
-    coefs: &BTreeMap<String, f64>,
-    cfg: &AffinityConfig,
-) -> (f64, f64) {
-    if rows.is_empty() {
-        return (0.0, 0.0);
-    }
-    let mut abs = 0.0;
-    let mut sq = 0.0;
-    for (rating, pooled) in rows {
-        let mut estimate = mean;
-        for (ns, value) in pooled {
-            if let Some(coef) = coefs.get(ns) {
-                estimate += coef * value;
-            }
-        }
-        let err = estimate.clamp(cfg.min_rating, cfg.max_rating) - rating;
-        abs += err.abs();
-        sq += err * err;
-    }
-    let n = rows.len() as f64;
-    (abs / n, (sq / n).sqrt())
 }
 
 fn refit_coefficients(

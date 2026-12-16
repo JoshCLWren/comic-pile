@@ -92,7 +92,7 @@ pub(super) async fn persist(
     ) UPDATE threads t SET total_issues=c.total, issues_remaining=c.unread,
       next_unread_issue_id=c.next_id,
       reading_progress=CASE WHEN unread=0 THEN 'completed' WHEN unread=total THEN 'not_started' ELSE 'in_progress' END,
-      status=CASE WHEN unread=0 THEN 'completed' ELSE 'active' END
+      status=CASE WHEN t.status='excluded' THEN t.status WHEN unread=0 THEN 'completed' ELSE 'active' END
       FROM counts c WHERE t.id=c.thread_id", &[&affected]).await.map_err(failure)?;
     Ok(())
 }

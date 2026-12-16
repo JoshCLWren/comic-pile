@@ -6,7 +6,9 @@
 //! behavioral oracle. This module keeps the request/response contract, the
 //! owner scope, the per-reader session serialization, the 404/409 conflict
 //! shapes (including the refreshed roll-recovery payload), the
-//! `dependency_recovery` roll event, and the session pointer move.
+//! `dependency_recovery` roll event, and the session pointer move when a
+//! legacy session row exists. No session is created (#4350): sessionless
+//! readers derive the pending pointer from `events` under the same locks.
 //!
 //! Eligibility is the same Reading List authority the native Roll offer uses, and
 //! the refreshed guidance is projected by the bounded recovery builder in
@@ -14,8 +16,7 @@
 #![forbid(unsafe_code)]
 use crate::{
     auth::AuthenticatedUser,
-    db, option_inputs,
-    reading_session::{self, SessionPolicy},
+    db, option_inputs, queue, reading_session,
     roll_recovery::{pending_roll_recovery, RollRecovery},
     ApiError, AppState,
 };
@@ -140,18 +141,18 @@ async fn fetch_target(
     .transpose()
 }
 
-/// Read the pending pointer under the session lock.
-async fn fetch_pending(
+/// Read the durable snooze list of the optional legacy session bridge.
+async fn fetch_snoozed_ids(
     tx: &tokio_postgres::Transaction<'_>,
     session_id: i32,
     user_id: i32,
-) -> Result<(Option<i32>, Option<Vec<i32>>), ApiError> {
+) -> Result<Option<Vec<i32>>, ApiError> {
     let row = tx
         .query_one(
             // `snoozed_thread_ids` is a SQLAlchemy `json` column, so it is read
             // as text and decoded by `reading_session::decode_thread_ids`
             // (#4850); a direct `Vec<i32>` read is a client-side type mismatch.
-            "SELECT pending_thread_id, snoozed_thread_ids::text
+            "SELECT snoozed_thread_ids::text
              FROM sessions
              WHERE id = $1 AND user_id = $2
              FOR UPDATE",
@@ -159,11 +160,8 @@ async fn fetch_pending(
         )
         .await
         .map_err(db::query_error)?;
-    let snoozed: Option<String> = row.try_get(1).map_err(db::query_error)?;
-    Ok((
-        row.try_get(0).map_err(db::query_error)?,
-        reading_session::decode_thread_ids(snoozed)?,
-    ))
+    let snoozed: Option<String> = row.try_get(0).map_err(db::query_error)?;
+    reading_session::decode_thread_ids(snoozed)
 }
 
 /// Read the reader's current logical die for the event record.
@@ -216,9 +214,9 @@ async fn switch(
         )));
     }
 
-    // Bootstrap resolves (and creates when needed) the authoritative session,
-    // matching Python's get_or_create.
-    let active = reading_session::bootstrap(&state, user, None, SessionPolicy::default()).await?;
+    // No session is resolved or initialized before the locked transaction
+    // (#4350): the optional pending bridge and the event-derived pending
+    // offer resolve inside it (see `pending_offer_thread`).
     // Read-only Reading List snapshot before the write connection so this request
     // never nests two pool checkouts.
     let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
@@ -240,16 +238,22 @@ async fn switch(
         .start()
         .await
         .map_err(db::query_error)?;
+    // Global lock order (queue advisory, then per-reader session lock, then
+    // row locks), as in setCurrentIssue: the pending pointer is derived or
+    // locked only after both advisory locks are held.
+    queue::lock_queue(&tx, user.id()).await?;
+    tx.query_one(
+        "SELECT pg_advisory_xact_lock($1::bigint)",
+        &[&(user.id() as i64)],
+    )
+    .await
+    .map_err(db::query_error)?;
 
-    let (original_thread_id, snoozed) = fetch_pending(&tx, active.session.id, user.id()).await?;
-    let original_thread_id = match original_thread_id {
-        Some(thread_id) => thread_id,
-        None => {
-            tx.rollback().await.map_err(db::query_error)?;
-            return Err(no_pending_roll());
-        }
-    };
-
+    // The owner-scoped prerequisite lookup runs before the pending-pointer
+    // gate: a missing or foreign issue keeps its documented 404 even for a
+    // reader with no pending offer at all (the retired session gate used to
+    // answer 404 here; #4350 sessionless readers have no session gate, so the
+    // named issue is checked first and the no-pending case is the precise 409).
     let target = fetch_target(&tx, request.node_id, user.id()).await?;
     let target = match target {
         Some(target) => target,
@@ -259,6 +263,20 @@ async fn switch(
                 "Issue {} not found",
                 request.node_id
             ))));
+        }
+    };
+
+    let (session_id, original_thread_id) =
+        crate::reading_session_write::pending_offer_thread(&tx, user).await?;
+    let snoozed = match session_id {
+        Some(id) => fetch_snoozed_ids(&tx, id, user.id()).await?,
+        None => None,
+    };
+    let original_thread_id = match original_thread_id {
+        Some(thread_id) => thread_id,
+        None => {
+            tx.rollback().await.map_err(db::query_error)?;
+            return Err(no_pending_roll());
         }
     };
 
@@ -330,7 +348,7 @@ async fn switch(
     persist_switch_prerequisite(
         &tx,
         user,
-        active.session.id,
+        session_id,
         &target,
         die,
         &snoozed_ids,
@@ -352,12 +370,15 @@ async fn switch(
 }
 
 /// Persist the accepted prerequisite: the `dependency_recovery` roll event,
-/// the optional session-snooze cleanup, and the session pointer move. Extracted
-/// so the real write path can be exercised against disposable PostgreSQL.
+/// the optional session-snooze cleanup, and the session pointer move when a
+/// legacy session row exists. Sessionless switches stamp the event with a
+/// NULL session and create nothing; the event itself then carries the
+/// pending offer for event-derived readers. Extracted so the real write
+/// path can be exercised against disposable PostgreSQL.
 pub(crate) async fn persist_switch_prerequisite(
     tx: &tokio_postgres::Transaction<'_>,
     user: AuthenticatedUser,
-    session_id: i32,
+    session_id: Option<i32>,
     target: &TargetRow,
     die: i32,
     snoozed_ids: &[i32],
@@ -381,33 +402,37 @@ pub(crate) async fn persist_switch_prerequisite(
     .map_err(db::query_error)?;
 
     if had_snooze_row {
-        tx.execute(
-            "UPDATE sessions SET snoozed_thread_ids = $1::text::json
-             WHERE id = $2 AND user_id = $3",
-            &[
-                &serde_json::to_string(snoozed_ids)
-                    .map_err(|_| ApiError::Internal("Invalid snooze state".to_string()))?,
-                &session_id,
-                &user.id(),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
+        if let Some(session_id) = session_id {
+            tx.execute(
+                "UPDATE sessions SET snoozed_thread_ids = $1::text::json
+                 WHERE id = $2 AND user_id = $3",
+                &[
+                    &serde_json::to_string(snoozed_ids)
+                        .map_err(|_| ApiError::Internal("Invalid snooze state".to_string()))?,
+                    &session_id,
+                    &user.id(),
+                ],
+            )
+            .await
+            .map_err(db::query_error)?;
+        }
     }
 
-    let updated = tx
-        .execute(
-            "UPDATE sessions
-             SET pending_thread_id=$1,pending_issue_id=$2,pending_thread_updated_at=NOW()
-             WHERE id=$3 AND user_id=$4",
-            &[&target.thread_id, &target.issue_id, &session_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if updated != 1 {
-        return Err(ApiError::Conflict(
-            "Reading session changed; try again".to_string(),
-        ));
+    if let Some(session_id) = session_id {
+        let updated = tx
+            .execute(
+                "UPDATE sessions
+                 SET pending_thread_id=$1,pending_issue_id=$2,pending_thread_updated_at=NOW()
+                 WHERE id=$3 AND user_id=$4",
+                &[&target.thread_id, &target.issue_id, &session_id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if updated != 1 {
+            return Err(ApiError::Conflict(
+                "Reading session changed; try again".to_string(),
+            ));
+        }
     }
     Ok(())
 }

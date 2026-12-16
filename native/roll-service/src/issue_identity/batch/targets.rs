@@ -7,21 +7,72 @@ type Entry = serde_json::Map<String, JsonValue>;
 #[derive(Clone, Hash, PartialEq, Eq)]
 enum Key {
     Mapped(i32),
-    Title(String),
+    Title(String, Option<i32>),
+}
+
+const TITLE_LIMIT: usize = 200;
+// Every formatted title retains this many leading characters before any year
+// and run suffix, including the largest possible i32 year and usize run.
+const RUN_BUCKET_LIMIT: usize = 150;
+
+fn source_title(source: &str) -> &str {
+    let mut base = source.trim();
+    while let Some(rest) = base.strip_prefix("CBL:") {
+        base = rest.trim_start();
+    }
+    if base.is_empty() {
+        "Untitled series"
+    } else {
+        base
+    }
+}
+
+fn source_year(e: &Entry) -> Option<i32> {
+    j_opt_i32(e, "volume_year").filter(|&year| year > 0)
 }
 
 fn title(e: &Entry, run: usize) -> String {
-    let mut suffix = j_opt_i32(e, "volume_year")
-        .map(|y| format!(" ({y})"))
+    let source = j_str(e, "series_name");
+    let base = source_title(&source);
+    let mut suffix = source_year(e)
+        .map(|year| format!(" ({year})"))
         .unwrap_or_default();
     if run > 1 {
         suffix.push_str(&format!(" (run {run})"));
     }
-    let base: String = format!("CBL: {}", j_str(e, "series_name"))
+    capped_title(base, &suffix)
+}
+
+fn capped_title(base: &str, suffix: &str) -> String {
+    let prefix: String = base
         .chars()
-        .take(200usize.saturating_sub(suffix.len()))
+        .take(TITLE_LIMIT.saturating_sub(suffix.len()))
         .collect();
-    format!("{}{suffix}", base.trim_end())
+    format!("{}{suffix}", prefix.trim_end())
+}
+
+// Read the precise former title for title-key compatibility. Never use it
+// for a new thread or to confirm any provider identity.
+fn legacy_title(e: &Entry) -> String {
+    let suffix = j_opt_i32(e, "volume_year")
+        .map(|year| format!(" ({year})"))
+        .unwrap_or_default();
+    capped_title(&format!("CBL: {}", j_str(e, "series_name")), &suffix)
+}
+
+fn run_number(name: &str) -> Option<usize> {
+    let (_, suffix) = name.rsplit_once(" (run ")?;
+    let run = suffix.strip_suffix(')')?.parse().ok()?;
+    (run > 1).then_some(run)
+}
+
+fn run_bucket(name: &str) -> String {
+    name.split(' ')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(RUN_BUCKET_LIMIT)
+        .collect()
 }
 
 pub(super) struct Pending {
@@ -83,6 +134,7 @@ pub(super) async fn resolve(
     tx: &impl DbExec,
     user: i32,
     entries: &[&Entry],
+    previous_source_issue_ids: &[i32],
 ) -> Result<(Vec<i32>, Vec<Pending>), CommitErr> {
     if entries.is_empty() {
         return Ok((Vec::new(), Vec::new()));
@@ -97,9 +149,12 @@ pub(super) async fn resolve(
     let mut seen_keys = HashSet::new();
     for &entry in entries {
         let ext = j_opt_i32(entry, "external_series_identity_id");
-        let key = ext
-            .map(Key::Mapped)
-            .unwrap_or_else(|| Key::Title(title(entry, 1)));
+        let key = ext.map(Key::Mapped).unwrap_or_else(|| {
+            Key::Title(
+                source_title(&j_str(entry, "series_name")).to_owned(),
+                source_year(entry),
+            )
+        });
         if let Some(issue) = j_opt_i32(entry, "external_issue_identity_id") {
             if let Some(previous) = issue_keys.insert(issue, key.clone()) {
                 issue_keys.insert(issue, previous.clone());
@@ -112,29 +167,65 @@ pub(super) async fn resolve(
         }
         keys.push(key);
     }
-    // Only lock candidate-mapped threads and reserved CBL titles that can
-    // collide with generated names. Include the bare prefix because title()
-    // trims a blank source title. Other threads cannot affect resolution.
+    // Lock only possible title occupants and explicitly mapped candidates
+    // under the reader queue lock, not the whole library. A run bucket
+    // prefilters existing suffixes; allocation still uses exact title equality.
+    let mut primary_names = HashSet::new();
+    let mut legacy_names = HashSet::new();
+    let mut run_buckets = HashSet::new();
+    let mut title_key_counts = HashMap::<String, usize>::new();
+    for (key, entry) in &distinct {
+        let name = title(entry, 1);
+        run_buckets.insert(run_bucket(&name));
+        if matches!(key, Key::Title(..)) {
+            *title_key_counts.entry(name.clone()).or_default() += 1;
+            legacy_names.insert(legacy_title(entry));
+        }
+        primary_names.insert(name);
+    }
+    let exact_titles: Vec<_> = primary_names.union(&legacy_names).cloned().collect();
+    let run_buckets: Vec<_> = run_buckets.into_iter().collect();
     let mapped_ids: Vec<i32> = distinct
         .iter()
         .filter_map(|(key, _)| match key {
             Key::Mapped(ext) => Some(*ext),
-            Key::Title(_) => None,
+            Key::Title(..) => None,
         })
         .collect();
     let mut existing = HashMap::new();
+    let mut title_candidates = HashMap::new();
+    let mut candidate_runs = HashMap::<String, Vec<(usize, String, i32)>>::new();
     let mut used = HashSet::new();
     for row in tx
         .run_query(
-            "SELECT t.id,t.title,m.external_identity_id
-        FROM threads t LEFT JOIN thread_external_series_mappings m
-          ON m.thread_id=t.id AND m.external_identity_id = ANY($2)
-        WHERE t.user_id=$1 AND (
-          t.title = 'CBL:' OR t.title LIKE 'CBL: %'
-          OR EXISTS (SELECT 1 FROM thread_external_series_mappings mm
-                     WHERE mm.thread_id=t.id AND mm.external_identity_id = ANY($2))
-        ) ORDER BY t.id FOR UPDATE OF t",
-            &[&user, &mapped_ids],
+            "SELECT t.id,t.title,m.external_identity_id,
+              t.catalog_series_id IS NULL AND t.global_series_mapping_id IS NULL
+                AND NOT EXISTS (SELECT 1 FROM thread_external_series_mappings mm
+                                WHERE mm.thread_id=t.id AND mm.status='confirmed')
+                AND (t.title LIKE 'CBL: %' OR t.title='CBL:' OR EXISTS (
+                    SELECT 1 FROM issues i
+                    WHERE i.thread_id=t.id AND i.merged_into_issue_id IS NULL AND (
+                      i.id=ANY($6) OR EXISTS (SELECT 1 FROM issue_external_identity_mappings im
+                        WHERE im.issue_id=i.id AND im.status='confirmed'
+                          AND im.evidence_source='cbl_adoption_commit')
+                    )
+                )) AS title_key_candidate
+             FROM threads t LEFT JOIN thread_external_series_mappings m
+               ON m.thread_id=t.id AND m.external_identity_id=ANY($2) AND m.status='confirmed'
+             WHERE t.user_id=$1 AND (
+               t.title=ANY($3)
+               OR (left(split_part(t.title,' ',1),$5)=ANY($4)
+                   AND t.title ~ ' [(]run [0-9]+[)]$')
+               OR m.external_identity_id IS NOT NULL
+             ) ORDER BY t.id FOR UPDATE OF t",
+            &[
+                &user,
+                &mapped_ids,
+                &exact_titles,
+                &run_buckets,
+                &(RUN_BUCKET_LIMIT as i32),
+                &previous_source_issue_ids,
+            ],
         )
         .await
         .map_err(failure)?
@@ -142,9 +233,58 @@ pub(super) async fn resolve(
         let id: i32 = row.get(0);
         let name: String = row.get(1);
         used.insert(name.clone());
-        existing.insert(Key::Title(name), id);
+        if row.get::<_, bool>(3) {
+            if let Some(run) = run_number(&name) {
+                candidate_runs
+                    .entry(run_bucket(&name))
+                    .or_default()
+                    .push((run, name.clone(), id));
+            }
+            title_candidates
+                .entry(name)
+                .and_modify(|candidate| {
+                    if *candidate != Some(id) {
+                        *candidate = None;
+                    }
+                })
+                .or_insert(Some(id));
+        }
         if let Some(ext) = row.get::<_, Option<i32>>(2) {
             existing.entry(Key::Mapped(ext)).or_insert(id);
+        }
+    }
+    for (key, entry) in &distinct {
+        if !matches!(key, Key::Title(..)) {
+            continue;
+        }
+        let name = title(entry, 1);
+        // Two different unresolved sources can share a truncated display
+        // title. Do not attach either to an ambiguous title-only match.
+        if title_key_counts.get(&name).copied() != Some(1) {
+            continue;
+        }
+        let possible_run = || {
+            let mut matches = candidate_runs
+                .get(&run_bucket(&name))?
+                .iter()
+                .filter(|(run, candidate, _)| title(entry, *run) == *candidate)
+                .map(|(_, _, id)| *id);
+            let id = matches.next()?;
+            matches.next().is_none().then_some(id)
+        };
+        if let Some(id) = title_candidates
+            .get(&name)
+            .copied()
+            .flatten()
+            .or_else(|| {
+                title_candidates
+                    .get(&legacy_title(entry))
+                    .copied()
+                    .flatten()
+            })
+            .or_else(possible_run)
+        {
+            existing.insert(key.clone(), id);
         }
     }
     let mut pending = HashMap::new();

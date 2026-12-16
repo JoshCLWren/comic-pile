@@ -33,6 +33,8 @@
 
 mod scoped;
 
+pub use super::tag_features::{AffinityTag, AffinityTagSource};
+
 use super::{
     normalize_manual_role, query_error, semantic_credits::SemanticCredit, CreatorCredit,
     CreatorLibrary,
@@ -58,6 +60,9 @@ pub struct CreatorAffinityInput {
     /// The target's creator-role features; empty when the target carries
     /// no confirmed/manual credits or is not the reader's issue.
     pub target_features: Vec<AffinityFeature>,
+    /// Owner-visible tags of the canonical rated and target issues, with
+    /// all distinct inheritance sources. Loading does not classify or score them.
+    pub tags_by_issue: HashMap<i64, Vec<AffinityTag>>,
     /// Whether the requested target is a live issue owned by the reader
     /// (through its canonical copy). False for foreign, nonexistent or
     /// merged-away targets — callers must not distinguish those cases.
@@ -172,9 +177,7 @@ fn resolve_target(
     }
 }
 
-/// Load one reader's rated creator history plus the target issue's
-/// creator features from the scoped rated-plus-target population (see
-/// `scoped`). No writes.
+/// Read one reader's rated history and exact target inputs. No writes.
 pub async fn load_creator_affinity_input(
     state: &AppState,
     user_id: i32,
@@ -194,20 +197,20 @@ pub async fn load_creator_affinity_input(
         .batch_execute("SET LOCAL jit = off")
         .await
         .map_err(query_error)?;
-    let (library, canonical_by_issue, semantic_refs) =
-        scoped::load_scoped_library(&*transaction, user_id, target_issue_id).await?;
+    let snapshot = scoped::load_scoped_library(&*transaction, user_id, target_issue_id).await?;
     transaction.commit().await.map_err(query_error)?;
-    let history = rated_history(&library, &semantic_refs);
+    let history = rated_history(&snapshot.library, &snapshot.semantic_refs);
     let (target_issue_id, target_features, target_owned) = resolve_target(
-        &library,
-        &semantic_refs,
-        &canonical_by_issue,
+        &snapshot.library,
+        &snapshot.semantic_refs,
+        &snapshot.canonical_by_issue,
         target_issue_id,
     );
     Ok(CreatorAffinityInput {
         history,
         target_issue_id,
         target_features,
+        tags_by_issue: snapshot.tags_by_issue,
         target_owned,
     })
 }

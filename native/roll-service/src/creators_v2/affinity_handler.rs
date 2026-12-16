@@ -79,6 +79,33 @@ impl From<&FeatureContribution> for FeatureContributionDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct SeriesGroupedBacktestDto {
+    pub status: String,
+    pub model: String,
+    #[schema(required)]
+    pub single_namespace: Option<String>,
+    #[schema(required)]
+    pub validation_mae: Option<f64>,
+    #[schema(required)]
+    pub validation_rmse: Option<f64>,
+    #[schema(required)]
+    pub validation_half_step_mae: Option<f64>,
+    #[schema(required)]
+    pub validation_coverage: Option<f64>,
+    #[schema(required)]
+    pub test_mae: Option<f64>,
+    #[schema(required)]
+    pub test_rmse: Option<f64>,
+    #[schema(required)]
+    pub test_half_step_mae: Option<f64>,
+    #[schema(required)]
+    pub test_coverage: Option<f64>,
+    pub train_rows: i64,
+    pub validation_rows: i64,
+    pub test_rows: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct BacktestDto {
     pub status: String,
     pub model: String,
@@ -89,13 +116,22 @@ pub struct BacktestDto {
     #[schema(required)]
     pub validation_rmse: Option<f64>,
     #[schema(required)]
+    pub validation_half_step_mae: Option<f64>,
+    #[schema(required)]
+    pub validation_coverage: Option<f64>,
+    #[schema(required)]
     pub test_mae: Option<f64>,
     #[schema(required)]
     pub test_rmse: Option<f64>,
+    #[schema(required)]
+    pub test_half_step_mae: Option<f64>,
+    #[schema(required)]
+    pub test_coverage: Option<f64>,
     pub train_rows: i64,
     pub validation_rows: i64,
     pub test_rows: i64,
     pub usable_rows: i64,
+    pub series_grouped: SeriesGroupedBacktestDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -154,18 +190,39 @@ fn model_fields(model: &SelectedModel) -> (&'static str, Option<String>) {
 
 fn backtest_dto(report: &BacktestReport) -> BacktestDto {
     let (model, single_namespace) = model_fields(&report.selected_model);
+    let (grouped_model, grouped_namespace) = model_fields(&report.series_grouped_model);
     BacktestDto {
         status: backtest_status_str(report.status).to_string(),
         model: model.to_string(),
         single_namespace,
         validation_mae: report.validation_mae,
         validation_rmse: report.validation_rmse,
+        validation_half_step_mae: report.validation_half_step_mae,
+        validation_coverage: report.validation_coverage,
         test_mae: report.test_mae,
         test_rmse: report.test_rmse,
+        test_half_step_mae: report.test_half_step_mae,
+        test_coverage: report.test_coverage,
         train_rows: count(report.train_rows),
         validation_rows: count(report.validation_rows),
         test_rows: count(report.test_rows),
         usable_rows: count(report.usable_rows),
+        series_grouped: SeriesGroupedBacktestDto {
+            status: backtest_status_str(report.series_grouped_status).to_string(),
+            model: grouped_model.to_string(),
+            single_namespace: grouped_namespace,
+            validation_mae: report.series_grouped_validation_mae,
+            validation_rmse: report.series_grouped_validation_rmse,
+            validation_half_step_mae: report.series_grouped_validation_half_step_mae,
+            validation_coverage: report.series_grouped_validation_coverage,
+            test_mae: report.series_grouped_test_mae,
+            test_rmse: report.series_grouped_test_rmse,
+            test_half_step_mae: report.series_grouped_test_half_step_mae,
+            test_coverage: report.series_grouped_test_coverage,
+            train_rows: count(report.series_grouped_train_rows),
+            validation_rows: count(report.series_grouped_validation_rows),
+            test_rows: count(report.series_grouped_test_rows),
+        },
     }
 }
 
