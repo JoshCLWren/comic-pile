@@ -22,8 +22,8 @@ interface FloatingPanelProps {
  *
  * The panel is portaled to the overlay root so it never participates in the
  * page's layout flow: it cannot push the stage down or resize the die. On
- * desktop it is absolutely positioned and viewport-clamped; on phones it keeps
- * a compact top-aligned placement and scrolls internally.
+ * desktop it is absolutely positioned and viewport-clamped; on phones it
+ * keeps a compact placement and scrolls internally.
  */
 export default function FloatingPanel({
   isOpen,
@@ -58,30 +58,29 @@ export default function FloatingPanel({
 
   if (!isOpen) return null
 
+  // The overlay root opts its direct children into pointer events, which
+  // would let the full-viewport wrapper swallow clicks meant for the Roll
+  // workspace behind the panel. Inline `none` on the wrapper and `auto` on
+  // the panel keep only the panel interactive.
+  const panelStyle: React.CSSProperties = { pointerEvents: 'auto' }
+  if (isDesktop && floatingPosition) {
+    panelStyle.left = floatingPosition.left
+    panelStyle.top = floatingPosition.top
+  }
+
   return (
     <OverlayPortal layer="dialog">
-      {/* `pointer-events-none` lets the Roll workspace underneath stay
-          clickable while the panel floats over it. The panel itself is the
-          only interactive surface. */}
       <div
         ref={setOverlayElement}
-        className={`fixed inset-0 z-50
-          pointer-events-none
-          flex items-start justify-center p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(var(--mobile-nav-height,4rem)+0.75rem+env(safe-area-inset-bottom))]
-          md:items-start md:justify-end md:p-6
-          ${overlayClassName || ''}
-        `}
+        className={`fixed inset-0 z-50 flex items-start justify-center p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(var(--mobile-nav-height,4rem)+0.75rem+env(safe-area-inset-bottom))] md:items-start md:justify-end md:p-6 ${overlayClassName || ''}`}
+        style={{ pointerEvents: 'none' }}
       >
         <div
           ref={panelRef}
           data-testid={testId}
           tabIndex={-1}
           className={panelClassName}
-          style={
-            isDesktop && floatingPosition
-              ? { left: floatingPosition.left, top: floatingPosition.top }
-              : undefined
-          }
+          style={panelStyle}
           role="region"
           aria-label={title}
         >

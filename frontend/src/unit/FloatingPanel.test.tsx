@@ -42,6 +42,8 @@ function installPanelRect() {
       const top = isPanel && element.style.top ? Number.parseFloat(element.style.top) : isPanel ? 100 : 0
       const width = isPanel ? PANEL_WIDTH : 32
       const height = isPanel ? PANEL_HEIGHT : 32
+      // SAFETY: the mock supplies the DOMRect fields the floating position
+      // code reads (x/y/left/top/width/height/right/bottom/toJSON).
       return {
         x: left,
         y: top,
