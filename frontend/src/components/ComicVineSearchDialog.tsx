@@ -74,7 +74,7 @@ export default function ComicVineSearchDialog({
   onSiblingsMapped,
 }: ComicVineSearchDialogProps) {
   const [step, setStep] = useState<DialogStep>('search')
-  const [query, setQuery] = useState(threadTitle)
+  const [query, setQuery] = useState(() => seriesSearchSeed(threadTitle))
   const [seriesResults, setSeriesResults] = useState<ComicVineSeriesResult[]>([])
   const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
   const [issueCandidates, setIssueCandidates] = useState<ComicVineIssueCandidate[]>([])
