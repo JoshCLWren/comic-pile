@@ -31,6 +31,8 @@ function renderWithToast(ui: ReactElement) {
 
 
 
+/** Mirrors AUTH_BOOTSTRAP_TIMEOUT_MS in App.tsx, which is not exported. */
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 15000
 const ME = 'GET /api/v2/auth/me'
 const LOGOUT = 'POST /api/v2/auth/logout'
 const testUser = { username: 'testuser', email: 'test@test.com' }
@@ -274,7 +276,7 @@ test('does not make a redundant /auth/me call after AuthProvider resolves user',
   const authMeCalls = ledger.requests().filter(request => `${request.method} ${request.path}` === ME)
   expect(authMeCalls).toHaveLength(1)
   expect(authMeCalls[0]?.authenticated).toBe(true)
-  expect(meRequests).toEqual([{ timeout: 15000, skipAuthRedirect: true, skipAuthRefresh: true }])
+  expect(meRequests).toEqual([{ timeout: AUTH_BOOTSTRAP_TIMEOUT_MS, skipAuthRedirect: true, skipAuthRefresh: true }])
 })
 
 test('clears authentication when AuthProvider bootstrap returns unauthorized', async () => {

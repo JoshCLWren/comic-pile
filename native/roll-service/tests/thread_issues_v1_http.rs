@@ -1411,19 +1411,24 @@ async fn queue_lock_waiters(conn: &Conn, user_id: i32) -> i64 {
 /// moment the request issues its lock statement, so the condition is
 /// guaranteed to become true and no elapsed-time window is involved.
 async fn wait_for_queue_lock_waiters(conn: &Conn, user_id: i32, expected: i64) {
-    for _ in 0..1_000_000 {
+    let deadline =
+        std::time::Instant::now() + comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT;
+    loop {
         if queue_lock_waiters(conn, user_id).await >= expected {
             return;
         }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "expected {expected} queue-lock waiters"
+        );
         tokio::task::yield_now().await;
     }
-    panic!("expected {expected} queue-lock waiters");
 }
 
-/// Two writers on the same thread (reorder + setCurrentIssue) must serialize
+/// Three writers on the same thread (reorder, setCurrentIssue, markRead) must serialize
 /// on the per-reader queue advisory lock instead of deadlocking on the thread
 /// row lock (rust-write-lock-order rule). The interleaving is forced: a
-/// holder keeps the queue lock while both requests queue on it.
+/// holder keeps the queue lock while all three requests queue on it.
 #[tokio::test]
 async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
     let (state, token, csrf, user_id, _guard) = setup_user_pool8("tiss-race").await;
@@ -1491,7 +1496,9 @@ async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
         let state = state.clone();
         let token = token.clone();
         let csrf = csrf.clone();
-        let issue_id = ids[3];
+        // After reversal, setting #2 current reads #4 and #3. Mark #1,
+        // which remains unread regardless of which writer acquires the lock first.
+        let issue_id = ids[0];
         tokio::spawn(async move {
             send(
                 &state,
@@ -1528,6 +1535,15 @@ async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
         "markRead deadlocked or errored: {m_status} {m_body:?}"
     );
     assert_eq!(s_body["issue_id"], ids[1]);
+    assert_eq!(
+        positions(&conn, thread).await,
+        vec![
+            ("4".into(), 1, "read".into()),
+            ("3".into(), 2, "read".into()),
+            ("2".into(), 3, "unread".into()),
+            ("1".into(), 4, "read".into()),
+        ]
+    );
 }
 
 #[tokio::test]

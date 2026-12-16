@@ -219,11 +219,21 @@ pub async fn seed_rated_series(
             issue_id,
             &format!("cv-{title}-{}", index + 1),
             json!([writer(creator_id, creator_name)]),
-            &format!("https://img/{title}-{}.jpg", index + 1),
+            &fixture_cover_url(&format!("{title}-{}.jpg", index + 1)),
         )
         .await;
         rate(conn, user_id, thread_id, issue_id, *rating).await;
     }
+}
+
+/// Store a valid URL while keeping the original series title and distinct art.
+pub fn fixture_cover_url(filename: &str) -> String {
+    let mut cover = url::Url::parse("https://img/").expect("fixture cover origin");
+    cover
+        .path_segments_mut()
+        .expect("fixture origin supports path segments")
+        .push(filename);
+    cover.to_string()
 }
 
 /// Like [`seed_rated_series`], but every issue stores the same cover URL.
@@ -325,7 +335,8 @@ pub async fn showcase_pages(
 ) -> Vec<Value> {
     let mut pages: Vec<Value> = Vec::new();
     let mut path = format!("/api/v2/creators/showcase?seed={seed}");
-    for _ in 0..64 {
+    let deadline = std::time::Instant::now() + test_support::HANG_GUARD_TIMEOUT;
+    loop {
         let (status, body) = send(state, get(&path, token, csrf)).await;
         assert_eq!(status, StatusCode::OK, "{body:?}");
         assert_eq!(body["seed"], seed, "{body:?}");
@@ -335,6 +346,10 @@ pub async fn showcase_pages(
             Some(token) => path = format!("/api/v2/creators/showcase?page_token={token}"),
             None => return pages,
         }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "showcase paging did not end for seed {seed} within {:?}",
+            test_support::HANG_GUARD_TIMEOUT
+        );
     }
-    panic!("showcase paging did not end within 64 pages for seed {seed}");
 }

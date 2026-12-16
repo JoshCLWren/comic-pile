@@ -129,13 +129,6 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         "10ms sleep in lifecycle poll",
     ),
     AllowEntry(
-        "native/roll-service/tests/pool_recovery.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "750ms sleep before releasing held slot (also in #7153)",
-    ),
-    AllowEntry(
         "native/roll-service/tests/pool_recovery/register.rs",
         RUST_SLEEP,
         1,
@@ -162,13 +155,6 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         1,
         7151,
         "10ms sleep in poll loop",
-    ),
-    AllowEntry(
-        "frontend/src/unit/queryCacheContract.test.ts",
-        FE_DATE_NOW,
-        1,
-        7152,
-        "Date.now() stamp lower-bound check (guard-scan spot)",
     ),
 )
 

@@ -249,6 +249,23 @@ async fn switch(
     .await
     .map_err(db::query_error)?;
 
+    // The owner-scoped prerequisite lookup runs before the pending-pointer
+    // gate: a missing or foreign issue keeps its documented 404 even for a
+    // reader with no pending offer at all (the retired session gate used to
+    // answer 404 here; #4350 sessionless readers have no session gate, so the
+    // named issue is checked first and the no-pending case is the precise 409).
+    let target = fetch_target(&tx, request.node_id, user.id()).await?;
+    let target = match target {
+        Some(target) => target,
+        None => {
+            tx.rollback().await.map_err(db::query_error)?;
+            return Err(SwitchError::Api(ApiError::NotFound(format!(
+                "Issue {} not found",
+                request.node_id
+            ))));
+        }
+    };
+
     let (session_id, original_thread_id) =
         crate::reading_session_write::pending_offer_thread(&tx, user).await?;
     let snoozed = match session_id {
@@ -260,18 +277,6 @@ async fn switch(
         None => {
             tx.rollback().await.map_err(db::query_error)?;
             return Err(no_pending_roll());
-        }
-    };
-
-    let target = fetch_target(&tx, request.node_id, user.id()).await?;
-    let target = match target {
-        Some(target) => target,
-        None => {
-            tx.rollback().await.map_err(db::query_error)?;
-            return Err(SwitchError::Api(ApiError::NotFound(format!(
-                "Issue {} not found",
-                request.node_id
-            ))));
         }
     };
 
