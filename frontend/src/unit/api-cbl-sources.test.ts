@@ -8,6 +8,9 @@ import type {
 } from '../services/api-cbl-sources'
 import { createHttpClientStub } from './httpClientStub'
 
+/** Mirrors the inline adoption-commit timeout in api-cbl-sources.ts (commitSource/commitNew), which has no exported constant. */
+const ADOPTION_COMMIT_TIMEOUT_MS = 60_000
+
 const client = createHttpClientStub()
 const cblSourcesApi = createCblSourcesApi(client)
 
@@ -225,7 +228,7 @@ describe('cblSourcesApi.commitNew', () => {
         content_hash: 'hash-42',
         revision_sha: 'abcdef1234567890',
       },
-      { timeout: 60_000 },
+      { timeout: ADOPTION_COMMIT_TIMEOUT_MS },
     )
   })
 })
@@ -262,7 +265,7 @@ describe('cblSourcesApi.commitSource', () => {
         content_hash: 'hash-42',
         revision_sha: 'abcdef1234567890',
       }),
-      { timeout: 60_000 },
+      { timeout: ADOPTION_COMMIT_TIMEOUT_MS },
     )
   })
 
