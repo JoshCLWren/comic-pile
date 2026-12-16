@@ -22,6 +22,7 @@ import type {
 } from '../services/api-series-mapping'
 import { getApiErrorDetail, isIndeterminateApiOutcome } from '../utils/apiError'
 import { formatIssueCount } from '../utils/formatIssueCount'
+import { seriesSearchSeed } from '../utils/comicVineSeriesSearch'
 import QueueMapSeriesOutcome from './QueueMapSeriesOutcome'
 import { ComicVineDiscoveryNotice, ComicVineSeriesEvidence } from './ComicVineSeriesResults'
 
@@ -104,10 +105,6 @@ type DialogStep = 'search' | 'preview'
 const SEARCH_PAGE_SIZE = 20
 const SEARCH_DEBOUNCE_MS = 300
 
-function stripParenthesizedYears(title: string): string {
-  return title.replace(/\((\d{4}(-\d{4})?)\)/g, '').trim()
-}
-
 function seriesMetaText(series: ComicVineSeriesResult): string {
   const parts = [
     series.publisher,
@@ -181,8 +178,8 @@ export default function QueueMapSeriesDialog({
   onFinishBatch,
 }: QueueMapSeriesDialogProps) {
   const [step, setStep] = useState<DialogStep>('search')
-  const [query, setQuery] = useState(threadTitle)
-  const [searchTerm, setSearchTerm] = useState(() => stripParenthesizedYears(threadTitle))
+  const [query, setQuery] = useState(() => seriesSearchSeed(threadTitle))
+  const [searchTerm, setSearchTerm] = useState(() => seriesSearchSeed(threadTitle))
   const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
   // Explicit row decisions override each row's `default_selected`, so a preview that ships rows unselected (#6546) stays selectable.
   const [rowSelection, setRowSelection] = useState<SeriesMappingRowSelection>(
@@ -220,7 +217,7 @@ export default function QueueMapSeriesDialog({
 
   useEffect(() => {
     if (isOpen) {
-      const initial = stripParenthesizedYears(threadTitle)
+      const initial = seriesSearchSeed(threadTitle)
       setStep('search')
       setQuery(initial)
       setSearchTerm(initial)
