@@ -166,7 +166,7 @@ async fn offer_with_a_legacy_session_row_leaves_the_bridge_inert() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let offered = body["thread_id"].as_i64().expect("offered thread") as i32;
 
-    let connection = crate::db::checkout(&state)
+    let mut connection = crate::db::checkout(&state)
         .await
         .expect("assertion connection");
     // #3230: events are keyed by operation/identity, never by reading session —
