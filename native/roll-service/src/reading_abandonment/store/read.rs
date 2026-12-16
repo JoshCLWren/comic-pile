@@ -123,36 +123,9 @@ pub(crate) async fn load_scope_input(
             }
         }
     }
-    let plan_rows = tx
-        .query(
-            "SELECT 'reading_plan'::text, p.id, p.name, i.id \
-             FROM reading_plan_issues rpi \
-             JOIN continuity_plans p ON p.id = rpi.plan_id AND p.user_id = $1 \
-             JOIN issues i ON i.id = rpi.issue_id \
-             JOIN threads t ON t.id = i.thread_id AND t.user_id = $1 \
-             UNION \
-             SELECT 'reading_plan'::text, p.id, p.name, e.issue_id \
-             FROM reading_plan_sources s \
-             JOIN continuity_plans p ON p.id = s.plan_id AND p.user_id = $1 \
-             JOIN custom_cbl_entries e ON e.list_id = s.custom_cbl_list_id \
-             JOIN custom_cbl_lists l ON l.id = e.list_id AND l.user_id = $1 \
-             WHERE NOT e.skipped",
-            &[&user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    for row in &plan_rows {
-        let issue_id: i32 = row.get(3);
-        if let Some(thread_id) = thread_by_issue.get(&issue_id).copied() {
-            commitments.push(Commitment {
-                kind: row.get(0),
-                id: row.get(1),
-                name: row.get(2),
-                issue_id,
-                thread_id,
-            });
-        }
-    }
+    // Canonical protected membership is already covered by the owner-list
+    // commitments above. Legacy Plan snapshots/bridges are retired storage
+    // (#6509, dropped by #3679) and never protect a scope on their own.
     Ok(ScopeInput {
         list_id: list.id,
         list_name: list.name.clone(),
