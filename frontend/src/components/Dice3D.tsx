@@ -977,9 +977,9 @@ export default function Dice3D({
         const dy = y - currentMesh.rotation.y;
         const dz = z - currentMesh.rotation.z;
 
-        currentMesh.rotation.x += dx * 0.12 * _deltaMs / 16;
-        currentMesh.rotation.y += dy * 0.12 * _deltaMs / 16;
-        currentMesh.rotation.z += dz * 0.12 * _deltaMs / 16;
+        currentMesh.rotation.x += dx * 0.12;
+        currentMesh.rotation.y += dy * 0.12;
+        currentMesh.rotation.z += dz * 0.12;
 
         if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && Math.abs(dz) < 0.01) {
           currentMesh.rotation.set(x, y, z);
