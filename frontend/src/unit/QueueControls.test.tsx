@@ -26,12 +26,9 @@ const baseProps = {
 const SEARCH_DEBOUNCE_MS = 400
 
 const flushDebounce = async () => {
-  await waitFor(
-    () => {
-      expect(baseProps.onSearchChange).toHaveBeenCalled()
-    },
-    { timeout: 1000 },
-  )
+  await waitFor(() => {
+    expect(baseProps.onSearchChange).toHaveBeenCalled()
+  })
 }
 
 describe('QueueControls', () => {

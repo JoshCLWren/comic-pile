@@ -1,3 +1,4 @@
+import { affinityInsufficientHistory } from './affinityFixtures'
 /**
  * #6029 review P1: the real RollPage after a committed Roll Again whose
  * scoped pool refetch fails. The page must stay on Roll (no Session Error),
@@ -22,8 +23,14 @@ import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import type { EligibleIssueIdsResponse } from '../services/rollResourcesApi'
 import { readRollPendingSelection } from '../state/rollPendingSelection'
+import { SPIN_DURATION_MS } from '../components/diceMotion'
+import { ROLL_SETTLE_TIMEOUT_MS } from '../pages/RollPage/useRollActions'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
+
+/** A commanded landing settles on the renderer spin clock (SPIN_DURATION_MS),
+ * backed by the ROLL_SETTLE_TIMEOUT_MS fallback; bound both production clocks. */
+const SETTLE_SEQUENCE_TIMEOUT_MS = SPIN_DURATION_MS + ROLL_SETTLE_TIMEOUT_MS
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 const title = (id: number) => `Series ${id}`
@@ -120,6 +127,7 @@ function renderRollPage() {
 
 function ratingViewHandlers(issueId: number, threadId: number): HandlerMap {
   return {
+    [`GET /api/v2/issues/${issueId}/affinity`]: () => ({ data: affinityInsufficientHistory(issueId) }),
     [`GET /api/v2/issues/${issueId}/reader-context`]: () => ({ data: null }),
     [`GET /api/v2/issues/${issueId}/comicvine`]: () => ({ data: null }),
     [`GET /api/v2/tags/effective/issues/${issueId}`]: () => ({
@@ -294,7 +302,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
 
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
-    await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: 4000 })
+    await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: SETTLE_SEQUENCE_TIMEOUT_MS })
     expect(serverState.pending).toBe(1)
 
     // The server committed d8/series 2, but the client received no offer
@@ -322,7 +330,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
 
     // Roll: series 1 is the pending winner.
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
-    await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: 4000 })
+    await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: SETTLE_SEQUENCE_TIMEOUT_MS })
     expect(serverState.pending).toBe(1)
 
     // Roll Again commits d8 with series 2 as the winner, but the pool refetch
