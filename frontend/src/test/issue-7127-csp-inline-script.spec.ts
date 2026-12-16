@@ -19,9 +19,14 @@
  * `appearance-boot.js` (CSP hashes cover inline payloads, not `src`
  * scripts). Exact SHA-256 (base64) comparisons from this investigation:
  * reported `SbZRXRcWSnGcWOEJkOHnm2bWrnvPoP+uehEq1TjAnig=`; built/deployed
- * index JSON-LD block `kHeTLRMuPArwBxSZnoTF3jxg3egwg0ecBWXBdLchEK8=`;
- * runtime landing JSON-LD `ZnYO3cn62D1uSKD/jTY6TfM9ZAwjuE+WWqd6kthNtaE=`;
- * external `appearance-boot.js` raw bytes (not an inline candidate)
+ * index JSON-LD block textContent (including the source block's leading
+ * newline/indent and trailing newline/indent)
+ * `kHeTLRMuPArwBxSZnoTF3jxg3egwg0ecBWXBdLchEK8=`; runtime landing JSON-LD
+ * at the default canonical origin `https://comic-pile.vercel.app`
+ * (`JSON.stringify(buildLandingStructuredData('https://comic-pile.vercel.app'))`,
+ * compact JSON, no trailing newline)
+ * `ZnYO3cn62D1uSKD/jTY6TfM9ZAwjuE+WWqd6kthNtaE=`; external
+ * `appearance-boot.js` raw bytes (not an inline candidate)
  * `j5TpXfegIyO5KJbpr+SzsfaYpd7Xp5CUVUr/xE/Mihg=`. No executable inline
  * payload in the application matches the reported hash, so there is no
  * app-owned source to remove or move and no CSP weakening is warranted.
@@ -58,6 +63,13 @@ interface CspViolationRecord {
   columnNumber: number
 }
 
+declare global {
+  interface Window {
+    __cspViolations?: CspViolationRecord[]
+    __cspProbe7127?: boolean
+  }
+}
+
 async function installProductionCsp(page: Page): Promise<void> {
   await page.route('**/*', async (route: Route) => {
     const request = route.request()
@@ -73,8 +85,8 @@ async function installProductionCsp(page: Page): Promise<void> {
 
 async function recordCspViolations(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const bag = (window as unknown as { __cspViolations?: unknown[] }).__cspViolations ?? []
-    ;(window as unknown as { __cspViolations?: unknown[] }).__cspViolations = bag
+    const bag = window.__cspViolations ?? []
+    window.__cspViolations = bag
     document.addEventListener('securitypolicyviolation', (event) => {
       bag.push({
         blockedURI: event.blockedURI,
@@ -90,10 +102,7 @@ async function recordCspViolations(page: Page): Promise<void> {
 }
 
 async function readCspViolations(page: Page): Promise<CspViolationRecord[]> {
-  return page.evaluate(
-    () =>
-      ((window as unknown as { __cspViolations?: CspViolationRecord[] }).__cspViolations ?? []),
-  )
+  return page.evaluate(() => window.__cspViolations ?? [])
 }
 
 function isBlockedInlineScript(record: CspViolationRecord): boolean {
@@ -181,9 +190,7 @@ test.describe('Issue #7127: CSP inline-script guard', () => {
     await expect
       .poll(async () => (await readCspViolations(page)).filter(isBlockedInlineScript).length)
       .toBeGreaterThan(0)
-    const probeRan = await page.evaluate(
-      () => (window as unknown as { __cspProbe7127?: boolean }).__cspProbe7127 ?? false,
-    )
+    const probeRan = await page.evaluate(() => window.__cspProbe7127 ?? false)
     expect(probeRan).toBe(false)
   })
 })
