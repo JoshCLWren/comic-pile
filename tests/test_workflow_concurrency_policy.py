@@ -33,24 +33,24 @@ def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
-def test_ci_cancels_superseded_pr_and_main_heads_per_ref() -> None:
-    """CI cancels stale PR heads and older main runs; other refs keep runs.
+def test_ci_caps_pr_runs_in_five_buckets_and_never_cancels() -> None:
+    """CI caps full PR runs at five buckets and never cancels a running head.
 
-    This is the rotisserie adopter contract for the CI workflow: the group
-    keys on the workflow plus PR number (falling back to ref), and
-    cancellation applies to pull_request events and to main-ref runs, so a
-    newer main commit supersedes an older main run instead of queueing
-    behind it. Deploy/release workflows are separate and never cancel.
+    #7194 replaced the old per-ref cancellation (PR-number/ref group, cancel
+    on PR and main events) with five round-robin PR buckets derived from the
+    last digit of run_number - the measured queueing knee. Superseded-head
+    handling survives for queued runs (one pending per bucket, newer replaces
+    older); running heads and main/push/dispatch runs are never cancelled.
+    Deploy/release workflows stay separate.
     """
     concurrency = _workflow("ci.yml")["concurrency"]
-    assert concurrency["group"] == (
-        "ci-${{ github.workflow }}-"
-        "${{ github.event.pull_request.number || github.ref }}"
-    )
-    assert concurrency["cancel-in-progress"] == (
-        "${{ github.event_name == 'pull_request' "
-        "|| github.ref == 'refs/heads/main' }}"
-    )
+    assert concurrency["cancel-in-progress"] is False
+    group = str(concurrency["group"])
+    assert "github.event_name == 'pull_request'" in group
+    assert "pr-bucket-" in group and "-ref-" in group
+    assert "github.event.pull_request.number" not in group
+    assert "github.run_number" in group and "github.ref" in group
+    assert group.count("endsWith(github.run_number,") == 10
 
 
 def test_deploy_production_never_cancels_an_in_flight_deploy() -> None:
