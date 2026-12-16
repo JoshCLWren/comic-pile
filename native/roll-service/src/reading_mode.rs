@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
 use utoipa_axum::router::OpenApiRouter;
 
-/// Current reading-mode state for the active session (wire response).
+/// Current reading-mode state (wire response).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ReadingModeResponse {
     #[schema(required)]
@@ -100,7 +100,7 @@ fn resolve_quiz_answers(answers: &BTreeMap<String, String>) -> Result<(String, S
     }
 }
 
-/// Return the active session's current reading mode (read + get-or-create).
+/// Return the current reading-mode state (read-only; creates nothing).
 #[utoipa::path(
     get,
     path = "/api/v2/reading-mode",
@@ -128,7 +128,7 @@ pub async fn get_reading_mode(
     Ok(Json(response))
 }
 
-/// Set the active session reading mode (quiz answers or manual pair).
+/// Set the reading mode (quiz answers or manual pair).
 #[utoipa::path(
     put,
     path = "/api/v2/reading-mode",
@@ -228,7 +228,7 @@ pub async fn dismiss_reading_mode_suggestion(
     Ok(Json(response))
 }
 
-/// Mark the active session as a candidate for the reading-mode quiz.
+/// Mark the current reading state as a candidate for the reading-mode quiz.
 #[utoipa::path(
     post,
     path = "/api/v2/reading-mode/suggestions",
