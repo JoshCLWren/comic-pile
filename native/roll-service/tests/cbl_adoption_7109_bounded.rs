@@ -250,6 +250,88 @@ async fn adoption_commit_234_entries_across_17_series_completes_with_receipt_710
     assert_eq!(replay_body, body, "receipt replay must be identical");
 }
 
+/// Counts driver commands on this test's current-thread runtime from
+/// `START TRANSACTION` through `COMMIT` (the same recorder shape the
+/// membership suite uses, duplicated here because that fixture is private
+/// to its own test binary). Bound parameter values are never formatted.
+mod transaction_budget {
+    use std::{cell::Cell, future::Future, sync::Once};
+
+    #[derive(Clone, Copy, Debug)]
+    enum Phase {
+        AwaitingStart,
+        Counting(usize),
+        Committed(usize),
+    }
+
+    thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
+    struct Recorder;
+
+    impl log::Log for Recorder {
+        fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
+            meta.level() == log::Level::Debug
+                && matches!(
+                    meta.target(),
+                    "tokio_postgres::query" | "tokio_postgres::simple_query"
+                )
+                && PHASE.get().is_some()
+        }
+
+        fn log(&self, record: &log::Record<'_>) {
+            if !self.enabled(record.metadata()) {
+                return;
+            }
+            let Some(phase) = PHASE.get() else { return };
+            if record.target() == "tokio_postgres::query" {
+                // Never format the event: it includes bound values.
+                if let Phase::Counting(n) = phase {
+                    PHASE.set(Some(Phase::Counting(n + 1)));
+                }
+                return;
+            }
+            match (phase, record.args().to_string().as_str()) {
+                (Phase::AwaitingStart, "executing statement batch: START TRANSACTION") => {
+                    PHASE.set(Some(Phase::Counting(1)));
+                }
+                (Phase::Counting(n), "executing statement batch: COMMIT") => {
+                    PHASE.set(Some(Phase::Committed(n + 1)));
+                }
+                (Phase::Counting(_), _) => {
+                    panic!("unexpected simple query inside adoption transaction")
+                }
+                (Phase::Committed(_), "executing statement batch: START TRANSACTION") => {
+                    panic!("unexpected second adoption transaction");
+                }
+                _ => {}
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
+    pub async fn check_counted<F: Future>(request: F) -> (F::Output, usize) {
+        static INIT: Once = Once::new();
+        INIT.call_once(|| {
+            log::set_logger(&Recorder).expect("install test command recorder");
+            log::set_max_level(log::LevelFilter::Debug);
+        });
+        assert!(PHASE.replace(Some(Phase::AwaitingStart)).is_none());
+        let response = request.await;
+        let phase = PHASE.replace(None);
+        let Some(Phase::Committed(commands)) = phase else {
+            panic!("adoption did not commit a recorded transaction: {phase:?}");
+        };
+        assert!(
+            commands >= 10,
+            "driver recorder observed only {commands} commands"
+        );
+        (response, commands)
+    }
+}
+
+const COMMIT_BUDGET_COMMANDS: usize =
+    comicpile_roll_service::issue_identity::ADOPTION_COMMIT_MAX_STATEMENTS;
+
 /// #7109: the populated-library commit at 234 entries must stay inside the
 /// measured whole-transaction budget (#7121 recorded 36 commands on the
 /// empty-library shape; the populated shape adds fallback/guard reads and
@@ -280,4 +362,3 @@ async fn adoption_commit_234_populated_library_stays_within_whole_transaction_bu
     );
     eprintln!("7109 whole-transaction: populated 234 commands={commands}");
 }
-
