@@ -25,9 +25,9 @@
 //! per-username advisory lock. `bcrypt_verification_does_not_hold_a_pooled_connection`
 //! uses a deterministic Phase-1-hold-then-release checkpoint (pool exhausted,
 //! then a slot freed during bcrypt) instead of a barrier-only race, proving
-//! bcrypt runs with no pooled connection held. The dominant cost stays the
-//! bcrypt verification itself (one per admitted attempt), and the whole burst
-//! path issues at most 8 statements —
+//! bcrypt runs with no pooled connection held. Elapsed wall time is printed
+//! per test; the dominant cost stays the bcrypt verification itself (one per
+//! admitted attempt), and the whole burst path issues at most 8 statements —
 //! 6 application plus `BEGIN`/`COMMIT` — independent of attempt history. The
 //! statement budget is pinned statically by `tests/test_login_sql_budget.py`;
 //! real-PostgreSQL `pg_stat_statements` measurement is deferred to the shared
@@ -46,7 +46,7 @@ use comicpile_roll_service::{
     test_support, AppState,
 };
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::Barrier;
 
 const PASSWORD: &str = "correct-horse-battery";
@@ -181,6 +181,7 @@ async fn simultaneous_failures_at_threshold_cannot_be_bypassed() {
     register(&state, "lockout-concurrent").await;
     seed_attempts(&state, "lockout-concurrent", "198.51.100.11", 4, true).await;
 
+    let started = Instant::now();
     let barrier = Arc::new(Barrier::new(3));
     let mut tasks = Vec::new();
     for offset in 0..2_u16 {
@@ -197,6 +198,8 @@ async fn simultaneous_failures_at_threshold_cannot_be_bypassed() {
     for task in tasks {
         outcomes.push(task.await.unwrap());
     }
+    let elapsed = started.elapsed();
+    println!("2-attempt burst at threshold finished in {elapsed:?}");
     assert_eq!(outcomes.len(), 2);
     for outcome in &outcomes {
         assert!(
@@ -223,6 +226,7 @@ async fn larger_simultaneous_burst_is_capped_at_the_threshold() {
     register(&state, "lockout-burst").await;
 
     const BURST: usize = 8;
+    let started = Instant::now();
     let barrier = Arc::new(Barrier::new(BURST + 1));
     let mut tasks = Vec::new();
     for offset in 0..BURST as u16 {
@@ -238,6 +242,8 @@ async fn larger_simultaneous_burst_is_capped_at_the_threshold() {
     for task in tasks {
         outcomes.push(task.await.unwrap());
     }
+    let elapsed = started.elapsed();
+    println!("{BURST}-attempt burst finished in {elapsed:?}");
     assert_eq!(outcomes.len(), BURST);
     for outcome in &outcomes {
         assert!(
@@ -265,6 +271,7 @@ async fn unknown_username_concurrent_failures_are_capped_at_threshold() {
     let (state, _db) = database(8).await;
     const BURST: usize = 8;
 
+    let started = Instant::now();
     let barrier = Arc::new(Barrier::new(BURST + 1));
     let mut tasks = Vec::new();
     for offset in 0..BURST as u16 {
@@ -280,6 +287,8 @@ async fn unknown_username_concurrent_failures_are_capped_at_threshold() {
     for task in tasks {
         outcomes.push(task.await.unwrap());
     }
+    let elapsed = started.elapsed();
+    println!("{BURST} concurrent unknown-user failures finished in {elapsed:?}");
     assert_eq!(outcomes.len(), BURST);
     for outcome in &outcomes {
         assert!(

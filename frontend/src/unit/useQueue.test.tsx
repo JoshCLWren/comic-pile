@@ -297,14 +297,16 @@ describe('useQueueThreads (bounded incremental loader)', () => {
     expect(result.current.data).toContainEqual(expect.objectContaining({ id: 1, title: 'Batman' }))
 
     listThreads.mockClear()
-    // Released by hand below so keep-previous-data asserts a pending fetch (#7152).
-    let releaseSecondPage: () => void = () => {}
-    listThreads.mockImplementation(() =>
-      new Promise((resolve) => {
-        releaseSecondPage = () =>
-          // SAFETY: the stubbed page supplies only the fields the pager reads
-          resolve({ threads: [{ id: 2, title: 'Batgirl' } as never], next_page_token: null, active_count: 0 })
-      }))
+listThreads.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(
+              // SAFETY: the stubbed page supplies only the fields the pager reads
+              () => resolve({ threads: [{ id: 2, title: 'Batgirl' } as never], next_page_token: null, active_count: 0 }),
+              100,
+            )
+          }),
+      )
 
     rerender({ search: 'bat' })
 
@@ -318,7 +320,6 @@ describe('useQueueThreads (bounded incremental loader)', () => {
       expect(result.current.data).toContainEqual(expect.objectContaining({ id: 1, title: 'Batman' }))
     })
 
-    releaseSecondPage()
     await waitFor(() => expect(result.current.data).toContainEqual(expect.objectContaining({ id: 2, title: 'Batgirl' })))
   })
 

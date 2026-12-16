@@ -109,6 +109,7 @@ fn check_shutdown(incomplete_headers: bool) {
     } else {
         None
     };
+    let shutdown_started = Instant::now();
     assert!(response.starts_with("HTTP/1.1 200"));
     assert!(response.contains(r#"{"status":"ok"}"#));
     assert!(Command::new("kill")
@@ -129,9 +130,7 @@ fn check_shutdown(incomplete_headers: bool) {
         thread::sleep(Duration::from_millis(10));
     }
     let output = child.wait_with_output().unwrap();
-    // The try_wait poll loop above only exits when the child has exited (its
-    // deadline panics otherwise); the exit itself is the deterministic
-    // evidence of a completed graceful drain, pinned exactly here.
+    assert!(shutdown_started.elapsed() < Duration::from_secs(2));
     assert!(output.status.success() || incomplete_headers);
     let logs = format!(
         "{}{}",

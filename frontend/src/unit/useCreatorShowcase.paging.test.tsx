@@ -284,6 +284,7 @@ describe('creator showcase paging (#6869)', () => {
       attempts += 1
       if (attempts === 1) return page(1, [1], 'p2')
       if (attempts === 2) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
         throw new Error('restart failed')
       }
       return page(2, [3], null)

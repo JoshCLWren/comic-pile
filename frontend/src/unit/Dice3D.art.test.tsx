@@ -88,13 +88,10 @@ const PER_FACE_DICE: DiceSide[] = [2, 4, 6, 8, 10, 12, 20, 30]
 const cover = (face: number, sides: number) =>
   `https://comicvine.gamespot.com/a/uploads/scale_large/1/${sides}/${face}-cover.jpg`
 
-/** Fixture issue ids offset into a distinct range from face numbers. */
-const FIXTURE_ISSUE_ID_OFFSET = 100
-
 function fullArt(sides: number): DiceFaceArt[] {
   return Array.from({ length: sides }, (_, index) => ({
     face: index + 1,
-    issueId: index + FIXTURE_ISSUE_ID_OFFSET,
+    issueId: index + 100,
     threadId: index + 1,
     coverUrl: cover(index + 1, sides),
     identityLabel: `Issue ${index + 1}`,

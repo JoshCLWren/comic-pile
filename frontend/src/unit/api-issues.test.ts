@@ -1,6 +1,5 @@
 import { beforeEach, expect, it } from 'vitest'
 
-import { THREAD_ISSUES_PAGE_SIZE } from '../hooks/useThreadIssues'
 import { createIssuesApi } from '../services/api-issues'
 import { createHttpClientStub } from './httpClientStub'
 
@@ -101,10 +100,10 @@ it('splits large migrations into server-bounded create ranges', async () => {
     .mockResolvedValueOnce({ issues: second, next_page_token: null })
 
   const allIssues = [...first, ...second]
-  for (let offset = 0; offset < allIssues.length; offset += THREAD_ISSUES_PAGE_SIZE) {
+  for (let offset = 0; offset < allIssues.length; offset += 100) {
     client.get.mockResolvedValueOnce({
-      issues: allIssues.slice(offset, offset + THREAD_ISSUES_PAGE_SIZE),
-      next_page_token: offset + THREAD_ISSUES_PAGE_SIZE < allIssues.length ? String(offset + THREAD_ISSUES_PAGE_SIZE) : null,
+      issues: allIssues.slice(offset, offset + 100),
+      next_page_token: offset + 100 < allIssues.length ? String(offset + 100) : null,
     })
   }
   await issuesApi.migrateThread(42, 1205, 1205)
@@ -148,10 +147,10 @@ it('resumes a partial migration without marking already-read issues again', asyn
     id: index + 1, status: 'unread',
   }))
   const mockPages = () => {
-    for (let offset = 0; offset < rows.length; offset += THREAD_ISSUES_PAGE_SIZE) {
+    for (let offset = 0; offset < rows.length; offset += 100) {
       client.get.mockResolvedValueOnce({
-        issues: rows.slice(offset, offset + THREAD_ISSUES_PAGE_SIZE),
-        next_page_token: offset + THREAD_ISSUES_PAGE_SIZE < rows.length ? String(offset + THREAD_ISSUES_PAGE_SIZE) : null,
+        issues: rows.slice(offset, offset + 100),
+        next_page_token: offset + 100 < rows.length ? String(offset + 100) : null,
       })
     }
   }

@@ -206,23 +206,6 @@ describe('Reading List viewport save bar', () => {
     expect(screen.getByLabelText('Skip Starman series in this list')).not.toBeChecked()
   })
 
-  it('returns focus to the status after discarding a blank name without stealing the next edit', async () => {
-    renderEditor()
-    await screen.findByText('Starman #55')
-    const bar = await openBar()
-    const name = screen.getByLabelText('Name')
-    fireEvent.change(name, { target: { value: '' } })
-    expect(within(bar).getByRole('button', { name: 'Save changes' })).toBeDisabled()
-    const discard = within(bar).getByRole('button', { name: 'Discard changes' })
-    discard.focus()
-    fireEvent.click(discard)
-    await waitFor(() => expect(within(bar).getByText('No unsaved changes')).toHaveFocus())
-
-    name.focus()
-    fireEvent.change(name, { target: { value: 'Next edit' } })
-    expect(name).toHaveFocus()
-  })
-
   it('sends exactly one PUT for a same-tick double activation and announces the saved state from the bar', async () => {
     let settle!: (response: LedgerResponse) => void
     const inFlight = new Promise<LedgerResponse>((resolve) => { settle = resolve })

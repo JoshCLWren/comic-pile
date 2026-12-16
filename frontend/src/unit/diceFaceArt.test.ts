@@ -9,16 +9,13 @@ import type { DiceFaceArt } from '../components/diceTypes'
 
 const REAL_SOLIDS = DICE_LADDER
 
-/** Fixture issue ids: face 0 keeps id 0 (the roll-again face); others offset into a distinct id range. */
-const FIXTURE_ISSUE_ID_OFFSET = 100
-
 function exactFaces(sides: number): DiceFaceArt[] {
   return Array.from({ length: getDiceFaceCount(sides) }, (_, index) => ({
     face: index + 1,
-    issueId: index === 0 ? 0 : index + FIXTURE_ISSUE_ID_OFFSET,
+    issueId: index === 0 ? 0 : index + 100,
     threadId: 700 + index,
     coverUrl: `https://covers.test/${sides}/${index + 1}.jpg`,
-    identityLabel: `Issue #${index === 0 ? 0 : index + FIXTURE_ISSUE_ID_OFFSET}`,
+    identityLabel: `Issue #${index === 0 ? 0 : index + 100}`,
   }))
 }
 
@@ -30,7 +27,7 @@ describe('comic-faced dice artwork resolution', () => {
       faces.forEach((face, index) => {
         expect(face.face).toBe(index + 1)
         expect(face.state).toBe('art')
-        expect(face.issueId).toBe(index === 0 ? 0 : index + FIXTURE_ISSUE_ID_OFFSET)
+        expect(face.issueId).toBe(index === 0 ? 0 : index + 100)
         expect(face.threadId).toBe(700 + index)
         expect(face.coverUrl).toBe(`https://covers.test/${sides}/${index + 1}.jpg`)
       })
@@ -43,7 +40,7 @@ describe('comic-faced dice artwork resolution', () => {
       for (const value of [1, Math.ceil(sides / 2), sides]) {
         const winner = getWinningDiceFaceArt(art, sides, value)
         expect(winner.face).toBe(value)
-        expect(winner.issueId).toBe(value === 1 ? 0 : value - 1 + FIXTURE_ISSUE_ID_OFFSET)
+        expect(winner.issueId).toBe(value === 1 ? 0 : value + 99)
         expect(winner.state).toBe('art')
       }
     }

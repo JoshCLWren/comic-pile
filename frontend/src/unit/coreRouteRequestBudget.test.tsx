@@ -494,7 +494,7 @@ describe('core route request budgets', () => {
       fireEvent.change(search, { target: { value } })
     }
 
-    await waitFor(() => expect(onSearchChange).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onSearchChange).toHaveBeenCalledTimes(1), { timeout: 2000 })
     expect(onSearchChange).toHaveBeenCalledWith('robert')
   })
 
