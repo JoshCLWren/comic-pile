@@ -812,25 +812,20 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     const mesh = diceMock.lastMesh
     if (mesh == null) throw new Error('the mounted die must have a mesh')
     const mid = { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }
-    const callsBeforePause = onPreviewFace.mock.calls.length
 
     rerender(<Dice3D {...props} idlePaused />)
-    frames.tick(2224)
-    frames.tick(3200)
+    frames.tick(2224); frames.tick(3200)
     expect({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }).toEqual(mid)
     const callsDuringPause = onPreviewFace.mock.calls.length
     frames.tick(4200)
     expect(onPreviewFace.mock.calls.length).toBe(callsDuringPause)
 
-    // Resuming after a long pause starts from the held pose (no jump).
     rerender(<Dice3D {...props} />)
     frames.tick(5016)
     expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.05)
     frames.tick(5032)
     expect(poseStep(mid, mesh.rotation)).toBeGreaterThan(0)
-    // Caption source still receives actual visible faces via onPreviewFace.
-    const last = onPreviewFace.mock.calls.at(-1)?.[0]
-    expect(typeof last).toBe('number')
+    const last = onPreviewFace.mock.calls.at(-1)?.[0] as number
     expect(last).toBeGreaterThanOrEqual(1)
     expect(last).toBeLessThanOrEqual(20)
     unmount()
