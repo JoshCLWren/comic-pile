@@ -9635,8 +9635,7 @@
             "format": "int32",
             "type": "integer"
           },
-          "linked_lists": {
-            "description": "Canonical Reading Lists containing this group's members (#6509).\nReplaces the legacy Plan-node link: no Plan document is read.",
+          "linked_plans": {
             "items": {
               "$ref": "#/components/schemas/NativeDependencyGroupSummary"
             },
@@ -9657,7 +9656,7 @@
           "name",
           "created_at",
           "memberships",
-          "linked_lists"
+          "linked_plans"
         ],
         "type": "object"
       },
@@ -16854,11 +16853,10 @@
         "type": "string"
       },
       "TagTargetType": {
-        "description": "Kinds of record a tag can be assigned to.\n\nDocumentation-only: the handlers reject any other request value with 400.\n`ReadingList` is the canonical target; `ContinuityPlan` is retained only\nso pre-migration assignments remain visible and removable.",
+        "description": "Kinds of record a tag can be assigned to.\n\nDocumentation-only: the handlers reject any other request value with 400.",
         "enum": [
           "Issue",
           "Thread",
-          "ReadingList",
           "ContinuityPlan"
         ],
         "type": "string"

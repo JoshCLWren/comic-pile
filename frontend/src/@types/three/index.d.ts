@@ -90,8 +90,6 @@ declare module 'three' {
     domElement: HTMLCanvasElement
     setSize(width: number, height: number): void
     setPixelRatio(ratio: number): void
-    setViewport(x: number, y: number, width: number, height: number): void
-    setScissor(x: number, y: number, width: number, height: number): void
     setClearColor(color: number, alpha?: number): void
     render(scene: Scene, camera: PerspectiveCamera): void
     dispose(): void

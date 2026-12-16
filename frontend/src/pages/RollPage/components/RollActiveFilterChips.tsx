@@ -56,8 +56,7 @@ const chipClass =
 
 const KIND_PREFIX: Record<Chip['kind'], string> = { format: 'Format', include: 'Include', exclude: 'Exclude' }
 
-export function RollActiveFilterChips({ saved, chips, disabled, onRemove, ariaLabel = 'Active Roll filters' }: {
-  ariaLabel?: string
+export function RollActiveFilterChips({ saved, chips, disabled, onRemove }: {
   saved: RollTagFiltersResponse
   chips: Chip[]
   disabled: boolean
@@ -66,7 +65,7 @@ export function RollActiveFilterChips({ saved, chips, disabled, onRemove, ariaLa
   const includeMode = parseRollTagIncludeMode(saved.include_mode)
   const includes = chips.filter((chip) => chip.kind === 'include')
   return (
-    <ul className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label={ariaLabel}>
+    <ul className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="Active Roll filters">
       {chips.map((chip, index) => (
         <li key={chip.key} className="contents">
           {chip.kind === 'include' && chip === includes[0] && includes.length > 1 && (

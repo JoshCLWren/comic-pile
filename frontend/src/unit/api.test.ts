@@ -3,9 +3,6 @@ import { createApiClient, setAccessToken } from '../services/api'
 import { createApiServiceSet } from './apiServiceSet'
 import { createTransportDouble } from './transportDouble'
 
-/** Mirrors AUTH_BOOTSTRAP_TIMEOUT_MS in App.tsx, which is not exported. */
-const AUTH_BOOTSTRAP_TIMEOUT_MS = 15000
-
 const transport = createTransportDouble()
 const client = createApiClient(() => transport)
 
@@ -201,14 +198,14 @@ it('reads the current user through the typed auth operation with transport confi
   get.mockResolvedValue(user)
 
   const result = await authApi.me({
-    timeout: AUTH_BOOTSTRAP_TIMEOUT_MS,
+    timeout: 15000,
     skipAuthRedirect: true,
     skipAuthRefresh: true,
   })
 
   expect(result).toEqual(user)
   expect(get).toHaveBeenCalledWith('/v2/auth/me', {
-    timeout: AUTH_BOOTSTRAP_TIMEOUT_MS,
+    timeout: 15000,
     skipAuthRedirect: true,
     skipAuthRefresh: true,
   })

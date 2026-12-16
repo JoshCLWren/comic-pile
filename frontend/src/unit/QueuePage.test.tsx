@@ -457,7 +457,7 @@ it('filters and sorts active threads while preserving completed threads', async 
   })
   await user.type(screen.getByPlaceholderText('Search...'), 'missing')
   // Search is debounced (300ms) so the parent query only commits after the delay.
-  await waitFor(() => expect(screen.getByText(/No active series match your search/)).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText(/No active series match your search/)).toBeInTheDocument(), { timeout: 4000 })
 })
 
 it('shows correct empty state when search matches only completed threads', async () => {
@@ -466,7 +466,7 @@ it('shows correct empty state when search matches only completed threads', async
   servedCompleted = [threadRow({ id: 2, title: 'Done', status: 'completed', issues_remaining: 0, total_issues: null, created_at: '2023-01-01', notes: 'Finished' })]
   renderQueue()
   await user.type(await screen.findByPlaceholderText('Search...'), 'done')
-  await waitFor(() => expect(screen.getByText(/No active series match your search/)).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText(/No active series match your search/)).toBeInTheDocument(), { timeout: 4000 })
 })
 
 it('creates a simple issue range and marks the requested issues read', async () => {

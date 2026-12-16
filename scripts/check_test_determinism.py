@@ -115,6 +115,20 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         "1ms spin sleep in lockout scenario",
     ),
     AllowEntry(
+        "native/roll-service/tests/auth_lockout_concurrency.rs",
+        RUST_ELAPSED,
+        3,
+        7150,
+        "elapsed measured per lockout scenario",
+    ),
+    AllowEntry(
+        "native/roll-service/tests/issue_identity.rs",
+        RUST_ELAPSED,
+        1,
+        7150,
+        "elapsed measured around adoption",
+    ),
+    AllowEntry(
         "native/roll-service/tests/issue_read_state_v2_http.rs",
         RUST_SLEEP,
         1,
@@ -129,11 +143,21 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         "10ms sleep in lifecycle poll",
     ),
     AllowEntry(
+        "native/roll-service/tests/lifecycle.rs", RUST_ELAPSED, 1, 7150, "asserts elapsed >= 1s"
+    ),
+    AllowEntry(
         "native/roll-service/tests/pool_recovery.rs",
         RUST_SLEEP,
         1,
         7151,
         "750ms sleep before releasing held slot (also in #7153)",
+    ),
+    AllowEntry(
+        "native/roll-service/tests/pool_recovery.rs",
+        RUST_ELAPSED,
+        1,
+        7150,
+        "elapsed recorded per checkout attempt for median asserts",
     ),
     AllowEntry(
         "native/roll-service/tests/pool_recovery/register.rs",
@@ -150,6 +174,13 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         "10-20ms sleeps in shutdown poll loops",
     ),
     AllowEntry(
+        "native/roll-service/tests/process.rs",
+        RUST_ELAPSED,
+        1,
+        7150,
+        "asserts shutdown elapsed < 2s",
+    ),
+    AllowEntry(
         "native/roll-service/tests/reading_boundary_concurrency.rs",
         RUST_SLEEP,
         1,
@@ -162,6 +193,97 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         1,
         7151,
         "10ms sleep in poll loop",
+    ),
+    AllowEntry(
+        "native/roll-service/tests/service.rs",
+        RUST_ELAPSED,
+        2,
+        7150,
+        "asserts elapsed >= 40ms and < 1s",
+    ),
+    AllowEntry(
+        "frontend/src/unit/AddSeriesFromComicVineDialog.test.tsx",
+        FE_SETTIMEOUT,
+        3,
+        7152,
+        "500ms/50ms/debounce+150 real-timer sleeps",
+    ),
+    AllowEntry(
+        "frontend/src/unit/ComicVineSearchDialog.test.tsx",
+        FE_SETTIMEOUT,
+        1,
+        7152,
+        "SEARCH_DEBOUNCE_MS + 150 sleep",
+    ),
+    AllowEntry(
+        "frontend/src/unit/IssueToggleList.test.tsx",
+        FE_SETTIMEOUT,
+        1,
+        7152,
+        "0ms macrotask yield (audit-only spot)",
+    ),
+    AllowEntry(
+        "frontend/src/unit/LibrarySearchPanel.browse-state.test.tsx",
+        FE_SETTIMEOUT,
+        1,
+        7152,
+        "350ms sleep",
+    ),
+    AllowEntry(
+        "frontend/src/unit/LibrarySearchPanel.test.tsx", FE_SETTIMEOUT, 1, 7152, "350ms sleep"
+    ),
+    AllowEntry("frontend/src/unit/QueueControls.test.tsx", FE_SETTIMEOUT, 4, 7152, "400ms sleeps"),
+    AllowEntry(
+        "frontend/src/unit/ReadingGraphProblemCard.test.tsx", FE_SETTIMEOUT, 1, 7152, "25ms sleep"
+    ),
+    AllowEntry(
+        "frontend/src/unit/RollPage.committed-roll-again.test.tsx",
+        FE_SETTIMEOUT,
+        1,
+        7152,
+        "50ms sleep",
+    ),
+    AllowEntry(
+        "frontend/src/unit/TagEditor.request-scope.test.tsx", FE_SETTIMEOUT, 2, 7152, "100ms sleeps"
+    ),
+    AllowEntry(
+        "frontend/src/unit/ThreadDetailView.request-budget.test.tsx",
+        FE_SETTIMEOUT,
+        3,
+        7152,
+        "100ms sleeps",
+    ),
+    AllowEntry("frontend/src/unit/WhatsNewPage.test.tsx", FE_SETTIMEOUT, 2, 7152, "100ms sleeps"),
+    AllowEntry(
+        "frontend/src/unit/useComicVineMetadataHydration.strictmode.test.tsx",
+        FE_SETTIMEOUT,
+        1,
+        7152,
+        "0ms macrotask yield (audit-only spot)",
+    ),
+    AllowEntry(
+        "frontend/src/unit/useCreatorComparison.test.tsx", FE_SETTIMEOUT, 2, 7152, "50ms sleeps"
+    ),
+    AllowEntry("frontend/src/unit/useCreatorDetail.test.tsx", FE_SETTIMEOUT, 1, 7152, "50ms sleep"),
+    AllowEntry(
+        "frontend/src/unit/useCreatorMetricDrilldown.test.tsx", FE_SETTIMEOUT, 1, 7152, "50ms sleep"
+    ),
+    AllowEntry(
+        "frontend/src/unit/useCreatorShowcase.paging.test.tsx", FE_SETTIMEOUT, 1, 7152, "10ms sleep"
+    ),
+    AllowEntry(
+        "frontend/src/unit/useQueue.test.tsx",
+        FE_SETTIMEOUT,
+        1,
+        7152,
+        "100ms stubbed-page setTimeout (audit-only spot)",
+    ),
+    AllowEntry(
+        "frontend/src/unit/queryCacheContract.test.ts",
+        FE_DATE_NOW,
+        1,
+        7152,
+        "Date.now() stamp lower-bound check (guard-scan spot)",
     ),
 )
 

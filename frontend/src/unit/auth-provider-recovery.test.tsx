@@ -7,9 +7,6 @@ import { clearAccessToken, getAccessToken, setAccessToken } from '../services/ap
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-/** Mirrors AUTH_BOOTSTRAP_TIMEOUT_MS in App.tsx and RESUME_REQUEST_TIMEOUT_MS in ResumeRecovery.tsx, both unexported. */
-const SESSION_RECOVERY_TIMEOUT_MS = 15000
-
 let transport: ReadingListTransport
 let meResponder: () => LedgerResponse | Promise<LedgerResponse>
 let refreshResponder: () => LedgerResponse | Promise<LedgerResponse>
@@ -280,7 +277,7 @@ describe('AuthProvider transient recovery', () => {
     expect(meCalls()).toHaveLength(2)
     expect(meCalls().at(-1)?.path).toBe('/api/v2/auth/me')
     expect(transport.ledger.requests().some((r) => r.path === '/api/v2/users/me/preferences')).toBe(false)
-  })
+  }, 15000)
 
   it('logs out when explicit recovery proves the persistent session is invalid', async () => {
     meSequence(meOk('reader'))
@@ -291,7 +288,7 @@ describe('AuthProvider transient recovery', () => {
     meResponder = meStatus(401)
     refreshResponder = () => ({ status: 401, data: { detail: 'refresh rejected' } })
     await act(async () => {
-      await expect(auth!.recoverSession(SESSION_RECOVERY_TIMEOUT_MS)).rejects.toMatchObject({ response: { status: 401 } })
+      await expect(auth!.recoverSession(15000)).rejects.toMatchObject({ response: { status: 401 } })
     })
 
     expect(auth?.authState.status).toBe('unauthenticated')
@@ -307,7 +304,7 @@ describe('AuthProvider transient recovery', () => {
     // /auth/me fails with 503 -- recovery must not rotate the refresh token
     meResponder = meStatus(503)
     await act(async () => {
-      await expect(auth!.recoverSession(SESSION_RECOVERY_TIMEOUT_MS)).rejects.toMatchObject({ response: { status: 503 } })
+      await expect(auth!.recoverSession(15000)).rejects.toMatchObject({ response: { status: 503 } })
     })
 
     // Transient /auth/me failure does not rotate the refresh token
@@ -373,7 +370,7 @@ describe('AuthProvider transient recovery', () => {
     refreshResponder = () => refreshOk()
 
     await act(async () => {
-      await auth!.revalidateSession(SESSION_RECOVERY_TIMEOUT_MS)
+      await auth!.revalidateSession(15000)
     })
 
     expect(auth?.authState.status).toBe('authenticated')
@@ -389,7 +386,7 @@ describe('AuthProvider transient recovery', () => {
     // /auth/me returns 503 -- recovery must retry /auth/me, not rotate the refresh token
     meResponder = meStatus(503)
     await act(async () => {
-      await expect(auth!.recoverSession(SESSION_RECOVERY_TIMEOUT_MS)).rejects.toMatchObject({ response: { status: 503 } })
+      await expect(auth!.recoverSession(15000)).rejects.toMatchObject({ response: { status: 503 } })
     })
 
     expect(auth?.authState.status).toBe('service_unavailable')
@@ -409,7 +406,7 @@ describe('AuthProvider transient recovery', () => {
     refreshResponder = () => refreshOk()
 
     await act(async () => {
-      await auth!.recoverSession(SESSION_RECOVERY_TIMEOUT_MS)
+      await auth!.recoverSession(15000)
     })
 
     expect(auth?.authState.status).toBe('authenticated')
@@ -430,7 +427,7 @@ describe('AuthProvider transient recovery', () => {
     refreshResponder = () => ({ status: 503, data: { detail: 'refresh unavailable' } })
 
     await act(async () => {
-      await expect(auth!.recoverSession(SESSION_RECOVERY_TIMEOUT_MS)).rejects.toMatchObject({ response: { status: 503 } })
+      await expect(auth!.recoverSession(15000)).rejects.toMatchObject({ response: { status: 503 } })
     })
 
     expect(auth?.authState.status).toBe('service_unavailable')
@@ -452,8 +449,8 @@ describe('AuthProvider transient recovery', () => {
     })
     meResponder = () => sharedRequest
 
-    const first = auth!.recoverSession(SESSION_RECOVERY_TIMEOUT_MS)
-    const second = auth!.recoverSession(SESSION_RECOVERY_TIMEOUT_MS)
+    const first = auth!.recoverSession(15000)
+    const second = auth!.recoverSession(15000)
 
     await act(async () => {
       resolveFirst({ data: { username: 'reader', email: 'reader@example.com' } })

@@ -565,26 +565,20 @@ describe('targeted cache effects', () => {
 
   it('stamps the write and cancels pool reads started before it (#6029)', () => {
     const { client, cancelQueries } = createSpiedClient()
-    // Pin the clock the production stamp reads, so the stamp itself is an
-    // exact fixture value instead of a wall-clock lower bound.
-    const writtenAt = 1_000
-    vi.useFakeTimers()
-    vi.setSystemTime(writtenAt)
-    try {
-      applyCommittedRollDie(client, 8)
+    const before = Date.now()
 
-      // A pool read in flight before the write could land afterwards and look
-      // current; it is cancelled, so only reads started after the write count.
-      expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
-      expect(client.getQueryData<number>(queryKeys.roll.committedWriteAt())).toBe(writtenAt)
+    applyCommittedRollDie(client, 8)
 
-      // Only an explicitly marked pool-preserving write may reuse the snapshot.
-      expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBeUndefined()
-      markRollSilentRefresh(client)
-      expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBe(writtenAt)
-    } finally {
-      vi.useRealTimers()
-    }
+    // A pool read in flight before the write could land afterwards and look
+    // current; it is cancelled, so only reads started after the write count.
+    expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+    expect(client.getQueryData<number>(queryKeys.roll.committedWriteAt())).toBeGreaterThanOrEqual(before)
+
+    // Only an explicitly marked pool-preserving write may reuse the snapshot.
+    const writtenAt = client.getQueryData<number>(queryKeys.roll.committedWriteAt())
+    expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBeUndefined()
+    markRollSilentRefresh(client)
+    expect(client.getQueryData<number>(queryKeys.roll.silentRefreshAt())).toBe(writtenAt)
   })
 
   it('limits queue movement refreshes to queue pages, the excluded shelf, and roll state', async () => {

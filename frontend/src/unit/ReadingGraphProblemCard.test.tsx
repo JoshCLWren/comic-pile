@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReadingGraphProblemCard } from '../components/ReadingGraphProblemCard'
@@ -89,15 +89,6 @@ function renderCard({ enabled }: { enabled?: boolean } = {}) {
       <ReadingGraphProblemCard enabled={enabled} />
     </QueryClientProvider>,
   )
-}
-
-/** Drain promise continuations instead of sleeping (#7152); a disabled read never schedules work. */
-async function drainSettledWork(rounds = 10): Promise<void> {
-  for (let round = 0; round < rounds; round += 1) {
-    await act(async () => {
-      await Promise.resolve()
-    })
-  }
 }
 
 beforeEach(() => {
@@ -195,7 +186,7 @@ describe('ReadingGraphProblemCard', () => {
 
     renderCard({ enabled: false })
 
-    await drainSettledWork()
+    await new Promise((resolve) => setTimeout(resolve, 25))
     expect(ledger.summary()[GRAPH]).toBeUndefined()
     expect(screen.queryByText('Reading order needs repair')).not.toBeInTheDocument()
   })

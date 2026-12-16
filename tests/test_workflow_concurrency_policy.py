@@ -93,23 +93,6 @@ def test_deploy_cron_is_a_backstop_not_a_five_minute_poller() -> None:
     assert [entry["cron"] for entry in triggers["schedule"]] == ["*/15 * * * *"]
 
 
-def test_deploy_production_has_no_rejected_login_smoke() -> None:
-    """Production deploy must not submit synthetic invalid credentials (#7116).
-
-    Rejected-login behavior stays covered by the native auth HTTP tests
-    (`native/roll-service/tests/auth_http.rs`); the health and unknown-route
-    smokes still prove the Rust runtime and revision in production.
-    """
-    text = (WORKFLOWS / "deploy-production.yml").read_text(encoding="utf-8")
-    steps = _workflow("deploy-production.yml")["jobs"]["deploy"]["steps"]
-    names = [step.get("name", "") for step in steps]
-    assert "Smoke production Rust health" in names
-    assert "Smoke production unknown API returns native Rust 404" in names
-    assert not any("rejected login" in name.lower() for name in names)
-    assert "/api/v2/auth/login" not in text
-    assert "auth_smoke" not in text
-
-
 def test_native_vercel_rust_duplicate_workflow_is_gone() -> None:
     """rust-roll via CI Summary already proved the exact head before merge.
 

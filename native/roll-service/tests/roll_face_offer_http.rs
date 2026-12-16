@@ -378,8 +378,7 @@ async fn automatic_roll_again_never_snoozes_or_steps_the_die() {
     let reader = reader_with_series(2).await;
     reader.manual(20).await;
     let mut saw_roll_again = false;
-    let deadline = std::time::Instant::now() + test_support::HANG_GUARD_TIMEOUT;
-    loop {
+    for _ in 0..10 {
         let die = reader.die().await;
         let rolls = reader.event_count("roll").await;
         let snoozes = reader.event_count("snooze").await;
@@ -396,18 +395,10 @@ async fn automatic_roll_again_never_snoozes_or_steps_the_die() {
         }
         reader.reset_dice().await;
         reader.manual(20).await;
-        if saw_roll_again {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the plan never exposed Roll Again within {:?}",
-            test_support::HANG_GUARD_TIMEOUT
-        );
     }
-    // d20 with two comics has 18 Roll Again faces; reaching the hang guard
-    // without one would be a broken plan, but the invariant assertions above
-    // do not depend on this branch being taken.
+    // d20 with two comics has 18 Roll Again faces; ten attempts without one
+    // would be a broken plan, but the invariant assertions above do not
+    // depend on this branch being taken.
     assert!(
         saw_roll_again,
         "the plan must expose Roll Again when it has vacancies"

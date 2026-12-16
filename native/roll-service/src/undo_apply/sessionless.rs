@@ -148,7 +148,6 @@ pub async fn undo_snapshot(
 ) -> Result<StatusCode, ApiError> {
     const MAX_RETRIES: u32 = 3;
     const INITIAL_DELAY_MS: u64 = 100;
-    const MAX_DELAY_MS: u64 = 1_000;
 
     for attempt in 0..MAX_RETRIES {
         let mut pending = db::checkout(&state).await?;
@@ -249,9 +248,7 @@ pub async fn undo_snapshot(
                 let is_deadlock = matches!(&error, ApiError::DeadlockDetected);
                 if is_deadlock && attempt < MAX_RETRIES - 1 {
                     tokio::time::sleep(std::time::Duration::from_millis(
-                        INITIAL_DELAY_MS
-                            .saturating_mul(2_u64.saturating_pow(attempt))
-                            .min(MAX_DELAY_MS),
+                        INITIAL_DELAY_MS * (2_u64.pow(attempt)),
                     ))
                     .await;
                     continue;

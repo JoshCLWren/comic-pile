@@ -339,8 +339,7 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
     // Walk every page with a tiny limit; no issue repeats and the cursor ends.
     let mut seen = Vec::new();
     let mut token_param: Option<String> = None;
-    let deadline = std::time::Instant::now() + test_support::HANG_GUARD_TIMEOUT;
-    loop {
+    for _ in 0..10 {
         let mut path = "/api/v2/library/issueMatches?scope=library&limit=2".to_owned();
         if let Some(ref page_token) = token_param {
             path.push_str(&format!("&page_token={page_token}"));
@@ -356,7 +355,7 @@ async fn search_filters_multiple_facets_and_paginates_without_duplicates() {
             seen.push(id);
         }
         token_param = body["next_page_token"].as_str().map(str::to_owned);
-        if token_param.is_none() || std::time::Instant::now() >= deadline {
+        if token_param.is_none() {
             break;
         }
     }

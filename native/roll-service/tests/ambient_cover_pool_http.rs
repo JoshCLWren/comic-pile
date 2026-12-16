@@ -149,8 +149,7 @@ async fn get(state: &Arc<AppState>, token: &str, path: &str) -> (StatusCode, Val
 async fn walk_all(state: &Arc<AppState>, token: &str, page: &str) -> Vec<Value> {
     let mut seen: Vec<Value> = Vec::new();
     let mut page_token: Option<String> = None;
-    let deadline = std::time::Instant::now() + test_support::HANG_GUARD_TIMEOUT;
-    loop {
+    for _ in 0..100 {
         let mut path = page.to_owned();
         if let Some(ref token_value) = page_token {
             path.push_str(&format!("&page_token={token_value}"));
@@ -170,12 +169,8 @@ async fn walk_all(state: &Arc<AppState>, token: &str, page: &str) -> Vec<Value> 
         if page_token.is_none() {
             return seen;
         }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "cover pagination never exhausted within {:?}",
-            test_support::HANG_GUARD_TIMEOUT
-        );
     }
+    panic!("cover pagination never exhausted");
 }
 
 #[tokio::test]

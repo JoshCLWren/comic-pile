@@ -52,7 +52,7 @@ facet_refs AS (
 "#;
 
 // Effective tags: direct Issue/Thread assignments plus tags inherited from
-// the viewer's own Reading Lists (canonical entries only, #6509). Global
+// viewer-owned plans (retained snapshot or authoritative linked list). Global
 // tags and the viewer's private tags are both visible; another reader's
 // private tag never is. UNION ALL avoids the OR-join that defeats index usage.
 const TAG_SOURCE_CTE: &str = r#"
@@ -69,8 +69,20 @@ tag_source AS (
   UNION
   SELECT DISTINCT o.id AS issue_id, ta.tag_id
   FROM owned o
-  JOIN tag_assignments ta ON ta.target_type = 'ReadingList'
-  JOIN custom_cbl_lists l ON l.id = ta.target_id AND l.user_id = $1
+  JOIN tag_assignments ta ON ta.target_type = 'ContinuityPlan'
+  JOIN continuity_plans cp ON cp.id = ta.target_id AND cp.user_id = $1
+  JOIN tags tg ON tg.id = ta.tag_id AND (tg.scope = 'global' OR tg.owner_user_id = $1)
+  WHERE EXISTS (
+    SELECT 1 FROM reading_plan_issues rp
+    WHERE rp.plan_id = cp.id AND rp.issue_id = o.id
+  )
+  UNION
+  SELECT DISTINCT o.id AS issue_id, ta.tag_id
+  FROM owned o
+  JOIN tag_assignments ta ON ta.target_type = 'ContinuityPlan'
+  JOIN continuity_plans cp ON cp.id = ta.target_id AND cp.user_id = $1
+  JOIN reading_plan_sources s ON s.plan_id = cp.id
+  JOIN custom_cbl_lists l ON l.id = s.custom_cbl_list_id AND l.user_id = cp.user_id
   JOIN custom_cbl_entries e ON e.list_id = l.id AND e.issue_id = o.id
   JOIN tags tg ON tg.id = ta.tag_id AND (tg.scope = 'global' OR tg.owner_user_id = $1)
 ),

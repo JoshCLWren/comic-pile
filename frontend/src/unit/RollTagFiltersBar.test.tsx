@@ -112,7 +112,7 @@ describe('RollTagFiltersBar (#6512)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save tag filters' }))
 
-    const active = await screen.findByRole('list', { name: 'Active Roll tag filters' })
+    const active = await screen.findByRole('list', { name: 'Active Roll filters' })
     expect(active).toHaveTextContent('All of')
     expect(active).toHaveTextContent('Horror')
     expect(active).toHaveTextContent('Capes')
@@ -207,10 +207,11 @@ describe('RollTagFiltersBar (#6512)', () => {
     )
     expect(screen.getByText(/every series is filtered out/i)).toBeInTheDocument()
     expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Filters, 3 active' })).toBeInTheDocument()
+    const active = await screen.findByRole('list', { name: 'Active Roll filters' })
+    expect(active).toHaveTextContent('Excluding')
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear tag filters' }))
-    await screen.findByRole('button', { name: 'Filters' })
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Active Roll filters' })).not.toBeInTheDocument())
     expect(saveFilters).toHaveBeenCalledTimes(1)
   })
 })
@@ -230,8 +231,7 @@ describe('Roll Filters control (#6938)', () => {
     saved = savedFrom({ include_tag_ids: [1, 2], exclude_tag_ids: [3], include_mode: 'any' })
     renderWithRollResources(<RollTagFiltersBar />)
     expect(await screen.findByRole('button', { name: 'Filters, 3 active' })).toBeInTheDocument()
-    const dialog = await openFilters()
-    const active = within(dialog).getByRole('list', { name: 'Active Roll tag filters' })
+    const active = screen.getByRole('list', { name: 'Active Roll filters' })
     expect(active).toHaveTextContent('Any of')
     expect(active).toHaveTextContent('Excluding')
 
