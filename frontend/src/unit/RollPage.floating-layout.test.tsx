@@ -20,6 +20,7 @@ import { cast } from '../utils/cast'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import type { RateResponsePayload } from '../types'
+import { writeRollSnoozes } from '../services/api-roll'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 
@@ -83,6 +84,7 @@ function renderRollPage() {
 
 beforeEach(() => {
   localStorage.clear()
+  writeRollSnoozes([])
   servedCards = [
     {
       issue_id: 10,
