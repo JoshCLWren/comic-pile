@@ -1,14 +1,14 @@
 //! Explicit Reset Dice command for the sessionless Roll flow.
 //!
 //! Reset records one `reset_dice` event (die becomes d6), discards any pending
-//! offer, and never deletes reading progress or past ratings. It also clears
-//! the session's saved temporary snoozes; the browser clears its snooze cookie.
+//! offer, and never deletes reading progress or past ratings. The retired
+//! session bridge is not written (#3230); the browser clears its snooze
+//! cookie, and the `reset_dice` event retires the event-derived pending offer.
 use crate::{
     auth::AuthenticatedUser,
     db,
     dice_api::Pending,
     dice_mutation::{self, DiceCommand},
-    reading_session::{self, SessionPolicy},
     ApiError, AppState,
 };
 use axum::{extract::State, Json};

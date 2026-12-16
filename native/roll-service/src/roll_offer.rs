@@ -11,7 +11,6 @@ use crate::{
     db,
     dice_mutation::{self, DiceCommand},
     dice_state, option_inputs,
-    reading_session::{self, SessionPolicy},
     roll_faces::{self, SystemFaceRng},
     roll_pool::{offer_frontiers, MAX_TEMPORARY_SNOOZES},
     ApiError, AppState,
@@ -261,9 +260,9 @@ pub async fn offer(
             "Too many temporary snoozes".to_string(),
         ));
     }
-    // Event-derived offer (#4350): no session is resolved or initialized
-    // before the locked transaction; the previous offer and the optional
-    // pending bridge resolve inside it (see `pending_offer_thread`).
+    // Event-derived offer (#4350, completed by #3230): no session is
+    // resolved, created or written; the previous offer is derived from
+    // `events` inside the locked transaction.
     // Compute the read-only reading-order snapshot before taking the write
     // connection so this request never nests two pool checkouts.
     let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
@@ -325,10 +324,12 @@ pub async fn offer(
 
     // Re-read the pending offer under the lock, so two different-key presses
     // cannot both roll and overwrite the first offer without snoozing it.
-    // A live session row keeps the locked bridge read; sessionless readers
-    // derive the previous offer from `events` and create no session.
-    let (session_id, previous_offer) =
-        crate::reading_session_write::pending_offer_thread(&tx, user).await?;
+    // The previous offer is event-derived for every reader (#3230: the
+    // legacy session bridge is retired); the per-reader advisory lock held
+    // since the transaction's first statement serializes this read.
+    let previous_offer = crate::reading_session_write::event_pending_offer(&tx, user)
+        .await?
+        .map(|(thread, _)| thread);
     require_expected_pending(request.expected_pending_thread_id, previous_offer)?;
 
     // Temporary snoozes are cookie-owned. Legacy session skip/snooze arrays and
@@ -397,7 +398,6 @@ pub async fn offer(
         &tx,
         user,
         OfferWrite {
-            session_id,
             thread_id: selected.thread_id,
             issue_id: selected.issue_id,
             issue_number: issue_number.clone(),
@@ -497,10 +497,9 @@ pub async fn unsnooze(
     user: AuthenticatedUser,
     Json(request): Json<UnsnoozeRequest>,
 ) -> Result<Json<UnsnoozeResponse>, ApiError> {
-    // Event-derived restore (#4350): the newest-event check and the die
-    // already come from `events`/`dice_state`, so no session bootstrap is
-    // required. A reader without a live session row can still unsnooze;
-    // the legacy pending bridge below updates only when one exists.
+    // Event-derived restore (#4350, completed by #3230): the newest-event
+    // check, the die and the restored pending selection all come from
+    // `events`/`dice_state`; no session is resolved, created or written.
 
     // Compute the read-only reading-order snapshot before taking the write
     // connection so this request never nests two pool checkouts.
@@ -562,32 +561,10 @@ pub async fn unsnooze(
                 .map(|row| row.get(0))
                 .unwrap_or(false);
             if thread == request.thread_id && still_active {
-                // Optional pending bridge, resolved under the advisory lock
-                // like Reset: readers with no live session row skip it and
-                // the event/die restore below still applies.
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|duration| duration.as_secs_f64())
-                    .unwrap_or(0.0);
-                let session_id =
-                    reading_session::current_session_id(&tx, user, now, SessionPolicy::default())
-                        .await?;
-                if let Some(session_id) = session_id {
-                    let updated = tx
-                        .execute(
-                            "UPDATE sessions
-                             SET pending_thread_id=$1, pending_issue_id=NULL, pending_thread_updated_at=NOW()
-                             WHERE id=$2 AND user_id=$3",
-                            &[&request.thread_id, &session_id, &user.id()],
-                        )
-                        .await
-                        .map_err(db::query_error)?;
-                    if updated != 1 {
-                        return Err(ApiError::Conflict(
-                            "Reading session changed; try again".to_string(),
-                        ));
-                    }
-                }
+                // #3230: the restored pending selection is carried by the
+                // unsnooze event alone; the retired session bridge is not
+                // written. The unsnooze event below is what every
+                // event-derived pending reader consumes.
                 let unsnooze_key = format!("{}-unsnooze", Uuid::new_v4());
                 let context = json!({
                     "dice_command_key": unsnooze_key,
