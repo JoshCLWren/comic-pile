@@ -239,13 +239,18 @@ async fn wait_for_queue_lock_waiters(
     user_id: i32,
     expected: i64,
 ) {
-    for _ in 0..1_000_000 {
+    let deadline =
+        std::time::Instant::now() + comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT;
+    loop {
         if queue_lock_waiters(conn, user_id).await >= expected {
             return;
         }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "expected {expected} queue-lock waiters"
+        );
         tokio::task::yield_now().await;
     }
-    panic!("expected {expected} queue-lock waiters");
 }
 
 #[tokio::test]
