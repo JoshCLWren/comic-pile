@@ -54,7 +54,7 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
             .map(|(index, cover)| SeedIssue {
                 number: (index + 1).to_string(),
                 credits: json!([writer(creator_id, name)]),
-                cover: Some(cover),
+                cover: Some(cover.to_string()),
                 rating: Some(5.0),
             })
             .collect::<Vec<_>>()
@@ -72,19 +72,19 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
             SeedIssue {
                 number: "1".into(),
                 credits: json!([writer(300, "Cover Writer C")]),
-                cover: Some("https://img/shared.jpg"),
+                cover: Some("https://img/shared.jpg".to_string()),
                 rating: None,
             },
             SeedIssue {
                 number: "2".into(),
                 credits: json!([writer(300, "Cover Writer C")]),
-                cover: Some("https://img/unique.jpg"),
+                cover: Some("https://img/unique.jpg".to_string()),
                 rating: None,
             },
             SeedIssue {
                 number: "3".into(),
                 credits: json!([writer(300, "Cover Writer C")]),
-                cover: Some("https://img/unique.jpg"),
+                cover: Some("https://img/unique.jpg".to_string()),
                 rating: None,
             },
         ],

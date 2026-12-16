@@ -292,7 +292,7 @@ pub async fn seed_cover_series(
 pub struct SeedIssue<'a> {
     pub number: String,
     pub credits: Value,
-    pub cover: Option<&'a str>,
+    pub cover: Option<String>,
     pub rating: Option<f64>,
 }
 
@@ -307,9 +307,9 @@ pub async fn seed_thread_issues(
     let thread_id = thread(conn, user_id, title, None).await;
     let mut ids: Vec<i64> = Vec::new();
     for (index, seed) in issues.iter().enumerate() {
-        let issue_id = issue(conn, thread_id, seed.number, index as i32 + 1, "read").await;
+        let issue_id = issue(conn, thread_id, &seed.number, index as i32 + 1, "read").await;
         let external_id = format!("cv-{title}-{}", index + 1);
-        match seed.cover {
+        match seed.cover.as_deref() {
             Some(cover) => {
                 credit_identity_with_cover(
                     conn,
