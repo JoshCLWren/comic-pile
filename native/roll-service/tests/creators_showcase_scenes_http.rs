@@ -331,7 +331,7 @@ async fn showcase_all_unrated_library_returns_mixed_fallback_without_rating_fiel
     }
 }
 
-/// Partial coverage: five rated issues carry creator metadata, but one more
+/// Partial coverage: six rated issues carry creator metadata, but one more
 /// rated issue has none, so `ratings_complete` is false in the scene coverage.
 #[tokio::test]
 async fn showcase_reports_partial_coverage() {
@@ -343,7 +343,7 @@ async fn showcase_reports_partial_coverage() {
         "Partial Series",
         100,
         "Partial Writer",
-        &[4.0; 5],
+        &[4.0; 6],
     )
     .await;
     // A second rated issue with no creator metadata at all.
@@ -354,43 +354,47 @@ async fn showcase_reports_partial_coverage() {
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let scenes = body["scenes"].as_array().expect("scenes array");
-    assert_eq!(scenes.len(), 1, "one reliable scene: {scenes:?}");
+    assert_eq!(scenes.len(), 1, "one eligible scene: {scenes:?}");
     let scene = &scenes[0];
     assert_eq!(scene["canonical_creator_key"], "creator:100");
-    // Library-wide coverage: 6 rated total, 5 with creator metadata.
-    assert_eq!(scene["coverage"]["rated_issues_total"], 6);
-    assert_eq!(scene["coverage"]["rated_issues_with_creator_metadata"], 5);
+    // Library-wide coverage: 7 rated total, 6 with creator metadata.
+    assert_eq!(scene["coverage"]["rated_issues_total"], 7);
+    assert_eq!(scene["coverage"]["rated_issues_with_creator_metadata"], 6);
     assert_eq!(scene["coverage"]["ratings_complete"], false);
-    // Creator 100's headline average covers only its five credited issues.
+    // Creator 100's exhibition average covers its six credited issues; the
+    // uncredited rated issue belongs to no creator's population.
     assert_eq!(scene["average_rating"], 4.0);
-    assert_eq!(scene["ratings_count"], 5);
+    assert_eq!(scene["ratings_count"], 6);
 }
 
+/// #7223: creators below the six-rated-issue floor never exhibit, eligible
+/// creators always show an honest full-population average, and the unranked
+/// fallback keeps carrying the skipped creators' attributed issues for
+/// non-Roll consumers.
 #[tokio::test]
-async fn showcase_small_samples_exhibit_beside_reliable_creators_with_null_average() {
-    let (state, token, csrf, user_id, _guard) = setup_user("showcase-ties").await;
+async fn showcase_creators_below_the_floor_never_exhibit_and_eligible_ones_show_honest_averages() {
+    let (state, token, csrf, user_id, _guard) = setup_user("showcase-floors").await;
     let conn = state.pool.get().await.unwrap();
 
-    // Small samples: one rated issue each, below the canonical
-    // five-rated-issue reliability threshold.
+    // Below the floor: one rated issue, then five rated issues.
     seed_rated_series(&conn, user_id, "Thin A", 100, "Thin Writer A", &[5.0]).await;
-    seed_rated_series(&conn, user_id, "Thin B", 200, "Thin Writer B", &[5.0]).await;
-    // Reliable tie: five rated issues each at the same average (5.0).
-    seed_rated_series(&conn, user_id, "Tie A", 300, "Tie Writer A", &[5.0; 5]).await;
-    seed_rated_series(&conn, user_id, "Tie B", 400, "Tie Writer B", &[5.0; 5]).await;
+    seed_rated_series(&conn, user_id, "Thin B", 200, "Thin Writer B", &[5.0; 5]).await;
+    // Eligible tie: six rated issues each at the same average (5.0).
+    seed_rated_series(&conn, user_id, "Tie A", 300, "Tie Writer A", &[5.0; 6]).await;
+    seed_rated_series(&conn, user_id, "Tie B", 400, "Tie Writer B", &[5.0; 6]).await;
 
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    // Reliable and small-sample creators all exhibit (#6866); their order
-    // is a seeded shuffle (#6867), not a ranking.
+    // Only the two eligible creators exhibit (#7223); their order is a
+    // seeded shuffle (#6867), not a ranking.
     assert_eq!(
         sorted_scene_keys(&body),
-        ["creator:100", "creator:200", "creator:300", "creator:400"],
+        ["creator:300", "creator:400"],
         "{body:?}"
     );
     let tie = scene_for(&body, "creator:300");
     assert_eq!(tie["average_rating"], 5.0);
-    assert_eq!(tie["ratings_count"], 5);
+    assert_eq!(tie["ratings_count"], 6);
     // Within a scene all ratings tie at 5.0, so issues order by issue id.
     let ids: Vec<i64> = tie["issues"]
         .as_array()
@@ -401,16 +405,11 @@ async fn showcase_small_samples_exhibit_beside_reliable_creators_with_null_avera
     let mut sorted = ids.clone();
     sorted.sort_unstable();
     assert_eq!(ids, sorted, "rating ties break by issue id: {body:?}");
-
-    // A small sample never reads as a reliable score: null average, honest
-    // headline count, and its one issue still keeps its personal rating.
-    let thin = scene_for(&body, "creator:100");
-    assert!(thin["average_rating"].is_null(), "{thin:?}");
-    assert_eq!(thin["ratings_count"], 1);
-    assert_eq!(thin["issues"][0]["effective_rating"], 5.0, "{thin:?}");
+    assert_eq!(ids.len(), 6, "all six rated issues exhibit: {body:?}");
 
     // The summary contract still reports the raw average/count for the
-    // small-sample creator; the showcase does not change canonical analytics.
+    // sub-floor creator; the showcase floor does not change canonical
+    // analytics.
     let (status, summaries) = send(
         &state,
         get("/api/v2/creators/summaries?keys=creator:100", &token, &csrf),
@@ -421,9 +420,17 @@ async fn showcase_small_samples_exhibit_beside_reliable_creators_with_null_avera
     assert_eq!(summary["average_rating"], 5.0);
     assert_eq!(summary["ratings_count"], 1);
 
-    // Every rated issue now exhibits, so the fallback has nothing left.
+    // The skipped creators' attributed issues still reach the unranked
+    // fallback with their personal ratings (one + five, under the six-issue
+    // fallback cap).
     let fallback = body["fallback"]["issues"]
         .as_array()
         .expect("fallback issues array");
-    assert!(fallback.is_empty(), "{fallback:?}");
+    assert_eq!(fallback.len(), 6, "{fallback:?}");
+    for issue in fallback {
+        assert_eq!(
+            issue["effective_rating"], 5.0,
+            "fallback keeps every personal rating: {issue:?}"
+        );
+    }
 }
