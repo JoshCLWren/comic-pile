@@ -994,7 +994,7 @@ export default function Dice3D({
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
         rendererRef.current.render(sceneRef.current, cameraRef.current);
         // Winner-only art stays hidden while the die tumbles or spins to its winner.
-        artLayerRef.current?.setHidden(phaseRef.current === 'tumble' || phaseRef.current === 'spin');
+        artLayerRef.current?.setHidden(phaseRef.current === 'throw' || phaseRef.current === 'spin');
         const isIdleRotating = phaseRef.current === 'idle' && !isStable;
         if (rendererRef.current.domElement && meshRef.current && isStable && !isIdleRotating) {
           const { w, h } = viewportSizeRef.current;
