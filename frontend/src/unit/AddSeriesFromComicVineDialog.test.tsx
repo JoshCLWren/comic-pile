@@ -212,14 +212,26 @@ describe('AddSeriesFromComicVineDialog search step', () => {
   })
 
   it('coalesces a debounced search and an Enter press into one provider call', async () => {
+    vi.useFakeTimers()
     render(<AddSeriesFromComicVineDialog {...defaultProps()} />)
 
     const input = await search('Stormwatch')
     fireEvent.keyDown(input, { key: 'Enter' })
-    await waitFor(() => expect(searchCalls()).toHaveLength(1))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(searchCalls()).toHaveLength(1)
+    expect(searchCalledWith('Stormwatch', '10', '0')).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
 
-    // The cleared debounce timer must not fire a duplicate request.
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    // The cleared debounce timer must not fire a duplicate request once its
+    // interval has fully elapsed (#7152).
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
     expect(searchCalls()).toHaveLength(1)
   })
 
@@ -301,13 +313,19 @@ describe('AddSeriesFromComicVineDialog search step', () => {
     const input = await search('Stormwatch')
     await waitFor(() => expect(searchCalls()).toHaveLength(1))
 
-    // Type a new query while the first request is still in flight.
+    // Type a new query while the first request is still in flight. The newer
+    // response stays in flight until the test releases it, so the result list
+    // is observed mid-flight instead of after a timed transport delay (#7152).
+    let releaseSaga: () => void = () => {}
     searchResponder = () =>
       new Promise<LedgerResponse>((resolve) => {
-        setTimeout(() => resolve({ data: page([saga]) }), 50)
+        releaseSaga = () => resolve({ data: page([saga]) })
       })
     fireEvent.change(input, { target: { value: 'Saga' } })
 
+    await waitFor(() => expect(searchCalls()).toHaveLength(2))
+    expect(screen.queryByText('Saga')).not.toBeInTheDocument()
+    releaseSaga()
     await waitFor(() => expect(screen.getByText('Saga')).toBeInTheDocument())
     expect(screen.queryByText('Stormwatch')).not.toBeInTheDocument()
   })
@@ -1200,6 +1218,7 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
   })
 
   it('cancels a still-debouncing query when the reader closes the dialog', async () => {
+    vi.useFakeTimers()
     const abandoned = deferred<SeriesResponse>()
     searchResponder = () => abandoned.promise.then((data) => ({ data }))
 
@@ -1211,13 +1230,15 @@ describe('AddSeriesFromComicVineDialog single-state search (#3448)', () => {
     await search('Preacher')
     rerender(<AddSeriesFromComicVineDialog {...defaultProps({ isOpen: false })} />)
     rerender(<AddSeriesFromComicVineDialog {...defaultProps({ isOpen: true })} />)
-    await waitFor(() =>
-      expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument(),
-    )
-
-    // Outlast the debounce window the abandoned keystroke had already armed.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 150))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument()
+
+    // Advance exactly the debounce interval the abandoned keystroke had armed:
+    // a surviving timer would fire the provider call here (#7152).
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
     })
     await act(async () => {
       abandoned.resolve(page([{ ...stormwatch, name: 'Preacher' }]))
