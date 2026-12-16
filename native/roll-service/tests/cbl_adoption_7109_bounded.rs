@@ -6,9 +6,12 @@
 //! with nothing stored.
 //!
 //! The statement-count budget itself is asserted in-crate (observing
-//! `DbExec` calls is not possible through the router); this test proves the
-//! end-to-end HTTP path finishes well inside the 10 s server deadline
-//! that produced the reported 10,008 ms 503; the production deadline is unchanged.
+//! `DbExec` calls is not possible through the router); the whole-transaction
+//! budget is additionally enforced here by counting driver commands from
+//! `START TRANSACTION` through `COMMIT` on the real router path. This test
+//! proves the end-to-end HTTP path finishes well inside the 10 s server
+//! deadline that produced the reported 10,008 ms 503; the production
+//! deadline is unchanged.
 //!
 //! The reader's owned library is populated before the commit (300 unrelated
 //! owned issues plus one owned issue per source series at the entries' first
@@ -21,7 +24,7 @@ use axum::{
 };
 use comicpile_roll_service::{db, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::{sync::Arc, time::Duration};
+use std::{cell::Cell, future::Future, sync::Once, sync::Arc, time::Duration};
 use tower::ServiceExt;
 
 const SOURCE_LIST_ID: i32 = 710_901;

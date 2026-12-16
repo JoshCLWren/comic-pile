@@ -45,8 +45,10 @@ use comicpile_roll_service::{
     config::Config,
     test_support, AppState,
 };
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use tokio::sync::Barrier;
 
 const PASSWORD: &str = "correct-horse-battery";
@@ -411,22 +413,25 @@ async fn bcrypt_verification_does_not_hold_a_pooled_connection() {
     // during bcrypt. Observing Phase 1 hold before release distinguishes
     // Phase 1 from Phase 2; a login blocked on pool checkout never holds the
     // pool, so this cannot pass for a blocked login.
-    let mut saw_phase1 = false;
-    tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, async {
-        loop {
-            let status = state.pool.status();
-            if !saw_phase1 {
-                if status.size == 4 && status.available == 0 {
-                    saw_phase1 = true;
+    let saw_phase1 = AtomicBool::new(false);
+    let saw_phase1_ref = &saw_phase1;
+    let pool = &state.pool;
+    test_support::wait_for_condition(
+        "login must check out Phase 1 then release it during bcrypt",
+        || {
+            Box::pin(async move {
+                let status = pool.status();
+                if saw_phase1_ref.load(Ordering::SeqCst) {
+                    status.available >= 1
+                } else {
+                    saw_phase1_ref
+                        .store(status.size == 4 && status.available == 0, Ordering::SeqCst);
+                    false
                 }
-            } else if status.available >= 1 {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(1)).await;
-        }
-    })
-    .await
-    .expect("login must check out Phase 1 then release it during bcrypt");
+            })
+        },
+    )
+    .await;
 
     // Grab the connection freed during bcrypt before the login can start
     // Phase 2 (bcrypt is ~100 ms; checkout is immediate). Holding it keeps
