@@ -7,6 +7,8 @@ import api, { getAccessToken, setAccessToken } from '../services/api'
 import type { ApiRequestConfig } from '../services/httpClient'
 import { installNetworkLedger, type HandlerMap, type NetworkLedger } from '../test/network-budget/requestLedger'
 
+/** Mirrors AUTH_BOOTSTRAP_TIMEOUT_MS in App.tsx, which is not exported. */
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 15000
 const ME = 'GET /api/v2/auth/me'
 const testUser = { username: 'testuser', email: 'test@example.com' }
 const originalAdapter = api.defaults.adapter
@@ -83,7 +85,7 @@ describe('hard refresh session bootstrap', () => {
       expect(authState?.isAuthenticated).toBe(true)
     })
     expect(meReads()).toHaveLength(1)
-    expect(meRequests).toEqual([{ timeout: 15000, skipAuthRedirect: true, skipAuthRefresh: true }])
+    expect(meRequests).toEqual([{ timeout: AUTH_BOOTSTRAP_TIMEOUT_MS, skipAuthRedirect: true, skipAuthRefresh: true }])
   })
 
   test('preserves the authenticated screen when resume validation is temporarily unavailable', async () => {

@@ -257,7 +257,7 @@ describe('Roll reading format and tag search (#6776)', () => {
     expect(selectedList).toHaveTextContent('Horror')
 
     fireEvent.change(screen.getByLabelText('Search tags'), { target: { value: 'phys' } })
-    await waitFor(() => expect(screen.getByRole('list', { name: 'Tags' })).toHaveTextContent('physical'), { timeout: 2000 })
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Tags' })).toHaveTextContent('physical'))
     expect(screen.getByRole('list', { name: 'Tags' })).not.toHaveTextContent('arc:000')
     expect(screen.getByRole('list', { name: 'Selected tags' })).toHaveTextContent('Horror')
     expect(listTags).toHaveBeenCalledWith('phys')
