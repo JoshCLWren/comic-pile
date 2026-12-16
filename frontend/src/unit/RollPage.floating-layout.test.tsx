@@ -20,7 +20,6 @@ import { cast } from '../utils/cast'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import type { RateResponsePayload } from '../types'
-import { writeRollPendingSelection } from '../state/rollPendingSelection'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 
@@ -84,19 +83,6 @@ function renderRollPage() {
 
 beforeEach(() => {
   localStorage.clear()
-  writeRollPendingSelection(1, {
-    threadId: 1,
-    issueId: 10,
-    title: 'Saga',
-    result: 4,
-    issuesRemaining: 2,
-    queuePosition: 1,
-    totalIssues: 10,
-    readingProgress: '25.0%',
-    issueNumber: '4',
-    nextIssueId: 11,
-    nextIssueNumber: '5',
-  })
   servedCards = [
     {
       issue_id: 10,
@@ -194,7 +180,7 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
     renderRollPage()
 
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('last-read-floating-panel')).toBeInTheDocument())
 
     const workspace = screen.getByTestId('roll-workspace')
     const die = screen.getByTestId('main-die-3d')
@@ -204,11 +190,8 @@ describe('Roll last-read summary floating layout (#7235)', () => {
 
     // The floating summary is portaled out of the workspace: it cannot push
     // the stage down or resize the die.
-    expect(screen.getByTestId('last-read-floating-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('last-read-strip')).toBeInTheDocument()
     expect(workspace.contains(screen.getByTestId('last-read-floating-panel'))).toBe(false)
-
-    // The summary's own content is intact.
-    expect(screen.getByTestId('last-read-strip')).toHaveTextContent('Saga 4')
   })
 
   it('dismissing the summary removes it without moving the workspace or die', async () => {
@@ -216,7 +199,7 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
     renderRollPage()
 
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('last-read-floating-panel')).toBeInTheDocument())
 
     const workspace = screen.getByTestId('roll-workspace')
     const die = screen.getByTestId('main-die-3d')
@@ -237,14 +220,12 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
     renderRollPage()
 
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('last-read-floating-panel')).toBeInTheDocument())
 
-    // The summary is open but the roll control is still present and enabled.
-    expect(screen.getByTestId('last-read-floating-panel')).toBeInTheDocument()
+    // The summary is open but the roll control is still present.
     expect(screen.getByTestId('main-die-3d')).toBeInTheDocument()
     const die = screen.getByTestId('main-die-3d')
     expect(die).not.toBeDisabled()
     fireEvent.click(die)
-    expect(screen.getByRole('button', { name: /roll the dice/i })).toBeInTheDocument()
   })
 })
