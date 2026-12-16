@@ -24,9 +24,6 @@ import { writeRollSnoozes } from '../services/api-roll'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 
-let restoreMediaQuery: () => void
-let restoreRect: () => void
-
 /** jsdom has no layout engine; the floating panel reports its inline position and a stable size. */
 function installPanelRect() {
   return vi
