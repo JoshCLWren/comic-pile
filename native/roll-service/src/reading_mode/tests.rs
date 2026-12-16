@@ -396,19 +396,16 @@ async fn repeated_noop_mode_transitions_write_no_further_events() {
     // leaves the effective mode unchanged appends nothing.
     let (state, client, _db) = db_state().await;
     let user = AuthenticatedUser::for_test(1);
-    let mode_events = |client: &tokio_postgres::Client| {
-        let client = client;
-        async move {
-            client
-                .query_one(
-                    "SELECT count(*)::int FROM events WHERE type='reading_mode'",
-                    &[],
-                )
-                .await
-                .unwrap()
-                .get::<_, i32>(0)
-        }
-    };
+    async fn mode_events(client: &tokio_postgres::Client) -> i32 {
+        client
+            .query_one(
+                "SELECT count(*)::int FROM events WHERE type='reading_mode'",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get::<_, i32>(0)
+    }
     dismiss_reading_mode_suggestion(State(state.clone()), user)
         .await
         .expect("sessionless dismiss must succeed");
