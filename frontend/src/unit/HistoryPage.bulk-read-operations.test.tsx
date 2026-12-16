@@ -26,7 +26,6 @@ const activityItem: ActivityItem = {
   thread_id: 3153,
   thread_title: 'Saga',
   issue_number: '4',
-  session_id: null,
 }
 
 const OPERATION: IssueReadOperationResponse = {

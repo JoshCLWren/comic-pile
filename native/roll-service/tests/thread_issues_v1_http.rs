@@ -1330,6 +1330,16 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["issue_id"], ids[2]);
+    // Even with a live legacy row the decision belongs to the reader and issue.
+    let manual = conn
+        .query_one(
+            "SELECT session_id FROM events WHERE user_id = $1 AND issue_id = $2
+             AND selected_thread_id = $3 AND type = 'roll' AND selection_method = 'manual'",
+            &[&user_id, &ids[2], &thread],
+        )
+        .await
+        .unwrap();
+    assert_eq!(manual.get::<_, Option<i32>>(0), None);
     let unsnoozes: i64 = conn
         .query_one(
             "SELECT count(*) FROM events WHERE type = 'unsnooze' AND thread_id = $1",

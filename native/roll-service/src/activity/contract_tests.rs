@@ -1,5 +1,6 @@
 //! Contract tests for the handler-registered activity operation (#6764).
 
+use super::tests::{all_pages, seeded_state};
 use super::*;
 use serde_json::{json, Value};
 
@@ -104,7 +105,6 @@ fn always_serialized_optional_fields_are_required_and_nullable() {
         "thread_id",
         "thread_title",
         "issue_number",
-        "session_id",
     ] {
         assert!(row.contains(&field.to_string()), "ActivityItem.{field}");
     }
@@ -121,7 +121,6 @@ fn always_serialized_optional_fields_are_required_and_nullable() {
                 "thread_id",
                 "thread_title",
                 "issue_number",
-                "session_id",
             ],
         ),
         ("ActivityResponse", vec!["next_page_token", "next_cursor"]),
@@ -151,6 +150,60 @@ fn always_serialized_optional_fields_are_required_and_nullable() {
     assert!(body.as_object().unwrap().contains_key("next_cursor"));
 }
 
+#[test]
+fn activity_item_never_serializes_session_id() {
+    // #3230 bridge retirement: the response shape carries no session_id, in
+    // either the serialized item or the published ActivityItem schema.
+    let item = ActivityItem {
+        event_id: 1,
+        event_type: "roll".into(),
+        timestamp: "2026-01-01T00:00:00Z".into(),
+        die_before: None,
+        die_after: None,
+        rating: None,
+        issue_id: None,
+        thread_id: None,
+        thread_title: None,
+        issue_number: None,
+    };
+    let value = serde_json::to_value(&item).unwrap();
+    assert!(value.get("session_id").is_none(), "{value}");
+    let document = document();
+    let properties = document["components"]["schemas"]["ActivityItem"]["properties"]
+        .as_object()
+        .expect("ActivityItem schema properties");
+    assert!(!properties.contains_key("session_id"));
+}
+
+#[test]
+fn malformed_cursors_are_rejected_before_sql() {
+    use base64::Engine as _;
+    let token = |value: serde_json::Value| {
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value.to_string())
+    };
+    let rejected = [
+        "%%%not-base64".to_string(),
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("not json"),
+        token(json!([1, 2, 3])),
+        token(json!({"id": 1, "s": 0})),
+        token(json!({"t": 1, "s": 0})),
+        token(json!({"t": 1, "id": 1})),
+        token(json!({"t": "2026-11-08T10:01:54Z", "id": 1, "s": 0})),
+        token(json!({"t": i64::MAX, "id": 1, "s": 0})),
+        token(json!({"t": 1, "id": i64::from(i32::MAX) + 1, "s": 0})),
+        token(json!({"t": 1, "id": 0, "s": 0})),
+        token(json!({"t": 1, "id": 1, "s": 2})),
+        token(json!({"t": 1, "id": 1, "s": 0, "extra": true})),
+        token(json!({"ts": "2026-11-08T10:01:54Z", "id": 1})),
+    ];
+    for value in rejected {
+        assert!(
+            matches!(parse_cursor(&value), Err(ApiError::BadRequest(_))),
+            "{value} must be rejected"
+        );
+    }
+}
+
 #[tokio::test]
 async fn business_rejections_serialize_as_the_documented_error_body() {
     use axum::response::IntoResponse;
@@ -161,4 +214,36 @@ async fn business_rejections_serialize_as_the_documented_error_body() {
         .unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body, json!({"detail": "Invalid activity page token"}));
+}
+
+#[tokio::test]
+async fn reading_mode_storage_events_never_appear_in_activity() {
+    // #4350: reading_mode events are internal mode storage, excluded from
+    // activity primaries; a normal roll event still appears.
+    let (state, _db) = seeded_state(
+        r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader-1');
+            INSERT INTO threads
+                (id, user_id, title, issues_remaining, status,
+                 queue_position, total_issues, reading_progress)
+            VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
+            INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+            VALUES (100, 10, '1', 'unread', now(), 1);
+            INSERT INTO events (id, type, timestamp, user_id, selected_thread_id,
+                                issue_id, issue_number, die, result)
+            VALUES (1, 'roll', '2026-11-08 15:42:35.000+00', 1, 10, 100, '1', 6, 2);
+            INSERT INTO events (id, type, timestamp, user_id, session_id, context)
+            VALUES (2, 'reading_mode', '2026-11-08 16:00:00.000+00', 1, NULL,
+                    '{"bandwidth":"deep","intent":"explore","source":"manual","suggested":false}'::json);
+            "#,
+    )
+    .await;
+    let items = all_pages(&state, 1, 10).await;
+    assert_eq!(
+        items
+            .iter()
+            .map(|item| item.event_type.as_str())
+            .collect::<Vec<_>>(),
+        vec!["roll"]
+    );
 }
