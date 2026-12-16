@@ -325,7 +325,8 @@ pub async fn showcase_pages(
 ) -> Vec<Value> {
     let mut pages: Vec<Value> = Vec::new();
     let mut path = format!("/api/v2/creators/showcase?seed={seed}");
-    for _ in 0..64 {
+    let deadline = std::time::Instant::now() + test_support::HANG_GUARD_TIMEOUT;
+    loop {
         let (status, body) = send(state, get(&path, token, csrf)).await;
         assert_eq!(status, StatusCode::OK, "{body:?}");
         assert_eq!(body["seed"], seed, "{body:?}");
@@ -335,6 +336,10 @@ pub async fn showcase_pages(
             Some(token) => path = format!("/api/v2/creators/showcase?page_token={token}"),
             None => return pages,
         }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "showcase paging did not end for seed {seed} within {:?}",
+            test_support::HANG_GUARD_TIMEOUT
+        );
     }
-    panic!("showcase paging did not end within 64 pages for seed {seed}");
 }

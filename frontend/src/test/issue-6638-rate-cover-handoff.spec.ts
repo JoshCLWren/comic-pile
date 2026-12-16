@@ -60,6 +60,38 @@ async function rollIntoRate(
   return fixtures
 }
 
+test('rolls once when the lazy artwork swaps during the first mobile press', async ({ page }) => {
+  const { offers } = await installFixtures(page, { die: 6, winner: 1 })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const renderer = deferred()
+  await page.route(/\/(?:assets\/Dice3D-[^/]+\.js|src\/components\/Dice3D\.tsx)(?:\?.*)?$/, async (route) => {
+    await renderer.promise
+    await route.continue()
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const die = page.getByTestId('main-die-3d')
+  const loadingRenderer = page.getByTestId('lazy-dice-fallback')
+  try {
+    await expect(loadingRenderer).toBeVisible()
+    await expect(die).toBeEnabled()
+    const box = await die.boundingBox()
+    if (!box) throw new Error('Missing the mobile die button')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    try {
+      renderer.resolve()
+      await expect(loadingRenderer).toHaveCount(0)
+    } finally {
+      await page.mouse.up()
+    }
+    await expect.poll(() => offers.length).toBe(1)
+    await expect(page.locator('.roll-rate-stage')).toBeVisible()
+    expect(offers).toHaveLength(1)
+  } finally {
+    renderer.resolve()
+  }
+})
+
 test.describe('Winning cover stays steady while the original decodes (#6638)', () => {
   for (const viewport of VIEWPORTS) {
     test(`held original keeps the medium cover at ${viewport.name}`, async ({ page }) => {

@@ -11,7 +11,7 @@
  * - canonical available: five reads
  * - evaluator unavailable: six reads
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
@@ -167,6 +167,15 @@ function groupsCalls(calls: RecordedCall[]): RecordedCall[] {
   return calls.filter((call) => call.url === '/v2/reading-order-groups:resolveMemberships')
 }
 
+/** Drain promise continuations instead of sleeping (#7152); any duplicate read lands inside the drain. */
+async function drainSettledWork(rounds = 10): Promise<void> {
+  for (let round = 0; round < rounds; round += 1) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+}
+
 describe('Thread detail request budget', () => {
   it('unavailable evaluator: cold-loads each read exactly once and skips the closed tag catalog', async () => {
     const { calls, client } = createRequestRecorder(makeHandler('unavailable'))
@@ -174,26 +183,29 @@ describe('Thread detail request budget', () => {
 
     const { unmount } = render(renderThread())
 
-    await waitFor(() =>
-      expect(calls.some((call) => call.url === '/v2/threads:explainEligibility')).toBe(true),
-    )
-    await new Promise((resolve) => setTimeout(resolve, 100))
-
-    expect(requestCounts(calls)).toEqual({
+    const expectedCounts = {
       'POST /v2/reading-boundaries': 1,
       'GET /v2/threads/42': 1,
       'GET /v2/threads/42/connections': 1,
       'GET /v2/reading-graph': 1,
       'GET /v2/tags/effective/threads/42': 1,
       'POST /v2/threads:explainEligibility': 1,
-    })
+    }
+    // Wait for the exact settled request set itself (#7152): the graph and
+    // effective-tags reads settle downstream of the first batch, so watching
+    // one endpoint plus a drain could assert before they land.
+    await waitFor(() => expect(requestCounts(calls)).toEqual(expectedCounts))
+    await drainSettledWork()
+
+    expect(requestCounts(calls)).toEqual(expectedCounts)
     expect(calls.some((call) => call.url === '/v2/tags')).toBe(false)
 
     // Warm remount inside the query stale window must reuse the cache.
     unmount()
     const callCount = calls.length
     render(renderThread())
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await screen.findByRole('heading', { name: 'Saga' })
+    await drainSettledWork()
     expect(calls).toHaveLength(callCount)
   })
 
@@ -203,16 +215,18 @@ describe('Thread detail request budget', () => {
 
     render(renderThread())
 
-    await waitFor(() => expect(calls.some((call) => call.url === '/v2/threads/42/connections')).toBe(true))
-    await new Promise((resolve) => setTimeout(resolve, 100))
-
-    expect(requestCounts(calls)).toEqual({
+    const expectedCounts = {
       'POST /v2/reading-boundaries': 1,
       'GET /v2/threads/42': 1,
       'GET /v2/threads/42/connections': 1,
       'GET /v2/reading-graph': 1,
       'GET /v2/tags/effective/threads/42': 1,
-    })
+    }
+    // Wait for the exact settled request set itself (#7152), as above.
+    await waitFor(() => expect(requestCounts(calls)).toEqual(expectedCounts))
+    await drainSettledWork()
+
+    expect(requestCounts(calls)).toEqual(expectedCounts)
     expect(calls.some((call) => call.url === '/v2/tags')).toBe(false)
   })
 

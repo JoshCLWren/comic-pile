@@ -375,7 +375,6 @@ describe('History activity timeline (#4822)', () => {
           date_to: '2026-11-09',
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
         }),
-      { timeout: 2000 },
     )
   })
 

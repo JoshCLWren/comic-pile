@@ -24,10 +24,14 @@ interface ReadingListSaveBarProps {
  * an edit made on any page of a long list can be kept without scrolling back to
  * the inline controls. The trailing spacer tracks the bar's measured height, so
  * the fixed bar never covers the editor's final controls even when its actions
- * wrap on a narrow screen or a save error grows it (#6926). On phones the bar
- * sits above the bottom nav and the safe-area inset; from md up it is a card at
- * the bottom right that never reaches under the expanded sidebar. It owns no write path: both actions call the
- * builder's existing draft handlers.
+ * wrap on a narrow screen or a save error grows it (#6926). The measured height
+ * is also published on the shell (`--reading-list-save-bar-height`, with the
+ * `data-saving-bar-height` marker) so the page-level clearance in `layout.css`
+ * keeps content after the editor (New releases, trailing builder alerts)
+ * reachable at maximum scroll too. On phones the bar sits above the bottom nav
+ * and the safe-area inset; from md up it is a card at the bottom right that
+ * never reaches under the expanded sidebar. It owns no write path: both actions
+ * call the builder's existing draft handlers.
  */
 export default function ReadingListSaveBar({
   dirty,
@@ -45,9 +49,10 @@ export default function ReadingListSaveBar({
   // The owning editor guards same-tick duplicate submissions: this surface
   // only reflects the draft and in-flight state it is given.
   const saveDisabled = !dirty || !name.trim() || saving || disabled
-  // Pressing Save disables it while the write runs, which drops keyboard focus
-  // to the page. When the outcome lands, put focus back on the bar: on Save if
-  // it can be pressed again (a failure), else on the status line (#6925).
+  // Pressing Save or Discard disables the button while the outcome runs, which
+  // drops keyboard focus to the page. When the outcome lands, put focus back on
+  // the bar: on Save if it can be pressed again (a failure), else on the status
+  // line (#6925). Discard leaves the draft clean, so the status line holds focus.
   const statusId = useId()
   const barRef = useRef<HTMLDivElement>(null)
   const [barHeight, setBarHeight] = useState<number | null>(null)
@@ -61,6 +66,21 @@ export default function ReadingListSaveBar({
     observer.observe(bar)
     return () => observer.disconnect()
   }, [])
+  // #6926: the in-flow spacer only protects content inside the builder. Publish
+  // the measured height on the shell so `layout.css` can add the same clearance
+  // to the page for everything that follows the editor. The marker attribute
+  // gates the rule, so the shell carries no clearance when the bar is gone;
+  // both are removed on unmount.
+  useLayoutEffect(() => {
+    const shell = document.querySelector<HTMLElement>('[data-app-shell-ready]')
+    if (!shell || barHeight === null) return undefined
+    shell.dataset.savingBarHeight = 'true'
+    shell.style.setProperty('--reading-list-save-bar-height', `${barHeight}px`)
+    return () => {
+      delete shell.dataset.savingBarHeight
+      shell.style.removeProperty('--reading-list-save-bar-height')
+    }
+  }, [barHeight])
   const saveRef = useRef<HTMLButtonElement>(null)
   const statusRef = useRef<HTMLParagraphElement>(null)
   const refocusAfterSave = useRef(false)
@@ -69,7 +89,7 @@ export default function ReadingListSaveBar({
     refocusAfterSave.current = false
     const target = saveRef.current && !saveRef.current.disabled ? saveRef.current : statusRef.current
     target?.focus({ preventScroll: true })
-  }, [saving, confirming, saveDisabled])
+  }, [saving, confirming, saveDisabled, dirty])
   const status = saving
     ? 'Saving changes…'
     : confirming
@@ -104,7 +124,7 @@ export default function ReadingListSaveBar({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onDiscard}
+              onClick={() => { refocusAfterSave.current = true; onDiscard() }}
               disabled={!dirty || saving || disabled}
               className="min-h-11 rounded-xl border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
             >
