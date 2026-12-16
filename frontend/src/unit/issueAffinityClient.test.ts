@@ -26,6 +26,7 @@ describe('issuesApi.getAffinity (#7023)', () => {
 
   it('uses the canonical affinity query keys', () => {
     expect(queryKeys.affinity.all).toEqual(['affinity'])
-    expect(queryKeys.affinity.detail(7)).toEqual(['affinity', 7])
+    expect(queryKeys.affinity.detail(7, 81)).toEqual(['affinity', 7, 81])
+    expect(queryKeys.affinity.detail(7, 81)).not.toEqual(queryKeys.affinity.detail(7, 82))
   })
 })
