@@ -10,16 +10,24 @@
 //! issue/cover distinctness applies only within a single scene (#6862). A
 //! ranked scene shows only issues with a usable stored cover: missing and
 //! repeated art is skipped and later issues fill the slot, and a creator with
-//! no usable art gives its place to the next eligible creator (#6864). Any
-//! creator credited as a headline creator or cover artist on a rated issue
-//! may exhibit, and a sample below the reliability threshold shows a null
-//! average (#6866). The fallback still draws from issues and covers not shown in any ranked scene.
-//! Reuses the canonical creator aggregations in `creators_v2.rs` (headline-role
-//! population, latest effective personal ratings, stable creator keys, the
-//! five-rated-issue reliability threshold, coverage semantics). Never computes
-//! averages from the sampled covers, makes no ComicVine calls, and does no image
-//! proxying. Cover URLs come from bounded set-based SQL queries over the stored
-//! provider metadata, one per batch of candidate creators.
+//! no usable art gives its place to the next eligible creator (#6864).
+//!
+//! Exhibition eligibility (#7223) begins at six distinct personally rated
+//! issues with a verified exhibiting credit (writer, artist, penciler, inker,
+//! colorist, letterer or cover) AND six distinct usable covers whose display
+//! URLs normalize to six distinct values (provider size aliases cannot count
+//! twice). Each distinct canonical rated issue counts once per creator; the
+//! same qualifying population feeds the scene's full-population average,
+//! rated count, credited-role union and ranked covers. A creator below either
+//! floor never exhibits, and the traversal continues past them. The fallback
+//! still draws from issues and covers not shown in any ranked scene.
+//! Reuses the canonical creator library in `creators_v2.rs` (latest effective
+//! personal ratings, identity dedupe, stable creator keys, coverage
+//! semantics); exhibition statistics are showcase-specific and leave the
+//! canonical headline-only detail/analytics semantics untouched. Never
+//! computes averages from the sampled covers, makes no ComicVine calls, and
+//! does no image proxying. Cover URLs come from bounded set-based SQL queries
+//! over the stored provider metadata, one per batch of candidate creators.
 
 use crate::{
     db::{checkout, query_error},
@@ -68,9 +76,18 @@ pub struct CreatorShowcaseIssue {
 pub struct CreatorShowcaseScene {
     pub canonical_creator_key: String,
     pub display_name: String,
+    /// Full-population mean of the qualifying rated population (#7223);
+    /// every eligible creator carries at least six ratings, so a ranked
+    /// scene always has one.
     #[schema(required)]
     pub average_rating: Option<f64>,
+    /// Size of the full qualifying population (#7223), not the displayed
+    /// cover count.
     pub ratings_count: i64,
+    /// Normalized credit roles over the full qualifying population, stable
+    /// order and deduplicated (#7223). Never inferred from names or
+    /// biographies.
+    pub credited_roles: Vec<String>,
     pub coverage: super::CreatorSummaryCoverage,
     pub issues: Vec<CreatorShowcaseIssue>,
 }
