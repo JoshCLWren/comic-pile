@@ -47,6 +47,10 @@ Covered by the spec: d20 with 16/10/2/20 comics (16 and 10 under the tag filter)
 
 The ROLL-022 selection is present in the `p1-p2` regression selection (`node frontend/scripts/e2e-regression.mjs --scope p1-p2 --list`), so the scheduled Chromium regression lane runs this spec.
 
+## Real-backend authenticated Roll Again (added after #7050)
+
+`frontend/src/test/issue-6793-authenticated-roll-again.spec.ts` (ROLL-022) now drives the same behavior against the real native API and a disposable PostgreSQL test database instead of Playwright-intercepted fixtures: a fresh authenticated user with two series on a d6 receives the typed plan `comic, comic, deep_cut, roll_again x3`, rolls through the real die until an offer commands a Roll Again landing, and asserts the lower-third announcement was painted for that exact face, the die stayed guarded, the activation issued exactly one `POST /api/v2/roll/offer` and no other Roll write, and Rate revealed the exact comic the offer named (settled-face identity matches the payload). Verified at `a2183edf6cf6b1cd7dad69ffe8f26396755924d4` (2026-12-16) with the slot-local runtime from `docs/E2E_CHROMIUM_REGRESSION.md`: the new spec passed (11.3s), the fixture spec above passed again (8/8), and the sibling real-backend Finish Him! spec (`issue-6795-finish-him-roll.spec.ts`) passed (16.8s) as an environment sanity check.
+
 ## Not recorded — remains outstanding
 
 - **Deployed authenticated Roll Again evidence on the production deployment is not recorded here.** It cannot be produced from this environment: no production credentials are available to this factory run, and mutating the owner's production library to perform a roll is out of scope. This remains the open acceptance item for #6793. It must be recorded from an authorized authenticated session on the deployed app (record only the redacted offer count, commanded sequence, settled face and revealed comic, never credentials or raw payloads), and #6793 must stay open until that evidence is attached.
