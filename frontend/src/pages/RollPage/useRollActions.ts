@@ -236,6 +236,10 @@ export function useRollActions({
     seq.token = token
     clearSettleTimeout()
     const identity = getRollSettleIdentity(seq.snapshot, step.face)
+    // Consume the launch seed for the first step only; subsequent steps in
+    // the sequence are continuations of the same throw (#7234).
+    const launchSeed = index === 0 ? launchSeedRef.current : null
+    if (index === 0) launchSeedRef.current = null
     setSpin({
       face: step.face,
       // The resolving step carries the offer's final comic identity, so the
@@ -245,6 +249,7 @@ export function useRollActions({
       threadId: step.isResolving ? (seq.response.thread_id ?? identity.threadId) : identity.threadId,
       identityLabel: identity.identityLabel,
       token,
+      launchSeed,
     })
     if (reducedMotion) {
       // Reduced-motion readers reach the same authoritative sequence without
