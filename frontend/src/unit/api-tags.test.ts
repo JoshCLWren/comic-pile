@@ -110,7 +110,7 @@ describe('tagsApi routes (issue #3032)', () => {
   it('takes tag scope and target kinds from the server contract', () => {
     expectTypeOf<Tag['scope']>().toEqualTypeOf<'global' | 'private'>()
     expectTypeOf<Tag['owner_user_id']>().toEqualTypeOf<number | null>()
-    expectTypeOf<AssignTagPayload['target_type']>().toEqualTypeOf<'Issue' | 'Thread' | 'ContinuityPlan'>()
+    expectTypeOf<AssignTagPayload['target_type']>().toEqualTypeOf<'Issue' | 'Thread' | 'ReadingList' | 'ContinuityPlan'>()
     const minimal: CreateTagPayload = { name: 'Noir' }
     // @ts-expect-error the server only accepts its own target kinds
     const lowercase: AssignTagPayload = { target_type: 'thread', target_id: 1 }

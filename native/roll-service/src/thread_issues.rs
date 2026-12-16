@@ -1473,7 +1473,7 @@ pub(crate) async fn set_current_issue(
 ) -> Result<Response, ApiError> {
     let thread_id = thread_ordering::parse_int_text(raw_id).ok_or_else(validation_failed)?;
     let requested = parse_set_current_body(body)?;
-    // Reject before any session side effect, exactly as Python orders it.
+    // Reject before any write side effect, exactly as Python orders it.
     {
         let connection = db::checkout(state).await?;
         let row = connection
@@ -1491,9 +1491,6 @@ pub(crate) async fn set_current_issue(
             )));
         }
     }
-    let active = reading_session::initialize(state, user, None, SessionPolicy::default()).await?;
-    let session_id = active.session.id;
-
     let mut connection = db::checkout(state).await?;
     let tx = begin(&mut connection).await?;
     // One global lock order with every other writer (issue_service::persist):
@@ -1512,6 +1509,16 @@ pub(crate) async fn set_current_issue(
             "Thread {thread_id} is not active"
         )));
     }
+    // Optional legacy pending bridge, resolved under the locks like
+    // Unsnooze (#7066/#7073): readers with a live session row keep the
+    // pending-pair update below; sessionless readers apply the correction
+    // from events alone and no session is created.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs_f64())
+        .unwrap_or(0.0);
+    let session_id =
+        reading_session::current_session_id(&tx, user, now, SessionPolicy::default()).await?;
 
     let target_number = requested.trim().to_string();
     let target = tx
@@ -1559,13 +1566,15 @@ pub(crate) async fn set_current_issue(
     )
     .await
     .map_err(db::query_error)?;
-    tx.execute(
-        "UPDATE sessions SET pending_thread_id = $2, pending_issue_id = $3, \
-         pending_thread_updated_at = NOW() WHERE id = $1 AND user_id = $4",
-        &[&session_id, &thread_id, &target_id, &user.id()],
-    )
-    .await
-    .map_err(db::query_error)?;
+    if let Some(session_id) = session_id {
+        tx.execute(
+            "UPDATE sessions SET pending_thread_id = $2, pending_issue_id = $3, \
+             pending_thread_updated_at = NOW() WHERE id = $1 AND user_id = $4",
+            &[&session_id, &thread_id, &target_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
 
     let queue_position = display_position(&tx, user, thread_id).await?;
     let meta = tx
@@ -1604,14 +1613,14 @@ pub(crate) async fn set_current_issue(
 /// Reading-order tail of `set_current_issue`: verify the corrected frontier is the
 /// thread's derived next issue, then perform the manual selection (the
 /// historical `thread_service` pick semantics): unsnooze, manual roll event and
-/// the session pending pair.
+/// (when a session row exists) the pending pair.
 async fn select_manual_pick(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     thread_id: i32,
     target_id: i32,
     target_number: &str,
-    session_id: i32,
+    session_id: Option<i32>,
     die: i32,
 ) -> Result<(), ApiError> {
     let validated = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
