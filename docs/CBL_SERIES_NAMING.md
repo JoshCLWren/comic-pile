@@ -1,9 +1,9 @@
 # Names for newly materialized CBL series
 
-CBL adoption resolves an owned series by its confirmed external volume identity. Its display title is not its identity, so a retry or another issue from the same volume reuses the existing series even if the reader renamed it.
+A series title does not describe how the comic was acquired. New series created during Reading List adoption use the source series name and, when known, the volume year: `Green Lantern: Rebirth (2004)`. They never gain a `CBL:` prefix. Existing source links and identity evidence keep provenance without exposing it as part of the title.
 
-A newly created confirmed series uses `CBL: <source series> (<volume year>)` when the source has a year. If that title is already in use by the same reader, a readable `(run 2)`, `(run 3)`, etc. suffix distinguishes the new volume. Unknown-year series use the same collision rule without inventing a year or displaying internal identity numbers. Long source names are shortened to fit the 200-character title limit while preserving the year/run suffix.
+The reader's ordinary titles are reserved. On a same-reader title collision, a readable `(run 2)`, `(run 3)`, etc. suffix distinguishes the new series. Names are reserved across the reader's collection, never by another reader's titles. An unknown year is omitted; long names are shortened without losing the year or run suffix. Collision checks run in the same transaction under the reader queue lock.
 
-Materialization holds the reader lock throughout title selection and creation. Collision checks are owner-scoped, so another reader's titles never affect a new series name. Existing mapped series and their reader-owned titles are preserved; this change does not rename historical imports or repair production data.
+Confirmed volume identity takes precedence over titles, so the reader's existing series and custom title are reused. Title-key compatibility for missing series identities does not confirm a provider volume or overwrite a reader title. Historical prefixed titles remain readable to existing identity and mapping logic; no historical data is rewritten by adoption.
 
-The naming and transaction behavior is implemented in `native/roll-service/src/issue_identity.rs`. Dedicated native tests for distinct years, same-year runs, unknown years, renames, long names, and ownership isolation are not claimed here; add focused coverage with any future naming change.
+The preparation and naming logic lives in `native/roll-service/src/issue_identity/batch/targets.rs`. Database regressions cover name allocation, identity reuse, order, receipt replay and rollback.

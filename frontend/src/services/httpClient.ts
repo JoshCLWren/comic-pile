@@ -13,6 +13,7 @@ export type ApiRequestConfig<D = unknown> = AxiosRequestConfig<D> & {
   credentialGeneration?: number
   skipAuthRedirect?: boolean
   /** AuthProvider performs the single refresh/retry for its shared validation. */
+  requiredCredentialGeneration?: number
   skipAuthRefresh?: boolean
 }
 

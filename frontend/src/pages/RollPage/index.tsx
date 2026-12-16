@@ -646,6 +646,7 @@ export default function RollPage() {
               ))}
 
             {!manualReadOpen && <ThreadPool
+              ownerId={pendingUserId ?? 0}
               pool={pool}
               dieSize={dieSize}
               actionFaceCount={committedPool.facePlan?.die === displayDie ? countActionFaces(committedPool.facePlan) : 0}

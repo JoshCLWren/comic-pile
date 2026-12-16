@@ -203,6 +203,35 @@ async fn adoption_commit_234_entries_across_17_series_completes_with_receipt_710
         .get(0);
     assert_eq!(entry_count, ENTRY_COUNT as i64);
 
+    let membership = conn
+        .query(
+            "SELECT i.issue_number,t.title FROM custom_cbl_entries c
+         JOIN issues i ON i.id=c.issue_id JOIN threads t ON t.id=i.thread_id
+         WHERE c.list_id=$1 ORDER BY c.position",
+            &[&list_id],
+        )
+        .await
+        .expect("ordered source membership");
+    for (position, row) in membership.iter().enumerate() {
+        let n = position as i32;
+        let number: String = row.get(0);
+        let title: String = row.get(1);
+        let expected = format!("Green Lantern Series {}", n % SERIES_COUNT);
+        assert_eq!(
+            number,
+            (n / SERIES_COUNT).to_string(),
+            "position {position}"
+        );
+        if n < SERIES_COUNT {
+            assert_eq!(title, expected, "existing reader title");
+        } else {
+            assert!(
+                title == expected || title == format!("{expected} (2005)"),
+                "position {position}: unexpected series title {title}"
+            );
+        }
+    }
+
     // The durable receipt is what a lost response replays; its absence was
     // the reported symptom ("no receipt or source link was found").
     let receipt: i64 = conn

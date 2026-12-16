@@ -34,6 +34,8 @@ export interface RollStageFixtureOptions {
   coverUrl?: string | null
   /** Creator showcase payload for the idle Roll wall (#6515). */
   showcase?: unknown
+  /** Ambient cover pool payload for the connected wall canvas (#6870). */
+  ambientPool?: unknown
 }
 
 const COVER_DATA_URI =
@@ -134,6 +136,9 @@ export async function installFixtures(
     }
     if (path.endsWith('/v2/creators/showcase')) {
       return route.fulfill({ json: options.showcase ?? { scenes: [], fallback: { issues: [] } } })
+    }
+    if (path.endsWith('/ambientCovers')) {
+      return route.fulfill({ json: options.ambientPool ?? { items: [], next_page_token: null } })
     }
     if (path.includes('/tags')) return route.fulfill({ json: { tags: [], direct_tags: [], effective_tags: [] } })
     if (path.endsWith('/comicvine')) return route.fulfill({ json: null })
