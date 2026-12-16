@@ -252,7 +252,9 @@ pub struct FeatureContribution {
 pub struct AffinityPrediction {
     pub status: AffinityStatus,
     /// Clamped to the rating range; never rounded for storage (this core
-    /// stores nothing) and never a default such as 3.0.
+    /// stores nothing). Always `Some` for an owned target: the learned
+    /// estimate when evidence is adequate, otherwise the explicit
+    /// `DEFAULT_ESTIMATE` (3.5) fallback.
     pub estimate: Option<f64>,
     pub personal_mean: Option<f64>,
     pub history_rows: usize,

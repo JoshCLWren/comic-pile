@@ -434,7 +434,7 @@ mod tests {
         assert_eq!(foreign.target_issue_id, "9032");
         let foreign_pred = foreign.predict(config);
         assert_eq!(foreign_pred.status, AffinityStatus::InsufficientEvidence);
-        assert_eq!(foreign_pred.estimate, None);
+        assert_eq!(foreign_pred.estimate, Some(crate::affinity::DEFAULT_ESTIMATE));
     }
 
     #[tokio::test]
