@@ -477,8 +477,8 @@ async fn switch_prerequisite_without_a_session_switches_the_event_derived_offer(
 /// foreign issue keeps its documented 404 ahead of that gate.
 #[tokio::test]
 async fn switch_prerequisite_without_a_session_or_a_pending_offer_reports_no_pending_roll() {
-    let (state, token, csrf, _user_id, _guard) = setup_user("swnopending").await;
-    seed_switch_fixture(&state, _user_id_hidden(), false).await;
+    let (state, token, csrf, user_id, _guard) = setup_user("swnopending").await;
+    seed_switch_fixture(&state, user_id, false).await;
 
     let (status, body) = switch_post(&state, &token, &csrf, 200).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
