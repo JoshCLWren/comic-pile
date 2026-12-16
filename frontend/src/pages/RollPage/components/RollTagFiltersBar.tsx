@@ -6,7 +6,6 @@ import { useTags } from '../../../hooks/useTags'
 import {
   draftFromSavedFilters,
   draftMatchesSaved,
-  parseRollTagIncludeMode,
   useRollTagFilters,
   type RollTagFilterDraft,
 } from '../../../hooks/useRollTagFilters'
@@ -37,7 +36,8 @@ export function RollTagFiltersClearButton() {
  * Roll filters (#6938): one Filters trigger opens a dialog with the reading
  * format and the tag filters, a bottom sheet below `md` and a centered panel
  * above it. With nothing saved only the trigger shows. Saved filters show as
- * removable chips beside it, so they stay evident without opening the panel.
+ * a single removable chip beside it on wide layouts. Details and individual
+ * removal stay in the Filters panel when the toolbar needs room.
  * The trigger and chips ride in the idle Roll toolbar (#6941), so this bar
  * carries no bottom margin of its own.
  *
@@ -76,7 +76,6 @@ export function RollTagFiltersBar() {
 
   const active = saved?.active ?? false
   const chips = active && saved ? activeFilterChips(saved, physicalTag?.id) : []
-  const includeMode = parseRollTagIncludeMode(saved?.include_mode ?? 'any')
   const unchanged = draft === null || draftMatchesSaved(draft, saved)
 
   const names = new Map<number, string>()
@@ -140,8 +139,10 @@ export function RollTagFiltersBar() {
           </span>
         )}
       </button>
-      {saved && chips.length > 0 && (
-        <RollActiveFilterChips saved={saved} chips={chips} disabled={isSaving} onRemove={write} />
+      {saved && chips.length === 1 && (
+        <div className="hidden xl:block">
+          <RollActiveFilterChips saved={saved} chips={chips} disabled={isSaving} onRemove={write} />
+        </div>
       )}
       {!open && saveError && (
         <p role="alert" className="w-full text-xs font-semibold text-[var(--theme-error)]">
@@ -170,19 +171,14 @@ export function RollTagFiltersBar() {
           {draft === null ? (
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[var(--theme-text-muted)]">Tags</p>
-              {active && saved && (saved.include_tags.length > 0 || saved.exclude_tags.length > 0) ? (
-                <ul className="flex flex-wrap items-center gap-1.5 text-xs" aria-label="Active Roll tag filters">
-                  {saved.include_tags.length > 0 && (
-                    <li className="text-[var(--theme-text-muted)]">{includeMode === 'all' ? 'All of' : 'Any of'}</li>
-                  )}
-                  {saved.include_tags.map((tag) => (
-                    <li key={`include-${tag.id}`} className="font-semibold text-[var(--theme-text-primary)]">{tag.name}</li>
-                  ))}
-                  {saved.exclude_tags.length > 0 && <li className="text-[var(--theme-text-muted)]">Excluding</li>}
-                  {saved.exclude_tags.map((tag) => (
-                    <li key={`exclude-${tag.id}`} className="font-semibold text-[var(--theme-text-primary)] line-through">{tag.name}</li>
-                  ))}
-                </ul>
+              {saved && chips.length > 0 ? (
+                <RollActiveFilterChips
+                  ariaLabel="Active Roll tag filters"
+                  saved={saved}
+                  chips={chips}
+                  disabled={isSaving}
+                  onRemove={write}
+                />
               ) : (
                 <p className="text-xs text-[var(--theme-text-muted)]">No tag filters</p>
               )}
