@@ -1,3 +1,4 @@
+import { affinityInsufficientHistory } from './affinityFixtures'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -159,6 +160,7 @@ beforeEach(() => {
       data: { bandwidth: null, intent: null, source: null, suggested: false },
     }),
     'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/issues/10/affinity': () => ({ data: affinityInsufficientHistory(10) }),
     'GET /api/v2/issues/10/reader-context': () => ({ data: null }),
     // An owned issue with no ComicVine mapping answers null intelligence,
     // not a 404 (ComicIdentity precedents); identity is unconfirmed.
