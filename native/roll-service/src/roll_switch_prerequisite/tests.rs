@@ -8,12 +8,18 @@ fn only_issue_prerequisites_are_accepted() {
 }
 
 /// Seed the canonical schema, mint a reader token for user 1, and build the
-/// mounted router. Returns the state so fixture rows can be seeded first.
-async fn sessionless_state() -> (Arc<AppState>, String, String) {
+/// mounted router. The returned guard serializes this test against the other
+/// tests sharing this process's database; hold it for the whole test.
+async fn sessionless_state() -> (
+    Arc<AppState>,
+    String,
+    String,
+    tokio::sync::MutexGuard<'static, ()>,
+) {
     let state = crate::test_support::test_state(2)
         .await
         .expect("disposable PostgreSQL required");
-    let _guard = crate::test_support::reset_for_test(&state).await;
+    let guard = crate::test_support::reset_for_test(&state).await;
     let connection = crate::db::checkout(&state)
         .await
         .expect("fixture connection");
@@ -45,7 +51,7 @@ async fn sessionless_state() -> (Arc<AppState>, String, String) {
             .unwrap(),
     )
     .unwrap();
-    (state, token, "synthetic-test-csrf".to_string())
+    (state, token, "synthetic-test-csrf".to_string(), guard)
 }
 
 async fn post_switch(state: &Arc<AppState>, token: &str, csrf: &str, node_id: i32) -> Response {
