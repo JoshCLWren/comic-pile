@@ -129,6 +129,9 @@ async fn alembic_managed_at_head(client: &Client) {
 ///   junk event is backfilled.
 /// - 7974507 `racing-owner`: live row, no event; the concurrency rehearsal
 ///   commits a mode writer event while the migration waits on its lock.
+/// - 7974508 `empty-winner-owner`: a pending row with empty mode state
+///   outranks a newer non-pending row that carries mode state; the winner's
+///   empty state means no event, exactly as the retired resolver behaved.
 async fn seed_legacy_mode_state(client: &Client) {
     client
         .batch_execute(
@@ -139,10 +142,12 @@ async fn seed_legacy_mode_state(client: &Client) {
                 (7974504, 'stale-owner'),
                 (7974505, 'priority-owner'),
                 (7974506, 'empty-owner'),
-                (7974507, 'racing-owner');
+                (7974507, 'racing-owner'),
+                (7974508, 'empty-winner-owner');
              INSERT INTO threads
                (id, user_id, title, format, issues_remaining, queue_position, status, created_at)
-             VALUES (7974505, 7974505, 'Priority thread', 'Comic', 0, 1, 'active', NOW());
+             VALUES (7974505, 7974505, 'Priority thread', 'Comic', 0, 1, 'active', NOW()),
+                    (7974508, 7974508, 'Empty winner thread', 'Comic', 0, 1, 'active', NOW());
              INSERT INTO sessions
                (id, user_id, started_at, ended_at, start_die, pending_thread_id,
                 reading_bandwidth, reading_intent, reading_mode_source,

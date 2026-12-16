@@ -25,10 +25,12 @@
 --   the absence of any `reading_mode` event is rechecked immediately before
 --   the insert, so a newer or concurrent mode event is never overwritten or
 --   duplicated.
--- - Rows whose mode state is entirely empty (all columns NULL, suggested
---   false) are not backfilled: durable empty state adds nothing, and the
---   event-sourced reader returns the same empty state it would have returned
---   from the row.
+-- - A winning row whose mode state is entirely empty (all columns NULL,
+--   suggested false) is not backfilled: durable empty state adds nothing,
+--   and the event-sourced reader returns the same empty state it would have
+--   returned from the row. The filter applies to the winner only — an
+--   empty-mode pending winner means empty state even when another live row
+--   carries mode state, exactly as the retired resolver behaved.
 -- - Idempotent: re-running adds nothing (the per-owner NOT EXISTS guard).
 --
 -- Persistence policy (owner directive 2026-12-16): converting the previously
@@ -77,17 +79,21 @@ BEGIN
              ) AS winning
       FROM live
       WHERE live.last_activity >= now() - make_interval(hours => 6)
-        AND (
-              live.reading_bandwidth IS NOT NULL
-           OR live.reading_intent IS NOT NULL
-           OR live.reading_mode_source IS NOT NULL
-           OR live.reading_mode_suggested
-        )
     )
+    -- The mode-state filter applies to the winning row only, after ranking:
+    -- the retired resolver ranked every live row in the window and then
+    -- read the winner's columns, so an empty-mode winning row means empty
+    -- state even when another live row carries mode state.
     SELECT id, user_id, reading_bandwidth, reading_intent,
            reading_mode_source, reading_mode_suggested
     FROM ranked
     WHERE winning = 1
+      AND (
+            reading_bandwidth IS NOT NULL
+         OR reading_intent IS NOT NULL
+         OR reading_mode_source IS NOT NULL
+         OR reading_mode_suggested
+      )
   LOOP
     -- Lock the owner (the same advisory key the mode writers hold), then
     -- recheck for a superseding event before backfilling.
