@@ -44,7 +44,10 @@ use std::{
 };
 use utoipa::{IntoParams, ToSchema};
 
+mod covers;
 mod order;
+
+use covers::{display_cover_url, usable_cover};
 
 /// Paging for the shuffled exhibition (#6867). Send `seed` to repeat an
 /// order; send the previous response's `next_page_token` for the next page.
