@@ -236,4 +236,22 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     expect(die).not.toBeDisabled()
     fireEvent.click(die)
   })
+
+  it('keeps the die reachable when showing the post-rate fallback', async () => {
+    // A record with last_rating but no last_read (post-rate state).
+    const postRateData = { ...cachedLastRead, roll_reconciliation: { last_read: null } }
+    queryClient.setQueryData(queryKeys.roll.lastRead(), postRateData)
+    renderRollPage()
+
+    await waitFor(() =>
+      expect(document.body.querySelector('[data-testid="post-rate-copy-prompt-panel"]')).not.toBeNull(),
+    )
+
+    const workspace = screen.getByTestId('roll-workspace')
+    const die = screen.getByTestId('main-die-3d')
+
+    // Die still in workspace, panel portaled out.
+    expect(workspace.contains(die)).toBe(true)
+    expect(workspace.contains(document.body.querySelector('[data-testid="post-rate-copy-prompt-panel"]')!)).toBe(false)
+  })
 })
