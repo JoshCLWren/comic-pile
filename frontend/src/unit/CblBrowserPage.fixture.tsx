@@ -279,7 +279,7 @@ export const queryClient = new QueryClient({
 
 /** Typed signed-in auth value for reader-scoped adoption fixtures. */
 export function authValueForReader(readerId: number): AuthContextValue {
-  const user = { id: readerId, username: `reader-${readerId}` }
+  const user = { id: readerId, username: `reader-${readerId}`, is_admin: false }
   return {
     authState: {
       status: 'authenticated',
