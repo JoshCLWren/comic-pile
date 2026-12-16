@@ -64,6 +64,8 @@ import { displayCblRepository, displayCblSourceTitle } from '../utils/cblSourceD
 import { catalogTotalLabel, isStaleBrowsePosition } from '../utils/cblCatalogBrowse'
 import {
   adoptionErrorMessage as errorMessage,
+  alreadyAdoptedListId as parseAlreadyAdoptedListId,
+  isAlreadyAdoptedConflict,
 } from '../utils/cblAdoptionErrors'
 import { isObject, isString } from '../utils/runtimeChecks'
 import { countPhraseWithArticle } from '../utils/countPhraseWithArticle'
@@ -613,16 +615,22 @@ export default function CblBrowserPage() {
     .map((overlap) => readingGraphSeriesLabel(overlap.waiting_series))
     .join(', ')
   const catalogError = browseQuery.isError ? catalogErrorState(browseQuery.error) : null
+  const commitFailureForView =
+    commitMutation.error !== null && commitSourceId === deepLinkedListId
+  const alreadyAdopted = commitFailureForView
+    && isAlreadyAdoptedConflict(commitMutation.error)
+  const alreadyAdoptedListId = alreadyAdopted
+    ? parseAlreadyAdoptedListId(commitMutation.error)
+    : null
   const commitError = staleReview
     ? 'This source or its Reading List changed after you reviewed it. Refresh the preview before adding it again.'
     : saved && !commitMissingListId
       ? 'This save may already have succeeded. Retry the original choices to open the saved list or complete the save. Later edits are not included.'
       : commitMissingListId
         ? 'ComicPile completed the save but did not return the Reading List ID. Find it under Reading Lists before trying again.'
-        : commitMutation.error &&
-          commitSourceId === deepLinkedListId
-        ? errorMessage(commitMutation.error, 'Unable to complete the CBL workflow.')
-        : null
+        : commitFailureForView
+          ? errorMessage(commitMutation.error, 'Unable to complete the CBL workflow.')
+          : null
   const previewError = previewQuery.error
     ? errorMessage(previewQuery.error, 'Unable to load this CBL source.')
     : null
@@ -784,19 +792,23 @@ export default function CblBrowserPage() {
       ? 'Preview this source before adding it.'
       : staleReview
         ? 'Refresh the preview before adding it.'
-        : needsAttentionCount > 0
-          ? `${countPhraseWithArticle(needsAttentionCount, 'entry still needs', 'entries still need')} attention before this source can be added.`
-          : ownedLink && ownedListQuery.isPending
-            ? 'Checking the linked Reading List…'
-            : ownedLink && ownedListQuery.isError
-              ? 'Check the linked Reading List before updating it.'
-              : graphCycleErrors.length > 0
-                ? 'Resolve the reading-order loop before adding this source.'
-                : graphLoading
-                  ? 'Checking the reading graph…'
-                  : (summary?.final_adopted_count ?? 0) === 0
-                    ? 'Nothing is selected to add.'
-                    : null
+        : alreadyAdopted
+          ? alreadyAdoptedListId !== null
+            ? `Open Reading List #${alreadyAdoptedListId} to update this source.`
+            : 'Open your existing Reading List to update this source.'
+          : needsAttentionCount > 0
+            ? `${countPhraseWithArticle(needsAttentionCount, 'entry still needs', 'entries still need')} attention before this source can be added.`
+            : ownedLink && ownedListQuery.isPending
+              ? 'Checking the linked Reading List…'
+              : ownedLink && ownedListQuery.isError
+                ? 'Check the linked Reading List before updating it.'
+                : graphCycleErrors.length > 0
+                  ? 'Resolve the reading-order loop before adding this source.'
+                  : graphLoading
+                    ? 'Checking the reading graph…'
+                    : (summary?.final_adopted_count ?? 0) === 0
+                      ? 'Nothing is selected to add.'
+                      : null
   const commitBlocked = Boolean(saved) || commitBlockedReason !== null || isCommitting || !preview
   const consequenceLine =
     preview && summary
@@ -992,6 +1004,7 @@ export default function CblBrowserPage() {
             pendingOverlapCount={pendingOverlaps.length}
             pendingOverlapNames={pendingOverlapNames}
             commitError={commitError}
+            commitErrorListId={alreadyAdoptedListId}
             onOpenConfirm={openConfirm}
             customizing={customizing}
             onToggleCustomizing={() => setCustomizing((current) => !current)}

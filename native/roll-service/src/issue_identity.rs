@@ -2258,10 +2258,20 @@ pub struct CblAdoptionCommitResponseWire {
     pub overlap_decisions: Option<JsonValue>,
 }
 
-fn adoption_conflict(code: &str, message: &str) -> (StatusCode, Json<JsonValue>) {
+fn adoption_conflict(
+    code: &str,
+    message: &str,
+    custom_cbl_list_id: Option<i32>,
+) -> (StatusCode, Json<JsonValue>) {
+    let mut detail = serde_json::json!({"code": code, "message": message});
+    if let Some(list_id) = custom_cbl_list_id {
+        // #7110: an already-adopted refusal names the canonical owned Reading
+        // List so the browser can offer the actual list as the safe next step.
+        detail["custom_cbl_list_id"] = serde_json::json!(list_id);
+    }
     (
         StatusCode::CONFLICT,
-        Json(serde_json::json!({"detail": {"code": code, "message": message}})),
+        Json(serde_json::json!({"detail": detail})),
     )
 }
 fn adoption_422(message: &str) -> (StatusCode, Json<JsonValue>) {
@@ -2300,7 +2310,10 @@ enum CommitErr {
     Adoption(String),
     /// The reader already owns this source (#6634). A second "add" must stop
     /// instead of silently reusing or re-pointing the existing list.
-    AlreadyAdopted(String),
+    AlreadyAdopted {
+        message: String,
+        custom_cbl_list_id: i32,
+    },
     #[allow(dead_code)]
     NotFound(String),
     #[allow(dead_code)]
@@ -2371,9 +2384,12 @@ fn validate_commit_request(
 
 fn map_commit_error(e: CommitErr) -> (StatusCode, Json<JsonValue>) {
     match e {
-        CommitErr::Stale(msg) => adoption_conflict("stale_preview", &msg),
+        CommitErr::Stale(msg) => adoption_conflict("stale_preview", &msg, None),
         CommitErr::Adoption(msg) => adoption_422(&msg),
-        CommitErr::AlreadyAdopted(msg) => adoption_conflict("already_adopted", &msg),
+        CommitErr::AlreadyAdopted {
+            message,
+            custom_cbl_list_id,
+        } => adoption_conflict("already_adopted", &message, Some(custom_cbl_list_id)),
         CommitErr::NotFound(msg) => (
             StatusCode::NOT_FOUND,
             Json(serde_json::json!({"detail": msg})),
@@ -2670,11 +2686,13 @@ async fn do_cbl_adoption_commit(
                     CommitErr::Unexpected(e.to_string())
                 }
             })?;
-        if already_adopted {
-            return Err(CommitErr::AlreadyAdopted(
-                "You already have this source in a Reading List. Open that list to update it."
-                    .to_string(),
-            ));
+        if let Some(custom_cbl_list_id) = already_adopted {
+            return Err(CommitErr::AlreadyAdopted {
+                message:
+                    "You already have this source in a Reading List. Open that list to update it."
+                        .to_string(),
+                custom_cbl_list_id,
+            });
         }
     }
 
@@ -2956,9 +2974,10 @@ async fn do_cbl_adoption_commit(
         })?
         .get(0);
     if linked_list_id != canonical_list_id {
-        return Err(CommitErr::AlreadyAdopted(format!(
-            "This source is already linked to Reading List {linked_list_id}."
-        )));
+        return Err(CommitErr::AlreadyAdopted {
+            message: format!("This source is already linked to Reading List {linked_list_id}."),
+            custom_cbl_list_id: linked_list_id,
+        });
     }
 
     // #6509 shared-definition integration: link this canonical list into the
@@ -3963,10 +3982,10 @@ async fn source_already_adopted_tx(
     tx: &tokio_postgres::Transaction<'_>,
     user_id: i32,
     list_id: i32,
-) -> Result<bool, ApiError> {
+) -> Result<Option<i32>, ApiError> {
     let row = tx
         .run_query_opt(
-            "SELECT 1 FROM custom_cbl_source_links sl
+            "SELECT sl.custom_cbl_list_id FROM custom_cbl_source_links sl
              JOIN custom_cbl_lists l
                ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
              WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2",
@@ -3974,7 +3993,7 @@ async fn source_already_adopted_tx(
         )
         .await
         .map_err(|e| tx_db_error(e, "lookup adopted source"))?;
-    Ok(row.is_some())
+    Ok(row.map(|row| row.get(0)))
 }
 
 struct AdoptionMaterializeCtx<'a> {

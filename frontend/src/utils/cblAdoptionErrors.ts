@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { isAmbiguousNetworkFailure } from '../hooks/ambiguousNetworkFailure'
-import { isObject, isString } from './runtimeChecks'
+import { isNumber, isObject, isString } from './runtimeChecks'
 
 /** Read the reader-facing message from an adoption API failure envelope. */
 export function adoptionErrorMessage(error: Error, fallback: string): string {
@@ -23,6 +23,19 @@ export function isAlreadyAdoptedConflict(error: unknown): boolean {
   if (!axios.isAxiosError(error) || error.response?.status !== 409) return false
   const detail: unknown = error.response.data?.detail
   return isObject(detail) && detail.code === 'already_adopted'
+}
+
+/**
+ * The canonical owned Reading List named by an already-adopted conflict
+ * (#7110). Returns null when the server omitted a valid positive list ID so
+ * the UI never invents a navigation target.
+ */
+export function alreadyAdoptedListId(error: unknown): number | null {
+  if (!axios.isAxiosError(error) || !isAlreadyAdoptedConflict(error)) return null
+  const detail: unknown = error.response?.data?.detail
+  if (!isObject(detail)) return null
+  const listId = detail.custom_cbl_list_id
+  return isNumber(listId) && Number.isInteger(listId) && listId > 0 ? listId : null
 }
 
 /**

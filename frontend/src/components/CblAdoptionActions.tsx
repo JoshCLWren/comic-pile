@@ -12,6 +12,8 @@ interface CblAdoptionActionsProps {
   pendingOverlapCount: number
   pendingOverlapNames: string
   commitError: string | null
+  /** Canonical owned list named by an already-adopted refusal, when present. */
+  commitErrorListId: number | null
   onOpenConfirm: () => void
   customizing: boolean
   onToggleCustomizing: () => void
@@ -35,6 +37,7 @@ export function CblAdoptionActions({
   pendingOverlapCount,
   pendingOverlapNames,
   commitError,
+  commitErrorListId,
   onOpenConfirm,
   customizing,
   onToggleCustomizing,
@@ -98,6 +101,14 @@ export function CblAdoptionActions({
           <p role="alert" className="max-w-md text-sm text-[var(--theme-danger)] font-medium">
             {commitError}
           </p>
+        )}
+        {commitErrorListId !== null && (
+          <Link
+            to={`/reading-lists/${commitErrorListId}`}
+            className="inline-flex min-h-9 items-center text-xs font-bold text-[var(--theme-continuity-accent)] underline underline-offset-2 hover:text-[var(--theme-text-primary)]"
+          >
+            Open Reading List #{commitErrorListId}
+          </Link>
         )}
       </div>
       <button
