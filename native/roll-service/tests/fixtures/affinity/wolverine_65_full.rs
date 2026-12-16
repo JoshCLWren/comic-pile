@@ -172,12 +172,8 @@ fn assert_oracle_invariants(oracle: &Oracle, loaded: &Loaded) {
     assert_eq!(oracle.split, vec![2173, 520, 673], "chronological split");
     assert_eq!(loaded.history.len(), oracle.history, "loaded history rows");
     assert_eq!(loaded.target_features.len(), oracle.target_count);
-    let mean: f64 = loaded
-        .history
-        .iter()
-        .map(|row| row.rating)
-        .sum::<f64>()
-        / loaded.history.len() as f64;
+    let mean: f64 =
+        loaded.history.iter().map(|row| row.rating).sum::<f64>() / loaded.history.len() as f64;
     assert!(
         (mean - oracle.mean).abs() < 1e-9,
         "mean {mean} vs {}",
@@ -185,18 +181,21 @@ fn assert_oracle_invariants(oracle: &Oracle, loaded: &Loaded) {
     );
     for feature in &loaded.target_features {
         assert!(
-            loaded
-                .history
+            loaded.history.iter().any(|row| row
+                .features
                 .iter()
-                .any(|row| row.features.iter().any(|f| f.namespace == feature.namespace
-                    && f.stable_id == feature.stable_id)),
+                .any(|f| f.namespace == feature.namespace && f.stable_id == feature.stable_id)),
             "target feature {} missing from history",
             feature.stable_id
         );
     }
     // The frozen comparison table is part of the oracle.
     assert_eq!(
-        oracle.comparison.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+        oracle
+            .comparison
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>(),
         vec![
             "semantic_mean_equal",
             "combined_mean_ridge",
@@ -208,14 +207,21 @@ fn assert_oracle_invariants(oracle: &Oracle, loaded: &Loaded) {
     // The winner's raw is the frozen score, and every raw is a legal
     // rating (0.5-5.0).
     for entry in &oracle.comparison {
-        assert!(entry.raw >= 0.5 && entry.raw <= 5.0, "{} outside range", entry.raw);
+        assert!(
+            entry.raw >= 0.5 && entry.raw <= 5.0,
+            "{} outside range",
+            entry.raw
+        );
     }
     let winner = oracle
         .comparison
         .iter()
         .find(|entry| entry.name == oracle.winner)
         .expect("winner in comparison");
-    assert!((winner.raw - oracle.score).abs() < 1e-8, "winner raw vs score");
+    assert!(
+        (winner.raw - oracle.score).abs() < 1e-8,
+        "winner raw vs score"
+    );
     assert_eq!(oracle.display, 3, "display half step");
 }
 
