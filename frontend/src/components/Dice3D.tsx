@@ -6,6 +6,7 @@ import { createD12Geometry } from './d12Geometry'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
 import { DiceFallbackSurface } from './DiceFallbackSurface'
 import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
+import { applyDiceCanvasSize, resolveDiceCanvasSize } from './diceCanvasSizing'
 import { DiceArtLayer, buildFaceFramesForDie } from './diceArtLayer'
 import type { FaceFrame } from './diceArtProjection'
 import { advanceCarriedPose, getShowcaseFrame, getFocusedFace, getShowcaseOrder, type CarriedPose } from './diceShowcase'
@@ -586,6 +587,7 @@ export default function Dice3D({
   const previousSidesRef = useRef<number>(sides)
   const opticalOffsetRef = useRef<ProjectedOffset>({ x: 0, y: 0 })
   const viewportSizeRef = useRef({ w: 200, h: 200 })
+  const pixelRatioRef = useRef(1)
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
   const onSettledRef = useRef<((token: number, face: number) => void) | null>(onSettled)
@@ -650,8 +652,11 @@ export default function Dice3D({
       return;
     }
 
-    renderer.setSize(w, h);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Pin the GL viewport to the floored drawing buffer: at fractional DPRs
+    // Three's rounded viewport can exceed the buffer by a pixel (#7129).
+    const initialSize = resolveDiceCanvasSize(w, h, window.devicePixelRatio);
+    pixelRatioRef.current = initialSize.pixelRatio;
+    applyDiceCanvasSize(renderer, initialSize);
     renderer.setClearColor(0x000000, 0);
     rendererRef.current = renderer;
 
@@ -659,13 +664,17 @@ export default function Dice3D({
       const nextW = container.clientWidth;
       const nextH = container.clientHeight;
       if (!nextW || !nextH) return;
+      // Re-resolve the pixel ratio on resize (zoom / display moves change it
+      // alongside the CSS size) so the buffer and viewport stay pinned together.
+      const size = resolveDiceCanvasSize(nextW, nextH, window.devicePixelRatio);
       const { w: currentW, h: currentH } = viewportSizeRef.current;
-      if (currentW === nextW && currentH === nextH) return;
-      viewportSizeRef.current = { w: nextW, h: nextH };
-      camera.aspect = nextW / nextH;
+      if (currentW === size.cssWidth && currentH === size.cssHeight && pixelRatioRef.current === size.pixelRatio) return;
+      viewportSizeRef.current = { w: size.cssWidth, h: size.cssHeight };
+      pixelRatioRef.current = size.pixelRatio;
+      camera.aspect = size.cssWidth / size.cssHeight;
       camera.updateProjectionMatrix();
-      renderer.setSize(nextW, nextH);
-      artLayerRef.current?.syncBox(nextW, nextH, '');
+      applyDiceCanvasSize(renderer, size);
+      artLayerRef.current?.syncBox(size.cssWidth, size.cssHeight, '');
     };
 
     let resizeObserver: ResizeObserver | null = null;
