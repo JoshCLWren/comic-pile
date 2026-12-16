@@ -178,6 +178,22 @@ describe('FloatingPanel (non-modal summary shell)', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the overlay wrapper click-through so the page behind stays usable', () => {
+    renderFloating()
+    const root = document.getElementById('comic-pile-overlay-root-dialog')
+    expect(root).not.toBeNull()
+    const wrapper = root!.firstElementChild
+    if (!(wrapper instanceof HTMLElement)) throw new Error('overlay wrapper not found')
+    // The non-modal summary has no backdrop: no dimmed click shield.
+    expect(wrapper.querySelector('div[aria-hidden="true"]')).toBeNull()
+    // Inline `none` outranks the overlay root's direct-child pointer-events
+    // rule, so clicks reach the Roll workspace behind the panel.
+    expect(wrapper.style.pointerEvents).toBe('none')
+
+    const panel = screen.getByTestId('last-read-floating-panel')
+    expect(panel.style.pointerEvents).toBe('auto')
+  })
+
   it('does not trap focus: the panel carries no auto-focus and no dialog role', () => {
     renderFloating()
     const panel = screen.getByTestId('last-read-floating-panel')
