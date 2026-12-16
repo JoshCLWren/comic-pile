@@ -1019,7 +1019,7 @@ export default function Dice3D({
       }
       if (phaseRef.current !== 'idle') { idleMotionRef.current = null }
 
-      if (onPreviewFaceRef.current && !isRollingRef.current && phaseRef.current !== 'spin') {
+      if (onPreviewFaceRef.current && !isRollingRef.current && phaseRef.current !== 'spin' && phaseRef.current !== 'throw' && phaseRef.current !== 'tumble') {
         const focused = getFocusedFace(showcaseOrderRef.current, sides, numberNormalsRef.current, currentMesh.rotation)
         if (focused !== previewFaceRef.current) {
           previewFaceRef.current = focused
