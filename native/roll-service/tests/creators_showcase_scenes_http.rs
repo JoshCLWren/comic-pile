@@ -52,15 +52,7 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
             .iter()
             .enumerate()
             .map(|(index, cover)| SeedIssue {
-                number: match index + 1 {
-                    1 => "1",
-                    2 => "2",
-                    3 => "3",
-                    4 => "4",
-                    5 => "5",
-                    6 => "6",
-                    _ => "7",
-                },
+                number: (index + 1).to_string(),
                 credits: json!([writer(creator_id, name)]),
                 cover: Some(cover),
                 rating: Some(5.0),
@@ -78,19 +70,19 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
         "Cover C",
         &[
             SeedIssue {
-                number: "1",
+                number: "1".into(),
                 credits: json!([writer(300, "Cover Writer C")]),
                 cover: Some("https://img/shared.jpg"),
                 rating: None,
             },
             SeedIssue {
-                number: "2",
+                number: "2".into(),
                 credits: json!([writer(300, "Cover Writer C")]),
                 cover: Some("https://img/unique.jpg"),
                 rating: None,
             },
             SeedIssue {
-                number: "3",
+                number: "3".into(),
                 credits: json!([writer(300, "Cover Writer C")]),
                 cover: Some("https://img/unique.jpg"),
                 rating: None,
@@ -169,10 +161,11 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
     let (token_b, csrf_b, _user_b) = register_extra_user(&state, "showcase-shared-b").await;
     let conn = state.pool.get().await.unwrap();
 
-    // Six issues, every one credited to both creators 100 and 200 and rated
-    // 5.0, so both creators clear the reliability threshold on the identical
-    // pool. The second issue repeats the first issue's cover URL, which must
-    // collapse within each scene without consuming the other scene's cover.
+    // Seven issues, every one credited to both creators 100 and 200 and
+    // rated 5.0, so both creators clear the six-rated-issue and
+    // six-distinct-cover floors (#7223) on the identical pool. The second
+    // issue repeats the first issue's cover URL, which must collapse within
+    // each scene without consuming the other scene's cover.
     let covers = [
         "https://img/shared-a.jpg",
         "https://img/shared-a.jpg",
@@ -180,6 +173,7 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
         "https://img/shared-c.jpg",
         "https://img/shared-d.jpg",
         "https://img/shared-e.jpg",
+        "https://img/shared-f.jpg",
     ];
     let thread_id = thread(&conn, user_id, "Shared Series", None).await;
     let mut shared_ids: Vec<i64> = Vec::new();
@@ -213,6 +207,7 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
         shared_ids[3],
         shared_ids[4],
         shared_ids[5],
+        shared_ids[6],
     ];
     let expected_covers: Vec<&str> = vec![
         "https://img/shared-a.jpg",
@@ -220,6 +215,7 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
         "https://img/shared-c.jpg",
         "https://img/shared-d.jpg",
         "https://img/shared-e.jpg",
+        "https://img/shared-f.jpg",
     ];
 
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
@@ -235,7 +231,10 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
 
     for scene in scenes {
         assert_eq!(scene["average_rating"], 5.0, "{scene:?}");
-        assert_eq!(scene["ratings_count"], 6, "{scene:?}");
+        assert_eq!(
+            scene["ratings_count"], 7,
+            "the full qualifying population, not the displayed covers: {scene:?}"
+        );
         let issues = scene["issues"].as_array().expect("issues array");
         let ids: Vec<i64> = issues
             .iter()

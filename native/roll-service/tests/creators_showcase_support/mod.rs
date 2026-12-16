@@ -290,7 +290,7 @@ pub async fn seed_cover_series(
 /// One issue of a seeded thread: its number, credit payload, optional stored
 /// cover and optional personal rating (#7223 fixture seeding).
 pub struct SeedIssue<'a> {
-    pub number: &'a str,
+    pub number: String,
     pub credits: Value,
     pub cover: Option<&'a str>,
     pub rating: Option<f64>,
