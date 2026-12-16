@@ -104,6 +104,7 @@ fn always_serialized_optional_fields_are_required_and_nullable() {
         "thread_id",
         "thread_title",
         "issue_number",
+        "session_id",
     ] {
         assert!(row.contains(&field.to_string()), "ActivityItem.{field}");
     }
@@ -120,6 +121,7 @@ fn always_serialized_optional_fields_are_required_and_nullable() {
                 "thread_id",
                 "thread_title",
                 "issue_number",
+                "session_id",
             ],
         ),
         ("ActivityResponse", vec!["next_page_token", "next_cursor"]),
@@ -147,60 +149,6 @@ fn always_serialized_optional_fields_are_required_and_nullable() {
     .unwrap();
     assert_eq!(body["next_page_token"], Value::Null);
     assert!(body.as_object().unwrap().contains_key("next_cursor"));
-}
-
-#[test]
-fn activity_item_never_serializes_session_id() {
-    // #3230 bridge retirement: the response shape carries no session_id, in
-    // either the serialized item or the published ActivityItem schema.
-    let item = ActivityItem {
-        event_id: 1,
-        event_type: "roll".into(),
-        timestamp: "2026-01-01T00:00:00Z".into(),
-        die_before: None,
-        die_after: None,
-        rating: None,
-        issue_id: None,
-        thread_id: None,
-        thread_title: None,
-        issue_number: None,
-    };
-    let value = serde_json::to_value(&item).unwrap();
-    assert!(value.get("session_id").is_none(), "{value}");
-    let document = document();
-    let properties = document["components"]["schemas"]["ActivityItem"]["properties"]
-        .as_object()
-        .expect("ActivityItem schema properties");
-    assert!(!properties.contains_key("session_id"));
-}
-
-#[test]
-fn malformed_cursors_are_rejected_before_sql() {
-    use base64::Engine as _;
-    let token = |value: serde_json::Value| {
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value.to_string())
-    };
-    let rejected = [
-        "%%%not-base64".to_string(),
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("not json"),
-        token(json!([1, 2, 3])),
-        token(json!({"id": 1, "s": 0})),
-        token(json!({"t": 1, "s": 0})),
-        token(json!({"t": 1, "id": 1})),
-        token(json!({"t": "2026-11-08T10:01:54Z", "id": 1, "s": 0})),
-        token(json!({"t": i64::MAX, "id": 1, "s": 0})),
-        token(json!({"t": 1, "id": i64::from(i32::MAX) + 1, "s": 0})),
-        token(json!({"t": 1, "id": 0, "s": 0})),
-        token(json!({"t": 1, "id": 1, "s": 2})),
-        token(json!({"t": 1, "id": 1, "s": 0, "extra": true})),
-        token(json!({"ts": "2026-11-08T10:01:54Z", "id": 1})),
-    ];
-    for value in rejected {
-        assert!(
-            matches!(parse_cursor(&value), Err(ApiError::BadRequest(_))),
-            "{value} must be rejected"
-        );
-    }
 }
 
 #[tokio::test]

@@ -325,6 +325,7 @@ describe('History activity timeline (#4822)', () => {
           thread_id: 3153,
           thread_title: 'Saga',
           issue_number: '4',
+          session_id: 1019132,
         }),
         item({
           event_id: 1050512,
@@ -334,6 +335,7 @@ describe('History activity timeline (#4822)', () => {
           die_after: 8,
           thread_id: 3153,
           thread_title: 'Saga',
+          session_id: null,
         }),
       ],
       next_page_token: null,

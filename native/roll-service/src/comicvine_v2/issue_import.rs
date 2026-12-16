@@ -81,18 +81,6 @@ fn bare_title(title: &str) -> &str {
     base
 }
 
-/// Preserve raw title bounds and legacy whitespace-only input, but do not
-/// let removing a legacy import marker turn a nonempty title into a blank.
-fn import_title(raw: &str) -> Option<&str> {
-    if raw.is_empty() || raw.chars().count() > 200 {
-        return None;
-    }
-
-    let title = raw.trim();
-    let bare = bare_title(title);
-    (title.is_empty() || !bare.is_empty()).then_some(bare)
-}
-
 /// Normalize an optional ComicVine series reference to the bare volume id:
 /// `"4050-<id>"`, a bare numeric string and a JSON integer are equivalent.
 fn de_opt_volume_id<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
@@ -142,7 +130,12 @@ pub async fn import_issue(
 ) -> Result<(StatusCode, Json<ImportIssueResponse>), ApiError> {
     let started = Instant::now();
     let Json(request) = request.map_err(|_| validation_failed())?;
-    let title = import_title(&request.title).ok_or_else(|| unprocessable("Invalid title"))?;
+    // Python `title: Field(min_length=1, max_length=200)` bounds the raw
+    // string; the service then stores `title.strip()` (possibly empty).
+    let title = request.title.trim();
+    if request.title.is_empty() || request.title.chars().count() > 200 {
+        return Err(unprocessable("Invalid title"));
+    }
     if request.comicvine_issue_id <= 0 {
         return Err(unprocessable("Invalid comicvine_issue_id"));
     }
@@ -312,13 +305,14 @@ pub async fn import_issue(
             // matches a bare stored title, and a bare requested title matches
             // a legacy prefixed stored title. The prefix is stripped, never
             // added, so no new thread name gains an import marker.
+            let bare = bare_title(title);
             tx.query_opt(
                 "SELECT t.id, t.title, i.id FROM threads t \
                  JOIN issues i ON i.thread_id = t.id \
                  WHERE t.user_id = $1 AND i.issue_number = $2 \
                    AND (lower(t.title) = lower($3) OR lower($3) = lower('CBL: ' || t.title) OR lower(t.title) = lower('CBL: ' || $3)) \
                  ORDER BY t.id LIMIT 1",
-                &[&user.id(), &issue_number, &title],
+                &[&user.id(), &issue_number, &bare],
             )
             .await
             .map_err(db::query_error)?
@@ -362,7 +356,7 @@ pub async fn import_issue(
                      user_id, created_at, is_test, is_blocked) \
                  VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
                  RETURNING id",
-                &[&title, &next_position, &user.id()],
+                &[&bare_title(title), &next_position, &user.id()],
             )
             .await
             .map_err(db::query_error)?
