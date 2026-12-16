@@ -219,7 +219,7 @@ pub async fn load_creator_affinity_input(
 mod tests {
     use super::super::{CreatorLibrary, OwnedIssue};
     use super::*;
-    use crate::affinity::AffinityStatus;
+    use crate::affinity::{AffinityStatus, DEFAULT_ESTIMATE};
     use chrono::{TimeZone, Utc};
     use std::collections::{HashMap, HashSet};
 
@@ -434,10 +434,7 @@ mod tests {
         assert_eq!(foreign.target_issue_id, "9032");
         let foreign_pred = foreign.predict(config);
         assert_eq!(foreign_pred.status, AffinityStatus::InsufficientEvidence);
-        assert_eq!(
-            foreign_pred.estimate,
-            Some(crate::affinity::DEFAULT_ESTIMATE)
-        );
+        assert_eq!(foreign_pred.estimate, Some(DEFAULT_ESTIMATE));
     }
 
     #[tokio::test]
