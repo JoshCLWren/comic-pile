@@ -178,7 +178,6 @@ export function createThrowLaunch(
   const axisZ = Math.cos(phi)
   // Add a slight wobble component so motion isn't perfectly rigid
   const wobbleAmp = 0.15 * launchSeedUnit(seed, 4)
-  const wobbleFreq = 0.0008 + 0.0006 * launchSeedUnit(seed, 5)
   return {
     angularVelocity: {
       x: axisX * baseSpeed * (1 + wobbleAmp),

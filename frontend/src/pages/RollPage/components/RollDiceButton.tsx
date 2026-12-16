@@ -119,7 +119,7 @@ export function RollDiceButton({
         id="main-die-3d"
         ref={dieRef}
         type="button"
-        onClick={(e) => { if (!disabled && !isRolling) onRoll() }}
+        onClick={(_e) => { if (!disabled && !isRolling) onRoll() }}
         onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
