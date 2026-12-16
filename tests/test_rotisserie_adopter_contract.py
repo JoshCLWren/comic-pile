@@ -118,7 +118,7 @@ def test_ci_summary_keeps_workflow_and_shell_gates_without_factory_tests() -> No
     """Factory tests run in Rotisserie; Comic Pile CI still lints every workflow and script."""
     ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     summary = yaml.safe_load(ci)["jobs"]["check-all-jobs"]
-    assert {"script-checks", "factory-actionlint", "factory-shellcheck"} <= set(summary["needs"])
+    assert {"script-guards", "workflow-guards"} <= set(summary["needs"])
     assert "factory-complete-tests" not in ci
     assert "tests/test_factory_" not in ci
     assert "test_factory_ci_scope.py" in ci

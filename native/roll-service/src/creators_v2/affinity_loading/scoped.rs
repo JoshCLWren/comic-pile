@@ -15,8 +15,9 @@
 //! reader's unread/unrated library size.
 
 use super::super::{
-    creators_v2_identity, extract_credits, extract_manual_credits, query_error, CreatorCredit,
-    CreatorLibrary, OwnedIssue,
+    creator_credits::{self, CREDIT_SOURCE_COLUMNS},
+    creators_v2_identity, extract_manual_credits, query_error, CreatorCredit, CreatorLibrary,
+    OwnedIssue,
 };
 use crate::ApiError;
 use axum::http::StatusCode;
@@ -127,25 +128,27 @@ where
     let mut metadata_issues: HashSet<i64> = HashSet::new();
     for row in connection
         .query(
-            "SELECT i.id::bigint, e.metadata_json->>'creator_credits'
+            &format!(
+                "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}
              FROM issues i
              JOIN threads t ON t.id = i.thread_id
              JOIN issue_external_identity_mappings m ON m.issue_id = i.id
              JOIN external_identities e ON e.id = m.external_identity_id
              WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
                    AND i.merged_into_issue_id IS NULL
-                   AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))",
+                   AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))"
+            ),
             &[&user_id, &issue_filter],
         )
         .await
         .map_err(query_error)?
     {
         let issue_id: i64 = row.get(0);
-        let found = extract_credits(
-            row.try_get::<_, Option<String>>(1)
-                .map_err(query_error)?
-                .as_deref(),
-        );
+        let found = creator_credits::extract_credits_from_row(
+            &row,
+            creator_credits::CreditPurpose::Affinity,
+        )
+        .map_err(query_error)?;
         if !found.is_empty() {
             metadata_issues.insert(issue_id);
             credits.entry(issue_id).or_default().extend(found);

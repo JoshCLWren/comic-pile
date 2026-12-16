@@ -14,7 +14,7 @@ Scopes (exactly one area per changed path, otherwise ``full``):
   Root workspace files (``Cargo.toml``/``Cargo.lock``/root ``build.rs``)
   are deliberately not in this scope and force full CI.
 - ``docs_only``: every path under ``docs/`` except ``docs/api/``, whose
-  route fragments feed the script-checks route census. ``docs/factory/``
+  route fragments feed the script-guards route census. ``docs/factory/``
   still classifies as ``factory_only`` via the factory patterns.
 """
 from __future__ import annotations
@@ -63,7 +63,7 @@ def _category(path: str) -> str | None:
     if path.startswith("native/") or path.startswith("api/"):
         return "rust_only"
     if path.startswith("docs/api/"):
-        # Route fragments feed the derived route census in script-checks.
+        # Route fragments feed the derived route census in script-guards.
         return None
     if path.startswith("docs/"):
         return "docs_only"

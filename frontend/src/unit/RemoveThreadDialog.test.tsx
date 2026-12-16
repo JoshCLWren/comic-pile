@@ -1,29 +1,23 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'
 import type { Thread } from '../types'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
-vi.mock('../components/Modal', () => ({
-  default: ({
-    isOpen,
-    title,
-    children,
-    onClose,
-  }: {
-    isOpen: boolean
-    title: string
-    children: React.ReactNode
-    onClose: () => void
-  }) =>
-    isOpen ? (
-      <section>
-        <h2>{title}</h2>
-        <button onClick={onClose}>close modal</button>
-        {children}
-      </section>
-    ) : null,
-}))
+let transport: ReadingListTransport
+
+beforeEach(() => {
+  transport = installReadingListTransport({})
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
 
 function makeThread(overrides: Partial<Thread> = {}): Thread {
   return {
