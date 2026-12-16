@@ -74,12 +74,6 @@ function tourPolar(elapsed: number): number {
   return Math.PI / 2 - (Math.PI / 2 - IDLE_TOUR_POLE_MARGIN) * Math.cos((Math.PI * elapsed) / IDLE_TOUR_HALF_PERIOD_MS)
 }
 
-/** Rotation that brings the tour's view direction at `elapsed` onto the camera axis. */
-function tourFrame(elapsed: number): Matrix3 {
-  const azimuth = (2 * Math.PI * IDLE_TOUR_TURNS * elapsed) / IDLE_TOUR_HALF_PERIOD_MS
-  return multiply(aboutY(-tourPolar(elapsed)), aboutZ(-azimuth))
-}
-
 /** Deterministic seed -> [0, 1) values used only to shape the path (not per frame). */
 function seedUnit(seed: number, salt: number): number {
   const x = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453123
