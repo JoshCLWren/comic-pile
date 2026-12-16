@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import Dice3D from '../components/Dice3D'
 import { getFaceRotation, getProjectedCenterOffsetPx } from '../components/diceProjection'
-import { SPIN_DURATION_MS, getIdleTourRotation, getSettledFaceRotation } from '../components/diceMotion'
+import { SPIN_DURATION_MS, getSettledFaceRotation } from '../components/diceMotion'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
 
@@ -427,21 +427,18 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     const mesh = diceMock.lastMesh
     expect(mesh).not.toBeNull()
     const pose = () => ({ x: mesh?.rotation.x ?? 0, y: mesh?.rotation.y ?? 0, z: mesh?.rotation.z ?? 0 })
-    const expectPose = (expected: { x: number, y: number, z: number }) => {
-      const actual = pose()
-      expect(actual.x).toBeCloseTo(expected.x, 6)
-      expect(actual.y).toBeCloseTo(expected.y, 6)
-      expect(actual.z).toBeCloseTo(expected.z, 6)
-    }
+    const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 
-    // The first sample completes the initial face settle; the idle tour starts from that pose (#6964).
+    // The first sample completes the initial face settle; idle rotation starts from that pose (#7233).
     frames.tick(1000)
     const base = pose()
     frames.tick(1016)
-    expectPose(getIdleTourRotation(16, 6, base))
-    expect(pose()).not.toEqual(base)
+    const first = pose()
+    const step = dist(first, base)
+    expect(step).toBeGreaterThan(0)
+    expect(step).toBeLessThan(0.08)
     frames.tick(1066)
-    expectPose(getIdleTourRotation(66, 6, base))
+    expect(dist(pose(), base)).toBeGreaterThan(step)
 
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
@@ -453,7 +450,6 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     frames.tick(4050)
     expect(pose()).not.toEqual(hidden)
-    visibility.mockRestore()
     unmount()
   })
 

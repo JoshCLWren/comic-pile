@@ -112,18 +112,22 @@ export function getIdleRotation(elapsed: number, sides: number, base: FaceRotati
   }
   // Phase/rate offsets derived from the seed vary the path without breaking
   // full-sphere coverage: the base tour still sweeps pole-to-pole while the
-  // seeded wobble slowly reorients that sweep.
+  // seeded wobble slowly reorients that sweep. Every perturbation is zero at
+  // t=0 so the pose starts exactly at `base` (no snap on pause/resume/switch).
   const phase = seedUnit(seed, 4) * Math.PI * 2
   const phase2 = seedUnit(seed, 5) * Math.PI * 2
   const rateA = 0.00021 + 0.00008 * seedUnit(seed, 6)
   const rateB = 0.00013 + 0.00006 * seedUnit(seed, 7)
   const azimuth = (2 * Math.PI * IDLE_TOUR_TURNS * time) / IDLE_TOUR_HALF_PERIOD_MS
-    + 0.55 * Math.sin(time * rateA + phase)
+    + 0.55 * (Math.sin(time * rateA + phase) - Math.sin(phase))
   const polar = Math.PI / 2 - (Math.PI / 2 - IDLE_TOUR_POLE_MARGIN)
-    * Math.cos((Math.PI * time) / IDLE_TOUR_HALF_PERIOD_MS + 0.35 * Math.sin(time * rateB + phase2))
+    * Math.cos((Math.PI * time) / IDLE_TOUR_HALF_PERIOD_MS + 0.35 * (Math.sin(time * rateB + phase2) - Math.sin(phase2)))
   const wobble = multiply(
-    multiply(aboutY(0.35 * Math.sin(time * 0.00017 + phase)), aboutX(0.28 * Math.sin(time * 0.00029 + phase2))),
-    aboutZ(0.22 * Math.sin(time * 0.00023 + phase + 0.7)),
+    multiply(
+      aboutY(0.35 * (Math.sin(time * 0.00017 + phase) - Math.sin(phase))),
+      aboutX(0.28 * (Math.sin(time * 0.00029 + phase2) - Math.sin(phase2))),
+    ),
+    aboutZ(0.22 * (Math.sin(time * 0.00023 + phase + 0.7) - Math.sin(phase + 0.7))),
   )
   const frame = multiply(aboutY(-polar), aboutZ(-azimuth))
   return toEuler(multiply(multiply(multiply(wobble, frame), aboutY(tourPolar(0))), fromEuler(base)))

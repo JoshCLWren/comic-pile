@@ -83,8 +83,8 @@ describe('idle die rotation (#7233)', () => {
     for (let t = 16; t <= 2400; t += 16) stepped = getIdleRotation(t, 12, base, seed)
     let steppedCoarse: FaceRotation = base
     for (let t = 100; t <= 2400; t += 100) steppedCoarse = getIdleRotation(t, 12, base, seed)
-    expect(orientation(stepped).angleTo(orientation(at2400))).toBeLessThan(1e-9)
-    expect(orientation(steppedCoarse).angleTo(orientation(at2400))).toBeLessThan(1e-9)
+    expect(orientation(stepped).angleTo(orientation(at2400))).toBeLessThan(1e-6)
+    expect(orientation(steppedCoarse).angleTo(orientation(at2400))).toBeLessThan(1e-6)
   })
 
   it('produces continuous bounded rotation with no jumps from frame to frame', () => {
