@@ -1754,16 +1754,46 @@ async fn offer_value(
     body
 }
 
+/// Seed a pending offer the way the Roll writer records it (#3230): the
+/// offer event is the durable pending selection for every event-derived
+/// reader. The retired `sessions` bridge is never written by fixtures here.
+async fn seed_pending_offer(conn: &Conn, user_id: i32, thread_id: i32, key: &str) {
+    conn.execute(
+        r#"INSERT INTO events (user_id, type, selected_thread_id, die, result,
+                               issue_id, issue_number, context, timestamp)
+            SELECT $1, 'roll', t.id, 6, 1, t.next_unread_issue_id, i.issue_number,
+                   ('{"roll_offer_key":"' || $3 || '"}')::json, NOW()
+            FROM threads t
+            LEFT JOIN issues i ON i.id = t.next_unread_issue_id
+            WHERE t.id = $2"#,
+        &[&user_id, &thread_id, &key],
+    )
+    .await
+    .unwrap();
+}
+
+/// The reader's durable state (#3230): the event-derived pending offer, the
+/// inert legacy session snooze list (always empty — snoozes are
+/// browser-owned), and the projected die.
 async fn session_state(state: &Arc<AppState>, user_id: i32) -> (Option<i32>, Vec<i32>, i32) {
     let conn = state.pool.get().await.unwrap();
     let row = conn
-        .query_one(
-            "SELECT pending_thread_id, COALESCE(snoozed_thread_ids::text, '[]') FROM sessions WHERE user_id = $1",
+        .query_opt(
+            "WITH newest AS (SELECT id, thread_id, issue_id FROM (SELECT id, selected_thread_id AS thread_id, issue_id FROM events WHERE user_id = $1 AND type = 'roll' AND selected_thread_id IS NOT NULL UNION ALL SELECT id, thread_id, NULL::int FROM events WHERE user_id = $1 AND type = 'unsnooze' AND thread_id IS NOT NULL) s ORDER BY id DESC LIMIT 1) SELECT thread_id FROM newest n WHERE NOT EXISTS (SELECT 1 FROM events c WHERE c.user_id = $1 AND c.id > n.id AND (c.type = 'reset_dice' OR (c.context->>'source' = 'roll_offer' AND (c.issue_id = n.issue_id OR (n.issue_id IS NULL AND c.thread_id = n.thread_id)))))",
             &[&user_id],
         )
         .await
         .unwrap();
-    let ids: String = row.get(1);
+    let pending: Option<i32> = row.map(|row| row.get(0));
+    let snoozed: Option<String> = conn
+        .query_opt(
+            "SELECT COALESCE(snoozed_thread_ids::text, '[]') FROM sessions WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .map(|row| row.get(0));
+    let ids: String = snoozed.unwrap_or_else(|| "[]".to_string());
     let die: i32 = conn
         .query_one(
             "SELECT die_after FROM events WHERE user_id = $1 \
@@ -1774,7 +1804,7 @@ async fn session_state(state: &Arc<AppState>, user_id: i32) -> (Option<i32>, Vec
         .await
         .map(|row| row.get(0))
         .unwrap_or(6);
-    (row.get(0), serde_json::from_str(&ids).unwrap(), die)
+    (pending, serde_json::from_str(&ids).unwrap(), die)
 }
 
 #[tokio::test]
