@@ -1,6 +1,6 @@
 use super::super::{CreatorLibrary, OwnedIssue};
 use super::*;
-use crate::affinity::AffinityStatus;
+use crate::affinity::{AffinityStatus, DEFAULT_ESTIMATE};
 use chrono::{TimeZone, Utc};
 use std::collections::{HashMap, HashSet};
 
@@ -234,7 +234,7 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
     assert_eq!(foreign.target_issue_id, "9032");
     let foreign_pred = foreign.predict(config);
     assert_eq!(foreign_pred.status, AffinityStatus::InsufficientEvidence);
-    assert_eq!(foreign_pred.estimate, None);
+    assert_eq!(foreign_pred.estimate, Some(DEFAULT_ESTIMATE));
 }
 
 #[tokio::test]
