@@ -849,15 +849,16 @@ export default function Dice3D({
       // New authoritative spin command: start a continuous throw from current pose.
       // The launch seed (from pointer + entropy) determines the initial angular
       // velocity. The throw naturally decelerates and steers to the target face.
+      // startedAt is set on the first animation frame (like the original spin code)
+      // so it uses the renderer's clock, not performance.now() (tests use fake timestamps).
       const target = getSettledFaceRotation(spin.face, sides, numberNormalsRef.current, faceFramesRef.current)
       const launchSeed = spin.launchSeed ?? 0
-      const startedAt = performance.now()
-      throwLaunchRef.current = createThrowLaunch(launchSeed, startedAt)
+      throwLaunchRef.current = createThrowLaunch(launchSeed, 0) // startedAt set on first frame
       throwTargetRef.current = target
       spinRef.current = {
         token: spin.token,
         face: spin.face,
-        startedAt,
+        startedAt: null, // Will be set on first animation frame
         from: { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z },
         identity: {
           issueId: spin.issueId,
@@ -916,11 +917,15 @@ export default function Dice3D({
         const active = spinRef.current
         const launch = throwLaunchRef.current
         const target = throwTargetRef.current
-        if (active.startedAt == null) active.startedAt = timestamp
+        if (active.startedAt == null) {
+          active.startedAt = timestamp
+          // Update the launch with the actual startedAt from the renderer's clock
+          throwLaunchRef.current = createThrowLaunch(launch.seed, timestamp)
+        }
         const elapsed = timestamp - active.startedAt
         const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
         // Compute the continuous throw rotation as a delta from the launch pose
-        const throwRotation = getContinuousThrowRotation(elapsed, launch, target, sides, SPIN_DURATION_MS)
+        const throwRotation = getContinuousThrowRotation(elapsed, throwLaunchRef.current, target, sides, SPIN_DURATION_MS)
         // Apply as absolute rotation (throwRotation is already the full orientation)
         currentMesh.rotation.set(throwRotation.x, throwRotation.y, throwRotation.z)
 
