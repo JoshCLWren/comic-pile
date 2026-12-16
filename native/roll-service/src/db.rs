@@ -1268,8 +1268,12 @@ mod resilience_matrix_tests {
 
     /// Durable-state and duplicate-effect assertions for one route family.
     async fn assert_effects(client: &Client, family: Family, success: bool) {
+        // Rating events only: #4350 reading-mode transitions share this table as `reading_mode` events.
         let events: i64 = client
-            .query_one("SELECT COUNT(*) FROM events WHERE user_id = 1", &[])
+            .query_one(
+                "SELECT COUNT(*) FROM events WHERE user_id = 1 AND type <> 'reading_mode'",
+                &[],
+            )
             .await
             .unwrap()
             .get(0);
