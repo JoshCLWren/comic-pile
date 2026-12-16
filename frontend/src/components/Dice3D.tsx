@@ -1064,11 +1064,10 @@ export default function Dice3D({
   // active authoritative spin owns the target until it has settled.
   useEffect(() => {
     artLayerRef.current?.setWinningFace(sides === 2 ? (value === 2 ? 2 : 1) : value)
-    if (!isRolling && meshRef.current && phaseRef.current !== 'spin' && phaseRef.current !== 'throw') {
-      // If an authoritative spin is in progress (throw phase) or has not yet settled,
-      // the value effect must not retarget the die.
-      if (spin != null && settledTokenRef.current !== spin.token) return
-      if (spin != null && settledTokenRef.current === spin.token && value === spin.face) return
+    // When a spin command is present, it fully owns the die's orientation.
+    // The value effect must not interfere until the spin prop is cleared.
+    if (spin != null) return
+    if (!isRolling && meshRef.current) {
       // Keep d2 strictly binary and settle on an upright face after a flip.
       const nextRotation = getSettledFaceRotation(value, sides, numberNormalsRef.current, faceFramesRef.current)
       if (lockMotion) {
