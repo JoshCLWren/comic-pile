@@ -168,7 +168,7 @@ async fn seed_legacy_mode_state(client: &Client) {
              VALUES ('reading_mode', 7974502,
                      '{\"bandwidth\": \"balanced\", \"intent\": \"familiar\",
                        \"source\": \"manual\", \"suggested\": false}'::json,
-                     NOW() - interval '30 minutes');"
+                     NOW() - interval '30 minutes');",
         )
         .await
         .unwrap();
@@ -185,8 +185,9 @@ async fn mode_event_count(client: &Client, user_id: i32) -> i64 {
         .get(0)
 }
 
-/// The event context equals the expected JSON structurally (`json` equality
-/// ignores key order and whitespace) and the event is never session-stamped.
+/// The event context equals the expected JSON structurally (`jsonb`
+/// comparison ignores key order and whitespace) and the event is never
+/// session-stamped.
 async fn assert_event_shape(client: &Client, user_id: i32, expected_json: &str) {
     let row = client
         .query_one(
@@ -202,8 +203,14 @@ async fn assert_event_shape(client: &Client, user_id: i32, expected_json: &str) 
         .unwrap_or_else(|error| {
             panic!("expected exactly one mode event for user {user_id}: {error:?}")
         });
-    assert!(row.get::<_, bool>(0), "event context must be {expected_json}");
-    assert!(row.get::<_, bool>(1), "backfilled event must not carry a session id");
+    assert!(
+        row.get::<_, bool>(0),
+        "event context must be {expected_json}"
+    );
+    assert!(
+        row.get::<_, bool>(1),
+        "backfilled event must not carry a session id"
+    );
 }
 
 #[tokio::test]
@@ -256,11 +263,17 @@ async fn winning_live_rows_backfill_exactly_one_event_and_never_touch_sessions()
     )
     .await;
     let total: i64 = client
-        .query_one("SELECT count(*) FROM events WHERE type = 'reading_mode'", &[])
+        .query_one(
+            "SELECT count(*) FROM events WHERE type = 'reading_mode'",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(total, 4, "three backfilled events plus the pre-existing one");
+    assert_eq!(
+        total, 4,
+        "three backfilled events plus the pre-existing one"
+    );
 
     // The `sessions` table itself is untouched: no row modified or removed,
     // and no historical event rewritten.
@@ -287,7 +300,10 @@ async fn winning_live_rows_backfill_exactly_one_event_and_never_touch_sessions()
     // Idempotent: re-running adds nothing (the per-owner NOT EXISTS guard).
     client.batch_execute(BACKFILL_SQL).await.unwrap();
     let total: i64 = client
-        .query_one("SELECT count(*) FROM events WHERE type = 'reading_mode'", &[])
+        .query_one(
+            "SELECT count(*) FROM events WHERE type = 'reading_mode'",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
@@ -344,10 +360,7 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
     // the backfill is pending, so exactly it applies.
     let mut racing = client.build_transaction().start().await.unwrap();
     racing
-        .execute(
-            "SELECT pg_advisory_xact_lock($1::bigint)",
-            &[&7974507i64],
-        )
+        .execute("SELECT pg_advisory_xact_lock($1::bigint)", &[&7974507i64])
         .await
         .unwrap();
     let racing_client = db.client().await;
