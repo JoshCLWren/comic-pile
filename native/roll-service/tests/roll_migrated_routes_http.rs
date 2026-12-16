@@ -10,8 +10,13 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
 use tower::ServiceExt;
+
+static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -35,11 +40,6 @@ async fn setup_user(
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
             "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
             "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-            // Fixture-only budget (cf. #7068): register runs a debug-build
-            // bcrypt hash inside the request budget, which can exceed the
-            // production timeouts under CI parallel load.
-            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
-            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
             _ => None,
         })
         .unwrap(),
@@ -51,7 +51,55 @@ async fn setup_user(
 }
 
 async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
+    let response = router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v2/auth/register")
+                .header(
+                    "x-forwarded-for",
+                    format!(
+                        "2001:db8::{:x}",
+                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
+                    ),
+                )
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "username": username,
+                        "email": format!("{username}@example.com"),
+                        "password": "correct-horse-battery"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let csrf = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|cookie| cookie.to_str().ok())
+        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
+        .and_then(|cookie| cookie.split(';').next())
+        .expect("csrf cookie")
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let token = body["access_token"].as_str().unwrap().to_owned();
+    let user_id: i32 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
+        .await
+        .unwrap()
+        .get(0);
+    (token, csrf, user_id)
 }
 
 async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
@@ -329,4 +377,120 @@ async fn switch_prerequisite_rejects_unsupported_node_type() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
+}
+
+/// Blocked thread 10 with one unread issue, an eligible blocker thread 20
+/// whose issue satisfies the dependency, and (optionally) a sessionless
+/// event-derived pending roll on thread 10.
+async fn seed_switch_fixture(state: &AppState, user_id: i32, pending_roll: bool) {
+    let connection = state.pool.get().await.unwrap();
+    let pending_event = if pending_roll {
+        "INSERT INTO events
+             (type,user_id,selected_thread_id,issue_id,issue_number,
+              die,result,selection_method,timestamp)
+         VALUES ('roll',$1,10,100,'1',6,0,'roll',NOW());"
+    } else {
+        "SELECT 1"
+    };
+    connection
+        .batch_execute(&format!(
+            r#"INSERT INTO threads
+                     (id, user_id, title, issues_remaining, status, queue_position)
+                 VALUES (10, {user_id}, 'Blocked Saga', 1, 'active', 1),
+                        (20, {user_id}, 'Blocker Saga', 1, 'active', 2);
+                 INSERT INTO issues
+                     (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (100, 10, '1', 'unread', now(), 1),
+                        (200, 20, '2', 'unread', now(), 1);
+                 UPDATE threads SET total_issues = 1, reading_progress = 'not_started',
+                        next_unread_issue_id = 100 WHERE id = 10;
+                 UPDATE threads SET total_issues = 1, reading_progress = 'not_started',
+                        next_unread_issue_id = 200 WHERE id = 20;
+                 INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin)
+                 VALUES (NOW(), 200, 100, 'reader');
+                 {pending_event}"#
+        ))
+        .await
+        .unwrap();
+    drop(connection);
+}
+
+async fn switch_post(
+    state: &Arc<AppState>,
+    token: &str,
+    csrf: &str,
+    node_id: i32,
+) -> (StatusCode, Value) {
+    send(
+        state,
+        authed(
+            "POST",
+            "/api/v2/roll/switch-prerequisite",
+            token,
+            csrf,
+            Some(json!({"node_type":"issue","node_id":node_id})),
+        ),
+    )
+    .await
+}
+
+/// #4350 sessionless switch end to end: the pending offer is derived from the
+/// seeded `roll` event, the `dependency_recovery` event is stamped with a NULL
+/// session, and no session row is created. The retired session gate used to
+/// answer 404 ("No active session") here.
+#[tokio::test]
+async fn switch_prerequisite_without_a_session_switches_the_event_derived_offer() {
+    let (state, token, csrf, user_id, _guard) = setup_user("swsessionless").await;
+    seed_switch_fixture(&state, user_id, true).await;
+
+    let (status, body) = switch_post(&state, &token, &csrf, 200).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["original_thread_id"], 10);
+    assert_eq!(body["target_thread_id"], 20);
+    assert_eq!(body["target_thread_title"], "Blocker Saga");
+    assert_eq!(body["target_issue_id"], 200);
+    assert_eq!(body["target_issue_number"], "2");
+    assert_eq!(body["changed"], true);
+
+    let connection = state.pool.get().await.unwrap();
+    let sessions = connection
+        .query_one("SELECT count(*)::int FROM sessions", &[])
+        .await
+        .unwrap();
+    assert_eq!(sessions.get::<_, i32>(0), 0);
+    let event = connection
+        .query_one(
+            "SELECT session_id,selected_thread_id,issue_id,selection_method
+             FROM events WHERE type='roll' ORDER BY id DESC LIMIT 1",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(event.get::<_, Option<i32>>(0), None);
+    assert_eq!(event.get::<_, i32>(1), 20);
+    assert_eq!(event.get::<_, i32>(2), 200);
+    assert_eq!(event.get::<_, String>(3), "dependency_recovery");
+}
+
+/// Precedence for a sessionless reader with no pending offer at all: naming a
+/// real issue reports the precise 409 `no_pending_roll`, while a missing or
+/// foreign issue keeps its documented 404 ahead of that gate.
+#[tokio::test]
+async fn switch_prerequisite_without_a_session_or_a_pending_offer_reports_no_pending_roll() {
+    let (state, token, csrf, _user_id, _guard) = setup_user("swnopending").await;
+    seed_switch_fixture(&state, _user_id_hidden(), false).await;
+
+    let (status, body) = switch_post(&state, &token, &csrf, 200).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert_eq!(body["detail"]["code"], "no_pending_roll");
+
+    let (status, body) = switch_post(&state, &token, &csrf, 999999).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+
+    let connection = state.pool.get().await.unwrap();
+    let sessions = connection
+        .query_one("SELECT count(*)::int FROM sessions", &[])
+        .await
+        .unwrap();
+    assert_eq!(sessions.get::<_, i32>(0), 0);
 }
