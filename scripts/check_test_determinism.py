@@ -136,13 +136,6 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         "750ms sleep before releasing held slot (also in #7153)",
     ),
     AllowEntry(
-        "native/roll-service/tests/pool_recovery/register.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "250ms sleep in register helper",
-    ),
-    AllowEntry(
         "native/roll-service/tests/process.rs",
         RUST_SLEEP,
         5,

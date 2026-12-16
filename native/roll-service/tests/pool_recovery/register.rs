@@ -16,6 +16,9 @@ use tower::ServiceExt;
 
 use super::{user_id, PASSWORD};
 
+/// Fail-fast bound for retrying transient registration setup failures.
+const REGISTER_RETRY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Register through the real mounted router and return the bearer token, the
 /// double-submit CSRF token and the database identity.
 pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
@@ -36,11 +39,12 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
     // started (PR #7054 shard 3; same family as #7068). The fixture's
     // direct state now carries a 30s request budget, and a transient
     // failure (503 checkout refusal / request timeout, or a 500 from a
-    // statement rejected mid-churn) is retried until a 30s deadline
-    // instead of a fixed three attempts. A retry cannot false-pass: if
-    // the first attempt already created the user, the retry returns
-    // UsernameExists and the assertion below still fails.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    // statement rejected mid-churn) is retried until the
+    // REGISTER_RETRY_TIMEOUT deadline instead of a fixed three attempts.
+    // A retry cannot false-pass: if the first attempt already created the
+    // user, the retry returns UsernameExists and the assertion below
+    // still fails.
+    let deadline = std::time::Instant::now() + REGISTER_RETRY_TIMEOUT;
     let response = loop {
         let candidate = router(state.clone())
             .oneshot(
@@ -61,7 +65,10 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
         if !transient || std::time::Instant::now() >= deadline {
             break candidate;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        // The next attempt re-observes the register outcome; yield only
+        // between attempts (each attempt already runs the request budget
+        // and its bcrypt hash before touching the pool).
+        tokio::task::yield_now().await;
     };
     let (parts, body) = response.into_parts();
     let status = parts.status;
