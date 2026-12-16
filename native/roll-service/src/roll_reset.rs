@@ -258,10 +258,10 @@ mod tests {
         // newer event-derived state is untouched.
         client
             .execute(
-                "INSERT INTO events (user_id, type, selected_thread_id, issue_id,
+                r#"INSERT INTO events (user_id, type, selected_thread_id, issue_id,
                                      die, result, context, timestamp)
                  VALUES (1, 'roll', 20, 200, 6, 1,
-                         '{"roll_offer_key":"reset-fixture-newer-offer"}'::json, NOW())",
+                         '{"roll_offer_key":"reset-fixture-newer-offer"}'::json, NOW())"#,
                 &[],
             )
             .await
