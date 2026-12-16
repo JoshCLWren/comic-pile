@@ -52,16 +52,6 @@ const COVER_ID_CHUNK: usize = 100;
 /// Hydration is best effort and must not extend the commit's browser deadline.
 const HYDRATION_BUDGET: Duration = Duration::from_secs(4);
 
-/// Remaining hydration budget derived from the shared request deadline
-/// (#7109): the fixed [`HYDRATION_BUDGET`] cap shrinks to whatever is left of
-/// the in-flight request, so a commit that already consumed most of its
-/// deadline can never be pushed over the ingress timeout by cover I/O after
-/// the transaction has committed. Outside a request task (tests, tooling) no
-/// deadline is installed and the full cap applies.
-fn hydration_budget() -> Duration {
-    crate::db::remaining_request_timeout(HYDRATION_BUDGET)
-}
-
 fn nonempty(value: &Value) -> Option<&str> {
     value.as_str().map(str::trim).filter(|s| !s.is_empty())
 }
@@ -138,13 +128,12 @@ pub(crate) fn cover_patch_from_provider_row(row: &Value) -> Option<Value> {
 /// Bounded, deduplicated chunks of ComicVine issue ids for one batched filter.
 pub(crate) fn cover_id_chunks(ids: &[String]) -> Vec<Vec<String>> {
     let mut clean: Vec<String> = Vec::new();
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for id in ids {
         let trimmed = id.trim();
         if trimmed.is_empty()
             || trimmed.len() > 100
             || !trimmed.bytes().all(|byte| byte.is_ascii_digit())
-            || !seen.insert(trimmed.to_owned())
+            || clean.iter().any(|seen| seen == trimmed)
         {
             continue;
         }
@@ -169,14 +158,13 @@ pub(crate) fn adopted_issue_ids(selections: Option<&Value>) -> Vec<i32> {
         return Vec::new();
     };
     let mut ids = Vec::with_capacity(values.len().min(MAX_HYDRATION_ISSUES));
-    let mut seen = std::collections::HashSet::new();
     for value in values {
         if let Some(id) = value
             .as_i64()
             .and_then(|n| i32::try_from(n).ok())
             .filter(|id| *id > 0)
         {
-            if seen.insert(id) {
+            if !ids.contains(&id) {
                 ids.push(id);
             }
             if ids.len() == MAX_HYDRATION_ISSUES {
@@ -235,7 +223,7 @@ pub(crate) async fn fetch_cover_patches(
 /// already carry a cover are left untouched, so a re-adoption or a manual
 /// correction is never overwritten by a sparser roster answer.
 pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, issue_ids: &[i32]) {
-    if issue_ids.is_empty() || hydration_budget().is_zero() {
+    if issue_ids.is_empty() {
         return;
     }
     let mut bounded: Vec<i32> = Vec::with_capacity(issue_ids.len().min(MAX_HYDRATION_ISSUES));
@@ -247,52 +235,47 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
             }
         }
     }
+    let conn = match crate::db::checkout(state).await {
+        Ok(conn) => conn,
+        Err(_) => return,
+    };
     // Newly imported rows can outnumber the planner's last statistics by
     // thousands. Resolve ownership and confirmed mappings once before looking
     // up images, so a poor join order cannot rescan the reader's issue set
-    // for each candidate identity after the receipt has committed. Release the
-    // connection before any provider I/O so hydration cannot starve the pool.
-    let external_ids: Vec<String> = match crate::db::checkout(state).await {
-        Ok(conn) => match conn
-            .query(
-                "WITH owned AS MATERIALIZED (
-                     SELECT i.id FROM issues i
-                     JOIN threads t ON t.id=i.thread_id
-                     WHERE t.user_id=$1 AND i.id=ANY($2::int[])
-                 ), mapped AS MATERIALIZED (
-                     SELECT DISTINCT m.external_identity_id
-                     FROM issue_external_identity_mappings m
-                     JOIN owned ON owned.id=m.issue_id
-                     WHERE m.status='confirmed'
-                 )
-                 SELECT DISTINCT ei.external_id
-                 FROM external_identities ei
-                 WHERE ei.id = ANY(ARRAY(SELECT external_identity_id FROM mapped))
-                   AND ei.provider='comicvine' AND ei.entity_type='issue'
-                   AND COALESCE(ei.metadata_json::jsonb->>'primary_image', '')=''",
-                &[&user_id, &bounded],
-            )
-            .await
-        {
-            Ok(rows) => rows
-                .into_iter()
-                .map(|row| row.get::<_, String>(0))
-                .collect(),
-            Err(_) => return,
-        },
+    // for each candidate identity after the receipt has committed.
+    let rows = match conn
+        .query(
+            "WITH owned AS MATERIALIZED (
+                 SELECT i.id FROM issues i
+                 JOIN threads t ON t.id=i.thread_id
+                 WHERE t.user_id=$1 AND i.id=ANY($2::int[])
+             ), mapped AS MATERIALIZED (
+                 SELECT DISTINCT m.external_identity_id
+                 FROM issue_external_identity_mappings m
+                 JOIN owned ON owned.id=m.issue_id
+                 WHERE m.status='confirmed'
+             )
+             SELECT DISTINCT ei.external_id
+             FROM external_identities ei
+             WHERE ei.id = ANY(ARRAY(SELECT external_identity_id FROM mapped))
+               AND ei.provider='comicvine' AND ei.entity_type='issue'
+               AND COALESCE(ei.metadata_json::jsonb->>'primary_image', '')=''",
+            &[&user_id, &bounded],
+        )
+        .await
+    {
+        Ok(rows) => rows,
         Err(_) => return,
     };
+    let external_ids: Vec<String> = rows
+        .into_iter()
+        .map(|row| row.get::<_, String>(0))
+        .collect();
     if external_ids.is_empty() {
         return;
     }
-    // The provider fetch draws from what is left of the request deadline,
-    // not a fresh fixed budget stacked on top of the commit (#7109).
-    let budget = hydration_budget();
-    if budget.is_zero() {
-        return;
-    }
     let patches = match tokio::time::timeout(
-        budget,
+        HYDRATION_BUDGET,
         fetch_cover_patches(&state.comicvine_limits, &state.outbound, &external_ids),
     )
     .await
@@ -311,25 +294,20 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
             jsons.push(text);
         }
     }
-    if hydration_budget().is_zero() {
-        return;
-    }
     // Held identity row lock is short: one statement for the whole adoption.
-    if let Ok(conn) = crate::db::checkout(state).await {
-        let _ = conn
-            .execute(
-                "UPDATE external_identities e
-                 SET metadata_json = (COALESCE(e.metadata_json::jsonb, '{}'::jsonb)
-                                      || p.patch::jsonb)::json,
-                     updated_at = NOW()
-                 FROM unnest($1::text[], $2::text[]) AS p(external_id, patch)
-                 WHERE e.provider='comicvine' AND e.entity_type='issue'
-                   AND e.external_id=p.external_id
-                   AND COALESCE(e.metadata_json::jsonb->>'primary_image', '')=''",
-                &[&ids, &jsons],
-            )
-            .await;
-    }
+    let _ = conn
+        .execute(
+            "UPDATE external_identities e
+             SET metadata_json = (COALESCE(e.metadata_json::jsonb, '{}'::jsonb)
+                                  || p.patch::jsonb)::json,
+                 updated_at = NOW()
+             FROM unnest($1::text[], $2::text[]) AS p(external_id, patch)
+             WHERE e.provider='comicvine' AND e.entity_type='issue'
+               AND e.external_id=p.external_id
+               AND COALESCE(e.metadata_json::jsonb->>'primary_image', '')=''",
+            &[&ids, &jsons],
+        )
+        .await;
 }
 
 type CommitResult =

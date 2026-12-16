@@ -8,8 +8,7 @@
 //! The statement-count budget itself is asserted in-crate (observing
 //! `DbExec` calls is not possible through the router); this test proves the
 //! end-to-end HTTP path finishes well inside the old 10 s server deadline
-//! that produced the reported 10,008 ms 503. The route deadline for this
-//! operation is pinned by unit tests in `request_timeout`.
+//! that produced the reported 10,008 ms 503; the production deadline is unchanged.
 
 use axum::{
     body::{to_bytes, Body},

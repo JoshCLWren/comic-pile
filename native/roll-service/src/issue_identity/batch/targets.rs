@@ -112,13 +112,9 @@ pub(super) async fn resolve(
         }
         keys.push(key);
     }
-    // Only threads that can actually be targets are loaded and locked: ones
-    // mapped to a candidate series identity, plus every `CBL: `-titled thread
-    // (the only titles a generated adoption thread can collide with, because
-    // `title(entry, run)` always starts with `CBL: ` and the run-suffix search
-    // only ever probes such names). Threads outside both sets can never be
-    // looked up by key or block a generated name, so outcomes are unchanged
-    // while lock footprint and transfer size stop growing with the library.
+    // Only lock candidate-mapped threads and reserved CBL titles that can
+    // collide with generated names. Include the bare prefix because title()
+    // trims a blank source title. Other threads cannot affect resolution.
     let mapped_ids: Vec<i32> = distinct
         .iter()
         .filter_map(|(key, _)| match key {
@@ -134,7 +130,7 @@ pub(super) async fn resolve(
         FROM threads t LEFT JOIN thread_external_series_mappings m
           ON m.thread_id=t.id AND m.external_identity_id = ANY($2)
         WHERE t.user_id=$1 AND (
-          t.title LIKE 'CBL: %'
+          t.title = 'CBL:' OR t.title LIKE 'CBL: %'
           OR EXISTS (SELECT 1 FROM thread_external_series_mappings mm
                      WHERE mm.thread_id=t.id AND mm.external_identity_id = ANY($2))
         ) ORDER BY t.id FOR UPDATE OF t",

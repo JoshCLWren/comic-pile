@@ -1,6 +1,5 @@
-use super::CommitErr;
+use super::{natural_issue_order, CommitErr};
 use crate::issue_identity::DbExec;
-use crate::thread_issues::insert_number_in_natural_order;
 use std::collections::HashMap;
 
 pub(super) fn failure(error: tokio_postgres::Error) -> CommitErr {
@@ -24,10 +23,11 @@ impl Series {
     // Use the same insertion rule for each occurrence. Specials and saved
     // non-monotonic orders can affect where the next numeric issue belongs.
     pub fn add(&mut self, number: String) {
-        // Incremental seating (#7109): equivalent to recomputing
-        // `natural_issue_order` for this one number, but O(n) instead of
-        // cloning and re-sorting the whole saved order per inserted issue.
-        insert_number_in_natural_order(&mut self.numbers, number.clone());
+        if let Some(order) = natural_issue_order(&self.numbers, std::slice::from_ref(&number)) {
+            self.numbers = order;
+        } else {
+            self.numbers.push(number.clone());
+        }
         self.issues.insert(number, Comic::default());
     }
 }

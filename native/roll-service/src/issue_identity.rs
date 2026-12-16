@@ -19,7 +19,9 @@ use std::sync::Arc;
 use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
-use crate::{auth::AuthenticatedUser, db::checkout, ApiError, AppState};
+use crate::{
+    auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order, ApiError, AppState,
+};
 
 // Public projection constants mirror `app.services.cbl_source_public` and the
 // existing native `cbl_catalog` module. The local mirror path must never reach

@@ -125,26 +125,6 @@ async fn batched_cover_fetch_uses_one_bounded_request_per_chunk() {
     }
 }
 
-#[tokio::test]
-async fn hydration_budget_is_derived_from_the_remaining_request_deadline() {
-    // No installed deadline (unit tests, tooling): the full cap applies.
-    assert_eq!(hydration_budget(), HYDRATION_BUDGET);
-    // A request deadline 1 s out caps hydration to at most that remainder —
-    // never a fresh fixed budget stacked on top of the commit (#7109).
-    let soon = std::time::Instant::now() + Duration::from_secs(1);
-    let capped = crate::REQUEST_DEADLINE
-        .scope(soon, async { hydration_budget() })
-        .await;
-    assert!(capped <= Duration::from_secs(1), "{capped:?}");
-    assert!(capped > Duration::ZERO, "{capped:?}");
-    // An already-expired deadline leaves no hydration budget at all.
-    let past = std::time::Instant::now() - Duration::from_secs(1);
-    let expired = crate::REQUEST_DEADLINE
-        .scope(past, async { hydration_budget() })
-        .await;
-    assert_eq!(expired, Duration::ZERO);
-}
-
 #[test]
 fn adoption_commits_are_registered_from_their_handlers() {
     let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
