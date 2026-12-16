@@ -318,10 +318,14 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         })
         .collect();
     migrations.sort_by_key(|(version, _, _)| *version);
-    let prior: Vec<Migration> = migrations
+    let all: Vec<Migration> = migrations
         .iter()
-        .filter(|(version, _, _)| *version != BACKFILL)
         .map(|(_, name, sql)| Migration::unapplied(name, sql).unwrap())
+        .collect();
+    let prior: Vec<Migration> = all
+        .iter()
+        .filter(|migration| migration.version() != BACKFILL)
+        .cloned()
         .collect();
 
     let db = Scratch::create().await;
@@ -335,7 +339,9 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
     seed_legacy_mode_state(&client).await;
 
     // Hold the racing owner's advisory lock in an open transaction, then run
-    // the backfill on a second connection: it blocks on the lock.
+    // the backfill on a second connection: it blocks on the lock. The runner
+    // carries the full migration set so the applied history validates; only
+    // the backfill is pending, so exactly it applies.
     let mut racing = client.build_transaction().start().await.unwrap();
     racing
         .execute(
@@ -345,14 +351,9 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .await
         .unwrap();
     let racing_client = db.client().await;
-    let backfill = Migration::unapplied(
-        "U1797453837__backfill_reading_mode_events",
-        BACKFILL_SQL,
-    )
-    .unwrap();
     let migration = tokio::spawn(async move {
         let mut client = racing_client;
-        let mut runner = Runner::new(&[backfill]);
+        let mut runner = Runner::new(&all);
         runner.set_migration_table_name("public.refinery_schema_history");
         runner.run_async(&mut client).await
     });
@@ -371,7 +372,13 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .await
         .unwrap();
     racing.commit().await.unwrap();
-    migration.await.unwrap().unwrap();
+    let report = migration.await.unwrap().unwrap();
+    let applied: Vec<i32> = report
+        .applied_migrations()
+        .iter()
+        .map(|migration| migration.version())
+        .collect();
+    assert_eq!(applied, vec![BACKFILL], "only the backfill may apply");
 
     // The recheck saw the committed writer event: no backfill event for the
     // racing owner, and the writer's event is the only (newest) one.
