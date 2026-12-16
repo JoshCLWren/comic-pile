@@ -1,3 +1,4 @@
+import { refreshIssueAffinity } from './affinityCacheEffects'
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
 import { clearComicVineIssueIntelligenceMany } from './cacheEffects'
@@ -20,6 +21,7 @@ export async function invalidateAfterSeriesMappingCommit(
   client: QueryClient,
   issueIds: readonly number[],
 ): Promise<void> {
+  void refreshIssueAffinity(client)
   await Promise.all([
     clearComicVineIssueIntelligenceMany(client, issueIds),
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
