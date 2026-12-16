@@ -190,10 +190,11 @@ async fn mode_event_count(client: &Client, user_id: i32) -> i64 {
 async fn assert_event_shape(client: &Client, user_id: i32, expected_json: &str) {
     let row = client
         .query_one(
-            // `$2::text::json` keeps the wire type text (a bare `$2::json`
-            // makes PostgreSQL infer a json parameter and reject the String),
-            // and `json` equality compares structure, not text.
-            "SELECT context = $2::text::json, session_id IS NULL
+            // `$2::text::jsonb` keeps the wire type text (a bare `$2::json`
+            // makes PostgreSQL infer a json parameter and reject the String);
+            // `json` itself has no equality operator, so both sides compare
+            // as `jsonb`, which is structural rather than textual.
+            "SELECT context::jsonb = $2::text::jsonb, session_id IS NULL
              FROM events WHERE type = 'reading_mode' AND user_id = $1",
             &[&user_id, &expected_json],
         )
