@@ -4824,6 +4824,7 @@ mod guard_db_tests {
                 user_id: 9102,
                 planned: &planned,
                 series_overrides: &Default::default(),
+                previous_source_issue_ids: &[],
             },
         )
         .await
