@@ -3072,6 +3072,19 @@ pub(crate) const ADOPTION_RECONCILE_MAX_STATEMENTS: usize = 24;
 #[allow(dead_code)]
 pub(crate) const ADOPTION_MATERIALIZE_MAX_STATEMENTS: usize = 9;
 
+/// Measured whole-transaction budget for one adoption commit (#7109), from
+/// `START TRANSACTION` through `COMMIT`, including the reader/queue locks,
+/// receipt checks, reconciliation, materialization, membership, the shared
+/// definition link and the receipt write. Asserted by the DB-backed HTTP
+/// tests at 234–2000 entries for fresh and warm readers, with a populated
+/// owned library and with a collection-volume exclusion present, so the
+/// guard-expansion statements cannot silently grow the transaction. The
+/// count is a constant, not a function of the entry count. Raising it
+/// requires re-measuring in those tests; the budget exists so a future
+/// per-entry round trip fails a test instead of a production deadline.
+#[allow(dead_code)]
+pub const ADOPTION_COMMIT_MAX_STATEMENTS: usize = 48;
+
 #[derive(Default)]
 pub struct AdoptionIdentityIndex {
     /// ComicVine issue external id -> `external_identities.id`.
@@ -4741,5 +4754,171 @@ mod guard_db_tests {
             .rollback()
             .await
             .expect("rollback post-rollback transaction");
+    }
+
+    /// #7109: materializing into a reader-excluded thread must not resurrect
+    /// it as `active` in the Queue. The batch tracking update re-derives
+    /// counters for every affected thread; a thread the reader excluded
+    /// (`status = 'excluded'`) keeps that status and its zero queue position
+    /// while its counters still refresh, exactly like the per-issue writer.
+    #[tokio::test]
+    async fn adoption_materialization_preserves_excluded_thread_status_7109() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("connection");
+        let tx = conn.transaction().await.expect("transaction");
+        crate::queue::lock_queue(&tx, 9102)
+            .await
+            .expect("reader lock");
+        tx.execute(
+            "INSERT INTO threads (id,user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at) \
+             VALUES (9951,9102,'Excluded Run',1,0,'excluded',1,'not_started',NOW())",
+            &[],
+        )
+        .await
+        .expect("seed excluded thread");
+        tx.execute(
+            "INSERT INTO issues (id,thread_id,issue_number,status,created_at,position) \
+             VALUES (9952,9951,'1','unread',NOW(),1)",
+            &[],
+        )
+        .await
+        .expect("seed excluded issue");
+        tx.execute(
+            "INSERT INTO external_identities (id,provider,entity_type,external_id,metadata_json,created_at,updated_at) \
+             VALUES (10001,'comicvine','issue','7109-excluded-2','{}'::json,NOW(),NOW())",
+            &[],
+        )
+        .await
+        .expect("seed issue identity");
+        // Resolve into the excluded thread by its confirmed series identity:
+        // the missing entry targets the thread through the series mapping.
+        tx.execute(
+            "INSERT INTO external_identities (id,provider,entity_type,external_id,metadata_json,created_at,updated_at) \
+             VALUES (10002,'comicvine','series','4050-7109-excluded','{}'::json,NOW(),NOW())",
+            &[],
+        )
+        .await
+        .expect("seed series identity");
+        tx.execute(
+            "INSERT INTO thread_external_series_mappings (thread_id,external_identity_id,status,evidence_source,created_at,updated_at) \
+             VALUES (9951,10002,'confirmed','test',NOW(),NOW())",
+            &[],
+        )
+        .await
+        .expect("seed series mapping");
+        let planned = vec![json!({
+            "cbl_position": 1,
+            "series_name": "Excluded Run",
+            "adoption_decision": "would_create_missing",
+            "issue_number": "2",
+            "comicvine_issue_id": "7109-excluded-2",
+            "external_issue_identity_id": 10001,
+            "external_series_identity_id": 10002
+        })
+        .as_object()
+        .expect("entry")
+        .clone()];
+        let result = materialize_adoption_entries_tx(
+            &tx,
+            &AdoptionMaterializeCtx {
+                user_id: 9102,
+                planned: &planned,
+                series_overrides: &Default::default(),
+            },
+        )
+        .await
+        .unwrap_or_else(|_| panic!("materialize into excluded thread failed"));
+        assert_eq!(result.created_positions, vec![1]);
+        let row = tx
+            .query_one(
+                "SELECT status, queue_position, total_issues, issues_remaining \
+                 FROM threads WHERE id = 9951",
+                &[],
+            )
+            .await
+            .expect("excluded thread row");
+        let status: String = row.get(0);
+        let queue_position: i32 = row.get(1);
+        let total: i32 = row.get(2);
+        let remaining: i32 = row.get(3);
+        assert_eq!(status, "excluded", "excluded thread must stay excluded");
+        assert_eq!(queue_position, 0, "excluded thread must keep no Queue slot");
+        assert_eq!((total, remaining), (2, 2), "counters still refresh");
+        tx.rollback().await.expect("rollback");
+    }
+
+    /// #7109: reconciliation with a collection-volume exclusion present must
+    /// stay inside the measured budget at 234 and 2000 entries. The guard
+    /// loader expands identity/thread/issue evidence only when exclusions
+    /// exist, so this asserts the worst-case reconcile shape, not the
+    /// entitled-reader shortcut.
+    #[tokio::test]
+    async fn adoption_reconcile_with_exclusion_stays_bounded_7109() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("connection");
+        let mut counts = Vec::new();
+        for size in [234, 2000] {
+            let tx = conn.transaction().await.expect("transaction");
+            crate::queue::lock_queue(&tx, 9101)
+                .await
+                .expect("reader lock");
+            tx.execute(
+                "INSERT INTO cbl_sources (id,repository,revision_sha,synced_at,created_at,updated_at) \
+                 VALUES (7110,'bounded-7109-excluded','rev-7110',NOW(),NOW(),NOW())",
+                &[],
+            )
+            .await
+            .expect("seed source");
+            tx.execute(
+                "INSERT INTO cbl_source_lists (id,source_id,source_path,name,declared_issue_count,content_hash,revision_sha,active,created_at,updated_at) \
+                 VALUES (7110,7110,'bounded-excluded.cbl','Bounded Excluded',$1,'h-7110','rev-7110',TRUE,NOW(),NOW())",
+                &[&size],
+            )
+            .await
+            .expect("seed list");
+            tx.execute(
+                "INSERT INTO external_identities (id,provider,entity_type,external_id,metadata_json,created_at,updated_at) \
+                 SELECT 31000+n,'comicvine','issue',format('7110-%s',n),'{}'::json,NOW(),NOW() FROM generate_series(1,$1::int) n",
+                &[&size],
+            )
+            .await
+            .expect("seed issue identities");
+            tx.execute(
+                "INSERT INTO cbl_source_entries (id,list_id,\"position\",series_name,issue_number,volume_year,publication_year,external_issue_identity_id,created_at) \
+                 SELECT 41000+n,7110,n-1,format('Series %s',n%17),n::text,2020,2020,31000+n,NOW() FROM generate_series(1,$1::int) n",
+                &[&size],
+            )
+            .await
+            .expect("seed entries");
+            let meta = CblListMeta {
+                id: 7110,
+                source_repository: "bounded-7109-excluded".to_string(),
+                source_path: "bounded-excluded.cbl".to_string(),
+                content_hash: "h-7110".to_string(),
+                revision_sha: "rev-7110".to_string(),
+                name: "Bounded Excluded".to_string(),
+                declared_issue_count: Some(size),
+            };
+            let counted = CountingExec::new(&tx);
+            let entries = reconcile_entries_for_adoption(&counted, 9101, &meta)
+                .await
+                .expect("reconcile with exclusion present");
+            assert_eq!(entries.len(), size as usize, "every entry reconciled");
+            assert!(
+                counted.count() <= ADOPTION_RECONCILE_MAX_STATEMENTS,
+                "{size} entries with exclusion took {} statements (budget {ADOPTION_RECONCILE_MAX_STATEMENTS})",
+                counted.count()
+            );
+            counts.push(counted.count());
+            eprintln!(
+                "7109 reconcile-excluded: size={size} statements={}",
+                counted.count()
+            );
+            tx.rollback().await.expect("rollback");
+        }
+        assert_eq!(
+            counts[0], counts[1],
+            "excluded reconcile statement count grew with entry count: {counts:?}"
+        );
     }
 }
