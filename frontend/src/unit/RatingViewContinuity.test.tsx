@@ -1,3 +1,4 @@
+import { affinityInsufficientHistory } from './affinityFixtures'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +11,7 @@ let transport: ReadingListTransport
 
 beforeEach(() => {
   transport = installReadingListTransport({
+    'GET /api/v2/issues/100/affinity': () => ({ data: affinityInsufficientHistory(100) }),
     'GET /api/v2/issues/100/reader-context': () => ({
       data: {
         issue_id: 100,

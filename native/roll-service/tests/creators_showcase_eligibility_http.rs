@@ -22,7 +22,7 @@ fn credit(id: i64, name: &str, role: &str) -> Value {
 async fn rated_issue(conn: &Conn, user_id: i32, title: &str, credits: Value, rating: f64) -> i64 {
     let thread_id = thread(conn, user_id, title, None).await;
     let issue_id = issue(conn, thread_id, "1", 1, "read").await;
-    let cover = format!("https://img/{title}.jpg");
+    let cover = fixture_cover_url(&format!("{title}.jpg"));
     credit_identity_with_cover(conn, issue_id, &format!("cv-{title}"), credits, &cover).await;
     rate(conn, user_id, thread_id, issue_id, rating).await;
     i64::from(issue_id)

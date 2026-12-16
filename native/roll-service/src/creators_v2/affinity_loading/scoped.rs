@@ -140,7 +140,9 @@ where
     for row in connection
         .query(
             &format!(
-                "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}, {SEMANTIC_SOURCE_COLUMNS}
+                "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}, {SEMANTIC_SOURCE_COLUMNS},
+                    e.id = MIN(e.id) FILTER (WHERE e.entity_type = 'issue')
+                        OVER (PARTITION BY i.id) AS elected_semantic_identity
              FROM issues i
              JOIN threads t ON t.id = i.thread_id
              JOIN issue_external_identity_mappings m ON m.issue_id = i.id
@@ -163,6 +165,14 @@ where
         if !found.is_empty() {
             metadata_issues.insert(issue_id);
             credits.entry(issue_id).or_default().extend(found);
+        }
+        // Match the exact issue election used by load_dedupe, without
+        // changing the creator-credit projection or its fallback behavior.
+        if !row
+            .get::<_, Option<bool>>("elected_semantic_identity")
+            .unwrap_or(false)
+        {
+            continue;
         }
         let found_semantic =
             semantic_credits::extract_semantic_from_row(&row).map_err(query_error)?;

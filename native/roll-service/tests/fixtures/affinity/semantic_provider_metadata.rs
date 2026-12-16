@@ -88,6 +88,14 @@ async fn semantic_provider_metadata_matches_target_and_history() {
     let dup_thread = thread(&conn, user_id, "Wolverine Dup").await;
     let duplicate = issue(&conn, dup_thread, "65", 1, "unread").await;
     map_identity(&conn, duplicate, target_identity).await;
+    // Secondary confirmed issue identities are not the elected comic.
+    metadata_identity(
+        &conn,
+        target,
+        &format!("cv-secondary-{}", unique_suffix()),
+        json!({"characters": [semantic_ref(777, "Other issue")]}),
+    )
+    .await;
     drop(conn);
 
     let (status, body) = get_affinity(&state, &token, &csrf, target).await;

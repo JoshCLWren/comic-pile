@@ -106,17 +106,14 @@ pub(crate) const SEMANTIC_SOURCE_COLUMNS: &str = "e.metadata_json->>'characters'
     e.metadata_json#>>'{raw_provider_payload,story_arc_credits}'";
 
 fn coerce_provider_id(value: &Value) -> Option<i64> {
-    if let Some(id) = value.as_i64() {
-        return Some(id);
-    }
-    if let Some(u) = value.as_u64() {
-        return Some(u as i64);
-    }
-    value
-        .as_str()
-        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))?
-        .parse()
-        .ok()
+    let id = match value {
+        Value::Number(number) => number.as_i64()?,
+        Value::String(text) if text.bytes().all(|byte| byte.is_ascii_digit()) => {
+            text.parse::<i64>().ok()?
+        }
+        _ => return None,
+    };
+    (id > 0).then_some(id)
 }
 
 fn parse_source(
@@ -307,6 +304,8 @@ mod tests {
             Some(
                 r#"[{"id":"42","name":"  Storm  "},{"id":"not-a-number","name":"Bad"},
                    {"name":"Name Only"},{"id":7,"name":"   "},{"id":8},
+                   {"id":0,"name":"Zero"},{"id":"0","name":"Zero as text"},
+                   {"id":-1,"name":"Negative"},{"id":18446744073709551615,"name":"Overflow"},
                    "not-an-object",null,{"id":42,"name":"Storm Duplicate"}]"#,
             ),
             None,
