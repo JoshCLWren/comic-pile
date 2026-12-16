@@ -42,7 +42,8 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
    * rolling, so the reader sees what the die landed on before the next face.
    */
   announcement?: RollLandingAnnouncement | null
-  onRoll: () => void
+  /** Roll handler; receives normalized pointer coordinates (0..1) for launch seed. */
+  onRoll: (launchX?: number, launchY?: number) => void
 }
 
 /**
@@ -99,14 +100,28 @@ export function RollDiceButton({
     if (!disabled && !isRolling) onRoll()
   }
 
+  // Capture normalized pointer coordinates for the throw launch seed (#7234).
+  // Keyboard/assistive activation receives no coordinates (uses neutral seed).
+  const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled || isRolling) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = (event.clientX - rect.left) / rect.width
+    const y = (event.clientY - rect.top) / rect.height
+    // Clamp to [0, 1] in case of edge cases
+    const clampedX = Math.max(0, Math.min(1, x))
+    const clampedY = Math.max(0, Math.min(1, y))
+    onRoll(clampedX, clampedY)
+  }
+
   return (
     <div className="roll-dice-zone">
       <button
         id="main-die-3d"
         ref={dieRef}
         type="button"
-        onClick={onRoll}
+        onClick={(e) => { if (!disabled && !isRolling) onRoll() }}
         onKeyDown={handleKeyDown}
+        onPointerDown={handlePointerDown}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
         onPointerLeave={() => setHovered(false)}
         onFocus={() => setHasFocus(true)}

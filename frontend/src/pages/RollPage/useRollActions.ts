@@ -101,6 +101,10 @@ export function useRollActions({
   const { handleThreadClick, handleShufflePool, performShuffle, handleAction, handleSetDie } =
     useRollThreadActions({ state, pendingSelection, navigate, mutations, onSnoozeRefreshFailed })
 
+  // Launch seed for continuous throw motion (#7234). Set at activation time,
+  // consumed by the first commandStep, then cleared.
+  const launchSeedRef = useRef<number | null>(null)
+
   async function recoverPendingRollConflict() {
     // Steady state: the browser-owned selection is the pending source (#6493).
     const current = pendingSelection?.read() ?? pendingSelection?.selection ?? null
@@ -294,11 +298,20 @@ export function useRollActions({
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
-  function handleRoll() {
+  function handleRoll(launchX?: number, launchY?: number) {
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
     setErrorMessage('')
     navigator.vibrate?.(15)
+    // Generate a launch seed from pointer coordinates + fresh entropy (#7234).
+    // Keyboard/assistive activation (no coordinates) uses a neutral base + entropy.
+    const baseX = launchX ?? 0.5
+    const baseY = launchY ?? 0.5
+    const entropy = Math.random()
+    launchSeedRef.current = Math.imul(
+      Math.imul(Math.round(baseX * 10000), 127) ^ Math.imul(Math.round(baseY * 10000), 311),
+      Math.round(entropy * 0x7fffffff),
+    ) >>> 0
     const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
     if (pending && !suppressPendingAutoOpenRef.current) {
       enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
