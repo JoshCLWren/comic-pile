@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import LoadingSpinner from './LoadingSpinner'
+import { safeCoverSrcSet } from '../utils/coverSrcSet'
 import { isCoverImageWarm, isSafeCoverUrl, rememberLoadedCoverImage } from '../utils/coverImageSource'
 
 export interface ImageSource {
@@ -47,20 +48,6 @@ interface ImageWithLoadingProps {
   transitionDurationMs?: number
 }
 
-/** Drop `srcset` candidates whose URL is not safe to load (#7128). */
-function safeSrcSet(srcSet: string | undefined): string | undefined {
-  if (!srcSet) return srcSet
-  const kept = srcSet
-    .split(',')
-    .map((candidate) => candidate.trim())
-    .filter((candidate) => {
-      if (!candidate) return false
-      const url = candidate.split(/\s+/)[0]
-      return url != null && isSafeCoverUrl(url)
-    })
-  return kept.length > 0 ? kept.join(', ') : undefined
-}
-
 /**
  * Image component with loading state handling.
  *
@@ -105,13 +92,13 @@ export default function ImageWithLoading(props: ImageWithLoadingProps) {
   // prevents recycled Queue rows from painting prior art or accepting late events.
   const requestKey = JSON.stringify([props.src, props.srcSet, props.sizes, props.sources])
   const safeSources = props.sources
-    ?.map((source) => ({ ...source, srcSet: safeSrcSet(source.srcSet) ?? '' }))
+    ?.map((source) => ({ ...source, srcSet: safeCoverSrcSet(source.srcSet) ?? '' }))
     .filter((source) => source.srcSet !== '')
   return (
     <ImageRequest
       key={requestKey}
       {...props}
-      srcSet={safeSrcSet(props.srcSet)}
+      srcSet={safeCoverSrcSet(props.srcSet)}
       sources={safeSources}
     />
   )
