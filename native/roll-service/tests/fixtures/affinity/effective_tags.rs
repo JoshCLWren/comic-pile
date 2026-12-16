@@ -7,7 +7,7 @@ use comicpile_roll_service::creators_v2::affinity_loading::load_creator_affinity
 async fn tag(conn: &Conn, name: &str, scope: &str, owner: Option<i32>) -> i32 {
     conn.query_one(
         "INSERT INTO tags(name,normalized_name,scope,owner_user_id,color,created_at,updated_at)
-         VALUES ($1,lower($1),$2,$3,'#225588',NOW(),NOW()) RETURNING id",
+         VALUES ($1::text,lower($1::text),$2,$3,'#225588',NOW(),NOW()) RETURNING id",
         &[&name, &scope, &owner],
     )
     .await
