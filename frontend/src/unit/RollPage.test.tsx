@@ -1,3 +1,4 @@
+import { affinityInsufficientHistory } from './affinityFixtures'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -192,6 +193,7 @@ beforeEach(() => {
       const threadId = issueId === 101 ? 1 : 2
       const threadTitle = issueId === 101 ? 'Saga' : 'X-Men'
       return [
+        [`GET /api/v2/issues/${issueId}/affinity`, () => ({ data: affinityInsufficientHistory(issueId) })],
         [`GET /api/v2/issues/${issueId}/reader-context`, () => ({ data: null })],
         [`GET /api/v2/issues/${issueId}/comicvine`, () => ({ data: null })],
         [`GET /api/v2/tags/effective/issues/${issueId}`, () => ({
