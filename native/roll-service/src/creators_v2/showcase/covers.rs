@@ -86,9 +86,6 @@ pub(super) fn display_cover_url(url: &str) -> String {
 mod tests {
     use super::*;
 
-    const ORIGINAL: &str =
-        "https://comicvine.gamespot.com/a/uploads/original/1300/13001/12345-cover.jpg";
-
     #[test]
     fn every_size_segment_of_one_asset_normalizes_to_the_display_url() {
         let display =

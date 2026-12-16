@@ -57,7 +57,7 @@ fn library(
     }
 }
 
-fn pool_for<'a>(pools: &'a [CreatorPool], creator_id: i64) -> Option<&'a CreatorPool> {
+fn pool_for(pools: &[CreatorPool], creator_id: i64) -> Option<&CreatorPool> {
     pools
         .iter()
         .find(|pool| pool.key == format!("creator:{creator_id}"))
