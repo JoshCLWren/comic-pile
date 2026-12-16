@@ -183,7 +183,7 @@ describe('ImageWithLoading unsafe cover URLs (#7128)', () => {
       />,
     )
     expect(container.querySelector('img')).toBeNull()
-    const reserved = container.querySelector('div.cover-frame')
+    const reserved = container.querySelector<HTMLDivElement>('div.cover-frame')
     expect(reserved).not.toBeNull()
     expect(reserved).toHaveClass('animate-pulse')
     expect(reserved?.style.width).toBe('80px')
