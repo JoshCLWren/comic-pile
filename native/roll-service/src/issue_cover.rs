@@ -6,8 +6,15 @@
 //! surface owns a private cover column and no Rust endpoint proxies image
 //! bytes. Adoption-created mappings used to insert an empty metadata object,
 //! so the art only appeared after a detail-open hydration wrote `primary_image`.
-//! This module centralises both the extraction and the post-adoption hydration
-//! so a cover resolved once is visible everywhere immediately.
+//! This module centralises the extraction so a cover resolved once is visible
+//! everywhere immediately.
+//!
+//! The adoption commit itself returns its durable receipt promptly (#7110):
+//! it performs no ComicVine work after the transaction commits. A slow or
+//! failing provider can therefore never turn a committed adoption into a
+//! lost, timed-out response. Covers an adoption left missing fill in through
+//! the existing issue-specific metadata repair (`metadata:refresh` / Retry),
+//! which writes the same canonical row; missing covers never block reading.
 
 /// Bounded reader-owned cover pool for the ambient gallery (#6863).
 pub(crate) mod ambient_pool;
@@ -28,7 +35,7 @@ use axum::{
     Json,
 };
 use serde_json::{json, Value};
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 /// Provider image variants in the exact precedence used by every projection.
 pub(crate) const COVER_SIZES: [&str; 9] = [
@@ -43,14 +50,12 @@ pub(crate) const COVER_SIZES: [&str; 9] = [
     "icon_url",
 ];
 
-/// Upper bound on issues hydrated for one adoption commit. CBL sources cap at
-/// 2000 entries; the bound prevents unbounded allocation or provider work from
-/// a request-supplied selection.
+/// Upper bound on issues hydrated in one bounded cover batch. CBL sources cap
+/// at 2000 entries; the bound prevents unbounded allocation or provider work
+/// from a request-supplied selection.
 const MAX_HYDRATION_ISSUES: usize = 2000;
 /// One provider page per chunk keeps filter URLs and response bodies bounded.
 const COVER_ID_CHUNK: usize = 100;
-/// Hydration is best effort and must not extend the commit's browser deadline.
-const HYDRATION_BUDGET: Duration = Duration::from_secs(4);
 
 fn nonempty(value: &Value) -> Option<&str> {
     value.as_str().map(str::trim).filter(|s| !s.is_empty())
@@ -275,33 +280,6 @@ pub(crate) fn cover_id_chunks(ids: &[String]) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Issue ids a committed adoption actually adopted, from the durable
-/// `selections` object returned by the canonical commit handler.
-pub(crate) fn adopted_issue_ids(selections: Option<&Value>) -> Vec<i32> {
-    let Some(values) = selections
-        .and_then(|s| s.get("adopted_issue_ids"))
-        .and_then(Value::as_array)
-    else {
-        return Vec::new();
-    };
-    let mut ids = Vec::with_capacity(values.len().min(MAX_HYDRATION_ISSUES));
-    for value in values {
-        if let Some(id) = value
-            .as_i64()
-            .and_then(|n| i32::try_from(n).ok())
-            .filter(|id| *id > 0)
-        {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-            if ids.len() == MAX_HYDRATION_ISSUES {
-                break;
-            }
-        }
-    }
-    ids
-}
-
 /// Fetch cover patches for exact ComicVine issue ids through the shared
 /// provider limits. One request per bounded chunk; a failure leaves other
 /// chunks free to succeed because hydration is best effort.
@@ -343,108 +321,17 @@ pub(crate) async fn fetch_cover_patches(
     patches
 }
 
-/// Hydrate the shared cover metadata for issues a reader just adopted.
-///
-/// The identity lookup and metadata write are both set-based; there is no SQL
-/// inside a loop and no provider call from a read projection. Identities that
-/// already carry a cover are left untouched, so a re-adoption or a manual
-/// correction is never overwritten by a sparser roster answer.
-pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, issue_ids: &[i32]) {
-    if issue_ids.is_empty() {
-        return;
-    }
-    let mut bounded: Vec<i32> = Vec::with_capacity(issue_ids.len().min(MAX_HYDRATION_ISSUES));
-    for &id in issue_ids {
-        if id > 0 && !bounded.contains(&id) {
-            bounded.push(id);
-            if bounded.len() == MAX_HYDRATION_ISSUES {
-                break;
-            }
-        }
-    }
-    let conn = match crate::db::checkout(state).await {
-        Ok(conn) => conn,
-        Err(_) => return,
-    };
-    // Newly imported rows can outnumber the planner's last statistics by
-    // thousands. Resolve ownership and confirmed mappings once before looking
-    // up images, so a poor join order cannot rescan the reader's issue set
-    // for each candidate identity after the receipt has committed.
-    let rows = match conn
-        .query(
-            "WITH owned AS MATERIALIZED (
-                 SELECT i.id FROM issues i
-                 JOIN threads t ON t.id=i.thread_id
-                 WHERE t.user_id=$1 AND i.id=ANY($2::int[])
-             ), mapped AS MATERIALIZED (
-                 SELECT DISTINCT m.external_identity_id
-                 FROM issue_external_identity_mappings m
-                 JOIN owned ON owned.id=m.issue_id
-                 WHERE m.status='confirmed'
-             )
-             SELECT DISTINCT ei.external_id
-             FROM external_identities ei
-             WHERE ei.id = ANY(ARRAY(SELECT external_identity_id FROM mapped))
-               AND ei.provider='comicvine' AND ei.entity_type='issue'
-               AND COALESCE(ei.metadata_json::jsonb->>'primary_image', '')=''",
-            &[&user_id, &bounded],
-        )
-        .await
-    {
-        Ok(rows) => rows,
-        Err(_) => return,
-    };
-    let external_ids: Vec<String> = rows
-        .into_iter()
-        .map(|row| row.get::<_, String>(0))
-        .collect();
-    if external_ids.is_empty() {
-        return;
-    }
-    let patches = match tokio::time::timeout(
-        HYDRATION_BUDGET,
-        fetch_cover_patches(&state.comicvine_limits, &state.outbound, &external_ids),
-    )
-    .await
-    {
-        Ok(patches) => patches,
-        Err(_) => return,
-    };
-    if patches.is_empty() {
-        return;
-    }
-    let mut ids = Vec::with_capacity(patches.len());
-    let mut jsons = Vec::with_capacity(patches.len());
-    for (id, patch) in patches {
-        if let Ok(text) = serde_json::to_string(&patch) {
-            ids.push(id);
-            jsons.push(text);
-        }
-    }
-    // Held identity row lock is short: one statement for the whole adoption.
-    let _ = conn
-        .execute(
-            "UPDATE external_identities e
-             SET metadata_json = (COALESCE(e.metadata_json::jsonb, '{}'::jsonb)
-                                  || p.patch::jsonb)::json,
-                 updated_at = NOW()
-             FROM unnest($1::text[], $2::text[]) AS p(external_id, patch)
-             WHERE e.provider='comicvine' AND e.entity_type='issue'
-               AND e.external_id=p.external_id
-               AND COALESCE(e.metadata_json::jsonb->>'primary_image', '')=''",
-            &[&ids, &jsons],
-        )
-        .await;
-}
-
 type CommitResult =
     Result<(StatusCode, Json<CblAdoptionCommitResponseWire>), (StatusCode, Json<Value>)>;
 
 /// Commit a CBL adoption plan as a new Reading Plan.
 ///
-/// Runs the canonical post-commit cover hydration. The wire contract, status
-/// codes and error body come from the existing handler; a provider failure
-/// can only leave the mapping as it was before this change.
+/// Returns the durable receipt as soon as the canonical transaction commits
+/// (#7110). No ComicVine work runs on this response path, so a slow or
+/// failing provider can never delay or lose a committed adoption; covers an
+/// adoption left missing are filled by the existing exact-issue metadata
+/// repair. The wire contract, status codes and error body come from the
+/// existing handler unchanged.
 #[utoipa::path(
     post,
     path = "/api/v2/reading-lists/{list_id}/adoption-commits",
@@ -466,17 +353,7 @@ pub async fn cbl_adoption_commit_with_cover(
     Path(list_id): Path<i32>,
     Json(request): Json<CblAdoptionCommitRequest>,
 ) -> CommitResult {
-    let result =
-        cbl_adoption_commit(State(state.clone()), auth, Path(list_id), Json(request)).await;
-    if let Ok((_, response)) = &result {
-        hydrate_adopted_covers(
-            &state,
-            auth.id(),
-            &adopted_issue_ids(response.selections.as_ref()),
-        )
-        .await;
-    }
-    result
+    cbl_adoption_commit(State(state), auth, Path(list_id), Json(request)).await
 }
 
 /// The v2 adoption commit, registered from the handler that serves it.

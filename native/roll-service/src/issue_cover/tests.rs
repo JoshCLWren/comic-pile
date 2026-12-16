@@ -185,14 +185,6 @@ fn cover_id_batches_are_bounded_and_deduplicated() {
     assert_eq!(cover_id_chunks(&[]).len(), 0);
 }
 
-#[test]
-fn adopted_ids_are_read_from_the_durable_selection() {
-    let selections = json!({"adopted_issue_ids": [7, 7, 9, -1, "bad", 11]});
-    assert_eq!(adopted_issue_ids(Some(&selections)), vec![7, 9, 11]);
-    assert_eq!(adopted_issue_ids(None), Vec::<i32>::new());
-    assert_eq!(adopted_issue_ids(Some(&json!({}))), Vec::<i32>::new());
-}
-
 #[tokio::test]
 async fn batched_cover_fetch_uses_one_bounded_request_per_chunk() {
     let previous = std::env::var("COMICVINE_API_KEY").ok();
