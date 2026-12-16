@@ -262,7 +262,7 @@ function quatSlerp(q1: Quat, q2: Quat, t: number): Quat {
 /**
  * Convert quaternion to Euler angles (XYZ order, matching Three.js).
  */
-function quatToEuler(q: { x: number; y: number; z: number; w: number }): FaceRotation {
+function quatToEuler(q: Quat): FaceRotation {
   const m13 = 2 * (q.x * q.z + q.y * q.w)
   const y = Math.asin(Math.min(1, Math.max(-1, m13)))
   if (Math.abs(m13) < 0.9999999) {
@@ -282,7 +282,7 @@ function quatToEuler(q: { x: number; y: number; z: number; w: number }): FaceRot
 /**
  * Convert Euler to quaternion.
  */
-function eulerToQuat(e: FaceRotation): { x: number; y: number; z: number; w: number } {
+function eulerToQuat(e: FaceRotation): Quat {
   const x = e.x * 0.5
   const y = e.y * 0.5
   const z = e.z * 0.5
