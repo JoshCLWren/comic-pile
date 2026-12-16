@@ -70,17 +70,6 @@ pub struct ImportIssueResponse {
     pub metadata_hydration: Option<MetadataHydration>,
 }
 
-/// The bare series name with any legacy adoption prefix (`CBL:`) stripped.
-/// Titles are stored and displayed without an import-source marker (#7202);
-/// the strip is for legacy compatibility only — it never adds a prefix.
-fn bare_title(title: &str) -> &str {
-    let mut base = title.trim();
-    while let Some(rest) = base.strip_prefix("CBL:") {
-        base = rest.trim_start();
-    }
-    base
-}
-
 /// Normalize an optional ComicVine series reference to the bare volume id:
 /// `"4050-<id>"`, a bare numeric string and a JSON integer are equivalent.
 fn de_opt_volume_id<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
@@ -301,18 +290,14 @@ pub async fn import_issue(
         let title_conflict = if title.is_empty() {
             None
         } else {
-            // Legacy compatibility only (#7202): a requested `CBL:` title
-            // matches a bare stored title, and a bare requested title matches
-            // a legacy prefixed stored title. The prefix is stripped, never
-            // added, so no new thread name gains an import marker.
-            let bare = bare_title(title);
+            let cbl_title = format!("CBL: {title}");
             tx.query_opt(
                 "SELECT t.id, t.title, i.id FROM threads t \
                  JOIN issues i ON i.thread_id = t.id \
                  WHERE t.user_id = $1 AND i.issue_number = $2 \
-                   AND (lower(t.title) = lower($3) OR lower($3) = lower('CBL: ' || t.title) OR lower(t.title) = lower('CBL: ' || $3)) \
+                   AND (lower(t.title) = lower($3) OR lower(t.title) = lower($4) OR lower($3) = lower('CBL: ' || t.title)) \
                  ORDER BY t.id LIMIT 1",
-                &[&user.id(), &issue_number, &bare],
+                &[&user.id(), &issue_number, &title, &cbl_title],
             )
             .await
             .map_err(db::query_error)?
@@ -356,7 +341,7 @@ pub async fn import_issue(
                      user_id, created_at, is_test, is_blocked) \
                  VALUES ($1, 1, 1, $2, 'active', $3, now(), false, false) \
                  RETURNING id",
-                &[&bare_title(title), &next_position, &user.id()],
+                &[&title, &next_position, &user.id()],
             )
             .await
             .map_err(db::query_error)?
