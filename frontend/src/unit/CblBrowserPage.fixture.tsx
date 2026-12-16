@@ -23,6 +23,8 @@ import type {
   LedgerResponse,
   RecordedRequest,
 } from '../test/network-budget/requestLedger'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import type { AuthUser } from '../types'
 import {
   installReadingListTransport,
   jsonBody,
@@ -281,8 +283,36 @@ function queryWrapper({ children }: PropsWithChildren) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
-export function renderPage(initialEntry = '/cbl-sources') {
-  return render(
+/**
+ * Real-auth seam for suites that must exercise reader binding (#7110 repair):
+ * the value's `user` is the caller's own object, so a test can switch the
+ * account mid-flight by mutating `id` and re-rendering — exactly what a real
+ * session switch looks like to `useCblCommit`, with no module mocking.
+ */
+function authContextValue(user: AuthUser): AuthContextValue {
+  return {
+    authState: {
+      status: 'authenticated',
+      isLoading: false,
+      user,
+      error: null,
+      retryCount: 0,
+      lastRetryAt: null,
+    },
+    isAuthenticated: true,
+    isLoading: false,
+    user,
+    login: async () => undefined,
+    logout: () => undefined,
+    revalidateSession: async () => undefined,
+    recoverSession: async () => undefined,
+    retryAuth: async () => undefined,
+    clearAuthError: () => undefined,
+  }
+}
+
+export function renderPage(initialEntry = '/cbl-sources', authUser?: AuthUser) {
+  const element = (
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route
@@ -297,9 +327,18 @@ export function renderPage(initialEntry = '/cbl-sources') {
         />
         <Route path="/reading-lists/:id" element={<LocationProbe />} />
       </Routes>
-    </MemoryRouter>,
-    { wrapper: queryWrapper },
+    </MemoryRouter>
   )
+  if (!authUser) return render(element, { wrapper: queryWrapper })
+  const value = authContextValue(authUser)
+  function authWrapper({ children }: PropsWithChildren) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+      </QueryClientProvider>
+    )
+  }
+  return render(element, { wrapper: authWrapper })
 }
 
 export { browsePage, commitResult, entry, ownedList, preview, searchPage, source, sourceDetail } from './CblBrowserPage.fixture-data'

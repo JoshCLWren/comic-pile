@@ -125,10 +125,41 @@ export const emptyRelationships = {
   relationships: [],
 }
 
+/**
+ * The editor page polls these list subresources after navigation; answer
+ * them benignly so the fake list does not 404 against the real backend
+ * (shapes mirror reading-list-save-bar.spec.ts).
+ */
+export async function installOwnedListSubresourceRoutes(page: Page): Promise<void> {
+  await page.route(/\/api\/v2\/reading-lists\/900\/sharedDefinition(?:\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ definition: null }) }),
+  )
+  await page.route(/\/api\/v2\/reading-lists\/900\/reader(?:\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ entries: [] }) }),
+  )
+  await page.route(/\/api\/v2\/reading-lists\/900\/abandonments(?:\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ operations: [] }) }),
+  )
+  await page.route(/\/api\/v2\/releases\/sources\/candidates(?:\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [] }) }),
+  )
+  await page.route(/\/api\/v2\/releases\/sources(?:\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
+  )
+  await page.route(/\/api\/v2\/queue-exclusions\/status:check(?:\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ excluded_thread_ids: [], active_thread_ids: [] }),
+    }),
+  )
+}
+
 export async function installCblRoutes(
   page: Page,
   commits: CommitPayload[],
   relationships: unknown = emptyRelationships,
+  options: { loseFirstCommitResponse?: boolean } = {},
 ): Promise<void> {
   await page.route(/\/api\/v2\/cblSources(?:\?|$)/, (route) =>
     route.fulfill({
@@ -200,6 +231,12 @@ export async function installCblRoutes(
     // SAFETY: Playwright route body is the JSON sent by the app under test.
     const payload = route.request().postDataJSON() as CommitPayload
     commits.push(payload)
+    // #7110: simulate a response lost after the server committed — the
+    // browser sees a failed request while the payload is already recorded.
+    if (options.loseFirstCommitResponse && commits.length === 1) {
+      await route.abort('failed')
+      return
+    }
     const version = commits.length
     await route.fulfill({
       status: commits.length === 1 ? 201 : 200,
@@ -232,6 +269,7 @@ export async function installCblRoutes(
       }),
     })
   })
+  await installOwnedListSubresourceRoutes(page)
   // The reopened list is authoritative for saved choices and version.
   await page.route(/\/api\/v2\/reading-lists\/900(?:\?|$)/, (route) => {
     const last = commits.at(-1)
