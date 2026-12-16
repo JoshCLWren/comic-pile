@@ -1,10 +1,12 @@
 /**
- * Issue #6515: creator cover showcase in the idle Roll workspace.
+ * Issues #6515/#6870: creator cover showcase in the idle Roll workspace.
  *
- * The wall reuses the shared gallery slideshow: two tight 2×2 banks from one
- * creator beside a fixed die, exact-issue accessible labels, explicit pause
- * that survives a Roll round trip, manual start under reduced motion, and no
- * showcase read when the measured stage cannot show the wall.
+ * The wall is one shared connected canvas filling the measured stage behind
+ * a fixed die (#6870), with the compact creator caption and controls in the
+ * foreground band: exact-issue accessible labels, explicit pause that
+ * survives a Roll round trip, manual start under reduced motion, a measured
+ * phone-size stage mounts the wall, and no showcase read happens when the
+ * stage has no measured space. The retired 2×2 banks are gone.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -19,6 +21,7 @@ import type { CreatorShowcaseResponse } from '../services/api-creators'
 import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
 
 const SHOWCASE = 'GET /api/v2/creators/showcase'
+const AMBIENT_POOL = 'GET /api/v2/ambientCovers'
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
 let queryClient: QueryClient
@@ -133,6 +136,7 @@ function renderStage(props: Partial<Parameters<typeof RollStage>[0]> = {}) {
         }
         selectedThreadId={null}
         isRolling={false}
+        ownerId={1}
         onThreadClick={vi.fn()}
         {...props}
       />
@@ -140,13 +144,22 @@ function renderStage(props: Partial<Parameters<typeof RollStage>[0]> = {}) {
   )
 }
 
-function tileIds(): number[] {
-  return Array.from(document.querySelectorAll('[data-showcase-issue-id]')).map((element) =>
-    Number(element.getAttribute('data-showcase-issue-id')),
-  )
+function poolArt(issueId: number): string {
+  return `https://comicvine.gamespot.com/a/uploads/original/1/${issueId}.jpg`
 }
 
-describe('Roll idle creator showcase (#6515)', () => {
+function poolCompact(issueId: number): string {
+  return poolArt(issueId).replace('/original/', '/scale_small/')
+}
+
+/** Broad ambient pool fixture: 24 distinct covers beyond any one scene. */
+const POOL_ITEMS = Array.from({ length: 24 }, (_, index) => ({
+  issue_id: 301 + index,
+  issue_number: String(index + 1),
+  image_url: poolArt(301 + index),
+}))
+
+describe('Roll idle creator showcase (#6515/#6870)', () => {
   let stageWidth = 1200
   let stageHeight = 700
 
@@ -155,7 +168,10 @@ describe('Roll idle creator showcase (#6515)', () => {
     // The idle Roll visit already holds the session's showcase read.
     queryClient.setQueryData(queryKeys.creators.showcase(), makeShowcase())
     ledger = installNetworkLedger(api, {
-      handlers: { [SHOWCASE]: () => ({ data: makeShowcase() }) },
+      handlers: {
+        [SHOWCASE]: () => ({ data: makeShowcase() }),
+        [AMBIENT_POOL]: () => ({ data: { items: POOL_ITEMS, next_page_token: null } }),
+      },
     })
     stageWidth = 1200
     stageHeight = 700
@@ -173,30 +189,28 @@ describe('Roll idle creator showcase (#6515)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders two tight 2×2 banks of one creator with exact distinct covers', () => {
-    renderGallery()
+  it('renders the connected wall foreground for one creator with exact issue labels and no banks', () => {
+    renderGallery({ ownerId: 7 })
 
-    const left = screen.getByTestId('creator-showcase-bank-left')
-    const right = screen.getByTestId('creator-showcase-bank-right')
-    expect(left.querySelectorAll('[data-showcase-issue-id]')).toHaveLength(4)
-    expect(right.querySelectorAll('[data-showcase-issue-id]')).toHaveLength(4)
-    expect(new Set(tileIds()).size).toBe(8)
-    expect(tileIds()).toEqual(SCENE_A.issues.map((issue) => issue.issue_id))
+    const wall = screen.getByTestId('creator-showcase-wall')
+    // The retired 2×2 bank layout is gone: no bank regions, no bank tiles.
+    expect(screen.queryByTestId('creator-showcase-bank-left')).toBeNull()
+    expect(screen.queryByTestId('creator-showcase-bank-right')).toBeNull()
+    expect(wall.querySelectorAll('[data-showcase-issue-id]')).toHaveLength(0)
 
     // One creator, with its full-population average and rated count.
     expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
     expect(screen.getByText(/Avg 8.4/)).toBeInTheDocument()
     expect(screen.getByText(/12 rated/)).toBeInTheDocument()
 
-    // The artwork is inert; exact issue labels and scores stay accessible.
-    expect(left).toHaveAttribute('aria-hidden', 'true')
-    expect(right).toHaveAttribute('aria-hidden', 'true')
-    expect(left.querySelectorAll('a,button,[tabindex]')).toHaveLength(0)
-    expect(right.querySelectorAll('a,button,[tabindex]')).toHaveLength(0)
+    // The canvas artwork stays inert and decorative; exact issue labels and
+    // scores stay accessible in the foreground list.
     const exact = screen.getByTestId('creator-showcase-issue-list')
     expect(exact.querySelectorAll('li')).toHaveLength(8)
     expect(exact).toHaveTextContent('Batman #1, rated 9.0')
     expect(exact).toHaveTextContent('Batman #8, rated 7.6')
+    expect(screen.getByRole('button', { name: 'Previous creator' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next creator' })).toBeInTheDocument()
   })
 
   it('swaps the complete scene on Next while the die stays fixed', () => {
@@ -210,7 +224,6 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(screen.queryByRole('link', { name: 'Grant Morrison' })).not.toBeInTheDocument()
     expect(screen.getByText(/Avg 7.1/)).toBeInTheDocument()
     expect(screen.getByText(/20 rated/)).toBeInTheDocument()
-    expect(tileIds()).toEqual(SCENE_B.issues.map((issue) => issue.issue_id))
     expect(screen.getByTestId('creator-showcase-issue-list')).toHaveTextContent('Animal Man #1, rated 7.5')
     expect(screen.getByTestId('measured-die')).toBe(die)
 
@@ -221,7 +234,6 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(screen.queryByRole('link', { name: 'Jeff Lemire' })).not.toBeInTheDocument()
     expect(screen.getByText(/Avg 8.4/)).toBeInTheDocument()
     expect(screen.getByText(/12 rated/)).toBeInTheDocument()
-    expect(tileIds()).toEqual(SCENE_A.issues.map((issue) => issue.issue_id))
     const issueList = screen.getByTestId('creator-showcase-issue-list')
     expect(issueList).toHaveTextContent('Batman #1, rated 9.0')
     expect(issueList).not.toHaveTextContent('Animal Man')
@@ -237,7 +249,7 @@ describe('Roll idle creator showcase (#6515)', () => {
 
     expect(screen.getByRole('link', { name: 'Jeff Lemire' })).toBeInTheDocument()
     expect(screen.getByText(/Avg 7.1/)).toBeInTheDocument()
-    expect(tileIds()).toEqual(SCENE_B.issues.map((issue) => issue.issue_id))
+    expect(screen.getByTestId('creator-showcase-issue-list')).toHaveTextContent('Animal Man #1, rated 7.5')
   })
 
   it('leaves the wall visible after explicit Pause but stops rotation, including across a Roll round trip', () => {
@@ -280,19 +292,40 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
   })
 
-  it('omits a failed cover without repeating art or borrowing another creator', () => {
-    renderGallery()
-    const images = Array.from(document.querySelectorAll('[data-showcase-issue-id] img'))
-    expect(images).toHaveLength(8)
+  it('paints spotlight-first tiles from the ambient pool once the stage is measured (#6870)', async () => {
+    // jsdom has no ResizeObserver; deliver the measured stage size so the
+    // connected canvas plans its grid exactly as it does in a browser.
+    type ObserverCallback = (entries: Array<{ contentRect: { width: number; height: number } }>) => void
+    class DeliveringResizeObserver {
+      constructor(private callback: ObserverCallback) {}
+      observe(): void {
+        this.callback([{ contentRect: { width: 1200, height: 700 } }])
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', DeliveringResizeObserver)
+    renderGallery({ ownerId: 7 })
 
-    fireEvent.error(images[0]!)
-
-    const ids = tileIds()
-    expect(ids).toHaveLength(7)
-    expect(new Set(ids).size).toBe(7)
-    // Only the broken cover is omitted, in rank order, with nothing borrowed
-    // from the other creator's scene.
-    expect(ids).toEqual(SCENE_A.issues.slice(1).map((issue) => issue.issue_id))
+    await waitFor(() => {
+      const painted = Array.from(
+        document.querySelector('[data-testid="ambient-cover-canvas"]')?.querySelectorAll('img') ?? [],
+      ).map((image) => image.getAttribute('src'))
+      expect(painted).toContain(poolCompact(301))
+    })
+    const wall = screen.getByTestId('creator-showcase-wall')
+    const canvas = wall.querySelector('[data-testid="ambient-cover-canvas"]')
+    expect(canvas).not.toBeNull()
+    expect(canvas).toHaveAttribute('aria-hidden', 'true')
+    const sources = Array.from(canvas!.querySelectorAll('img')).map((image) => image.getAttribute('src'))
+    // The current scene's covers lead the tile order (spotlight priority);
+    // the reader's ambient pool supplies every remaining tile.
+    expect(sources.slice(0, 8)).toEqual(SCENE_A.issues.map((issue) => issue.cover_url))
+    expect(sources).toContain(poolCompact(301))
+    expect(sources).toContain(poolCompact(324))
+    expect(new Set(sources.slice(0, 8)).size).toBe(8)
+    // The pool is read through the ambient endpoint, bounded by the query.
+    expect(ledger.requests().filter((request) => `${request.method} ${request.path}` === AMBIENT_POOL).length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
     expect(screen.getByTestId('creator-showcase-issue-list')).not.toHaveTextContent('Animal Man')
   })
@@ -314,6 +347,7 @@ describe('Roll idle creator showcase (#6515)', () => {
           dieSlot={<button type="button" data-testid="measured-die">die</button>}
           selectedThreadId={null}
           isRolling
+          ownerId={1}
           onThreadClick={vi.fn()}
         />
       </MemoryRouter>,
@@ -333,6 +367,7 @@ describe('Roll idle creator showcase (#6515)', () => {
           dieSlot={<button type="button" data-testid="measured-die">die</button>}
           selectedThreadId={null}
           isRolling={false}
+          ownerId={1}
           onThreadClick={vi.fn()}
         />
       </MemoryRouter>,
@@ -357,6 +392,7 @@ describe('Roll idle creator showcase (#6515)', () => {
           dieSlot={<button type="button" data-testid="measured-die">die</button>}
           selectedThreadId={null}
           isRolling
+          ownerId={1}
           onThreadClick={vi.fn()}
         />
       </MemoryRouter>,
@@ -376,6 +412,7 @@ describe('Roll idle creator showcase (#6515)', () => {
           selectedThreadId={null}
           isRolling={false}
           isRatingView
+          ownerId={1}
           onThreadClick={vi.fn()}
         />
       </MemoryRouter>,
@@ -391,6 +428,7 @@ describe('Roll idle creator showcase (#6515)', () => {
           dieSlot={<button type="button" data-testid="measured-die">die</button>}
           selectedThreadId={null}
           isRolling={false}
+          ownerId={1}
           onThreadClick={vi.fn()}
         />
       </MemoryRouter>,
@@ -401,20 +439,27 @@ describe('Roll idle creator showcase (#6515)', () => {
     expect(screen.getByRole('button', { name: 'Play slideshow' })).toBeInTheDocument()
   })
 
-  it('does not mount or read the showcase on mobile or without measured spare space', () => {
-    queryClient.clear()
+  it('mounts the wall at a measured phone size but does not mount or read without measured space (#6870)', async () => {
+    // A measured phone stage mounts the full-bleed wall: the canvas needs no
+    // spare width beside the die, only a stage large enough to tile.
     mockMatchMedia(() => false)
+    stageWidth = 390
+    stageHeight = 600
     const { unmount } = renderStage()
-    expect(screen.queryByTestId('creator-showcase-wall')).toBeNull()
+    expect(await screen.findByTestId('creator-showcase-wall')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
     unmount()
 
+    // An unmeasured/squeezed stage mounts nothing and reads nothing.
+    queryClient.clear()
     mockMatchMedia((query) => query === '(min-width: 768px)')
-    stageWidth = 900
+    stageWidth = 240
+    stageHeight = 240
     renderStage()
     expect(screen.queryByTestId('creator-showcase-wall')).toBeNull()
-    expect(showcaseQuery()?.isDisabled()).toBe(true)
+    expect(showcaseQuery()).toBeUndefined()
     expect(showcaseReads()).toEqual([])
-    expect(tileIds()).toEqual([])
+    expect(document.querySelectorAll('[data-testid="ambient-cover-tile"]')).toHaveLength(0)
   })
 
   it('issues one bounded showcase read when the desktop stage has spare space', async () => {
