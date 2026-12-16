@@ -183,19 +183,12 @@ async fn health_and_error_envelopes_work_without_database_checkout() {
     assert!(state.pool.get().await.is_err());
 }
 
-/// Paused logical time: the accept notification proves the create attempt is
-/// in flight against the stalled handshake, the task is still unfinished
-/// while logical time has not reached the configured 50ms create timeout,
-/// and advancing logical time by exactly that timeout yields the exact
-/// `Timeout(Create)` outcome. No wall-clock measurement is involved.
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn stalled_database_handshake_hits_configured_create_timeout() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let (accepted_send, accepted) = tokio::sync::oneshot::channel::<()>();
     let handshake = tokio::spawn(async move {
         let (_connection, _) = listener.accept().await.unwrap();
-        let _ = accepted_send.send(());
         std::future::pending::<()>().await;
     });
     let mut config = config();
@@ -204,19 +197,9 @@ async fn stalled_database_handshake_hits_configured_create_timeout() {
         .unwrap();
     config.pool_timeout = Duration::from_millis(50);
     let state = test_support::test_app_state(config);
-    let pool = state.pool.clone();
-    let checkout = tokio::spawn(async move { pool.get().await });
-    // Deterministic synchronization: the create attempt has connected and
-    // is stalled in the handshake, with its 50ms create timer registered.
-    accepted.await.unwrap();
-    assert!(
-        !checkout.is_finished(),
-        "create finished before its configured timeout elapsed"
-    );
-    tokio::time::advance(Duration::from_millis(50)).await;
-    let result = tokio::time::timeout(Duration::from_secs(1), checkout)
+    let started = std::time::Instant::now();
+    let result = tokio::time::timeout(Duration::from_secs(1), state.pool.get())
         .await
-        .unwrap()
         .unwrap();
     assert!(matches!(
         result,
@@ -224,6 +207,8 @@ async fn stalled_database_handshake_hits_configured_create_timeout() {
             deadpool_postgres::TimeoutType::Create
         ))
     ));
+    assert!(started.elapsed() >= Duration::from_millis(40));
+    assert!(started.elapsed() < Duration::from_secs(1));
     assert_eq!(state.pool.status().size, 0);
     handshake.abort();
 }

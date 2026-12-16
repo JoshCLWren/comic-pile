@@ -16,7 +16,6 @@ export default defineConfig({
     '**/issue-6046-rigid-registration.spec.ts',
     '**/issue-6104-die-art-layer.spec.ts',
     '**/issue-6792-special-face-symbols.spec.ts',
-    '**/issue-7129-firefox-webgl-viewport.spec.ts',
   ],
   fullyParallel: true,
   forbidOnly: isCI,

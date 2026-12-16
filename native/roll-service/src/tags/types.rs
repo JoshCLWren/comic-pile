@@ -171,15 +171,11 @@ pub enum TagScope {
 }
 
 /// Reject a target kind outside the documented `TagTargetType` set.
-///
-/// `ContinuityPlan` is a historical wire value only: assignments written
-/// before the canonical Reading List migration stay readable and removable,
-/// but new assignments cannot target a retired legacy Plan (#6509).
 pub(crate) fn validate_supported_target_type(target_type: &str) -> Result<(), crate::ApiError> {
     match target_type {
-        "Issue" | "Thread" | "ReadingList" | "ContinuityPlan" => Ok(()),
+        "Issue" | "Thread" | "ContinuityPlan" => Ok(()),
         other => Err(super::bad_request(&format!(
-            "Unsupported target type '{other}'. Supported types: Issue, Thread, ReadingList, ContinuityPlan"
+            "Unsupported target type '{other}'. Supported types: Issue, Thread, ContinuityPlan"
         ))),
     }
 }
@@ -187,13 +183,10 @@ pub(crate) fn validate_supported_target_type(target_type: &str) -> Result<(), cr
 /// Kinds of record a tag can be assigned to.
 ///
 /// Documentation-only: the handlers reject any other request value with 400.
-/// `ReadingList` is the canonical target; `ContinuityPlan` is retained only
-/// so pre-migration assignments remain visible and removable.
 #[allow(dead_code)]
 #[derive(utoipa::ToSchema)]
 pub enum TagTargetType {
     Issue,
     Thread,
-    ReadingList,
     ContinuityPlan,
 }

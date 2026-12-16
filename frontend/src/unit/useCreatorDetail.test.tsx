@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 import type { PropsWithChildren } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,15 +15,6 @@ function createWrapper() {
   })
   return function Wrapper({ children }: PropsWithChildren) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  }
-}
-
-/** Drain promise continuations instead of sleeping (#7152); a disabled query never schedules work. */
-async function drainSettledWork(rounds = 10): Promise<void> {
-  for (let round = 0; round < rounds; round += 1) {
-    await act(async () => {
-      await Promise.resolve()
-    })
   }
 }
 
@@ -127,7 +118,7 @@ describe('useCreatorDetail (bounded incremental loader)', () => {
     const wrapper = createWrapper()
     renderHook(() => useCreatorDetail(null, 50, detailApi), { wrapper })
 
-    await drainSettledWork()
+    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(getDetail).not.toHaveBeenCalled()
   })
 

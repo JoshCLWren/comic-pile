@@ -10,33 +10,6 @@
   }
 }
 
-/* #6926: while the Reading List save bar is mounted it publishes its measured
-   height on the shell as --reading-list-save-bar-height (with the
-   data-saving-bar-height marker). The bar is fixed above the mobile nav (or as
-   a bottom-right card from md up), so page content that follows the editor --
-   the New releases section, trailing builder alerts -- needs the same
-   clearance the bar's in-flow spacer gives the editor itself. The marker keeps
-   the rule off every other page. */
-@media (max-width: 767px) {
-  [data-app-shell-ready][data-saving-bar-height] > main {
-    padding-bottom: calc(
-      var(--mobile-nav-height) + var(--reading-list-save-bar-height, 0px) + 1rem +
-        env(safe-area-inset-bottom)
-    );
-  }
-}
-
-@media (min-width: 768px) {
-  [data-app-shell-ready][data-saving-bar-height] > main {
-    /* Mirror the md+ bar offset (md:bottom-[max(1rem,env(safe-area-inset-bottom))]):
-       with a bottom inset above 1rem the fixed card sits higher, so the reserved
-       clearance must grow by the same inset or trailing content stays covered. */
-    padding-bottom: calc(
-      var(--reading-list-save-bar-height, 0px) + max(1rem, env(safe-area-inset-bottom))
-    );
-  }
-}
-
 /* The authenticated Roll route uses a denser variant of the shell's main
    padding above. The main element still owns the full nav/safe-area clearance;
    the cockpit itself adds no second viewport or bottom padding. */

@@ -125,18 +125,17 @@ pub(crate) async fn integrate_shared_definition_adoption(
                     ) AS entries_json
                 FROM custom_cbl_entries e
                 JOIN issues i ON i.id = e.issue_id
-                LEFT JOIN (
-                    SELECT DISTINCT ON (m.issue_id) m.issue_id,
-                           candidate.provider, candidate.entity_type, candidate.external_id
-                    FROM custom_cbl_entries scoped
-                    JOIN issue_external_identity_mappings m ON m.issue_id = scoped.issue_id
+                LEFT JOIN LATERAL (
+                    SELECT candidate.provider, candidate.entity_type, candidate.external_id
+                    FROM issue_external_identity_mappings m
                     JOIN external_identities candidate ON candidate.id = m.external_identity_id
-                    WHERE scoped.list_id = $1
+                    WHERE m.issue_id = e.issue_id
                       AND m.status = 'confirmed'
                       AND candidate.provider = 'comicvine'
                       AND candidate.entity_type = 'issue'
-                    ORDER BY m.issue_id, m.id
-                ) ei ON ei.issue_id = e.issue_id
+                    ORDER BY m.id
+                    LIMIT 1
+                ) ei ON TRUE
                 WHERE e.list_id = $1
                 GROUP BY e.list_id
             )
@@ -201,15 +200,21 @@ pub(crate) async fn integrate_shared_definition_adoption(
             r#"INSERT INTO global_cbl_definition_entries
                  (definition_id, "position", issue_id, external_issue_identity_id,
                   is_checkpoint, checkpoint_target_issue_ids, gate, created_at)
-               SELECT DISTINCT ON (e.id) $2, e."position", e.issue_id, m.external_identity_id,
+               SELECT $2, e."position", e.issue_id,
+                      (
+                          SELECT m.external_identity_id
+                          FROM issue_external_identity_mappings m
+                          JOIN external_identities ei ON ei.id = m.external_identity_id
+                          WHERE m.issue_id = e.issue_id
+                            AND m.status = 'confirmed'
+                            AND ei.provider = 'comicvine'
+                            AND ei.entity_type = 'issue'
+                          ORDER BY m.id
+                          LIMIT 1
+                      ),
                       e.is_checkpoint, e.checkpoint_target_issue_ids, e.gate, NOW()
                FROM custom_cbl_entries e
-               LEFT JOIN (issue_external_identity_mappings m
-                          JOIN external_identities ei ON ei.id = m.external_identity_id
-                            AND ei.provider = 'comicvine' AND ei.entity_type = 'issue')
-                 ON m.issue_id = e.issue_id AND m.status = 'confirmed'
                WHERE e.list_id = $1
-               ORDER BY e.id, m.id
                ON CONFLICT (definition_id, "position") DO NOTHING"#,
             &[&list_id, &definition_id],
         )

@@ -13,7 +13,7 @@
  * and an offer can be answered with a lost-response timeout or an unmatched
  * landing.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import RollPage from '../pages/RollPage'
@@ -137,15 +137,6 @@ function ratingViewHandlers(issueId: number, threadId: number): HandlerMap {
         has_unresolved: false,
       },
     }),
-  }
-}
-
-/** Drain promise continuations instead of sleeping (#7152) so a late stale repaint would land before the asserts. */
-async function drainSettledWork(rounds = 10): Promise<void> {
-  for (let round = 0; round < rounds; round += 1) {
-    await act(async () => {
-      await Promise.resolve()
-    })
   }
 }
 
@@ -333,7 +324,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     await waitFor(() => expect(readRollSnoozes()).toEqual([1]))
     await waitFor(() => expect(screen.getAllByText('Series 2').length).toBeGreaterThan(0))
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
-    await drainSettledWork()
+    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryAllByText('Series 1')).toHaveLength(0)
     expect(screen.getByTestId('reroll-offer')).toBeInTheDocument()
 
