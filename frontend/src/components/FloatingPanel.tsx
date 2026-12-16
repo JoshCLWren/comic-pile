@@ -56,11 +56,7 @@ export default function FloatingPanel({
 
   const moveHintId = 'floating-panel-move-hint'
 
-  if (!isOpen) {
-    console.error('DEBUG FloatingPanel: isOpen false, returning null')
-    return null
-  }
-  console.error('DEBUG FloatingPanel: rendering, isOpen=', isOpen, 'enabled=', isDesktop)
+  if (!isOpen) return null
 
   return (
     <OverlayPortal layer="dialog">
