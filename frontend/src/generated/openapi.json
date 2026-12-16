@@ -8009,6 +8009,7 @@
             "type": "number"
           },
           "estimate": {
+            "description": "Always present for an owned target: the learned estimate when\nevidence is adequate, otherwise the explicit 3.5 default.",
             "format": "double",
             "type": "number"
           },
