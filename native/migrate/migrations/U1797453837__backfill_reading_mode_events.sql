@@ -58,10 +58,10 @@ BEGIN
                END,
                e.last_event
              ) AS last_activity
-      FROM sessions s
+      FROM public.sessions s
       LEFT JOIN LATERAL (
         SELECT max(timestamp) AS last_event
-        FROM events
+        FROM public.events
         WHERE session_id = s.id
       ) e ON true
       WHERE s.ended_at IS NULL
@@ -93,10 +93,10 @@ BEGIN
     -- recheck for a superseding event before backfilling.
     PERFORM pg_advisory_xact_lock(rec.user_id::bigint);
     IF NOT EXISTS (
-      SELECT 1 FROM events
+      SELECT 1 FROM public.events
       WHERE user_id = rec.user_id AND type = 'reading_mode'
     ) THEN
-      INSERT INTO events (type, user_id, context, timestamp)
+      INSERT INTO public.events (type, user_id, context, timestamp)
       VALUES (
         'reading_mode',
         rec.user_id,
