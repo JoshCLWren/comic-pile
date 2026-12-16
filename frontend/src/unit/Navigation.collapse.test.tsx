@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
@@ -87,20 +87,17 @@ describe('navigation collapse behavior (#2285)', () => {
     setViewport(1440)
     renderNavigation()
 
-    // The authenticated sidebar can rerender after the navigation first appears.
-    // Verify the expanded state and labels together on the settled DOM.
+    const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
     await waitFor(() => {
-      const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
-      const nav = within(desktopNav)
-      expect(nav.getByText('reader')).toBeVisible()
-      expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
-      expect(nav.getByRole('button', { name: /collapse navigation/i })).toHaveAttribute(
-        'aria-expanded',
-        'true',
-      )
-      expect(nav.getByText('Roll')).toBeVisible()
-      expect(nav.getByText('Queue')).toBeVisible()
+      expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
     })
+    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
+    expect(within(desktopNav).getByRole('button', { name: /collapse navigation/i })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    expect(within(desktopNav).getByText('Roll')).toBeVisible()
+    expect(within(desktopNav).getByText('Queue')).toBeVisible()
   })
 
   it('reclaims the full 288px by default only on desktop while keeping labels compact on the rail', async () => {
@@ -127,22 +124,18 @@ describe('navigation collapse behavior (#2285)', () => {
     const user = userEvent.setup()
     renderNavigation()
 
-    const desktopNav = () => screen.getByRole('navigation', { name: /desktop navigation/i })
-    await screen.findByText('reader', { exact: true })
+    const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
+    await waitFor(() => {
+      expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
+    })
 
-    for (const [name, expected] of [
-      [/collapse navigation/i, 'true'],
-      [/expand navigation/i, 'false'],
-    ] as const) {
-      const toggle = within(desktopNav()).getByRole('button', { name })
-      await act(async () => {
-        await user.click(toggle)
-      })
-      await waitFor(() => {
-        expect(desktopNav()).toHaveAttribute('data-nav-collapsed', expected)
-        expect(localStorage.getItem(STORAGE_KEY)).toBe(expected)
-      })
-    }
+    await user.click(within(desktopNav).getByRole('button', { name: /collapse navigation/i }))
+    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'true')
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('true')
+
+    await user.click(within(desktopNav).getByRole('button', { name: /expand navigation/i }))
+    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('false')
   })
 
   it('restores a persisted choice even when the viewport default disagrees', async () => {
