@@ -277,7 +277,6 @@ pub(crate) async fn current_session_id(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::StatusCode;
     use serde_json::json;
 
     #[test]
