@@ -302,23 +302,23 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
     use refinery::{Migration, Runner};
 
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    let mut prior: Vec<Migration> = std::fs::read_dir(&dir)
+    let mut migrations: Vec<(i32, String, String)> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
-        .filter(|path| {
-            path.file_stem()
-                .and_then(|stem| stem.to_str())
-                .and_then(|stem| stem.split_once("__").map(|(prefix, _)| prefix.get(1..).unwrap_or_default().parse::<i32>().ok()))
-                .is_none_or(|version| version != BACKFILL)
-        })
         .map(|path| {
             let stem = path.file_stem().unwrap().to_str().unwrap().to_string();
-            let sql = std::fs::read_to_string(&path).unwrap();
-            Migration::unapplied(&stem, &sql).unwrap()
+            let (prefix, _) = stem.split_once("__").unwrap();
+            let version: i32 = prefix.get(1..).unwrap().parse().unwrap();
+            (version, stem, std::fs::read_to_string(&path).unwrap())
         })
         .collect();
-    prior.sort_by_key(|migration| migration.version());
+    migrations.sort_by_key(|(version, _, _)| *version);
+    let prior: Vec<Migration> = migrations
+        .iter()
+        .filter(|(version, _, _)| *version != BACKFILL)
+        .map(|(_, name, sql)| Migration::unapplied(name, sql).unwrap())
+        .collect();
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
