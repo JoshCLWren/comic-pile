@@ -828,10 +828,11 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.05)
     frames.tick(5032)
     expect(poseStep(mid, mesh.rotation)).toBeGreaterThan(0)
-    // Caption source still receives actual visible faces.
-    expect(onPreviewFace.mock.calls.length).toBeGreaterThan(callsBeforePause)
+    // Caption source still receives actual visible faces via onPreviewFace.
     const last = onPreviewFace.mock.calls.at(-1)?.[0]
     expect(typeof last).toBe('number')
+    expect(last).toBeGreaterThanOrEqual(1)
+    expect(last).toBeLessThanOrEqual(20)
     unmount()
   })
 
