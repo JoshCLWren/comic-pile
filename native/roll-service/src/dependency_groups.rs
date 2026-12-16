@@ -99,8 +99,14 @@ const OTHER_COUPLERS_SQL: &str =
      LEFT JOIN issues i ON i.id = m.issue_id \
      WHERE m.group_id <> $2 AND (m.thread_id = ANY($3::int[]) OR i.thread_id = ANY($3::int[])) \
      ORDER BY g.name";
-const LINKED_PLANS_SQL: &str = "SELECT id, name FROM continuity_plans \
-     WHERE user_id = $1 AND nodes_json::jsonb @> $2::jsonb ORDER BY name, id";
+const LINKED_LISTS_SQL: &str = "SELECT DISTINCT l.id, l.name \
+     FROM custom_cbl_lists l \
+     JOIN custom_cbl_entries e ON e.list_id = l.id \
+     JOIN issues i ON i.id = e.issue_id \
+     JOIN dependency_group_memberships m \
+       ON m.group_id = $2 AND (m.issue_id = e.issue_id OR m.thread_id = i.thread_id) \
+     WHERE l.user_id = $1 \
+     ORDER BY l.name, l.id";
 const DELETE_GROUP_SQL: &str = "DELETE FROM dependency_groups WHERE id = $1 AND user_id = $2";
 const SEQUENCE_OCCUPIED_SQL: &str = "SELECT id FROM dependency_group_memberships \
      WHERE group_id = $1 AND sequence_order = $2 LIMIT 1";
@@ -265,7 +271,9 @@ pub struct DependencyGroupDetailResponse {
     pub name: String,
     pub created_at: String,
     pub memberships: Vec<DependencyGroupDetailMemberResponse>,
-    pub linked_plans: Vec<DependencyGroupSummary>,
+    /// Canonical Reading Lists containing this group's members (#6509).
+    /// Replaces the legacy Plan-node link: no Plan document is read.
+    pub linked_lists: Vec<DependencyGroupSummary>,
 }
 
 /// Persisted group membership as the service resolves it.
@@ -714,29 +722,23 @@ async fn other_crossovers(
     Ok(result)
 }
 
-async fn linked_plans(
+async fn linked_lists(
     connection: &deadpool_postgres::Object,
     group_id: i32,
     user_id: i32,
 ) -> Result<Vec<DependencyGroupSummary>, ApiError> {
     let rows = connection
-        .query(
-            LINKED_PLANS_SQL,
-            &[
-                &user_id,
-                &serde_json::json!([{ "node_type": "crossover", "ref_id": group_id }]),
-            ],
-        )
+        .query(LINKED_LISTS_SQL, &[&user_id, &group_id])
         .await
         .map_err(db::query_error)?;
-    let mut plans = Vec::new();
+    let mut lists = Vec::new();
     for row in rows {
-        plans.push(DependencyGroupSummary {
+        lists.push(DependencyGroupSummary {
             id: row.get(0),
             name: row.get(1),
         });
     }
-    Ok(plans)
+    Ok(lists)
 }
 
 async fn issue_parent_threads(
@@ -990,7 +992,7 @@ pub async fn get_group_detail(
     let threads = threads_by_ids(&connection, &thread_ids).await?;
     let issues = issues_by_ids(&connection, &issue_ids).await?;
     let other_crossovers = other_crossovers(&connection, group_id, user.id(), &thread_ids).await?;
-    let linked_plans = linked_plans(&connection, group_id, user.id()).await?;
+    let linked_lists = linked_lists(&connection, group_id, user.id()).await?;
     let mut enriched = Vec::with_capacity(memberships.len());
     for member in &memberships {
         let mut thread = None;
@@ -1037,7 +1039,7 @@ pub async fn get_group_detail(
         name: group.name,
         created_at: format_created_at(group.created_at),
         memberships: enriched,
-        linked_plans,
+        linked_lists,
     }))
 }
 
@@ -2230,7 +2232,7 @@ mod tests {
         .expect("owned v2 Get");
         assert_eq!(detail.0.name, "Crossover");
         assert_eq!(detail.0.memberships.len(), 1);
-        assert!(detail.0.linked_plans.is_empty());
+        assert!(detail.0.linked_lists.is_empty());
 
         for user_id in [8_i32] {
             let foreign_get = get_group_v2(

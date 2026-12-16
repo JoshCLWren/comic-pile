@@ -59,6 +59,12 @@ export function coverUrlForDisplay(
   }
 }
 
+/** A bounded same-issue retry when the provider has no hero rendition. */
+export function coverUrlForHeroFallback(coverUrl: string | null | undefined): string | null {
+  const featured = coverUrlForDisplay(coverUrl, 'featured')
+  return featured !== coverUrlForDisplay(coverUrl, 'hero') ? featured : null
+}
+
 interface CachedCoverImage {
   image: HTMLImageElement
   settled: Promise<void>

@@ -1,24 +1,20 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ReadingListReader } from '../components/ReadingListReader'
-import { customCBLApi, type ReadingListReader as ReaderView } from '../services/api-custom-cbl'
-import { tagsApi } from '../services/api-tags'
-import { issueCardsApi } from '../services/issueCardsApi'
+import type { ReadingListReader as ReaderView } from '../services/api-custom-cbl'
+import type { IssueCard } from '../services/issueCardsApi'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-custom-cbl', () => ({ customCBLApi: { getReader: vi.fn() } }))
-vi.mock('../services/api-issues', () => ({ issuesApi: { markRead: vi.fn(), markUnread: vi.fn() } }))
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return { ...actual, tagsApi: { threadIssuesEffective: vi.fn().mockResolvedValue({ issues: [] }) } }
-})
+let transport: ReadingListTransport
+let servedView: ReaderView
 
 type Entry = NonNullable<ReaderView['entries']>[number]
 
 const view: ReaderView = { list_id: 2, name: 'Julix', mode: 'strict', entries: [] }
-const fetchCards = vi.spyOn(issueCardsApi, 'fetchCards')
 
 function baseEntry(): Entry {
   return {
@@ -58,6 +54,21 @@ function transitEntry(
   }
 }
 
+function cardFor(issueId: number): IssueCard {
+  const entry = servedView.entries?.find((row) => row.issue_id === issueId)
+  if (entry) {
+    return {
+      issue_id: issueId, thread_id: entry.thread_id, thread_title: entry.series_name,
+      issue_number: entry.issue_number, status: entry.status, rating: null,
+      mapping_state: 'unmapped', has_confirmed_identity: false,
+    }
+  }
+  return {
+    issue_id: issueId, thread_id: 1, thread_title: 'Series', issue_number: '1',
+    status: 'unread', rating: null, mapping_state: 'unmapped', has_confirmed_identity: false,
+  }
+}
+
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
@@ -69,11 +80,54 @@ function mount() {
   )
 }
 
+function cardCalls() { return transport.calls('POST /api/v2/issues/cards') }
+
 beforeEach(() => {
-  vi.clearAllMocks()
-  fetchCards.mockResolvedValue([])
-  vi.mocked(tagsApi.threadIssuesEffective).mockResolvedValue({ thread_id: 1, issues: [] })
-  vi.mocked(customCBLApi.getReader).mockResolvedValue(structuredClone(view))
+  servedView = structuredClone(view)
+  const handlers: HandlerMap = {
+    'GET /api/v2/reading-lists/2/reader': (): LedgerResponse => ({ data: structuredClone(servedView) }),
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return { data: { items: body.issue_ids.map(cardFor) } }
+    },
+    'GET /api/v2/reading-lists/2/sharedDefinition': () => ({ data: { definition: null } }),
+    'GET /api/v2/reading-graph': () => ({
+      data: {
+        affected_lists: [], affected_threads: [], cycles: [], cyclic_issue_ids: [],
+        repairs: [], status: 'ok', unresolved_reference_count: 0,
+      },
+    }),
+  }
+  for (let id = 1; id <= 460; id += 1) {
+    handlers[`GET /api/v2/tags/effective/threads/${id}/issues`] = () => ({ data: { thread_id: id, issues: [] } })
+    handlers[`GET /api/v2/tags/effective/issues/${id}`] = () => ({
+      data: { target_type: 'Issue', target_id: id, direct_tags: [], effective_tags: [] },
+    })
+    handlers[`GET /api/v2/issues/${id}/reader-context`] = () => ({ data: null })
+    handlers[`GET /api/v2/issues/${id}/comicvine`] = () => ({
+      data: {
+        comicvine_issue_id: null, comicvine_url: null, series_name: null, series_id: null,
+        issue_number: null, name: null, description: null, image_url: null,
+        cover_date: null, store_date: null,
+        creators: [], story_arcs: [], related_characters: [], related_teams: [], related_creators: [],
+      },
+    })
+    handlers[`GET /api/v2/comicvine/issues/${id}/identity`] = () => ({
+      data: {
+        issue_id: id, thread_id: 1, thread_title: 'Series', has_confirmed_identity: false,
+        comicvine_issue_id: null, confirmed_mappings: [], candidate_mappings: [], has_unresolved: false,
+      },
+    })
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
 })
 
 it('#6640 keeps the full compact list beside one bounded strict neighborhood and names the exact server blocker', async () => {
@@ -126,7 +180,7 @@ it('#6640 keeps the full compact list beside one bounded strict neighborhood and
       },
     })
   })
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, name: 'Julix / Breakdowns', mode: 'strict', entries })
+  servedView = { ...view, name: 'Julix / Breakdowns', mode: 'strict', entries }
   mount()
 
   expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
@@ -143,7 +197,7 @@ it('#6640 keeps the full compact list beside one bounded strict neighborhood and
   expect(within(selected).getByText('Strict order in Julix: waiting on Justice League Europe #10')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Position 10: Justice League America #34' })).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getAllByTestId('reading-list-reader-entry')).toHaveLength(12)
-  await waitFor(() => expect(fetchCards).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(cardCalls()).toHaveLength(1))
 })
 
 it('#6640 names a server-supplied loose after_previous blocker without inventing a Hold from adjacency', async () => {
@@ -168,7 +222,7 @@ it('#6640 names a server-supplied loose after_previous blocker without inventing
       },
     }),
   ]
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, name: 'Loose long list', mode: 'loose', entries })
+  servedView = { ...view, name: 'Loose long list', mode: 'loose', entries }
   mount()
   expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
 
@@ -191,7 +245,7 @@ it('#6640 does not manufacture a blocker when the server keeps a loose adjacent 
       availability: 'available',
     }),
   ]
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, name: 'Loose long list', mode: 'loose', entries })
+  servedView = { ...view, name: 'Loose long list', mode: 'loose', entries }
   mount()
   expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
 
@@ -203,10 +257,10 @@ it('#6640 does not manufacture a blocker when the server keeps a loose adjacent 
 })
 
 it('#6640 exposes the map affordance on narrow presentation without changing compact selection state', async () => {
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, mode: 'loose', entries: [
+  servedView = { ...view, mode: 'loose', entries: [
     transitEntry(201, 1, { thread_id: 301, series_name: 'First Series' }),
     transitEntry(202, 2, { thread_id: 302, series_name: 'Second Series' }),
-  ] })
+  ] }
   mount()
   const toggle = await screen.findByRole('button', { name: 'Show nearby map' })
   expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -233,9 +287,9 @@ it('#6646 restores transit scroll through the page scroller via the scroll coord
     '/?view=reader',
   )
   try {
-    vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, mode: 'loose', entries: [
+    servedView = { ...view, mode: 'loose', entries: [
       transitEntry(201, 1, { thread_id: 301, series_name: 'First Series' }),
-    ] })
+    ] }
     mount()
     expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
     await waitFor(() => expect(root.scrollTop).toBe(321))
@@ -261,7 +315,7 @@ it('#6735 labels reader transit ranges with the saved total when skipped entries
     const position = index + 1
     return transitEntry(100 + position, position, { skipped: skippedPositions.has(position) })
   })
-  vi.mocked(customCBLApi.getReader).mockResolvedValue({ ...view, mode: 'loose', entries })
+  servedView = { ...view, mode: 'loose', entries }
   mount()
 
   expect(await screen.findByTestId('reading-list-transit-map')).toBeVisible()
