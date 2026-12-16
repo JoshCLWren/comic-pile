@@ -1842,17 +1842,24 @@ mod tests {
         );
         assert_eq!(linked.get::<_, Option<i32>>(2), Some(offering_roll));
         assert_eq!(linked.get::<_, Option<i32>>(3), Some(6));
-        // The pending offer for the exact rated issue is retired, so the next
-        // roll is a fresh offer rather than a snooze of the finished series.
-        let pending = client
+        // The pending offer for the exact rated issue is retired through the
+        // completion event (#3230), so the next roll is a fresh offer rather
+        // than a snooze of the finished series. The legacy bridge is inert
+        // storage and is never written.
+        let tx = client.transaction().await.unwrap();
+        let pending =
+            crate::reading_session_write::event_pending_offer(&tx, user).await.unwrap();
+        tx.rollback().await.unwrap();
+        assert_eq!(pending, None);
+        let bridge = client
             .query_one(
                 "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
                 &[],
             )
             .await
             .unwrap();
-        assert_eq!(pending.get::<_, Option<i32>>(0), None);
-        assert_eq!(pending.get::<_, Option<i32>>(1), None);
+        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
+        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
 
         // The rating writes the version-two undo delta the Python undo service
         // consumes, so the Roll "Undo rating" action still restores this state.
@@ -1936,15 +1943,12 @@ mod tests {
         assert!(manually_read.read_event_created);
         assert_eq!(manually_read.die_after, None);
         assert_eq!(current_die(&client, 1).await, 8);
-        let still_pending = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(still_pending.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(still_pending.get::<_, Option<i32>>(1), Some(101));
+        // A direct Save never retires the event-derived pending offer.
+        let tx = client.transaction().await.unwrap();
+        let still_pending =
+            crate::reading_session_write::event_pending_offer(&tx, user).await.unwrap();
+        tx.rollback().await.unwrap();
+        assert_eq!(still_pending, Some((10, Some(101))));
 
         // This is an actual Roll-offer completion with a different command key.
         // No issue status or rating changes remain, but the completion still
