@@ -199,10 +199,17 @@ interface AxisAngle {
   angle: number
 }
 
+interface Quat {
+  x: number
+  y: number
+  z: number
+  w: number
+}
+
 /**
  * Convert axis-angle to quaternion.
  */
-function axisAngleToQuat(aa: AxisAngle): { x: number; y: number; z: number; w: number } {
+function axisAngleToQuat(aa: AxisAngle): Quat {
   const half = aa.angle * 0.5
   const s = Math.sin(half)
   return {
@@ -216,10 +223,7 @@ function axisAngleToQuat(aa: AxisAngle): { x: number; y: number; z: number; w: n
 /**
  * Multiply two quaternions (q1 * q2).
  */
-function quatMultiply(
-  q1: { x: number; y: number; z: number; w: number },
-  q2: { x: number; y: number; z: number; w: number },
-): { x: number; y: number; z: number; w: number } {
+function quatMultiply(q1: Quat, q2: Quat): Quat {
   return {
     x: q1.w * q2.x + q1.x * q2.w + q1.y * q2.z - q1.z * q2.y,
     y: q1.w * q2.y - q1.x * q2.z + q1.y * q2.w + q1.z * q2.x,
@@ -231,11 +235,7 @@ function quatMultiply(
 /**
  * Slerp between two quaternions.
  */
-function quatSlerp(
-  q1: { x: number; y: number; z: number; w: number },
-  q2: { x: number; y: number; z: number; w: number },
-  t: number,
-): { x: number; y: number; z: number; w: number } {
+function quatSlerp(q1: Quat, q2: Quat, t: number): Quat {
   let dot = q1.x * q2.x + q1.y * q2.y + q1.z * q2.z + q1.w * q2.w
   const q2Adj = dot < 0 ? { x: -q2.x, y: -q2.y, z: -q2.z, w: -q2.w } : q2
   dot = Math.abs(dot)
