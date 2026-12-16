@@ -306,6 +306,17 @@ mod tests {
             model_fields(&SelectedModel::FallbackEqualNamespaces),
             ("fallback_equal_namespaces", None)
         );
+        for (model, name) in [
+            (SelectedModel::CreatorMeanRidge, "creator_mean_ridge"),
+            (SelectedModel::CombinedMeanRidge, "combined_mean_ridge"),
+            (
+                SelectedModel::CombinedExtremaRidge,
+                "combined_extrema_ridge",
+            ),
+            (SelectedModel::SemanticMeanEqual, "semantic_mean_equal"),
+        ] {
+            assert_eq!(model_fields(&model), (name, None));
+        }
         assert_eq!(count(100_001), 100_001);
     }
 }
