@@ -262,25 +262,25 @@ async fn concurrent_list_mutation_cannot_split_boundary_snapshot() {
     // must stay invisible to it. This is a real PostgreSQL lock wait rather
     // than a timing-dependent sleep.
     let observer = state.pool.get().await.unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(8), async {
-        loop {
-            let blocked: i64 = observer
-                .query_one(
-                    "SELECT count(*) FROM pg_stat_activity
+    let observer_ref = &observer;
+    test_support::wait_for_condition(
+        "boundaries snapshot must block on the writer's entries lock",
+        || {
+            Box::pin(async move {
+                observer_ref
+                    .query_one(
+                        "SELECT count(*) FROM pg_stat_activity
                      WHERE wait_event_type='Lock' AND query LIKE '%custom_cbl_entries%'",
-                    &[],
-                )
-                .await
-                .unwrap()
-                .get(0);
-            if blocked > 0 {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("boundaries snapshot must block on the writer's entries lock");
+                        &[],
+                    )
+                    .await
+                    .unwrap()
+                    .get::<_, i64>(0)
+                    > 0
+            })
+        },
+    )
+    .await;
 
     // Commit the mutation: waiting entry removed. A fresh snapshot sees the
     // available, entry-less explanation; the in-flight reader must not.

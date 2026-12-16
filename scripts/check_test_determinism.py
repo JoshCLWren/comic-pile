@@ -30,9 +30,8 @@ end-of-file there today, so the region starts at the first ``mod tests``
 boundary; production sleeps at ``db.rs`` backoff sites stay unscanned),
 and ``frontend/src/**/*.test.{ts,tsx}``. Production ``src/**`` is out of
 scope: backoff, deadline and logging code legitimately sleeps and reads
-elapsed time. Other inline ``#[cfg(test)]`` modules under ``src/`` and
-``src/test_support.rs`` (retry-with-backoff helper listed in #7151) are
-documented v1 limitations, not scanned. String literals are not parsed,
+elapsed time. Other inline ``#[cfg(test)]`` modules under ``src/`` are a
+documented v1 limitation, not scanned. String literals are not parsed,
 so a pattern spelled inside a string would need an allowlist entry; block
 and line comments are stripped because prose legitimately mentions these
 calls. Numeric-literal culls (#7153, #7154) are not regex-enforceable
@@ -108,60 +107,11 @@ class Hit:
 # real timers. Counts are exact line hits today; any drift fails the guard.
 ALLOWLIST: tuple[AllowEntry, ...] = (
     AllowEntry(
-        "native/roll-service/tests/auth_lockout_concurrency.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "1ms spin sleep in lockout scenario",
-    ),
-    AllowEntry(
-        "native/roll-service/tests/issue_read_state_v2_http.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "10ms sleep in poll loop",
-    ),
-    AllowEntry(
-        "native/roll-service/tests/lifecycle.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "10ms sleep in lifecycle poll",
-    ),
-    AllowEntry(
         "native/roll-service/tests/pool_recovery.rs",
         RUST_SLEEP,
         1,
         7151,
         "750ms sleep before releasing held slot (also in #7153)",
-    ),
-    AllowEntry(
-        "native/roll-service/tests/pool_recovery/register.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "250ms sleep in register helper",
-    ),
-    AllowEntry(
-        "native/roll-service/tests/process.rs",
-        RUST_SLEEP,
-        5,
-        7151,
-        "10-20ms sleeps in shutdown poll loops",
-    ),
-    AllowEntry(
-        "native/roll-service/tests/reading_boundary_concurrency.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "10ms sleep in poll loop",
-    ),
-    AllowEntry(
-        "native/roll-service/tests/reading_cycle_containment.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "10ms sleep in poll loop",
     ),
     AllowEntry(
         "frontend/src/unit/queryCacheContract.test.ts",
