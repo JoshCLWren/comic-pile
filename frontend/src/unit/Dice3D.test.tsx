@@ -8,6 +8,7 @@ import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../comp
 import { cast } from '../utils/cast'
 
 import { diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
+import { registerIdleClockRegression } from './testUtils/dice3dIdleClockRegression'
 
 vi.mock('three', async () => (await import('./testUtils/dice3dHarness')).createThreeMock())
 
@@ -420,26 +421,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
 
   // One renderer frame: Dice3D's animate-loop delta fallback is 16ms.
   const FRAME_INTERVAL_MS = 16
-
-  it('advances the same idle pose at low refresh and normal refresh rates (#7233)', () => {
-    function poseAt(frameCount: number) {
-      const frames = frameDriver()
-      const { unmount } = render(<Dice3D sides={2} value={1} />)
-      frames.tick(1000)
-      for (let frame = 1; frame <= frameCount; frame++) {
-        frames.tick(1000 + 2400 * frame / frameCount)
-      }
-      const angle = diceMock.lastMesh?.rotation.x ?? 0
-      unmount()
-      return [Math.sin(angle), Math.cos(angle)]
-    }
-
-    const normal = poseAt(144) // 60 Hz
-    const slow = poseAt(30) // 12.5 Hz
-    expect(slow[0]).toBeCloseTo(normal[0], 6)
-    expect(slow[1]).toBeCloseTo(normal[1], 6)
-  })
-
+  registerIdleClockRegression(frameDriver)
   it('rotates slowly on renderer time and pauses when the page is hidden', () => {
     const frames = frameDriver()
     const { unmount } = render(<Dice3D sides={6} value={1} />)
@@ -651,7 +633,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
 
   it('keeps the Roll coin flipping forward with cover art and a live caption (#7233)', () => {
     const frames = frameDriver()
-    const onPreviewFace = vi.fn()
+    const onPreviewFace = vi.fn<(face: number | null) => void>()
     const art = [1, 2].map((face) => ({ face, issueId: face, coverUrl: null }))
     const { unmount } = render(
       <Dice3D sides={2} value={1} faceArt={art} onPreviewFace={onPreviewFace} />,
@@ -669,7 +651,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
       expect(delta - previous).toBeLessThan(0.08)
       previous = delta
       const last = onPreviewFace.mock.calls.at(-1)?.[0]
-      if (typeof last === 'number') seen.add(last)
+      if (last != null) seen.add(last)
     }
     expect([...seen].sort()).toEqual([1, 2])
     unmount()
@@ -824,7 +806,7 @@ describe('Dice3D warm denomination transition (#6046)', () => {
 
   it('pause/resume preserves pose and reports the actual visible face (#7233)', () => {
     const frames = frameDriver()
-    const onPreviewFace = vi.fn()
+    const onPreviewFace = vi.fn<(face: number | null) => void>()
     const props = { sides: 20 as const, value: 1, faceArt: fixtureArt(20), onPreviewFace }
     const { rerender, unmount } = render(<Dice3D {...props} />)
     for (let at = 1000; at <= 2208; at += 16) frames.tick(at)
@@ -844,7 +826,7 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.05)
     frames.tick(5032)
     expect(poseStep(mid, mesh.rotation)).toBeGreaterThan(0)
-    const last = onPreviewFace.mock.calls.at(-1)?.[0] as number
+    const last = onPreviewFace.mock.calls.at(-1)?.[0]
     expect(last).toBeGreaterThanOrEqual(1)
     expect(last).toBeLessThanOrEqual(20)
     unmount()
