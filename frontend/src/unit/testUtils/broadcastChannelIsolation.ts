@@ -9,11 +9,11 @@
 type BroadcastChannelConstructor = typeof BroadcastChannel
 
 export type BroadcastChannelScope = {
-  BroadcastChannel?: unknown
-  window?: unknown
+  BroadcastChannel?: BroadcastChannelConstructor
+  window?: BroadcastChannelScope
 }
 
-const installedMarker = Symbol.for('comic-pile.tests.broadcastChannelIsolation')
+const isolatedScopes = new WeakSet<BroadcastChannelScope>()
 let fallbackRealmSequence = 0
 
 export function createRealmBroadcastChannelClass(
@@ -37,22 +37,14 @@ export function createRealmBroadcastChannelClass(
 }
 
 function createRealmPrefix(): string {
-  const cryptoApi = globalThis.crypto as { randomUUID?: () => string } | undefined
-  const randomUUID = cryptoApi?.randomUUID
-  if (typeof randomUUID === 'function') {
-    try {
-      const uuid = randomUUID.call(cryptoApi)
-      if (typeof uuid === 'string' && uuid.length > 0) return `realm-${uuid}`
-    } catch {
-      // Fall through to the non-crypto fallback below.
-    }
+  try {
+    const uuid = globalThis.crypto?.randomUUID?.()
+    if (uuid) return `realm-${uuid}`
+  } catch {
+    // Fall through to the non-crypto fallback below.
   }
   fallbackRealmSequence += 1
   return `realm-${Date.now().toString(36)}-${fallbackRealmSequence.toString(36)}-${Math.random().toString(36).slice(2)}`
-}
-
-function asScope(value: unknown): BroadcastChannelScope | undefined {
-  return typeof value === 'object' && value !== null ? (value as BroadcastChannelScope) : undefined
 }
 
 function isolatedDescriptor(
@@ -69,23 +61,21 @@ function isolatedDescriptor(
 }
 
 export function installBroadcastChannelIsolation(
-  scope: BroadcastChannelScope = globalThis as unknown as BroadcastChannelScope,
+  scope: BroadcastChannelScope = globalThis,
 ): void {
   const targets: BroadcastChannelScope[] = [scope]
-  const windowScope = asScope(scope.window)
-  if (windowScope && windowScope !== scope) targets.push(windowScope)
+  if (scope.window && scope.window !== scope) targets.push(scope.window)
 
   const pending = targets.filter(
-    target =>
-      Reflect.get(target, installedMarker) !== true &&
-      typeof Reflect.get(target, 'BroadcastChannel') === 'function',
+    target => !isolatedScopes.has(target) && target.BroadcastChannel !== undefined,
   )
   if (pending.length === 0) return
 
   const realmPrefix = `cp-test-${createRealmPrefix()}`
   const wrappers = new Map<BroadcastChannelConstructor, BroadcastChannelConstructor>()
   for (const target of pending) {
-    const native = Reflect.get(target, 'BroadcastChannel') as BroadcastChannelConstructor
+    const native = target.BroadcastChannel
+    if (native === undefined) continue
     let wrapper = wrappers.get(native)
     if (!wrapper) {
       wrapper = createRealmBroadcastChannelClass(native, realmPrefix)
@@ -96,9 +86,6 @@ export function installBroadcastChannelIsolation(
       'BroadcastChannel',
       isolatedDescriptor(Object.getOwnPropertyDescriptor(target, 'BroadcastChannel'), wrapper),
     )
-    Object.defineProperty(target, installedMarker, {
-      configurable: true,
-      value: true,
-    })
+    isolatedScopes.add(target)
   }
 }

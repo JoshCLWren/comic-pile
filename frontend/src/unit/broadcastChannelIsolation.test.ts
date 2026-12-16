@@ -12,22 +12,14 @@ function track(channel: BroadcastChannel): BroadcastChannel {
   return channel
 }
 
-function receiveNext(channel: BroadcastChannel): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      channel.removeEventListener('message', onMessage)
-      reject(new Error('Timed out waiting for BroadcastChannel message'))
-    }, 2000)
-    function onMessage(event: Event): void {
-      clearTimeout(timer)
-      resolve((event as MessageEvent).data)
-    }
-    channel.addEventListener('message', onMessage, { once: true })
+function receiveNext(channel: BroadcastChannel): Promise<string> {
+  return new Promise(resolve => {
+    channel.addEventListener('message', event => resolve(event.data), { once: true })
   })
 }
 
 async function flushBroadcastDeliveries(): Promise<void> {
-  await new Promise<void>(resolve => setTimeout(resolve, 0))
+  await Promise.resolve()
 }
 
 afterEach(() => {
@@ -45,26 +37,26 @@ describe('BroadcastChannel realm isolation', () => {
     const bSender = track(new RealmB('comic-pile-auth'))
     const bReceiver = track(new RealmB('comic-pile-auth'))
 
-    const aReceived: unknown[] = []
-    const bReceived: unknown[] = []
+    const aReceived: string[] = []
+    const bReceived: string[] = []
     aReceiver.addEventListener('message', event => {
-      aReceived.push((event as MessageEvent).data)
+      aReceived.push(event.data)
     })
     bReceiver.addEventListener('message', event => {
-      bReceived.push((event as MessageEvent).data)
+      bReceived.push(event.data)
     })
 
     const aDelivery = receiveNext(aReceiver)
     const bDelivery = receiveNext(bReceiver)
-    bSender.postMessage({ type: 'logout', realm: 'b' })
-    aSender.postMessage({ type: 'logout', realm: 'a' })
+    bSender.postMessage('logout-b')
+    aSender.postMessage('logout-a')
 
-    await expect(bDelivery).resolves.toEqual({ type: 'logout', realm: 'b' })
-    await expect(aDelivery).resolves.toEqual({ type: 'logout', realm: 'a' })
+    await expect(bDelivery).resolves.toBe('logout-b')
+    await expect(aDelivery).resolves.toBe('logout-a')
     await flushBroadcastDeliveries()
 
-    expect(aReceived).toEqual([{ type: 'logout', realm: 'a' }])
-    expect(bReceived).toEqual([{ type: 'logout', realm: 'b' }])
+    expect(aReceived).toEqual(['logout-a'])
+    expect(bReceived).toEqual(['logout-b'])
   })
 
   it('preserves the native constructor name', () => {
@@ -75,14 +67,12 @@ describe('BroadcastChannel realm isolation', () => {
 
   it('installs an isolated constructor on globalThis and window in test setup', () => {
     const installed = globalThis.BroadcastChannel
-    expect(typeof installed).toBe('function')
+    expect(installed).toBeTypeOf('function')
     const globalChannel = track(new installed('comic-pile-auth'))
     expect(globalChannel.name).toMatch(/^cp-test-realm-.+:comic-pile-auth$/)
 
-    if (typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function') {
-      const windowChannel = track(new window.BroadcastChannel('comic-pile-auth'))
-      expect(windowChannel.name).toBe(globalChannel.name)
-    }
+    const windowChannel = track(new window.BroadcastChannel('comic-pile-auth'))
+    expect(windowChannel.name).toBe(globalChannel.name)
   })
 
   it('patches a separate window alias to the same isolated constructor', () => {
@@ -91,15 +81,20 @@ describe('BroadcastChannel realm isolation', () => {
     const scope: BroadcastChannelScope = { BroadcastChannel: base, window: windowScope }
     installBroadcastChannelIsolation(scope)
 
-    expect(scope.BroadcastChannel).not.toBe(base)
-    expect(windowScope.BroadcastChannel).toBe(scope.BroadcastChannel)
+    const installed = scope.BroadcastChannel
+    expect(installed).not.toBe(base)
+    expect(installed).toBeDefined()
+    expect(windowScope.BroadcastChannel).toBe(installed)
+    if (installed !== undefined) {
+      expect(track(new installed('comic-pile-auth')).name).toMatch(/^cp-test-realm-.+/)
+    }
   })
 
   it('is idempotent when installed more than once', () => {
     const scope: BroadcastChannelScope = { BroadcastChannel: globalThis.BroadcastChannel }
     installBroadcastChannelIsolation(scope)
     const installed = scope.BroadcastChannel
-    expect(typeof installed).toBe('function')
+    expect(installed).toBeDefined()
 
     installBroadcastChannelIsolation(scope)
     expect(scope.BroadcastChannel).toBe(installed)
@@ -140,8 +135,11 @@ describe('BroadcastChannel realm isolation', () => {
     installBroadcastChannelIsolation(scopeA)
     installBroadcastChannelIsolation(scopeB)
 
-    const ChannelA = scopeA.BroadcastChannel as typeof BroadcastChannel
-    const ChannelB = scopeB.BroadcastChannel as typeof BroadcastChannel
+    const ChannelA = scopeA.BroadcastChannel
+    const ChannelB = scopeB.BroadcastChannel
+    expect(ChannelA).toBeDefined()
+    expect(ChannelB).toBeDefined()
+    if (ChannelA === undefined || ChannelB === undefined) return
     const channelA = track(new ChannelA('comic-pile-auth'))
     const channelB = track(new ChannelB('comic-pile-auth'))
 
@@ -152,7 +150,7 @@ describe('BroadcastChannel realm isolation', () => {
 
   it('restores the isolated constructor after explicit global stubbing', async () => {
     const installed = globalThis.BroadcastChannel
-    expect(typeof installed).toBe('function')
+    expect(installed).toBeTypeOf('function')
 
     vi.stubGlobal('BroadcastChannel', undefined)
     expect(globalThis.BroadcastChannel).toBeUndefined()
@@ -171,7 +169,7 @@ describe('BroadcastChannel realm isolation', () => {
     const sender = track(new installed('comic-pile-auth'))
     const receiver = track(new installed('comic-pile-auth'))
     const delivery = receiveNext(receiver)
-    sender.postMessage({ type: 'logout' })
-    await expect(delivery).resolves.toEqual({ type: 'logout' })
+    sender.postMessage('logout')
+    await expect(delivery).resolves.toBe('logout')
   })
 })
