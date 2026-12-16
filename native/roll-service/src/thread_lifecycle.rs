@@ -570,6 +570,14 @@ async fn find_owned(
     })
 }
 
+/// Bounded deadlock-retry policy for thread creation: at most
+/// [`DEADLOCK_RETRY_ATTEMPTS`] total attempts, exponential backoff from
+/// [`DEADLOCK_RETRY_BASE_DELAY_MS`], never sleeping past
+/// [`DEADLOCK_RETRY_MAX_DELAY_MS`] between attempts.
+const DEADLOCK_RETRY_ATTEMPTS: u32 = 3;
+const DEADLOCK_RETRY_BASE_DELAY_MS: u64 = 100;
+const DEADLOCK_RETRY_MAX_DELAY_MS: u64 = 1_000;
+
 /// Run `body` and retry a bounded number of times on deadlock victims.
 macro_rules! retry_deadlock {
     ($attempts:expr, $delay_ms:expr, $body:expr) => {{
@@ -577,7 +585,12 @@ macro_rules! retry_deadlock {
         loop {
             match $body.await {
                 Err(LifecycleError::Api(ApiError::DeadlockDetected)) if attempt + 1 < $attempts => {
-                    tokio::time::sleep(Duration::from_millis($delay_ms << attempt)).await;
+                    tokio::time::sleep(Duration::from_millis(
+                        $delay_ms
+                            .saturating_mul(1u64 << attempt.min(32))
+                            .min(DEADLOCK_RETRY_MAX_DELAY_MS),
+                    ))
+                    .await;
                     attempt += 1;
                 }
                 other => break other,
@@ -784,7 +797,11 @@ pub async fn create_thread(
     body: Bytes,
 ) -> HandlerResult {
     let input = parse_create(parse_body(&body)?)?;
-    let id = retry_deadlock!(3, 100u64, create_once(&state, user, &input))?;
+    let id = retry_deadlock!(
+        DEADLOCK_RETRY_ATTEMPTS,
+        DEADLOCK_RETRY_BASE_DELAY_MS,
+        create_once(&state, user, &input)
+    )?;
     respond_thread(&state, user, id, StatusCode::CREATED).await
 }
 
@@ -822,7 +839,11 @@ pub async fn create_thread_v2(
     body: Bytes,
 ) -> HandlerResult {
     let input = parse_create(parse_body(&body)?)?;
-    let id = retry_deadlock!(3, 100u64, create_once(&state, user, &input))?;
+    let id = retry_deadlock!(
+        DEADLOCK_RETRY_ATTEMPTS,
+        DEADLOCK_RETRY_BASE_DELAY_MS,
+        create_once(&state, user, &input)
+    )?;
     let mut response = respond_thread(&state, user, id, StatusCode::CREATED).await?;
     if let Ok(location) = header::HeaderValue::from_str(&format!("/api/v2/threads/{id}")) {
         response.headers_mut().insert(header::LOCATION, location);

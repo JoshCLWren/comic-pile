@@ -649,29 +649,9 @@ async fn latest_snapshot_404_for_other_reader() {
         .unwrap()
         .as_nanos();
     let username = format!("other-{suffix}");
-    let register = Request::builder()
-        .method("POST")
-        .uri("/api/v2/auth/register")
-        .header("x-forwarded-for", "2001:db8::99")
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({
-                "username": username,
-                "email": format!("{username}@example.com"),
-                "password": "correct-horse-battery",
-            })
-            .to_string(),
-        ))
-        .unwrap();
-    let response = router(fixture.state.clone())
-        .oneshot(register)
-        .await
-        .unwrap();
-    let status_reg = response.status();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body_reg: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(status_reg, StatusCode::OK, "{body_reg}");
-    let other_token = body_reg["access_token"].as_str().unwrap().to_owned();
+    let (other_token, _csrf, _id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&fixture.state, &username)
+            .await;
 
     let request = Request::builder()
         .method("GET")
