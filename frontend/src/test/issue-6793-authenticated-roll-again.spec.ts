@@ -99,7 +99,9 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
   expect(faces.map((face) => face.kind)).toEqual([
     'comic', 'comic', 'deep_cut', 'roll_again', 'roll_again', 'roll_again',
   ])
-  expect(new Set(faces.slice(0, 2).map((face) => face.thread_id))).toEqual(new Set([alpha.id, beta.id]))
+  const comicThreadIds = faces.slice(0, 2).map((face) => face.thread_id)
+  expect(comicThreadIds).toContain(alpha.id)
+  expect(comicThreadIds).toContain(beta.id)
   const deepCut = faces.find((face) => face.kind === 'deep_cut')
   expect(deepCut?.reason).toBe('waiting longest to start')
   const rollAgainFaces = new Set(faces.filter((face) => face.kind === 'roll_again').map((face) => face.number))
