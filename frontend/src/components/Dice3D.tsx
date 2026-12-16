@@ -873,7 +873,8 @@ export default function Dice3D({
         return;
       }
       const previous = lastFrameAtRef.current
-      const deltaMs = previous == null ? 16 : Math.min(60, Math.max(0, timestamp - previous))
+      const frameElapsedMs = previous == null ? 16 : Math.max(0, timestamp - previous)
+      const deltaMs = Math.min(60, frameElapsedMs)
       lastFrameAtRef.current = timestamp
       const reduced = reducedMotionRef.current
       let isStable = false
@@ -962,7 +963,7 @@ export default function Dice3D({
         // time and the d2 flips continuously (#7233).
         const { x, y, z } = currentMesh.rotation
         const motion = idleMotionRef.current ?? (idleMotionRef.current = { base: { x, y, z }, elapsed: 0, seed: idleSeedRef.current })
-        motion.elapsed += deltaMs
+        motion.elapsed += frameElapsedMs
         const raw = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
         const pose = unwrapEulerNear(raw, { x, y, z })
         currentMesh.rotation.set(pose.x, pose.y, pose.z)

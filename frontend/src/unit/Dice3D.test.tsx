@@ -421,6 +421,25 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
   // One renderer frame: Dice3D's animate-loop delta fallback is 16ms.
   const FRAME_INTERVAL_MS = 16
 
+  it('advances the same idle pose at low refresh and normal refresh rates (#7233)', () => {
+    function poseAt(frameCount: number) {
+      const frames = frameDriver()
+      const { unmount } = render(<Dice3D sides={2} value={1} />)
+      frames.tick(1000)
+      for (let frame = 1; frame <= frameCount; frame++) {
+        frames.tick(1000 + 2400 * frame / frameCount)
+      }
+      const angle = diceMock.lastMesh?.rotation.x ?? 0
+      unmount()
+      return [Math.sin(angle), Math.cos(angle)]
+    }
+
+    const normal = poseAt(144) // 60 Hz
+    const slow = poseAt(30) // 12.5 Hz
+    expect(slow[0]).toBeCloseTo(normal[0], 6)
+    expect(slow[1]).toBeCloseTo(normal[1], 6)
+  })
+
   it('rotates slowly on renderer time and pauses when the page is hidden', () => {
     const frames = frameDriver()
     const { unmount } = render(<Dice3D sides={6} value={1} />)
