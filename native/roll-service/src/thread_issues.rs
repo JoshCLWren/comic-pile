@@ -43,10 +43,8 @@ pub(crate) use issue_insertion::{
 };
 
 use crate::{
-    auth::AuthenticatedUser,
-    db, option_inputs, queue, reading_eligibility,
-    reading_session::{self, SessionPolicy},
-    thread_ordering, ApiError, AppState,
+    auth::AuthenticatedUser, db, option_inputs, queue, reading_eligibility, thread_ordering,
+    ApiError, AppState,
 };
 use axum::{
     body::Bytes,
@@ -1510,16 +1508,8 @@ pub(crate) async fn set_current_issue(
             "Thread {thread_id} is not active"
         )));
     }
-    // Optional legacy pending bridge, resolved under the locks like
-    // Unsnooze (#7066/#7073): readers with a live session row keep the
-    // pending-pair update below; sessionless readers apply the correction
-    // from events alone and no session is created.
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs_f64())
-        .unwrap_or(0.0);
-    let session_id =
-        reading_session::current_session_id(&tx, user, now, SessionPolicy::default()).await?;
+    // #3230: the correction is recorded from events alone — no session is
+    // resolved, created or written, and the retired legacy bridge is inert.
 
     let target_number = requested.trim().to_string();
     let target = tx
@@ -1567,15 +1557,6 @@ pub(crate) async fn set_current_issue(
     )
     .await
     .map_err(db::query_error)?;
-    if let Some(session_id) = session_id {
-        tx.execute(
-            "UPDATE sessions SET pending_thread_id = $2, pending_issue_id = $3, \
-             pending_thread_updated_at = NOW() WHERE id = $1 AND user_id = $4",
-            &[&session_id, &thread_id, &target_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
 
     let queue_position = display_position(&tx, user, thread_id).await?;
     let meta = tx
