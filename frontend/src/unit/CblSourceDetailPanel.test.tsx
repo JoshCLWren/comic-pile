@@ -259,10 +259,7 @@ describe('CblSourceDetailPanel', () => {
       // button is disabled while the next page is in flight, so clicking again
       // before it re-renders would be a no-op.
       const loaded = Math.min(offset + PAGE_SIZE, TOTAL_POSITIONS)
-      await waitFor(
-        () => expect(pager().textContent).toContain(`${loaded} of ${TOTAL_POSITIONS}`),
-        { timeout: 10_000 },
-      )
+      await waitFor(() => expect(pager().textContent).toContain(`${loaded} of ${TOTAL_POSITIONS}`))
       expect(detailCalls().at(-1)?.query.offset?.[0]).toBe(String(offset))
     }
 
