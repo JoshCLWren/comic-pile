@@ -180,10 +180,10 @@ behaviors:
   # Typed Roll landing handoff (#6793).
   - id: ROLL-022
     area: roll
-    behavior: "On the real Roll page the server’s typed d20 plan fills spare faces, plays repeated Roll Again landings in one offer, and hands the exact winning issue to Rate. Clearing filters restores the full die, and a lone comic remains readable without rolling."
+    behavior: "On the real Roll page the server’s typed d20 plan fills spare faces, plays repeated Roll Again landings in one offer, and hands the exact winning issue to Rate. Clearing filters restores the full die, and a lone comic remains readable without rolling. Against the real backend, a commanded Roll Again landing is announced on the lower third during the guarded animation, the activation issues exactly one offer POST with no snooze or die write, and Rate reveals the exact comic the offer named."
     priority: P1
     status: covered
-    specs: ["issue-6793-roll-landings.spec.ts"]
+    specs: ["issue-6793-roll-landings.spec.ts", "issue-6793-authenticated-roll-again.spec.ts"]
 
   # Finish Him! real-path landing (#6795). Renumbered from ROLL-022: the
   # landed #6793 entry owns ROLL-022, so this later entry takes ROLL-023.
