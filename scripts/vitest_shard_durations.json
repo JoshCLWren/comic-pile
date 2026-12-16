@@ -438,6 +438,7 @@
     "src/unit/protectedRollMutationRecovery.test.ts": 36,
     "src/unit/provider-coverage.test.tsx": 412,
     "src/unit/publicPageHeadings.test.tsx": 347,
+    "src/unit/queryCacheContract.affinity.test.ts": 141,
     "src/unit/queryCacheContract.test.ts": 38,
     "src/unit/queryClient.test.ts": 25,
     "src/unit/queryOutageRetry.integration.test.tsx": 194,

@@ -219,11 +219,21 @@ pub async fn seed_rated_series(
             issue_id,
             &format!("cv-{title}-{}", index + 1),
             json!([writer(creator_id, creator_name)]),
-            &format!("https://img/{title}-{}.jpg", index + 1),
+            &fixture_cover_url(&format!("{title}-{}.jpg", index + 1)),
         )
         .await;
         rate(conn, user_id, thread_id, issue_id, *rating).await;
     }
+}
+
+/// Store a valid URL while keeping the original series title and distinct art.
+pub fn fixture_cover_url(filename: &str) -> String {
+    let mut cover = url::Url::parse("https://img/").expect("fixture cover origin");
+    cover
+        .path_segments_mut()
+        .expect("fixture origin supports path segments")
+        .push(filename);
+    cover.to_string()
 }
 
 /// Like [`seed_rated_series`], but every issue stores the same cover URL.

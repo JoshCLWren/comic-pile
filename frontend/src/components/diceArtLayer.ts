@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { coverUrlForDisplay, coverUrlForHeroFallback, rememberLoadedCoverImage } from '../utils/coverImageSource'
+import { coverUrlForDisplay, coverUrlForHeroFallback, isSafeCoverUrl, rememberLoadedCoverImage } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 import { getNumberFromUv } from './diceComicAtlas'
 import { buildFaceFrames, faceFacing, getFaceBox, multiplyMatrices, orientFaceArtFrame, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
@@ -95,6 +95,8 @@ export class DiceArtLayer {
     for (const entry of art) {
       const frame = frames.get(entry.face)
       if (entry.state !== 'art' || !entry.coverUrl || !frame) continue
+      const heroSrc = coverUrlForDisplay(entry.coverUrl, 'hero')
+      if (heroSrc === null || !isSafeCoverUrl(heroSrc)) continue
       const artBox = getFaceBox(frame, SEAM_INSET, BOX_SIZE)
       const seamBox = getFaceBox(frame, 1, BOX_SIZE)
       const seam = document.createElement('div')
@@ -119,7 +121,7 @@ export class DiceArtLayer {
         'object-fit:cover', 'object-position:center top', 'max-width:none', 'transform-origin:0 0', 'pointer-events:none', 'user-select:none',
         'visibility:hidden', `clip-path:${artBox.clip}`,
       ].join(';')
-      let requestedSrc = coverUrlForDisplay(entry.coverUrl, 'hero') ?? entry.coverUrl
+      let requestedSrc = heroSrc
       const fallbackSrc = coverUrlForHeroFallback(entry.coverUrl)
       settled.push(new Promise<void>((resolve) => {
         image.addEventListener('load', () => {
