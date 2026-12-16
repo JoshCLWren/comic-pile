@@ -1,3 +1,4 @@
+import { affinityInsufficientHistory } from '../../unit/affinityFixtures'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { COMPLETED_PAGE_SIZE } from '../../hooks/useCompletedThreads'
@@ -403,6 +404,7 @@ describe('#4276 Roll and Queue request budget', () => {
         'GET /api/v2/tags/effective/threads/45': effectiveTags('thread', 45),
         'GET /api/v2/issues/401/comicvine': () => ({ data: null }),
         'GET /api/v2/issues/402/comicvine': () => ({ data: null }),
+        'GET /api/v2/issues/401/affinity': () => ({ data: affinityInsufficientHistory(401) }),
         'GET /api/v2/comicvine/issues/401/identity': () => ({ data: null }),
         'POST /api/v2/roll/offer': () => ({
           data: {
@@ -416,6 +418,7 @@ describe('#4276 Roll and Queue request budget', () => {
     await app.settle()
     expectNoForbiddenRows(app.rows())
 
+    expect(app.rows().filter(row => row.includes('/affinity'))).toEqual(['GET /api/v2/issues/401/affinity x1'])
     const rate = app.ledger.mark()
     await app.perform('mark read and save', () => {
       fireEvent.click(screen.getByRole('button', { name: /mark read/i }))

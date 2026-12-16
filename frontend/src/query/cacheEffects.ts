@@ -1,3 +1,4 @@
+import { refreshIssueAffinity } from './affinityCacheEffects'
 import type { QueryClient } from '@tanstack/react-query'
 import type { InfiniteData } from '@tanstack/react-query'
 import type { Thread, Issue } from '../types'
@@ -610,7 +611,6 @@ export async function invalidateReadingEligibility(
     queryKeys.roll.lastRead(),
     queryKeys.dependencies.all,
     queryKeys.readerContext.all,
-    queryKeys.affinity.all,
     includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers(),
     queryKeys.session.all,
     queryKeys.activity.all,
@@ -624,6 +624,7 @@ export async function invalidateReadingEligibility(
         prefix.every((part, index) => query.queryKey[index] === part),
       ),
   })
+  void refreshIssueAffinity(client)
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.thread.all }),
     // Legacy read/unread and direct v2 writes change the shared card status too.
@@ -647,7 +648,6 @@ export async function invalidateReadingEligibility(
     // Reader context includes neighboring issues' statuses and rating counts.
     client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
     // Affinity estimates refit on the reader's changed rating history (#7023).
-    client.invalidateQueries({ queryKey: queryKeys.affinity.all }),
     client.invalidateQueries({ queryKey: includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers() }),
     client.invalidateQueries({ queryKey: queryKeys.session.all }),
     // Reading/rating actions emit logical history entries surfaced by the

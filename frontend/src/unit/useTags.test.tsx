@@ -231,6 +231,7 @@ describe('tag mutations', () => {
 
     expect(bodies[`POST ${TAGS}`]).toEqual({ name: 'Tag 6' })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.tags.all })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
   })
 
   it('renames a tag', async () => {
