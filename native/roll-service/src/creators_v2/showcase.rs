@@ -46,6 +46,8 @@ use utoipa::{IntoParams, ToSchema};
 
 mod covers;
 mod order;
+#[cfg(test)]
+mod tests;
 
 use covers::{display_cover_url, usable_cover};
 

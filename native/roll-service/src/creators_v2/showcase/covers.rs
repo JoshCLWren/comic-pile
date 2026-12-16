@@ -19,12 +19,8 @@ const COMICVINE_COVER_HOST: &str = "comicvine.gamespot.com";
 /// Path segments naming one rendition of the same asset, mirroring the
 /// frontend `RESIZABLE_SEGMENTS` in `utils/coverImageSource.ts`. Avatar crops
 /// (`square_avatar`, `square_small`) are deliberately not resizable covers.
-const RESIZABLE_COVER_SEGMENTS: [&str; 4] = [
-    "original",
-    "scale_large",
-    "scale_medium",
-    "scale_small",
-];
+const RESIZABLE_COVER_SEGMENTS: [&str; 4] =
+    ["original", "scale_large", "scale_medium", "scale_small"];
 /// The rendition every compact cover surface displays (#7223).
 const DISPLAY_COVER_SEGMENT: &str = "scale_small";
 
@@ -49,7 +45,9 @@ pub(super) fn display_cover_url(url: &str) -> String {
         return url.to_owned();
     }
     let path_and_tail = &rest[host_end..];
-    let tail_start = path_and_tail.find(['?', '#']).unwrap_or(path_and_tail.len());
+    let tail_start = path_and_tail
+        .find(['?', '#'])
+        .unwrap_or(path_and_tail.len());
     let (path, tail) = path_and_tail.split_at(tail_start);
     let segments: Vec<&str> = path.split('/').collect();
     let Some(uploads_at) = segments.iter().position(|segment| *segment == "uploads") else {
@@ -93,7 +91,8 @@ mod tests {
 
     #[test]
     fn every_size_segment_of_one_asset_normalizes_to_the_display_url() {
-        let display = "https://comicvine.gamespot.com/a/uploads/scale_small/1300/13001/12345-cover.jpg";
+        let display =
+            "https://comicvine.gamespot.com/a/uploads/scale_small/1300/13001/12345-cover.jpg";
         for segment in ["original", "scale_large", "scale_medium"] {
             let url = format!(
                 "https://comicvine.gamespot.com/a/uploads/{segment}/1300/13001/12345-cover.jpg"
@@ -103,14 +102,15 @@ mod tests {
         // The display rendition itself is already normalized.
         assert_eq!(display_cover_url(display), display);
         // All four aliases collapse to one distinct value.
-        let distinct: std::collections::HashSet<String> = ["original", "scale_large", "scale_medium", "scale_small"]
-            .iter()
-            .map(|segment| {
-                display_cover_url(&format!(
+        let distinct: std::collections::HashSet<String> =
+            ["original", "scale_large", "scale_medium", "scale_small"]
+                .iter()
+                .map(|segment| {
+                    display_cover_url(&format!(
                     "https://comicvine.gamespot.com/a/uploads/{segment}/1300/13001/12345-cover.jpg"
                 ))
-            })
-            .collect();
+                })
+                .collect();
         assert_eq!(distinct.len(), 1);
     }
 
@@ -118,9 +118,7 @@ mod tests {
     fn host_scheme_and_segment_matching_follow_the_frontend_rule() {
         // Case-insensitive scheme and host.
         assert_eq!(
-            display_cover_url(
-                "HTTPS://COMICVINE.GAMESPOT.COM/a/uploads/original/1/x.jpg"
-            ),
+            display_cover_url("HTTPS://COMICVINE.GAMESPOT.COM/a/uploads/original/1/x.jpg"),
             "HTTPS://COMICVINE.GAMESPOT.COM/a/uploads/scale_small/1/x.jpg"
         );
         // A lookalike host is never rewritten.
@@ -174,16 +172,17 @@ mod tests {
         // first `uploads` segment is the rendition, even with an intermediate
         // crop-like segment between them.
         assert_eq!(
-            display_cover_url(
-                "https://comicvine.gamespot.com/a/uploads/extra/original/1/x.jpg"
-            ),
+            display_cover_url("https://comicvine.gamespot.com/a/uploads/extra/original/1/x.jpg"),
             "https://comicvine.gamespot.com/a/uploads/extra/scale_small/1/x.jpg"
         );
     }
 
     #[test]
     fn usable_cover_rejects_blank_and_missing_urls() {
-        assert_eq!(usable_cover(&Some("  https://img/a.jpg ".to_string())), Some("https://img/a.jpg"));
+        assert_eq!(
+            usable_cover(&Some("  https://img/a.jpg ".to_string())),
+            Some("https://img/a.jpg")
+        );
         assert_eq!(usable_cover(&Some("   ".to_string())), None);
         assert_eq!(usable_cover(&None), None);
     }

@@ -73,7 +73,10 @@ fn rated_issue(
     rating: f64,
 ) {
     issues.push(id);
-    credits.entry(id).or_default().push(credit(creator_id, roles));
+    credits
+        .entry(id)
+        .or_default()
+        .push(credit(creator_id, roles));
     ratings.insert(id, rating);
 }
 
@@ -82,23 +85,51 @@ fn creators_below_six_rated_issues_are_rejected_before_cover_lookup() {
     let mut issues = Vec::new();
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
     let mut ratings: HashMap<i64, f64> = HashMap::new();
-    // The Scot Eaton shape: one rated penciler credit plus one rated-absent
-    // artist credit. The unrated issue can never fill the threshold.
-    rated_issue(&mut issues, &mut credits, &mut ratings, 1, 100, &["penciler"], 4.0);
+    // The Scot Eaton shape: one rated penciler credit plus one artist credit
+    // with no rating. The unrated issue can never fill the threshold.
+    rated_issue(
+        &mut issues,
+        &mut credits,
+        &mut ratings,
+        1,
+        100,
+        &["penciler"],
+        4.0,
+    );
     issues.push(2);
     credits.entry(2).or_default().push(credit(100, &["artist"]));
-    // Five more rated credits: still one short of the floor.
+    // A five-rated-issue creator: still one short of the floor.
     for id in 3..=7 {
-        rated_issue(&mut issues, &mut credits, &mut ratings, id, 100, &["writer"], 4.0);
+        rated_issue(
+            &mut issues,
+            &mut credits,
+            &mut ratings,
+            id,
+            150,
+            &["writer"],
+            4.0,
+        );
     }
     // A second creator reaches the floor with six rated issues.
     for id in 8..=13 {
-        rated_issue(&mut issues, &mut credits, &mut ratings, id, 200, &["writer"], 5.0);
+        rated_issue(
+            &mut issues,
+            &mut credits,
+            &mut ratings,
+            id,
+            200,
+            &["writer"],
+            5.0,
+        );
     }
     let library = library(&issues, credits, ratings);
     let pools = build_pools(&library);
     assert!(
         pool_for(&pools, 100).is_none(),
+        "the Scot Eaton shape must be rejected before any cover lookup: {pools:?}"
+    );
+    assert!(
+        pool_for(&pools, 150).is_none(),
         "five rated issues must be rejected before any cover lookup: {pools:?}"
     );
     let pool = pool_for(&pools, 200).expect("six rated issues qualify");
@@ -113,11 +144,27 @@ fn cover_only_creators_qualify_on_the_same_floors() {
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
     let mut ratings: HashMap<i64, f64> = HashMap::new();
     for id in 1..=6 {
-        rated_issue(&mut issues, &mut credits, &mut ratings, id, 300, &["cover"], 4.5);
+        rated_issue(
+            &mut issues,
+            &mut credits,
+            &mut ratings,
+            id,
+            300,
+            &["cover"],
+            4.5,
+        );
     }
     // An editor-only credit is not an exhibiting role, however many issues.
     for id in 7..=12 {
-        rated_issue(&mut issues, &mut credits, &mut ratings, id, 400, &["editor"], 5.0);
+        rated_issue(
+            &mut issues,
+            &mut credits,
+            &mut ratings,
+            id,
+            400,
+            &["editor"],
+            5.0,
+        );
     }
     let library = library(&issues, credits, ratings);
     let pools = build_pools(&library);
@@ -125,7 +172,10 @@ fn cover_only_creators_qualify_on_the_same_floors() {
     assert_eq!(cover_artist.ratings_count, 6);
     assert_eq!(cover_artist.average_rating, 4.5);
     assert_eq!(cover_artist.credited_roles, vec!["cover".to_string()]);
-    assert!(pool_for(&pools, 400).is_none(), "editor-only credits never exhibit");
+    assert!(
+        pool_for(&pools, 400).is_none(),
+        "editor-only credits never exhibit"
+    );
 }
 
 #[test]
@@ -135,12 +185,60 @@ fn multi_role_credits_count_once_and_union_the_qualifying_roles() {
     let mut ratings: HashMap<i64, f64> = HashMap::new();
     // Six issues, one multi-role credit mix; one credit also carries a
     // contract-defined non-exhibiting role on an otherwise qualifying issue.
-    rated_issue(&mut issues, &mut credits, &mut ratings, 1, 500, &["writer", "artist"], 5.0);
-    rated_issue(&mut issues, &mut credits, &mut ratings, 2, 500, &["writer"], 4.0);
-    rated_issue(&mut issues, &mut credits, &mut ratings, 3, 500, &["cover"], 4.0);
-    rated_issue(&mut issues, &mut credits, &mut ratings, 4, 500, &["penciler"], 3.0);
-    rated_issue(&mut issues, &mut credits, &mut ratings, 5, 500, &["inker"], 3.0);
-    rated_issue(&mut issues, &mut credits, &mut ratings, 6, 500, &["letterer"], 3.0);
+    rated_issue(
+        &mut issues,
+        &mut credits,
+        &mut ratings,
+        1,
+        500,
+        &["writer", "artist"],
+        5.0,
+    );
+    rated_issue(
+        &mut issues,
+        &mut credits,
+        &mut ratings,
+        2,
+        500,
+        &["writer"],
+        4.0,
+    );
+    rated_issue(
+        &mut issues,
+        &mut credits,
+        &mut ratings,
+        3,
+        500,
+        &["cover"],
+        4.0,
+    );
+    rated_issue(
+        &mut issues,
+        &mut credits,
+        &mut ratings,
+        4,
+        500,
+        &["penciler"],
+        3.0,
+    );
+    rated_issue(
+        &mut issues,
+        &mut credits,
+        &mut ratings,
+        5,
+        500,
+        &["inker"],
+        3.0,
+    );
+    rated_issue(
+        &mut issues,
+        &mut credits,
+        &mut ratings,
+        6,
+        500,
+        &["letterer"],
+        3.0,
+    );
     credits
         .entry(1)
         .or_default()
@@ -181,17 +279,40 @@ fn full_population_statistics_ignore_uncredited_and_unrated_issues() {
     // The Alan Moore shape: 56 distinct rated issues, 50 at 5.0 and 6 at
     // 3.0, writer/artist roles mixed.
     for id in 1..=50i64 {
-        rated_issue(&mut issues, &mut credits, &mut ratings, id, 600, &["writer"], 5.0);
+        rated_issue(
+            &mut issues,
+            &mut credits,
+            &mut ratings,
+            id,
+            600,
+            &["writer"],
+            5.0,
+        );
     }
     for id in 51..=56i64 {
-        let roles = if id % 2 == 0 { &["writer", "artist"][..] } else { &["artist"][..] };
+        let roles = if id % 2 == 0 {
+            &["writer", "artist"][..]
+        } else {
+            &["artist"][..]
+        };
         rated_issue(&mut issues, &mut credits, &mut ratings, id, 600, roles, 3.0);
     }
     // An unrelated highly rated title and an unrated credited issue must not
     // move the creator's statistics.
-    rated_issue(&mut issues, &mut credits, &mut ratings, 57, 601, &["writer"], 5.0);
+    rated_issue(
+        &mut issues,
+        &mut credits,
+        &mut ratings,
+        57,
+        601,
+        &["writer"],
+        5.0,
+    );
     issues.push(58);
-    credits.entry(58).or_default().push(credit(600, &["writer"]));
+    credits
+        .entry(58)
+        .or_default()
+        .push(credit(600, &["writer"]));
     let library = library(&issues, credits, ratings);
     let pools = build_pools(&library);
     let pool = pool_for(&pools, 600).expect("qualifying creator");
@@ -230,7 +351,10 @@ fn scene_issues_enforce_the_six_distinct_cover_floor() {
     }
     // Six distinct usable covers fill the floor.
     let six: HashMap<i64, Option<String>> = all.iter().take(6).cloned().collect();
-    assert_eq!(scene_issues(&pool, &library, &six).len(), MIN_EXHIBITION_COVERS);
+    assert_eq!(
+        scene_issues(&pool, &library, &six).len(),
+        MIN_EXHIBITION_COVERS
+    );
     // One missing cover leaves five usable issues: below the floor.
     let mut missing = six.clone();
     missing.insert(6, None);
@@ -247,15 +371,11 @@ fn scene_issues_enforce_the_six_distinct_cover_floor() {
     }
     aliases.insert(
         6,
-        Some(
-            "https://comicvine.gamespot.com/a/uploads/scale_medium/1/2/3/cover.jpg".to_string(),
-        ),
+        Some("https://comicvine.gamespot.com/a/uploads/scale_medium/1/2/3/cover.jpg".to_string()),
     );
     aliases.insert(
         7,
-        Some(
-            "https://comicvine.gamespot.com/a/uploads/original/1/2/3/cover.jpg".to_string(),
-        ),
+        Some("https://comicvine.gamespot.com/a/uploads/original/1/2/3/cover.jpg".to_string()),
     );
     let alias_issues = scene_issues(&pool, &library, &aliases);
     assert_eq!(
@@ -263,14 +383,12 @@ fn scene_issues_enforce_the_six_distinct_cover_floor() {
         MIN_EXHIBITION_COVERS - 1,
         "size aliases cannot count twice: {alias_issues:?}"
     );
-    // With six distinct aliases-resolved covers the scene fills and keeps the
-    // exact stored URL on the wire, capped at eight issues.
+    // With more usable art than the scene needs, the scene fills to its
+    // eight-issue cap and keeps the exact stored URL on the wire.
     let mut eight = all.clone();
     eight.insert(
         9,
-        Some(
-            "https://comicvine.gamespot.com/a/uploads/original/1/2/3/other.jpg".to_string(),
-        ),
+        Some("https://comicvine.gamespot.com/a/uploads/original/1/2/3/other.jpg".to_string()),
     );
     let filled = scene_issues(&pool, &library, &eight);
     assert_eq!(filled.len(), MAX_ISSUES_PER_SCENE);
@@ -306,5 +424,9 @@ fn scene_issues_keep_rating_order_and_skip_issues_without_art() {
     covers.insert(3, None);
     let shown = scene_issues(&pool, &library, &covers);
     let ids: Vec<i64> = shown.iter().map(|issue| issue.issue_id).collect();
-    assert_eq!(ids, vec![8, 1, 2, 4, 5, 6, 7], "pool order preserved: {ids:?}");
+    assert_eq!(
+        ids,
+        vec![8, 1, 2, 4, 5, 6, 7],
+        "pool order preserved: {ids:?}"
+    );
 }
