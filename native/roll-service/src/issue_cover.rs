@@ -128,12 +128,13 @@ pub(crate) fn cover_patch_from_provider_row(row: &Value) -> Option<Value> {
 /// Bounded, deduplicated chunks of ComicVine issue ids for one batched filter.
 pub(crate) fn cover_id_chunks(ids: &[String]) -> Vec<Vec<String>> {
     let mut clean: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for id in ids {
         let trimmed = id.trim();
         if trimmed.is_empty()
             || trimmed.len() > 100
             || !trimmed.bytes().all(|byte| byte.is_ascii_digit())
-            || clean.iter().any(|seen| seen == trimmed)
+            || !seen.insert(trimmed.to_owned())
         {
             continue;
         }
