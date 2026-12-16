@@ -1127,7 +1127,7 @@ async fn wait_for_queue_lock_waiters(conn: &Conn, user_id: i32, expected: i64) {
             std::time::Instant::now() < deadline,
             "expected {expected} queue-lock waiters"
         );
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        tokio::task::yield_now().await;
     }
 }
 

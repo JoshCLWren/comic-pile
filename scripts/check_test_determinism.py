@@ -115,13 +115,6 @@ ALLOWLIST: tuple[AllowEntry, ...] = (
         "1ms spin sleep in lockout scenario",
     ),
     AllowEntry(
-        "native/roll-service/tests/issue_read_state_v2_http.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "10ms sleep in poll loop",
-    ),
-    AllowEntry(
         "native/roll-service/tests/lifecycle.rs",
         RUST_SLEEP,
         1,
