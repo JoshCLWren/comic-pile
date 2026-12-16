@@ -109,7 +109,9 @@ async fn persist_switch_prerequisite_logs_a_roll_and_leaves_sessions_inert() {
     let user = AuthenticatedUser::for_test(1);
 
     let tx = client.transaction().await.unwrap();
-    persist_switch_prerequisite(&tx, user, &target(), 6).await.unwrap();
+    persist_switch_prerequisite(&tx, user, &target(), 6)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     // The legacy bridge and snooze list are untouched inert storage.
@@ -189,7 +191,9 @@ async fn persist_switch_prerequisite_never_writes_a_session_row() {
     let user = AuthenticatedUser::for_test(1);
 
     let tx = client.transaction().await.unwrap();
-    persist_switch_prerequisite(&tx, user, &target(), 6).await.unwrap();
+    persist_switch_prerequisite(&tx, user, &target(), 6)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     let sessions: Vec<(Option<i32>, Option<i32>)> = client
@@ -200,12 +204,7 @@ async fn persist_switch_prerequisite_never_writes_a_session_row() {
         .await
         .unwrap()
         .iter()
-        .map(|row| {
-            (
-                row.get::<_, Option<i32>>(0),
-                row.get::<_, Option<i32>>(1),
-            )
-        })
+        .map(|row| (row.get::<_, Option<i32>>(0), row.get::<_, Option<i32>>(1)))
         .collect();
     assert_eq!(
         sessions,
@@ -238,7 +237,9 @@ async fn persist_switch_prerequisite_without_a_session_creates_no_session_row() 
     let user = AuthenticatedUser::for_test(1);
 
     let tx = client.transaction().await.unwrap();
-    persist_switch_prerequisite(&tx, user, &target(), 6).await.unwrap();
+    persist_switch_prerequisite(&tx, user, &target(), 6)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     let sessions = client
@@ -290,7 +291,9 @@ async fn switch_moves_the_event_derived_pending_offer() {
         .unwrap();
     assert_eq!(previous, Some((10, Some(100))));
 
-    persist_switch_prerequisite(&tx, user, &target(), 6).await.unwrap();
+    persist_switch_prerequisite(&tx, user, &target(), 6)
+        .await
+        .unwrap();
     let previous = crate::reading_session_write::event_pending_offer(&tx, user)
         .await
         .unwrap();

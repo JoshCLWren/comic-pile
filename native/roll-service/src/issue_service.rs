@@ -1055,9 +1055,8 @@ pub(crate) async fn persist(
     // A direct read/rate is an independent manual intent, even when it targets
     // the same exact issue currently offered by Roll. Do not change the user's
     // pending selection, die, or queue state as a side effect of a manual Save.
-    // #3230: the completion event above (context.source = 'roll_offer', keyed
-    // by this exact issue) is what retires the event-derived pending offer;
-    // the retired session bridge is not written.
+    // #3230: the completion event above (context.source = 'roll_offer') is
+    // what retires the event-derived pending offer; the bridge is not written.
 
     // Unconditional: every completed issue action leaves its bounded,
     // event-keyed undo delta (#3230), whether or not a reading session exists.
@@ -1732,8 +1731,7 @@ mod tests {
         assert_eq!(unmapped.issue.cover_image_url, None);
         assert_eq!(unmapped.thread.next_unread_issue_id, Some(102));
         // A manual read of the exact pending issue must also preserve the
-        // existing Roll offer. Only an actual Roll-offer completion retires
-        // it (#3230: the pending offer is event-derived).
+        // existing Roll offer (#3230: the pending offer is event-derived).
         let tx = first.transaction().await.unwrap();
         let unchanged = crate::reading_session_write::event_pending_offer(&tx, user)
             .await
@@ -1844,13 +1842,12 @@ mod tests {
         );
         assert_eq!(linked.get::<_, Option<i32>>(2), Some(offering_roll));
         assert_eq!(linked.get::<_, Option<i32>>(3), Some(6));
-        // The pending offer for the exact rated issue is retired through the
-        // completion event (#3230), so the next roll is a fresh offer rather
-        // than a snooze of the finished series. The legacy bridge is inert
-        // storage and is never written.
+        // The completion event retires the pending offer for the exact rated
+        // issue (#3230); the legacy bridge is inert and never written.
         let tx = client.transaction().await.unwrap();
-        let pending =
-            crate::reading_session_write::event_pending_offer(&tx, user).await.unwrap();
+        let pending = crate::reading_session_write::event_pending_offer(&tx, user)
+            .await
+            .unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(pending, None);
         let bridge = client
@@ -1947,8 +1944,9 @@ mod tests {
         assert_eq!(current_die(&client, 1).await, 8);
         // A direct Save never retires the event-derived pending offer.
         let tx = client.transaction().await.unwrap();
-        let still_pending =
-            crate::reading_session_write::event_pending_offer(&tx, user).await.unwrap();
+        let still_pending = crate::reading_session_write::event_pending_offer(&tx, user)
+            .await
+            .unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(still_pending, Some((10, Some(101))));
 
@@ -2437,12 +2435,10 @@ mod tests {
         tx.commit().await.unwrap();
         assert!(rated.read_event_created);
         let tx = client.transaction().await.unwrap();
-        let pending = crate::reading_session_write::event_pending_offer(
-            &tx,
-            AuthenticatedUser::for_test(1),
-        )
-        .await
-        .unwrap();
+        let pending =
+            crate::reading_session_write::event_pending_offer(&tx, AuthenticatedUser::for_test(1))
+                .await
+                .unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(pending, None);
         // The legacy bridge is inert storage and is never written.

@@ -192,12 +192,10 @@ async fn offer_with_a_legacy_session_row_leaves_the_bridge_inert() {
     // The offer event carries the pending selection instead.
     let derived: Option<(i32, Option<i32>)> = {
         let tx = connection.build_transaction().start().await.unwrap();
-        let pending = crate::reading_session_write::event_pending_offer(
-            &tx,
-            AuthenticatedUser::for_test(1),
-        )
-        .await
-        .unwrap();
+        let pending =
+            crate::reading_session_write::event_pending_offer(&tx, AuthenticatedUser::for_test(1))
+                .await
+                .unwrap();
         tx.rollback().await.unwrap();
         pending
     };

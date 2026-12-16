@@ -43,8 +43,8 @@ pub(crate) use issue_insertion::{
 };
 
 use crate::{
-    auth::AuthenticatedUser,
-    db, option_inputs, queue, reading_eligibility, thread_ordering, ApiError, AppState,
+    auth::AuthenticatedUser, db, option_inputs, queue, reading_eligibility, thread_ordering,
+    ApiError, AppState,
 };
 use axum::{
     body::Bytes,

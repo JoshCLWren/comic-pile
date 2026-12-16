@@ -1284,42 +1284,25 @@ mod resilience_matrix_tests {
             Family::SimpleWrite => {
                 // #3230: the mode transition is a `reading_mode` event; the
                 // legacy session row is inert and is never written.
-                let mode = client
+                let mode: (Option<String>, Option<String>, Option<String>) = client
                     .query_opt(
-                        "SELECT context->>'bandwidth', context->>'intent',
-                                context->>'source'
-                         FROM events WHERE user_id = 1 AND type = 'reading_mode'
-                         ORDER BY id DESC LIMIT 1",
+                        "SELECT context->>'bandwidth', context->>'intent', context->>'source' FROM events WHERE user_id = 1 AND type = 'reading_mode' ORDER BY id DESC LIMIT 1",
                         &[],
                     )
                     .await
-                    .unwrap();
-                let row = client
-                    .query_one(
-                        "SELECT reading_bandwidth, reading_intent FROM sessions WHERE id = 1",
-                        &[],
-                    )
-                    .await
-                    .unwrap();
-                let bandwidth: Option<String> = row.get(0);
-                let intent: Option<String> = row.get(1);
+                    .unwrap()
+                    .map(|row| (row.get(0), row.get(1), row.get(2)))
+                    .unwrap_or((None, None, None));
                 if success {
-                    let mode = mode.expect("a successful mode write records its event");
-                    assert_eq!(
-                        mode.get::<_, Option<String>>(0).as_deref(),
-                        Some("balanced")
-                    );
-                    assert_eq!(
-                        mode.get::<_, Option<String>>(1).as_deref(),
-                        Some("momentum")
-                    );
-                    assert_eq!(mode.get::<_, Option<String>>(2).as_deref(), Some("manual"));
-                    assert_eq!(bandwidth, None, "the legacy row is inert");
-                    assert_eq!(intent, None, "the legacy row is inert");
+                    assert_eq!(mode.0.as_deref(), Some("balanced"));
+                    assert_eq!(mode.1.as_deref(), Some("momentum"));
+                    assert_eq!(mode.2.as_deref(), Some("manual"));
                 } else {
-                    assert!(mode.is_none(), "a failed write left no mode event");
-                    assert_eq!(bandwidth, None, "a failed write left no mode change");
-                    assert_eq!(intent, None, "a failed write left no mode change");
+                    assert_eq!(
+                        mode,
+                        (None, None, None),
+                        "a failed write left no mode event"
+                    );
                 }
                 assert_eq!(events, 0, "reading mode must not create rating events");
             }

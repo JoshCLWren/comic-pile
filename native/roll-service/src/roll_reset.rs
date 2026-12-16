@@ -220,7 +220,9 @@ mod tests {
         );
 
         let tx = client.transaction().await.unwrap();
-        let mutation = persist_reset(&tx, user, "reset-dice-test-001").await.unwrap();
+        let mutation = persist_reset(&tx, user, "reset-dice-test-001")
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
         assert_eq!(mutation.die_after, 6);
         assert!(!mutation.replayed);
@@ -270,7 +272,9 @@ mod tests {
             .await
             .unwrap();
         let tx = client.transaction().await.unwrap();
-        let replay = persist_reset(&tx, user, "reset-dice-test-001").await.unwrap();
+        let replay = persist_reset(&tx, user, "reset-dice-test-001")
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
         assert!(replay.replayed);
         assert_eq!(replay.event_id, mutation.event_id);
@@ -315,7 +319,9 @@ mod tests {
         let user = AuthenticatedUser::for_test(1);
 
         let tx = client.transaction().await.unwrap();
-        let mutation = persist_reset(&tx, user, "reset-dice-clear-001").await.unwrap();
+        let mutation = persist_reset(&tx, user, "reset-dice-clear-001")
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
         assert_eq!(mutation.die_after, 6);
 
