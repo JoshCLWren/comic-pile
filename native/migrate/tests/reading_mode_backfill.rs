@@ -196,7 +196,7 @@ async fn assert_event_shape(client: &Client, user_id: i32, expected_json: &str) 
         )
         .await
         .unwrap_or_else(|error| {
-            panic!("expected exactly one mode event for user {user_id}: {error}")
+            panic!("expected exactly one mode event for user {user_id}: {error:?}")
         });
     assert!(row.get::<_, bool>(0), "event context must be {expected_json}");
     assert!(row.get::<_, bool>(1), "backfilled event must not carry a session id");
