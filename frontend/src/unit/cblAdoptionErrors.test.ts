@@ -36,8 +36,9 @@ describe('adoption error helpers', () => {
       adoptionFailureKind(Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })),
     ).toBe('ambiguous')
     // Adoption-scoped ambiguous server errors: the handler's 503 database
-    // outage / application timeout and gateway 502/504 responses.
-    for (const status of [502, 503, 504]) {
+    // outage / application timeout, gateway 502/504 responses, and an
+    // edge-issued 408 that can arrive after the server committed (#7110).
+    for (const status of [408, 502, 503, 504]) {
       expect(adoptionFailureKind(conflict(status, 'temporarily unavailable'))).toBe('ambiguous')
     }
     // Definite answers keep their own kinds — never an ambiguous retry.
