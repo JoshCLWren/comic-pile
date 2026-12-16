@@ -661,7 +661,6 @@ fn wolverine_65_semantic_mean_equal_matches_frozen_score() {
             estimate += sum / count as f64;
         }
     }
-    }
     let bounded = estimate.clamp(MIN_RATING, MAX_RATING);
     assert!(
         (bounded - 2.980164798304940).abs() < 1e-8,
