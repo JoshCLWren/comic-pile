@@ -158,7 +158,8 @@ async fn thread_series_mapping(conn: &Client, thread_id: i32, identity_id: i32, 
 async fn all_items(state: &Arc<AppState>, token: &str) -> Vec<Value> {
     let mut items = Vec::new();
     let mut page_token: Option<String> = None;
-    for _ in 0..20 {
+    let deadline = std::time::Instant::now() + test_support::HANG_GUARD_TIMEOUT;
+    loop {
         let mut path = "/api/v2/library/issueMatches?scope=library&limit=3".to_owned();
         if let Some(ref token) = page_token {
             path.push_str(&format!("&page_token={token}"));
@@ -172,8 +173,12 @@ async fn all_items(state: &Arc<AppState>, token: &str) -> Vec<Value> {
         if page_token.is_none() {
             return items;
         }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "pagination did not terminate within {:?}",
+            test_support::HANG_GUARD_TIMEOUT
+        );
     }
-    panic!("pagination did not terminate");
 }
 
 #[tokio::test]
