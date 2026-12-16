@@ -19,7 +19,7 @@
 //! that does not exist) gets the same 404 shape for both cases, so
 //! existence of other readers' issues never leaks. Sparse history is a
 //! typed 200 outcome (`insufficient_history` / `insufficient_evidence`
-//! with `estimate: null`), never a 500 or a default rating.
+//! with the explicit 3.5 default estimate), never a 500 or a default rating.
 
 use super::affinity_loading::load_creator_affinity_input;
 use super::{not_found, resolve_user_id};
