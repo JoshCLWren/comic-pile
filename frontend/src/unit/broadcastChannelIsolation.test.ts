@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createRealmBroadcastChannelClass } from './testUtils/broadcastChannelIsolation'
+import {
+  createRealmBroadcastChannelClass,
+  installBroadcastChannelIsolation,
+  type BroadcastChannelScope,
+} from './testUtils/broadcastChannelIsolation'
 
 const openChannels: BroadcastChannel[] = []
 
@@ -22,8 +26,8 @@ function receiveNext(channel: BroadcastChannel): Promise<unknown> {
   })
 }
 
-async function settleBroadcastDelivery(): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 50))
+async function flushBroadcastDeliveries(): Promise<void> {
+  await new Promise<void>(resolve => setTimeout(resolve, 0))
 }
 
 afterEach(() => {
@@ -57,10 +61,93 @@ describe('BroadcastChannel realm isolation', () => {
 
     await expect(bDelivery).resolves.toEqual({ type: 'logout', realm: 'b' })
     await expect(aDelivery).resolves.toEqual({ type: 'logout', realm: 'a' })
-    await settleBroadcastDelivery()
+    await flushBroadcastDeliveries()
 
     expect(aReceived).toEqual([{ type: 'logout', realm: 'a' }])
     expect(bReceived).toEqual([{ type: 'logout', realm: 'b' }])
+  })
+
+  it('preserves the native constructor name', () => {
+    const Native = globalThis.BroadcastChannel
+    const Realm = createRealmBroadcastChannelClass(Native, 'realm-name')
+    expect(Realm.name).toBe(Native.name)
+  })
+
+  it('installs an isolated constructor on globalThis and window in test setup', () => {
+    const installed = globalThis.BroadcastChannel
+    expect(typeof installed).toBe('function')
+    const globalChannel = track(new installed('comic-pile-auth'))
+    expect(globalChannel.name).toMatch(/^cp-test-realm-.+:comic-pile-auth$/)
+
+    if (typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function') {
+      const windowChannel = track(new window.BroadcastChannel('comic-pile-auth'))
+      expect(windowChannel.name).toBe(globalChannel.name)
+    }
+  })
+
+  it('patches a separate window alias to the same isolated constructor', () => {
+    const base = globalThis.BroadcastChannel
+    const windowScope: BroadcastChannelScope = { BroadcastChannel: base }
+    const scope: BroadcastChannelScope = { BroadcastChannel: base, window: windowScope }
+    installBroadcastChannelIsolation(scope)
+
+    expect(scope.BroadcastChannel).not.toBe(base)
+    expect(windowScope.BroadcastChannel).toBe(scope.BroadcastChannel)
+  })
+
+  it('is idempotent when installed more than once', () => {
+    const scope: BroadcastChannelScope = { BroadcastChannel: globalThis.BroadcastChannel }
+    installBroadcastChannelIsolation(scope)
+    const installed = scope.BroadcastChannel
+    expect(typeof installed).toBe('function')
+
+    installBroadcastChannelIsolation(scope)
+    expect(scope.BroadcastChannel).toBe(installed)
+  })
+
+  it('does nothing when no BroadcastChannel constructor exists', () => {
+    const windowScope: BroadcastChannelScope = {}
+    const scope: BroadcastChannelScope = { BroadcastChannel: undefined, window: windowScope }
+    installBroadcastChannelIsolation(scope)
+
+    expect(scope.BroadcastChannel).toBeUndefined()
+    expect(windowScope.BroadcastChannel).toBeUndefined()
+    expect('BroadcastChannel' in windowScope).toBe(false)
+  })
+
+  it('preserves the original BroadcastChannel property descriptor', () => {
+    const base = globalThis.BroadcastChannel
+    const scope: BroadcastChannelScope = {}
+    Object.defineProperty(scope, 'BroadcastChannel', {
+      configurable: true,
+      enumerable: true,
+      value: base,
+      writable: true,
+    })
+    installBroadcastChannelIsolation(scope)
+
+    const descriptor = Object.getOwnPropertyDescriptor(scope, 'BroadcastChannel')
+    expect(descriptor?.enumerable).toBe(true)
+    expect(descriptor?.configurable).toBe(true)
+    expect(descriptor?.writable).toBe(true)
+    expect(descriptor?.value).not.toBe(base)
+  })
+
+  it('assigns distinct prefixes to separately installed realms', () => {
+    const base = globalThis.BroadcastChannel
+    const scopeA: BroadcastChannelScope = { BroadcastChannel: base }
+    const scopeB: BroadcastChannelScope = { BroadcastChannel: base }
+    installBroadcastChannelIsolation(scopeA)
+    installBroadcastChannelIsolation(scopeB)
+
+    const ChannelA = scopeA.BroadcastChannel as typeof BroadcastChannel
+    const ChannelB = scopeB.BroadcastChannel as typeof BroadcastChannel
+    const channelA = track(new ChannelA('comic-pile-auth'))
+    const channelB = track(new ChannelB('comic-pile-auth'))
+
+    expect(channelA.name).toMatch(/^cp-test-realm-.+:comic-pile-auth$/)
+    expect(channelB.name).toMatch(/^cp-test-realm-.+:comic-pile-auth$/)
+    expect(channelA.name).not.toBe(channelB.name)
   })
 
   it('restores the isolated constructor after explicit global stubbing', async () => {
