@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import OverlayPortal from './OverlayPortal'
 import { useFloatingPanelPosition } from './useFloatingPanelPosition'
 import { BREAKPOINTS, useMatchMedia } from '../utils/responsive'
@@ -52,9 +52,9 @@ export default function FloatingPanel({
     overlayElement,
   })
 
-  const panelClassName = `relative w-full max-w-lg md:max-w-xl max-h-[min(88dvh,46rem)] surface-floating flex flex-col overflow-hidden rounded-t-2xl md:rounded-xl animate-slide-up md:animate-fade-in pb-[env(safe-area-inset-bottom)] md:absolute ${isDraggingPanel ? 'select-none' : ''}`
+  const panelClassName = `relative w-full max-w-md max-h-[calc(100dvh-var(--mobile-nav-height,4rem)-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:max-h-[min(85dvh,44rem)] surface-floating flex flex-col overflow-hidden rounded-xl animate-slide-up md:animate-fade-in md:absolute ${isDraggingPanel ? 'select-none' : ''}`
 
-  const moveHintId = 'floating-panel-move-hint'
+  const moveHintId = useId()
 
   if (!isOpen) return null
 
@@ -71,8 +71,8 @@ export default function FloatingPanel({
           inset-0
           z-50
           pointer-events-none
-          flex items-start justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]
-          md:items-start md:justify-center md:p-6
+          flex items-start justify-center p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(var(--mobile-nav-height,4rem)+0.75rem+env(safe-area-inset-bottom))]
+          md:items-start md:justify-end md:p-6
           ${overlayClassName || ''}
         `}
       >
@@ -89,15 +89,13 @@ export default function FloatingPanel({
           role="region"
           aria-label={title}
         >
-          <div className="flex justify-center pt-2 pb-1 md:hidden shrink-0">
-            <div className="w-10 h-1 bg-[var(--theme-border)] rounded-full" />
-          </div>
-          <div className="flex items-start justify-between gap-2 md:gap-4 px-4 md:px-6 pt-2 pb-3 md:py-4 shrink-0">
+          <div className="flex items-center justify-between gap-2 md:gap-3 px-4 md:px-5 pt-2.5 pb-2 md:py-3 shrink-0">
             <div className="hidden md:flex items-center gap-1">
               <button
                 type="button"
                 className={`inline-flex h-8 w-8 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] active:cursor-grabbing ${isDraggingPanel ? 'cursor-grabbing bg-[var(--theme-bg-hover)]' : ''}`}
                 aria-label="Move panel"
+                aria-describedby={moveHintId}
                 title="Drag to move. Arrow keys reposition; Home resets."
                 data-testid="floating-panel-handle"
                 onPointerDown={handleDragStart}
@@ -130,7 +128,7 @@ export default function FloatingPanel({
                 arrow keys to move it and Home to reset it.
               </span>
             </div>
-            <h2 className="min-w-0 flex-1 text-base md:text-xl font-black tracking-tight text-[var(--theme-text-primary)]">{title}</h2>
+            <h2 className="min-w-0 flex-1 text-base md:text-lg font-black tracking-tight text-[var(--theme-text-primary)]">{title}</h2>
             <button
               type="button"
               onClick={onClose}
@@ -140,7 +138,7 @@ export default function FloatingPanel({
               &times;
             </button>
           </div>
-          <div className="overflow-y-auto space-y-4 md:space-y-6 min-h-0 px-4 md:px-6 pb-4 md:pb-6 overscroll-contain">
+          <div className="overflow-y-auto space-y-3 min-h-0 px-4 md:px-5 pb-3.5 md:pb-4 overscroll-contain">
             {children}
           </div>
         </div>

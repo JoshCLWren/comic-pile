@@ -641,6 +641,7 @@ export default function RollPage() {
                   view={lastRead}
                   onDismiss={() => setDismissedLastReadKey(lastReadKey)}
                   onRollAgain={actions.handleRoll}
+                  embedded
                 />
               </FloatingPanel>
             )}
@@ -654,6 +655,7 @@ export default function RollPage() {
                 <PostRateCopyPrompt
                   reference={rating.lastRated}
                   onDismiss={rating.clearLastRated}
+                  embedded
                 />
               </FloatingPanel>
             )}
