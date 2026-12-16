@@ -18,6 +18,9 @@ mod wolverine_65;
 #[path = "fixtures/affinity/semantic_provider_metadata.rs"]
 mod semantic_provider_metadata;
 
+#[path = "fixtures/affinity/effective_tags.rs"]
+mod effective_tags;
+
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

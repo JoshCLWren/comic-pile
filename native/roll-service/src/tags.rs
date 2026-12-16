@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use utoipa_axum::router::OpenApiRouter;
 
+pub(crate) mod effective_sources;
 mod types;
 pub use types::*;
 
