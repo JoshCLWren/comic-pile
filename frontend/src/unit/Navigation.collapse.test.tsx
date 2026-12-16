@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
@@ -59,6 +59,9 @@ describe('navigation collapse behavior (#2285)', () => {
       'GET /api/v2/auth/me': () => ({ data: { username: 'reader', email: 'reader@example.com' } }),
     }
     transport = installReadingListTransport(handlers)
+    // Isolate AuthProvider from the worker-wide BroadcastChannel so a logout
+    // broadcast from another test file cannot clear this session mid-test.
+    vi.stubGlobal('BroadcastChannel', undefined)
   })
 
   afterEach(() => {
@@ -66,6 +69,7 @@ describe('navigation collapse behavior (#2285)', () => {
     cleanup()
     transport.restore()
     clearAccessToken()
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
     expect(unhandled).toEqual([])
   })
@@ -127,19 +131,17 @@ describe('navigation collapse behavior (#2285)', () => {
     const user = userEvent.setup()
     renderNavigation()
 
-    const desktopNav = () => screen.getByRole('navigation', { name: /desktop navigation/i })
+    const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
     await screen.findByText('reader', { exact: true })
 
     for (const [name, expected] of [
       [/collapse navigation/i, 'true'],
       [/expand navigation/i, 'false'],
     ] as const) {
-      const toggle = within(desktopNav()).getByRole('button', { name })
-      await act(async () => {
-        await user.click(toggle)
-      })
+      const toggle = within(desktopNav).getByRole('button', { name })
+      await user.click(toggle)
       await waitFor(() => {
-        expect(desktopNav()).toHaveAttribute('data-nav-collapsed', expected)
+        expect(desktopNav).toHaveAttribute('data-nav-collapsed', expected)
         expect(localStorage.getItem(STORAGE_KEY)).toBe(expected)
       })
     }
