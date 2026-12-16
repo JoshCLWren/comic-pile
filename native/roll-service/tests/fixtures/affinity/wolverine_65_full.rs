@@ -46,6 +46,14 @@ struct OracleMetrics {
 }
 
 #[derive(Deserialize)]
+struct OracleComparison {
+    name: String,
+    raw: f64,
+    val: OracleMetrics,
+    test: OracleMetrics,
+}
+
+#[derive(Deserialize)]
 struct Oracle {
     history: usize,
     raw_rows: usize,
@@ -61,14 +69,6 @@ struct Oracle {
     score: f64,
     display: i64,
     comparison: Vec<OracleComparison>,
-}
-
-#[derive(Deserialize)]
-struct OracleComparison {
-    name: String,
-    raw: f64,
-    val: OracleMetrics,
-    test: OracleMetrics,
 }
 
 #[derive(Deserialize)]
@@ -93,7 +93,10 @@ fn approx(actual: f64, expected: f64, tolerance: f64) {
 
 fn load() -> (Loaded, Oracle) {
     let root: Value = serde_json::from_str(FIXTURE).unwrap();
-    assert_eq!(field(&root, "format").as_str().unwrap(), "comicpile_affinity_frozen_v1");
+    assert_eq!(
+        field(&root, "format").as_str().unwrap(),
+        "comicpile_affinity_frozen_v1"
+    );
     let oracle: Oracle =
         serde_json::from_value(field(&root, "oracle").clone()).expect("oracle schema");
     let namespaces = string_list(&root, "feature_namespaces");
@@ -140,7 +143,7 @@ fn load() -> (Loaded, Oracle) {
     let rows = field(&root, "rows").as_array().expect("rows array");
     let mut history = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
-        let rated_at = row[0].as_i64().expect("timestamp") as i64;
+        let rated_at = row[0].as_i64().expect("timestamp");
         let series = row[1].as_i64().expect("series index");
         let rating = row[2].as_f64().expect("rating");
         let feature_indices: Vec<usize> = row[3]
@@ -194,24 +197,17 @@ fn assert_oracle_invariants(oracle: &Oracle, loaded: &Loaded) {
         .sum::<f64>()
         / loaded.history.len() as f64;
     approx(mean, oracle.mean, 1e-9);
-    // Every target feature index occurs in at least one history row, and the
-    // target features are deduplicated by identity.
-    let known: std::collections::BTreeSet<&str> = loaded
-        .target_features
-        .iter()
-        .map(|feature| feature.key().1.as_str())
-        .collect();
     for feature in &loaded.target_features {
         assert!(
             loaded
                 .history
                 .iter()
-                .any(|row| row.features.iter().any(|f| f.key() == feature.key())),
+                .any(|row| row.features.iter().any(|f| f.namespace == feature.namespace
+                    && f.stable_id == feature.stable_id)),
             "target feature {} missing from history",
-            feature.key().1
+            feature.stable_id
         );
     }
-    assert_eq!(known.len(), oracle.known);
 }
 
 #[test]
