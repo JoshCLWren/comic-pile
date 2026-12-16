@@ -197,6 +197,7 @@ describe('CblBrowserPage adoption', () => {
     expect(commitCalls()).toHaveLength(0)
     expect(screen.getByRole('heading', { name: 'Add this reading order?' })).toBeInTheDocument()
     expect(screen.getByText(/Add Ultimate Universe to a new Reading List you own/)).toBeInTheDocument()
+    expect(screen.getByText(/New Reading Lists from a CBL source use strict order/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add reading order' }))
     await waitFor(() => {
       expect(previewRequestIds()).toEqual([7])
