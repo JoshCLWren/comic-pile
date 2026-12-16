@@ -161,6 +161,25 @@ async function installMockApi(page: Page) {
   }
 }
 
+function expectSavedIntents(api: Awaited<ReturnType<typeof installMockApi>>, write: CustomCBLWrite) {
+  const pristine = makeUltimateUniverseList()
+  expect(pristine.entries).toHaveLength(130)
+  expect(ubpEntryIds(pristine)).toHaveLength(23)
+  expect(write.issue_ids).toEqual(pristine.entries.map((entry) => entry.issue_id))
+
+  const expected = Object.fromEntries(pristine.entries.map((entry) => [
+    entry.issue_id,
+    entry.thread_id === UBP_THREAD_ID
+      ? { gate: 'none', skipped: true }
+      : { gate: entry.gate, skipped: entry.skipped },
+  ]))
+  const actual = Object.fromEntries(api.storedList().entries.map((entry) => [
+    entry.issue_id, { gate: entry.gate, skipped: entry.skipped },
+  ]))
+  expect(write.entry_intents).toEqual(expected)
+  expect(actual).toEqual(expected)
+}
+
 for (const viewport of [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
@@ -251,17 +270,7 @@ for (const viewport of [
     expect(confirmed.confirmed_predecessor_changes).toEqual(
       api.lastPredecessorChanges(),
     )
-    const fresh = makeUltimateUniverseList()
-    expect(confirmed.issue_ids).toEqual(fresh.entries.map((entry) => entry.issue_id))
-    for (const issueId of ubpEntryIds(fresh)) {
-      expect(confirmed.entry_intents?.[issueId]).toEqual({ gate: 'none', skipped: true })
-    }
-    const unrelated = fresh.entries.find((entry) => entry.thread_id !== UBP_THREAD_ID)!
-    expect(confirmed.entry_intents?.[unrelated.issue_id]?.skipped).toBe(false)
-    expect(api.storedList().entries.filter((entry) => entry.thread_id === UBP_THREAD_ID)
-      .every((entry) => entry.skipped)).toBe(true)
-    expect(api.storedList().entries.filter((entry) => entry.thread_id !== UBP_THREAD_ID)
-      .every((entry) => !entry.skipped)).toBe(true)
+    expectSavedIntents(api, confirmed)
 
     // Reopening serves the saved draft: UBP skipped, unrelated series not,
     // and the bar back to its clean state.
@@ -277,6 +286,8 @@ for (const viewport of [
     await expect(reopenedBar.getByText('No unsaved changes')).toBeVisible()
     await expect(reopenedBar.getByRole('button', { name: 'Save changes' })).toBeDisabled()
 
+    expectSavedIntents(api, confirmed)
+
     // Clean-to-dirty again, then discard restores the saved draft from the
     // bar without another write.
     const writesBeforeDiscard = api.writes.length
@@ -288,6 +299,35 @@ for (const viewport of [
     expect(api.writes).toHaveLength(writesBeforeDiscard)
 
     // Every request this surface made was answered by the mock above.
+    expect(api.unmatched).toEqual([])
+  })
+
+  test(`ordinary page-2 save uses one write through reopen at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    const api = await installMockApi(page)
+    await page.goto(`/reading-lists/${LIST_ID}`)
+    const bar = page.getByTestId('reading-list-save-bar')
+    await expect(bar.getByText('No unsaved changes')).toBeVisible()
+    await page.getByRole('button', { name: 'Next 30' }).last().click()
+    await expect(page.getByRole('list', { name: 'Custom CBL ordered issues' }))
+      .toContainText('The Ultimates #2')
+    await page.getByLabel(UBP_SKIP_LABEL).check()
+    await expect(bar.getByText('Unsaved changes')).toBeVisible()
+    await bar.getByRole('button', { name: 'Save changes' }).click()
+    await expect(bar.getByText('Changes saved')).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Confirm waiting changes' })).toHaveCount(0)
+    expect(api.writes).toHaveLength(1)
+    const written = api.writes[0]!
+    expect(written.confirmed_predecessor_changes).toBeUndefined()
+    expectSavedIntents(api, written)
+
+    await page.reload()
+    await expect(page.getByLabel(UBP_SKIP_LABEL)).toBeChecked()
+    await expect(page.getByLabel('Skip The Ultimates series in this list')).not.toBeChecked()
+    await expect(bar.getByText('No unsaved changes')).toBeVisible()
+    await expect(bar.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    expect(api.writes).toHaveLength(1)
+    expectSavedIntents(api, written)
     expect(api.unmatched).toEqual([])
   })
 }
