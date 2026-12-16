@@ -127,7 +127,7 @@ describe('IssueAffinityPanel (#7023)', () => {
 
   it.each([0,1,2])('uses default for %i matches', async (matches) => {
     affinityHandler = () => ({ data: affinityResponse({
-      status: 'insufficient_evidence', estimate: 3.5, matching_evidence_issues: matches, contributions: [],
+      status: 'insufficient_evidence', estimate: null, matching_evidence_issues: matches, contributions: [],
     }) })
     renderPanel()
     expect(await screen.findByText('3.5 / 5')).toBeVisible()
@@ -137,7 +137,7 @@ describe('IssueAffinityPanel (#7023)', () => {
 
   it('uses default for no history', async () => {
     affinityHandler = () => ({ data: affinityResponse({
-      status: 'insufficient_history', estimate: 3.5, history_rows: 0, personal_mean: null,
+      status: 'insufficient_history', estimate: null, history_rows: 0, personal_mean: null,
       matching_evidence_issues: 0, contributions: [],
     }) })
     renderPanel()

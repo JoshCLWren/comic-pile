@@ -7,10 +7,7 @@ use super::{
     AffinityConfig, BacktestReport, BacktestStatus, RatedIssue, SelectedModel, MIN_BACKTEST_ROWS,
 };
 
-mod policy;
 mod ridge_design;
-pub(super) use policy::semantic_coefficients;
-use policy::{candidates, Candidate};
 use ridge_design::RidgeDesign;
 use std::collections::BTreeMap;
 
@@ -130,6 +127,41 @@ fn fit_design(
             )
         })
         .collect()
+}
+
+struct Candidate {
+    model: SelectedModel,
+    coefs: BTreeMap<String, f64>,
+}
+
+/// Candidate set in tie-break preference order (simpler first): personal
+/// mean, equal namespaces, each single namespace, learned namespaces.
+fn candidates(train: &[PreparedRow], fit: &Fit, cfg: &AffinityConfig) -> Vec<Candidate> {
+    let mut out = vec![Candidate {
+        model: SelectedModel::PersonalMean,
+        coefs: BTreeMap::new(),
+    }];
+    out.push(Candidate {
+        model: SelectedModel::EqualNamespaces,
+        coefs: fit.namespaces.iter().map(|ns| (ns.clone(), 1.0)).collect(),
+    });
+    let design = RidgeDesign::new(train, fit, &fit.namespaces);
+    for (i, ns) in fit.namespaces.iter().enumerate() {
+        out.push(Candidate {
+            model: SelectedModel::SingleNamespace(ns.clone()),
+            coefs: fit_design(&design, &fit.namespaces, vec![i], cfg),
+        });
+    }
+    out.push(Candidate {
+        model: SelectedModel::LearnedNamespaces,
+        coefs: fit_design(
+            &design,
+            &fit.namespaces,
+            (0..fit.namespaces.len()).collect(),
+            cfg,
+        ),
+    });
+    out
 }
 
 /// Assign whole groups (in order) to train/validation/test targeting
@@ -281,20 +313,15 @@ fn evaluate_split(
 ) -> Option<SplitOutcome> {
     let mut train_fit = fit(train, cfg);
     let mut best: Option<(Candidate, Pooling, usize, FoldMetrics)> = None;
-    for pooling in [Pooling::Mean, Pooling::SignedExtrema] {
+    for pooling in Pooling::ALL {
         train_fit.pooling = pooling;
         let pooled_validation = pool_fold(validation, &train_fit);
         for candidate in candidates(train, &train_fit, cfg) {
             let complexity = match candidate.model {
                 SelectedModel::PersonalMean => 0,
-                SelectedModel::SemanticMeanEqual
-                | SelectedModel::EqualNamespaces
-                | SelectedModel::FallbackEqualNamespaces => 1,
+                SelectedModel::EqualNamespaces | SelectedModel::FallbackEqualNamespaces => 1,
                 SelectedModel::SingleNamespace(_) => 2,
-                SelectedModel::CreatorMeanRidge
-                | SelectedModel::LearnedNamespaces
-                | SelectedModel::CombinedMeanRidge
-                | SelectedModel::CombinedExtremaRidge => 3,
+                SelectedModel::LearnedNamespaces => 3,
             };
             let metrics = fold_metrics(&pooled_validation, train_fit.mean, &candidate.coefs, cfg);
             if best.as_ref().is_none_or(|(_, _, rank, best)| {
