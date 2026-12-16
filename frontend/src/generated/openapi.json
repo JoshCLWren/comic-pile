@@ -584,6 +584,80 @@
         ],
         "type": "object"
       },
+      "BacktestDto": {
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "single_namespace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "usable_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "model",
+          "single_namespace",
+          "validation_mae",
+          "validation_rmse",
+          "test_mae",
+          "test_rmse",
+          "train_rows",
+          "validation_rows",
+          "test_rows",
+          "usable_rows"
+        ],
+        "type": "object"
+      },
       "BatchBlockingExplanationRequest": {
         "description": "Python `BatchBlockingExplanationRequest` (documentation schema).",
         "properties": {
@@ -6748,6 +6822,40 @@
         ],
         "type": "object"
       },
+      "FeatureContributionDto": {
+        "properties": {
+          "coefficient": {
+            "format": "double",
+            "type": "number"
+          },
+          "contribution": {
+            "format": "double",
+            "type": "number"
+          },
+          "display_label": {
+            "type": "string"
+          },
+          "effect": {
+            "format": "double",
+            "type": "number"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "stable_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "stable_id",
+          "display_label",
+          "effect",
+          "coefficient",
+          "contribution"
+        ],
+        "type": "object"
+      },
       "ForgotPasswordRequest": {
         "description": "Request body for an enumeration-safe password-recovery email.",
         "properties": {
@@ -7851,6 +7959,106 @@
         ],
         "type": "object"
       },
+      "IssueAffinityResponse": {
+        "properties": {
+          "backtest": {
+            "$ref": "#/components/schemas/BacktestDto"
+          },
+          "coefficients": {
+            "items": {
+              "$ref": "#/components/schemas/NamespaceCoefficientDto"
+            },
+            "type": "array"
+          },
+          "contributions": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureContributionDto"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "format": "double",
+            "type": "number"
+          },
+          "estimate": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "history_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ignored_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "issue_id": {
+            "description": "Canonical owned issue id (a suppressed duplicate resolves here).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "known_feature_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "matched_display_labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "matching_evidence_issues": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "personal_mean": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "single_namespace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "`ready`, `insufficient_evidence` or `insufficient_history`.",
+            "type": "string"
+          },
+          "target_feature_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "issue_id",
+          "status",
+          "estimate",
+          "personal_mean",
+          "model",
+          "single_namespace",
+          "history_rows",
+          "ignored_rows",
+          "matching_evidence_issues",
+          "known_feature_count",
+          "target_feature_count",
+          "coverage",
+          "matched_display_labels",
+          "coefficients",
+          "contributions",
+          "backtest"
+        ],
+        "type": "object"
+      },
       "IssueBulkRequest": {
         "description": "Request body for the bulk read-state operations.",
         "properties": {
@@ -8502,14 +8710,6 @@
           "total_count": {
             "format": "int32",
             "type": "integer"
-          },
-          "undo_session_id": {
-            "description": "Reading session that received the pre-edit undo point, if one is active.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
           },
           "undo_snapshot_id": {
             "description": "Snapshot a reader can restore to reverse this committed edit (#4654).",
@@ -9332,6 +9532,23 @@
         "title": "MigrateToIssuesSimpleRequest",
         "type": "object"
       },
+      "NamespaceCoefficientDto": {
+        "properties": {
+          "coefficient": {
+            "description": "Learned predictive association, not confidence.",
+            "format": "double",
+            "type": "number"
+          },
+          "namespace": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "coefficient"
+        ],
+        "type": "object"
+      },
       "NativeComicVineMappingHealth": {
         "description": "Compact confirmed ComicVine mapping health for one queue row.",
         "properties": {
@@ -9418,7 +9635,8 @@
             "format": "int32",
             "type": "integer"
           },
-          "linked_plans": {
+          "linked_lists": {
+            "description": "Canonical Reading Lists containing this group's members (#6509).\nReplaces the legacy Plan-node link: no Plan document is read.",
             "items": {
               "$ref": "#/components/schemas/NativeDependencyGroupSummary"
             },
@@ -9439,7 +9657,7 @@
           "name",
           "created_at",
           "memberships",
-          "linked_plans"
+          "linked_lists"
         ],
         "type": "object"
       },
@@ -14936,7 +15154,7 @@
             "type": "array"
           },
           "timezone": {
-            "description": "Browser timezone used only by the retained session bridge.",
+            "description": "Browser timezone retained for wire compatibility; offers no longer\ninitialize or persist a session (#4350), so it is not stored.",
             "type": [
               "string",
               "null"
@@ -15684,235 +15902,6 @@
           "origin_issue_id"
         ],
         "title": "SeriesMappingPreviewScope",
-        "type": "object"
-      },
-      "SessionActiveThread": {
-        "description": "Active thread projection.",
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issues_read": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "issues_remaining": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "last_rating": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "last_rolled_result": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "next_issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "next_issue_number": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "queue_position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "reading_progress": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "tags": {
-            "items": {
-              "$ref": "#/components/schemas/SessionTag"
-            },
-            "type": "array"
-          },
-          "title": {
-            "type": "string"
-          },
-          "total_issues": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "issues_remaining",
-          "queue_position",
-          "tags"
-        ],
-        "type": "object"
-      },
-      "SessionBandwidthState": {
-        "description": "Canonical bandwidth state.",
-        "properties": {
-          "active_bandwidth": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "confidence": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "mode_version": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "predicted_bandwidth": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "SessionIntentState": {
-        "description": "Canonical intent state.",
-        "properties": {
-          "active_intent": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "confidence": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "mode_version": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "predicted_intent": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "SessionTag": {
-        "description": "Direct visible tag.",
-        "properties": {
-          "color": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "normalized_name": {
-            "type": "string"
-          },
-          "owner_user_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "scope": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "normalized_name",
-          "scope",
-          "color",
-          "created_at",
-          "updated_at"
-        ],
-        "type": "object"
-      },
-      "SessionThreadSummary": {
-        "description": "Compact thread summary.",
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title"
-        ],
         "type": "object"
       },
       "SetCurrentIssueRequest": {
@@ -16865,10 +16854,11 @@
         "type": "string"
       },
       "TagTargetType": {
-        "description": "Kinds of record a tag can be assigned to.\n\nDocumentation-only: the handlers reject any other request value with 400.",
+        "description": "Kinds of record a tag can be assigned to.\n\nDocumentation-only: the handlers reject any other request value with 400.\n`ReadingList` is the canonical target; `ContinuityPlan` is retained only\nso pre-migration assignments remain visible and removable.",
         "enum": [
           "Issue",
           "Thread",
+          "ReadingList",
           "ContinuityPlan"
         ],
         "type": "string"
@@ -18167,166 +18157,6 @@
           "title",
           "read_count",
           "distinct_issues"
-        ],
-        "type": "object"
-      },
-      "UndoApplyResponse": {
-        "description": "Full session response matching Python SessionResponse.",
-        "properties": {
-          "active_thread": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionActiveThread"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "bandwidth": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionBandwidthState"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "current_die": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "ended_at": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "has_restore_point": {
-            "type": "boolean"
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "intent": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/SessionIntentState"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "ladder_path": {
-            "type": "string"
-          },
-          "last_rolled_result": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "manual_die": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "pending_thread_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "reading_bandwidth": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reading_intent": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reading_mode_source": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reading_mode_suggested": {
-            "type": "boolean"
-          },
-          "skipped_thread_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "skipped_threads": {
-            "items": {
-              "$ref": "#/components/schemas/SessionThreadSummary"
-            },
-            "type": "array"
-          },
-          "snapshot_count": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "snoozed_thread_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": "array"
-          },
-          "snoozed_threads": {
-            "items": {
-              "$ref": "#/components/schemas/SessionThreadSummary"
-            },
-            "type": "array"
-          },
-          "start_die": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "started_at": {
-            "type": "string"
-          },
-          "timezone": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "started_at",
-          "start_die",
-          "user_id",
-          "ladder_path",
-          "current_die",
-          "has_restore_point",
-          "snapshot_count",
-          "snoozed_thread_ids",
-          "snoozed_threads",
-          "skipped_thread_ids",
-          "skipped_threads",
-          "reading_mode_suggested"
         ],
         "type": "object"
       },
@@ -24444,6 +24274,57 @@
           }
         ],
         "summary": "Documentation-only operation used to emit the generated PATCH contract.",
+        "tags": [
+          "issues"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/issues/{issue_id}/affinity": {
+      "get": {
+        "operationId": "issue_affinity",
+        "parameters": [
+          {
+            "description": "Owned issue id (int4)",
+            "in": "path",
+            "name": "issue_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueAffinityResponse"
+                }
+              }
+            },
+            "description": "Affinity prediction (typed insufficient states included)"
+          },
+          "400": {
+            "description": "Invalid issue id"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Issue not found in your library"
+          },
+          "422": {
+            "description": "Affinity history exceeds supported bounds"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Personalized affinity estimate for one exact owned issue.",
         "tags": [
           "issues"
         ],
@@ -31651,67 +31532,6 @@
           }
         ],
         "summary": "Documentation-only operation for the sessionless undo restore.",
-        "tags": [
-          "undo"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore": {
-      "post": {
-        "operationId": "undo_to_snapshot_documentation",
-        "parameters": [
-          {
-            "description": "Owned reading session",
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Snapshot to restore",
-            "in": "path",
-            "name": "snapshot_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UndoApplyResponse"
-                }
-              }
-            },
-            "description": "Restored session"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Session or snapshot not found"
-          },
-          "409": {
-            "description": "Only the latest rating can be undone"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for the undo restore.",
         "tags": [
           "undo"
         ],

@@ -507,15 +507,21 @@ export default function RollPage() {
         shufflePending={shuffleQueueMutation.isPending}
         onBackToQueue={handleBackToQueue}
         dieState={scopedDieState ?? null}
+        filters={<RollTagFiltersBar />}
       />
 
       <ReadingModeLauncher />
 
-      <div className="px-4 md:px-6 pt-2 md:pt-4">
+      {/* No top padding while neutral (#6941): the graph card owns its own
+          spacing when it renders, and the error notice carries its padding
+          only while a message is showing, so an empty wrapper never reserves
+          vertical space above the dice stage. */}
+      <div className="px-4 empty:hidden md:px-6">
         <RollGraphProblemCard eligible={eligibleRead} />
         {!rateWorkspaceOpen && state.errorMessage && (
           <RollErrorNotice
             message={state.errorMessage}
+            className="pt-2 md:pt-4"
             onResetDice={() => { void handleResetDice() }}
           />
         )}
@@ -639,6 +645,7 @@ export default function RollPage() {
               ))}
 
             {!manualReadOpen && <ThreadPool
+              ownerId={pendingUserId ?? 0}
               pool={pool}
               dieSize={dieSize}
               actionFaceCount={committedPool.facePlan?.die === displayDie ? countActionFaces(committedPool.facePlan) : 0}
@@ -653,7 +660,6 @@ export default function RollPage() {
               // variants `ThreadPool` already renders.
               emptyPoolReason={poolReason}
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
-              tagFilters={<RollTagFiltersBar />}
               filteredOutAction={<RollTagFiltersClearButton />}
               snoozedThreads={snoozedThreads}
               snoozedCovers={snoozedCovers}

@@ -19,10 +19,10 @@ behaviors:
 
   - id: LIST-002
     area: order
-    behavior: "CBL source adoption commits into a canonical owned Reading List, restores committed choices on reopen, preserves per-series graph decisions, and never writes on cancel"
+    behavior: "CBL source adoption commits into a canonical owned Reading List, restores committed choices on reopen, preserves per-series graph decisions, surfaces the reader's existing lists related to the source by stable list ID, opens an exact followed match instead of offering a duplicate new-list Add, shows partial/reordered adaptation evidence without auto-linking or auto-replacing, and never writes on discovery, opening or cancel"
     priority: P1
     status: covered
-    specs: ["cbl-add-update-owned-list.spec.ts"]
+    specs: ["cbl-add-update-owned-list.spec.ts", "cbl-relationship-actions.spec.ts"]
 
   - id: LIST-003
     area: order
@@ -58,6 +58,13 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-6735-reader-skipped-visibility.spec.ts"]
+
+  - id: LIST-009
+    area: order
+    behavior: "The Reading List save bar stays viewport-persistent and operable while scrolling, repaginating and saving or failing from it, sits above the mobile bottom navigation and safe-area inset at phone widths, clears the sidebar at tablet and desktop widths, keeps the trailing New releases follow control reachable at maximum scroll (including when the bottom safe-area inset exceeds 1rem at md+), and reaches Discard changes before Save changes by keyboard"
+    priority: P1
+    status: covered
+    specs: ["reading-list-save-bar.spec.ts"]
 
   - id: RECOVERY-006
     area: order

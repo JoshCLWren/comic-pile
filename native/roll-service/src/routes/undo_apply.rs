@@ -9,15 +9,12 @@ use crate::*;
 use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore",
-            post(undo_apply::undo_to_snapshot),
-        )
-        .route(
-            "/api/v2/undo/snapshots/{snapshot_id}/restore",
-            post(undo_apply::sessionless::undo_snapshot),
-        )
+    // #3230: the session-keyed restore route is deleted (tombstoned at the
+    // ingress); only the event-keyed correction remains mounted.
+    router.route(
+        "/api/v2/undo/snapshots/{snapshot_id}/restore",
+        post(undo_apply::sessionless::undo_snapshot),
+    )
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {

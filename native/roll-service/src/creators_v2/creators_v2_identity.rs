@@ -14,8 +14,8 @@
 //! the reader's library rows, threads, mappings or history is changed.
 
 use super::{
-    query_error, CreatorCredit, CreatorSummaryCoverage, OwnedIssue, CV_CREDIT_VALID,
-    MANUAL_CREDIT_VALID,
+    creator_credits::CV_CREDIT_ARRAYS, query_error, CreatorCredit, CreatorSummaryCoverage,
+    OwnedIssue, CV_CREDIT_VALID, MANUAL_CREDIT_VALID,
 };
 use crate::ApiError;
 use chrono::{DateTime, Utc};
@@ -46,11 +46,14 @@ impl IdentityDedupe {
 /// `MIN(external_identity_id)` picks the confirmed ComicVine issue when a row
 /// has more than one confirmed mapping; `external_identities` is unique on
 /// `(provider, entity_type, external_id)`, so the id is the provider identity.
-pub(crate) async fn load_dedupe(
-    connection: &deadpool_postgres::Object,
+pub(crate) async fn load_dedupe<C>(
+    connection: &C,
     user_id: i32,
     issue_filter: Option<&[i64]>,
-) -> Result<IdentityDedupe, ApiError> {
+) -> Result<IdentityDedupe, ApiError>
+where
+    C: tokio_postgres::GenericClient + Sync,
+{
     let sql = "WITH live AS (
                    SELECT i.id::bigint AS id
                    FROM issues i JOIN threads t ON t.id = i.thread_id
@@ -199,9 +202,7 @@ pub(crate) async fn load_coverage(
               FROM groups g
               JOIN issue_external_identity_mappings m ON m.issue_id = g.id::integer
               JOIN external_identities e ON e.id = m.external_identity_id,
-              LATERAL jsonb_array_elements(
-                  CASE WHEN jsonb_typeof(e.metadata_json::jsonb->'creator_credits') = 'array'
-                       THEN e.metadata_json::jsonb->'creator_credits' ELSE '[]'::jsonb END) c
+              LATERAL jsonb_array_elements({CV_CREDIT_ARRAYS}) c
               WHERE m.status = 'confirmed' AND e.provider = 'comicvine' AND {CV_CREDIT_VALID}),
           manual_groups AS (
               SELECT DISTINCT g.grp FROM groups g

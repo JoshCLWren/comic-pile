@@ -63,8 +63,6 @@ interface ThreadPoolProps {
   blockedRecovery?: ReactNode
   /** Stable candidates trigger the page focuses after a direct read closes. */
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
-  /** Saved Roll tag filters, shown above the pool (#6512). */
-  tagFilters?: ReactNode
   /** Largest die on the authoritative ladder, for the max-size notice. */
   maxDie?: number
   /** Clear action offered when the saved tag filters hide every face (#6512). */
@@ -76,6 +74,11 @@ interface ThreadPoolProps {
    * note when actions occupy the remaining faces (#6793).
    */
   actionFaceCount?: number
+  /**
+   * Authenticated reader whose ambient pool fills the idle Roll wall (#6870).
+   * Forwarded to the stage; the page supplies the session user id.
+   */
+  ownerId?: number
 }
 
 export function ThreadPool({
@@ -103,10 +106,10 @@ export function ThreadPool({
   onRetryPool,
   blockedRecovery,
   candidatesTriggerRef,
-  tagFilters,
   maxDie,
   filteredOutAction,
   actionFaceCount = 0,
+  ownerId = 0,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const wasRatingView = useRef(isRatingView)
@@ -162,6 +165,7 @@ export function ThreadPool({
       selectedThreadId={selectedThreadId}
       isRolling={view.isRolling ?? false}
       isRatingView={isRatingView}
+      ownerId={ownerId}
       onThreadClick={onThreadClick}
       candidatesTriggerRef={candidatesTriggerRef}
     />
@@ -179,7 +183,6 @@ export function ThreadPool({
           snoozedOffset={snoozeOffsetActive ? snoozedThreads.length : 0}
           atMaxDie={atMaxDie}
           actionFaceCount={actionFaceCount}
-          filters={tagFilters}
         />
       )}
 

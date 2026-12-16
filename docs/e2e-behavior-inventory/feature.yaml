@@ -59,10 +59,11 @@ behaviors:
 
   - id: CREATOR-004
     area: feature
-    behavior: "The creator showcase wall composes two tight 2×2 banks around the desktop Roll die without overlapping the die, caption or candidates control, keeps control bounds stable across a scene swap, stays painted with its rotation suspended through a roll instead of blanking the stage, goes out of sight in the rating workspace, and mounts no wall or showcase art on phones or when the measured stage has no spare space"
+    behavior: "The creator showcase wall (#6870) paints one connected ambient canvas filling the whole measured Roll stage behind the die — five spotlight covers prioritized among a broad reader pool, no 2×2 banks — with the compact caption and controls in a foreground band clear of the die, caption and candidates control, die and control bounds stable across a scene swap, painting suspended through a roll instead of blanking the stage, out of sight in the rating workspace, quiet with empty pools, and no wall mounted when the measured stage has no space"
     priority: P1
     status: covered
     specs: ["issue-6267-cover-showcase.spec.ts"]
+    mobile: "At phone widths the measured stage still paints the full wall behind the die with reachable controls, unchanged die bounds and no horizontal overflow."
 
   - id: RMODE-001
     area: feature

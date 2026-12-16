@@ -1,27 +1,19 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueModals } from '../pages/QueuePage/QueueModals'
 import { DEFAULT_CREATE_STATE, type QueueFormState } from '../pages/QueuePage/types'
-import { threadsApi } from '../services/api-threads'
-import type { PotentialDuplicateMatch, Thread } from '../types'
+import { ToastProvider } from '../contexts/ToastProvider'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
+import type { CheckPotentialDuplicatesRequest, PotentialDuplicateMatch, Thread } from '../types'
 
-vi.mock('../components/Modal', () => ({
-  default: ({ isOpen, title, children }: { isOpen: boolean; title: string; children: React.ReactNode }) =>
-    isOpen ? <section aria-label={title}>{children}</section> : null,
-}))
-vi.mock('../components/PositionSlider', () => ({ default: () => null }))
-vi.mock('../components/DependencyBuilder', () => ({ default: () => null }))
-vi.mock('../components/MigrationDialog', () => ({ default: () => null }))
-vi.mock('../components/AddSeriesFromComicVineDialog', () => ({ default: () => null }))
-vi.mock('../pages/QueuePage/IssueToggleList', () => ({ IssueToggleList: () => null }))
-vi.mock('../services/api-threads', () => ({
-  threadsApi: { checkPotentialDuplicates: vi.fn() },
-}))
-
-const CHECK = vi.mocked(threadsApi.checkPotentialDuplicates)
+let transport: ReadingListTransport
+let servedMatches: PotentialDuplicateMatch[]
+let checkFails: boolean
 
 const CONFIRMED_MATCH: PotentialDuplicateMatch = {
   thread_id: 42,
@@ -59,7 +51,7 @@ const EDITING_THREAD: Thread = {
   is_blocked: false,
   is_test: false,
   blocking_reasons: [],
-};
+}
 
 function harnessProps(
   overrides: Partial<Parameters<typeof QueueModals>[0]> = {},
@@ -150,17 +142,42 @@ function EditHarness() {
 }
 
 function renderInRouter(ui: React.ReactElement) {
-  return render(<MemoryRouter>{ui}</MemoryRouter>)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <MemoryRouter>{ui}</MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  )
+}
+
+function checkCalls() {
+  return transport.calls('POST /api/v2/threads:checkDuplicates')
 }
 
 beforeEach(() => {
-  CHECK.mockReset()
+  servedMatches = []
+  checkFails = false
+  const handlers: HandlerMap = {
+    'POST /api/v2/threads:checkDuplicates': () => (checkFails
+      ? { status: 500, data: { detail: 'advisory unavailable' } }
+      : { data: { matches: servedMatches } }),
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
 })
 
 describe('Add Series duplicate advisory (#3612)', () => {
   it('identifies an owned confirmed volume, links its thread, and keeps Create available', async () => {
     const user = userEvent.setup()
-    CHECK.mockResolvedValue({ matches: [CONFIRMED_MATCH] })
+    servedMatches = [CONFIRMED_MATCH]
     const onSubmit = vi.fn(async (event: React.FormEvent) => event.preventDefault())
     renderInRouter(<CreateHarness onSubmit={onSubmit} />)
 
@@ -176,10 +193,9 @@ describe('Add Series duplicate advisory (#3612)', () => {
     ).toHaveAttribute('href', '/thread/42')
 
     await waitFor(() =>
-      expect(CHECK).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Spider-Man (2018)' }),
-      ),
+      expect(checkCalls().length).toBeGreaterThan(0),
     )
+    expect(jsonBody<CheckPotentialDuplicatesRequest>(checkCalls().at(-1)!)).toMatchObject({ title: 'Spider-Man (2018)' })
 
     const create = screen.getByRole('button', { name: 'Create Series' })
     expect(create).toBeEnabled()
@@ -190,7 +206,7 @@ describe('Add Series duplicate advisory (#3612)', () => {
 
   it('labels a title-only match as uncertain instead of asserting identity', async () => {
     const user = userEvent.setup()
-    CHECK.mockResolvedValue({ matches: [UNCERTAIN_MATCH] })
+    servedMatches = [UNCERTAIN_MATCH]
     renderInRouter(<CreateHarness onSubmit={vi.fn(async () => undefined)} />)
 
     await user.type(screen.getByLabelText('Title'), 'Saga')
@@ -204,7 +220,7 @@ describe('Add Series duplicate advisory (#3612)', () => {
 
   it('dismisses the warning and re-arms it when the candidate title changes', async () => {
     const user = userEvent.setup()
-    CHECK.mockResolvedValue({ matches: [UNCERTAIN_MATCH] })
+    servedMatches = [UNCERTAIN_MATCH]
     renderInRouter(<CreateHarness onSubmit={vi.fn(async () => undefined)} />)
 
     const input = screen.getByLabelText('Title')
@@ -217,20 +233,20 @@ describe('Add Series duplicate advisory (#3612)', () => {
     await user.type(input, ' 2')
     expect(await screen.findByTestId('potential-duplicate-advisory')).toBeInTheDocument()
     await waitFor(() =>
-      expect(CHECK).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Saga 2' })),
+      expect(jsonBody<CheckPotentialDuplicatesRequest>(checkCalls().at(-1)!)).toMatchObject({ title: 'Saga 2' }),
     )
   })
 
   it('clears the warning when the check no longer reports a match', async () => {
     const user = userEvent.setup()
-    CHECK.mockResolvedValueOnce({ matches: [UNCERTAIN_MATCH] })
-    CHECK.mockResolvedValue({ matches: [] })
+    servedMatches = [UNCERTAIN_MATCH]
     renderInRouter(<CreateHarness onSubmit={vi.fn(async () => undefined)} />)
 
     const input = screen.getByLabelText('Title')
     await user.type(input, 'Saga')
     expect(await screen.findByTestId('potential-duplicate-advisory')).toBeInTheDocument()
 
+    servedMatches = []
     await user.type(input, 'x')
     await waitFor(() =>
       expect(screen.queryByTestId('potential-duplicate-advisory')).not.toBeInTheDocument(),
@@ -239,12 +255,12 @@ describe('Add Series duplicate advisory (#3612)', () => {
 
   it('never blocks the form when the advisory lookup fails', async () => {
     const user = userEvent.setup()
-    CHECK.mockRejectedValue(new Error('advisory unavailable'))
+    checkFails = true
     renderInRouter(<CreateHarness onSubmit={vi.fn(async () => undefined)} />)
 
     await user.type(screen.getByLabelText('Title'), 'Saga')
 
-    await waitFor(() => expect(CHECK).toHaveBeenCalled())
+    await waitFor(() => expect(checkCalls().length).toBeGreaterThan(0))
     expect(screen.queryByTestId('potential-duplicate-advisory')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create Series' })).toBeEnabled()
   })
@@ -253,7 +269,7 @@ describe('Add Series duplicate advisory (#3612)', () => {
 describe('Edit/Rename duplicate advisory (#3612)', () => {
   it('excludes the edited series and links another existing volume', async () => {
     const user = userEvent.setup()
-    CHECK.mockResolvedValue({ matches: [UNCERTAIN_MATCH] })
+    servedMatches = [UNCERTAIN_MATCH]
     renderInRouter(<EditHarness />)
 
     const advisory = await screen.findByTestId('potential-duplicate-advisory')
@@ -261,16 +277,12 @@ describe('Edit/Rename duplicate advisory (#3612)', () => {
       'href',
       '/thread/9',
     )
-    expect(CHECK).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Saga', exclude_thread_id: 7 }),
-    )
+    expect(jsonBody<CheckPotentialDuplicatesRequest>(checkCalls().at(-1)!)).toMatchObject({ title: 'Saga', exclude_thread_id: 7 })
     expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled()
 
     await user.type(screen.getByLabelText('Title'), ' Redux')
     await waitFor(() =>
-      expect(CHECK).toHaveBeenLastCalledWith(
-        expect.objectContaining({ title: 'Saga Redux', exclude_thread_id: 7 }),
-      ),
+      expect(jsonBody<CheckPotentialDuplicatesRequest>(checkCalls().at(-1)!)).toMatchObject({ title: 'Saga Redux', exclude_thread_id: 7 }),
     )
   })
 
@@ -279,6 +291,6 @@ describe('Edit/Rename duplicate advisory (#3612)', () => {
       <QueueModals {...harnessProps({ openModal: null, editingThread: EDITING_THREAD })} />,
     )
 
-    expect(CHECK).not.toHaveBeenCalled()
+    expect(checkCalls()).toEqual([])
   })
 })

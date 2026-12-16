@@ -1,11 +1,12 @@
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
-import { addTriangle, normalize, type Vector2Tuple, type Vector3Tuple } from './diceGeometryPrimitives'
+import { addTriangle, clampHeroCameraDistance, normalize, type Vector2Tuple, type Vector3Tuple } from './diceGeometryPrimitives'
 import { buildD10Faces } from './d10Geometry'
 import { createD12Geometry } from './d12Geometry'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
 import { DiceFallbackSurface } from './DiceFallbackSurface'
 import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
+import { applyDiceCanvasSize, resolveDiceCanvasSize } from './diceCanvasSizing'
 import { DiceArtLayer, buildFaceFramesForDie } from './diceArtLayer'
 import type { FaceFrame } from './diceArtProjection'
 import { advanceCarriedPose, getShowcaseFrame, getFocusedFace, getShowcaseOrder, type CarriedPose } from './diceShowcase'
@@ -586,10 +587,12 @@ export default function Dice3D({
   const previousSidesRef = useRef<number>(sides)
   const opticalOffsetRef = useRef<ProjectedOffset>({ x: 0, y: 0 })
   const viewportSizeRef = useRef({ w: 200, h: 200 })
+  const pixelRatioRef = useRef(1)
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
   const onSettledRef = useRef<((token: number, face: number) => void) | null>(onSettled)
   const faceArtRef = useRef(faceArt)
+  const valueRef = useRef(value)
   const cameraDistanceRef = useRef(cameraDistance)
   const phaseRef = useRef<DiceMotionPhase>('idle')
   const lastFrameAtRef = useRef<number | null>(null)
@@ -613,6 +616,7 @@ export default function Dice3D({
   onRollCompleteRef.current = onRollComplete;
   onSettledRef.current = onSettled;
   faceArtRef.current = faceArt;
+  valueRef.current = value;
   cameraDistanceRef.current = cameraDistance;
   idlePausedRef.current = idlePaused;
   reducedMotionRef.current = reducedMotion ?? prefersReducedMotionFallback();
@@ -634,7 +638,7 @@ export default function Dice3D({
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 1000);
-    camera.position.set(0, 0, Math.max(1.5, Math.min(12, cameraDistanceRef.current)));
+    camera.position.set(0, 0, clampHeroCameraDistance(cameraDistanceRef.current));
     cameraRef.current = camera;
 
     let renderer: THREE.WebGLRenderer;
@@ -648,8 +652,11 @@ export default function Dice3D({
       return;
     }
 
-    renderer.setSize(w, h);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Pin the GL viewport to the floored drawing buffer: at fractional DPRs
+    // Three's rounded viewport can exceed the buffer by a pixel (#7129).
+    const initialSize = resolveDiceCanvasSize(w, h, window.devicePixelRatio);
+    pixelRatioRef.current = initialSize.pixelRatio;
+    applyDiceCanvasSize(renderer, initialSize);
     renderer.setClearColor(0x000000, 0);
     rendererRef.current = renderer;
 
@@ -657,13 +664,17 @@ export default function Dice3D({
       const nextW = container.clientWidth;
       const nextH = container.clientHeight;
       if (!nextW || !nextH) return;
+      // Re-resolve the pixel ratio on resize (zoom / display moves change it
+      // alongside the CSS size) so the buffer and viewport stay pinned together.
+      const size = resolveDiceCanvasSize(nextW, nextH, window.devicePixelRatio);
       const { w: currentW, h: currentH } = viewportSizeRef.current;
-      if (currentW === nextW && currentH === nextH) return;
-      viewportSizeRef.current = { w: nextW, h: nextH };
-      camera.aspect = nextW / nextH;
+      if (currentW === size.cssWidth && currentH === size.cssHeight && pixelRatioRef.current === size.pixelRatio) return;
+      viewportSizeRef.current = { w: size.cssWidth, h: size.cssHeight };
+      pixelRatioRef.current = size.pixelRatio;
+      camera.aspect = size.cssWidth / size.cssHeight;
       camera.updateProjectionMatrix();
-      renderer.setSize(nextW, nextH);
-      artLayerRef.current?.syncBox(nextW, nextH, '');
+      applyDiceCanvasSize(renderer, size);
+      artLayerRef.current?.syncBox(size.cssWidth, size.cssHeight, '');
     };
 
     let resizeObserver: ResizeObserver | null = null;
@@ -732,7 +743,7 @@ export default function Dice3D({
   useEffect(() => {
     const camera = cameraRef.current
     if (!camera || reducedMotion || lockMotion) {
-      camera?.position.set(0, 0, Math.max(1.5, Math.min(12, cameraDistance)))
+      camera?.position.set(0, 0, clampHeroCameraDistance(cameraDistance))
       camera?.updateProjectionMatrix()
     }
   }, [cameraDistance, lockMotion, reducedMotion])
@@ -767,14 +778,15 @@ export default function Dice3D({
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
     idleElapsedRef.current = 0
-    // A warm switch restarts the idle tour and the showcase entry blend from the carried pose (#6965).
-    idleTourRef.current = null; showcaseCarryRef.current = null
+    // A warm switch restarts the idle tour and the showcase entry blend from the carried pose (#6965); an in-flight target toward the old solid must not survive into the new face mapping.
+    idleTourRef.current = null; showcaseCarryRef.current = null; targetRotationRef.current = null
     previewFaceRef.current = null
     const artGeneration = ++artGenerationRef.current
     setArtReady(false)
     const artLayer = artLayerRef.current
     faceFramesRef.current = currentFaceArt !== null ? buildFaceFramesForDie(geometry, atlasInfo.cols, atlasInfo.rows, sides) : new Map()
     if (artLayer && currentFaceArt !== null) {
+      artLayer.setWinningFace(sides === 2 ? (valueRef.current === 2 ? 2 : 1) : valueRef.current)
       void artLayer
         .setFaces(faceFramesRef.current, resolveDiceFaceArt(currentFaceArt, sides), sides)
         .then(() => {
@@ -865,10 +877,10 @@ export default function Dice3D({
       let isStable = false
 
       // Ease the hero camera to a new denomination's framing; the initial
-      // mount already set the exact distance, so this only affects switches.
+      // mount already set the exact distance, so this only affects switches (#6965).
       const camera = cameraRef.current
       if (camera && !reduced && !lockMotion) {
-        camera.position.z = lerp(camera.position.z, Math.max(1.5, Math.min(12, cameraDistanceRef.current)), 0.12)
+        camera.position.z = lerp(camera.position.z, clampHeroCameraDistance(cameraDistanceRef.current), 0.12)
       }
 
       if (lockMotion) {

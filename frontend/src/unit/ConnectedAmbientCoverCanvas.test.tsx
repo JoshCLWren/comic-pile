@@ -75,6 +75,19 @@ it('asks only for the deficit, deduplicates compact art, and backfills a failed 
   expect(wall.requests()).toHaveLength(5)
 })
 
+it('drops a failed spotlight cover instead of repainting its broken art (#6870)', async () => {
+  const compact = (id: number) => art(id).replace('/original/', '/scale_small/')
+  const wall = fixture(() => page([7, 8, 9]), {
+    spotlight: [
+      { id: 101, coverUrl: art(101) },
+      { id: 102, coverUrl: art(102) },
+    ],
+  })
+  await waitFor(() => expect(wall.sources()).toEqual([compact(101), compact(102)]))
+  fireEvent.error(wall.images()[0]!)
+  await waitFor(() => expect(wall.sources()).toEqual([compact(102), compact(7)]))
+})
+
 it('keeps a painted cover under a replacement until it decodes', async () => {
   const wall = fixture(req => req.sequence === 1 ? page([1, 2], 'more') : page([3]))
   await waitFor(() => expect(wall.images()).toHaveLength(2))

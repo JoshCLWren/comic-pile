@@ -25,6 +25,12 @@ export const diceMock = {
   materialDisposals: 0,
   // SAFETY: renders only ever call setSize with [width, height] number tuples recorded verbatim.
   setSizeCalls: [] as Array<[number, number]>,
+  // SAFETY: viewport calls are recorded verbatim as [x, y, width, height] tuples (#7129).
+  setViewportCalls: [] as Array<[number, number, number, number]>,
+  // SAFETY: scissor calls are recorded verbatim as [x, y, width, height] tuples (#7129).
+  setScissorCalls: [] as Array<[number, number, number, number]>,
+  // SAFETY: pixel-ratio calls are recorded verbatim as numbers (#7129).
+  setPixelRatioCalls: [] as number[],
   // SAFETY: prefixed mesh slot stays null until a Mesh is constructed, so the union is only read post-assignment.
   lastMesh: null as { rotation: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> } } | null,
   // SAFETY: the camera double is created once per mount; tests read the last one after a frame.
@@ -139,7 +145,15 @@ export function createThreeMock() {
     setSize(width: number, height: number) {
       diceMock.setSizeCalls.push([width, height])
     }
-    setPixelRatio() {}
+    setPixelRatio(ratio: number) {
+      diceMock.setPixelRatioCalls.push(ratio)
+    }
+    setViewport(x: number, y: number, width: number, height: number) {
+      diceMock.setViewportCalls.push([x, y, width, height])
+    }
+    setScissor(x: number, y: number, width: number, height: number) {
+      diceMock.setScissorCalls.push([x, y, width, height])
+    }
     setClearColor() {}
     render() {}
     dispose() {}
@@ -319,6 +333,9 @@ export function installDice3DHarness() {
     diceMock.geometryDisposals = 0
     diceMock.materialDisposals = 0
     diceMock.setSizeCalls = []
+    diceMock.setViewportCalls = []
+    diceMock.setScissorCalls = []
+    diceMock.setPixelRatioCalls = []
     diceMock.lastMesh = null
     diceMock.lastCamera = null
     diceMock.throwBox = false

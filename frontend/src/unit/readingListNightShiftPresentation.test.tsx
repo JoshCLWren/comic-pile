@@ -1,22 +1,27 @@
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ReadingListHero } from '../components/readingLists/ReadingListHero'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
-import {
-  customCBLApi,
-  type CustomCBLListItem,
-  type ReadingListReader as ReaderView,
+import type {
+  CustomCBLListItem,
+  ReadingListReader as ReaderView,
 } from '../services/api-custom-cbl'
-import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
+import type { IssueCard } from '../services/issueCardsApi'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-vi.mock('../services/api-custom-cbl', () => ({
-  customCBLApi: { list: vi.fn(), getReader: vi.fn() },
-}))
-vi.mock('../services/issueCardsApi', () => ({ issueCardsApi: { fetchCards: vi.fn() } }))
+let transport: ReadingListTransport
+let listResponder: () => LedgerResponse
+let cardsResponder: (issueIds: number[]) => LedgerResponse
+
+function cardCalls() { return transport.calls('POST /api/v2/issues/cards') }
+function readerCalls() {
+  return transport.ledger.requests().filter((r) => r.method === 'GET' && /^\/api\/v2\/reading-lists\/\d+\/reader$/.test(r.path))
+}
 
 const coverUrl = (issueId: number) => `https://comicvine.gamespot.com/issue-${issueId}.jpg`
 
@@ -73,10 +78,24 @@ function mount(node: ReactNode) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  vi.mocked(issueCardsApi.fetchCards).mockImplementation(async (ids) =>
-    ids.map((id) => card(id, `Series ${id}`)),
-  )
+  listResponder = () => ({ data: [] })
+  cardsResponder = (ids) => ({ data: { items: ids.map((id) => card(id, `Series ${id}`)) } })
+  const handlers: HandlerMap = {
+    'GET /api/v2/reading-lists': () => listResponder(),
+    'POST /api/v2/issues/cards': (request) => {
+      const body = jsonBody<{ issue_ids: number[] }>(request)
+      return cardsResponder(body.issue_ids)
+    },
+  }
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
 })
 
 it('advertises the canonical next required issue and never relabels a blocked entry', async () => {
@@ -171,24 +190,25 @@ it('renders saved unattached lists with real covers and one bounded card batch',
       updated_at: '2026-11-29T00:00:00Z',
     },
   ]
-  vi.mocked(customCBLApi.list).mockResolvedValue(lists)
+  listResponder = () => ({ data: lists })
   mount(<ReadingListIndexGallery />)
 
   expect(await screen.findByRole('link', { name: /Loose unattached list/ })).toBeVisible()
   expect(screen.getByText('Strict order')).toBeVisible()
   expect(screen.getByText('Loose order')).toBeVisible()
-  await waitFor(() => expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith([10, 20, 30]))
+  await waitFor(() => expect(cardCalls()).toHaveLength(1))
+  expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [10, 20, 30] })
   expect(screen.getByAltText('Cover for Series 10 #10')).toHaveAttribute('src', coverUrl(10))
   expect(screen.getAllByRole('progressbar')[0]).toHaveAttribute('aria-valuenow', '1')
   expect(screen.getAllByRole('progressbar')[0]).toHaveAttribute('aria-valuemax', '2')
   // The index never opens full readers; summaries own progress and previews.
-  expect(customCBLApi.getReader).not.toHaveBeenCalled()
+  expect(readerCalls()).toEqual([])
 })
 
 it('caps each list preview at five ids before the shared card batch', async () => {
   const overlong = Array.from({ length: 12 }, (_, index) => 100 + index)
-  vi.mocked(customCBLApi.list).mockResolvedValue([
-    {
+  listResponder = () => ({
+    data: [{
       id: 7,
       name: 'Overlong preview',
       description: null,
@@ -198,22 +218,21 @@ it('caps each list preview at five ids before the shared card batch', async () =
       read_count: 0,
       preview_issue_ids: overlong,
       updated_at: '2026-12-12T00:00:00Z',
-    },
-  ])
+    }],
+  })
   mount(<ReadingListIndexGallery />)
 
   await screen.findByRole('link', { name: /Overlong preview/ })
-  await waitFor(() =>
-    expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith(overlong.slice(0, 5)),
-  )
-  expect(screen.getAllByTestId('reading-list-cover-strip')[0].querySelectorAll('li')).toHaveLength(5)
+  await waitFor(() => expect(cardCalls()).toHaveLength(1))
+  expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: overlong.slice(0, 5) })
+  expect(screen.getAllByTestId('reading-list-cover-strip')[0]!.querySelectorAll('li')).toHaveLength(5)
 })
 
 it('shows a useful empty state when no saved Reading Lists exist', async () => {
-  vi.mocked(customCBLApi.list).mockResolvedValue([])
+  listResponder = () => ({ data: [] })
   mount(<ReadingListIndexGallery />)
   expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()
-  expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
+  expect(cardCalls()).toEqual([])
 })
 
 function thirteenLists(): CustomCBLListItem[] {
@@ -242,15 +261,15 @@ function thirteenLists(): CustomCBLListItem[] {
 
 it('pages and searches the whole saved collection beyond the bounded first summary page', async () => {
   const lists = thirteenLists()
-  vi.mocked(customCBLApi.list).mockResolvedValue(lists)
+  listResponder = () => ({ data: lists })
   const user = userEvent.setup()
   mount(<ReadingListIndexGallery />)
 
   expect(await screen.findByText('13 saved lists')).toBeVisible()
   expect(screen.queryByRole('link', { name: /Gotham Noir CBL/ })).not.toBeInTheDocument()
-  expect(customCBLApi.getReader).not.toHaveBeenCalled()
+  expect(readerCalls()).toEqual([])
   // The first page has no preview covers, so no card batch is issued.
-  expect(issueCardsApi.fetchCards).not.toHaveBeenCalled()
+  expect(cardCalls()).toEqual([])
 
   await user.click(screen.getByRole('button', { name: 'Next' }))
   const gotham = await screen.findByRole('link', { name: /Gotham Noir CBL/ })
@@ -259,8 +278,9 @@ it('pages and searches the whole saved collection beyond the bounded first summa
   const hellboy = screen.getByRole('link', { name: /Hellboy Omnibus CBL/ })
   expect(within(hellboy).getByText('1 / 2 read')).toBeVisible()
   expect(screen.getByText('Showing 7–12 of 13')).toBeVisible()
-  expect(customCBLApi.getReader).not.toHaveBeenCalled()
-  await waitFor(() => expect(issueCardsApi.fetchCards).toHaveBeenCalledExactlyOnceWith([10, 20, 30, 40]))
+  expect(readerCalls()).toEqual([])
+  await waitFor(() => expect(cardCalls()).toHaveLength(1))
+  expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [10, 20, 30, 40] })
 
   const search = screen.getByLabelText('Search saved Reading Lists by name')
   await user.type(search, 'hellboy')
@@ -307,7 +327,7 @@ it('distinguishes an unavailable summary from an actual zero-read list', async (
       updated_at: '2026-12-03T00:00:00Z',
     },
   ]
-  vi.mocked(customCBLApi.list).mockResolvedValue(lists)
+  listResponder = () => ({ data: lists })
   mount(<ReadingListIndexGallery />)
 
   const readable = await screen.findByRole('link', { name: /Readable progress/ })

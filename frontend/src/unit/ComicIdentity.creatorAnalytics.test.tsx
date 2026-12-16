@@ -2,16 +2,15 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import { affinityInsufficientHistory } from './affinityFixtures'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 import type { ReactElement, ReactNode } from 'react'
 import { createToastSpy } from './toastSpy'
 import { ToastContextSpy } from './toastTestHarness'
-import { comicVineApi } from '../services/api-comicvine'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
-import { creatorsApi } from '../services/creatorsApi'
-import { creatorsApi as creatorsDetailApi } from '../services/api-creators'
-import { creatorTeamChemistryApi } from '../services/creatorTeamChemistryApi'
-import { issueCardsApi } from '../services/issueCardsApi'
+import type { IssueCard } from '../services/issueCardsApi'
 import { ComicIdentity } from '../pages/RollPage/components/ComicIdentity'
 import { queryClient } from '../query/queryClient'
 import {
@@ -32,31 +31,6 @@ function renderWithToast(ui: ReactElement) {
 }
 
 
-vi.mock('../services/api-comicvine', async () => {
-  const actual = await vi.importActual<typeof import('../services/api-comicvine')>('../services/api-comicvine')
-  return { ...actual, comicVineApi: { getIssueIntelligence: vi.fn(), importIssue: vi.fn() } }
-})
-vi.mock('../services/creatorsApi', () => ({
-  creatorsApi: { getSummaries: vi.fn() },
-}))
-vi.mock('../services/api-creators', () => ({
-  creatorsApi: { getDetail: vi.fn(), getList: vi.fn(), getSeriesIssues: vi.fn() },
-}))
-vi.mock('../services/creatorTeamChemistryApi', () => ({
-  creatorTeamChemistryApi: { getChemistry: vi.fn() },
-}))
-vi.mock('../services/issueCardsApi', () => ({
-  issueCardsApi: { fetchCards: vi.fn().mockResolvedValue([]) },
-}))
-vi.mock('../services/api-reading-orders', () => ({
-  readingOrdersApi: { list: vi.fn().mockResolvedValue({ reading_orders: [] }) },
-}))
-const getIntelligence = vi.mocked(comicVineApi.getIssueIntelligence)
-const getSummaries = vi.mocked(creatorsApi.getSummaries)
-const getDetail = vi.mocked(creatorsDetailApi.getDetail)
-const getChemistry = vi.mocked(creatorTeamChemistryApi.getChemistry)
-const getCards = vi.mocked(issueCardsApi.fetchCards)
-
 function baseIntelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): ComicVineIssueIntelligence {
   return {
     comicvine_issue_id: '999',
@@ -75,15 +49,59 @@ function baseIntelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): 
   }
 }
 
+let transport: ReadingListTransport
+let servedIntelligence: ComicVineIssueIntelligence | null
+let servedSummaries: ReturnType<typeof summariesResponse>
+let summariesQueue: Array<LedgerResponse | Promise<LedgerResponse>>
+let servedDetail: ReturnType<typeof creatorDetailResponse>
+let servedCards: IssueCard[]
+let servedChemistry: ReturnType<typeof teamChemistryResponse>
+
+function summariesCalls() {
+  return transport.calls('GET /api/v2/creators/summaries')
+}
+
+function summariesKeys(index: number): string[] {
+  return (summariesCalls()[index]?.query.keys?.[0] ?? '').split(',').filter(Boolean)
+}
+
+function heldLedger<T>() {
+  let resolveFn!: (value: { data: T }) => void
+  const promise = new Promise<LedgerResponse>((resolve) => { resolveFn = resolve })
+  return { promise, resolve: (data: T) => resolveFn({ data }) }
+}
+
 describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   beforeEach(() => {
-    getIntelligence.mockReset()
-    getSummaries.mockReset()
-    getDetail.mockReset()
-    getChemistry.mockReset()
-    getCards.mockReset()
-    getCards.mockResolvedValue([])
+    servedIntelligence = null
+    servedSummaries = summariesResponse({})
+    summariesQueue = []
+    servedDetail = creatorDetailResponse()
+    servedCards = []
+    servedChemistry = teamChemistryResponse()
     queryClient.clear()
+    const handlers: HandlerMap = {
+      'GET /api/v2/issues/1/comicvine': () => ({ data: servedIntelligence }),
+      'GET /api/v2/issues/1/affinity': () => ({ data: affinityInsufficientHistory(1) }),
+      'GET /api/v2/creators/summaries': () =>
+        (summariesQueue.length > 0 ? summariesQueue.shift()! : { data: servedSummaries }),
+      'GET /api/v2/creators/creator%3A800': () => ({ data: servedDetail }),
+      'GET /api/v2/creators/team-chemistry': () => ({ data: servedChemistry }),
+      'GET /api/v2/reading-orders/': () => ({ data: { reading_orders: [] } }),
+      'POST /api/v2/issues/cards': (request) => {
+        const body = jsonBody<{ issue_ids: number[] }>(request)
+        return {
+          data: { items: servedCards.filter((card) => body.issue_ids.includes(card.issue_id)) },
+        }
+      },
+    }
+    transport = installReadingListTransport(handlers)
+  })
+
+  afterEach(() => {
+    const unhandled = transport.ledger.unhandled()
+    transport.restore()
+    expect(unhandled).toEqual([])
   })
 
   function renderIdentity(issueId = 1) {
@@ -97,20 +115,20 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   }
 
   it('shows personal average + rated sample size when ratings exist', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [
         { creator_id: 123, name: 'Grant Morrison', roles: ['writer'] },
       ],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:123': { display_name: 'Grant Morrison', average_rating: 4.3, ratings_count: 17, upcoming_count: 9 },
     }, { ratings_complete: true, upcoming_complete: true }))
 
     renderIdentity()
     await waitFor(() => expect(screen.getByTestId('creator-row')).toBeInTheDocument())
 
-    await waitFor(() => expect(getSummaries).toHaveBeenCalledTimes(1))
-    expect(getSummaries).toHaveBeenCalledWith(['creator:123'])
+    await waitFor(() => expect(summariesCalls()).toHaveLength(1))
+    expect(summariesKeys(0)).toEqual(['creator:123'])
 
     await waitFor(() => expect(screen.getByText('Grant Morrison')).toBeInTheDocument())
     expect(screen.getByText('4.3')).toBeInTheDocument()
@@ -121,15 +139,15 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   })
 
   it('never shows 0★ for zero-rated creators', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 10, name: 'New Creator', roles: ['artist'] }],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:10': { display_name: 'New Creator', average_rating: null, ratings_count: 0, upcoming_count: 2 },
     }))
 
     renderIdentity()
-    await waitFor(() => expect(getSummaries).toHaveBeenCalled())
+    await waitFor(() => expect(summariesCalls().length).toBeGreaterThan(0))
 
     await waitFor(() => expect(screen.getByText('0 rated')).toBeInTheDocument())
     expect(screen.queryByLabelText(/Average rating/)).not.toBeInTheDocument()
@@ -139,33 +157,32 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   })
 
   it('uses one bounded batch request for multiple stable creators, no per-creator fan-out', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [
         { creator_id: 1, name: 'A One', roles: ['writer'] },
         { creator_id: 2, name: 'B Two', roles: ['artist'] },
         { creator_id: 3, name: 'C Three', roles: ['inker'] },
       ],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:1': { display_name: 'A One', average_rating: 4.0, ratings_count: 5, upcoming_count: 1 },
       'creator:2': { display_name: 'B Two', average_rating: null, ratings_count: 0, upcoming_count: 0 },
       'creator:3': { display_name: 'C Three', average_rating: 3.5, ratings_count: 2, upcoming_count: 3 },
     }))
 
     renderIdentity()
-    await waitFor(() => expect(getSummaries).toHaveBeenCalledTimes(1))
-    const args = getSummaries.mock.calls[0][0]
-    expect(args).toEqual(expect.arrayContaining(['creator:1', 'creator:2', 'creator:3']))
-    expect(args.length).toBe(3)
+    await waitFor(() => expect(summariesCalls()).toHaveLength(1))
+    expect(summariesKeys(0)).toEqual(expect.arrayContaining(['creator:1', 'creator:2', 'creator:3']))
+    expect(summariesKeys(0)).toHaveLength(3)
 
     await waitFor(() => expect(screen.getAllByTestId('creator-row').length).toBe(3))
   })
 
   it('complete unread counts are shown only when upcoming_complete is true', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 77, name: 'Writer A', roles: ['writer'] }],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:77': { display_name: 'Writer A', average_rating: 4.1, ratings_count: 4, upcoming_count: 9 },
     }, { upcoming_complete: true }))
 
@@ -174,10 +191,10 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   })
 
   it('partial upcoming coverage shows 9+ unread with accessible label', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 88, name: 'Artist B', roles: ['penciler'] }],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:88': { display_name: 'Artist B', average_rating: 4.2, ratings_count: 3, upcoming_count: 9 },
     }, { upcoming_complete: false }))
 
@@ -188,10 +205,10 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   })
 
   it('partial rating coverage is represented honestly with + and accessible text', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 91, name: 'Writer C', roles: ['writer'] }],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:91': { display_name: 'Writer C', average_rating: 3.8, ratings_count: 17, upcoming_count: 2 },
     }, { ratings_complete: false, upcoming_complete: true }))
 
@@ -202,10 +219,10 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   })
 
   it('partial read-unrated coverage is a labelled lower bound, not an exact count', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 92, name: 'Writer D', roles: ['writer'] }],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:92': {
         display_name: 'Writer D',
         average_rating: 4.1,
@@ -222,21 +239,21 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   })
 
   it('creators without stable ID render name/roles without guessed analytics lookup', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [
         { creator_id: 100, name: 'Stable One', roles: ['writer'] },
         { creator_id: null, name: 'Unknown ID', roles: ['cover'] },
         { creator_id: null, name: 'No ID Field', roles: ['writer'] },
       ],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:100': { display_name: 'Stable One', average_rating: 4.5, ratings_count: 2, upcoming_count: 1 },
     }))
 
     renderIdentity()
-    await waitFor(() => expect(getSummaries).toHaveBeenCalledWith(['creator:100']))
-    expect(getSummaries.mock.calls[0][0]).not.toContain('creator:null')
-    expect(getSummaries.mock.calls[0][0].length).toBe(1)
+    await waitFor(() => expect(summariesKeys(0)).toEqual(['creator:100']))
+    expect(summariesKeys(0)).not.toContain('creator:null')
+    expect(summariesKeys(0)).toHaveLength(1)
 
     await waitFor(() => expect(screen.getByText('Unknown ID')).toBeInTheDocument())
     expect(screen.getByText('No ID Field')).toBeInTheDocument()
@@ -249,48 +266,48 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   })
 
   it('does not block creator names while analytics are loading', async () => {
-    let resolveSummaries!: (value: Awaited<ReturnType<typeof creatorsApi.getSummaries>>) => void
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    const heldSummaries = heldLedger<ReturnType<typeof summariesResponse>>()
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 200, name: 'Loading Creator', roles: ['writer'] }],
     }))
-    getSummaries.mockImplementation(
-      () => new Promise<Awaited<ReturnType<typeof creatorsApi.getSummaries>>>((resolve) => { resolveSummaries = resolve }),
-    )
+    summariesQueue.push(heldSummaries.promise)
 
     renderIdentity()
     await waitFor(() => expect(screen.getByText('Loading Creator')).toBeInTheDocument())
-    expect(screen.queryByText(/rated/)).not.toBeInTheDocument()
+    // Scoped to the creator row: the affinity panel's estimate copy (#7023)
+    // legitimately mentions rated comics elsewhere on the surface.
+    expect(within(screen.getByTestId('creator-row')).queryByText(/rated/)).not.toBeInTheDocument()
 
-    resolveSummaries(summariesResponse({
+    heldSummaries.resolve(summariesResponse({
       'creator:200': { display_name: 'Loading Creator', average_rating: 4.0, ratings_count: 1, upcoming_count: 0 },
     }))
     await waitFor(() => expect(screen.getByText('1 rated')).toBeInTheDocument())
   })
 
   it('retains creator list on analytics failure without error wall', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 300, name: 'Fail Creator', roles: ['writer'] }],
     }))
-    getSummaries.mockRejectedValue(new Error('network failure'))
+    summariesQueue.push({ status: 500, data: { detail: 'network failure' } })
 
     renderIdentity()
     await waitFor(() => expect(screen.getByText('Fail Creator')).toBeInTheDocument())
-    await waitFor(() => expect(getSummaries).toHaveBeenCalled())
+    await waitFor(() => expect(summariesCalls().length).toBeGreaterThan(0))
 
     expect(screen.queryByText(/Failed to load/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Error/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/rated/)).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('creator-row')).queryByText(/rated/)).not.toBeInTheDocument()
   })
 
   it('long creator names/roles/stats wrap without horizontal overflow', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{
         creator_id: 400,
         name: 'A Very Long Creator Name That Should Wrap And Not Cause Horizontal Overflow On Narrow Mobile Viewports',
         roles: ['writer', 'penciler', 'inker', 'colorist with a remarkably long role description'],
       }],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:400': { display_name: 'Long Creator', average_rating: 4.321, ratings_count: 12, upcoming_count: 5 },
     }))
 
@@ -310,10 +327,10 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   })
 
   it('preserves rating precision without rounding away distinctions', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 500, name: 'Precise Creator', roles: ['writer'] }],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:500': { display_name: 'Precise Creator', average_rating: 4.33, ratings_count: 3, upcoming_count: 0 },
     }))
     renderIdentity()
@@ -321,25 +338,25 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
   })
 
   it('does not render 0+ unread when upcoming partial but count is zero', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 600, name: 'Zero Upcoming', roles: ['writer'] }],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:600': { display_name: 'Zero Upcoming', average_rating: 4.0, ratings_count: 2, upcoming_count: 0 },
     }, { upcoming_complete: false }))
     renderIdentity()
     await waitFor(() => expect(screen.getByText('Zero Upcoming')).toBeInTheDocument())
-    await waitFor(() => expect(getSummaries).toHaveBeenCalled())
+    await waitFor(() => expect(summariesCalls().length).toBeGreaterThan(0))
     // Should not show 0+ unread (omit when zero and partial)
     expect(screen.queryByText('0+ unread')).not.toBeInTheDocument()
     expect(screen.queryByText('0 unread')).not.toBeInTheDocument()
   })
 
   it('links stable creator names to creator detail and shows read-unrated counts', async () => {
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [{ creator_id: 700, name: 'Linked Creator', roles: ['writer'] }],
     }))
-    getSummaries.mockResolvedValue({
+    servedSummaries = ({
       summaries: {
         'creator:700': {
           canonical_creator_key: 'creator:700',
@@ -372,14 +389,14 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
 
   it('loads highest-rated other comics on demand, excludes current issue, and uses bounded detail fetch', async () => {
     const user = userEvent.setup()
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       comicvine_issue_id: '999',
       creators: [{ creator_id: 800, name: 'Top Rated', roles: ['writer'] }],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:800': { display_name: 'Top Rated', average_rating: 4.5, ratings_count: 4, upcoming_count: 0 },
     }))
-    getDetail.mockResolvedValue(creatorDetailResponse({
+    servedDetail = (creatorDetailResponse({
       highestRatedIssues: [
         { issue_id: 1, issue_number: '1', thread_id: 10, thread_title: 'Current Series', effective_rating: 5.0, roles: ['writer'], sort_key: '1' },
         { issue_id: 2, issue_number: '2', thread_id: 10, thread_title: 'Other Series A', effective_rating: 4.5, roles: ['writer'], sort_key: '2' },
@@ -387,18 +404,19 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
         { issue_id: 3, issue_number: '7', thread_id: 11, thread_title: 'Duplicate Row', effective_rating: 3.0, roles: ['writer'], sort_key: '4' },
       ],
     }))
-    getCards.mockResolvedValue([
+    servedCards = ([
       { issue_id: 2, thread_id: 10, thread_title: 'Other Series A', issue_number: '2', status: 'read', rating: 4.5, mapping_state: 'confirmed', has_confirmed_identity: true, cover_image_url: 'https://example.test/c2.jpg' },
       { issue_id: 3, thread_id: 11, thread_title: 'Other Series B', issue_number: '7', status: 'read', rating: 4.0, mapping_state: 'confirmed', has_confirmed_identity: true, cover_image_url: 'https://example.test/c3.jpg' },
     ])
 
     renderIdentity(1)
     await screen.findByText('Top Rated')
-    expect(getDetail).not.toHaveBeenCalled()
+    expect(transport.calls('GET /api/v2/creators/creator%3A800')).toEqual([])
 
     await user.click(screen.getByRole('button', { name: 'Show other comics rated by Top Rated' }))
 
-    await waitFor(() => expect(getDetail).toHaveBeenCalledWith('creator:800', { limit: 1 }))
+    await waitFor(() => expect(transport.calls('GET /api/v2/creators/creator%3A800')).toHaveLength(1))
+    expect(transport.calls('GET /api/v2/creators/creator%3A800')[0]?.query.limit).toEqual(['1'])
     await waitFor(() => expect(screen.getByText(/Other Series B/)).toBeInTheDocument())
     expect(screen.queryByText('Current Series')).not.toBeInTheDocument() // current issue excluded
     expect(screen.queryByText('Duplicate Row')).not.toBeInTheDocument() // canonical issue deduped
@@ -407,22 +425,22 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
     expect(detailLinks).toHaveLength(2)
     expect(detailLinks[0]).toHaveAttribute('href', '/thread/10?issue=2#issue-2')
     expect(detailLinks[1]).toHaveAttribute('href', '/thread/11?issue=3#issue-3')
-    expect(getCards).toHaveBeenCalled()
+    expect(transport.calls('POST /api/v2/issues/cards').length).toBeGreaterThan(0)
   })
 
   it('shows qualifying team chemistry on demand for creators on the selected comic', async () => {
     const user = userEvent.setup()
-    getIntelligence.mockResolvedValue(baseIntelligence({
+    servedIntelligence = (baseIntelligence({
       creators: [
         { creator_id: 900, name: 'Writer One', roles: ['writer'] },
         { creator_id: 901, name: 'Artist Two', roles: ['artist'] },
       ],
     }))
-    getSummaries.mockResolvedValue(summariesResponse({
+    servedSummaries = (summariesResponse({
       'creator:900': { display_name: 'Writer One', average_rating: 4.0, ratings_count: 3, upcoming_count: 0 },
       'creator:901': { display_name: 'Artist Two', average_rating: 3.5, ratings_count: 2, upcoming_count: 0 },
     }))
-    getChemistry.mockResolvedValue(teamChemistryResponse({
+    servedChemistry = (teamChemistryResponse({
       pairs: [
         teamPair({
           pairKey: 'creator:900|creator:901',
@@ -447,10 +465,10 @@ describe('ComicIdentity creator analytics (issues #2029, #5998)', () => {
 
     renderIdentity()
     await screen.findByText('Writer One')
-    expect(getChemistry).not.toHaveBeenCalled()
+    expect(transport.calls('GET /api/v2/creators/team-chemistry')).toEqual([])
 
     await user.click(screen.getByRole('button', { name: 'Show collaboration on this issue' }))
-    await waitFor(() => expect(getChemistry).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(transport.calls('GET /api/v2/creators/team-chemistry')).toHaveLength(1))
     expect(await screen.findByText('Writer One + Artist Two')).toBeInTheDocument()
     expect(screen.getByText(/4.25 avg/)).toBeInTheDocument()
     expect(screen.getByText(/4 shared rated issues/)).toBeInTheDocument()

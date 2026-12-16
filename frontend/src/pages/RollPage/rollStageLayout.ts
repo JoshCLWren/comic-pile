@@ -43,32 +43,24 @@ export function resolveProductionDie(value: number): ProductionDie {
 }
 
 /**
- * Creator showcase wall geometry (issue #6515).
+ * Ambient wall geometry (issue #6870, replacing the #6515 banks).
  *
- * The idle desktop Roll stage shows two tight 2×2 cover banks beside the die.
- * These constants describe presentation only; the wall is mounted only when
- * the measured stage leaves enough spare space beyond the die for both banks,
- * so a narrow window never reserves blank tracks or hides the die.
+ * The idle Roll stage paints one shared connected cover canvas behind the
+ * die, so the wall needs no spare width beside the die: it fills whatever
+ * stage was measured. The minima below only keep a squeezed or unmeasured
+ * stage (a tiny zoomed window, a zero-size jsdom box) from mounting a wall
+ * whose tiles and foreground band would crowd the die. Presentation only;
+ * the authoritative pool and die geometry never pass through here.
  */
-const SHOWCASE_TILE_WIDTH = 84
-const SHOWCASE_TILE_GAP = 6
-/** One 2×2 bank: two tiles plus the tight inner gap. */
-export const SHOWCASE_BANK_WIDTH = SHOWCASE_TILE_WIDTH * 2 + SHOWCASE_TILE_GAP
-/** Clear breathing room between a bank and the die. */
-const SHOWCASE_SIDE_CLEARANCE = 24
-/** Both banks plus their clearance must fit beside the die. */
-const SHOWCASE_MIN_SPARE_WIDTH = (SHOWCASE_BANK_WIDTH + SHOWCASE_SIDE_CLEARANCE) * 2
-/** Minimum stage height for two stacked covers, meta and controls. */
-const SHOWCASE_MIN_HEIGHT = 380
+const SHOWCASE_MIN_STAGE_WIDTH = 300
+const SHOWCASE_MIN_STAGE_HEIGHT = 300
 
 /**
- * Whether the measured Roll stage has enough spare space for the idle wall.
- * Width is judged against the rendered die size; height keeps the bank, meta
- * and controls from crowding the caption or candidate control.
+ * Whether the measured Roll stage is large enough for the idle ambient wall.
  */
-export function hasShowcaseSpace(width: number, height: number, dieSize: number): boolean {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || !Number.isFinite(dieSize)) return false
-  return width - dieSize >= SHOWCASE_MIN_SPARE_WIDTH && height >= SHOWCASE_MIN_HEIGHT
+export function hasAmbientWallSpace(width: number, height: number): boolean {
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return false
+  return width >= SHOWCASE_MIN_STAGE_WIDTH && height >= SHOWCASE_MIN_STAGE_HEIGHT
 }
 
 /**

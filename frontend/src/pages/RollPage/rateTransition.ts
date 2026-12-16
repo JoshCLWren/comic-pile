@@ -3,7 +3,7 @@ import { coverUrlForDisplay } from '../../utils/coverImageSource'
 
 /** One eased transport from the projected face to the Rate artwork (#6638). */
 export const COVER_TRANSPORT_MS = 320
-/** Opacity-only upgrade from the medium cover to the decoded original (#6638). */
+/** Opacity-only upgrade from the hero cover to the decoded original (#6638). */
 export const COVER_CROSSFADE_MS = 120
 
 /** Viewport-space rectangle captured immediately before a transition. */
@@ -75,8 +75,8 @@ export function readDieRect(face?: number | null): TransitionRect | null {
 
 /**
  * Exact cover URL already painted on the projected face image. The die art
- * layer requests the compact variant, so this is the honest same-issue
- * fallback while the medium Rate cover loads (#6638).
+ * layer requests the hero variant, so this is the honest same-issue
+ * fallback while the Rate cover loads (#6638, #7087).
  */
 export function readDieFaceCoverSrc(face?: number | null): string | null {
   const image = projectedFaceImage(face)
@@ -100,7 +100,7 @@ export function coverUrlForSettledFace(
   face: number,
 ): string | null {
   const entry = faceArt.find((art) => art.face === face)
-  return entry?.coverUrl ? coverUrlForDisplay(entry.coverUrl, 'featured') : null
+  return entry?.coverUrl ? coverUrlForDisplay(entry.coverUrl, 'hero') : null
 }
 
 /**

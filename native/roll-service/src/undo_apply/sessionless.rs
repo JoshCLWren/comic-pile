@@ -1,12 +1,12 @@
 //! Sessionless per-action undo restore (#3230).
 //!
 //! `POST /api/v2/undo/snapshots/{snapshot_id}/restore` is the durable
-//! event/operation-keyed correction path. The legacy
-//! `/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore` route stays
-//! mounted for wire compatibility only until #5886 deletes it and its clients.
-//! This path never reads or writes a reading-session row: ownership comes from
-//! the snapshot and its bound event, and the recorded undo event has
-//! `session_id = NULL` so owner-scoped die/activity projections see it.
+//! event/operation-keyed correction path. The legacy session-keyed route
+//! (`/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`) is deleted
+//! (#3230) and tombstoned at the ingress. This path never reads or writes a
+//! reading-session row: ownership comes from the snapshot and its bound
+//! event, and the recorded undo event has `session_id = NULL` so
+//! owner-scoped die/activity projections see it.
 
 use super::*;
 
@@ -148,6 +148,7 @@ pub async fn undo_snapshot(
 ) -> Result<StatusCode, ApiError> {
     const MAX_RETRIES: u32 = 3;
     const INITIAL_DELAY_MS: u64 = 100;
+    const MAX_DELAY_MS: u64 = 1_000;
 
     for attempt in 0..MAX_RETRIES {
         let mut pending = db::checkout(&state).await?;
@@ -227,7 +228,6 @@ pub async fn undo_snapshot(
 
             record_undo_event(
                 &tx,
-                None,
                 user.id(),
                 snapshot_id,
                 Some(snapshot_event_id),
@@ -249,7 +249,9 @@ pub async fn undo_snapshot(
                 let is_deadlock = matches!(&error, ApiError::DeadlockDetected);
                 if is_deadlock && attempt < MAX_RETRIES - 1 {
                     tokio::time::sleep(std::time::Duration::from_millis(
-                        INITIAL_DELAY_MS * (2_u64.pow(attempt)),
+                        INITIAL_DELAY_MS
+                            .saturating_mul(2_u64.saturating_pow(attempt))
+                            .min(MAX_DELAY_MS),
                     ))
                     .await;
                     continue;
@@ -323,8 +325,8 @@ mod tests {
                  UPDATE threads SET next_unread_issue_id = 9402 WHERE id = 9301;
                  INSERT INTO events (id, user_id, type, timestamp, thread_id)
                  VALUES (9601, 9201, 'issues_created', NOW(), 9301);
-                 INSERT INTO snapshots (id, session_id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
-                 VALUES (9501, NULL, 9201, 9601,
+                 INSERT INTO snapshots (id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
+                 VALUES (9501, 9201, 9601,
                    '{\"_version\": 2, \"9301\": {\"uses_issue_tracking\": true, \"issue_changes\": [{\"id\": 9401, \"number\": \"1\", \"status\": \"unread\", \"read_at\": null, \"position\": 1, \"catalog_issue_id\": null}], \"created_issues\": [{\"id\": 9402}], \"issues_remaining\": 1, \"total_issues\": 1, \"next_unread_issue_id\": 9401, \"reading_progress\": \"in_progress\", \"last_rating\": null}}'::json,
                    '{}'::json, NOW(), NOW() + interval '90 days', 'Before Edit Series add', 'delta', 2);",
             )
@@ -435,5 +437,62 @@ mod tests {
             .expect("created issue count")
             .get(0);
         assert_eq!(created, 1, "rejection mutates nothing");
+    }
+
+    /// #3230: expired evidence (past its 90-day bound) and full-replay
+    /// payloads answer as missing, mutate nothing, and stay stored;
+    /// expiration and rejection are non-destructive.
+    #[tokio::test]
+    async fn rejected_evidence_answers_as_missing_without_mutating_state() {
+        // Expired evidence: past its 90-day bound. Scoped so the fixture's
+        // reset guard drops before the next fixture call re-locks.
+        {
+            let (state, user, _guard) = sessionless_fixture().await;
+            let connection = db::checkout(&state).await.expect("fixture connection");
+            connection
+                .execute(
+                    "UPDATE snapshots SET expires_at = NOW() - interval '1 day' WHERE id = 9501",
+                    &[],
+                )
+                .await
+                .expect("expire evidence");
+            drop(connection);
+            let error = undo_snapshot(Path(9501), user, State(state.clone()))
+                .await
+                .expect_err("expired evidence is not a restore point");
+            assert_eq!(error.status(), StatusCode::NOT_FOUND);
+        }
+
+        // Full-replay payload: retired restore-to-start shape.
+        let (state, user, _guard) = sessionless_fixture().await;
+        let connection = db::checkout(&state).await.expect("fixture connection");
+        connection
+            .execute(
+                "UPDATE snapshots SET thread_states = '{\"_version\": 2, \"9301\": {\"uses_issue_tracking\": true, \"issue_states\": [{\"id\": 9401, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}]}}'::json WHERE id = 9501",
+                &[],
+            )
+            .await
+            .expect("rewrite payload as full replay");
+        drop(connection);
+        let error = undo_snapshot(Path(9501), user, State(state.clone()))
+            .await
+            .expect_err("full replay payload is not a restore point");
+        assert_eq!(error.status(), StatusCode::NOT_FOUND);
+
+        let connection = db::checkout(&state)
+            .await
+            .expect("post-rejection connection");
+        let surviving: i64 = connection
+            .query_one("SELECT count(*) FROM issues WHERE id = 9402", &[])
+            .await
+            .expect("created issue count")
+            .get(0);
+        assert_eq!(surviving, 1, "rejection deletes nothing");
+        let stored: i64 = connection
+            .query_one("SELECT count(*) FROM snapshots WHERE id = 9501", &[])
+            .await
+            .expect("evidence row")
+            .get(0);
+        assert_eq!(stored, 1, "rejected evidence row remains stored");
     }
 }

@@ -14,13 +14,8 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
-
-static NEXT_TEST_CLIENT: AtomicUsize = AtomicUsize::new(1);
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -29,90 +24,10 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
-async fn setup_user(
-    prefix: &str,
-) -> (
-    Arc<AppState>,
-    String,
-    String,
-    i32,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
-    let url = comicpile_roll_service::test_support::database_url().await;
-    let state = Arc::new(
-        AppState::new(
-            Config::from_lookup(|key| match key {
-                "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-                "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
-                "RUST_ROLL_POOL_SIZE" => Some("2".into()),
-                _ => None,
-            })
-            .unwrap(),
-        )
-        .unwrap(),
-    );
-    let guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) = register_user(&state, &username).await;
-    (state, token, csrf, user_id, guard)
-}
+#[path = "thread_issues_v1_http/support.rs"]
+mod support;
 
-async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_TEST_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery"
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .expect("csrf cookie")
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
-    let user_id: i32 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
-    (token, csrf, user_id)
-}
-
-async fn register_extra_user(state: &Arc<AppState>, prefix: &str) -> (String, String, i32) {
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    register_user(state, &username).await
-}
+use support::{register_extra_user, setup_user, setup_user_pool8};
 
 async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {
     let response = router(state.clone()).oneshot(request).await.unwrap();
@@ -1169,7 +1084,7 @@ async fn migrate_to_issues_simple_infers_total_and_marks_earlier_read() {
 }
 
 #[tokio::test]
-async fn set_current_issue_marks_earlier_read_and_pins_session() {
+async fn set_current_issue_marks_earlier_read_without_a_session() {
     let (state, token, csrf, user_id, _guard) = setup_user("tiss-current").await;
     let (other_token, other_csrf, _other_user) =
         register_extra_user(&state, "tiss-current-other").await;
@@ -1222,17 +1137,15 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
         .unwrap()
         .get(0);
     assert!(read_at_cleared);
-    let session = conn
+    let row = conn
         .query_one(
-            "SELECT pending_thread_id, pending_issue_id, pending_thread_updated_at IS NOT NULL \
-             FROM sessions WHERE user_id = $1 AND ended_at IS NULL",
+            "SELECT (SELECT count(*) FROM sessions WHERE user_id = $1), (SELECT session_id FROM events WHERE user_id = $1 AND selection_method = 'manual' ORDER BY id DESC LIMIT 1)",
             &[&user_id],
         )
         .await
         .unwrap();
-    assert_eq!(session.get::<_, Option<i32>>(0), Some(thread));
-    assert_eq!(session.get::<_, Option<i32>>(1), Some(ids[1]));
-    assert!(session.get::<_, bool>(2));
+    assert_eq!(row.get::<_, i64>(0), 0);
+    assert_eq!(row.get::<_, Option<i32>>(1), None);
     let thread_row = conn
         .query_one(
             "SELECT next_unread_issue_id, issues_remaining FROM threads WHERE id = $1",
@@ -1297,16 +1210,17 @@ async fn set_current_issue_marks_earlier_read_and_pins_session() {
     assert_eq!(still, Some(ids[1]));
 }
 
+/// Event-derived pending pair (#4350), mirroring `reading_session_write`.
 async fn pending_pair(conn: &Conn, user_id: i32) -> (Option<i32>, Option<i32>) {
     let row = conn
-        .query_one(
-            "SELECT pending_thread_id, pending_issue_id FROM sessions \
-             WHERE user_id = $1 AND ended_at IS NULL",
+        .query_opt(
+            "WITH newest AS (SELECT id, thread_id, issue_id FROM (SELECT id, selected_thread_id AS thread_id, issue_id FROM events WHERE user_id = $1 AND type = 'roll' AND selected_thread_id IS NOT NULL UNION ALL SELECT id, thread_id, NULL::int FROM events WHERE user_id = $1 AND type = 'unsnooze' AND thread_id IS NOT NULL) s ORDER BY id DESC LIMIT 1) SELECT thread_id, issue_id FROM newest n WHERE NOT EXISTS (SELECT 1 FROM events c WHERE c.user_id = $1 AND c.id > n.id AND (c.type = 'reset_dice' OR (c.context->>'source' = 'roll_offer' AND (c.issue_id = n.issue_id OR (n.issue_id IS NULL AND c.thread_id = n.thread_id)))))",
             &[&user_id],
         )
         .await
         .unwrap();
-    (row.get(0), row.get(1))
+    row.map(|row| (row.get(0), row.get(1)))
+        .unwrap_or((None, None))
 }
 
 #[tokio::test]
@@ -1398,13 +1312,14 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
         .get(0);
     assert_eq!(event_count, 1);
 
-    // Legacy tail: a session snooze list is inert. The accepted pick neither
-    // reads nor rewrites it and records no unsnooze; the browser drops its own
-    // cookie entry (#6029).
+    // Legacy tail: a bridged session snooze list is inert. The accepted pick
+    // neither reads nor rewrites it and records no unsnooze (#6029).
     conn.execute(
-        "UPDATE sessions SET snoozed_thread_ids = $1 \
-         WHERE user_id = $2 AND ended_at IS NULL",
-        &[&json!([thread]), &user_id],
+        "INSERT INTO sessions
+             (id, user_id, started_at, start_die, pending_thread_id,
+              pending_issue_id, snoozed_thread_ids)
+         VALUES (1, $1, NOW(), 6, $2, $3, $4)",
+        &[&user_id, &thread, &ids[1], &json!([thread])],
     )
     .await
     .unwrap();
@@ -1478,34 +1393,6 @@ async fn set_current_issue_rejects_inactive_threads() {
 /// Queue advisory-lock namespace mirrored from `queue::QUEUE_LOCK_NAMESPACE`
 /// (pub(crate)); used to hold the queue lock while racing two writers.
 const QUEUE_LOCK_NAMESPACE: i32 = 699001;
-
-async fn setup_user_pool8(
-    prefix: &str,
-) -> (
-    Arc<AppState>,
-    String,
-    String,
-    i32,
-    tokio::sync::MutexGuard<'static, ()>,
-) {
-    let url = comicpile_roll_service::test_support::database_url().await;
-    let state = Arc::new(
-        AppState::new(
-            Config::from_lookup(|key| match key {
-                "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-                "RUST_ROLL_JWT_SECRET" => Some("synthetic-roll-routes-secret".into()),
-                "RUST_ROLL_POOL_SIZE" => Some("8".into()),
-                _ => None,
-            })
-            .unwrap(),
-        )
-        .unwrap(),
-    );
-    let guard = comicpile_roll_service::test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
-    let (token, csrf, user_id) = register_user(&state, &username).await;
-    (state, token, csrf, user_id, guard)
-}
 
 async fn queue_lock_waiters(conn: &Conn, user_id: i32) -> i64 {
     conn.query_one(

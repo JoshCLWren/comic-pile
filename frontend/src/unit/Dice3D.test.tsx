@@ -315,6 +315,37 @@ it('resizes the renderer when a hidden container becomes visible', () => {
   expect(disconnect).toHaveBeenCalled()
 })
 
+it('pins the GL viewport to the floored drawing buffer at a fractional DPR (#7129)', () => {
+  const dpr = 1.0909090909090908
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: dpr })
+  try {
+    let resizeCallback: ResizeObserverCallback | undefined
+    class ResizeObserverMock {
+      constructor(callback: ResizeObserverCallback) { resizeCallback = callback }
+      observe = vi.fn()
+      disconnect = vi.fn()
+      unobserve = vi.fn()
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+    const { container, unmount } = render(<Dice3D sides={4} value={1} />)
+    expect(diceMock.setViewportCalls.at(-1)).toEqual([0, 0, 218 / dpr, 218 / dpr])
+    // SAFETY: Dice3D always mounts the .dice-3d container div, so the selector result is the expected element here.
+    const el = container.querySelector('.dice-3d') as HTMLDivElement
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: 350 })
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 480 })
+    act(() => {
+      // SAFETY: mocked ResizeObserver entry objects carry no fields; the callback only inspects the entry list length.
+      resizeCallback?.([], {} as ResizeObserver)
+    })
+    expect(diceMock.setSizeCalls.at(-1)).toEqual([350, 480])
+    expect(diceMock.setViewportCalls.at(-1)).toEqual([0, 0, 381 / dpr, 523 / dpr])
+    expect(diceMock.setScissorCalls.at(-1)).toEqual([0, 0, 381 / dpr, 523 / dpr])
+    unmount()
+  } finally {
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 })
+  }
+})
+
 it('skips resize observation when ResizeObserver is unavailable', () => {
   vi.stubGlobal('ResizeObserver', undefined)
 
@@ -386,6 +417,9 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
       tick: (timestamp: number) => act(() => { nextFrame?.(timestamp) }),
     }
   }
+
+  // One renderer frame: Dice3D's animate-loop delta fallback is 16ms.
+  const FRAME_INTERVAL_MS = 16
 
   it('rotates slowly on renderer time and pauses when the page is hidden', () => {
     const frames = frameDriver()
@@ -483,10 +517,8 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
         const midY = mesh?.rotation.y ?? 0
         expect(Math.abs(midX) + Math.abs(midY)).toBeGreaterThan(0.4)
 
-        // Advance on the renderer's own clock, never a real-time wait.
-        for (let at = 1500; at <= 1000 + SPIN_DURATION_MS + 100; at += 100) {
-          frames.tick(at)
-        }
+        // Advance on the renderer's own clock, frame by frame to one frame past the spin duration.
+        for (let at = 1400 + FRAME_INTERVAL_MS; at <= 1000 + SPIN_DURATION_MS + FRAME_INTERVAL_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
         expect(onSettled).toHaveBeenCalledTimes(1)
         expect(onSettled).toHaveBeenCalledWith(token, face)
 
@@ -557,7 +589,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     )
     frames.tick(1000)
     frames.tick(1500)
-    for (let at = 1600; at <= 1000 + SPIN_DURATION_MS + 100; at += 100) frames.tick(at)
+    for (let at = 1500 + FRAME_INTERVAL_MS; at <= 1000 + SPIN_DURATION_MS + FRAME_INTERVAL_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
 
     const root = container.querySelector('.dice-3d')
     expect(onSettled).toHaveBeenCalledWith(91, 4)
@@ -796,6 +828,43 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     rerender(<Dice3D {...props} />)
     frames.tick(5016)
     expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.02)
+    unmount()
+  })
+
+  it('keeps the presented pose non-zero on the new solid when it switches (#6965)', () => {
+    const frames = frameDriver()
+    const { rerender, unmount } = render(<Dice3D sides={6} value={1} />)
+    frames.tick(1000)
+    const presented = diceMock.lastMesh
+    if (presented == null) throw new Error('the mounted die must have a mesh')
+    presented.rotation.x = 1.1
+    presented.rotation.y = 0.6
+    presented.rotation.z = -0.2
+
+    rerender(<Dice3D sides={20} value={7} />)
+    const rebuilt = diceMock.lastMesh
+    if (rebuilt == null) throw new Error('the rebuilt die must have a mesh')
+    expect(rebuilt).not.toBe(presented)
+    // The rebuilt d20 starts from the carried pose, never the zero pose.
+    expect(Math.hypot(rebuilt.rotation.x, rebuilt.rotation.y, rebuilt.rotation.z)).toBeGreaterThan(0.5)
+    expect(rebuilt.rotation.set).toHaveBeenCalledWith(1.1, 0.6, -0.2)
+    unmount()
+  })
+
+  it('re-targets a rolling die to the new denomination value instead of the old solid target (#6965)', () => {
+    const frames = frameDriver()
+    const onRollComplete = vi.fn()
+    const { rerender, unmount } = render(<Dice3D sides={6} value={6} onRollComplete={onRollComplete} />)
+    frames.tick(1000)
+    rerender(<Dice3D sides={6} value={6} isRolling onRollComplete={onRollComplete} />)
+    frames.tick(1016)
+
+    // Mid-roll denomination switch: the rebuild clears the stale target, and
+    // the value effect re-aims at face 7 of the new solid once rolling ends.
+    rerender(<Dice3D sides={20} value={7} isRolling onRollComplete={onRollComplete} />)
+    rerender(<Dice3D sides={20} value={7} onRollComplete={onRollComplete} />)
+    for (let at = 1032; at <= 3000; at += 16) frames.tick(at)
+    expect(onRollComplete).toHaveBeenCalled()
     unmount()
   })
 

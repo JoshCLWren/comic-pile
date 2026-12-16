@@ -12,13 +12,9 @@ use axum::{
 };
 use comicpile_roll_service::{router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 use tower::ServiceExt;
 
-static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
 const VOLUME_NAME: &str = "Cosmic Odyssey";
 const ISSUE_COUNT: i32 = 3;
 
@@ -77,51 +73,10 @@ async fn setup(pool_size: usize) -> Ctx {
         .expect("disposable PostgreSQL required");
     let guard = test_support::reset_for_test(&state).await;
     let username = format!("commit-rows-{}-{}", std::process::id(), unique_suffix());
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/v2/auth/register")
-                .header(
-                    "x-forwarded-for",
-                    format!(
-                        "2001:db8::{:x}",
-                        NEXT_CLIENT.fetch_add(1, Ordering::Relaxed)
-                    ),
-                )
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({
-                        "username": username,
-                        "email": format!("{username}@example.com"),
-                        "password": "correct-horse-battery",
-                    })
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let status = response.status();
-    let csrf = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|cookie| cookie.to_str().ok())
-        .find_map(|cookie| cookie.strip_prefix("csrf_token="))
-        .and_then(|cookie| cookie.split(';').next())
-        .unwrap()
-        .to_owned();
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-    let body: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let token = body["access_token"].as_str().unwrap().to_owned();
+    let (token, csrf, user_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
     let connection = state.pool.get().await.unwrap();
-    let user_id: i32 = connection
-        .query_one("SELECT id FROM users WHERE username = $1", &[&username])
-        .await
-        .unwrap()
-        .get(0);
+
     let thread_id: i32 = connection
         .query_one(
             "INSERT INTO threads (user_id, title, issues_remaining, queue_position,

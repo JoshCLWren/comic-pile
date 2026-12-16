@@ -40,13 +40,14 @@ export interface AmbientControls {
 function mergeSpotlight(
   spotlight: AmbientCoverReference[],
   pool: AmbientCoverReference[],
+  failed: Set<string> = new Set(),
 ): AmbientCoverReference[] {
   if (spotlight.length === 0) return pool
   const seen = new Set<string>()
   const merged: AmbientCoverReference[] = []
   for (const reference of [...spotlight, ...pool]) {
     const src = coverUrlForDisplay(reference.coverUrl, 'compact')
-    if (!src || seen.has(src)) continue
+    if (!src || seen.has(src) || failed.has(src)) continue
     seen.add(src)
     merged.push({ id: reference.id, coverUrl: src })
   }
@@ -114,7 +115,7 @@ export function useAmbientCovers(
     refetchOnWindowFocus: false,
   })
   const pool = useMemo(
-    () => mergeSpotlight(stableSpotlight, usable(data?.pages ?? [], failed)),
+    () => mergeSpotlight(stableSpotlight, usable(data?.pages ?? [], failed), failed),
     [data, failed, stableSpotlight],
   )
   const { covers, need, rotating } = useAmbientRotation(pool, target, active, !!hasNextPage && !isError)
