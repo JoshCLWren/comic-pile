@@ -384,6 +384,8 @@ primaries AS (
       LEFT JOIN snooze_rolls sr ON sr.snooze_id = e.id
       LEFT JOIN rating_pairs dice ON dice.dice_id = e.id
      WHERE e.user_id = $1
+       -- Internal reading-mode storage events (#4350) are not activity.
+       AND e.type <> 'reading_mode'
        AND dice.dice_id IS NULL
        -- A snoozed roll is emitted as the snooze's companion, never twice.
        AND NOT EXISTS (SELECT 1 FROM snooze_rolls sr2 WHERE sr2.roll_id = e.id)
@@ -943,7 +945,7 @@ mod tests {
         (1050517, "rate", Some(10), Some(8), Some(4.5)),
     ];
 
-    async fn seeded_state(
+    pub(super) async fn seeded_state(
         statements: &str,
     ) -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
         let _admin = crate::test_support::required_test_admin_url();
@@ -1009,7 +1011,11 @@ mod tests {
         .map(|Json(response)| response)
     }
 
-    async fn all_pages(state: &Arc<AppState>, user_id: i32, limit: i64) -> Vec<ActivityItem> {
+    pub(super) async fn all_pages(
+        state: &Arc<AppState>,
+        user_id: i32,
+        limit: i64,
+    ) -> Vec<ActivityItem> {
         all_pages_with_filters(state, user_id, limit, ActivityFilters::default()).await
     }
 

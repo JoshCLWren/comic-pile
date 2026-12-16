@@ -7,15 +7,11 @@
 //!
 //! Parity notes (Python oracle is `app/services/reading_mode.py` +
 //! `app/services/reading_quiz.py`):
-//! - Session resolution is `reading_session::initialize` (get-or-create with
-//!   advisory lock, projection + start snapshot) on the write paths that
-//!   must durably store mode state (PUT, suggestion), matching Python
-//!   `get_or_create`. GET and dismissal are sessionless (#4350): they
-//!   resolve the live session read-only and create no row — a reader
-//!   without one gets the same null fields with `suggested=false` that a
-//!   freshly created row would have returned. Mode state still lives only
-//!   on the sessions row, so PUT/suggestion storage remains bridged until
-//!   an event-derived home exists.
+//! - All four operations are sessionless (#4350): no `initialize`, no
+//!   session row created. Writers record each transition as a
+//!   `reading_mode` event (and update the legacy row when a live one
+//!   exists); the newest such event wins over row columns, which remain
+//!   only the pre-event fallback. Responses never expose a session id.
 //! - `PUT /api/v2/reading-mode` validates `source` then resolves quiz answers
 //!   before any session work (no session is created on a 422), mirroring the
 //!   Python service order (`if source not in values`, `resolve_quiz_answers`,
@@ -42,7 +38,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use utoipa_axum::router::OpenApiRouter;
 
 /// Current reading-mode state for the active session (wire response).
-#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ReadingModeResponse {
     #[schema(required)]
     pub bandwidth: Option<String>,
@@ -65,6 +61,18 @@ pub struct ReadingModeSetRequest {
 
 fn unprocessable(detail: String) -> ApiError {
     ApiError::Unprocessable(detail)
+}
+
+/// Read-only live-session resolution inside the caller's locked transaction.
+async fn live_session_id(
+    tx: &tokio_postgres::Transaction<'_>,
+    user: AuthenticatedUser,
+) -> Result<Option<i32>, ApiError> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs_f64())
+        .unwrap_or(0.0);
+    reading_session::current_session_id(tx, user, now, SessionPolicy::default()).await
 }
 
 fn is_valid_reading_mode(bandwidth: &str, intent: &str) -> bool {
@@ -126,49 +134,15 @@ pub async fn get_reading_mode(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingModeResponse>, ApiError> {
-    // Sessionless (#4350): resolve the live session read-only under the
-    // per-reader advisory lock initialize used to take, and create nothing.
-    // No live row returns the same null fields + suggested=false that a
-    // freshly created row would have carried.
+    // Sessionless (#4350): resolve read-only under the per-reader advisory
+    // lock, derive effective mode (newest reading_mode event wins over the
+    // legacy row), and create nothing.
     let mut conn = db::checkout(&state).await?;
     let tx = conn.transaction().await.map_err(db::query_error)?;
-    tx.query_one(
-        "SELECT pg_advisory_xact_lock($1::bigint)",
-        &[&(user.id() as i64)],
-    )
-    .await
-    .map_err(db::query_error)?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs_f64())
-        .unwrap_or(0.0);
-    let session_id =
-        reading_session::current_session_id(&tx, user, now, SessionPolicy::default()).await?;
-    let response = match session_id {
-        Some(id) => {
-            let row = tx
-                .query_one(
-                    "SELECT reading_bandwidth, reading_intent, reading_mode_source,
-                            reading_mode_suggested
-                     FROM sessions WHERE id=$1 AND user_id=$2",
-                    &[&id, &user.id()],
-                )
-                .await
-                .map_err(db::query_error)?;
-            ReadingModeResponse {
-                bandwidth: row.get(0),
-                intent: row.get(1),
-                source: row.get(2),
-                suggested: row.get(3),
-            }
-        }
-        None => ReadingModeResponse {
-            bandwidth: None,
-            intent: None,
-            source: None,
-            suggested: false,
-        },
-    };
+    crate::reading_session_write::lock_session(&tx, user).await?;
+    let session_id = live_session_id(&tx, user).await?;
+    let response =
+        crate::reading_session_write::effective_reading_mode(&tx, user, session_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
 }
@@ -225,27 +199,23 @@ pub async fn set_reading_mode(
         )));
     }
 
-    let initialized =
-        reading_session::initialize(&state, user, None, SessionPolicy::default()).await?;
-
-    let conn = db::checkout(&state).await?;
-    let row = conn
-        .query_one(
-            "UPDATE sessions
-             SET reading_bandwidth=$1, reading_intent=$2, reading_mode_source=$3, reading_mode_suggested=false
-             WHERE id=$4 AND user_id=$5
-             RETURNING reading_bandwidth, reading_intent, reading_mode_source, reading_mode_suggested",
-            &[&bandwidth, &intent, &payload.source, &initialized.session.id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-
-    Ok(Json(ReadingModeResponse {
-        bandwidth: row.get(0),
-        intent: row.get(1),
-        source: row.get(2),
-        suggested: row.get(3),
-    }))
+    // Sessionless write (#4350): locks first (queue, then session), then
+    // persist the full state as an event (plus the legacy row update when
+    // a live session exists); no session is created.
+    let mut conn = db::checkout(&state).await?;
+    let tx = conn.transaction().await.map_err(db::query_error)?;
+    queue::lock_queue(&tx, user.id()).await?;
+    crate::reading_session_write::lock_session(&tx, user).await?;
+    let session_id = live_session_id(&tx, user).await?;
+    let response = ReadingModeResponse {
+        bandwidth: Some(bandwidth),
+        intent: Some(intent),
+        source: Some(payload.source.clone()),
+        suggested: false,
+    };
+    crate::reading_session_write::persist_reading_mode(&tx, user, session_id, &response).await?;
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(Json(response))
 }
 
 /// Dismiss the suggestion without changing the current mode.
@@ -265,51 +235,17 @@ pub async fn dismiss_reading_mode_suggestion(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingModeResponse>, ApiError> {
-    // Sessionless when no live row exists (#4350): dismissal only clears a
-    // flag that is already false on the fresh-row defaults, so no row is
-    // created. Global lock order first (queue advisory, then the per-reader
-    // session lock), then the optional bridged update.
+    // Sessionless (#4350): locked tx, effective state, clear only the flag,
+    // persist event (+ legacy row when bridged); no row is created.
     let mut conn = db::checkout(&state).await?;
     let tx = conn.transaction().await.map_err(db::query_error)?;
     queue::lock_queue(&tx, user.id()).await?;
-    tx.query_one(
-        "SELECT pg_advisory_xact_lock($1::bigint)",
-        &[&(user.id() as i64)],
-    )
-    .await
-    .map_err(db::query_error)?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs_f64())
-        .unwrap_or(0.0);
-    let session_id =
-        reading_session::current_session_id(&tx, user, now, SessionPolicy::default()).await?;
-    let response = match session_id {
-        Some(id) => {
-            let row = tx
-                .query_one(
-                    "UPDATE sessions
-                     SET reading_mode_suggested=false
-                     WHERE id=$1 AND user_id=$2
-                     RETURNING reading_bandwidth, reading_intent, reading_mode_source, reading_mode_suggested",
-                    &[&id, &user.id()],
-                )
-                .await
-                .map_err(db::query_error)?;
-            ReadingModeResponse {
-                bandwidth: row.get(0),
-                intent: row.get(1),
-                source: row.get(2),
-                suggested: row.get(3),
-            }
-        }
-        None => ReadingModeResponse {
-            bandwidth: None,
-            intent: None,
-            source: None,
-            suggested: false,
-        },
-    };
+    crate::reading_session_write::lock_session(&tx, user).await?;
+    let session_id = live_session_id(&tx, user).await?;
+    let mut response =
+        crate::reading_session_write::effective_reading_mode(&tx, user, session_id).await?;
+    response.suggested = false;
+    crate::reading_session_write::persist_reading_mode(&tx, user, session_id, &response).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
 }
@@ -331,27 +267,19 @@ pub async fn suggest_reading_mode(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingModeResponse>, ApiError> {
-    let initialized =
-        reading_session::initialize(&state, user, None, SessionPolicy::default()).await?;
-
-    let conn = db::checkout(&state).await?;
-    let row = conn
-        .query_one(
-            "UPDATE sessions
-             SET reading_mode_suggested=true
-             WHERE id=$1 AND user_id=$2
-             RETURNING reading_bandwidth, reading_intent, reading_mode_source, reading_mode_suggested",
-            &[&initialized.session.id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
-
-    Ok(Json(ReadingModeResponse {
-        bandwidth: row.get(0),
-        intent: row.get(1),
-        source: row.get(2),
-        suggested: row.get(3),
-    }))
+    // Sessionless (#4350): locked tx, effective state, set only the flag,
+    // persist event (+ legacy row when bridged); no row is created.
+    let mut conn = db::checkout(&state).await?;
+    let tx = conn.transaction().await.map_err(db::query_error)?;
+    queue::lock_queue(&tx, user.id()).await?;
+    crate::reading_session_write::lock_session(&tx, user).await?;
+    let session_id = live_session_id(&tx, user).await?;
+    let mut response =
+        crate::reading_session_write::effective_reading_mode(&tx, user, session_id).await?;
+    response.suggested = true;
+    crate::reading_session_write::persist_reading_mode(&tx, user, session_id, &response).await?;
+    tx.commit().await.map_err(db::query_error)?;
+    Ok(Json(response))
 }
 
 /// The runtime mount and canonical contract share one registration (#6764).

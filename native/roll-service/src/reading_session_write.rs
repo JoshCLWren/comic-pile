@@ -9,10 +9,16 @@
 use crate::{
     auth::AuthenticatedUser,
     db,
+    reading_mode::ReadingModeResponse,
     reading_session::{self, SessionPolicy},
     ApiError,
 };
 use tokio_postgres::Transaction;
+
+/// Event type carrying reading-mode state transitions (#4350). Internal
+/// storage only: activity primaries exclude it (see `activity.rs`), and no
+/// die/pending derivation reads it.
+pub(crate) const READING_MODE_EVENT: &str = "reading_mode";
 
 /// Newest pending offer derived from `events`: the latest offer-setting
 /// event (`roll` with a selected thread, or an unsnooze restore) that no
@@ -124,4 +130,142 @@ pub(crate) async fn roll_offer_still_pending(
         .is_some_and(|(thread, issue)| {
             issue == Some(issue_id) || (issue.is_none() && thread == thread_id)
         }))
+}
+
+/// Take the per-reader session advisory lock (the lock `initialize` held).
+pub(crate) async fn lock_session(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+) -> Result<(), ApiError> {
+    tx.query_one(
+        "SELECT pg_advisory_xact_lock($1::bigint)",
+        &[&(user.id() as i64)],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
+
+fn mode_from_context(context: &serde_json::Value) -> ReadingModeResponse {
+    let text = |key: &str| {
+        context
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    };
+    ReadingModeResponse {
+        bandwidth: text("bandwidth"),
+        intent: text("intent"),
+        source: text("source"),
+        suggested: context
+            .get("suggested")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+    }
+}
+
+/// Effective reading-mode state: the newest `reading_mode` event wins over
+/// the legacy session-row columns, which are consulted only when no such
+/// event exists. Every mode writer updates both in one transaction, so the
+/// event stream is a superset of row writes — a stale row value (e.g. from
+/// a fresh `initialize` insert) can never shadow a newer event.
+pub(crate) async fn effective_reading_mode(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    session_id: Option<i32>,
+) -> Result<ReadingModeResponse, ApiError> {
+    let event = tx
+        .query_opt(
+            "SELECT context FROM events
+             WHERE user_id = $1 AND type = $2 ORDER BY id DESC LIMIT 1",
+            &[&user.id(), &READING_MODE_EVENT],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if let Some(event) = event {
+        let context: serde_json::Value = event.get(0);
+        return Ok(mode_from_context(&context));
+    }
+    if let Some(id) = session_id {
+        let row = tx
+            .query_opt(
+                "SELECT reading_bandwidth, reading_intent, reading_mode_source,
+                        reading_mode_suggested
+                 FROM sessions WHERE id = $1 AND user_id = $2",
+                &[&id, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        if let Some(row) = row {
+            return Ok(ReadingModeResponse {
+                bandwidth: row.get(0),
+                intent: row.get(1),
+                source: row.get(2),
+                suggested: row.get(3),
+            });
+        }
+    }
+    Ok(ReadingModeResponse {
+        bandwidth: None,
+        intent: None,
+        source: None,
+        suggested: false,
+    })
+}
+
+/// Persist one mode transition: update the legacy session row when a live
+/// one exists (the bridge readers still consult it) and append the
+/// `reading_mode` event carrying the full resulting state — but only when
+/// the effective state actually changes. Repeated no-op dismissals or
+/// suggestions therefore accumulate no durable rows (the #7092 sessionless
+/// dismissal wrote nothing at all). The caller holds the queue+session
+/// locks, so the before-image read and the write are one atomic unit.
+pub(crate) async fn persist_reading_mode(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    session_id: Option<i32>,
+    state: &ReadingModeResponse,
+) -> Result<(), ApiError> {
+    let changed = effective_reading_mode(tx, user, session_id).await? != *state;
+    if let Some(id) = session_id {
+        tx.execute(
+            "UPDATE sessions
+             SET reading_bandwidth=$1, reading_intent=$2, reading_mode_source=$3,
+                 reading_mode_suggested=$4
+             WHERE id=$5 AND user_id=$6",
+            &[
+                &state.bandwidth,
+                &state.intent,
+                &state.source,
+                &state.suggested,
+                &id,
+                &user.id(),
+            ],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
+    if !changed {
+        return Ok(());
+    }
+    let context = serde_json::json!({
+        "bandwidth": state.bandwidth,
+        "intent": state.intent,
+        "source": state.source,
+        "suggested": state.suggested,
+    });
+    tx.execute(
+        "INSERT INTO events (type,user_id,session_id,context,timestamp)
+         VALUES ($1,$2,$3,$4::text::json,NOW())",
+        &[
+            &READING_MODE_EVENT,
+            &user.id(),
+            &session_id,
+            &serde_json::to_string(&context)
+                .map_err(|_| ApiError::Internal("Invalid reading-mode state".to_string()))?,
+        ],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
 }
