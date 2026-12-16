@@ -69,7 +69,7 @@ function installTransport() {
           data: {
             issue_id: issueIdOf(path, AFFINITY),
             status: 'insufficient_history',
-            estimate: 3.5,
+            estimate: null,
             personal_mean: null,
             model: 'fallback_equal_namespaces',
             single_namespace: null,
