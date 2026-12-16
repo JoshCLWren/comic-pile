@@ -241,8 +241,8 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
 /// reported `unresolved` at commit (never silently dropped, never
 /// duplicated), while its confirmed sibling commits; a later exact retry
 /// replays the same outcome byte-for-byte. Without the shared series
-/// mapping the sibling would target a fresh `CBL:` thread instead, which
-/// is the distinct-volume shape covered above.
+/// mapping the sibling would target a fresh source-neutral thread instead,
+/// which is the distinct-volume shape covered above.
 #[tokio::test]
 async fn adoption_unresolved_conflict_sibling_reported_and_replays_7109() {
     let (state, _guard) = database().await;
