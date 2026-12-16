@@ -643,6 +643,9 @@ export default function RollPage() {
                 />
               </FloatingPanel>
             )}
+            <div data-testid="debug-showlastread" style={{ display: 'none' }}>
+              {`lastRead=${lastRead != null} showLastRead=${showLastRead} rateWorkspaceOpen=${rateWorkspaceOpen} lastRated=${rating.lastRated != null}`}
+            </div>
             {!rateWorkspaceOpen && lastRead == null && rating.lastRated != null && (
               <FloatingPanel
                 title="Just rated"
