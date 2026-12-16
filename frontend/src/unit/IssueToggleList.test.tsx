@@ -146,8 +146,7 @@ describe('IssueToggleList', () => {
     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: undefined })
     await renderIssueToggleList()
     fireEvent.click(screen.getByTestId('issue-move-down-1'))
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-    expect(screen.getByTestId('issue-move-down-1')).toHaveFocus()
+    await waitFor(() => expect(screen.getByTestId('issue-move-down-1')).toHaveFocus())
     Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: original })
   })
 

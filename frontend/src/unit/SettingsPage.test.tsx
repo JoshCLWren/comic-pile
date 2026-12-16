@@ -1,52 +1,56 @@
 import { useEffect } from 'react'
-import { act, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsPage from '../pages/SettingsPage'
+import { AuthProvider } from '../App'
 import { APPEARANCE_STORAGE_KEY, initializeAppearance } from '../appearance'
-import { setDefaultHttpClient, type HttpClient } from '../services/httpClient'
+import { clearAccessToken, setAccessToken } from '../services/api'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
-const mockLogout = vi.fn()
-const mockNavigate = vi.fn()
-const mockPost = vi.fn()
 interface TestAuthUser {
   username: string
   email?: string
 }
 
-interface TestAuthUserHolder {
-  current: TestAuthUser | null
+let transport: ReadingListTransport
+let servedUser: TestAuthUser | null
+let logoutResponder: () => LedgerResponse | Promise<LedgerResponse>
+
+function logoutCalls() { return transport.calls('POST /api/v2/auth/logout') }
+
+function LocationProbe() {
+  const location = useLocation()
+  return <output data-testid="location">{location.pathname}</output>
 }
 
-const authUser = vi.hoisted((): TestAuthUserHolder => ({
-  current: { username: 'reader', email: 'reader@example.com' },
-}))
+beforeEach(() => {
+  servedUser = { username: 'reader', email: 'reader@example.com' }
+  logoutResponder = () => ({ data: {} })
+  localStorage.clear()
+  setAccessToken('test-token')
+  const handlers: HandlerMap = {
+    'GET /api/v2/auth/me': () => servedUser
+      ? { data: servedUser }
+      : { status: 401, data: { detail: 'unauthenticated' } },
+    'POST /api/v2/auth/logout': () => logoutResponder(),
+  }
+  transport = installReadingListTransport(handlers)
+})
 
-vi.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({ authState: { user: authUser.current, status: 'authenticated' }, logout: mockLogout }),
-}))
-vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-router-dom')>()
-  return { ...actual, useNavigate: () => mockNavigate }
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  clearAccessToken()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
 })
 
 describe('SettingsPage', () => {
   beforeEach(() => {
-    mockLogout.mockReset()
-    mockNavigate.mockReset()
-    mockPost.mockReset()
-    mockPost.mockResolvedValue({})
-    const unexpected = () => Promise.reject(new Error('unexpected request'))
-    const transport: HttpClient = {
-      get: unexpected,
-      delete: unexpected,
-      post: (...args: unknown[]) => mockPost(...args),
-      put: unexpected,
-      patch: unexpected,
-    }
-    setDefaultHttpClient(transport)
-    authUser.current = { username: 'reader', email: 'reader@example.com' }
     localStorage.clear()
     document.documentElement.removeAttribute('data-appearance-preference')
     document.documentElement.removeAttribute('data-appearance-mode')
@@ -54,11 +58,11 @@ describe('SettingsPage', () => {
     document.documentElement.style.colorScheme = ''
   })
 
-  it('shows supported account and preference information', () => {
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+  it('shows supported account and preference information', async () => {
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
-    expect(screen.getByText('reader')).toBeInTheDocument()
-    expect(screen.getByText('reader@example.com')).toBeInTheDocument()
+    expect(await screen.findByText('reader')).toBeInTheDocument()
+    expect(await screen.findByText('reader@example.com')).toBeInTheDocument()
     expect(screen.getByText(/Choose a mode and a built-in palette/)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'false')
@@ -70,7 +74,7 @@ describe('SettingsPage', () => {
   })
 
   it('persists an explicit appearance choice and applies it immediately', async () => {
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     const user = userEvent.setup()
 
     await user.click(screen.getByRole('radio', { name: 'Light' }))
@@ -91,7 +95,7 @@ describe('SettingsPage', () => {
   })
 
   it('changes palette independently of mode and keeps both choices', async () => {
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     const user = userEvent.setup()
 
     await user.click(screen.getByRole('radio', { name: 'Newsprint' }))
@@ -117,7 +121,7 @@ describe('SettingsPage', () => {
   it('mirrors another tab\'s applied preference before merging an independent change', async () => {
     function SettingsWithAppearance() {
       useEffect(() => initializeAppearance(), [])
-      return <MemoryRouter><SettingsPage /></MemoryRouter>
+      return <MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>
     }
 
     localStorage.setItem(
@@ -154,20 +158,20 @@ describe('SettingsPage', () => {
 
   it('restores a stored explicit choice on mount', () => {
     localStorage.setItem('comic-pile-appearance:v1', JSON.stringify({ version: 1, mode: 'dark' }))
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('falls back to System when the stored preference is corrupt', () => {
     localStorage.setItem('comic-pile-appearance:v1', '{corrupt')
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('moves selection with arrow keys and keeps focus on the radio group', async () => {
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     const user = userEvent.setup()
     const system = screen.getByRole('radio', { name: 'System' })
     system.focus()
@@ -194,7 +198,7 @@ describe('SettingsPage', () => {
       return undefined
     })
     try {
-      render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+      render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
       const user = userEvent.setup()
       await user.click(screen.getByRole('radio', { name: 'Dark' }))
       expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
@@ -206,37 +210,37 @@ describe('SettingsPage', () => {
   })
 
   it('signs out through the supported logout action', async () => {
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
-    expect(mockPost).toHaveBeenCalledWith('/v2/auth/logout', undefined, { skipAuthRedirect: true })
-    expect(mockLogout).toHaveBeenCalled()
-    expect(mockNavigate).toHaveBeenCalledWith('/login')
+    await waitFor(() => expect(logoutCalls()).toHaveLength(1))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login'))
+    expect(screen.queryByText('reader@example.com')).not.toBeInTheDocument()
   })
 
-  it('omits the email row when the account has no email', () => {
-    authUser.current = { username: 'reader' }
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
-    expect(screen.getByText('reader')).toBeInTheDocument()
+  it('omits the email row when the account has no email', async () => {
+    servedUser = { username: 'reader' }
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
+    expect(await screen.findByText('reader')).toBeInTheDocument()
     expect(screen.queryByText('Email')).not.toBeInTheDocument()
   })
 
   it('shows a placeholder username when no user is loaded', () => {
-    authUser.current = null
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    servedUser = null
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     expect(screen.getByText('—')).toBeInTheDocument()
     expect(screen.queryByText('Email')).not.toBeInTheDocument()
   })
 
   it('still clears local auth and leaves the page when the logout request fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockPost.mockRejectedValue(new Error('network down'))
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    logoutResponder = () => { throw new Error('network down') }
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(consoleError).toHaveBeenCalledWith('Logout API failed:', expect.any(Error))
-    expect(mockLogout).toHaveBeenCalledTimes(1)
-    expect(mockNavigate).toHaveBeenCalledWith('/login')
+    expect(logoutCalls()).toHaveLength(1)
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/login'))
     consoleError.mockRestore()
   })
 })
@@ -256,7 +260,7 @@ describe('SettingsPage custom palette editor (#6642)', () => {
 
   async function openEditor() {
     const user = userEvent.setup()
-    render(<MemoryRouter><SettingsPage /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><SettingsPage /><LocationProbe /></AuthProvider></MemoryRouter>)
     await user.click(screen.getByRole('button', { name: 'Customize from preset' }))
     return user
   }

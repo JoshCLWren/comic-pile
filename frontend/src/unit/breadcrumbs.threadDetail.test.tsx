@@ -1,16 +1,16 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import ThreadDetailView from '../pages/ThreadDetailView'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { threadsApi } from '../services/api-threads'
-import { dependenciesApi } from '../services/api-dependencies'
-import { issuesApi } from '../services/api-issues'
-import { useUpdateThread } from '../hooks/useThread'
 import {
   BREADCRUMB_STRUCTURED_DATA_SCRIPT_ID,
   removeStructuredDataScript,
 } from '../seo/structuredData'
+import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap } from '../test/network-budget/requestLedger'
+import type { Thread } from '../types'
 
 interface ListItemNode {
   '@type': string
@@ -25,87 +25,74 @@ interface BreadcrumbList {
   itemListElement: ListItemNode[]
 }
 
-const routeParams = { id: '42' }
+let transport: ReadingListTransport
 
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
-  return { ...actual, useParams: () => routeParams }
-})
-vi.mock('../hooks/useThread', async () => {
-  const actual = await vi.importActual<typeof import('../hooks/useThread')>('../hooks/useThread')
-  return { ...actual, useUpdateThread: vi.fn() }
-})
-vi.mock('../services/api-threads', () => ({ threadsApi: { get: vi.fn() } }))
-vi.mock('../services/api-dependencies', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-dependencies')>()
-  return {
-    ...actual,
-    dependenciesApi: {
-      getIssueDependencies: vi.fn().mockResolvedValue({ incoming: [], outgoing: [] }),
-      getConnectedThreads: vi.fn().mockResolvedValue({ connected_threads: [] }),
-    },
-  }
-})
-vi.mock('../services/api-issues', () => ({ issuesApi: { list: vi.fn() } }))
-vi.mock('../services/api-tags', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/api-tags')>()
-  return {
-    ...actual,
-    tagsApi: {
-      list: vi.fn().mockResolvedValue({ tags: [] }),
-      effectiveForIssue: vi.fn().mockResolvedValue({
-        target_type: 'Issue',
-        target_id: 0,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForThread: vi.fn().mockResolvedValue({
-        target_type: 'Thread',
-        target_id: 42,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      effectiveForPlan: vi.fn().mockResolvedValue({
-        target_type: 'ContinuityPlan',
-        target_id: 0,
-        direct_tags: [],
-        effective_tags: [],
-      }),
-      threadIssuesEffective: vi.fn().mockResolvedValue({ thread_id: 1, issues: [] }),
-    },
-  }
-})
+const THREAD: Thread = {
+  id: 42,
+  title: 'Saga',
+  issues_remaining: 5,
+  queue_position: 1,
+  status: 'active',
+  total_issues: null,
+  notes: null,
+  created_at: '2026-01-01T00:00:00Z',
+  last_activity_at: null,
+  last_rating: null,
+  is_blocked: false,
+  is_test: false,
+  blocking_reasons: [],
+}
 
-const mockedUseUpdateThread = vi.mocked(useUpdateThread)
-const mockedThreadsApiGet = vi.mocked(threadsApi.get)
-const mockedIssuesApiList = vi.mocked(issuesApi.list)
+const EMPTY_EFFECTIVE = { direct_tags: [], effective_tags: [] }
 
 beforeEach(() => {
   removeStructuredDataScript(BREADCRUMB_STRUCTURED_DATA_SCRIPT_ID)
-  // SAFETY: the hook mock returns only the fields the view reads
-  mockedUseUpdateThread.mockReturnValue({ mutate: vi.fn(), isPending: false } as never)
-  // SAFETY: the stubbed thread supplies only the fields this view reads
-  mockedThreadsApiGet.mockResolvedValue({
-    id: 42,
-    title: 'Saga',
-    issues_remaining: 5,
-    queue_position: 1,
-    status: 'active',
-    total_issues: null,
-    notes: null,
-  } as never)
-  // SAFETY: the stubbed issue page supplies only the fields this view reads
-  mockedIssuesApiList.mockResolvedValue({
-    issues: [],
-    next_page_token: null,
-    total_count: 0,
-    page_size: 100,
-  } as never)
-  // SAFETY: the component under test only reads the fields the stub exposes
-  vi.mocked(dependenciesApi.getConnectedThreads).mockResolvedValue({
-    thread_id: 42,
-    connected_threads: [],
-  } as never)
+  const handlers: HandlerMap = {
+    'GET /api/v2/threads/42': () => ({ data: THREAD }),
+    'GET /api/v2/threads/42/issues': () => ({
+      data: { issues: [], next_page_token: null, total_count: 0, page_size: 100 },
+    }),
+    'GET /api/v2/threads/42/creatorCredits': () => ({
+      data: { issues: [], next_page_token: null },
+    }),
+    'GET /api/v2/threads/42/connections': () => ({
+      data: { thread_id: 42, connected_threads: [] },
+    }),
+    'GET /api/v2/threads/42/eligibility': () => ({
+      data: { blocking_reasons: [], is_blocked: false, blocking_dependencies: [] },
+    }),
+    'POST /api/v2/reading-boundaries': () => ({ data: { evaluator: 'unavailable', threads: {} } }),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+    'GET /api/v2/reading-graph': () => ({
+      data: { status: 'ok', cycles: [], cyclic_issue_ids: [], affected_lists: [], affected_threads: [], repairs: [], unresolved_reference_count: 0, frontier_audit: null },
+    }),
+    'POST /api/v2/threads:explainEligibility': () => ({ data: { threads: {} } }),
+    'GET /api/v2/tags': () => ({ data: { tags: [] } }),
+    'GET /api/v2/tags/effective/threads/42': () => ({
+      data: { ...EMPTY_EFFECTIVE, target_type: 'Thread', target_id: 42 },
+    }),
+    'GET /api/v2/tags/effective/threads/42/issues': () => ({
+      data: { thread_id: 42, issues: [] },
+    }),
+  }
+  for (const issueId of [0, 11, 101]) {
+    handlers[`GET /api/v2/tags/effective/issues/${issueId}`] = () => ({
+      data: { ...EMPTY_EFFECTIVE, target_type: 'Issue', target_id: issueId },
+    })
+    handlers[`GET /api/v2/issues/${issueId}/dependencies`] = () => ({
+      data: { incoming: [], outgoing: [] },
+    })
+  }
+  handlers['GET /api/v2/tags/effective/plans/0'] = () => ({
+    data: { ...EMPTY_EFFECTIVE, target_type: 'ContinuityPlan', target_id: 0 },
+  })
+  transport = installReadingListTransport(handlers)
+})
+
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  transport.restore()
+  expect(unhandled).toEqual([])
 })
 
 function breadcrumbScript(): HTMLScriptElement | null {
@@ -115,14 +102,17 @@ function breadcrumbScript(): HTMLScriptElement | null {
 }
 
 function renderThreadDetail() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
-    <MemoryRouter initialEntries={['/thread/42']}>
-      <ToastProvider>
-        <Routes>
-          <Route path="/thread/:id" element={<ThreadDetailView />} />
-        </Routes>
-      </ToastProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/thread/42']}>
+        <ToastProvider>
+          <Routes>
+            <Route path="/thread/:id" element={<ThreadDetailView />} />
+          </Routes>
+        </ToastProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 

@@ -222,13 +222,13 @@ def _load_overlay_manifest() -> set[str]:
     if not manifest.is_file():
         if os.environ.get("CI"):
             pytest.fail(
-                "Rotisserie overlay manifest is missing in CI; the factory-actionlint "
+                "Rotisserie overlay manifest is missing in CI; the workflow-guards "
                 "job must check out JoshCLWren/rotisserie so this drift guard runs "
                 f"(looked for {manifest})"
             )
         pytest.skip(
             "no Rotisserie overlay manifest in this workspace; CI provides it via the "
-            "factory-actionlint Rotisserie checkout"
+            "workflow-guards Rotisserie checkout"
         )
     return {
         line
