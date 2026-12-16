@@ -3977,14 +3977,25 @@ impl OwnedIssueFallbackIndex {
 /// confirmed to the list's ComicVine series (the confirmed-series fallback
 /// matches by number inside those threads regardless of title). The previous
 /// load read the reader's entire library; scoping keeps transfer and memory
-/// bounded by the source list. The SQL predicate is a *superset* filter —
-/// PostgreSQL `[[:space:]]`/`lower()` and Rust `split_whitespace()`/`to_lowercase()`
-/// differ on a few exotic codepoints (e.g. NBSP-adjacent whitespace, dotted
-/// capital I) — so the returned rows are still normalized and matched by the
-/// Rust index exactly as before; a row the SQL admits too eagerly is rejected
-/// by the matcher, and NBSP is rewritten to a plain space first so the common
-/// NBSP titles still scope correctly. Two statements, independent of library
-/// size and entry count.
+/// bounded by the source list.
+///
+/// The SQL predicate is a TRUE superset by construction, never an
+/// approximate mirror of Rust normalization:
+///
+/// * For ASCII-only titles/numbers, `translate()` folds A-Z exactly as
+///   Rust's `to_lowercase()`, `[[:space:]]` collapses exactly the ASCII
+///   whitespace Rust's `split_whitespace()` splits, and the trailing-year
+///   strip is identical — so the SQL key equals the Rust key.
+/// * Any row containing a non-ASCII byte is admitted unconditionally
+///   (`length(x) <> octet_length(x)` in UTF-8). Rust's Unicode case folding
+///   and White_Space set (dotted capital I `İ`, narrow no-break space
+///   `U+202F`, Kelvin sign, NBSP, etc.) can diverge from PostgreSQL's
+///   locale-dependent `lower()`/`[[:space:]]`; admitting those rows means the
+///   SQL filter can never drop a candidate the Rust matcher would accept.
+///
+/// Rust re-normalizes every returned row and `OwnedIssueFallbackIndex` decides
+/// exact membership, as in #7180; over-admitted rows are simply never looked
+/// up. Two statements, independent of library size and entry count.
 async fn load_owned_issue_fallback_index<E: DbExec>(
     tx: &E,
     user_id: i32,
@@ -3992,18 +4003,29 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
     issue_norms: &[String],
     series_external_ids: &[String],
 ) -> Result<OwnedIssueFallbackIndex, ApiError> {
-    // Normalized title scope, mirrored in SQL: NBSP -> space, collapse
-    // whitespace runs, trim, lowercase, strip a trailing " (YYYY)" volume
-    // year. A thread title matches when its stripped form is in the list's
-    // pairs or its unstripped lowercased form is (a yeared entry matches a
-    // yearless thread and vice versa, exactly like the Rust matcher).
-    let title_sql = r#"
-        regexp_replace(
-          lower(btrim(regexp_replace(
-            replace(t.title, chr(160), ' '),
-            '[[:space:]]+', ' ', 'g'))),
-          ' \([0-9][0-9][0-9][0-9]\)$', '')
-    "#;
+    // ASCII-exact mirror of Rust's normalization. `translate()` is used
+    // instead of `lower()` so the fold is locale-independent (Turkish `I`
+    // would otherwise fold to dotless `ı`). Non-ASCII rows are admitted by
+    // the conservative branch in the predicate below, so this mirror only
+    // has to be exact for ASCII input.
+    let ascii_fold = |column: &str| {
+        format!(
+            "translate(btrim(regexp_replace(replace({column}, chr(160), ' '), \
+             '[[:space:]]+', ' ', 'g')), \
+             'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
+        )
+    };
+    let title_sql = format!(
+        "regexp_replace({}, ' \\([0-9][0-9][0-9][0-9]\\)$', '')",
+        ascii_fold("t.title")
+    );
+    let title_plain_sql = ascii_fold("t.title");
+    let issue_sql = ascii_fold("i.issue_number");
+    // Superset guard: a non-ASCII byte means Unicode folding/whitespace could
+    // diverge from PostgreSQL, so admit the row regardless of the normalized
+    // keys. In UTF-8, length <> octet_length exactly when a row is non-ASCII.
+    let non_ascii_sql = "length(t.title) <> octet_length(t.title) \
+         OR length(i.issue_number) <> octet_length(i.issue_number)";
     let mut rows = Vec::new();
     if !series_norms.is_empty() {
         rows.extend(
@@ -4015,13 +4037,9 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
         FROM issues i
         JOIN threads t ON t.id = i.thread_id
         WHERE t.user_id = $1
-          AND lower(btrim(regexp_replace(
-                replace(i.issue_number, chr(160), ' '),
-                '[[:space:]]+', ' ', 'g'))) = ANY($3)
-          AND ({title_sql} = ANY($2)
-               OR lower(btrim(regexp_replace(
-                    replace(t.title, chr(160), ' '),
-                    '[[:space:]]+', ' ', 'g'))) = ANY($2))
+          AND (({issue_sql} = ANY($3)
+                AND ({title_sql} = ANY($2) OR {title_plain_sql} = ANY($2)))
+               OR {non_ascii_sql})
         "#
                 ),
                 &[&user_id, &series_norms, &issue_norms],

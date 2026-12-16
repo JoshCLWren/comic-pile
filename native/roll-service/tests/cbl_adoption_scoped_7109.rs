@@ -215,3 +215,88 @@ async fn adoption_with_large_unrelated_library_still_resolves_scoped_candidates_
         "membership dedupes shared confirmed-series resolutions"
     );
 }
+
+/// #7109 remainder: a candidate whose raw title/number differ from the Rust
+/// normalized key only by Unicode folding must still be found. Rust folds
+/// `İ` (U+0130) to `i` + combining dot and treats U+202F (narrow no-break
+/// space) as whitespace; the old SQL prefilter used locale-dependent
+/// `lower()` and rewrote only U+00A0, so it silently dropped this row and
+/// created a duplicate instead of reusing the original unmapped owned issue.
+async fn seed_unicode_fold_source(state: &Arc<AppState>) {
+    let conn = db::checkout(state).await.expect("seed connection");
+    conn.batch_execute(
+        r#"
+        INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+        VALUES (710903, 'fixture', 'rev-7109-fold', NOW(), NOW(), NOW());
+        INSERT INTO cbl_source_lists
+          (id, source_id, source_path, name, declared_issue_count, content_hash,
+           revision_sha, active, created_at, updated_at)
+        VALUES (710903, 710903, 'TR/İstanbul.cbl', 'İstanbul', 1,
+                'h-7109-fold', 'rev-7109-fold', TRUE, NOW(), NOW());
+        INSERT INTO cbl_source_entries
+          (id, list_id, "position", series_name, issue_number, volume_year,
+           publication_year, created_at)
+        VALUES (7108030, 710903, 0, 'İstanbul', E'1\u202f2', 2005, 2005, NOW());
+        "#,
+    )
+    .await
+    .expect("seed unicode-fold source");
+}
+
+#[tokio::test]
+async fn scoped_fallback_keeps_unicode_fold_candidates_7109() {
+    let (state, _guard) = database().await;
+    let (token, csrf, user_id) = test_support::seeded_user::seed_user(&state, "cp-7109-fold").await;
+    seed_unicode_fold_source(&state).await;
+    let conn = db::checkout(&state).await.expect("seed connection");
+    // The owned issue is deliberately unmapped: no external identity ties it
+    // to the source entry, so only title/number fallback can resolve it.
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO threads (id,user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at)
+        VALUES (7199902,{user_id},'İstanbul',1,1,'active',1,'not_started',NOW());
+        INSERT INTO issues (id,thread_id,issue_number,status,created_at,position)
+        VALUES (7199912,7199902,E'1\u202f2','unread',NOW(),1);
+        "#,
+    ))
+    .await
+    .expect("seed unmapped owned issue");
+    drop(conn);
+
+    let payload = json!({
+        "entry_decisions": {},
+        "series_decisions": [],
+        "series_overrides": [],
+        "content_hash": "h-7109-fold",
+        "revision_sha": "rev-7109-fold",
+        "idempotency_key": "7109-unicode-fold"
+    });
+    let (status, body) = post_commit_to(&state, &token, &csrf, 710_903, payload).await;
+    assert_eq!(status, StatusCode::CREATED, "{status} {body}");
+    assert_eq!(body["reused_positions"], json!([0]), "{body}");
+    assert_eq!(body["created_positions"], json!([]), "{body}");
+    assert_eq!(body["unresolved_positions"], json!([]), "{body}");
+
+    let conn = db::checkout(&state).await.expect("verify connection");
+    let member: i64 = conn
+        .query_one(
+            "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1",
+            &[&710_903i32],
+        )
+        .await
+        .expect("member issue")
+        .get(0);
+    assert_eq!(
+        member, 7199912,
+        "must reuse the original unmapped owned issue ID, not create a duplicate"
+    );
+    let owned: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM issues WHERE thread_id = 7199902",
+            &[],
+        )
+        .await
+        .expect("owned issue count")
+        .get(0);
+    assert_eq!(owned, 1, "the fallback must not materialize a second issue");
+}
