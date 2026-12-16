@@ -571,12 +571,13 @@ fn wolverine_65_full_history_adequate_evidence_predicts_not_fallback() {
     assert_eq!(prediction.matching_evidence_issues, 1349);
     let estimate = prediction.estimate.unwrap();
     assert!(estimate.is_finite());
-    assert!((estimate - 3.5).abs() > 1e-9, "estimate must not be the 3.5 fallback");
+    assert!(
+        (estimate - 3.5).abs() > 1e-9,
+        "estimate must not be the 3.5 fallback"
+    );
     assert!(estimate >= MIN_RATING && estimate <= MAX_RATING);
     // Half-star display: round to nearest 0.5, staying in the legal range.
     let displayed = (estimate * 2.0).round() / 2.0;
     assert!(displayed >= MIN_RATING && displayed <= MAX_RATING);
     approx((displayed * 2.0).round() / 2.0, displayed);
 }
-
-
