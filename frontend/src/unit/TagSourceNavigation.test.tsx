@@ -2,9 +2,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
+import { InheritanceSources } from '../components/Tags/TagChips'
 import { TagEditor } from '../components/Tags/TagEditor'
 import ThreadDetailView from '../pages/ThreadDetailView'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
@@ -100,4 +101,34 @@ it('hands an issue editor off to the owning Thread with focus containment', asyn
   }
   await user.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+function ReadingListDestination() {
+  const { listId } = useParams()
+  return <h1>Reading List {listId}</h1>
+}
+
+it('opens the exact canonical Reading List from an inherited tag', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter initialEntries={['/thread/5']}>
+      <Routes>
+        <Route path="/thread/5" element={
+          <InheritanceSources
+            tagName="Must Read"
+            sources={[
+              { target_type: 'ReadingList', target_id: 900, display_name: 'Ultimate Universe' },
+              { target_type: 'ContinuityPlan', target_id: 901, display_name: 'Retired Plan' },
+            ]}
+          />
+        } />
+        <Route path="/reading-lists/:listId" element={<ReadingListDestination />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  expect(screen.queryByRole('link', { name: /Retired Plan/ })).toBeNull()
+  const source = screen.getByRole('link', { name: 'Open Reading list: Ultimate Universe' })
+  expect(source).toHaveAttribute('href', '/reading-lists/900')
+  await user.click(source)
+  expect(await screen.findByRole('heading', { name: 'Reading List 900' })).toBeInTheDocument()
 })
