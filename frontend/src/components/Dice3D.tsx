@@ -924,9 +924,16 @@ export default function Dice3D({
         }
         const elapsed = timestamp - active.startedAt
         const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
-        // Compute the continuous throw rotation as a delta from the launch pose
-        const throwRotation = getContinuousThrowRotation(elapsed, throwLaunchRef.current, target, sides, SPIN_DURATION_MS)
-        // Apply as absolute rotation (throwRotation is already the full orientation)
+        // Compute the continuous throw rotation from the starting pose
+        const throwRotation = getContinuousThrowRotation(
+          elapsed,
+          throwLaunchRef.current,
+          active.from,  // Starting pose when throw began
+          target,
+          sides,
+          SPIN_DURATION_MS,
+        )
+        // Apply as absolute rotation
         currentMesh.rotation.set(throwRotation.x, throwRotation.y, throwRotation.z)
 
         if (progress >= 1) {

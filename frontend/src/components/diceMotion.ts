@@ -312,6 +312,7 @@ function eulerToQuat(e: FaceRotation): { x: number; y: number; z: number; w: num
  *
  * @param elapsed - Milliseconds since the throw started
  * @param launch - The throw launch state (angular velocity, start time, seed)
+ * @param startRotation - The die's rotation when the throw started
  * @param targetRotation - The authoritative settled face rotation to steer toward
  * @param sides - Number of die sides (affects d2 handling)
  * @param spinDurationMs - Total duration budget for the throw (default SPIN_DURATION_MS)
@@ -320,6 +321,7 @@ function eulerToQuat(e: FaceRotation): { x: number; y: number; z: number; w: num
 export function getContinuousThrowRotation(
   elapsed: number,
   launch: ThrowLaunch,
+  startRotation: FaceRotation,
   targetRotation: FaceRotation,
   sides: number,
   spinDurationMs: number = SPIN_DURATION_MS,
@@ -335,7 +337,7 @@ export function getContinuousThrowRotation(
   // For constant decay: ∫ v0 * exp(-decay * t) dt = v0/decay * (1 - exp(-decay * t))
   const integratedScale = (1 - Math.exp(-decayRate * t)) / decayRate
 
-  // Free-flight rotation from initial angular velocity
+  // Free-flight rotation from initial angular velocity (as a delta from start)
   const freeAngle = integratedScale
   const freeAxis: AxisAngle = {
     x: launch.angularVelocity.x,
@@ -345,11 +347,11 @@ export function getContinuousThrowRotation(
   }
   const freeQuat = axisAngleToQuat(freeAxis)
 
-  // Starting orientation (identity, since we apply this as a delta from current pose)
-  const startQuat = { x: 0, y: 0, z: 0, w: 1 }
+  // Starting orientation as quaternion
+  const startQuat = eulerToQuat(startRotation)
 
-  // Free-flight orientation at time t
-  const freeOrientation = quatMultiply(freeQuat, startQuat)
+  // Free-flight orientation at time t (startQuat * freeQuat)
+  const freeOrientation = quatMultiply(startQuat, freeQuat)
 
   // Target orientation as quaternion
   const targetQuat = eulerToQuat(targetRotation)
