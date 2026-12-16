@@ -166,21 +166,17 @@ fn response_shape_has_nullable_mode_and_bool_flag() {
 
 async fn db_state() -> (
     std::sync::Arc<AppState>,
-    tokio_postgres::Client,
+    deadpool_postgres::Object,
     tokio::sync::MutexGuard<'static, ()>,
 ) {
     let _admin = crate::test_support::required_test_admin_url();
-    let url = crate::test_support::database_url().await;
     let state = crate::test_support::test_state(2)
         .await
         .expect("disposable PostgreSQL required");
     let guard = crate::test_support::reset_for_test(&state).await;
-    let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+    let client = crate::db::checkout(&state)
         .await
         .expect("disposable Postgres");
-    tokio::spawn(async move {
-        let _ = connection.await;
-    });
     client
         .batch_execute("INSERT INTO users (id, username) VALUES (1, 'reader-1')")
         .await
