@@ -1,5 +1,5 @@
 {
-  "source": "CI run 49507344285 main b74c65d734a6e916e00145674182077f6fb3f9fc (frontend-unit-test-shards job logs); +3 files added on main since, durations measured locally 2026-12-15 targeted vitest run (PR #7093 repair); +1 file added on PR #7192 since, duration measured locally 2026-12-16 targeted vitest run; +1 file added on PR #7211 since, duration measured locally 2026-12-16 targeted vitest run",
+  "source": "CI run 49507344285 main b74c65d734a6e916e00145674182077f6fb3f9fc (frontend-unit-test-shards job logs); +3 files added on main since, durations measured locally 2026-12-15 targeted vitest run (PR #7093 repair); +1 file added on PR #7192 since, duration measured locally 2026-12-16 targeted vitest run",
   "unit": "milliseconds per test file (vitest default-reporter per-file duration)",
   "durations_ms": {
     "src/test/network-budget/authTransitions.network.test.tsx": 771,
@@ -29,7 +29,6 @@
     "src/unit/BulkTagToolbar.test.tsx": 261,
     "src/unit/CblAdoptionCoverStrip.test.tsx": 85,
     "src/unit/CblBrowserPage.adoption.test.tsx": 8812,
-    "src/unit/CblBrowserPage.adoptionOutcomes.test.tsx": 1447,
     "src/unit/CblBrowserPage.adoptionRecovery.test.tsx": 3313,
     "src/unit/CblBrowserPage.alreadyAdopted.test.tsx": 670,
     "src/unit/CblBrowserPage.relationships.test.tsx": 1810,
