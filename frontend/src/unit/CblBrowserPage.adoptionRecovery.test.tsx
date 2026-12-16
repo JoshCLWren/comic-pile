@@ -10,10 +10,10 @@ import {
   describe,
   expect,
   it,
-  vi,
 } from 'vitest'
 import type { LedgerResponse } from '../test/network-budget/requestLedger'
 import {
+  authValueForReader,
   browsePage,
   commitCalls,
   commitResult,
@@ -32,13 +32,7 @@ import {
   source,
 } from './CblBrowserPage.fixture'
 
-const { reader } = vi.hoisted(() => ({ reader: { id: 42 } }))
-vi.mock('../contexts/AuthContext', async () => ({
-  AuthContext: (await import('react')).createContext({ user: reader }),
-}))
-
 beforeEach(() => {
-  reader.id = 42
   sessionStorage.clear()
 })
 
@@ -52,7 +46,7 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     queueCommitResponder(() => ({
       data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }),
     }))
-    renderPage()
+    renderPage(undefined, authValueForReader(42))
     await searchFor(user)
     await selectSource(user)
     await openChecklist(user)
@@ -81,7 +75,7 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
       status: 503,
       data: { error: { code: 'database_unavailable', message: 'Database is temporarily unavailable.', status: 'unavailable' } },
     }))
-    renderPage()
+    renderPage(undefined, authValueForReader(42))
     await searchFor(user)
     await selectSource(user)
     await openChecklist(user)
@@ -111,7 +105,7 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     queueCommitResponder(() => {
       throw new AxiosError('timeout of 10000ms exceeded', AxiosError.ECONNABORTED)
     })
-    const view = renderPage()
+    const view = renderPage(undefined, authValueForReader(42))
     await searchFor(user)
     await selectSource(user)
     await openChecklist(user)
@@ -128,7 +122,7 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
 
     await user.click(second)
     view.unmount()
-    renderPage('/cbl-sources?list=' + source.id)
+    renderPage('/cbl-sources?list=' + source.id, authValueForReader(42))
     const retry = await screen.findByRole('button', { name: 'Retry original save' })
     expect(commitCalls()).toHaveLength(2)
     queueCommitResponder(() => ({
@@ -149,7 +143,7 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     queueCommitResponder(() => timeout)
     queueCommitResponder(() => timeout)
     queueCommitResponder(() => ({ status: 401, data: { detail: 'Sign in again' } }))
-    renderPage()
+    renderPage(undefined, authValueForReader(42))
     await searchFor(user)
     await selectSource(user)
     await openChecklist(user)
@@ -172,13 +166,13 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     const user = userEvent.setup()
     let settle = (_value: LedgerResponse) => {}
     serveCommitResponder(() => new Promise<LedgerResponse>(resolve => { settle = resolve }))
-    renderPage()
+    const view = renderPage(undefined, authValueForReader(42))
     await searchFor(user)
     await selectSource(user)
     await confirmAdd(user)
     await waitFor(() => expect(commitCalls()).toHaveLength(1))
 
-    reader.id = 43
+    view.switchReader(43)
     await user.click(screen.getByRole('button', { name: 'history-back' }))
     await act(async () => {
       settle(outcome === 'retry'
@@ -203,7 +197,7 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
       status: 409,
       data: { detail: { code: 'stale_preview', message: 'Source fingerprint mismatch' } },
     }))
-    renderPage()
+    renderPage(undefined, authValueForReader(42))
     await searchFor(user)
     await selectSource(user)
     await confirmAdd(user)
@@ -229,7 +223,7 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
       browsePage({ items: [source], total: 1, total_pages: 1 }),
     )
     servePreview(preview())
-    renderPage()
+    renderPage(undefined, authValueForReader(42))
 
     await user.click(await screen.findByRole('button', { name: /Ultimate Universe/ }))
     await confirmAdd(user)

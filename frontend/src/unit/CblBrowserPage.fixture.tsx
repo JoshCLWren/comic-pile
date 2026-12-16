@@ -3,9 +3,9 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import type { PropsWithChildren } from 'react'
 import { afterEach, beforeEach, expect } from 'vitest'
 import CblBrowserPage from '../pages/CblBrowserPage'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
 import type {
   CBLAdoptionCommitResult,
   CBLAdoptionPreview,
@@ -277,29 +277,70 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 })
 
-function queryWrapper({ children }: PropsWithChildren) {
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+/** Typed signed-in auth value for reader-scoped adoption fixtures. */
+export function authValueForReader(readerId: number): AuthContextValue {
+  const user = { id: readerId, username: `reader-${readerId}` }
+  return {
+    authState: {
+      status: 'authenticated',
+      isLoading: false,
+      user,
+      error: null,
+      retryCount: 0,
+      lastRetryAt: null,
+    },
+    isAuthenticated: true,
+    isLoading: false,
+    user,
+    login: async () => undefined,
+    logout: () => undefined,
+    revalidateSession: async () => undefined,
+    recoverSession: async () => undefined,
+    retryAuth: async () => undefined,
+    clearAuthError: () => undefined,
+  }
 }
 
-export function renderPage(initialEntry = '/cbl-sources') {
-  return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <Routes>
-        <Route
-          path="/cbl-sources"
-          element={
-            <>
-              <CblBrowserPage />
-              <LocationProbe />
-              <HistoryBackProbe />
-            </>
-          }
-        />
-        <Route path="/reading-lists/:id" element={<LocationProbe />} />
-      </Routes>
-    </MemoryRouter>,
-    { wrapper: queryWrapper },
+function pageTree(initialEntry: string, authValue: AuthContextValue | null) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route
+              path="/cbl-sources"
+              element={
+                <>
+                  <CblBrowserPage />
+                  <LocationProbe />
+                  <HistoryBackProbe />
+                </>
+              }
+            />
+            <Route path="/reading-lists/:id" element={<LocationProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>
   )
+}
+
+export function renderPage(
+  initialEntry = '/cbl-sources',
+  authValue: AuthContextValue | null = null,
+) {
+  const view = render(pageTree(initialEntry, authValue))
+  return {
+    ...view,
+    /**
+     * Swap the signed-in reader in place (reader 42 → 43): rerenders the same
+     * tree with the new provider value, preserving router, query client and
+     * the installed transport instead of remounting them.
+     */
+    switchReader: (readerId: number) => {
+      view.rerender(pageTree(initialEntry, authValueForReader(readerId)))
+    },
+  }
 }
 
 export { browsePage, commitResult, entry, ownedList, preview, searchPage, source, sourceDetail } from './CblBrowserPage.fixture-data'
