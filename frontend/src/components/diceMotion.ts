@@ -3,7 +3,7 @@ import { isFunction, isWindowDefined } from '../utils/runtimeChecks'
 import { getFaceRotation, type FaceRotation } from './diceProjection'
 import { getArtFaceRotation, type FaceFrame } from './diceArtProjection'
 
-export type DiceMotionPhase = 'idle' | 'tumble' | 'spin' | 'target' | 'settled'
+export type DiceMotionPhase = 'idle' | 'tumble' | 'throw' | 'spin' | 'target' | 'settled'
 
 export interface ActiveSpin {
   token: number
