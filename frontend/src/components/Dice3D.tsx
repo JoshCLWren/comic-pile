@@ -1072,6 +1072,8 @@ export default function Dice3D({
       if (lockMotion) {
         meshRef.current.rotation.set(nextRotation.x, nextRotation.y, nextRotation.z)
         targetRotationRef.current = null
+        const onComplete = onRollCompleteRef.current
+        if (onComplete) onComplete()
       } else {
         targetRotationRef.current = nextRotation
         phaseRef.current = 'target'
