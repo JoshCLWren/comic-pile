@@ -105,15 +105,7 @@ class Hit:
 
 # Tracking issues: #7150 Rust elapsed, #7151 Rust sleep, #7152 frontend
 # real timers. Counts are exact line hits today; any drift fails the guard.
-ALLOWLIST: tuple[AllowEntry, ...] = (
-    AllowEntry(
-        "native/roll-service/tests/pool_recovery.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "750ms sleep before releasing held slot (also in #7153)",
-    ),
-)
+ALLOWLIST: tuple[AllowEntry, ...] = ()
 
 
 def strip_comments(lines: list[str]) -> list[str]:

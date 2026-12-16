@@ -1,3 +1,4 @@
+import { registerComicIdentityUnsafeUrlCases } from './ComicIdentity.unsafe-url.cases'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
 import { AxiosError } from 'axios'
@@ -123,3 +124,5 @@ describe('ComicIdentity related-discovery failure contract (#6194)', () => {
     expect(relatedReads()).toHaveLength(2)
   })
 })
+
+registerComicIdentityUnsafeUrlCases()
