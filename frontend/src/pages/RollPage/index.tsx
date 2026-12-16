@@ -632,6 +632,7 @@ export default function RollPage() {
 
             {!rateWorkspaceOpen && lastRead != null && showLastRead && (
               <FloatingPanel
+                isOpen={showLastRead}
                 title="Last read"
                 onClose={() => setDismissedLastReadKey(lastReadKey)}
                 data-testid="last-read-floating-panel"
@@ -645,6 +646,7 @@ export default function RollPage() {
             )}
             {!rateWorkspaceOpen && lastRead == null && rating.lastRated != null && (
               <FloatingPanel
+                isOpen={rating.lastRated != null}
                 title="Just rated"
                 onClose={rating.clearLastRated}
                 data-testid="post-rate-floating-panel"
