@@ -74,6 +74,11 @@ interface ThreadPoolProps {
    * note when actions occupy the remaining faces (#6793).
    */
   actionFaceCount?: number
+  /**
+   * Authenticated reader whose ambient pool fills the idle Roll wall (#6870).
+   * Forwarded to the stage; the page supplies the session user id.
+   */
+  ownerId?: number
 }
 
 export function ThreadPool({
@@ -104,6 +109,7 @@ export function ThreadPool({
   maxDie,
   filteredOutAction,
   actionFaceCount = 0,
+  ownerId = 0,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const wasRatingView = useRef(isRatingView)
@@ -159,6 +165,7 @@ export function ThreadPool({
       selectedThreadId={selectedThreadId}
       isRolling={view.isRolling ?? false}
       isRatingView={isRatingView}
+      ownerId={ownerId}
       onThreadClick={onThreadClick}
       candidatesTriggerRef={candidatesTriggerRef}
     />

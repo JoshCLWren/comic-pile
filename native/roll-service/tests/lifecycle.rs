@@ -62,7 +62,20 @@ async fn active_request_finishes_before_shutdown_closes_pool() {
         .await
         .unwrap();
     stop.send(()).unwrap();
-    tokio::time::sleep(Duration::from_millis(10)).await;
+    // Condition wait: entering graceful drain closes the listener, so a
+    // refused fresh connection proves the shutdown was observed before the
+    // negative checkpoints below (which are then race-free: the handler is
+    // still pending on `release`, so a finished server or closed pool now
+    // can only mean the drain dropped active work).
+    test_support::wait_for_condition("server entered graceful drain", || {
+        Box::pin(async move {
+            match TcpStream::connect(address).await {
+                Ok(_) => false,
+                Err(error) => error.kind() == std::io::ErrorKind::ConnectionRefused,
+            }
+        })
+    })
+    .await;
     assert!(
         !server.is_finished(),
         "active work was dropped during drain"

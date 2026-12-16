@@ -228,7 +228,7 @@ describe('cblSourcesApi.commitNew', () => {
         content_hash: 'hash-42',
         revision_sha: 'abcdef1234567890',
       },
-      { timeout: ADOPTION_COMMIT_TIMEOUT_MS },
+      { timeout: ADOPTION_COMMIT_TIMEOUT_MS, requiredCredentialGeneration: expect.any(Number), skipAuthRefresh: true },
     )
   })
 })
@@ -265,7 +265,7 @@ describe('cblSourcesApi.commitSource', () => {
         content_hash: 'hash-42',
         revision_sha: 'abcdef1234567890',
       }),
-      { timeout: ADOPTION_COMMIT_TIMEOUT_MS },
+      { timeout: ADOPTION_COMMIT_TIMEOUT_MS, requiredCredentialGeneration: expect.any(Number), skipAuthRefresh: true },
     )
   })
 
