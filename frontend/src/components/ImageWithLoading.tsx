@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import LoadingSpinner from './LoadingSpinner'
-import { isCoverImageWarm, rememberLoadedCoverImage } from '../utils/coverImageSource'
+import { safeCoverSrcSet } from '../utils/coverSrcSet'
+import { isCoverImageWarm, isSafeCoverUrl, rememberLoadedCoverImage } from '../utils/coverImageSource'
 
 export interface ImageSource {
   /** `srcset` for this source variant (e.g. a WebP or AVIF transform). */
@@ -79,10 +80,41 @@ interface ImageWithLoadingProps {
  * ``preloadCoverImage`` directly at the transition that needs them.
  */
 export default function ImageWithLoading(props: ImageWithLoadingProps) {
+  // Stored cover URLs reach this single available `<img>` boundary; an unsafe
+  // scheme (`file:`, `javascript:`, …) must never be emitted as a load. Render
+  // the reserved footprint without an image so the caller's missing-art
+  // treatment applies instead of a repeated blocked load on every render
+  // (#7128). The reserved div carries the caller's intrinsic width/height and
+  // themed placeholder surface so unsafe art holds the same footprint (and
+  // loading surface) the loaded image would have occupied, with no layout
+  // shift for surfaces that relied on the reservation.
+  if (!isSafeCoverUrl(props.src)) {
+    return (
+      <div
+        className={`relative ${props.placeholderClassName ?? ''} ${props.className ?? ''}`}
+        style={
+          props.width !== undefined || props.height !== undefined
+            ? { width: props.width, height: props.height }
+            : undefined
+        }
+        aria-hidden="true"
+      />
+    )
+  }
   // A changed source selection owns a fresh element and loading lifecycle. This
   // prevents recycled Queue rows from painting prior art or accepting late events.
   const requestKey = JSON.stringify([props.src, props.srcSet, props.sizes, props.sources])
-  return <ImageRequest key={requestKey} {...props} />
+  const safeSources = props.sources
+    ?.map((source) => ({ ...source, srcSet: safeCoverSrcSet(source.srcSet) ?? '' }))
+    .filter((source) => source.srcSet !== '')
+  return (
+    <ImageRequest
+      key={requestKey}
+      {...props}
+      srcSet={safeCoverSrcSet(props.srcSet)}
+      sources={safeSources}
+    />
+  )
 }
 
 function ImageRequest({
@@ -199,5 +231,8 @@ export function WarmCoverImage({ src, className, testId }: {
   className: string
   testId: string
 }) {
+  if (!isSafeCoverUrl(src)) {
+    return <div aria-hidden="true" data-testid={testId} className={className} />
+  }
   return <img src={src} alt="" draggable={false} data-testid={testId} className={className} />
 }
