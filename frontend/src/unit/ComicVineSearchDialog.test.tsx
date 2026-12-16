@@ -1,106 +1,151 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReactNode } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import ComicVineSearchDialog from '../components/ComicVineSearchDialog'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
+import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
+import type { SeriesMappingCommitResponse, SeriesMappingPreviewResponse } from '../services/api-series-mapping'
 
-const { confirmIdentitySpy, replaceIdentitySpy, searchSeriesSpy, getSeriesIssuesSpy, resolveIdentitySpy } = vi.hoisted(() => ({
-  // SAFETY: mock payload supplies only the fields this test asserts
-  confirmIdentitySpy: vi.fn().mockResolvedValue({} as never),
-  // SAFETY: mock payload supplies only the fields this test asserts
-  replaceIdentitySpy: vi.fn().mockResolvedValue({} as never),
-  searchSeriesSpy: vi.fn(),
-  getSeriesIssuesSpy: vi.fn(),
-  resolveIdentitySpy: vi.fn(),
-}))
+type SearchResponder = (query: string, offset: number, issueId: string | undefined) => LedgerResponse | Promise<LedgerResponse>
+type IssuesResponder = (volumeId: number, seriesName: string) => LedgerResponse | Promise<LedgerResponse>
+type ResolveResponder = (input: string) => LedgerResponse | Promise<LedgerResponse>
+type IdentityResponder = (comicvineIssueId: number) => LedgerResponse | Promise<LedgerResponse>
+type SiblingResponder = (body: unknown) => LedgerResponse | Promise<LedgerResponse>
 
-vi.mock('../services/api-comicvine', () => ({
-  comicVineApi: {
-    searchSeries: searchSeriesSpy,
-    getSeriesIssues: getSeriesIssuesSpy,
-    resolveIdentity: resolveIdentitySpy,
-    getIssueIntelligence: vi.fn(),
-    getIssueIdentity: vi.fn(),
-    confirmIdentity: confirmIdentitySpy,
-    replaceIdentity: replaceIdentitySpy,
-    refreshMetadata: vi.fn(),
-    applyCorrection: vi.fn(),
-    listCorrections: vi.fn(),
-    revertCorrection: vi.fn(),
-  },
-}))
+let transport: ReadingListTransport
+let searchResponder: SearchResponder
+let issuesResponder: IssuesResponder
+let resolveResponder: ResolveResponder
+let confirmResponder: IdentityResponder
+let replaceResponder: IdentityResponder
+let siblingPreviewResponder: SiblingResponder
+let siblingCommitResponder: SiblingResponder
 
-vi.mock('../components/Modal', () => ({
-  default: ({ isOpen, title, children, size }: { isOpen: boolean; title: string; children: ReactNode; size?: string }) =>
-    isOpen ? <div role="dialog" data-modal-size={size}><h2>{title}</h2>{children}</div> : null,
-}))
+const CONFIRMED_IDENTITY = {
+  issue_id: 43,
+  thread_id: 7,
+  thread_title: 'Stormwatch Vol. 1',
+  has_confirmed_identity: true,
+  comicvine_issue_id: '36956',
+  confirmed_mappings: [],
+  candidate_mappings: [],
+  has_unresolved: false,
+}
 
-const {
-  commitMappingMutateMock,
-  useSiblingSeriesMappingPreviewMock,
-  useCommitSeriesMappingMock,
-} = vi.hoisted(() => {
-  const commitMappingMutateMock = vi.fn()
-  return {
-    commitMappingMutateMock,
-    useSiblingSeriesMappingPreviewMock: vi.fn(() => ({
-      data: {
-        preview_token: 'sibling-tok',
-        scope: { status: 'available' as const, scope_key: 'k', origin_issue_id: 1, series_label: 'Saga', basis: 'b' },
-        provider_series: null,
-        counts: { already_confirmed: 0, safe_exact_match: 0, needs_review_ambiguous: 0, needs_review_conflict: 0, unresolved: 0, excluded_special: 0 },
-        rows: [
-          {
-            row_id: 'issue:1',
-            issue_id: 1,
-            issue_number: '1',
-            title: 'Saga #1',
-            classification: 'already_confirmed',
-            thread_id: 10,
-            thread_title: 'Saga',
-            current_mapping_status: null,
-            proposed_mapping: false,
-            default_selected: false,
-            reason: null,
-          },
-          {
-            row_id: 'issue:2',
-            issue_id: 2,
-            issue_number: '2',
-            title: 'Saga #2',
-            classification: 'safe_exact_match',
-            thread_id: 10,
-            thread_title: 'Saga',
-            current_mapping_status: null,
-            proposed_mapping: true,
-            default_selected: true,
-            reason: null,
-          },
-        ],
-        issued_at: 1,
-        expires_at: null,
-      },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-      reset: vi.fn(),
-    })),
-    useCommitSeriesMappingMock: vi.fn(() => ({
-      mutate: commitMappingMutateMock,
-      isPending: false,
-      isError: false,
-      isSuccess: false,
-      data: null,
-      error: null,
-      reset: vi.fn(),
-    })),
+const SIBLING_PREVIEW: SeriesMappingPreviewResponse = {
+  preview_token: 'sibling-tok',
+  scope: { status: 'available', scope_key: 'k', origin_issue_id: 1, series_label: 'Saga', basis: 'b' },
+  provider_series: null,
+  counts: { already_confirmed: 0, safe_exact_match: 0, needs_review_ambiguous: 0, needs_review_conflict: 0, unresolved: 0, excluded_special: 0 },
+  rows: [
+    {
+      row_id: 'issue:1',
+      issue_id: 1,
+      issue_number: '1',
+      title: 'Saga #1',
+      classification: 'already_confirmed',
+      thread_id: 10,
+      thread_title: 'Saga',
+      current_mapping_status: null,
+      proposed_mapping: false,
+      default_selected: false,
+      reason: null,
+    },
+    {
+      row_id: 'issue:2',
+      issue_id: 2,
+      issue_number: '2',
+      title: 'Saga #2',
+      classification: 'safe_exact_match',
+      thread_id: 10,
+      thread_title: 'Saga',
+      current_mapping_status: null,
+      proposed_mapping: true,
+      default_selected: true,
+      reason: null,
+    },
+  ],
+  issued_at: 1,
+  expires_at: null,
+}
+
+const SIBLING_COMMIT: SeriesMappingCommitResponse = {
+  idempotency_key: 'sibling-commit-key',
+  confirmed_issue_ids: [7, 8],
+  already_confirmed_issue_ids: [],
+  needs_review_issue_ids: [],
+  hydration_queued_issue_ids: [],
+  series_mapping: { provider: 'comicvine', external_id: '42', status: 'confirmed', evidence_source: 'test' },
+}
+
+function searchCalls() { return transport.calls('GET /api/v2/comicvine/search/series') }
+function confirmCalls() { return transport.calls('POST /api/v2/comicvine/issues/43/identity:confirm') }
+function replaceCalls() { return transport.calls('POST /api/v2/comicvine/issues/43/identity:replace') }
+function issuesCalls() {
+  return transport.ledger.requests().filter((r) => r.method === 'GET' && /^\/api\/v2\/comicvine\/series\/\d+\/issues$/.test(r.path))
+}
+function resolveCalls() { return transport.calls('GET /api/v2/comicvine/resolve') }
+function previewCalls() { return transport.calls('POST /api/v2/seriesMappings:preview') }
+function commitCalls() { return transport.calls('POST /api/v2/series-mapping-commits') }
+function searchCalledWith(query: string, limit: string, offset: string, issueId?: string) {
+  return searchCalls().some((c) => c.query.q?.[0] === query && c.query.limit?.[0] === limit && c.query.offset?.[0] === offset && c.query.issue_id?.[0] === issueId)
+}
+function lastSearch() {
+  const c = searchCalls().at(-1)
+  return { q: c?.query.q?.[0], limit: c?.query.limit?.[0], offset: c?.query.offset?.[0], issue_id: c?.query.issue_id?.[0] }
+}
+function identityCalledWith(calls: ReturnType<typeof confirmCalls>, comicvineIssueId: number) {
+  return calls.some((c) => jsonBody<{ comicvine_issue_id: number }>(c).comicvine_issue_id === comicvineIssueId)
+}
+function searchQueue(steps: Array<() => LedgerResponse | Promise<LedgerResponse>>) {
+  let i = 0
+  searchResponder = () => steps[Math.min(i++, steps.length - 1)]!()
+}
+function issuesQueue(steps: Array<() => LedgerResponse | Promise<LedgerResponse>>) {
+  let i = 0
+  issuesResponder = () => steps[Math.min(i++, steps.length - 1)]!()
+}
+
+beforeEach(() => {
+  searchResponder = () => ({
+    data: { query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null },
+  })
+  issuesResponder = (volumeId, seriesName) => ({
+    data: { comicvine_volume_id: volumeId, series_name: seriesName || 'Stormwatch', issues: [mockIssue] },
+  })
+  resolveResponder = () => ({
+    data: { input: '', kind: 'search', validation_error: null, issue: null, volume: null, issues: [] },
+  })
+  confirmResponder = () => ({ data: CONFIRMED_IDENTITY })
+  replaceResponder = () => ({ data: CONFIRMED_IDENTITY })
+  siblingPreviewResponder = () => ({ data: SIBLING_PREVIEW })
+  siblingCommitResponder = () => ({ data: SIBLING_COMMIT })
+  const handlers: HandlerMap = {
+    'GET /api/v2/comicvine/search/series': (request) => searchResponder(
+      request.query.q?.[0] ?? '',
+      Number(request.query.offset?.[0] ?? 0),
+      request.query.issue_id?.[0],
+    ),
+    'POST /api/v2/comicvine/issues/43/identity:confirm': (request) => confirmResponder(jsonBody<{ comicvine_issue_id: number }>(request).comicvine_issue_id),
+    'POST /api/v2/comicvine/issues/43/identity:replace': (request) => replaceResponder(jsonBody<{ comicvine_issue_id: number }>(request).comicvine_issue_id),
+    'GET /api/v2/comicvine/resolve': (request) => resolveResponder(request.query.input?.[0] ?? ''),
+    'POST /api/v2/seriesMappings:preview': (request) => siblingPreviewResponder(jsonBody(request)),
+    'POST /api/v2/series-mapping-commits': (request) => siblingCommitResponder(jsonBody(request)),
+    'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
   }
+  for (const volumeId of [42, 471, 114402, 148476]) {
+    handlers[`GET /api/v2/comicvine/series/${volumeId}/issues`] = (request) =>
+      issuesResponder(volumeId, request.query.series_name?.[0] ?? '')
+  }
+  transport = installReadingListTransport(handlers)
 })
 
-vi.mock('../hooks/useSiblingSeriesMapping', () => ({
-  useSiblingSeriesMappingPreview: useSiblingSeriesMappingPreviewMock,
-  useCommitSeriesMapping: useCommitSeriesMappingMock,
-}))
-
-import ComicVineSearchDialog from '../components/ComicVineSearchDialog'
+afterEach(() => {
+  const unhandled = transport.ledger.unhandled()
+  cleanup()
+  transport.restore()
+  vi.restoreAllMocks()
+  expect(unhandled).toEqual([])
+})
 
 const mockSeries = {
   comicvine_volume_id: 42,
@@ -139,11 +184,7 @@ const SEARCH_DEBOUNCE_MS = 350
 
 describe('ComicVineSearchDialog mode branching', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
-    getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
   })
-
   it('calls confirmIdentity in confirm mode when the user confirms a selection', async () => {
     render(<ComicVineSearchDialog {...defaultProps()} />)
 
@@ -155,10 +196,9 @@ describe('ComicVineSearchDialog mode branching', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
-    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
-    expect(replaceIdentitySpy).not.toHaveBeenCalled()
+    await waitFor(() => expect(identityCalledWith(confirmCalls(), 36956)).toBe(true))
+    expect(replaceCalls()).toEqual([])
   })
-
   it('calls replaceIdentity in replace mode when the user confirms a selection', async () => {
     render(<ComicVineSearchDialog {...defaultProps({ mode: 'replace' })} />)
 
@@ -170,12 +210,11 @@ describe('ComicVineSearchDialog mode branching', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
-    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(43, 36956))
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    await waitFor(() => expect(identityCalledWith(replaceCalls(), 36956)).toBe(true))
+    expect(confirmCalls()).toEqual([])
   })
-
   it('renders same-title series results as distinguishable options', async () => {
-    searchSeriesSpy.mockResolvedValue({
+    searchResponder = () => ({ data: {
       query: 'Ultimate Spider-Man',
       results: [
         {
@@ -198,7 +237,7 @@ describe('ComicVineSearchDialog mode branching', () => {
         },
       ],
       total_available: 2,
-    })
+    } })
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: 'Ultimate Spider-Man' })} />)
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -221,7 +260,6 @@ describe('ComicVineSearchDialog mode branching', () => {
     expect(screen.queryByText(/471/)).not.toBeInTheDocument()
     expect(screen.queryByText(/114402/)).not.toBeInTheDocument()
   })
-
   it('keeps the exact provider identity when a same-title result is selected', async () => {
     const ultimate = {
       comicvine_volume_id: 471,
@@ -233,11 +271,11 @@ describe('ComicVineSearchDialog mode branching', () => {
       image_url: null,
     }
     const ultimate2024 = { ...ultimate, comicvine_volume_id: 114402, start_year: 2024 }
-    searchSeriesSpy.mockResolvedValue({
+    searchResponder = () => ({ data: {
       query: 'Ultimate Spider-Man',
       results: [ultimate, ultimate2024],
       total_available: 2,
-    })
+    } })
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: 'Ultimate Spider-Man' })} />)
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -248,37 +286,31 @@ describe('ComicVineSearchDialog mode branching', () => {
     fireEvent.click(options[1])
 
     await waitFor(() =>
-      expect(getSeriesIssuesSpy).toHaveBeenCalledWith(114402, 'Ultimate Spider-Man'),
+      expect(issuesCalls().some((c) => c.path === '/api/v2/comicvine/series/114402/issues' && c.query.series_name?.[0] === 'Ultimate Spider-Man')).toBe(true),
     )
   })
 })
 
 describe('ComicVineSearchDialog issue #1695 fixes', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
-    getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
   })
-
   it('auto-searches when dialog opens with a pre-filled threadTitle', async () => {
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: 'Stormwatch Vol. 1' })} />)
 
     await waitFor(() =>
-      expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch Vol. 1', 10, 0, 43),
+      expect(searchCalledWith('Stormwatch Vol. 1', '10', '0', '43')).toBe(true),
     )
   })
-
   it('does not show "No series found" before any search is performed', async () => {
-    searchSeriesSpy.mockResolvedValue({ query: '', results: [], total_available: 0 })
+    searchResponder = () => ({ data: { query: '', results: [], total_available: 0 } })
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
     expect(screen.queryByText('No series found. Try a different search term.')).not.toBeInTheDocument()
     expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument()
   })
-
   it('shows "No series found" only after a search returns empty', async () => {
-    searchSeriesSpy.mockResolvedValue({ query: 'Nonexistent', results: [], total_available: 0 })
+    searchResponder = () => ({ data: { query: 'Nonexistent', results: [], total_available: 0 } })
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
@@ -289,9 +321,8 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
       expect(screen.getByText('No series found. Try a different search term.')).toBeInTheDocument(),
     )
   })
-
   it('shows error message when search fails', async () => {
-    searchSeriesSpy.mockRejectedValue(new Error('Network error'))
+    searchResponder = () => { throw new Error('Network error') }
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
@@ -302,9 +333,8 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Failed to search ComicVine. Please try again.'),
     )
   })
-
   it('does not show "No series found" when an error is displayed', async () => {
-    searchSeriesSpy.mockRejectedValue(new Error('Network error'))
+    searchResponder = () => { throw new Error('Network error') }
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
@@ -316,12 +346,11 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
     )
     expect(screen.queryByText('No series found. Try a different search term.')).not.toBeInTheDocument()
   })
-
   it('shows neutral hint when query is cleared', async () => {
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: 'Stormwatch' })} />)
 
     await waitFor(() => {
-      expect(searchSeriesSpy).toHaveBeenCalled()
+      expect(searchCalls().length).toBeGreaterThan(0)
     })
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -332,15 +361,13 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
     })
     expect(screen.queryByText('No series found. Try a different search term.')).not.toBeInTheDocument()
   })
-
   it('opens a large modal on desktop', async () => {
     render(<ComicVineSearchDialog {...defaultProps()} />)
 
     await waitFor(() => {
-      expect(screen.getByRole('dialog')).toHaveAttribute('data-modal-size', 'large')
+      expect(screen.getByRole('dialog').className).toContain('max-w-4xl')
     })
   })
-
   it('renders series metadata at readable size with high contrast', async () => {
     render(<ComicVineSearchDialog {...defaultProps()} />)
 
@@ -355,13 +382,12 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
       expect(el.className).toContain('text-[var(--theme-text-primary)]')
     })
   })
-
   it('skips auto-map when issueNumber is null and shows plain issue list', async () => {
-    getSeriesIssuesSpy.mockResolvedValue({
+    issuesResponder = () => ({ data: {
       comicvine_volume_id: 42,
       series_name: 'Stormwatch',
       issues: [mockIssue],
-    })
+    } })
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: null })} />)
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -373,13 +399,12 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
     expect(screen.queryByTestId('rematch-issue-context')).not.toBeInTheDocument()
     expect(screen.queryByText('Confirm Identity')).not.toBeInTheDocument()
   })
-
   it('shows "No issues found" when issueNumber is null and results are empty', async () => {
-    getSeriesIssuesSpy.mockResolvedValue({
+    issuesResponder = () => ({ data: {
       comicvine_volume_id: 42,
       series_name: 'Stormwatch',
       issues: [],
-    })
+    } })
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: null })} />)
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -391,13 +416,12 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
       expect(screen.getByText('No issues found in this series.')).toBeInTheDocument(),
     )
   })
-
   it('shows no-match message when issueNumber is provided but the series has no issues', async () => {
-    getSeriesIssuesSpy.mockResolvedValue({
+    issuesResponder = () => ({ data: {
       comicvine_volume_id: 42,
       series_name: 'Stormwatch',
       issues: [],
-    })
+    } })
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '99' })} />)
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -409,7 +433,6 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
       expect(screen.getByText('No match for #99 in this series.')).toBeInTheDocument(),
     )
   })
-
   it('shows authored, alternate and provider numbers in the search target (#4652)', () => {
     render(
       <ComicVineSearchDialog
@@ -422,9 +445,8 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
         && element.textContent === 'Stormwatch Vol. 1 #3 (100) [CV #101]'),
     ).toBeInTheDocument()
   })
-
   it('shows error when loading series issues fails', async () => {
-    getSeriesIssuesSpy.mockRejectedValue(new Error('Network error'))
+    issuesResponder = () => { throw new Error('Network error') }
     render(<ComicVineSearchDialog {...defaultProps()} />)
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -436,9 +458,8 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Failed to load issues. Please try again.'),
     )
   })
-
   it('renders series name and metadata without truncating the year', async () => {
-    searchSeriesSpy.mockResolvedValue({
+    searchResponder = () => ({ data: {
       query: 'Test',
       results: [{
         ...mockSeries,
@@ -449,7 +470,7 @@ describe('ComicVineSearchDialog issue #1695 fixes', () => {
       limit: 10,
       has_more: false,
       next_offset: null,
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: 'A Very Long Series Name That Could Potentially Be Truncated' })} />)
 
@@ -489,27 +510,23 @@ const mockVolume = {
 
 describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    searchSeriesSpy.mockResolvedValue({ query: '', results: [], total_available: 0, offset: 0, limit: 10, has_more: false, next_offset: null })
-    getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
-    resolveIdentitySpy.mockReset()
+    searchResponder = () => ({ data: { query: '', results: [], total_available: 0, offset: 0, limit: 10, has_more: false, next_offset: null } })
   })
-
   it('resolves an issue URL to the confirm step without searching the volume', async () => {
-    resolveIdentitySpy.mockResolvedValue({ input: ISSUE_URL, kind: 'issue', validation_error: null, issue: mockResolvedIssue, volume: null, issues: [] })
+    resolveResponder = () => ({ data: { input: ISSUE_URL, kind: 'issue', validation_error: null, issue: mockResolvedIssue, volume: null, issues: [] } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '34' })} />)
 
     // The dialog auto-searches the pre-filled threadTitle on open; isolate the
     // URL-paste behavior so the assertion below only covers post-paste calls.
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalled())
-    searchSeriesSpy.mockClear()
+    await waitFor(() => expect(searchCalls().length).toBeGreaterThan(0))
+    const searchBaseline = searchCalls().length
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: ISSUE_URL } })
 
     await waitFor(() =>
-      expect(resolveIdentitySpy).toHaveBeenCalledWith(ISSUE_URL),
+      expect(resolveCalls().some((c) => c.query.input?.[0] === ISSUE_URL)).toBe(true),
     )
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
@@ -517,17 +534,16 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
     expect(screen.getByText('Superman')).toBeInTheDocument()
     expect(screen.getByText(/I, Superman/)).toBeInTheDocument()
     expect(screen.getByText('2023-09-01')).toBeInTheDocument()
-    expect(searchSeriesSpy).not.toHaveBeenCalled()
-    expect(getSeriesIssuesSpy).not.toHaveBeenCalled()
+    expect(searchCalls().slice(searchBaseline)).toEqual([])
+    expect(issuesCalls()).toEqual([])
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
-    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 1154070))
-    expect(replaceIdentitySpy).not.toHaveBeenCalled()
+    await waitFor(() => expect(identityCalledWith(confirmCalls(), 1154070)).toBe(true))
+    expect(replaceCalls()).toEqual([])
   })
-
   it('resolves an issue URL through the replace endpoint in replace mode', async () => {
-    resolveIdentitySpy.mockResolvedValue({ input: ISSUE_URL, kind: 'issue', validation_error: null, issue: mockResolvedIssue, volume: null, issues: [] })
+    resolveResponder = () => ({ data: { input: ISSUE_URL, kind: 'issue', validation_error: null, issue: mockResolvedIssue, volume: null, issues: [] } })
 
     render(<ComicVineSearchDialog {...defaultProps({ mode: 'replace', issueNumber: '34' })} />)
 
@@ -540,20 +556,19 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
-    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(43, 1154070))
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    await waitFor(() => expect(identityCalledWith(replaceCalls(), 1154070)).toBe(true))
+    expect(confirmCalls()).toEqual([])
   })
-
   it('resolves a volume URL and auto-selects the exact issue-number match', async () => {
     const mockIssue34 = { ...mockIssue, comicvine_issue_id: 1002, issue_number: '34', name: 'I, Superman' }
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: 'https://comicvine.gamespot.com/superman/4050-148476/',
       kind: 'volume',
       validation_error: null,
       issue: null,
       volume: mockVolume,
       issues: [mockIssue, mockIssue34],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '34' })} />)
 
@@ -564,22 +579,21 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
       expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
     )
     expect(screen.getByText(/I, Superman/)).toBeInTheDocument()
-    expect(getSeriesIssuesSpy).not.toHaveBeenCalled()
+    expect(issuesCalls()).toEqual([])
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
-    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 1002))
+    await waitFor(() => expect(identityCalledWith(confirmCalls(), 1002)).toBe(true))
   })
-
   it('shows the issue list when a volume URL has no exact issue-number match', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: 'https://comicvine.gamespot.com/superman/4050-148476/',
       kind: 'volume',
       validation_error: null,
       issue: null,
       volume: mockVolume,
       issues: [mockIssue],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '99' })} />)
 
@@ -590,16 +604,15 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
     expect(screen.getByTestId('rematch-issue-context')).toHaveTextContent('#99')
     expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
   })
-
   it('shows a clear inline validation error for an unsupported URL without mutating identity', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: 'https://comicvine.example.com/superman/4050-148476/',
       kind: 'search',
       validation_error: "That doesn't look like a ComicVine issue or volume URL.",
       issue: null,
       volume: null,
       issues: [],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps()} />)
 
@@ -610,11 +623,10 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent("That doesn't look like a ComicVine issue or volume URL."),
     )
     expect(screen.getByPlaceholderText('Search series title or paste a ComicVine URL')).toBeInTheDocument()
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(confirmCalls()).toEqual([])
   })
-
   it('keeps the dialog usable when URL resolution fails at the provider', async () => {
-    resolveIdentitySpy.mockRejectedValue(new Error('Network error'))
+    resolveResponder = () => { throw new Error('Network error') }
 
     render(<ComicVineSearchDialog {...defaultProps()} />)
 
@@ -625,18 +637,17 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Failed to search ComicVine. Please try again.'),
     )
     expect(screen.getByPlaceholderText('Search series title or paste a ComicVine URL')).toBeInTheDocument()
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(confirmCalls()).toEqual([])
   })
-
   it('handles volume resolution with empty issues array', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: 'https://comicvine.gamespot.com/superman/4050-148476/',
       kind: 'volume',
       validation_error: null,
       issue: null,
       volume: mockVolume,
       issues: [],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '34' })} />)
 
@@ -647,16 +658,15 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
     expect(screen.getByTestId('rematch-issue-context')).toHaveTextContent('#34')
     expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
   })
-
   it('handles volume resolution with null issue data', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: 'https://comicvine.gamespot.com/superman-34-i-superman/4000-1154070/',
       kind: 'issue',
       validation_error: null,
       issue: null,
       volume: null,
       issues: [],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps()} />)
 
@@ -667,48 +677,44 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Failed to resolve ComicVine issue. Please try again.'),
     )
     expect(screen.getByPlaceholderText('Search series title or paste a ComicVine URL')).toBeInTheDocument()
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(confirmCalls()).toEqual([])
   })
-
   it('handles search kind resolution (plain text)', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: 'https://fallback.test/search?q=plain',
       kind: 'search',
       validation_error: null,
       issue: null,
       volume: null,
       issues: [],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps()} />)
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalled())
-    searchSeriesSpy.mockClear()
+    await waitFor(() => expect(searchCalls().length).toBeGreaterThan(0))
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: 'https://fallback.test/search?q=plain' } })
 
     await waitFor(() => {
-      expect(searchSeriesSpy).toHaveBeenCalledWith('https://fallback.test/search?q=plain', 10, 0, 43)
+      expect(searchCalledWith('https://fallback.test/search?q=plain', '10', '0', '43')).toBe(true)
     })
     expect(screen.getByPlaceholderText('Search series title or paste a ComicVine URL')).toBeInTheDocument()
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(confirmCalls()).toEqual([])
   })
-
   it('handles volume resolution with null volume data', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: 'https://comicvine.gamespot.com/superman/4050-148476/',
       kind: 'volume',
       validation_error: null,
       issue: null,
       volume: null,
       issues: [],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps()} />)
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalled())
-    searchSeriesSpy.mockClear()
+    await waitFor(() => expect(searchCalls().length).toBeGreaterThan(0))
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: 'https://comicvine.gamespot.com/superman/4050-148476/' } })
@@ -717,18 +723,13 @@ describe('ComicVineSearchDialog direct URL resolution (#2803)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Failed to resolve ComicVine volume. Please try again.'),
     )
     expect(screen.getByPlaceholderText('Search series title or paste a ComicVine URL')).toBeInTheDocument()
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    expect(confirmCalls()).toEqual([])
   })
 })
 
 describe('ComicVineSearchDialog paginated series search (#2803)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    searchSeriesSpy.mockReset()
-    getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
-    resolveIdentitySpy.mockReset()
   })
-
   it('shows Load more when more results exist, appends them without duplicates, and resets on query change', async () => {
     const pageOne = {
       query: 'Super',
@@ -754,18 +755,21 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
       has_more: false,
       next_offset: null,
     }
-    searchSeriesSpy
-      .mockResolvedValueOnce(pageOne)
-      .mockResolvedValueOnce(pageTwo)
-      .mockResolvedValueOnce({
-        query: 'X-Force',
-        results: [{ ...mockSeries, comicvine_volume_id: 9, name: 'X-Force' }],
-        total_available: 1,
-        offset: 0,
-        limit: 10,
-        has_more: false,
-        next_offset: null,
-      })
+    searchQueue([
+      () => ({ data: pageOne }),
+      () => ({ data: pageTwo }),
+      () => ({
+        data: {
+          query: 'X-Force',
+          results: [{ ...mockSeries, comicvine_volume_id: 9, name: 'X-Force' }],
+          total_available: 1,
+          offset: 0,
+          limit: 10,
+          has_more: false,
+          next_offset: null,
+        },
+      }),
+    ])
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
@@ -778,7 +782,7 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
     fireEvent.click(screen.getByTestId('comicvine-load-more'))
 
     await waitFor(() => expect(screen.getByText('Super Special')).toBeInTheDocument())
-    expect(searchSeriesSpy).toHaveBeenLastCalledWith('Super', 10, 2, 43)
+    expect(lastSearch()).toEqual({ q: 'Super', limit: '10', offset: '2', issue_id: '43' })
 
     const superAnnualButtons = screen.getAllByText('Super Annual')
     expect(superAnnualButtons).toHaveLength(1)
@@ -788,11 +792,10 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
     fireEvent.change(input, { target: { value: 'X-Force' } })
 
     await waitFor(() => expect(screen.getByText('X-Force')).toBeInTheDocument())
-    expect(searchSeriesSpy).toHaveBeenLastCalledWith('X-Force', 10, 0, 43)
+    expect(lastSearch()).toEqual({ q: 'X-Force', limit: '10', offset: '0', issue_id: '43' })
     expect(screen.queryByText('Super Series')).not.toBeInTheDocument()
     expect(screen.queryByText('Super Special')).not.toBeInTheDocument()
   })
-
   it('does not request the next page when the search is already running', async () => {
     const pageOne = {
       query: 'Super',
@@ -803,7 +806,7 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
       has_more: true,
       next_offset: 1,
     }
-    searchSeriesSpy.mockResolvedValue(pageOne)
+    searchResponder = () => ({ data: pageOne })
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
@@ -816,12 +819,11 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
     fireEvent.click(loadMore)
 
     await waitFor(() =>
-      expect(searchSeriesSpy).toHaveBeenCalledTimes(2),
+      expect(searchCalls()).toHaveLength(2),
     )
   })
-
   it('does not show Load more when has_more is false', async () => {
-    searchSeriesSpy.mockResolvedValue({
+    searchResponder = () => ({ data: {
       query: 'Super',
       results: [{ ...mockSeries, comicvine_volume_id: 1, name: 'Super Series' }],
       total_available: 1,
@@ -829,7 +831,7 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
       limit: 10,
       has_more: false,
       next_offset: null,
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
@@ -839,9 +841,8 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
     await waitFor(() => expect(screen.getByText('Super Series')).toBeInTheDocument())
     expect(screen.queryByTestId('comicvine-load-more')).not.toBeInTheDocument()
   })
-
   it('does not show Load more when nextOffset is null', async () => {
-    searchSeriesSpy.mockResolvedValue({
+    searchResponder = () => ({ data: {
       query: 'Super',
       results: [{ ...mockSeries, comicvine_volume_id: 1, name: 'Super Series' }],
       total_available: 2,
@@ -849,7 +850,7 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
       limit: 10,
       has_more: true,
       next_offset: null,
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
@@ -863,12 +864,7 @@ describe('ComicVineSearchDialog paginated series search (#2803)', () => {
 
 describe('ComicVineSearchDialog branch coverage gaps', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
-    getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
-    resolveIdentitySpy.mockReset()
   })
-
   it('navigates back from confirm to select-issue when not a direct issue resolution', async () => {
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: null })} />)
 
@@ -883,14 +879,12 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.click(screen.getByRole('button', { name: '← Back to issues' }))
     await waitFor(() => expect(screen.getByText('← Back to search')).toBeInTheDocument())
   })
-
   it('navigates back from confirm to search when resolved via direct issue URL', async () => {
-    resolveIdentitySpy.mockResolvedValue({ input: ISSUE_URL, kind: 'issue', validation_error: null, issue: mockResolvedIssue, volume: null, issues: [] })
+    resolveResponder = () => ({ data: { input: ISSUE_URL, kind: 'issue', validation_error: null, issue: mockResolvedIssue, volume: null, issues: [] } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '34' })} />)
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalled())
-    searchSeriesSpy.mockClear()
+    await waitFor(() => expect(searchCalls().length).toBeGreaterThan(0))
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: ISSUE_URL } })
@@ -902,14 +896,12 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.click(screen.getByRole('button', { name: '← Back to search' }))
     expect(screen.getByPlaceholderText('Search series title or paste a ComicVine URL')).toBeInTheDocument()
   })
-
   it('skips confirm when issueId is null', async () => {
-    resolveIdentitySpy.mockResolvedValue({ input: ISSUE_URL, kind: 'issue', validation_error: null, issue: mockResolvedIssue, volume: null, issues: [] })
+    resolveResponder = () => ({ data: { input: ISSUE_URL, kind: 'issue', validation_error: null, issue: mockResolvedIssue, volume: null, issues: [] } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueId: null, issueNumber: '34' })} />)
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalled())
-    searchSeriesSpy.mockClear()
+    await waitFor(() => expect(searchCalls().length).toBeGreaterThan(0))
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: ISSUE_URL } })
@@ -920,11 +912,10 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
     await waitFor(() => {
-      expect(confirmIdentitySpy).not.toHaveBeenCalled()
-      expect(replaceIdentitySpy).not.toHaveBeenCalled()
+      expect(confirmCalls()).toEqual([])
+      expect(replaceCalls()).toEqual([])
     })
   })
-
   it('handles Enter key to trigger search', async () => {
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
@@ -932,11 +923,10 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.change(input, { target: { value: 'X-Men' } })
     fireEvent.keyDown(input, { key: 'Enter' })
 
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('X-Men', 10, 0, 43))
+    await waitFor(() => expect(searchCalledWith('X-Men', '10', '0', '43')).toBe(true))
   })
-
   it('renders series results with image_url', async () => {
-    searchSeriesSpy.mockResolvedValue({
+    searchResponder = () => ({ data: {
       query: 'Storm',
       results: [{ ...mockSeries, image_url: 'https://example.com/series.jpg' }],
       total_available: 1,
@@ -944,24 +934,23 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
       limit: 10,
       has_more: false,
       next_offset: null,
-    })
+    } })
 
-    const { container } = render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
+    render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: 'Storm' } })
 
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
-    const images = container.querySelectorAll('img')
+    const images = screen.getByRole('dialog').querySelectorAll('img')
     expect(images.length).toBeGreaterThanOrEqual(1)
   })
-
   it('renders issue candidates with image_url', async () => {
-    getSeriesIssuesSpy.mockResolvedValue({
+    issuesResponder = () => ({ data: {
       comicvine_volume_id: 42,
       series_name: 'Stormwatch',
       issues: [{ ...mockIssue, image_url: 'https://example.com/issue.jpg' }],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: null })} />)
 
@@ -970,22 +959,20 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
-    const container = screen.getByRole('dialog')
-    const images = container.querySelectorAll('img')
+    const images = screen.getByRole('dialog').querySelectorAll('img')
     expect(images.length).toBeGreaterThanOrEqual(1)
   })
-
   it('renders confirm card with image_url from direct issue', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: ISSUE_URL,
       kind: 'issue',
       validation_error: null,
       issue: { ...mockResolvedIssue, image_url: 'https://example.com/confirm.jpg' },
       volume: null,
       issues: [],
-    })
+    } })
 
-    const { container } = render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '34' })} />)
+    render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '34' })} />)
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: ISSUE_URL } })
@@ -993,16 +980,15 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
     )
-    const images = container.querySelectorAll('img')
+    const images = screen.getByRole('dialog').querySelectorAll('img')
     expect(images.length).toBeGreaterThanOrEqual(1)
   })
-
   it('shows no issues message when issueNumber is null and issue list is empty', async () => {
-    getSeriesIssuesSpy.mockResolvedValue({
+    issuesResponder = () => ({ data: {
       comicvine_volume_id: 42,
       series_name: 'Stormwatch',
       issues: [],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: null })} />)
 
@@ -1012,13 +998,12 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('No issues found in this series.')).toBeInTheDocument())
   })
-
   it('shows issue list when issueNumber has no exact match in the series', async () => {
-    getSeriesIssuesSpy.mockResolvedValue({
+    issuesResponder = () => ({ data: {
       comicvine_volume_id: 42,
       series_name: 'Stormwatch',
       issues: [mockIssue],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '99' })} />)
 
@@ -1029,9 +1014,8 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     expect(screen.getByTestId('rematch-issue-context')).toHaveTextContent('#99')
   })
-
   it('handles getSeriesIssues failure gracefully', async () => {
-    getSeriesIssuesSpy.mockRejectedValue(new Error('Network error'))
+    issuesResponder = () => { throw new Error('Network error') }
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: null })} />)
 
@@ -1041,9 +1025,8 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.click(screen.getByText('Stormwatch'))
     await waitFor(() => expect(screen.getByText('Failed to load issues. Please try again.')).toBeInTheDocument())
   })
-
   it('handles confirm identity failure gracefully', async () => {
-    confirmIdentitySpy.mockRejectedValue(new Error('Network error'))
+    confirmResponder = () => { throw new Error('Network error') }
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: null })} />)
 
@@ -1057,16 +1040,15 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
     await waitFor(() => expect(screen.getByText('Failed to confirm identity. Please try again.')).toBeInTheDocument())
   })
-
   it('shows issue list without auto-selecting when volume URL has no issueNumber match', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: 'https://comicvine.gamespot.com/superman/4050-148476/',
       kind: 'volume',
       validation_error: null,
       issue: null,
       volume: mockVolume,
       issues: [mockIssue],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '34' })} />)
 
@@ -1076,16 +1058,15 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
   })
-
   it('volume resolution without issueNumber leaves user on select-issue step', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: 'https://comicvine.gamespot.com/superman/4050-148476/',
       kind: 'volume',
       validation_error: null,
       issue: null,
       volume: mockVolume,
       issues: [mockIssue],
-    })
+    } })
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: null })} />)
 
@@ -1095,13 +1076,12 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
     await waitFor(() => expect(screen.getByText('#1')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
   })
-
   it('handles clear query to reset pagination and search state', async () => {
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
 
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
     fireEvent.change(input, { target: { value: 'X-Men' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalled())
+    await waitFor(() => expect(searchCalls().length).toBeGreaterThan(0))
     fireEvent.change(input, { target: { value: '' } })
 
     await waitFor(() => expect(screen.queryByText('Stormwatch')).not.toBeInTheDocument())
@@ -1110,18 +1090,6 @@ describe('ComicVineSearchDialog branch coverage gaps', () => {
 
 describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    confirmIdentitySpy.mockReset()
-    confirmIdentitySpy.mockResolvedValue({})
-    replaceIdentitySpy.mockReset()
-    replaceIdentitySpy.mockResolvedValue({})
-    resolveIdentitySpy.mockReset()
-    searchSeriesSpy.mockReset()
-    searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
-    getSeriesIssuesSpy.mockReset()
-    getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
-    useSiblingSeriesMappingPreviewMock.mockClear()
-    commitMappingMutateMock.mockClear()
   })
 
   async function confirmStormwatchIssue() {
@@ -1132,28 +1100,26 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
   }
-
   it('completes the selected issue with an explicit map-this-comic-only action, with no sibling preview', async () => {
     const onClose = vi.fn()
     const onConfirmed = vi.fn()
     render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
     await confirmStormwatchIssue()
-    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
+    await waitFor(() => expect(identityCalledWith(confirmCalls(), 36956)).toBe(true))
     expect(onConfirmed).toHaveBeenCalledTimes(1)
     expect(await screen.findByTestId('comicvine-map-only')).toHaveTextContent('Map this comic only')
     fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
-
   it('completes after a pasted issue URL without entering series scope automatically', async () => {
-    resolveIdentitySpy.mockResolvedValue({
+    resolveResponder = () => ({ data: {
       input: ISSUE_URL,
       kind: 'issue',
       validation_error: null,
       issue: mockResolvedIssue,
       volume: null,
       issues: [],
-    })
+    } })
     const onClose = vi.fn()
     render(<ComicVineSearchDialog {...defaultProps({ onClose, issueNumber: '34' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -1163,21 +1129,19 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Identity' }))
 
-    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 1154070))
+    await waitFor(() => expect(identityCalledWith(confirmCalls(), 1154070)).toBe(true))
     fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
-
   it('completes after replacing a mapping without sibling preview or commit', async () => {
     const onClose = vi.fn()
     render(<ComicVineSearchDialog {...defaultProps({ mode: 'replace', onClose })} />)
     await confirmStormwatchIssue()
-    await waitFor(() => expect(replaceIdentitySpy).toHaveBeenCalledWith(43, 36956))
-    expect(confirmIdentitySpy).not.toHaveBeenCalled()
+    await waitFor(() => expect(identityCalledWith(replaceCalls(), 36956)).toBe(true))
+    expect(confirmCalls()).toEqual([])
     fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
-
   it('keeps the sibling/batch action reachable only after explicit opt-in', async () => {
     const onSiblingsMapped = vi.fn()
     render(
@@ -1190,27 +1154,24 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
     expect(screen.getByTestId('comicvine-review-siblings')).toBeInTheDocument()
     // No series preview/commit until the reader opts in.
     expect(screen.queryByTestId('sibling-mapping-offer')).not.toBeInTheDocument()
-    expect(useSiblingSeriesMappingPreviewMock).not.toHaveBeenCalled()
-    expect(commitMappingMutateMock).not.toHaveBeenCalled()
+    expect(previewCalls()).toEqual([])
+    expect(commitCalls()).toEqual([])
     fireEvent.click(screen.getByTestId('comicvine-review-siblings'))
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Map Sibling Issues' })).toBeInTheDocument(),
     )
     expect(screen.getByTestId('sibling-mapping-offer')).toBeInTheDocument()
-    expect(useSiblingSeriesMappingPreviewMock).toHaveBeenCalledWith(43, 'comicvine', '42')
-    fireEvent.click(screen.getByTestId('sibling-mapping-approve'))
-    expect(commitMappingMutateMock).toHaveBeenCalledTimes(1)
-    const commitHandlers = commitMappingMutateMock.mock.calls[0][1]
-    commitHandlers.onSuccess({ confirmed_issue_ids: [7, 8] })
-    expect(onSiblingsMapped).toHaveBeenCalledWith([7, 8])
+    expect(jsonBody(previewCalls().at(-1)!)).toEqual({ origin_issue_id: 43, provider: 'comicvine', provider_series_external_id: '42' })
+    fireEvent.click(await screen.findByTestId('sibling-mapping-approve'))
+    await waitFor(() => expect(commitCalls()).toHaveLength(1))
+    await waitFor(() => expect(onSiblingsMapped).toHaveBeenCalledWith([7, 8]))
   })
-
   it('shows map-this-comic-only completion even if the parent refresh fails', async () => {
     const onClose = vi.fn()
     const onConfirmed = vi.fn().mockRejectedValue(new Error('refresh failed'))
     render(<ComicVineSearchDialog {...defaultProps({ onClose, onConfirmed })} />)
     await confirmStormwatchIssue()
-    await waitFor(() => expect(confirmIdentitySpy).toHaveBeenCalledWith(43, 36956))
+    await waitFor(() => expect(identityCalledWith(confirmCalls(), 36956)).toBe(true))
     expect(screen.queryByText('Failed to confirm identity. Please try again.')).not.toBeInTheDocument()
     fireEvent.click(await screen.findByTestId('comicvine-map-only'))
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -1219,9 +1180,6 @@ describe('ComicVineSearchDialog exact-issue scope (#6203)', () => {
 
 describe('ComicVineSearchDialog single-state loading (#3448)', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    searchSeriesSpy.mockResolvedValue({ query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null })
-    getSeriesIssuesSpy.mockResolvedValue({ comicvine_volume_id: 42, series_name: 'Stormwatch', issues: [mockIssue] })
   })
 
   function deferred<T>() {
@@ -1243,57 +1201,72 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     has_more: boolean
     next_offset: number | null
   }
-
   it('clears stale series results and the spinner when a search fails', async () => {
-    const { container } = render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
+    searchQueue([
+      () => ({
+        data: { query: '', results: [mockSeries], total_available: 1, offset: 0, limit: 10, has_more: false, next_offset: null },
+      }),
+      () => { throw new Error('provider down') },
+    ])
+    render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
 
-    searchSeriesSpy.mockRejectedValueOnce(new Error('provider down'))
     fireEvent.change(input, { target: { value: 'Stormwatch Fails' } })
 
     await waitFor(() =>
       expect(screen.getByText('Failed to search ComicVine. Please try again.')).toBeInTheDocument(),
     )
     expect(screen.queryByText('Stormwatch')).not.toBeInTheDocument()
-    expect(container.querySelector('.animate-spin')).toBeNull()
+    expect(document.querySelector('.animate-spin')).toBeNull()
     expect(screen.getByTestId('comicvine-retry')).toBeInTheDocument()
   })
-
   it('retries a failed search and recovers without a stale error', async () => {
+    searchQueue([
+      () => { throw new Error('provider down') },
+      () => ({
+        data: {
+          query: 'Recover Query',
+          results: [{ ...mockSeries, name: 'Recovered Series' }],
+          total_available: 1,
+          offset: 0,
+          limit: 10,
+          has_more: false,
+          next_offset: null,
+        },
+      }),
+    ])
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
-    searchSeriesSpy.mockRejectedValueOnce(new Error('provider down'))
     fireEvent.change(input, { target: { value: 'Recover Query' } })
     await waitFor(() => expect(screen.getByTestId('comicvine-retry')).toBeInTheDocument())
 
-    searchSeriesSpy.mockResolvedValueOnce({
-      query: 'Recover Query',
-      results: [{ ...mockSeries, name: 'Recovered Series' }],
-      total_available: 1,
-      offset: 0,
-      limit: 10,
-      has_more: false,
-      next_offset: null,
-    })
     fireEvent.click(screen.getByTestId('comicvine-retry'))
 
     await waitFor(() => expect(screen.getByText('Recovered Series')).toBeInTheDocument())
-    expect(searchSeriesSpy).toHaveBeenLastCalledWith('Recover Query', 10, 0, 43)
+    expect(lastSearch()).toEqual({ q: 'Recover Query', limit: '10', offset: '0', issue_id: '43' })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
-
   it('never shows "No match" while the issue list failed to load, and retry refetches', async () => {
+    issuesQueue([
+      () => { throw new Error('provider down') },
+      () => ({
+        data: {
+          comicvine_volume_id: 42,
+          series_name: 'Stormwatch',
+          issues: [{ ...mockIssue, issue_number: '40', name: 'Forty' }],
+        },
+      }),
+    ])
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '40' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
 
-    getSeriesIssuesSpy.mockRejectedValueOnce(new Error('provider down'))
     fireEvent.click(screen.getByText('Stormwatch'))
 
     await waitFor(() =>
@@ -1301,34 +1274,28 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     )
     expect(screen.queryByText(/No match for #40/)).not.toBeInTheDocument()
 
-    getSeriesIssuesSpy.mockResolvedValueOnce({
-      comicvine_volume_id: 42,
-      series_name: 'Stormwatch',
-      issues: [{ ...mockIssue, issue_number: '40', name: 'Forty' }],
-    })
     fireEvent.click(screen.getByTestId('comicvine-retry'))
 
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Confirm Identity' })).toBeInTheDocument(),
     )
-    expect(getSeriesIssuesSpy).toHaveBeenLastCalledWith(42, 'Stormwatch')
+    expect(issuesCalls().at(-1)?.path).toBe('/api/v2/comicvine/series/42/issues')
+    expect(issuesCalls().at(-1)?.query.series_name?.[0]).toBe('Stormwatch')
   })
-
   it('ignores an out-of-order series response so the latest query wins', async () => {
     const first = deferred<SeriesResponse>()
     const second = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementation((searchQuery: string) =>
-      searchQuery === 'First Query' ? first.promise : second.promise,
-    )
+    searchResponder = (searchQuery: string) =>
+      (searchQuery === 'First Query' ? first.promise : second.promise).then((data) => ({ data }))
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
     fireEvent.change(input, { target: { value: 'First Query' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('First Query', 10, 0, 43))
+    await waitFor(() => expect(searchCalledWith('First Query', '10', '0', '43')).toBe(true))
 
     fireEvent.change(input, { target: { value: 'Second Query' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Second Query', 10, 0, 43))
+    await waitFor(() => expect(searchCalledWith('Second Query', '10', '0', '43')).toBe(true))
 
     await act(async () => {
       second.resolve({
@@ -1357,19 +1324,17 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     expect(screen.getByText('Second Series')).toBeInTheDocument()
     expect(screen.queryByText('First Series')).not.toBeInTheDocument()
   })
-
   it('ignores a stale response that lands while a newer query is still debouncing', async () => {
     const first = deferred<SeriesResponse>()
     const second = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementation((searchQuery: string) =>
-      searchQuery === 'First Query' ? first.promise : second.promise,
-    )
+    searchResponder = (searchQuery: string) =>
+      (searchQuery === 'First Query' ? first.promise : second.promise).then((data) => ({ data }))
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
     fireEvent.change(input, { target: { value: 'First Query' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('First Query', 10, 0, 43))
+    await waitFor(() => expect(searchCalledWith('First Query', '10', '0', '43')).toBe(true))
 
     fireEvent.change(input, { target: { value: 'Second Query' } })
     await act(async () => {
@@ -1386,16 +1351,15 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
 
     expect(screen.queryByText('First Series')).not.toBeInTheDocument()
   })
-
   it('ignores a stale response that lands after the reader clears the query', async () => {
     const first = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementationOnce(() => first.promise)
+    searchResponder = () => first.promise.then((data) => ({ data }))
 
     render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
     fireEvent.change(input, { target: { value: 'Abandoned Query' } })
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Abandoned Query', 10, 0, 43))
+    await waitFor(() => expect(searchCalledWith('Abandoned Query', '10', '0', '43')).toBe(true))
 
     fireEvent.change(input, { target: { value: '' } })
     await waitFor(() =>
@@ -1419,15 +1383,14 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     expect(screen.queryByText('Abandoned Series')).not.toBeInTheDocument()
     expect(screen.getByText('Type a series name to search ComicVine')).toBeInTheDocument()
   })
-
   it('ignores a stale response that lands after the dialog context resets', async () => {
     const first = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementationOnce(() => first.promise)
+    searchResponder = () => first.promise.then((data) => ({ data }))
 
     const { rerender } = render(
       <ComicVineSearchDialog {...defaultProps({ threadTitle: 'Stormwatch Vol. 1' })} />,
     )
-    await waitFor(() => expect(searchSeriesSpy).toHaveBeenCalledWith('Stormwatch Vol. 1', 10, 0, 43))
+    await waitFor(() => expect(searchCalledWith('Stormwatch Vol. 1', '10', '0', '43')).toBe(true))
 
     rerender(<ComicVineSearchDialog {...defaultProps({ threadTitle: 'The Authority' })} />)
     expect(
@@ -1448,15 +1411,14 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
 
     expect(screen.queryByText('Stale Series')).not.toBeInTheDocument()
   })
-
   it('does not carry a failed issue load back onto the search screen', async () => {
+    issuesQueue([() => { throw new Error('provider down') }])
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '40' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
 
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     await waitFor(() => expect(screen.getByText('Stormwatch')).toBeInTheDocument())
 
-    getSeriesIssuesSpy.mockRejectedValueOnce(new Error('provider down'))
     fireEvent.click(screen.getByText('Stormwatch'))
 
     await waitFor(() =>
@@ -1475,14 +1437,13 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     expect(screen.queryByTestId('comicvine-retry')).not.toBeInTheDocument()
     expect(screen.getByText('Stormwatch')).toBeInTheDocument()
   })
-
   it('ignores a late issue success after the reader returns to search', async () => {
     const issues = deferred<{
       comicvine_volume_id: number
       series_name: string
       issues: (typeof mockIssue)[]
     }>()
-    getSeriesIssuesSpy.mockImplementationOnce(() => issues.promise)
+    issuesResponder = () => issues.promise.then((data) => ({ data }))
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '40' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -1508,14 +1469,13 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm Identity' })).not.toBeInTheDocument()
   })
-
   it('ignores a late issue failure after the reader returns to search', async () => {
     const issues = deferred<{
       comicvine_volume_id: number
       series_name: string
       issues: (typeof mockIssue)[]
     }>()
-    getSeriesIssuesSpy.mockImplementationOnce(() => issues.promise)
+    issuesResponder = () => issues.promise.then((data) => ({ data }))
 
     render(<ComicVineSearchDialog {...defaultProps({ issueNumber: '40' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -1537,10 +1497,9 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
       screen.getByPlaceholderText('Search series title or paste a ComicVine URL'),
     ).toBeInTheDocument()
   })
-
   it('cancels a still-debouncing query when the reader closes the dialog', async () => {
     const abandoned = deferred<SeriesResponse>()
-    searchSeriesSpy.mockImplementationOnce(() => abandoned.promise)
+    searchResponder = () => abandoned.promise.then((data) => ({ data }))
 
     const { rerender } = render(<ComicVineSearchDialog {...defaultProps({ threadTitle: '' })} />)
     const input = screen.getByPlaceholderText('Search series title or paste a ComicVine URL')
@@ -1566,7 +1525,7 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
       })
     })
 
-    expect(searchSeriesSpy).not.toHaveBeenCalled()
+    expect(searchCalls()).toEqual([])
     expect(screen.queryByText('Abandoned Series')).not.toBeInTheDocument()
   })
 })
