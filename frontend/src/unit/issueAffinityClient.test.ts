@@ -7,7 +7,7 @@ import { createHttpClientStub } from './httpClientStub'
 describe('issuesApi.getAffinity (#7023)', () => {
   it('requests the exact-issue affinity operation with the int4 id in the path', async () => {
     const client = createHttpClientStub()
-    const response = { status: 'insufficient_history', estimate: null }
+    const response = { status: 'insufficient_history', estimate: 3.5 }
     client.get.mockResolvedValue(response)
     const api = createIssuesApi(client)
 
