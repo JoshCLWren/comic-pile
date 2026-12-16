@@ -188,7 +188,7 @@ test('renders retained navigation labels', async () => {
   await waitFor(() => {
     const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
     expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
-  }, { timeout: 4000 })
+  })
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
