@@ -144,6 +144,7 @@ afterEach(() => {
   cleanup()
   transport.restore()
   vi.restoreAllMocks()
+  vi.useRealTimers()
   expect(unhandled).toEqual([])
 })
 
@@ -1498,6 +1499,7 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     ).toBeInTheDocument()
   })
   it('cancels a still-debouncing query when the reader closes the dialog', async () => {
+    vi.useFakeTimers()
     const abandoned = deferred<SeriesResponse>()
     searchResponder = () => abandoned.promise.then((data) => ({ data }))
 
@@ -1508,10 +1510,12 @@ describe('ComicVineSearchDialog single-state loading (#3448)', () => {
     // it to ask the provider for a term the reader already walked away from (#3872).
     fireEvent.change(input, { target: { value: 'Stormwatch' } })
     rerender(<ComicVineSearchDialog {...defaultProps({ threadTitle: '', isOpen: false })} />)
+    expect(vi.getTimerCount()).toBe(0)
 
-    // Outlast the debounce window the abandoned keystroke had already armed.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, SEARCH_DEBOUNCE_MS + 150))
+    // Advance exactly the debounce interval the abandoned keystroke had armed: a
+    // surviving timer would fire the provider call here (#7152).
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
     })
     await act(async () => {
       abandoned.resolve({

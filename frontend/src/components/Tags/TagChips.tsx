@@ -35,8 +35,8 @@ function ColorDot({ color, label }: { color: string; label: string }) {
  * Source list for inherited tags (issues #3032, #3428, #3431, #3557, #4332).
  *
  * Each entry carries a reader-facing label and every navigable source is a
- * genuine link to that source's tag editor. A source whose destination is the
- * page currently on screen stays a link too: the destination swaps in the
+ * genuine link to the source, opening its tag editor when supported. For an
+ * editor on the current page, the destination swaps in the
  * `tagEditor` request so following it opens the source's editor instead of
  * re-entering the same page with no visible effect (issue #3428). Labels use
  * human nouns, never backend type names.
@@ -58,23 +58,23 @@ export function InheritanceSources({
         const label = sourceLabel(source)
         const route = sourceRoute(source)
         const editorPath = sourceTagEditorPath(source)
-        const isCurrentPage = route !== null && route === location.pathname
+        const editsCurrentPage = editorPath !== null && route === location.pathname
         return (
           <li key={`${source.target_type}:${source.target_id}`}>
-            {route && editorPath ? (
+            {route ? (
               <Link
                 to={
-                  isCurrentPage
+                  editsCurrentPage
                     ? `${route}${tagEditorSearch(
                         location.search,
                         sourceTagEditorTarget(source),
                       )}`
-                    : editorPath
+                    : (editorPath ?? route)
                 }
-                replace={isCurrentPage}
+                replace={editsCurrentPage}
                 onClick={onNavigate}
-                aria-label={`${isCurrentPage ? 'Edit tags on' : 'Open'} ${label}`}
-                title={`${isCurrentPage ? 'Edit tags on' : 'Open'} ${label}`}
+                aria-label={`${editsCurrentPage ? 'Edit tags on' : 'Open'} ${label}`}
+                title={`${editsCurrentPage ? 'Edit tags on' : 'Open'} ${label}`}
                 className="block max-w-full truncate rounded-lg border border-[var(--theme-border)] px-2 py-0.5 text-[11px] font-semibold text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
               >
                 {label}

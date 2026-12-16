@@ -320,6 +320,10 @@ pub async fn bootstrap_at(
 
 /// Total attempts for a deadlock-detected bootstrap or initialization.
 const DEADLOCK_ATTEMPTS: u32 = 3;
+/// Base deadlock-retry delay; each retry doubles it, capped at
+/// [`DEADLOCK_MAX_DELAY_MS`].
+const DEADLOCK_BASE_DELAY_MS: u64 = 100;
+const DEADLOCK_MAX_DELAY_MS: u64 = 1_000;
 
 fn is_deadlock<T>(result: &Result<T, ApiError>) -> bool {
     matches!(result, Err(ApiError::DeadlockDetected))
@@ -339,9 +343,11 @@ where
         if !is_deadlock(&result) || attempt + 1 == DEADLOCK_ATTEMPTS {
             return result;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(u64::from(
-            100_u32 << attempt,
-        )))
+        tokio::time::sleep(std::time::Duration::from_millis(
+            DEADLOCK_BASE_DELAY_MS
+                .saturating_mul(1u64 << attempt.min(32))
+                .min(DEADLOCK_MAX_DELAY_MS),
+        ))
         .await;
     }
     unreachable!("retry_deadlock always returns on its final attempt")
