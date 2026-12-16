@@ -331,20 +331,23 @@ export function getContinuousThrowRotation(
   // Exponential decay of angular velocity: fast start, natural deceleration
   // Decay factor chosen so velocity is ~3% of initial at t=1
   const decayRate = 5.8
-  const velocityScale = Math.exp(-decayRate * t)
 
   // Angular displacement from initial velocity (integrated with decay)
   // For constant decay: ∫ v0 * exp(-decay * t) dt = v0/decay * (1 - exp(-decay * t))
   const integratedScale = (1 - Math.exp(-decayRate * t)) / decayRate
 
+  // Initial angular velocity vector (rad/ms)
+  const wx = launch.angularVelocity.x
+  const wy = launch.angularVelocity.y
+  const wz = launch.angularVelocity.z
+  const speed = Math.sqrt(wx * wx + wy * wy + wz * wz)
+
   // Free-flight rotation from initial angular velocity (as a delta from start)
-  const freeAngle = integratedScale
-  const freeAxis: AxisAngle = {
-    x: launch.angularVelocity.x,
-    y: launch.angularVelocity.y,
-    z: launch.angularVelocity.z,
-    angle: freeAngle,
-  }
+  // Total angle = speed * spinDurationMs * integratedScale
+  const freeAngle = speed * spinDurationMs * integratedScale
+  const freeAxis: AxisAngle = speed > 0
+    ? { x: wx / speed, y: wy / speed, z: wz / speed, angle: freeAngle }
+    : { x: 1, y: 0, z: 0, angle: 0 }
   const freeQuat = axisAngleToQuat(freeAxis)
 
   // Starting orientation as quaternion
