@@ -46,7 +46,6 @@ use comicpile_roll_service::{
     test_support, AppState,
 };
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::Barrier;
 
 const PASSWORD: &str = "correct-horse-battery";
@@ -422,7 +421,7 @@ async fn bcrypt_verification_does_not_hold_a_pooled_connection() {
             } else if status.available >= 1 {
                 return;
             }
-            tokio::time::sleep(Duration::from_millis(1)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await

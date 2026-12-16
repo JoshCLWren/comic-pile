@@ -108,13 +108,6 @@ class Hit:
 # real timers. Counts are exact line hits today; any drift fails the guard.
 ALLOWLIST: tuple[AllowEntry, ...] = (
     AllowEntry(
-        "native/roll-service/tests/auth_lockout_concurrency.rs",
-        RUST_SLEEP,
-        1,
-        7151,
-        "1ms spin sleep in lockout scenario",
-    ),
-    AllowEntry(
         "native/roll-service/tests/issue_read_state_v2_http.rs",
         RUST_SLEEP,
         1,
