@@ -221,7 +221,9 @@ async fn adoption_with_large_unrelated_library_still_resolves_scoped_candidates_
 /// `İ` (U+0130) to `i` + combining dot and treats U+202F (narrow no-break
 /// space) as whitespace; the old SQL prefilter used locale-dependent
 /// `lower()` and rewrote only U+00A0, so it silently dropped this row and
-/// created a duplicate instead of reusing the original unmapped owned issue.
+/// left the entry unresolved instead of reusing the original unmapped owned
+/// issue. The source entry carries an unknown ComicVine issue identity, as
+/// real producer entries do, so resolution reaches the title/number fallback.
 async fn seed_unicode_fold_source(state: &Arc<AppState>) {
     let conn = db::checkout(state).await.expect("seed connection");
     conn.batch_execute(
@@ -233,10 +235,18 @@ async fn seed_unicode_fold_source(state: &Arc<AppState>) {
            revision_sha, active, created_at, updated_at)
         VALUES (710903, 710903, 'TR/İstanbul.cbl', 'İstanbul', 1,
                 'h-7109-fold', 'rev-7109-fold', TRUE, NOW(), NOW());
+        -- Real CBL source entries always carry a ComicVine issue identity
+        -- (see source_231.json and seed_large_source); without it the resolver
+        -- returns `ambiguous_no_comicvine_id` before any fallback runs.
+        -- This identity is deliberately unknown/unmapped locally so only the
+        -- title/number fallback can resolve the entry.
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES (7199930, 'comicvine', 'issue', '7109-fold-issue', '{}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
-           publication_year, created_at)
-        VALUES (7108030, 710903, 0, 'İstanbul', E'1\u202f2', 2005, 2005, NOW());
+           publication_year, external_issue_identity_id, created_at)
+        VALUES (7108030, 710903, 0, 'İstanbul', E'1\u202f2', 2005, 2005, 7199930, NOW());
         "#,
     )
     .await
