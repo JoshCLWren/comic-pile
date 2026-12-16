@@ -160,25 +160,17 @@ pub(super) fn pooled_map(
     out
 }
 
-pub(super) fn predict_row(
-    row: &PreparedRow,
-    fit: &Fit,
-    coefs: &BTreeMap<String, f64>,
-    cfg: &AffinityConfig,
-) -> f64 {
-    let pooled = pooled_map(row, fit, &fit.namespaces);
-    let mut estimate = fit.mean;
-    for (ns, value) in &pooled {
-        if let Some(coef) = coefs.get(ns) {
-            estimate += coef * value;
-        }
-    }
-    estimate.clamp(cfg.min_rating, cfg.max_rating)
+type PooledFold = Vec<(f64, BTreeMap<String, f64>)>;
+
+pub(super) fn pool_fold(rows: &[PreparedRow], fit: &Fit) -> PooledFold {
+    rows.iter()
+        .map(|row| (row.rating, pooled_map(row, fit, &fit.namespaces)))
+        .collect()
 }
 
-pub(super) fn errors(
-    rows: &[PreparedRow],
-    fit: &Fit,
+pub(super) fn fold_errors(
+    rows: &PooledFold,
+    mean: f64,
     coefs: &BTreeMap<String, f64>,
     cfg: &AffinityConfig,
 ) -> (f64, f64) {
@@ -187,8 +179,14 @@ pub(super) fn errors(
     }
     let mut abs = 0.0;
     let mut sq = 0.0;
-    for row in rows {
-        let err = predict_row(row, fit, coefs, cfg) - row.rating;
+    for (rating, pooled) in rows {
+        let mut estimate = mean;
+        for (ns, value) in pooled {
+            if let Some(coef) = coefs.get(ns) {
+                estimate += coef * value;
+            }
+        }
+        let err = estimate.clamp(cfg.min_rating, cfg.max_rating) - rating;
         abs += err.abs();
         sq += err * err;
     }
