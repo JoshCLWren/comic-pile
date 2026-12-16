@@ -1590,7 +1590,6 @@ pub(crate) async fn set_current_issue(
         thread_id,
         target_id,
         &target_number,
-        session_id,
         crate::dice_state::current_die(&tx, user).await?,
     )
     .await?;
@@ -1612,16 +1611,13 @@ pub(crate) async fn set_current_issue(
 }
 
 /// Reading-order tail of `set_current_issue`: verify the corrected frontier is the
-/// thread's derived next issue, then perform the manual selection (the
-/// historical `thread_service` pick semantics): unsnooze, manual roll event and
-/// (when a session row exists) the pending pair.
+/// thread's derived next issue, then record an owner-scoped manual roll event.
 async fn select_manual_pick(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     thread_id: i32,
     target_id: i32,
     target_number: &str,
-    session_id: Option<i32>,
     die: i32,
 ) -> Result<(), ApiError> {
     let validated = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
@@ -1663,17 +1659,10 @@ async fn select_manual_pick(
     tx.execute(
         // Owner-scoped like every Roll decision, so Unsnooze sees that this
         // manual pick superseded the snooze it would otherwise restore.
-        "INSERT INTO events (type, user_id, session_id, selected_thread_id, die, result, \
+        "INSERT INTO events (type, user_id, selected_thread_id, die, result, \
                              selection_method, issue_id, issue_number, timestamp) \
-         VALUES ('roll', $1, $2, $3, $4, 0, 'manual', $5, $6, NOW())",
-        &[
-            &user.id(),
-            &session_id,
-            &thread_id,
-            &die,
-            &target_id,
-            &target_number,
-        ],
+         VALUES ('roll', $1, $2, $3, 0, 'manual', $4, $5, NOW())",
+        &[&user.id(), &thread_id, &die, &target_id, &target_number],
     )
     .await
     .map_err(db::query_error)?;
