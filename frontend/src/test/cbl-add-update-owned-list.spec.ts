@@ -14,6 +14,7 @@ import {
   REVISION_SHA,
   SOURCE_ID,
   installCblRoutes,
+  installOwnedListSubresourceRoutes,
   preview,
   reopenSource,
   source,
@@ -273,6 +274,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
       })
     })
 
+    await installOwnedListSubresourceRoutes(page)
     await page.goto('/cbl-sources?list=42')
     await expect(
       page.getByTestId('cbl-source-detail').getByRole('heading', { name: 'Ultimate Universe' }),
@@ -371,5 +373,49 @@ test.describe('CBL add/update into an owned Reading List', () => {
     ).toHaveAttribute('href', `/reading-lists/${LIST_ID}`)
     // Surfacing relationships is read-only: no adoption commit was written.
     expect(commits).toHaveLength(0)
+  })
+
+  test('a lost commit response recovers by replaying the frozen payload to the one list (#7110)', async ({
+    authenticatedPage: page,
+    allowExpectedBrowserFailures,
+  }) => {
+    const commits: CommitPayload[] = []
+    allowExpectedBrowserFailures.allow({
+      category: 'console',
+      message: '/v2/reading-lists/900/replacement-snapshots/latest',
+    })
+    // The aborted first attempt is the simulated lost response; its console
+    // and request-failure noise are the scenario under test, not defects.
+    allowExpectedBrowserFailures.allow({ category: 'console', message: 'adoption-commits' })
+    allowExpectedBrowserFailures.allow({ category: 'requestfailed', message: 'adoption-commits' })
+    await installCblRoutes(page, commits, undefined, { loseFirstCommitResponse: true })
+
+    await page.goto('/cbl-sources?list=42')
+    await expect(
+      page.getByTestId('cbl-source-detail').getByRole('heading', { name: 'Ultimate Universe' }),
+    ).toBeVisible()
+
+    await page.getByRole('button', { name: 'Customize' }).click()
+    await page.getByRole('button', { name: 'Show issues for Ultimate Spider-Man' }).click()
+    const firstIssue = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
+    await firstIssue.uncheck()
+
+    await page.getByRole('button', { name: 'Add this reading order' }).click()
+    await page.getByRole('button', { name: 'Add reading order' }).click()
+    // Recovery replays the frozen request and lands on the one canonical list.
+    await expect(page).toHaveURL(/\/reading-lists\/900$/)
+    await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
+    expect(commits).toHaveLength(2)
+    expect(commits[1]).toEqual(commits[0])
+    expect(commits[0].idempotency_key).toBeTruthy()
+    expect(commits[0].entry_decisions).toEqual({ '101': 'exclude' })
+    expect(commits[0].content_hash).toBe(CONTENT_HASH)
+    expect(commits[0].revision_sha).toBe(REVISION_SHA)
+
+    // Reopening the source shows the single linked list, not a second add.
+    await reopenSource(page)
+    await expect(page.getByTestId('cbl-owned-list')).toContainText(
+      'Previously added. Linked to Reading List #900',
+    )
   })
 })

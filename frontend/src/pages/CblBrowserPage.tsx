@@ -11,7 +11,6 @@ import { CblBrowsePagination } from '../components/CblBrowsePagination'
 import ReadingGraphOverlapDialog from '../components/ReadingGraphOverlapDialog'
 import ReadingGraphSummary from '../components/ReadingGraphSummary'
 import TriStateCheckbox from '../components/TriStateCheckbox'
-import { isAmbiguousNetworkFailure } from '../hooks/rollMutationReconciliation'
 import { useCblSourceRelationships } from '../hooks/useCblSourceRelationships'
 import { exactReadingListMatch } from '../utils/cblSourceRelationships'
 import { applyCommittedCblAdoption } from '../query/cacheEffects'
@@ -66,7 +65,9 @@ import { displayCblRepository, displayCblSourceTitle } from '../utils/cblSourceD
 import { catalogTotalLabel, isStaleBrowsePosition } from '../utils/cblCatalogBrowse'
 import {
   adoptionErrorMessage as errorMessage,
-  isAlreadyAdoptedConflict,
+  adoptionFailureKind,
+  isAmbiguousAdoptionFailure,
+  recoverAmbiguousAdoption,
 } from '../utils/cblAdoptionErrors'
 import { isObject, isString } from '../utils/runtimeChecks'
 import { countPhraseWithArticle } from '../utils/countPhraseWithArticle'
@@ -377,18 +378,15 @@ export default function CblBrowserPage() {
     preview: CBLAdoptionPreview
     idempotencyKey: string
     listVersion: number | null
+    /** Full request frozen at submit (#7110): choices, version and key. */
+    choices: CBLAdoptionPlanChoices
   }
 
-  const commitSourceOnce = (variables: CommitVariables) => {
-    const choices: CBLAdoptionPlanChoices = {
-      series_decisions: seriesDecisions,
-      entry_decisions: entryDecisions,
-      overlap_decisions: overlapChoicePayload(graphQuery.data ?? null, overlapChoices),
-      list_version: variables.listVersion,
-      idempotency_key: variables.idempotencyKey,
-    }
-    return cblSourcesApi.commitSource(variables.source.id, variables.preview, choices)
-  }
+  // Bounded recovery replays this frozen snapshot exactly once (#7110).
+  const commitSourceOnce = (variables: CommitVariables) =>
+    recoverAmbiguousAdoption(() =>
+      cblSourcesApi.commitSource(variables.source.id, variables.preview, variables.choices),
+    )
 
   const finishCommit = async (committed: CBLAdoptionCommitResult, variables: CommitVariables) => {
     const listId = canonicalListId(committed)
@@ -423,31 +421,21 @@ export default function CblBrowserPage() {
   const commitMutation = useMutation({
     mutationFn: commitSourceOnce,
     onSuccess: finishCommit,
-    onError: async (commitError, variables) => {
+    onError: (commitError, variables) => {
       // Only surface messages or navigate for the view that made the request:
       // Back while a commit is in flight must not hijack the new view.
-      // A "you already have it" refusal is not a stale preview: fall through
-      // to the plain detail message instead of offering a refresh (#6634).
-      if (
-        axios.isAxiosError(commitError) &&
-        commitError.response?.status === 409 &&
-        !isAlreadyAdoptedConflict(commitError)
-      ) {
+      // A "you already have it" refusal is not a stale preview: it falls
+      // through to the plain detail message instead of offering a refresh
+      // (#6634), as do validation and confirmed failures. An ambiguous
+      // outcome after the bounded frozen replay is shown as unknown — never
+      // as "nothing was saved" — because the receipt may have committed.
+      const kind = adoptionFailureKind(commitError)
+      if (kind === 'stale_preview') {
         delete idempotencyKeys.current[variables.source.id]
         if (viewedSourceIdRef.current === variables.source.id) setStaleReview(true)
         return
       }
-      if (!isAmbiguousNetworkFailure(commitError)) return
-      // A lost response can still mean the write settled. Retry with the exact
-      // same key and payload so the server replays its receipt instead of
-      // writing twice. No legacy plan lookup or second save path is involved.
-      try {
-        const retried = await commitSourceOnce(variables)
-        await finishCommit(retried, variables)
-        return
-      } catch {
-        // Recovery still cannot confirm whether the write settled.
-      }
+      if (kind !== 'ambiguous') return
       if (viewedSourceIdRef.current === variables.source.id) setAmbiguousCommit(true)
     },
   })
@@ -659,7 +647,7 @@ export default function CblBrowserPage() {
         ? 'ComicPile completed the save but did not return the Reading List ID. Find it under Reading Lists before trying again.'
         : commitMutation.error &&
           commitSourceId === deepLinkedListId &&
-          !isAmbiguousNetworkFailure(commitMutation.error)
+          !isAmbiguousAdoptionFailure(commitMutation.error)
         ? errorMessage(commitMutation.error, 'Unable to complete the CBL workflow.')
         : null
   const previewError = previewQuery.error
@@ -742,8 +730,19 @@ export default function CblBrowserPage() {
     if (selectedSource?.id === source.id) void previewQuery.refetch()
   }
 
+  /**
+   * Changed choices are a new intent (#7110): forget the pending key so the
+   * next submit mints a fresh one. Reusing the old key with different choices
+   * would fingerprint-mismatch the server receipt and hide as already-adopted.
+   * Unchanged choices keep the key, so a manual retry replays the receipt.
+   */
+  const forgetPendingIdempotencyKey = () => {
+    if (deepLinkedListId !== null) delete idempotencyKeys.current[deepLinkedListId]
+  }
+
   const chooseEntry = (entry: CBLAdoptionPreviewEntry, include: boolean) => {
     if (isCommitting) return
+    forgetPendingIdempotencyKey()
     setEntryDecisions((current) => ({
       ...current,
       [String(entry.cbl_entry_id)]: include,
@@ -761,6 +760,7 @@ export default function CblBrowserPage() {
    */
   const chooseSeriesGroup = (group: CblSeriesGroup, include: boolean) => {
     if (isCommitting) return
+    forgetPendingIdempotencyKey()
     setSeriesDecisions((current) => ({ ...current, [group.id]: include }))
     setEntryDecisions((current) => {
       const next = { ...current }
@@ -775,6 +775,7 @@ export default function CblBrowserPage() {
 
   const chooseAllSeries = (include: boolean) => {
     if (isCommitting) return
+    forgetPendingIdempotencyKey()
     setSeriesDecisions(Object.fromEntries(seriesGroups.map((series) => [series.id, include])))
     setEntryDecisions({})
     commitMutation.reset()
@@ -795,6 +796,7 @@ export default function CblBrowserPage() {
    */
   const chooseOverlap = (overlapId: string, choice: ReadingGraphOverlapChoiceId) => {
     if (isCommitting) return
+    forgetPendingIdempotencyKey()
     setOverlapChoices((current) => ({ ...current, [overlapId]: choice }))
     commitMutation.reset()
     setAmbiguousCommit(false)
@@ -880,11 +882,25 @@ export default function CblBrowserPage() {
       idempotencyKeys.current[selectedSource.id]
       ?? `${selectedSource.id}:${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${preview.source.content_hash}`}`
     idempotencyKeys.current[selectedSource.id] = key
+    // Freeze the whole request now (#7110): source, preview fingerprint,
+    // choices, overlap answers, list version and key travel together, and
+    // the bounded replay can never rebuild them from later page state.
+    const listVersion = ownedListQuery.data?.list_version ?? ownedLink?.listVersion ?? null
+    const choices: CBLAdoptionPlanChoices = {
+      series_decisions: { ...seriesDecisions },
+      entry_decisions: { ...entryDecisions },
+      overlap_decisions: overlapChoicePayload(graphQuery.data ?? null, overlapChoices).map(
+        (decision) => ({ ...decision }),
+      ),
+      list_version: listVersion,
+      idempotency_key: key,
+    }
     commitMutation.mutate({
       source: selectedSource,
       preview,
       idempotencyKey: key,
-      listVersion: ownedListQuery.data?.list_version ?? ownedLink?.listVersion ?? null,
+      listVersion,
+      choices,
     })
   }
 
