@@ -77,7 +77,7 @@ export function ReadingListOrderCorrection({ list, disabled = false, onCorrected
   )
   const preview = useMemo(() => {
     if (!list || !proposal || !reviewing) return null
-    const mode = list.mode ?? 'loose'
+    const mode = list.mode ?? 'strict'
     return computeSemanticPreview(
       proposal,
       list,
@@ -94,7 +94,7 @@ export function ReadingListOrderCorrection({ list, disabled = false, onCorrected
         buildWritePayload(
           list.name,
           list.description ?? '',
-          list.mode ?? 'loose',
+          list.mode ?? 'strict',
           normalizePositions(proposal),
           confirmed,
           null,
