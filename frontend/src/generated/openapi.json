@@ -8010,10 +8010,7 @@
           },
           "estimate": {
             "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": "number"
           },
           "history_rows": {
             "format": "int64",
