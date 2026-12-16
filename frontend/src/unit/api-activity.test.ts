@@ -20,7 +20,6 @@ const item: ActivityItem = {
   thread_id: 3153,
   thread_title: 'Saga',
   issue_number: null,
-  session_id: null,
 }
 
 function response(overrides: Partial<ListActivityResponse> = {}): ListActivityResponse {

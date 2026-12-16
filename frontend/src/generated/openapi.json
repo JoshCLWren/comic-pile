@@ -339,13 +339,6 @@
               "null"
             ]
           },
-          "session_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
           "thread_id": {
             "format": "int32",
             "type": [
@@ -376,8 +369,7 @@
           "issue_id",
           "thread_id",
           "thread_title",
-          "issue_number",
-          "session_id"
+          "issue_number"
         ],
         "type": "object"
       },

@@ -3286,6 +3286,8 @@ async fn import_issue_requires_auth_csrf_and_uses_the_validation_contract() {
     for body in [
         json!({}),
         json!({"title": "", "comicvine_issue_id": 1}),
+        json!({"title": "CBL:", "comicvine_issue_id": 1}),
+        json!({"title": " CBL: CBL:  ", "comicvine_issue_id": 1}),
         json!({"title": "t".repeat(201), "comicvine_issue_id": 1}),
         json!({"title": "x", "comicvine_issue_id": 0}),
         json!({"title": "x", "comicvine_issue_id": "abc"}),
@@ -3330,6 +3332,12 @@ async fn import_issue_requires_auth_csrf_and_uses_the_validation_contract() {
         .unwrap()
         .get(0);
     assert_eq!(threads, 2, "only the two valid imports wrote");
+    let issues: i64 = conn
+        .query_one("SELECT count(*) FROM issues", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(issues, 2, "only the two valid imports wrote");
 }
 
 /// Holding the reader's queue lock blocks the import before its duplicate

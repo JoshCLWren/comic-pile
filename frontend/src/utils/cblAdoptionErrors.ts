@@ -28,19 +28,20 @@ export function isAlreadyAdoptedConflict(error: unknown): boolean {
 /**
  * Adoption-specific ambiguous failures (#7110): an HTTP response can still
  * leave the commit outcome unknown. The adoption handler maps a database
- * outage and an application request timeout to 503, and a gateway can answer
- * 502/504 after the server committed but before its response reached the
- * browser. A lost connection or client timeout is ambiguous for the same
- * reason. This is deliberately adoption-scoped — the shared network helper
- * keeps rejecting every HTTP response, so no other mutation gains a global
- * 503 retry. The durable server receipt (keyed by the frozen fingerprint
- * including the idempotency key) is what resolves the ambiguity on retry.
+ * outage and an application request timeout to 503, and a gateway or edge
+ * can answer 408/502/504 after the server committed but before its response
+ * reached the browser. A lost connection or client timeout is ambiguous for
+ * the same reason. This is deliberately adoption-scoped — the shared network
+ * helper keeps rejecting every HTTP response, so no other mutation gains a
+ * global 503 retry. The durable server receipt (keyed by the frozen
+ * fingerprint including the idempotency key) is what resolves the ambiguity
+ * on retry.
  */
 export function isAmbiguousAdoptionFailure(error: unknown): boolean {
   if (isAmbiguousNetworkFailure(error)) return true
   if (!axios.isAxiosError(error)) return false
   const status = error.response?.status
-  return status === 502 || status === 503 || status === 504
+  return status === 408 || status === 502 || status === 503 || status === 504
 }
 
 /** Truthful outcome classes for one adoption commit attempt (#7110). */
