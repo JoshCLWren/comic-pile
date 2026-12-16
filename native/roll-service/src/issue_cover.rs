@@ -235,42 +235,41 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
             }
         }
     }
-    let conn = match crate::db::checkout(state).await {
-        Ok(conn) => conn,
-        Err(_) => return,
-    };
     // Newly imported rows can outnumber the planner's last statistics by
     // thousands. Resolve ownership and confirmed mappings once before looking
     // up images, so a poor join order cannot rescan the reader's issue set
-    // for each candidate identity after the receipt has committed.
-    let rows = match conn
-        .query(
-            "WITH owned AS MATERIALIZED (
-                 SELECT i.id FROM issues i
-                 JOIN threads t ON t.id=i.thread_id
-                 WHERE t.user_id=$1 AND i.id=ANY($2::int[])
-             ), mapped AS MATERIALIZED (
-                 SELECT DISTINCT m.external_identity_id
-                 FROM issue_external_identity_mappings m
-                 JOIN owned ON owned.id=m.issue_id
-                 WHERE m.status='confirmed'
-             )
-             SELECT DISTINCT ei.external_id
-             FROM external_identities ei
-             WHERE ei.id = ANY(ARRAY(SELECT external_identity_id FROM mapped))
-               AND ei.provider='comicvine' AND ei.entity_type='issue'
-               AND COALESCE(ei.metadata_json::jsonb->>'primary_image', '')=''",
-            &[&user_id, &bounded],
-        )
-        .await
-    {
-        Ok(rows) => rows,
+    // for each candidate identity after the receipt has committed. Release the
+    // connection before any provider I/O so hydration cannot starve the pool.
+    let external_ids: Vec<String> = match crate::db::checkout(state).await {
+        Ok(conn) => match conn
+            .query(
+                "WITH owned AS MATERIALIZED (
+                     SELECT i.id FROM issues i
+                     JOIN threads t ON t.id=i.thread_id
+                     WHERE t.user_id=$1 AND i.id=ANY($2::int[])
+                 ), mapped AS MATERIALIZED (
+                     SELECT DISTINCT m.external_identity_id
+                     FROM issue_external_identity_mappings m
+                     JOIN owned ON owned.id=m.issue_id
+                     WHERE m.status='confirmed'
+                 )
+                 SELECT DISTINCT ei.external_id
+                 FROM external_identities ei
+                 WHERE ei.id = ANY(ARRAY(SELECT external_identity_id FROM mapped))
+                   AND ei.provider='comicvine' AND ei.entity_type='issue'
+                   AND COALESCE(ei.metadata_json::jsonb->>'primary_image', '')=''",
+                &[&user_id, &bounded],
+            )
+            .await
+        {
+            Ok(rows) => rows
+                .into_iter()
+                .map(|row| row.get::<_, String>(0))
+                .collect(),
+            Err(_) => return,
+        },
         Err(_) => return,
     };
-    let external_ids: Vec<String> = rows
-        .into_iter()
-        .map(|row| row.get::<_, String>(0))
-        .collect();
     if external_ids.is_empty() {
         return;
     }
@@ -295,19 +294,21 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
         }
     }
     // Held identity row lock is short: one statement for the whole adoption.
-    let _ = conn
-        .execute(
-            "UPDATE external_identities e
-             SET metadata_json = (COALESCE(e.metadata_json::jsonb, '{}'::jsonb)
-                                  || p.patch::jsonb)::json,
-                 updated_at = NOW()
-             FROM unnest($1::text[], $2::text[]) AS p(external_id, patch)
-             WHERE e.provider='comicvine' AND e.entity_type='issue'
-               AND e.external_id=p.external_id
-               AND COALESCE(e.metadata_json::jsonb->>'primary_image', '')=''",
-            &[&ids, &jsons],
-        )
-        .await;
+    if let Ok(conn) = crate::db::checkout(state).await {
+        let _ = conn
+            .execute(
+                "UPDATE external_identities e
+                 SET metadata_json = (COALESCE(e.metadata_json::jsonb, '{}'::jsonb)
+                                      || p.patch::jsonb)::json,
+                     updated_at = NOW()
+                 FROM unnest($1::text[], $2::text[]) AS p(external_id, patch)
+                 WHERE e.provider='comicvine' AND e.entity_type='issue'
+                   AND e.external_id=p.external_id
+                   AND COALESCE(e.metadata_json::jsonb->>'primary_image', '')=''",
+                &[&ids, &jsons],
+            )
+            .await;
+    }
 }
 
 type CommitResult =
