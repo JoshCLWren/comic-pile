@@ -39,13 +39,6 @@ fn usize_list(root: &Value, key: &str) -> Vec<usize> {
 }
 
 #[derive(Deserialize)]
-struct OracleMetrics {
-    mae: f64,
-    rmse: f64,
-    half_mae: f64,
-}
-
-#[derive(Deserialize)]
 struct Oracle {
     history: usize,
     raw_rows: usize,
@@ -56,8 +49,6 @@ struct Oracle {
     mean: f64,
     split: Vec<usize>,
     winner: String,
-    validation: OracleMetrics,
-    test: OracleMetrics,
     score: f64,
     display: i64,
     comparison: Vec<OracleComparison>,
@@ -214,6 +205,18 @@ fn assert_oracle_invariants(oracle: &Oracle, loaded: &Loaded) {
             "personal_mean"
         ]
     );
+    // The winner's raw is the frozen score, and every raw is a legal
+    // rating (0.5-5.0).
+    for entry in &oracle.comparison {
+        assert!(entry.raw >= 0.5 && entry.raw <= 5.0, "{} outside range", entry.raw);
+    }
+    let winner = oracle
+        .comparison
+        .iter()
+        .find(|entry| entry.name == oracle.winner)
+        .expect("winner in comparison");
+    assert!((winner.raw - oracle.score).abs() < 1e-8, "winner raw vs score");
+    assert_eq!(oracle.display, 3, "display half step");
 }
 
 #[test]
