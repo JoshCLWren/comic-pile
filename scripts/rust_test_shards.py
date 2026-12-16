@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Duration-aware Rust test shard assignment for CI.
 
-``cargo nextest run --partition hash:<shard>/3`` hash-partitions tests by
-name, so shard walls diverge when durations vary: in CI run 49507344285 the
+Hash-partitioning tests by name (the previous ``--partition hash:`` scheme)
+made shard walls diverge when durations vary: in CI run 49507344285 the
 three shards ran 573/580/584 tests whose recorded durations summed to
 2151s/3219s/2536s (nextest walls 270s/404s/321s), driven by a handful of
 120-263s migration tests landing unevenly.
@@ -24,14 +24,14 @@ together in one shard (today exactly one name,
 ``every_operation_requires_authentication``, exists in four binaries).
 
 Regenerating the baseline: after a successful main CI run, download the
-three ``Rust tests (shard N/3)`` job logs:
+six ``Rust tests (shard N/6)`` job logs:
 ``gh run view --job <job-id> --log > shard-N.log`` (per shard), list the
 tests at that run's commit:
 ``cargo nextest list --workspace --locked --all-targets
 --message-format json > list.json``, then run
 ``python3 scripts/rust_test_shards.py --update-baseline
 --source "CI run <run-id> (<sha>)" --logs shard-1.log shard-2.log
-shard-3.log --list-json list.json``.
+shard-3.log shard-4.log shard-5.log shard-6.log --list-json list.json``.
 Update mode is fail-closed: empty logs and any missing/extra names versus
 the list output are fatal (counts in the error), and the baseline is only
 replaced via a same-directory temp file + rename after validation passes.
@@ -39,7 +39,7 @@ Commit the refreshed baseline with the change that observed the drift.
 
 Usage (assignment mode, one test name per line on stdout, summary on
 stderr): ``python3 scripts/rust_test_shards.py --list-json <file>
---shard 1 --shard-count 3``.
+--shard 1 --shard-count 6``.
 """
 
 from __future__ import annotations
@@ -297,7 +297,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run shard assignment or fail-closed baseline regeneration."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shard", type=int)
-    parser.add_argument("--shard-count", type=int, default=3)
+    parser.add_argument("--shard-count", type=int, default=6)
     parser.add_argument("--baseline")
     parser.add_argument("--list-json")
     parser.add_argument("--logs", nargs="*", default=[])

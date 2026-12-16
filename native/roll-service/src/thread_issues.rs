@@ -38,7 +38,8 @@ mod issue_insertion;
 
 use issue_insertion::{add_one_decimal, apply_tracking_state};
 pub(crate) use issue_insertion::{
-    insert_issue_in_natural_order, natural_issue_order, settle_thread_after_issue_insert,
+    insert_issue_in_natural_order, insert_number_in_natural_order, natural_issue_order,
+    settle_thread_after_issue_insert,
 };
 
 use crate::{
@@ -1944,6 +1945,56 @@ mod tests {
         // reader-authored order and must never be numerically re-seated here.
         let julix = strings(&["129", "140", "141", "142", "130", "131", "143"]);
         assert_eq!(natural_issue_order(&julix, &strings(&["101"])), None);
+    }
+
+    #[test]
+    fn incremental_seating_matches_full_natural_order_recompute_7109() {
+        // `insert_number_in_natural_order` must reproduce
+        // `natural_issue_order(existing, &[one])` (with append on `None`) for
+        // every saved-order shape adoption materialization can meet, while
+        // seating 2,000 numbers without quadratic re-sorting (#7109).
+        let cases: Vec<(Vec<String>, &str)> = vec![
+            (vec![], "1"),
+            (strings(&["33", "34", "35"]), "2"),
+            (strings(&["33", "34", "35"]), "36"),
+            (strings(&["33", "34", "35"]), "34"),
+            (strings(&["3", "1"]), "2"),
+            (strings(&["1"]), "Annual 1"),
+            (strings(&["1"]), "0"),
+            (strings(&["1", "Annual 1", "3"]), "2"),
+            (strings(&["1", "Annual 1", "3"]), "9"),
+            (strings(&["Annual 1"]), "2"),
+            (strings(&["Annual 1", "Special 1"]), "2"),
+            (strings(&["3", "Annual 1", "1"]), "2"),
+            (strings(&["9"]), "10"),
+            (strings(&["10"]), "9"),
+            (
+                strings(&["1", "2", "5", "Annual 1", "9", "Special 0"]),
+                "11",
+            ),
+            (strings(&["1", "2", "5", "Annual 1", "9", "Special 0"]), "3"),
+            (strings(&["129", "140", "141", "142", "130"]), "101"),
+        ];
+        for (existing, number) in cases {
+            let expected =
+                natural_issue_order(&existing, &[number.to_owned()]).unwrap_or_else(|| {
+                    let mut appended = existing.clone();
+                    appended.push(number.to_owned());
+                    appended
+                });
+            let mut actual = existing.clone();
+            issue_insertion::insert_number_in_natural_order(&mut actual, number.to_owned());
+            assert_eq!(actual, expected, "existing={existing:?} number={number}");
+        }
+        // Sequential seating of a full 2,000-issue run lands in natural order
+        // regardless of source order (descending here is the worst case for
+        // the old clone-and-sort-per-insert path).
+        let mut seated: Vec<String> = Vec::new();
+        for n in (1..=2000).rev() {
+            issue_insertion::insert_number_in_natural_order(&mut seated, n.to_string());
+        }
+        let expected: Vec<String> = (1..=2000).map(|n| n.to_string()).collect();
+        assert_eq!(seated, expected);
     }
 
     #[test]

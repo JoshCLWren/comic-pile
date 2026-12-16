@@ -1,3 +1,4 @@
+import { refreshIssueAffinity } from './affinityCacheEffects'
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
 
@@ -21,6 +22,7 @@ import { queryKeys } from './queryKeys'
 export async function invalidateAfterTagMutation(
   client: QueryClient,
 ): Promise<void> {
+  void refreshIssueAffinity(client)
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.tags.all }),
   ])

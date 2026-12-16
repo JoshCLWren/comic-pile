@@ -3638,9 +3638,7 @@ mod unit {
 
     #[test]
     fn title_number_fallback_matches_yearless_cbl_entry_to_yeared_thread() {
-        let index = OwnedIssueFallbackIndex {
-            rows: vec![row(101, 10, "Nova (2007)", "1")],
-        };
+        let index = OwnedIssueFallbackIndex::from_rows(vec![row(101, 10, "Nova (2007)", "1")]);
         let (resolved, canonical, reason, dup, _status, _read_at) =
             title_number_fallback_batched("Nova", "1", None, &index, &empty_identity_index());
         assert_eq!(resolved, Some(101));
@@ -3651,12 +3649,10 @@ mod unit {
 
     #[test]
     fn title_number_fallback_keeps_same_name_different_volumes_ambiguous() {
-        let index = OwnedIssueFallbackIndex {
-            rows: vec![
-                row(101, 10, "Nova (2007)", "1"),
-                row(202, 20, "Nova (2013)", "1"),
-            ],
-        };
+        let index = OwnedIssueFallbackIndex::from_rows(vec![
+            row(101, 10, "Nova (2007)", "1"),
+            row(202, 20, "Nova (2013)", "1"),
+        ]);
         let (resolved, canonical, reason, dup, _status, _read_at) =
             title_number_fallback_batched("Nova", "1", None, &index, &empty_identity_index());
         assert_eq!(resolved, None);
@@ -3667,9 +3663,7 @@ mod unit {
 
     #[test]
     fn title_number_fallback_still_matches_exact_titles_without_year() {
-        let index = OwnedIssueFallbackIndex {
-            rows: vec![row(303, 30, "Saga", "1")],
-        };
+        let index = OwnedIssueFallbackIndex::from_rows(vec![row(303, 30, "Saga", "1")]);
         let (resolved, canonical, reason, _dup, _status, _read_at) =
             title_number_fallback_batched("Saga", "1", None, &index, &empty_identity_index());
         assert_eq!(resolved, Some(303));
@@ -3803,8 +3797,8 @@ mod unit {
 
     fn fallback_index_with_issues(issues: Vec<(i32, i32, &str)>) -> OwnedIssueFallbackIndex {
         // issues: (id, thread_id, issue_number)
-        OwnedIssueFallbackIndex {
-            rows: issues
+        OwnedIssueFallbackIndex::from_rows(
+            issues
                 .into_iter()
                 .map(|(id, thread_id, issue_number)| OwnedIssueFallbackRow {
                     id,
@@ -3815,7 +3809,7 @@ mod unit {
                     issue_norm: normalize_title_number(issue_number),
                 })
                 .collect(),
-        }
+        )
     }
 
     #[test]

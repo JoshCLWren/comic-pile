@@ -4,9 +4,8 @@
  * Real authenticated Chromium against the local Rust backend: a seeded
  * reader's rated history (thread-level manual creator credits plus ratings
  * written through the real issue PATCH) drives the exact-issue affinity
- * estimate shown on the Roll direct-read surface. The panel is lazy: it
- * mounts collapsed and fires no affinity request until the reader expands
- * it. The over-bounds 422 case is the one exception to real-backend reads:
+ * estimate shown on the Roll direct-read surface.
+ * The over-bounds 422 case is the one exception to real-backend reads:
  * reaching the server's 100k-row bound is not a cheap fixture, so that
  * single response is fulfilled at the browser route (the rollout pattern
  * used for stubbed error states elsewhere in this suite).
@@ -123,13 +122,12 @@ async function openAffinityPanel(page: Page, issueId: number, title: string) {
     .click()
   const panel = page.getByTestId('issue-affinity-panel')
   await expect(panel).toBeVisible()
-  await expect(panel).toContainText('Your estimated rating')
-  const showEstimate = panel.getByRole('button', { name: 'Show estimate' })
-  await expect(showEstimate).toBeVisible()
-  return { panel, showEstimate, affinityPath: `/api/v2/issues/${issueId}/affinity` }
+  await expect(panel).toContainText('Predicted rating:')
+  await expect(panel.getByRole('button')).toHaveCount(0)
+  return { panel, affinityPath: `/api/v2/issues/${issueId}/affinity` }
 }
 
-test('ready estimate renders lazily after expand with contribution and evidence (#7023)', async ({
+test('ready estimate renders automatically with matching evidence (#7023)', async ({
   authenticatedPage,
 }) => {
   const page = authenticatedPage
@@ -165,31 +163,23 @@ test('ready estimate renders lazily after expand with contribution and evidence 
   expect(before.contributions[0].display_label).toBe('Writer One')
 
   const ledger = startRequestLedger(page)
-  const { panel, showEstimate, affinityPath } = await openAffinityPanel(
+  const { panel, affinityPath } = await openAffinityPanel(
     page,
     targetIssueId,
     'Affinity Target Ready',
   )
 
-  // Collapsed on mount: the identity surface fires zero affinity requests.
-  await expect(showEstimate).toHaveAttribute('aria-expanded', 'false')
-  expect(ledger.count('GET', affinityPath)).toBe(0)
-
-  await showEstimate.click()
-  await expect(panel.getByText('4.4', { exact: true })).toBeVisible()
-  await expect(panel).toContainText('your average 4.3')
-  await expect(panel.getByText('Writer One · writer')).toBeVisible()
-  await expect(panel.getByText('+0.11', { exact: true })).toBeVisible()
-  await expect(panel).toContainText('Based on 3 rated comics · all credits matched')
-  await expect(panel).toContainText('Estimate only — not your rating.')
+  await expect(panel).toContainText('4.5 / 5')
+  await expect(panel).toContainText('your average 4.5')
+  await expect(panel).toContainText('3 matching rated comics · writer')
   await expect.poll(() => ledger.count('GET', affinityPath)).toBe(1)
 })
 
-test('insufficient_history shows the typed empty state for a fresh reader (#7023)', async ({
+test('insufficient_history shows the default estimate for a fresh reader (#7023)', async ({
   authenticatedPage,
 }) => {
   const page = authenticatedPage
-  await page.setViewportSize({ width: 1760, height: 900 })
+  await page.setViewportSize({ width: 390, height: 900 })
 
   const target = await seedThread(page, {
     title: 'Affinity Target Fresh',
@@ -200,27 +190,25 @@ test('insufficient_history shows the typed empty state for a fresh reader (#7023
   expect((await fetchAffinity(page, targetIssueId)).status).toBe('insufficient_history')
 
   const ledger = startRequestLedger(page)
-  const { panel, showEstimate, affinityPath } = await openAffinityPanel(
+  const { panel, affinityPath } = await openAffinityPanel(
     page,
     targetIssueId,
     'Affinity Target Fresh',
   )
-  expect(ledger.count('GET', affinityPath)).toBe(0)
-
-  await showEstimate.click()
-  await expect(panel).toContainText('Not enough rated comics yet for an estimate.')
-  await expect(panel).toContainText('Rate a few comics and an estimate for this issue will appear here.')
+  await expect(panel).toContainText('3.5 / 5')
+  await expect(panel).toContainText('Default estimate')
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await expect.poll(() => ledger.count('GET', affinityPath)).toBe(1)
 })
 
-test('insufficient_evidence shows counts when matching history is below the floor (#7023)', async ({
+test('insufficient_evidence shows default when matching history is below the floor (#7023)', async ({
   authenticatedPage,
 }) => {
   const page = authenticatedPage
   await page.setViewportSize({ width: 1760, height: 900 })
 
   // Two matching rated issues are below the server's matching-evidence
-  // floor (3), so the typed insufficient_evidence state renders instead
+  // floor (3), so the typed insufficient_evidence state selects a default instead
   // of an estimate even though the writer is known.
   await seedThread(page, {
     title: 'Affinity Sparse Writer',
@@ -236,17 +224,16 @@ test('insufficient_evidence shows counts when matching history is below the floo
   const targetIssueId = target.issueIds[0]
   expect((await fetchAffinity(page, targetIssueId)).status).toBe('insufficient_evidence')
 
-  const { panel, showEstimate } = await openAffinityPanel(
+  const { panel } = await openAffinityPanel(
     page,
     targetIssueId,
     'Affinity Target Sparse',
   )
-  await showEstimate.click()
-  await expect(panel).toContainText('Not enough matching rated comics for this issue yet.')
-  await expect(panel).toContainText('Based on 2 rated comics · all credits matched')
+  await expect(panel).toContainText('3.5 / 5')
+  await expect(panel).toContainText('Default estimate')
 })
 
-test('over-bounds 422 renders the typed too-large message without retry (#7023)', async ({
+test('over-bounds 422 renders the unavailability without retry (#7023)', async ({
   authenticatedPage,
   allowExpectedBrowserFailures,
 }) => {
@@ -272,12 +259,11 @@ test('over-bounds 422 renders the typed too-large message without retry (#7023)'
     })
   })
 
-  const { panel, showEstimate } = await openAffinityPanel(
+  const { panel } = await openAffinityPanel(
     page,
     targetIssueId,
     'Affinity Target Bounds',
   )
-  await showEstimate.click()
-  await expect(panel).toContainText('Your rated history is too large for an estimate right now.')
+  await expect(panel).toContainText('Unavailable')
   await expect(panel.getByRole('button', { name: 'Retry estimate' })).toHaveCount(0)
 })

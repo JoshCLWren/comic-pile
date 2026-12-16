@@ -168,7 +168,15 @@ pub(crate) async fn adopt_definition(
         &[&definition_id, &user.id(), &list_id],
     )
     .await
-    .map_err(db::query_error)?;
+    .map_err(|error| {
+        if error.as_db_error().and_then(|e| e.constraint())
+            == Some("uq_custom_cbl_source_link_user_source")
+        {
+            ApiError::Conflict("This source is already in your Reading Lists.".into())
+        } else {
+            db::query_error(error)
+        }
+    })?;
 
     let snapshot = load_snapshot_for_participation(&tx, definition_id)
         .await?

@@ -561,6 +561,7 @@ export default function RollPage() {
             {manualReadOpen && state.selectedThread ? (
               <div ref={ratingViewTopRef} tabIndex={-1} className="roll-rate-stage" data-testid="manual-rating-workspace">
                 <DirectReadIssuePanel
+                  showPrediction
                   key={state.selectedThread.id}
                   threadId={state.selectedThread.id}
                   threadTitle={state.selectedThread.title}

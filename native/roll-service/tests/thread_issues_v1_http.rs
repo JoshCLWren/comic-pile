@@ -1425,10 +1425,10 @@ async fn wait_for_queue_lock_waiters(conn: &Conn, user_id: i32, expected: i64) {
     }
 }
 
-/// Two writers on the same thread (reorder + setCurrentIssue) must serialize
+/// Three writers on the same thread (reorder, setCurrentIssue, markRead) must serialize
 /// on the per-reader queue advisory lock instead of deadlocking on the thread
 /// row lock (rust-write-lock-order rule). The interleaving is forced: a
-/// holder keeps the queue lock while both requests queue on it.
+/// holder keeps the queue lock while all three requests queue on it.
 #[tokio::test]
 async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
     let (state, token, csrf, user_id, _guard) = setup_user_pool8("tiss-race").await;
@@ -1496,7 +1496,9 @@ async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
         let state = state.clone();
         let token = token.clone();
         let csrf = csrf.clone();
-        let issue_id = ids[3];
+        // After reversal, setting #2 current reads #4 and #3. Mark #1,
+        // which remains unread regardless of which writer acquires the lock first.
+        let issue_id = ids[0];
         tokio::spawn(async move {
             send(
                 &state,
@@ -1527,31 +1529,21 @@ async fn reorder_and_set_current_issue_on_same_thread_do_not_deadlock() {
         StatusCode::OK,
         "setCurrentIssue deadlocked or errored: {s_status} {s_body:?}"
     );
-    // markRead's outcome depends on lock order, legitimately: if the reorder
-    // landed first, setCurrentIssue("2") marks the predecessors in the new
-    // order (issues "4" and "3", now at positions 1-2) read, so markRead then
-    // finds issue "4" already read and answers 400. Either serialized outcome
-    // proves the writers did not deadlock; the end state is the same.
-    if m_status == StatusCode::BAD_REQUEST {
-        let detail = m_body["detail"].as_str().unwrap_or_default();
-        assert!(
-            detail.contains("already marked as read"),
-            "markRead deadlocked or errored: {m_status} {m_body:?}"
-        );
-    } else {
-        assert_eq!(
-            m_status,
-            StatusCode::NO_CONTENT,
-            "markRead deadlocked or errored: {m_status} {m_body:?}"
-        );
-    }
-    let final_status: String = conn
-        .query_one("SELECT status FROM issues WHERE id = $1", &[&ids[3]])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(final_status, "read");
+    assert_eq!(
+        m_status,
+        StatusCode::NO_CONTENT,
+        "markRead deadlocked or errored: {m_status} {m_body:?}"
+    );
     assert_eq!(s_body["issue_id"], ids[1]);
+    assert_eq!(
+        positions(&conn, thread).await,
+        vec![
+            ("4".into(), 1, "read".into()),
+            ("3".into(), 2, "read".into()),
+            ("2".into(), 3, "unread".into()),
+            ("1".into(), 4, "read".into()),
+        ]
+    );
 }
 
 #[tokio::test]
