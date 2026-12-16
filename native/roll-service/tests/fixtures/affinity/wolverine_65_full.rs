@@ -4,11 +4,13 @@
 //! core, and pins the frozen oracle that the fixture itself declares:
 //! 3,366 canonical rated rows, mean, 18/18 known target features,
 //! 1,349 matching historical issues and the 2,173/520/673
-//! chronological split.
+//! chronological split. The target-prediction test also pins the
+//! estimate the predictor *returns* (and its half-step display), not
+//! only the oracle's declared raw score.
 
 use comicpile_roll_service::affinity::{
-    affinity_backtest, predict_affinity, AffinityConfig, AffinityFeature, AffinityStatus,
-    BacktestStatus, RatedIssue,
+    affinity_backtest, predict_affinity, round_half_step, AffinityConfig, AffinityFeature,
+    AffinityStatus, BacktestStatus, RatedIssue, DEFAULT_ESTIMATE,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,21 +22,34 @@ fn field<'a>(root: &'a Value, key: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("fixture missing {key}"))
 }
 
+// A malformed frozen fixture must fail loudly with what was expected,
+// never silently default: these helpers are the expect-with-message
+// pattern for fixture parsing, in place of `unwrap`/`expect`.
+fn required<T>(value: Option<T>, what: &str) -> T {
+    match value {
+        Some(value) => value,
+        None => panic!("fixture missing {what}"),
+    }
+}
+
+fn parsed<T, E: std::fmt::Display>(result: Result<T, E>, what: &str) -> T {
+    match result {
+        Ok(value) => value,
+        Err(error) => panic!("fixture {what}: {error}"),
+    }
+}
+
 fn string_list(root: &Value, key: &str) -> Vec<String> {
-    field(root, key)
-        .as_array()
-        .expect("array")
+    required(field(root, key).as_array(), &format!("{key} array"))
         .iter()
-        .map(|v| v.as_str().expect("string").to_string())
+        .map(|v| required(v.as_str(), "string entry").to_string())
         .collect()
 }
 
 fn usize_list(root: &Value, key: &str) -> Vec<usize> {
-    field(root, key)
-        .as_array()
-        .expect("array")
+    required(field(root, key).as_array(), &format!("{key} array"))
         .iter()
-        .map(|v| v.as_u64().expect("number") as usize)
+        .map(|v| required(v.as_u64(), "number entry") as usize)
         .collect()
 }
 
@@ -74,21 +89,22 @@ struct Loaded {
 }
 
 fn load() -> (Loaded, Oracle) {
-    let root: Value = serde_json::from_str(FIXTURE).unwrap();
+    let root: Value = parsed(serde_json::from_str(FIXTURE), "fixture JSON");
     assert_eq!(
-        field(&root, "format").as_str().unwrap(),
+        required(field(&root, "format").as_str(), "format string"),
         "comicpile_affinity_frozen_v1"
     );
-    let oracle: Oracle =
-        serde_json::from_value(field(&root, "oracle").clone()).expect("oracle schema");
+    let oracle: Oracle = parsed(
+        serde_json::from_value(field(&root, "oracle").clone()),
+        "oracle schema",
+    );
     let namespaces = string_list(&root, "feature_namespaces");
     let target_indices = usize_list(&root, "target_feature_indices");
-    let target_labels: Vec<TargetLabel> = field(&root, "target_feature_labels")
-        .as_array()
-        .expect("array")
-        .iter()
-        .map(|v| serde_json::from_value(v.clone()).unwrap())
-        .collect();
+    let target_labels: Vec<TargetLabel> =
+        required(field(&root, "target_feature_labels").as_array(), "array")
+            .iter()
+            .map(|v| parsed(serde_json::from_value(v.clone()), "target label"))
+            .collect();
     let label_by_index: std::collections::BTreeMap<usize, TargetLabel> = target_labels
         .into_iter()
         .map(|entry| (entry.index, entry))
@@ -101,7 +117,11 @@ fn load() -> (Loaded, Oracle) {
     for (index, namespace) in namespaces.iter().enumerate() {
         let (stable_id, label) = match label_by_index.get(&index) {
             Some(entry) => (
-                entry.feature.split('|').nth(1).unwrap().to_string(),
+                required(
+                    entry.feature.split('|').nth(1),
+                    "stable id segment in target feature label",
+                )
+                .to_string(),
                 entry.label.clone(),
             ),
             None => (format!("f{index}"), format!("f{index}")),
@@ -122,17 +142,15 @@ fn load() -> (Loaded, Oracle) {
         })
         .collect();
 
-    let rows = field(&root, "rows").as_array().expect("rows array");
+    let rows = required(field(&root, "rows").as_array(), "rows array");
     let mut history = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
-        let rated_at = row[0].as_i64().expect("timestamp");
-        let series = row[1].as_i64().expect("series index");
-        let rating = row[2].as_f64().expect("rating");
-        let feature_indices: Vec<usize> = row[3]
-            .as_array()
-            .expect("feature index array")
+        let rated_at = required(row[0].as_i64(), "timestamp");
+        let series = required(row[1].as_i64(), "series index");
+        let rating = required(row[2].as_f64(), "rating");
+        let feature_indices: Vec<usize> = required(row[3].as_array(), "feature index array")
             .iter()
-            .map(|v| v.as_u64().expect("index") as usize)
+            .map(|v| required(v.as_u64(), "index") as usize)
             .collect();
         let features = feature_indices
             .iter()
@@ -213,11 +231,13 @@ fn assert_oracle_invariants(oracle: &Oracle, loaded: &Loaded) {
             entry.raw
         );
     }
-    let winner = oracle
-        .comparison
-        .iter()
-        .find(|entry| entry.name == oracle.winner)
-        .expect("winner in comparison");
+    let winner = required(
+        oracle
+            .comparison
+            .iter()
+            .find(|entry| entry.name == oracle.winner),
+        "winner in comparison",
+    );
     assert!(
         (winner.raw - oracle.score).abs() < 1e-8,
         "winner raw vs score"
@@ -247,6 +267,8 @@ fn full_history_backtest_keeps_frozen_split() {
 fn full_history_target_prediction_reports_frozen_evidence() {
     let (loaded, oracle) = load();
     assert_oracle_invariants(&oracle, &loaded);
+    // Same production entry the handler reaches via
+    // `CreatorAffinityInput::predict`.
     let pred = predict_affinity(
         &loaded.history,
         &loaded.target_id,
@@ -257,4 +279,30 @@ fn full_history_target_prediction_reports_frozen_evidence() {
     assert_eq!(pred.target_feature_count, oracle.target_count);
     assert_eq!(pred.known_feature_count, oracle.known);
     assert_eq!(pred.matching_evidence_issues, oracle.matching);
+    // The predictor's returned estimate itself must equal the frozen
+    // oracle score. Comparing only the oracle's declared winner raw
+    // (above) cannot catch an unwired estimate (`None` or the default).
+    let estimate = match pred.estimate {
+        Some(estimate) => estimate,
+        None => panic!("predictor returned no estimate: {pred:?}"),
+    };
+    assert!(
+        (estimate - oracle.score).abs() < 1e-8,
+        "predictor estimate {estimate} vs oracle score {}",
+        oracle.score
+    );
+    // Its displayed half-step value, via the production rounding helper
+    // (no duplicated rounding logic here): oracle display 3 is 3.0/5.
+    assert_eq!(
+        round_half_step(estimate),
+        oracle.display as f64,
+        "half-step display for estimate {estimate}"
+    );
+}
+
+#[test]
+fn insufficient_history_prediction_returns_default_estimate() {
+    let pred = predict_affinity(&[], "target", &[], AffinityConfig::default());
+    assert_eq!(pred.status, AffinityStatus::InsufficientHistory, "{pred:?}");
+    assert_eq!(pred.estimate, Some(DEFAULT_ESTIMATE));
 }

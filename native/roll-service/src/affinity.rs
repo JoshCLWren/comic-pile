@@ -30,6 +30,14 @@ mod grouped_tests;
 mod tests;
 
 pub use engine::predict_affinity;
+/// Display rounding for legal ratings (nearest 0.5, deterministic half-up),
+/// exposed for callers that must show a returned estimate on the same
+/// half-step scale used by the held-out error report. This is a thin
+/// delegation to the single production implementation in `metrics` — the
+/// rounding logic is not duplicated here.
+pub fn round_half_step(value: f64) -> f64 {
+    metrics::round_half_step(value)
+}
 pub use selection::affinity_backtest;
 
 pub const MIN_RATING: f64 = 0.5;
