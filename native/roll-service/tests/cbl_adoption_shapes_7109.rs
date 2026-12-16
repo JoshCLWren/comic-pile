@@ -214,9 +214,13 @@ async fn adoption_commit_with_volume_exclusion_excludes_and_stays_bounded_7109()
         .expect("member count")
         .get(0);
     assert_eq!(members, 0, "excluded volume must create no membership");
+    // The excluded volume is the only thing this source targets, so the reader
+    // must end with no thread at all. Count every thread rather than matching
+    // a title prefix: a prefix that no longer matches would make the check
+    // pass while threads were silently created.
     let threads: i64 = conn
         .query_one(
-            "SELECT count(*)::bigint FROM threads WHERE user_id = $1 AND title LIKE 'CBL: Excluded Series %'",
+            "SELECT count(*)::bigint FROM threads WHERE user_id = $1",
             &[&user_id],
         )
         .await

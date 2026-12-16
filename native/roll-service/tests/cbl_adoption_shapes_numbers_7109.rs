@@ -92,7 +92,7 @@ async fn seed_large_source(state: &Arc<AppState>) {
 #[tokio::test]
 async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
     let (state, _guard) = database().await;
-    let (token, csrf, user_id) =
+    let (token, csrf, _) =
         test_support::seeded_user::seed_user(&state, "cp-7109-numbers").await;
     let conn = db::checkout(&state).await.expect("seed connection");
     conn.batch_execute(
@@ -185,16 +185,25 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
     // Queue + Roll projections: the adopted thread is queued once and the
     // card batch (the Roll/candidate surface) projects every adopted issue
     // with its stored cover and no duplicates.
-    let queued: i64 = conn
-        .query_one(
-            "SELECT count(*)::bigint FROM threads WHERE user_id = $1 \
-             AND title = 'Odd Series (2020)' AND queue_position >= 1 AND status = 'active'",
-            &[&user_id],
+    let queued: Vec<(String, i32, String)> = conn
+        .query(
+            "SELECT DISTINCT t.title, t.queue_position, t.status::text FROM custom_cbl_entries e \
+             JOIN issues i ON i.id = e.issue_id JOIN threads t ON t.id = i.thread_id \
+             WHERE e.list_id = $1",
+            &[&list_id],
         )
         .await
         .expect("queued threads")
-        .get(0);
-    assert_eq!(queued, 1);
+        .into_iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    // Find the adopted thread by membership, not by a title prefix, then pin
+    // the bounded-seating name it must have (`series_name` + volume year).
+    assert_eq!(queued.len(), 1, "one adopted thread: {queued:?}");
+    let (title, queue_position, status) = &queued[0];
+    assert_eq!(title, "Odd Series (2020)", "{body}");
+    assert!(*queue_position >= 1, "adopted thread must occupy a Queue slot");
+    assert_eq!(status, "active");
     let adopted_ids: Vec<i32> = conn
         .query(
             "SELECT e.issue_id FROM custom_cbl_entries e WHERE e.list_id = $1 ORDER BY e.position",
@@ -241,8 +250,8 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
 /// reported `unresolved` at commit (never silently dropped, never
 /// duplicated), while its confirmed sibling commits; a later exact retry
 /// replays the same outcome byte-for-byte. Without the shared series
-/// mapping the sibling would target a fresh source-neutral thread instead,
-/// which is the distinct-volume shape covered above.
+/// mapping the sibling would target a fresh `CBL:` thread instead, which
+/// is the distinct-volume shape covered above.
 #[tokio::test]
 async fn adoption_unresolved_conflict_sibling_reported_and_replays_7109() {
     let (state, _guard) = database().await;
