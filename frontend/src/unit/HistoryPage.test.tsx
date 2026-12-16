@@ -54,7 +54,6 @@ const rolled: ActivityItem = {
   thread_id: 3153,
   thread_title: 'Saga',
   issue_number: '4',
-  session_id: null,
 }
 
 const snoozed: ActivityItem = {
@@ -68,7 +67,6 @@ const snoozed: ActivityItem = {
   thread_id: 3153,
   thread_title: 'Saga',
   issue_number: null,
-  session_id: null,
 }
 
 function renderHistory() {
