@@ -200,7 +200,12 @@ async fn persist_switch_prerequisite_never_writes_a_session_row() {
         .await
         .unwrap()
         .iter()
-        .map(|row| (row.get(0), row.get(1)))
+        .map(|row| {
+            (
+                row.get::<_, Option<i32>>(0),
+                row.get::<_, Option<i32>>(1),
+            )
+        })
         .collect();
     assert_eq!(
         sessions,
