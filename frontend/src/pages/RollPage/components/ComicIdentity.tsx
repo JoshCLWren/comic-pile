@@ -14,6 +14,7 @@ import Modal from '../../../components/Modal'
 import { CreatorRollAnalytics } from './CreatorRollAnalytics'
 import { IssueAffinityPanel } from './IssueAffinityPanel'
 import { useResponsive } from '../../../utils/responsive'
+import { isSafeCoverUrl, isSafeExternalLink } from '../../../utils/coverImageSource'
 
 interface ComicIdentityProps {
   coverUrl?: string | null
@@ -150,7 +151,12 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
 
   const [failedCover, setFailedCover] = useState<{ issueId: number; url: string } | null>(null)
   const cardImageFailed = failedCover?.issueId === issueId && failedCover?.url === coverUrl
-  const imageUrl = (!cardImageFailed && coverUrl) || metadata?.image_url || null
+  // Stored metadata must never emit a local-file (or other unsafe-scheme) URL
+  // as a load or a link (#7128): an unsafe card cover falls through to a safe
+  // metadata cover, and unsafe provider links are not rendered at all.
+  const safeCardCover = coverUrl && isSafeCoverUrl(coverUrl) ? coverUrl : null
+  const safeMetadataCover = metadata?.image_url && isSafeCoverUrl(metadata.image_url) ? metadata.image_url : null
+  const imageUrl = (!cardImageFailed && safeCardCover) || safeMetadataCover || null
   const coverRatio = imageUrl ? coverRatios[imageUrl] ?? null : null
   const coverAspectRatio = coverRatio ?? COVER_RATIO_FALLBACK
   const coverWidthCapVh = COVER_HEIGHT_CAP_VH * coverAspectRatio
@@ -306,7 +312,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
                     </button>
                   )}
                 </div>
-                {group.comicvine_url && (
+                {group.comicvine_url && isSafeExternalLink(group.comicvine_url) && (
                   <a
                     href={group.comicvine_url}
                     target="_blank"
@@ -385,7 +391,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
           >
             <EyeIcon className="w-4 h-4" />
           </button>
-          {metadata?.comicvine_url && (
+          {metadata?.comicvine_url && isSafeExternalLink(metadata.comicvine_url) && (
             <a
               href={metadata.comicvine_url}
               target="_blank"
@@ -655,7 +661,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
                           </button>
                         )}
                       </div>
-                    {arc.comicvine_url && (
+                    {arc.comicvine_url && isSafeExternalLink(arc.comicvine_url) && (
                       <a
                         href={arc.comicvine_url}
                         target="_blank"
@@ -686,7 +692,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
         {renderDiscoveryGroupSection('team', 'Shared teams', relatedMetadata?.related_teams ?? [])}
         {renderDiscoveryGroupSection('creator', 'Shared creators', relatedMetadata?.related_creators ?? [])}
 
-        {metadata.comicvine_url && (
+        {metadata.comicvine_url && isSafeExternalLink(metadata.comicvine_url) && (
           <a
             href={metadata.comicvine_url}
             target="_blank"

@@ -37,7 +37,7 @@ pub(super) fn fold_metrics(
     let mut sq = 0.0;
     let mut half_abs = 0.0;
     let mut covered = 0usize;
-    for (rating, pooled) in rows {
+    for (rating, pooled, feature_known) in rows {
         let mut estimate = mean;
         for (namespace, value) in pooled {
             if let Some(coefficient) = coefs.get(namespace) {
@@ -49,9 +49,11 @@ pub(super) fn fold_metrics(
         abs += err.abs();
         sq += err * err;
         half_abs += (round_half_step(prediction) - round_half_step(*rating)).abs();
-        // A non-empty pooled map means at least one target feature was known
-        // in the training fold; missing namespaces stay absent, never zero.
-        if !pooled.is_empty() {
+        // Coverage is data availability, not model selection: a train-known
+        // creator stays covered even when TopPositive/TopNegative or signed
+        // extrema filter its effect out of this fold's pooled map. Missing
+        // namespaces stay absent, never zero.
+        if *feature_known {
             covered += 1;
         }
     }
@@ -67,7 +69,10 @@ pub(super) fn fold_metrics(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::affinity::{affinity_backtest, AffinityFeature, BacktestStatus, RatedIssue};
+    use crate::affinity::engine::{fit, pool_fold, prepare};
+    use crate::affinity::{
+        affinity_backtest, AffinityFeature, BacktestStatus, Pooling, RatedIssue,
+    };
 
     fn feat(namespace: &str, stable_id: &str) -> AffinityFeature {
         AffinityFeature::new(namespace, stable_id, stable_id, "test")
@@ -119,6 +124,43 @@ mod tests {
         let validation_mae = report.validation_mae.unwrap();
         let half_mae = report.validation_half_step_mae.unwrap();
         assert!((half_mae - validation_mae).abs() <= 0.5);
+    }
+
+    #[test]
+    fn top_positive_sign_filter_keeps_feature_known_coverage() {
+        let cfg = AffinityConfig {
+            shrinkage: 1.0,
+            ridge: 1.0,
+            ..AffinityConfig::default()
+        };
+        // Train mean is 3.25. The low-rated writer has a negative effect, so
+        // TopPositive filters it out of the pooled map even though its feature
+        // was known during training; an unseen creator is genuinely unknown.
+        let train = [
+            row("t1", 4.0, 1, vec![feat("creator:writer", "positive")]),
+            row("t2", 2.5, 2, vec![feat("creator:writer", "negative")]),
+        ];
+        let (train_rows, _) = prepare(&train, None, &cfg);
+        let mut fit_state = fit(&train_rows, &cfg);
+        fit_state.pooling = Pooling::TopPositive;
+        let held_out = [
+            row("h1", 3.5, 3, vec![feat("creator:writer", "negative")]),
+            row("h2", 3.5, 4, vec![feat("creator:unseen", "other")]),
+        ];
+        let (held_out_rows, _) = prepare(&held_out, None, &cfg);
+        let folds = pool_fold(&held_out_rows, &fit_state);
+        assert!(folds.iter().all(|(_, pooled, _)| pooled.is_empty()));
+        let metrics = fold_metrics(
+            &folds,
+            fit_state.mean,
+            &BTreeMap::<String, f64>::new(),
+            &cfg,
+        );
+        assert_eq!(fit_state.mean, 3.25);
+        assert_eq!(metrics.mae, 0.25);
+        assert_eq!(round_half_step(3.25), 3.5);
+        assert_eq!(metrics.half_step_mae, 0.0);
+        assert_eq!(metrics.coverage, 0.5);
     }
 
     #[test]

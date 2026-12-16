@@ -160,11 +160,20 @@ pub(super) fn pooled_map(
     out
 }
 
-pub(super) type PooledFold = Vec<(f64, BTreeMap<String, f64>)>;
+/// Rating, namespace-pooled values, and whether any feature was known to the
+/// training fit *before* the winning rule's sign filter removed entities.
+pub(super) type PooledFold = Vec<(f64, BTreeMap<String, f64>, bool)>;
 
 pub(super) fn pool_fold(rows: &[PreparedRow], fit: &Fit) -> PooledFold {
     rows.iter()
-        .map(|row| (row.rating, pooled_map(row, fit, &fit.namespaces)))
+        .map(|row| {
+            let feature_known = row.features.keys().any(|key| fit.effects.contains_key(key));
+            (
+                row.rating,
+                pooled_map(row, fit, &fit.namespaces),
+                feature_known,
+            )
+        })
         .collect()
 }
 

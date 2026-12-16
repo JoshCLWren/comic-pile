@@ -19,9 +19,7 @@ use std::sync::Arc;
 use tracing::instrument;
 
 use crate::cbl_sources_v2::loaders::{load_cbl_comicvine_occurrences, load_cbl_source_detail};
-use crate::{
-    auth::AuthenticatedUser, db::checkout, thread_issues::natural_issue_order, ApiError, AppState,
-};
+use crate::{auth::AuthenticatedUser, db::checkout, ApiError, AppState};
 
 // Public projection constants mirror `app.services.cbl_source_public` and the
 // existing native `cbl_catalog` module. The local mirror path must never reach
@@ -3056,6 +3054,24 @@ pub struct ConfirmedOwnedIssue {
 /// budget (#5522). Every field below is populated with one bounded query over
 /// the whole list, so preview and commit share a statement count that does not
 /// grow with the number of positions.
+/// Measured round-trip budget for reconciling one whole CBL source list
+/// (#7109): one statement for the source entries, one for the owned-issue
+/// fallback index, up to three for the confirmed-series candidate expansion,
+/// up to four for the identity index, and up to nine for collection-guard
+/// state (an entitled reader with no exclusions short-circuits after the
+/// first guard query). The budget is a constant, not a function of the entry
+/// count: the DB-backed counting test asserts the same bound at 234 and 2000
+/// entries, so adding entries can never silently reintroduce per-entry SQL.
+// Enforced by the DB-backed counting tests; production code never reads the
+// budgets back, so they are dead in non-test builds by design.
+#[allow(dead_code)]
+pub(crate) const ADOPTION_RECONCILE_MAX_STATEMENTS: usize = 24;
+
+/// Measured round-trip budget for materializing one adoption (#7109),
+/// asserted by the existing counting test at 234–2000 entries.
+#[allow(dead_code)]
+pub(crate) const ADOPTION_MATERIALIZE_MAX_STATEMENTS: usize = 9;
+
 #[derive(Default)]
 pub struct AdoptionIdentityIndex {
     /// ComicVine issue external id -> `external_identities.id`.
@@ -3225,10 +3241,16 @@ pub fn confirmed_series_fallback_batched(
     }
 
     // Collect owned issues in those threads with the matching issue number.
-    let mut matches: Vec<(i32, Option<String>, Option<String>, i32)> = fallback_index
-        .rows
+    // Indexed by thread (#7109): only candidate threads' rows are visited,
+    // never the reader's whole library per entry.
+    let matching_thread_ids: std::collections::HashSet<i32> =
+        matching_thread_ids.into_iter().collect();
+    let mut matches: Vec<(i32, Option<String>, Option<String>, i32)> = matching_thread_ids
         .iter()
-        .filter(|row| matching_thread_ids.contains(&row.thread_id) && row.issue_norm == want_issue)
+        .filter_map(|tid| fallback_index.by_thread.get(tid))
+        .flatten()
+        .map(|&idx| &fallback_index.rows[idx])
+        .filter(|row| row.issue_norm == want_issue)
         .map(|row| {
             (
                 row.id,
@@ -3298,10 +3320,10 @@ pub fn title_number_fallback_batched(
     if want_series.is_empty() || want_issue.is_empty() {
         return no_owned_issue_resolution();
     }
+    // Indexed by (series, issue) (#7109): resolution visits only matching
+    // owned rows, not the reader's whole library per entry.
     let mut matches: Vec<(i32, Option<String>, Option<String>, i32)> = fallback_index
-        .rows
-        .iter()
-        .filter(|row| row.series_norm == want_series && row.issue_norm == want_issue)
+        .matches_for(&want_series, &want_issue)
         .map(|row| {
             (
                 row.id,
@@ -3589,25 +3611,22 @@ async fn reconcile_entries_impl<E: DbExec>(
         let issue_number: String = row.get(3);
         let want_series = normalize_series_title_for_match(&series_name);
         let want_issue = normalize_title_number(&issue_number);
-        let matches: Vec<(i32, Option<String>, Option<String>, i32)> = if want_series.is_empty()
-            || want_issue.is_empty()
-        {
-            Vec::new()
-        } else {
-            fallback_index
-                .rows
-                .iter()
-                .filter(|owned| owned.series_norm == want_series && owned.issue_norm == want_issue)
-                .map(|owned| {
-                    (
-                        owned.id,
-                        owned.status.clone(),
-                        owned.read_at.clone(),
-                        owned.thread_id,
-                    )
-                })
-                .collect()
-        };
+        let matches: Vec<(i32, Option<String>, Option<String>, i32)> =
+            if want_series.is_empty() || want_issue.is_empty() {
+                Vec::new()
+            } else {
+                fallback_index
+                    .matches_for(&want_series, &want_issue)
+                    .map(|owned| {
+                        (
+                            owned.id,
+                            owned.status.clone(),
+                            owned.read_at.clone(),
+                            owned.thread_id,
+                        )
+                    })
+                    .collect()
+            };
         for m in &matches {
             candidate_issue_ids.push(m.0);
             candidate_thread_ids.push(m.3);
@@ -3834,8 +3853,50 @@ pub struct OwnedIssueFallbackRow {
 /// Preloaded owned-issue index for title/number fallback matching.
 /// Loading this once per reconciliation avoids repeating a whole-library scan
 /// for every unresolved entry (no SQL in row loops).
+///
+/// Rows stay in load order in `rows`; the two maps index into it so resolving
+/// one entry visits only its candidate rows (#7109). Before indexing, every
+/// fallback scan walked the reader's entire library, so reconciliation cost
+/// grew with entries × library size even though the statement count was
+/// already bounded.
 pub struct OwnedIssueFallbackIndex {
     pub rows: Vec<OwnedIssueFallbackRow>,
+    by_series_issue: std::collections::HashMap<(String, String), Vec<usize>>,
+    by_thread: std::collections::HashMap<i32, Vec<usize>>,
+}
+
+impl OwnedIssueFallbackIndex {
+    /// Owned rows whose normalized series title and issue number both match.
+    fn matches_for(
+        &self,
+        series_norm: &str,
+        issue_norm: &str,
+    ) -> impl Iterator<Item = &OwnedIssueFallbackRow> {
+        self.by_series_issue
+            .get(&(series_norm.to_owned(), issue_norm.to_owned()))
+            .into_iter()
+            .flatten()
+            .map(move |&idx| &self.rows[idx])
+    }
+
+    pub fn from_rows(rows: Vec<OwnedIssueFallbackRow>) -> Self {
+        let mut by_series_issue: std::collections::HashMap<(String, String), Vec<usize>> =
+            std::collections::HashMap::new();
+        let mut by_thread: std::collections::HashMap<i32, Vec<usize>> =
+            std::collections::HashMap::new();
+        for (idx, row) in rows.iter().enumerate() {
+            by_series_issue
+                .entry((row.series_norm.clone(), row.issue_norm.clone()))
+                .or_default()
+                .push(idx);
+            by_thread.entry(row.thread_id).or_default().push(idx);
+        }
+        Self {
+            rows,
+            by_series_issue,
+            by_thread,
+        }
+    }
 }
 
 async fn load_owned_issue_fallback_index<E: DbExec>(
@@ -3867,7 +3928,7 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
             issue_norm: normalize_title_number(&inum),
         });
     }
-    Ok(OwnedIssueFallbackIndex { rows: out })
+    Ok(OwnedIssueFallbackIndex::from_rows(out))
 }
 
 /// Whether this reader already has a live Reading List adopted from `list_id`.
@@ -4278,7 +4339,7 @@ mod guard_db_tests {
             .unwrap_or_else(|_| panic!("failed to materialize {size} entries"));
             assert_eq!(result.created_positions.len(), size as usize);
             assert!(
-                counted.count() <= 9,
+                counted.count() <= ADOPTION_MATERIALIZE_MAX_STATEMENTS,
                 "{size} entries took {} statements",
                 counted.count()
             );
@@ -4286,6 +4347,101 @@ mod guard_db_tests {
             let count:i64=conn.query_one("SELECT count(*) FROM threads WHERE user_id=9102 AND title LIKE 'CBL: Series %'", &[]).await.expect("verify rollback").get(0);
             assert_eq!(count, 0);
         }
+    }
+
+    /// #7109: reconciling a whole source list must cost a bounded number of
+    /// statements that does not grow with the entry count — the reported
+    /// 234-entry Green Lantern adoption died at the 10 s ingress deadline
+    /// with no receipt, so the commit path may not fan out per entry. The
+    /// same bound is asserted at 234 and 2000 entries, with an unrelated
+    /// slice of the reader's library present so fallback-index size cannot
+    /// reintroduce per-row work either.
+    #[tokio::test]
+    async fn adoption_reconcile_round_trips_stay_bounded_7109() {
+        let (state, _guard) = fixture().await;
+        let mut conn = db::checkout(&state).await.expect("connection");
+        let mut counts = Vec::new();
+        for size in [234, 2000] {
+            let tx = conn.transaction().await.expect("transaction");
+            crate::queue::lock_queue(&tx, 9101)
+                .await
+                .expect("reader lock");
+            // An unrelated owned library slice: fallback candidates must be
+            // found through the index, not by scanning this per entry.
+            tx.execute(
+                "INSERT INTO threads (id,user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at) \
+                 VALUES (9901,9101,'Unrelated Library',300,9,'active',300,'not_started',NOW())",
+                &[],
+            )
+            .await
+            .expect("seed unrelated thread");
+            tx.execute(
+                "INSERT INTO issues (id,thread_id,issue_number,status,created_at,position) \
+                 SELECT 200000+n,9901,(8000+n)::text,'unread',NOW(),n FROM generate_series(1,300) n",
+                &[],
+            )
+            .await
+            .expect("seed unrelated issues");
+            tx.execute(
+                "INSERT INTO cbl_sources (id,repository,revision_sha,synced_at,created_at,updated_at) \
+                 VALUES (7109,'bounded-7109','rev-7109',NOW(),NOW(),NOW())",
+                &[],
+            )
+            .await
+            .expect("seed source");
+            tx.execute(
+                "INSERT INTO cbl_source_lists (id,source_id,source_path,name,declared_issue_count,content_hash,revision_sha,active,created_at,updated_at) \
+                 VALUES (7109,7109,'bounded.cbl','Bounded',$1,'h-7109','rev-7109',TRUE,NOW(),NOW())",
+                &[&size],
+            )
+            .await
+            .expect("seed list");
+            tx.execute(
+                "INSERT INTO external_identities (id,provider,entity_type,external_id,metadata_json,created_at,updated_at) \
+                 SELECT 30000+n,'comicvine','issue',format('7109-%s',n),'{}'::json,NOW(),NOW() FROM generate_series(1,$1::int) n",
+                &[&size],
+            )
+            .await
+            .expect("seed issue identities");
+            tx.execute(
+                "INSERT INTO cbl_source_entries (id,list_id,\"position\",series_name,issue_number,volume_year,publication_year,external_issue_identity_id,created_at) \
+                 SELECT 40000+n,7109,n-1,format('Series %s',n%17),n::text,2020,2020,30000+n,NOW() FROM generate_series(1,$1::int) n",
+                &[&size],
+            )
+            .await
+            .expect("seed entries");
+            let meta = CblListMeta {
+                id: 7109,
+                source_repository: "bounded-7109".to_string(),
+                source_path: "bounded.cbl".to_string(),
+                content_hash: "h-7109".to_string(),
+                revision_sha: "rev-7109".to_string(),
+                name: "Bounded".to_string(),
+                declared_issue_count: Some(size),
+            };
+            let counted = CountingExec::new(&tx);
+            let started = std::time::Instant::now();
+            let entries = reconcile_entries_for_adoption(&counted, 9101, &meta)
+                .await
+                .expect("reconcile bounded source");
+            let elapsed = started.elapsed();
+            assert_eq!(entries.len(), size as usize, "every entry reconciled");
+            assert!(
+                counted.count() <= ADOPTION_RECONCILE_MAX_STATEMENTS,
+                "{size} entries took {} statements (budget {ADOPTION_RECONCILE_MAX_STATEMENTS})",
+                counted.count()
+            );
+            counts.push(counted.count());
+            eprintln!(
+                "7109 reconcile: size={size} statements={} elapsed={elapsed:?}",
+                counted.count()
+            );
+            tx.rollback().await.expect("rollback");
+        }
+        assert_eq!(
+            counts[0], counts[1],
+            "reconcile statement count grew with entry count: {counts:?}"
+        );
     }
 
     #[tokio::test]

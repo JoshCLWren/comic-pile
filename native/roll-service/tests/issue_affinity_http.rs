@@ -15,6 +15,9 @@ use tower::ServiceExt;
 #[path = "fixtures/affinity/wolverine_65.rs"]
 mod wolverine_65;
 
+#[path = "fixtures/affinity/semantic_provider_metadata.rs"]
+mod semantic_provider_metadata;
+
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -444,8 +447,10 @@ async fn legacy_person_credits_shape_matches_target_and_rated_history() {
     assert_eq!(body["status"], "ready");
     assert_eq!(body["matching_evidence_issues"], 4);
     // Target: Hama writer, Texeira cover/inker/penciler, Javins colorist,
-    // Harras editor. Duplicates and malformed entries add no features.
-    assert_eq!(body["target_feature_count"], 6);
+    // Harras editor, plus Wolverine as a character feature from
+    // character_credits (#7168; unknown in this history, so it adds no
+    // contribution). Duplicates and malformed entries add no features.
+    assert_eq!(body["target_feature_count"], 7);
     assert!(body["estimate"].as_f64().is_some());
     let contributions = body["contributions"].as_array().unwrap();
     assert!(contributions.iter().any(|c| {
