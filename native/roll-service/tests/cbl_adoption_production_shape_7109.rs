@@ -13,12 +13,14 @@
 //! Green Lantern volume before the commit:
 //!
 //! - every 2005 entry resolves onto the owned issues (confirmed-series
-//!   fallback), so the adoption reuses them instead of duplicating 66 comics;
+//!   title/number fallback), so the adoption reuses them instead of
+//!   duplicating 66 comics;
 //! - every 2011 entry must be created in its own thread even though the
 //!   (series name, issue number) keys overlap, because the owned thread is
 //!   confirmed to a different ComicVine series;
+//! - both unowned "Green Lantern Corps" volumes stay separate threads;
 //! - canonical membership keeps the exact source order and no issue appears
-//!   in both volumes.
+//!   in two volumes.
 //!
 //! The whole commit stays inside the ingress deadline and the measured
 //! whole-transaction statement budget, so the incident's shape cannot
@@ -30,24 +32,80 @@ use axum::{
 };
 use comicpile_roll_service::{db, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+    time::Duration,
+};
 use tower::ServiceExt;
 
 const SOURCE_LIST_ID: i32 = 710_905;
 const ENTRY_COUNT: usize = 234;
-const OWNED_VOLUME_YEAR: i32 = 2005;
+const SERIES_COUNT: usize = 17;
+const OWNED_THREAD_ID: i32 = 7_199_401;
 const OWNED_SERIES_ID: &str = "18216";
 const SIBLING_SERIES_ID: &str = "42808";
-const OWNED_ISSUE_COUNT: usize = 66;
-const SIBLING_ISSUE_COUNT: usize = 21;
+const CORPS_2006_SERIES_ID: &str = "18248";
+const CORPS_2011_SERIES_ID: &str = "42916";
 /// The incident's ingress deadline: the commit must finish inside it.
 const COMMIT_BUDGET: Duration = Duration::from_secs(10);
+const COMMIT_MAX_STATEMENTS: usize =
+    comicpile_roll_service::issue_identity::ADOPTION_COMMIT_MAX_STATEMENTS;
 
 fn fixture_entries() -> Vec<Value> {
     let entries: Vec<Value> = serde_json::from_str(include_str!("fixtures/cbl/source_231.json"))
         .expect("saved public catalog fixture");
     assert_eq!(entries.len(), ENTRY_COUNT);
     entries
+}
+
+/// The fixture only stays meaningful while it keeps the production shape:
+/// 17 distinct series sharing 15 names, i.e. exactly two same-name pairs.
+fn assert_fixture_shape(entries: &[Value]) {
+    let series: BTreeSet<&str> = entries
+        .iter()
+        .filter_map(|entry| entry["series_id"].as_str())
+        .collect();
+    assert_eq!(series.len(), SERIES_COUNT, "distinct source series");
+    let mut series_per_name: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+    for entry in entries {
+        let (Some(name), Some(series_id)) =
+            (entry["series_name"].as_str(), entry["series_id"].as_str())
+        else {
+            panic!("entry without series name or id: {entry}");
+        };
+        series_per_name.entry(name).or_default().insert(series_id);
+    }
+    assert_eq!(series_per_name.len(), 15, "distinct source series names");
+    let mut shared: Vec<(&str, Vec<&str>)> = series_per_name
+        .into_iter()
+        .filter(|(_, ids)| ids.len() > 1)
+        .map(|(name, ids)| (name, ids.into_iter().collect()))
+        .collect();
+    shared.sort_unstable();
+    assert_eq!(
+        shared,
+        vec![
+            ("Green Lantern", vec!["18216", "42808"]),
+            ("Green Lantern Corps", vec!["18248", "42916"]),
+        ],
+        "the two same-name volume pairs are the test's whole point"
+    );
+}
+
+/// Source entries of one series, in catalog order.
+fn entries_of<'a>(entries: &'a [Value], series_id: &str) -> Vec<&'a Value> {
+    entries
+        .iter()
+        .filter(|entry| entry["series_id"] == series_id)
+        .collect()
+}
+
+fn issue_numbers(entries: &[Value], series_id: &str) -> Vec<String> {
+    entries_of(entries, series_id)
+        .into_iter()
+        .map(|entry| entry["issue_number"].as_str().unwrap().to_string())
+        .collect()
 }
 
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
@@ -139,46 +197,84 @@ async fn seed(state: &Arc<AppState>, entries: &[Value], user_id: i32) {
         .await
         .expect("seed entries");
     assert_eq!(inserted, ENTRY_COUNT as u64);
-    // The reader owns the 2005 volume only, confirmed to its series but with
-    // no per-issue ComicVine mapping: resolution must reconcile it through the
-    // confirmed-series title/number fallback.
+    // The reader owns the 2005 Green Lantern volume only, confirmed to its
+    // ComicVine series but with no per-issue ComicVine mapping: resolution
+    // has to reconcile it through the confirmed-series title/number fallback.
+    let owned_numbers = issue_numbers(entries, OWNED_SERIES_ID);
     conn.execute(
         "INSERT INTO threads
            (id, user_id, title, issues_remaining, queue_position, status, total_issues,
             reading_progress, created_at)
-         VALUES (7199401, $1, 'Green Lantern (2005)', $2, 1, 'active', $2, 'not_started', NOW())",
-        &[&user_id, &(OWNED_ISSUE_COUNT as i32)],
+         VALUES ($1, $2, 'Green Lantern (2005)', $3, 1, 'active', $3, 'not_started', NOW())",
+        &[
+            &OWNED_THREAD_ID,
+            &user_id,
+            &(owned_numbers.len() as i32),
+        ],
     )
     .await
     .expect("seed owned volume");
     conn.execute(
         "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
-         SELECT 7199500 + n, 7199401, n::text, 'unread', NOW(), n
-         FROM generate_series(1, $1) n",
-        &[&(OWNED_ISSUE_COUNT as i32)],
+         SELECT ($1 + n::int), $2, number, 'unread', NOW(), n::int
+         FROM unnest($3::text[]) WITH ORDINALITY AS owned(number, n)",
+        &[&(OWNED_THREAD_ID + 100), &OWNED_THREAD_ID, &owned_numbers],
     )
     .await
     .expect("seed owned issues");
     conn.execute(
         "INSERT INTO thread_external_series_mappings
            (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
-         SELECT 7199401, id, 'confirmed', 'test', NOW(), NOW()
+         SELECT $1, id, 'confirmed', 'test', NOW(), NOW()
          FROM external_identities
-         WHERE provider='comicvine' AND entity_type='series' AND external_id=$1",
-        &[&OWNED_SERIES_ID],
+         WHERE provider='comicvine' AND entity_type='series' AND external_id=$2",
+        &[&OWNED_THREAD_ID, &OWNED_SERIES_ID],
     )
     .await
     .expect("confirm owned series");
 }
 
+/// All issues of the thread confirmed to `series_id`, in seating order.
+async fn thread_for_series(
+    conn: &tokio_postgres::Client,
+    user_id: i32,
+    series_id: &str,
+) -> (i32, String, Vec<String>) {
+    let row = conn
+        .query_one(
+            "SELECT t.id, t.title FROM threads t
+             JOIN thread_external_series_mappings m ON m.thread_id = t.id AND m.status = 'confirmed'
+             JOIN external_identities e ON e.id = m.external_identity_id
+             WHERE t.user_id = $1 AND e.provider = 'comicvine'
+               AND e.entity_type = 'series' AND e.external_id = $2",
+            &[&user_id, &series_id],
+        )
+        .await
+        .unwrap_or_else(|_| panic!("thread confirmed to series {series_id}"));
+    let thread_id: i32 = row.get(0);
+    let title: String = row.get(1);
+    let numbers: Vec<String> = conn
+        .query(
+            "SELECT issue_number FROM issues WHERE thread_id = $1 ORDER BY position, id",
+            &[&thread_id],
+        )
+        .await
+        .expect("thread issues")
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    (thread_id, title, numbers)
+}
+
 /// #7109: the real 234-entry/17-series source adopts in source order without
-/// merging the same-name sibling volume into the reader's owned volume.
+/// merging a same-name sibling volume into the reader's owned volume.
 #[tokio::test]
 async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes_7109() {
     let (state, _guard) = database().await;
     let (token, csrf, user_id) =
         test_support::seeded_user::seed_user(&state, "cp-7109-production").await;
     let entries = fixture_entries();
+    assert_fixture_shape(&entries);
     seed(&state, &entries, user_id).await;
 
     let payload = json!({
@@ -189,35 +285,37 @@ async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes
         "revision_sha": "rev-7109p",
         "idempotency_key": "7109-production-shape"
     });
-    let (status, body) =
-        tokio::time::timeout(COMMIT_BUDGET, post_commit(&state, &token, &csrf, payload))
-            .await
-            .expect("234-entry production-shape adoption exceeded its completion budget");
+    let (status, body) = tokio::time::timeout(
+        COMMIT_BUDGET,
+        transaction_budget::check_counted(post_commit(&state, &token, &csrf, payload)),
+    )
+    .await
+    .expect("234-entry production-shape adoption exceeded its completion budget");
     assert_eq!(status, StatusCode::CREATED, "{status} {body}");
 
-    // Entries of the owned 2005 volume reuse its issues; only the sibling
-    // 2011 volume (plus every other series) is created.
-    let mut expected_reused: Vec<i64> = entries
-        .iter()
-        .filter(|entry| entry["series_id"] == OWNED_SERIES_ID)
+    // Every 2005 entry reuses an owned issue; the 2011 sibling and the other
+    // series are created. Nothing is unresolved or excluded.
+    let owned_positions: Vec<i64> = entries_of(&entries, OWNED_SERIES_ID)
+        .into_iter()
         .map(|entry| entry["position"].as_i64().unwrap())
         .collect();
-    expected_reused.sort_unstable();
-    let mut actual_reused: Vec<i64> = body["reused_positions"]
+    let mut reused: Vec<i64> = body["reused_positions"]
         .as_array()
         .expect("reused positions")
         .iter()
         .map(|value| value.as_i64().unwrap())
         .collect();
-    actual_reused.sort_unstable();
+    reused.sort_unstable();
+    let mut expected_reused = owned_positions.clone();
+    expected_reused.sort_unstable();
     assert_eq!(
-        actual_reused, expected_reused,
+        reused, expected_reused,
         "every owned 2005 entry must reuse its issue: {body}"
     );
     assert_eq!(
         body["created_positions"].as_array().map(Vec::len),
-        Some(ENTRY_COUNT - OWNED_ISSUE_COUNT),
-        "{body}"
+        Some(ENTRY_COUNT - owned_positions.len()),
+        "only the unowned volumes are created: {body}"
     );
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
     assert_eq!(body["excluded_positions"], json!([]), "{body}");
@@ -244,98 +342,223 @@ async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes
         .map(|entry| entry["issue_id"].as_str().unwrap().to_string())
         .collect();
     assert_eq!(actual, expected, "membership must keep exact source order");
-
-    // The two same-name volumes stay distinct: the reader's 2005 thread keeps
-    // its 66 issues and the 2011 volume gets its own thread with its 21.
-    let mut volumes: HashMap<i32, (String, i32, i32)> = HashMap::new();
-    for row in conn
-        .query(
-            "SELECT t.id, t.title, t.queue_position, t.status::text, count(i.id)::int \
-             FROM threads t JOIN issues i ON i.thread_id = t.id \
-             WHERE t.user_id = $1 AND t.title LIKE 'Green Lantern%' \
-             GROUP BY t.id, t.title, t.queue_position, t.status",
-            &[&user_id],
-        )
-        .await
-        .expect("green lantern volumes")
-    {
-        let status: String = row.get(3);
-        assert_eq!(status, "active", "adopted volume must be active");
-        let queue_position: i32 = row.get(2);
-        assert!(queue_position >= 1, "adopted volume must occupy a Queue slot");
-        volumes.insert(row.get(0), (row.get(1), row.get(2), row.get(4)));
-    }
-    assert_eq!(volumes.len(), 2, "one 2005 thread and one 2011 thread");
-    assert_eq!(volumes[&7199401].2, OWNED_ISSUE_COUNT as i32);
-    let sibling = volumes
-        .iter()
-        .find(|(id, _)| **id != 7199401)
-        .map(|(_, volume)| volume)
-        .expect("sibling volume thread");
-    assert_eq!(sibling.0, "Green Lantern (2011)");
-    assert_eq!(sibling.2, SIBLING_ISSUE_COUNT as i32);
-
-    // No issue is a member of both volumes, and the sibling's numbers are its
-    // own (the 2005 thread still holds exactly its 66 originals).
-    let overlap: i64 = conn
+    let distinct: i64 = conn
         .query_one(
-            "SELECT count(*)::bigint FROM custom_cbl_entries e
-             JOIN issues i ON i.id = e.issue_id
-             WHERE e.list_id = $1 AND i.thread_id = 7199401",
+            "SELECT count(DISTINCT issue_id)::bigint FROM custom_cbl_entries WHERE list_id = $1",
             &[&list_id],
         )
         .await
-        .expect("owned volume membership")
+        .expect("distinct members")
         .get(0);
-    assert_eq!(overlap, OWNED_ISSUE_COUNT as i64);
-    let sibling_numbers: Vec<String> = conn
-        .query(
-            "SELECT i.issue_number FROM issues i \
-             WHERE i.thread_id = (SELECT id FROM threads WHERE user_id=$1 AND title='Green Lantern (2011)') \
-             ORDER BY i.position, i.id",
-            &[&user_id],
-        )
-        .await
-        .expect("sibling numbers")
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
-    let expected_numbers: Vec<String> = (1..=SIBLING_ISSUE_COUNT).map(|n| n.to_string()).collect();
+    assert_eq!(distinct, ENTRY_COUNT as i64, "one membership per entry");
+
+    // The reader's 2005 volume keeps exactly its own issues; the 2011 sibling
+    // becomes its own thread with its own numbers, even though both volumes
+    // share the name "Green Lantern" and overlapping issue numbers.
+    let (owned_id, owned_title, owned_numbers_after) =
+        thread_for_series(&conn, user_id, OWNED_SERIES_ID).await;
+    assert_eq!(owned_id, OWNED_THREAD_ID, "2005 volume must not be replaced");
+    assert_eq!(owned_title, "Green Lantern (2005)");
+    let fixture_owned_numbers = issue_numbers(&entries, OWNED_SERIES_ID);
     assert_eq!(
-        sibling_numbers, expected_numbers,
-        "the 2011 volume seats its own numbers"
+        owned_numbers_after, fixture_owned_numbers,
+        "owned 2005 volume keeps its 66 issues and gains none"
     );
-    // The sibling is confirmed to the 2011 series, never the owned 2005 one.
-    let sibling_series: Vec<String> = conn
+    let (sibling_id, sibling_title, sibling_numbers_after) =
+        thread_for_series(&conn, user_id, SIBLING_SERIES_ID).await;
+    assert_ne!(
+        sibling_id, OWNED_THREAD_ID,
+        "2011 entries must not join the 2005 thread"
+    );
+    assert_eq!(sibling_title, "Green Lantern (2011)", "{body}");
+    let expected_sibling: Vec<String> =
+        (0..=20).map(|number| number.to_string()).collect();
+    assert_eq!(
+        sibling_numbers_after, expected_sibling,
+        "the 2011 volume naturally seats numbers 0..20 in its own thread"
+    );
+
+    // Both memberships are disjoint and each 2005/2011 membership points at
+    // its own volume, never across.
+    let owned_members: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM custom_cbl_entries e
+             JOIN issues i ON i.id = e.issue_id
+             WHERE e.list_id = $1 AND i.thread_id = $2",
+            &[&list_id, &OWNED_THREAD_ID],
+        )
+        .await
+        .expect("owned membership")
+        .get(0);
+    assert_eq!(owned_members, fixture_owned_numbers.len() as i64);
+    let sibling_members: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM custom_cbl_entries e
+             JOIN issues i ON i.id = e.issue_id
+             WHERE e.list_id = $1 AND i.thread_id = $2",
+            &[&list_id, &sibling_id],
+        )
+        .await
+        .expect("sibling membership")
+        .get(0);
+    assert_eq!(sibling_members, expected_sibling.len() as i64);
+
+    // The second same-name pair is unowned: both volumes must still get
+    // separate threads sized from their own source series.
+    let (corps_2006_id, corps_2006_title, corps_2006_numbers) =
+        thread_for_series(&conn, user_id, CORPS_2006_SERIES_ID).await;
+    let (corps_2011_id, corps_2011_title, corps_2011_numbers) =
+        thread_for_series(&conn, user_id, CORPS_2011_SERIES_ID).await;
+    assert_ne!(corps_2006_id, corps_2011_id);
+    assert_eq!(corps_2006_title, "Green Lantern Corps (2006)");
+    assert_eq!(corps_2011_title, "Green Lantern Corps (2011)");
+    assert_eq!(
+        corps_2006_numbers.len(),
+        entries_of(&entries, CORPS_2006_SERIES_ID).len()
+    );
+    assert_eq!(
+        corps_2011_numbers.len(),
+        entries_of(&entries, CORPS_2011_SERIES_ID).len()
+    );
+    let corps_2011_expected: Vec<String> = {
+        let mut numbers = issue_numbers(&entries, CORPS_2011_SERIES_ID);
+        numbers.sort_by_key(|number| number.parse::<i32>().unwrap_or(i32::MAX));
+        numbers
+    };
+    assert_eq!(
+        corps_2011_numbers, corps_2011_expected,
+        "natural seating covers the 2011 Corps numbers including #0"
+    );
+
+    // Queue projection: the one owned volume plus the 16 created series fill
+    // queue slots 1..=17 with one slot each, all active.
+    let mut ranks: Vec<(i32, String)> = conn
         .query(
-            "SELECT e.external_id FROM thread_external_series_mappings m
-             JOIN external_identities e ON e.id = m.external_identity_id
-             WHERE m.thread_id = (SELECT id FROM threads WHERE user_id=$1 AND title='Green Lantern (2011)')
-               AND m.status='confirmed' ORDER BY e.external_id",
+            "SELECT queue_position, status::text FROM threads WHERE user_id = $1",
             &[&user_id],
         )
         .await
-        .expect("sibling series mapping")
-        .iter()
-        .map(|row| row.get(0))
+        .expect("queue projection")
+        .into_iter()
+        .map(|row| (row.get(0), row.get(1)))
         .collect();
-    assert_eq!(sibling_series, vec![format!("4050-{SIBLING_SERIES_ID}")]);
+    ranks.sort_unstable();
+    let positions: Vec<i32> = ranks.iter().map(|(position, _)| *position).collect();
+    assert_eq!(
+        positions,
+        (1..=SERIES_COUNT as i32).collect::<Vec<_>>(),
+        "adopted series occupy consecutive Queue slots"
+    );
+    assert!(
+        ranks.iter().all(|(_, status)| status == "active"),
+        "adopted threads are active: {ranks:?}"
+    );
+
+    // The durable receipt and shared-definition link are what a lost response
+    // replays; their absence was the reported symptom.
+    let receipt: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM cbl_adoption_receipts WHERE cbl_source_list_id = $1",
+            &[&SOURCE_LIST_ID],
+        )
+        .await
+        .expect("receipt count")
+        .get(0);
+    assert_eq!(receipt, 1, "adoption stores its receipt in the commit tx");
+    let shared_link: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM global_cbl_definition_adoptions \
+             WHERE custom_cbl_list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .expect("shared definition link count")
+        .get(0);
+    assert_eq!(shared_link, 1, "shared-definition integration must finish");
 }
 
-#[allow(dead_code)]
-fn _same_name_pairs_are_real(entries: &[Value]) {
-    // Guard the fixture's value: the production shape only stays meaningful
-    // while both volume pairs share one display name.
-    let names: HashMap<&str, usize> = entries.iter().fold(HashMap::new(), |mut acc, entry| {
-        if let Some(name) = entry["series_name"].as_str() {
-            *acc.entry(name).or_default() += 1;
+/// Counts driver commands on this test's current-thread runtime from
+/// `START TRANSACTION` through `COMMIT` (the same recorder shape the
+/// membership suite uses, duplicated here because that fixture is private
+/// to its own test binary). Bound parameter values are never formatted.
+mod transaction_budget {
+    use std::{cell::Cell, future::Future, sync::Once};
+
+    use super::COMMIT_MAX_STATEMENTS;
+
+    #[derive(Clone, Copy, Debug)]
+    enum Phase {
+        AwaitingStart,
+        Counting(usize),
+        Committed(usize),
+    }
+
+    thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
+    struct Recorder;
+
+    impl log::Log for Recorder {
+        fn enabled(&self, meta: &log::Metadata<'_>) -> bool {
+            meta.level() == log::Level::Debug
+                && matches!(
+                    meta.target(),
+                    "tokio_postgres::query" | "tokio_postgres::simple_query"
+                )
+                && PHASE.get().is_some()
         }
-        acc
-    });
-    let series: std::collections::HashSet<&str> = entries
-        .iter()
-        .filter_map(|entry| entry["series_id"].as_str())
-        .collect();
-    assert_eq!(series.len(), 17);
-    assert_eq!(names.len(), 15);
+
+        fn log(&self, record: &log::Record<'_>) {
+            if !self.enabled(record.metadata()) {
+                return;
+            }
+            let Some(phase) = PHASE.get() else { return };
+            if record.target() == "tokio_postgres::query" {
+                // Never format the event: it includes bound values.
+                if let Phase::Counting(n) = phase {
+                    PHASE.set(Some(Phase::Counting(n + 1)));
+                }
+                return;
+            }
+            match (phase, record.args().to_string().as_str()) {
+                (Phase::AwaitingStart, "executing statement batch: START TRANSACTION") => {
+                    PHASE.set(Some(Phase::Counting(1)));
+                }
+                (Phase::Counting(n), "executing statement batch: COMMIT") => {
+                    PHASE.set(Some(Phase::Committed(n + 1)));
+                }
+                (Phase::Counting(_), _) => {
+                    panic!("unexpected simple query inside adoption transaction")
+                }
+                (Phase::Committed(_), "executing statement batch: START TRANSACTION") => {
+                    panic!("unexpected second adoption transaction");
+                }
+                _ => {}
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
+    pub async fn check_counted<F: Future>(request: F) -> F::Output {
+        static INIT: Once = Once::new();
+        INIT.call_once(|| {
+            log::set_logger(&Recorder).expect("install test command recorder");
+            log::set_max_level(log::LevelFilter::Debug);
+        });
+        assert!(PHASE.replace(Some(Phase::AwaitingStart)).is_none());
+        let response = request.await;
+        let phase = PHASE.replace(None);
+        let Some(Phase::Committed(commands)) = phase else {
+            panic!("adoption did not commit a recorded transaction: {phase:?}");
+        };
+        assert!(
+            commands >= 10,
+            "driver recorder observed only {commands} commands"
+        );
+        assert!(
+            commands <= COMMIT_MAX_STATEMENTS,
+            "adoption sent {commands} SQL commands; the bounded commit allows \
+             at most {COMMIT_MAX_STATEMENTS}"
+        );
+        response
+    }
 }
