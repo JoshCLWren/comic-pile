@@ -140,10 +140,10 @@ pub struct IssueAffinityResponse {
     pub issue_id: i64,
     /// `ready`, `insufficient_evidence` or `insufficient_history`.
     pub status: String,
-    /// Always `Some` for an owned target: the learned estimate when
+    /// Always present for an owned target: the learned estimate when
     /// evidence is adequate, otherwise the explicit 3.5 default.
     #[schema(required)]
-    pub estimate: Option<f64>,
+    pub estimate: f64,
     #[schema(required)]
     pub personal_mean: Option<f64>,
     pub model: String,
@@ -233,7 +233,9 @@ fn response_dto(issue_id: i64, prediction: &AffinityPrediction) -> IssueAffinity
     IssueAffinityResponse {
         issue_id,
         status: status_str(prediction.status).to_string(),
-        estimate: prediction.estimate,
+        estimate: prediction
+            .estimate
+            .unwrap_or(crate::affinity::DEFAULT_ESTIMATE),
         personal_mean: prediction.personal_mean,
         model: model.to_string(),
         single_namespace,
