@@ -329,7 +329,7 @@ async fn put_then_get_roundtrips_sessionlessly_via_events() {
 #[tokio::test]
 async fn suggest_after_put_preserves_mode_sessionlessly() {
     let (state, client, _db) = db_state().await;
-    set_reading_mode(
+    let _ = set_reading_mode(
         State(state.clone()),
         AuthenticatedUser::for_test(1),
         Json(ReadingModeSetRequest {
@@ -366,7 +366,7 @@ async fn newest_mode_event_wins_over_a_stale_legacy_row() {
         )
         .await
         .expect("seed legacy session");
-    set_reading_mode(
+    let _ = set_reading_mode(
         State(state.clone()),
         AuthenticatedUser::for_test(1),
         Json(ReadingModeSetRequest {
@@ -406,23 +406,23 @@ async fn repeated_noop_mode_transitions_write_no_further_events() {
             .unwrap()
             .get::<_, i32>(0)
     }
-    dismiss_reading_mode_suggestion(State(state.clone()), user)
+    let _ = dismiss_reading_mode_suggestion(State(state.clone()), user)
         .await
         .expect("sessionless dismiss must succeed");
     assert_eq!(mode_events(&client).await, 0);
-    suggest_reading_mode(State(state.clone()), user)
+    let _ = suggest_reading_mode(State(state.clone()), user)
         .await
         .expect("suggest must succeed");
     assert_eq!(mode_events(&client).await, 1);
-    suggest_reading_mode(State(state.clone()), user)
+    let _ = suggest_reading_mode(State(state.clone()), user)
         .await
         .expect("repeated suggest must succeed");
     assert_eq!(mode_events(&client).await, 1);
-    dismiss_reading_mode_suggestion(State(state.clone()), user)
+    let _ = dismiss_reading_mode_suggestion(State(state.clone()), user)
         .await
         .expect("dismiss must succeed");
     assert_eq!(mode_events(&client).await, 2);
-    dismiss_reading_mode_suggestion(State(state.clone()), user)
+    let _ = dismiss_reading_mode_suggestion(State(state.clone()), user)
         .await
         .expect("repeated dismiss must succeed");
     assert_eq!(mode_events(&client).await, 2);
