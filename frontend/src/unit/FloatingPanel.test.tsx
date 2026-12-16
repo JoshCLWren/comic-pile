@@ -110,8 +110,8 @@ describe('FloatingPanel (non-modal summary shell)', () => {
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 500, clientY: 250 })
     fireEvent.pointerUp(handle, { pointerId: 1 })
 
-    // 200px down would end at 200px, but the 320px panel must stay above the 768px viewport edge.
-    expect(panel).toHaveStyle({ left: '400px', top: '120px' })
+    // Panel height 320, viewport 768: max top is 440, so no vertical clamp at 200.
+    expect(panel).toHaveStyle({ left: '400px', top: '200px' })
     expect(onClose).not.toHaveBeenCalled()
   })
 
@@ -125,7 +125,8 @@ describe('FloatingPanel (non-modal summary shell)', () => {
     expect(panel).toHaveStyle({ left: '288px', top: '100px' })
 
     fireEvent.keyDown(handle, { key: 'ArrowDown', shiftKey: true })
-    expect(panel).toHaveStyle({ left: '288px', top: '120px' })
+    // Step of 40 reaches top 140, well within the 440px max top.
+    expect(panel).toHaveStyle({ left: '288px', top: '140px' })
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 })
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 400 })
