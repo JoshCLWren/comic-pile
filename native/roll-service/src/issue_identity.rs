@@ -2612,16 +2612,19 @@ async fn do_cbl_adoption_commit(
     let content_hash: String = list_row.get(3);
     let revision_sha: String = list_row.get(4);
     let list_name: String = list_row.get(5);
+    if content_hash != request.content_hash {
+        return Err(CommitErr::Stale(format!(
+            "Source fingerprint mismatch: expected {content_hash}, got {}",
+            request.content_hash
+        )));
+    }
+    if revision_sha != request.revision_sha {
+        return Err(CommitErr::Stale(format!(
+            "Revision mismatch: expected {revision_sha}, got {}",
+            request.revision_sha
+        )));
+    }
 
-    // #7110: an exact replay of a request that already committed must return
-    // its durable receipt even when the shared source advanced after the
-    // commit. The fingerprint binds the frozen content hash, revision,
-    // choices, list version and idempotency key, so only the identical
-    // request replays; every fresh or changed payload still falls through
-    // to the stale-fingerprint and already-adopted refusals below without
-    // writing. Checking the receipt before the stale refusal is what lets a
-    // lost response, recovered after the catalog syncs, navigate to the one
-    // canonical list instead of reporting a false stale preview.
     let request_fingerprint = cbl_adoption_request_fingerprint(list_id, &request);
     if let Some(replayed) =
         replay_cbl_adoption_receipt(&tx, user_id, list_id, &request_fingerprint).await?
@@ -2639,19 +2642,6 @@ async fn do_cbl_adoption_commit(
             StatusCode::CREATED
         };
         return Ok((status, replayed));
-    }
-
-    if content_hash != request.content_hash {
-        return Err(CommitErr::Stale(format!(
-            "Source fingerprint mismatch: expected {content_hash}, got {}",
-            request.content_hash
-        )));
-    }
-    if revision_sha != request.revision_sha {
-        return Err(CommitErr::Stale(format!(
-            "Revision mismatch: expected {revision_sha}, got {}",
-            request.revision_sha
-        )));
     }
 
     // #6634: an exact retry above still replays its receipt, but a plain
