@@ -22,12 +22,11 @@ export interface ActiveSpin {
 export const SPIN_DURATION_MS = 1080
 
 /**
- * Idle face tour (#6964). The camera's direction in the die's own frame sweeps
- * a smooth spiral from near one pole to near the other over one half period:
- * IDLE_TOUR_TURNS turns keep every direction within about 30 degrees of the
- * path, which is inside every face's region on all seven solids, so each
- * physical face (cube top and bottom included) turns toward the reader within
- * IDLE_TOUR_HALF_PERIOD_MS. A d2 flips end-over-end so both faces show.
+ * Idle face tour (#6964/#7233). Continuous, clock-driven rigid rotation with
+ * gently varying axis/speed. No upright face targets, dwell, fixed repeating
+ * tour, per-frame randomness or jumps. The seed makes motion reproducible while
+ * distinct seeds produce distinct paths. All occupied faces are exposed over
+ * time; the d2 flips continuously.
  */
 export const IDLE_TOUR_HALF_PERIOD_MS = 12000
 export const IDLE_TOUR_TURNS = 4
@@ -40,6 +39,11 @@ function multiply(a: Matrix3, b: Matrix3): Matrix3 {
   const cell = (row: number, column: number) =>
     a[row * 3] * b[column] + a[row * 3 + 1] * b[3 + column] + a[row * 3 + 2] * b[6 + column]
   return [cell(0, 0), cell(0, 1), cell(0, 2), cell(1, 0), cell(1, 1), cell(1, 2), cell(2, 0), cell(2, 1), cell(2, 2)]
+}
+
+const aboutX = (angle: number): Matrix3 => {
+  const c = Math.cos(angle), s = Math.sin(angle)
+  return [1, 0, 0, 0, c, -s, 0, s, c]
 }
 
 const aboutY = (angle: number): Matrix3 => {
@@ -76,15 +80,58 @@ function tourFrame(elapsed: number): Matrix3 {
   return multiply(aboutY(-tourPolar(elapsed)), aboutZ(-azimuth))
 }
 
+/** Deterministic seed -> [0, 1) values used only to shape the path (not per frame). */
+function seedUnit(seed: number, salt: number): number {
+  const x = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453123
+  return x - Math.floor(x)
+}
+
+/** Stable numeric seed from a string (face-art identity) so remounts are reproducible. */
+export function hashIdleSeed(value: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
 /**
  * Clock-driven idle pose `elapsed` ms after idle motion started from `base`.
- * It equals `base` at 0 and only re-orients the whole tour, so the coverage
- * above holds from any starting pose and the die never jumps on entry.
+ * It equals `base` at 0. The path is a smooth, seeded modulation of a full-
+ * coverage sphere tour: varying axis/speed, no upright targets, no dwell, no
+ * fixed repeating tour, and no per-frame randomness. A d2 flips continuously.
  */
-export function getIdleTourRotation(elapsed: number, sides: number, base: FaceRotation): FaceRotation {
+export function getIdleRotation(elapsed: number, sides: number, base: FaceRotation, seed = 0): FaceRotation {
   const time = Math.max(0, elapsed)
-  if (sides === 2) return { x: base.x + time * IDLE_COIN_FLIP_RADIANS_PER_MS, y: base.y, z: base.z }
-  return toEuler(multiply(multiply(tourFrame(time), aboutY(tourPolar(0))), fromEuler(base)))
+  if (sides === 2) {
+    const speed = IDLE_COIN_FLIP_RADIANS_PER_MS * (0.82 + 0.36 * seedUnit(seed, 1))
+    const wobble = 0.18 * Math.sin(time * 0.00043 + seedUnit(seed, 2) * Math.PI * 2)
+      + 0.08 * Math.sin(time * 0.0011 + seedUnit(seed, 3) * Math.PI * 2)
+    return { x: base.x + time * speed * (1 + wobble), y: base.y, z: base.z }
+  }
+  // Phase/rate offsets derived from the seed vary the path without breaking
+  // full-sphere coverage: the base tour still sweeps pole-to-pole while the
+  // seeded wobble slowly reorients that sweep.
+  const phase = seedUnit(seed, 4) * Math.PI * 2
+  const phase2 = seedUnit(seed, 5) * Math.PI * 2
+  const rateA = 0.00021 + 0.00008 * seedUnit(seed, 6)
+  const rateB = 0.00013 + 0.00006 * seedUnit(seed, 7)
+  const azimuth = (2 * Math.PI * IDLE_TOUR_TURNS * time) / IDLE_TOUR_HALF_PERIOD_MS
+    + 0.55 * Math.sin(time * rateA + phase)
+  const polar = Math.PI / 2 - (Math.PI / 2 - IDLE_TOUR_POLE_MARGIN)
+    * Math.cos((Math.PI * time) / IDLE_TOUR_HALF_PERIOD_MS + 0.35 * Math.sin(time * rateB + phase2))
+  const wobble = multiply(
+    multiply(aboutY(0.35 * Math.sin(time * 0.00017 + phase)), aboutX(0.28 * Math.sin(time * 0.00029 + phase2))),
+    aboutZ(0.22 * Math.sin(time * 0.00023 + phase + 0.7)),
+  )
+  const frame = multiply(aboutY(-polar), aboutZ(-azimuth))
+  return toEuler(multiply(multiply(multiply(wobble, frame), aboutY(tourPolar(0))), fromEuler(base)))
+}
+
+/** Backward-compatible alias; prefer getIdleRotation. */
+export function getIdleTourRotation(elapsed: number, sides: number, base: FaceRotation): FaceRotation {
+  return getIdleRotation(elapsed, sides, base, 0)
 }
 
 export function easeInOutCubic(t: number): number {
