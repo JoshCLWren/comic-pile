@@ -148,10 +148,11 @@ async fn sessionless_offer_and_roll_again_create_no_session() {
     assert_eq!(sessionless_rolls, 2);
 }
 
-/// Existing-session equivalence: with a live session row the offer stamps
-/// the event with it and advances the pending bridge exactly as before.
+/// #3230: a legacy session row is inert. The offer stamps no session id on
+/// its event and never advances the pending bridge; the offer event alone
+/// carries the pending selection for every event-derived reader.
 #[tokio::test]
-async fn offer_with_a_session_advances_the_pending_bridge() {
+async fn offer_with_a_legacy_session_row_leaves_the_bridge_inert() {
     let (state, _db) = seeded_state(&reader_seed("bridged-offer", true)).await;
     let app = router(state.clone());
     let token = token("bridged-offer", "bridged-offer-token");
@@ -181,12 +182,26 @@ async fn offer_with_a_session_advances_the_pending_bridge() {
         .unwrap()
         .get(0);
     assert_eq!(event_session, None);
-    let pending: i32 = connection
+    // The retired bridge is inert storage: the offer does not write it.
+    let pending: Option<i32> = connection
         .query_one("SELECT pending_thread_id FROM sessions WHERE id = 1", &[])
         .await
         .unwrap()
         .get(0);
-    assert_eq!(pending, offered);
+    assert_eq!(pending, None);
+    // The offer event carries the pending selection instead.
+    let derived: Option<(i32, Option<i32>)> = {
+        let tx = connection.build_transaction().start().await.unwrap();
+        let pending = crate::reading_session_write::event_pending_offer(
+            &tx,
+            AuthenticatedUser::for_test(1),
+        )
+        .await
+        .unwrap();
+        tx.rollback().await.unwrap();
+        pending
+    };
+    assert_eq!(derived.map(|(thread, _)| thread), Some(offered));
 }
 
 /// Foreign pending is invisible: naming another reader's offered thread as
