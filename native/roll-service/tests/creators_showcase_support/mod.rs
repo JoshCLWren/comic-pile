@@ -289,7 +289,7 @@ pub async fn seed_cover_series(
 
 /// One issue of a seeded thread: its number, credit payload, optional stored
 /// cover and optional personal rating (#7223 fixture seeding).
-pub struct SeedIssue<'a> {
+pub struct SeedIssue {
     pub number: String,
     pub credits: Value,
     pub cover: Option<String>,
@@ -302,7 +302,7 @@ pub async fn seed_thread_issues(
     conn: &Conn,
     user_id: i32,
     title: &str,
-    issues: &[SeedIssue<'_>],
+    issues: &[SeedIssue],
 ) -> Vec<i64> {
     let thread_id = thread(conn, user_id, title, None).await;
     let mut ids: Vec<i64> = Vec::new();

@@ -68,7 +68,7 @@ async fn showcase_rejects_the_scot_eaton_case_and_reports_credited_roles() {
         .map(|number| SeedIssue {
             number: number.to_string(),
             credits: json!([credit(300, "Cover Artist", "cover")]),
-            cover: Some(&fixture_cover_url(&format!("cover-only-{number}.jpg"))),
+            cover: Some(fixture_cover_url(&format!("cover-only-{number}.jpg"))),
             rating: Some(5.0),
         })
         .collect();
@@ -78,7 +78,7 @@ async fn showcase_rejects_the_scot_eaton_case_and_reports_credited_roles() {
         .map(|number| SeedIssue {
             number: number.to_string(),
             credits: json!([credit(400, "Editor", "editor")]),
-            cover: Some(&fixture_cover_url(&format!("editor-only-{number}.jpg"))),
+            cover: Some(fixture_cover_url(&format!("editor-only-{number}.jpg"))),
             rating: Some(5.0),
         })
         .collect();
@@ -94,7 +94,7 @@ async fn showcase_rejects_the_scot_eaton_case_and_reports_credited_roles() {
         .map(|number| SeedIssue {
             number: number.to_string(),
             credits: json!([credit(100, "Scot Eaton", "penciller")]),
-            cover: Some(&fixture_cover_url(&format!("eaton-bulk-{number}.jpg"))),
+            cover: Some(fixture_cover_url(&format!("eaton-bulk-{number}.jpg"))),
             rating: Some(4.0),
         })
         .collect();
