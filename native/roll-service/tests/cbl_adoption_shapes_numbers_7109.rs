@@ -92,8 +92,7 @@ async fn seed_large_source(state: &Arc<AppState>) {
 #[tokio::test]
 async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
     let (state, _guard) = database().await;
-    let (token, csrf, _) =
-        test_support::seeded_user::seed_user(&state, "cp-7109-numbers").await;
+    let (token, csrf, _) = test_support::seeded_user::seed_user(&state, "cp-7109-numbers").await;
     let conn = db::checkout(&state).await.expect("seed connection");
     conn.batch_execute(
         r#"
@@ -202,7 +201,10 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
     assert_eq!(queued.len(), 1, "one adopted thread: {queued:?}");
     let (title, queue_position, status) = &queued[0];
     assert_eq!(title, "Odd Series (2020)", "{body}");
-    assert!(*queue_position >= 1, "adopted thread must occupy a Queue slot");
+    assert!(
+        *queue_position >= 1,
+        "adopted thread must occupy a Queue slot"
+    );
     assert_eq!(status, "active");
     let adopted_ids: Vec<i32> = conn
         .query(
