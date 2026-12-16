@@ -62,13 +62,16 @@ const HYDRATION_RESPONSE_MARGIN: Duration = Duration::from_millis(500);
 fn hydration_budget(remaining: Option<Duration>) -> Duration {
     match remaining {
         None => HYDRATION_BUDGET,
-        Some(remaining) => HYDRATION_BUDGET.min(remaining.saturating_sub(HYDRATION_RESPONSE_MARGIN)),
+        Some(remaining) => {
+            HYDRATION_BUDGET.min(remaining.saturating_sub(HYDRATION_RESPONSE_MARGIN))
+        }
     }
 }
 
 /// Time left before the mounted request deadline, when one is installed.
 fn remaining_request_budget() -> Option<Duration> {
-    crate::request_deadline().map(|deadline| deadline.saturating_duration_since(std::time::Instant::now()))
+    crate::request_deadline()
+        .map(|deadline| deadline.saturating_duration_since(std::time::Instant::now()))
 }
 
 fn nonempty(value: &Value) -> Option<&str> {
@@ -323,6 +326,14 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
         }
     }
     // Held identity row lock is short: one statement for the whole adoption.
+    // Skip the write entirely when the response margin has already closed;
+    // the covers stay missing and repair on a later surface instead.
+    if matches!(
+        remaining_request_budget(),
+        Some(remaining) if remaining <= HYDRATION_RESPONSE_MARGIN
+    ) {
+        return;
+    }
     if let Ok(conn) = crate::db::checkout(state).await {
         let _ = conn
             .execute(

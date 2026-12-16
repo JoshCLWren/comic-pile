@@ -77,6 +77,37 @@ fn cover_id_batches_are_bounded_and_deduplicated() {
 }
 
 #[test]
+fn hydration_budget_never_consumes_the_response_margin() {
+    // No mounted request deadline (direct calls, tooling): the plain
+    // best-effort budget applies unchanged.
+    assert_eq!(hydration_budget(None), Duration::from_secs(4));
+    // A request with time to spare keeps the full budget.
+    assert_eq!(
+        hydration_budget(Some(Duration::from_secs(30))),
+        Duration::from_secs(4)
+    );
+    // A slow commit leaves only the excess over the margin for provider work,
+    // so the already-committed adoption still answers inside its deadline.
+    assert_eq!(
+        hydration_budget(Some(Duration::from_secs(2))),
+        Duration::from_millis(1500)
+    );
+    assert_eq!(
+        hydration_budget(Some(Duration::from_millis(501))),
+        Duration::from_millis(1)
+    );
+    assert_eq!(
+        hydration_budget(Some(Duration::from_millis(500))),
+        Duration::ZERO
+    );
+    assert_eq!(
+        hydration_budget(Some(Duration::from_millis(250))),
+        Duration::ZERO
+    );
+    assert_eq!(hydration_budget(Some(Duration::ZERO)), Duration::ZERO);
+}
+
+#[test]
 fn adopted_ids_are_read_from_the_durable_selection() {
     let selections = json!({"adopted_issue_ids": [7, 7, 9, -1, "bad", 11]});
     assert_eq!(adopted_issue_ids(Some(&selections)), vec![7, 9, 11]);
