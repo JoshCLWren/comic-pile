@@ -87,17 +87,20 @@ describe('navigation collapse behavior (#2285)', () => {
     setViewport(1440)
     renderNavigation()
 
-    const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
+    // The authenticated sidebar can rerender after the navigation first appears.
+    // Verify the expanded state and labels together on the settled DOM.
     await waitFor(() => {
-      expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
+      const desktopNav = screen.getByRole('navigation', { name: /desktop navigation/i })
+      const nav = within(desktopNav)
+      expect(nav.getByText('reader')).toBeVisible()
+      expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
+      expect(nav.getByRole('button', { name: /collapse navigation/i })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      )
+      expect(nav.getByText('Roll')).toBeVisible()
+      expect(nav.getByText('Queue')).toBeVisible()
     })
-    expect(desktopNav).toHaveAttribute('data-nav-collapsed', 'false')
-    expect(within(desktopNav).getByRole('button', { name: /collapse navigation/i })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
-    expect(within(desktopNav).getByText('Roll')).toBeVisible()
-    expect(within(desktopNav).getByText('Queue')).toBeVisible()
   })
 
   it('reclaims the full 288px by default only on desktop while keeping labels compact on the rail', async () => {
