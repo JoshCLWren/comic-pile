@@ -182,7 +182,9 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
     renderRollPage()
 
-    await waitFor(() => expect(screen.getByTestId('last-read-floating-panel')).toBeInTheDocument())
+    await waitFor(() =>
+      expect(document.body.querySelector('[data-testid="last-read-floating-panel"]')).not.toBeNull(),
+    )
 
     const workspace = screen.getByTestId('roll-workspace')
     const die = screen.getByTestId('main-die-3d')
@@ -192,8 +194,8 @@ describe('Roll last-read summary floating layout (#7235)', () => {
 
     // The floating summary is portaled out of the workspace: it cannot push
     // the stage down or resize the die.
-    expect(screen.getByTestId('last-read-strip')).toBeInTheDocument()
-    expect(workspace.contains(screen.getByTestId('last-read-floating-panel'))).toBe(false)
+    expect(document.body.querySelector('[data-testid="last-read-strip"]')).not.toBeNull()
+    expect(workspace.contains(document.body.querySelector('[data-testid="last-read-floating-panel"]')!)).toBe(false)
   })
 
   it('dismissing the summary removes it without moving the workspace or die', async () => {
@@ -201,7 +203,9 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
     renderRollPage()
 
-    await waitFor(() => expect(screen.getByTestId('last-read-floating-panel')).toBeInTheDocument())
+    await waitFor(() =>
+      expect(document.body.querySelector('[data-testid="last-read-floating-panel"]')).not.toBeNull(),
+    )
 
     const workspace = screen.getByTestId('roll-workspace')
     const die = screen.getByTestId('main-die-3d')
@@ -210,7 +214,7 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     await user.click(screen.getByRole('button', { name: 'Dismiss last read' }))
 
     await waitFor(() =>
-      expect(screen.queryByTestId('last-read-floating-panel')).not.toBeInTheDocument(),
+      expect(document.body.querySelector('[data-testid="last-read-floating-panel"]')).toBeNull(),
     )
     // The workspace and die remain in place after dismissal.
     expect(screen.getByTestId('roll-workspace')).toBe(workspace)
@@ -222,7 +226,9 @@ describe('Roll last-read summary floating layout (#7235)', () => {
     queryClient.setQueryData(queryKeys.roll.lastRead(), cachedLastRead)
     renderRollPage()
 
-    await waitFor(() => expect(screen.getByTestId('last-read-floating-panel')).toBeInTheDocument())
+    await waitFor(() =>
+      expect(document.body.querySelector('[data-testid="last-read-floating-panel"]')).not.toBeNull(),
+    )
 
     // The summary is open but the roll control is still present.
     expect(screen.getByTestId('main-die-3d')).toBeInTheDocument()
