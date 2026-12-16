@@ -17,9 +17,16 @@
  * the runtime JSON-LD payloads inserted by `structuredData.ts` (landing
  * graph or breadcrumb list) or the raw bytes of the external
  * `appearance-boot.js` (CSP hashes cover inline payloads, not `src`
- * scripts). No executable inline payload in the application matches the
- * reported hash, so there is no app-owned source to remove or move and no
- * CSP weakening is warranted.
+ * scripts). Exact SHA-256 (base64) comparisons from this investigation:
+ * reported `SbZRXRcWSnGcWOEJkOHnm2bWrnvPoP+uehEq1TjAnig=`; built/deployed
+ * index JSON-LD block `kHeTLRMuPArwBxSZnoTF3jxg3egwg0ecBWXBdLchEK8=`;
+ * runtime landing JSON-LD `ZnYO3cn62D1uSKD/jTY6TfM9ZAwjuE+WWqd6kthNtaE=`;
+ * external `appearance-boot.js` raw bytes (not an inline candidate)
+ * `j5TpXfegIyO5KJbpr+SzsfaYpd7Xp5CUVUr/xE/Mihg=`. No executable inline
+ * payload in the application matches the reported hash, so there is no
+ * app-owned source to remove or move and no CSP weakening is warranted.
+ * Remaining uncertainty is Firefox-only (for example content injected by
+ * the browsing environment itself); this spec makes no claim about it.
  *
  * This spec guards that conclusion in the Chromium lane with the production
  * CSP header (`vercel.json`): root reload, authenticated Roll, and a
