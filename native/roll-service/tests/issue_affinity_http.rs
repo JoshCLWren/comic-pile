@@ -21,9 +21,6 @@ mod semantic_provider_metadata;
 #[path = "fixtures/affinity/effective_tags.rs"]
 mod effective_tags;
 
-#[path = "fixtures/affinity/tag_policy.rs"]
-mod tag_policy;
-
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
