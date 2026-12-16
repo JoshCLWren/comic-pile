@@ -21,7 +21,6 @@ import {
   renderPage,
   searchFor,
   selectSource,
-  source,
 } from './CblBrowserPage.fixture'
 
 const reader: AuthUser = { id: 42, username: 'reader-42', is_admin: false }
@@ -31,7 +30,7 @@ beforeEach(() => {
   sessionStorage.clear()
 })
 
-describe('probe: adoption recovery outcome classes', () => {
+describe('adoption recovery outcome classes (#7110)', () => {
   it('recovers a 502 gateway response by replaying the frozen request', async () => {
     const user = userEvent.setup()
     queueCommitResponder(() => ({ status: 502, data: { detail: 'Bad gateway' } }))

@@ -86,6 +86,50 @@ async fn import_issue_same_titled_thread_with_occupied_number_conflicts() {
     assert_eq!(threads, 1, "the conflict must not duplicate the series");
 }
 
+/// #7202: a fresh single-issue import never stores the legacy `CBL:` marker,
+/// even when the caller supplies it; the bare series title is stored instead.
+#[tokio::test]
+async fn import_issue_never_stores_an_import_marker_in_the_title() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-baretitle").await;
+    set_key(false);
+    let conn = state.pool.get().await.unwrap();
+
+    let path = "/api/v2/comicvine/issues:import";
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            path,
+            &token,
+            &csrf,
+            Some(json!({
+                "title": "CBL: Gambit (1999)", "comicvine_issue_id": 66893, "issue_number": "5"
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body:?}");
+    let thread_id = body["thread_id"].as_i64().unwrap() as i32;
+    let stored: String = conn
+        .query_one("SELECT title FROM threads WHERE id = $1", &[&thread_id])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        stored, "Gambit (1999)",
+        "no import marker in a stored title"
+    );
+    let owners: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM threads WHERE user_id = $1 AND id = $2",
+            &[&user_id, &thread_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(owners, 1);
+}
+
 /// Several owned threads claim one volume and one already owns the issue
 /// number. The import names that exact thread and conflicts instead of
 /// creating yet another duplicate.
