@@ -130,7 +130,7 @@ pub(super) async fn materialize_adoption_entries_tx(
     if !admitted_threads.is_empty() {
         tx.run_execute("WITH missing AS (
             SELECT id, row_number() OVER (ORDER BY array_position($2::int[],id)) AS offset_rank
-            FROM threads WHERE user_id=$1 AND id=ANY($2) AND queue_position < 1
+            FROM threads WHERE user_id=$1 AND id=ANY($2) AND queue_position < 1 AND status <> 'excluded'
         ) UPDATE threads t SET queue_position=
             (SELECT COALESCE(MAX(queue_position),0) FROM threads WHERE user_id=$1) + missing.offset_rank
             FROM missing WHERE missing.id=t.id", &[&ctx.user_id,&admitted_threads])
