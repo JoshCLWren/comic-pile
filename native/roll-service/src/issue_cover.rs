@@ -298,7 +298,7 @@ pub(crate) async fn hydrate_adopted_covers(state: &Arc<AppState>, user_id: i32, 
     if external_ids.is_empty() {
         return;
     }
-    // The commit above is already durable. Provider work may use only the
+    // The adoption commit is already durable before hydration runs. Provider work may use only the
     // time left before the request deadline minus the response margin, so a
     // slow provider can never convert that committed adoption into a 503.
     let budget = hydration_budget(remaining_request_budget());
