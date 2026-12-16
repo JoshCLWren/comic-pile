@@ -344,7 +344,7 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{list}");
     assert_eq!(list["user_id"], reader.id);
-    assert_eq!(list["mode"], "loose");
+    assert_eq!(list["mode"], "strict");
     assert_eq!(list["issue_count"], 2, "{list}");
     let entries = list["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 2);

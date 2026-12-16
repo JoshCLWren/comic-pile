@@ -479,6 +479,18 @@ describe('CustomCBLBuilder', () => {
       })
     })
   })
+  it('warns when overriding a strict list to loose order', async () => {
+    server.get.mockResolvedValue({ ...existingList, mode: 'strict' })
+    renderBuilder()
+    fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
+    fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
+    expect(await screen.findByText('Starman #55')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /^Strict/ })).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: /^Loose/ }))
+    expect(
+      screen.getByText(/Loose order removes the continuity waits that keep spoilers behind earlier issues/),
+    ).toBeInTheDocument()
+  })
   it('requires explicit confirmation before persisting changed waits', async () => {
     const predecessorChange = {
       issue_id: 30001,
