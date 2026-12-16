@@ -453,10 +453,13 @@ async fn adoption_commit_with_volume_exclusion_excludes_and_stays_bounded_7109()
 }
 
 /// #7109: two distinct volumes sharing one series name must stay distinct.
-/// The reader owns the 2007 volume; the source carries the 2013 volume at
-/// the same title and issue numbers. Adoption must create the 2013 volume
-/// rather than reuse the 2007 volume's issues, and neither volume may gain
-/// the other's issues.
+/// The reader owns the 2007 volume confirmed to its ComicVine series; the
+/// source carries the 2013 volume (a different confirmed series) at the
+/// same title and issue numbers. The confirmed-series guard must refuse
+/// the title/number fallback, adoption creates the 2013 volume rather than
+/// reusing the 2007 volume's issues, and neither volume gains the other's
+/// issues. (A yearless entry with no confirmed series is deliberately
+/// ambiguous only when both volumes are owned; see the unit tests.)
 #[tokio::test]
 async fn adoption_same_name_distinct_volumes_stay_distinct_7109() {
     let (state, _guard) = database().await;
@@ -474,17 +477,25 @@ async fn adoption_same_name_distinct_volumes_stay_distinct_7109() {
            'Nova 2013', 5, 'h-7109v', 'rev-7109v', TRUE, NOW(), NOW());
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+        VALUES
+          (7109406, 'comicvine', 'series', '4050-7109007', '{{}}'::json, NOW(), NOW()),
+          (7109407, 'comicvine', 'series', '4050-7109013', '{{}}'::json, NOW(), NOW());
+        INSERT INTO external_identities
+          (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         SELECT 7109400 + n, 'comicvine', 'issue', format('7109v-issue-%s', n), '{{}}'::json, NOW(), NOW()
         FROM generate_series(1, 5) AS n;
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
-           publication_year, external_issue_identity_id, created_at)
-        SELECT 7109350 + n, 710903, n - 1, 'Nova', n::text, 2013, 2013, 7109400 + n, NOW()
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
+        SELECT 7109350 + n, 710903, n - 1, 'Nova', n::text, 2013, 2013, 7109400 + n, 7109407, NOW()
         FROM generate_series(1, 5) AS n;
         INSERT INTO threads (id,user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at)
         VALUES (7199301,{user_id},'Nova (2007)',5,1,'active',5,'not_started',NOW());
         INSERT INTO issues (id,thread_id,issue_number,status,created_at,position)
         SELECT 7199310+n,7199301,n::text,'unread',NOW(),n FROM generate_series(1,5) n;
+        INSERT INTO thread_external_series_mappings
+          (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (7199301, 7109406, 'confirmed', 'test', NOW(), NOW());
         "#
     ))
     .await
@@ -633,8 +644,8 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
         .collect();
     assert_eq!(
         seated,
-        vec!["0", "1", "2", "10", "1/2", "Annual 1", "Special 0"],
-        "natural seating keeps ordinary numbers numeric and specials in source order"
+        vec!["0", "1/2", "1", "2", "10", "Annual 1", "Special 0"],
+        "natural seating keeps ordinary numbers numeric; 1/2 seats before #1 (first greater ordinary key rule) and specials keep source order"
     );
     // Queue + Roll projections: the adopted thread is queued once and the
     // card batch (the Roll/candidate surface) projects every adopted issue
@@ -664,6 +675,8 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
         .method("POST")
         .uri("/api/v2/issues/cards")
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("x-csrf-token", &csrf)
+        .header(header::COOKIE, format!("csrf_token={csrf}"))
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(json!({"issue_ids": adopted_ids}).to_string()))
         .unwrap();
@@ -688,10 +701,13 @@ async fn adoption_unusual_numbers_and_annuals_seat_and_project_7109() {
     }
 }
 
-/// #7109: an unconfirmed sibling entry at an already-confirmed number is
+/// #7109: an unconfirmed sibling entry at an already-confirmed number,
+/// both entries targeting the reader's one confirmed series thread, is
 /// reported `unresolved` at commit (never silently dropped, never
 /// duplicated), while its confirmed sibling commits; a later exact retry
-/// replays the same outcome byte-for-byte.
+/// replays the same outcome byte-for-byte. Without the shared series
+/// mapping the sibling would target a fresh `CBL:` thread instead, which
+/// is the distinct-volume shape covered above.
 #[tokio::test]
 async fn adoption_unresolved_conflict_sibling_reported_and_replays_7109() {
     let (state, _guard) = database().await;
@@ -712,20 +728,24 @@ async fn adoption_unresolved_conflict_sibling_reported_and_replays_7109() {
         VALUES
           (7109701, 'comicvine', 'issue', '7109u-a1', '{{}}'::json, NOW(), NOW()),
           (7109702, 'comicvine', 'issue', '7109u-b1', '{{}}'::json, NOW(), NOW()),
-          (7109703, 'comicvine', 'issue', '7109u-a2', '{{}}'::json, NOW(), NOW());
+          (7109703, 'comicvine', 'issue', '7109u-a2', '{{}}'::json, NOW(), NOW()),
+          (7109704, 'comicvine', 'series', '4050-7109u', '{{}}'::json, NOW(), NOW());
         INSERT INTO cbl_source_entries
           (id, list_id, "position", series_name, issue_number, volume_year,
-           publication_year, external_issue_identity_id, created_at)
+           publication_year, external_issue_identity_id, external_series_identity_id, created_at)
         VALUES
-          (7109801, 710905, 0, 'Conflict Series', '1', 2020, 2020, 7109701, NOW()),
-          (7109802, 710905, 1, 'Conflict Series', '1', 2020, 2020, 7109702, NOW()),
-          (7109803, 710905, 2, 'Conflict Series', '2', 2020, 2020, 7109703, NOW()),
-          (7109804, 710905, 3, 'Conflict Series', '2', 2020, 2020, 7109703, NOW());
+          (7109801, 710905, 0, 'Conflict Series', '1', 2020, 2020, 7109701, 7109704, NOW()),
+          (7109802, 710905, 1, 'Conflict Series', '1', 2020, 2020, 7109702, 7109704, NOW()),
+          (7109803, 710905, 2, 'Conflict Series', '2', 2020, 2020, 7109703, 7109704, NOW()),
+          (7109804, 710905, 3, 'Conflict Series', '2', 2020, 2020, 7109703, 7109704, NOW());
         INSERT INTO threads (id,user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at)
         VALUES (7199401,{user_id},'Conflict Series',2,1,'active',2,'not_started',NOW());
         INSERT INTO issues (id,thread_id,issue_number,status,created_at,position)
         VALUES (7199411,7199401,'1','unread',NOW(),1),
                (7199412,7199401,'2','unread',NOW(),2);
+        INSERT INTO thread_external_series_mappings
+          (thread_id, external_identity_id, status, evidence_source, created_at, updated_at)
+        VALUES (7199401, 7109704, 'confirmed', 'test', NOW(), NOW());
         INSERT INTO issue_external_identity_mappings
           (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
         VALUES (7199411, 7109701, 'confirmed', 'test', '{{}}'::json, NOW(), NOW()),
