@@ -8,7 +8,13 @@
 //! The statement-count budget itself is asserted in-crate (observing
 //! `DbExec` calls is not possible through the router); this test proves the
 //! end-to-end HTTP path finishes well inside the old 10 s server deadline
-//! that produced the reported 10,008 ms 503; the production deadline is unchanged.
+//! that produced the reported 10,008 ms 503. The route deadline for this
+//! operation is pinned by unit tests in `request_timeout`.
+//!
+//! The reader's owned library is populated before the commit (300 unrelated
+//! owned issues plus one owned issue per source series at the entries' first
+//! number), so title/number fallback matching probes a real index — candidate
+//! hits resolve through it and the 300 rows are never scanned per entry.
 
 use axum::{
     body::{to_bytes, Body},
@@ -95,15 +101,55 @@ async fn seed_large_source(state: &Arc<AppState>) {
     .expect("seed large CBL source");
 }
 
+/// Populate the reader's owned library at the counting test's scale: 300
+/// unrelated owned issues (fallback probes must miss through the index, not
+/// scan them per entry) plus one owned issue in each source series thread at
+/// issue number 0 (the first entry of every series must resolve through the
+/// title/number fallback index instead of being created again).
+async fn seed_populated_owned_library(state: &Arc<AppState>, user_id: i32) {
+    let conn = db::checkout(state).await.expect("seed connection");
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO threads (id,user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at)
+        VALUES (7199001,{user_id},'Unrelated Library',300,9,'active',300,'not_started',NOW());
+        INSERT INTO issues (id,thread_id,issue_number,status,created_at,position)
+        SELECT 7199100+n,7199001,(8000+n)::text,'unread',NOW(),n FROM generate_series(1,300) n;
+        INSERT INTO threads (id,user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at)
+        SELECT 7199200+s,{user_id},format('Green Lantern Series %s',s),1,9,'active',1,'not_started',NOW()
+        FROM generate_series(0,{last_series}) s;
+        INSERT INTO issues (id,thread_id,issue_number,status,created_at,position)
+        SELECT 7199500+s,7199200+s,'0','unread',NOW(),1 FROM generate_series(0,{last_series}) s;
+        "#,
+        last_series = SERIES_COUNT - 1,
+    ))
+    .await
+    .expect("seed populated owned library");
+}
+
 /// #7109: the 234-entry adoption commits atomically — full receipt replay,
 /// canonical membership for every entry, one shared-definition link — and
 /// finishes inside the budget the old ingress deadline imposed.
 #[tokio::test]
 async fn adoption_commit_234_entries_across_17_series_completes_with_receipt_7109() {
     let (state, _guard) = database().await;
-    let (token, csrf, _user_id) =
+    let (token, csrf, user_id) =
         test_support::seeded_user::seed_user(&state, "cp-7109-large").await;
     seed_large_source(&state).await;
+    seed_populated_owned_library(&state, user_id).await;
+
+    // The fallback index the commit resolves against is genuinely populated:
+    // 300 unrelated owned issues plus one per source series.
+    let conn = db::checkout(&state).await.expect("library connection");
+    let owned_before: i64 = conn
+        .query_one(
+            "SELECT count(*)::bigint FROM issues i \
+             JOIN threads t ON t.id = i.thread_id WHERE t.user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .expect("owned count before commit")
+        .get(0);
+    assert_eq!(owned_before, 300 + SERIES_COUNT as i64);
 
     let payload = json!({
         "entry_decisions": {},
@@ -135,6 +181,13 @@ async fn adoption_commit_234_entries_across_17_series_completes_with_receipt_710
         created + reused,
         ENTRY_COUNT as usize,
         "every entry committed exactly once: {body}"
+    );
+    // The populated library is actually matched, not just present: the first
+    // entry of each of the 17 series (issue number 0) resolves to the seeded
+    // owned issue through title/number fallback instead of being created.
+    assert_eq!(
+        reused, SERIES_COUNT as usize,
+        "fallback matches must reuse the seeded owned issues: {body}"
     );
     assert_eq!(body["unresolved_positions"], json!([]), "{body}");
     assert_eq!(body["excluded_positions"], json!([]), "{body}");

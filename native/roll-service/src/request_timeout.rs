@@ -10,6 +10,26 @@ use std::time::Duration;
 /// slow but legitimate read no longer becomes a 503 first (#6194, #6332).
 pub(super) const RELATED_DISCOVERY_DEADLINE: Duration = Duration::from_secs(55);
 
+/// Server deadline for one CBL adoption commit (#7109).
+///
+/// The browser allows 60 s for `POST /api/v2/reading-lists/{id}/adoption-commits`
+/// (`commitSource`/`commitNew` in `api-cbl-sources.ts` pass `timeout: 60_000`),
+/// and one commit reconciles and materializes the whole source in a single
+/// transaction — 234 entries for Green Lantern by Geoff Johns across 17
+/// series. Under the shared 10 s default the ingress deadline cancelled that
+/// transaction at 10,008 ms and rolled it back, so no receipt or source link
+/// was ever stored. The server keeps the same 5 s margin under the browser
+/// budget as related discovery, so a slow-but-legitimate commit can finish
+/// (and store its receipt) before the client gives up.
+pub(super) const ADOPTION_COMMIT_REQUEST_DEADLINE: Duration = Duration::from_secs(55);
+
+/// True for the adoption-commit route (`POST .../reading-lists/{id}/adoption-commits`).
+pub(super) fn is_adoption_commit_path(path: &str) -> bool {
+    path.strip_prefix("/api/v2/reading-lists/")
+        .and_then(|rest| rest.strip_suffix("/adoption-commits"))
+        .is_some_and(|id| !id.is_empty() && !id.contains('/'))
+}
+
 /// Per-route request deadlines used by `bound_request`. Cron drains run longer
 /// than ordinary requests. The release-sync deadline is derived from the
 /// handler's own wall-clock budget (`CRON_MAX_DURATION`) with a margin so the
@@ -26,6 +46,11 @@ pub(super) fn request_timeout_for(path: &str, default_timeout: Duration) -> Dura
         "/api/v2/comicvine/series:import" => comicvine_v2::SERIES_IMPORT_REQUEST_DEADLINE,
         // Volume rosters page through ComicVine before answering (#4835).
         path if comicvine_v2::needs_roster_deadline(path) => comicvine_v2::ROSTER_REQUEST_DEADLINE,
+        // One transaction adopts the whole source (#7109); the browser allows
+        // 60 s, so the shared default must not cancel it at 10 s.
+        path if is_adoption_commit_path(path) => {
+            ADOPTION_COMMIT_REQUEST_DEADLINE.max(default_timeout)
+        }
         _ => default_timeout,
     }
 }
@@ -113,6 +138,45 @@ mod tests {
             ),
             longer
         );
+    }
+
+    #[test]
+    fn adoption_commit_uses_the_browser_derived_deadline() {
+        // #7109: the reported failure was a 503 at 10,008 ms — the shared
+        // default cancelled the adoption transaction before it could commit.
+        let default = Duration::from_secs(10);
+        for path in [
+            "/api/v2/reading-lists/231/adoption-commits",
+            "/api/v2/reading-lists/1/adoption-commits",
+        ] {
+            assert_eq!(
+                request_timeout_for(path, default),
+                ADOPTION_COMMIT_REQUEST_DEADLINE,
+                "{path}"
+            );
+            assert_eq!(
+                request_timeout_for_uri(&uri(path), default),
+                ADOPTION_COMMIT_REQUEST_DEADLINE,
+                "{path}"
+            );
+        }
+        // The route deadline never shortens a longer configured budget.
+        let longer = Duration::from_secs(90);
+        assert_eq!(
+            request_timeout_for("/api/v2/reading-lists/231/adoption-commits", longer),
+            longer
+        );
+        // Near-miss paths keep the shared default.
+        for path in [
+            "/api/v2/reading-lists/231/adoption-commits/extra",
+            "/api/v2/reading-lists//adoption-commits",
+            "/api/v2/reading-lists/231",
+            "/api/v1/reading-lists/231/adoption-commits",
+            "/api/v2/reading-lists/231/adoption-previews",
+        ] {
+            assert_eq!(request_timeout_for(path, default), default, "{path}");
+            assert!(!is_adoption_commit_path(path), "{path}");
+        }
     }
 
     #[tokio::test]
