@@ -304,7 +304,12 @@ mod transaction_budget {
         Committed(usize),
     }
 
-    const MAX_COMMANDS: usize = 36;
+    // The measured whole-transaction budget (#7109). Shared with the product
+    // constant so this fixture cannot drift from the in-crate counters; the
+    // scoped fallback load (#7109 remainder) measured 37 on the source-231
+    // shape, inside the 49-command product budget.
+    const MAX_COMMANDS: usize =
+        comicpile_roll_service::issue_identity::ADOPTION_COMMIT_MAX_STATEMENTS;
 
     thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
     struct Recorder;
