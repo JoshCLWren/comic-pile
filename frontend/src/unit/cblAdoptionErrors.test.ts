@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   adoptionErrorMessage,
   adoptionFailureKind,
+  alreadyAdoptedListId,
   isAlreadyAdoptedConflict,
   recoverAmbiguousAdoption,
 } from '../utils/cblAdoptionErrors'
@@ -24,6 +25,28 @@ describe('adoption error helpers', () => {
     expect(isAlreadyAdoptedConflict(conflict(409, 'changed'))).toBe(false)
     expect(isAlreadyAdoptedConflict(conflict(422, { code: 'already_adopted' }))).toBe(false)
     expect(isAlreadyAdoptedConflict(new Error('offline'))).toBe(false)
+  })
+
+  it('reads the canonical list ID from an already-adopted conflict (#7110)', () => {
+    const withList = (detail: unknown) => conflict(409, detail)
+    expect(
+      alreadyAdoptedListId(
+        withList({ code: 'already_adopted', message: 'you have it', custom_cbl_list_id: 900 }),
+      ),
+    ).toBe(900)
+    expect(
+      alreadyAdoptedListId(withList({ code: 'already_adopted', message: 'you have it' })),
+    ).toBeNull()
+    expect(
+      alreadyAdoptedListId(withList({ code: 'stale_preview', custom_cbl_list_id: 900 })),
+    ).toBeNull()
+    for (const bad of [0, -1, 900.5, '900', null]) {
+      expect(
+        alreadyAdoptedListId(
+          withList({ code: 'already_adopted', message: 'you have it', custom_cbl_list_id: bad }),
+        ),
+      ).toBeNull()
+    }
   })
 
   it('classifies adoption failures truthfully (#7110)', () => {

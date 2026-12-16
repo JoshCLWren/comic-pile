@@ -240,6 +240,10 @@ async fn large_adoption_skips_provider_work_and_replays_the_same_fingerprint() {
         changed_body["detail"]["code"], "already_adopted",
         "{changed_body}"
     );
+    assert_eq!(
+        changed_body["detail"]["custom_cbl_list_id"], body["custom_cbl_list_id"],
+        "the conflict must name the committed canonical list: {changed_body}"
+    );
     assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
 
     match previous_key {

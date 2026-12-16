@@ -215,6 +215,10 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
     assert_eq!(status, StatusCode::CONFLICT, "{status} {error}");
     assert_eq!(error["detail"]["code"], "already_adopted", "{error}");
     assert_eq!(
+        error["detail"]["custom_cbl_list_id"], list_id,
+        "the refusal must name the canonical owned Reading List: {error}"
+    );
+    assert_eq!(
         error["detail"]["message"],
         "You already have this source in a Reading List. Open that list to update it.",
         "{error}"

@@ -382,6 +382,10 @@ async fn adoption_concurrent_same_reader_adds_commit_once_7109() {
     let list_id = winner_body["custom_cbl_list_id"]
         .as_i64()
         .expect("winner list id") as i32;
+    assert_eq!(
+        loser_body["detail"]["custom_cbl_list_id"], winner_body["custom_cbl_list_id"],
+        "the losing add must point at the winner's canonical list: {loser_body}"
+    );
     let conn = db::checkout(&state).await.expect("verify connection");
     let receipts: i64 = conn
         .query_one(

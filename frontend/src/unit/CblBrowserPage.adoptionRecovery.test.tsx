@@ -70,6 +70,29 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     expect(ownedListRequestIds()).toContain(900)
   })
 
+  it('prevents a double submit from opening two adoption writes (#7110)', async () => {
+    const user = userEvent.setup()
+    let settle: (value: LedgerResponse) => void = () => undefined
+    serveCommitResponder(() => new Promise<LedgerResponse>(resolve => { settle = resolve }))
+    renderPage('/cbl-sources', reader)
+    await searchFor(user)
+    await selectSource(user)
+    await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
+    const confirm = await screen.findByRole('button', { name: 'Add reading order' })
+    act(() => {
+      confirm.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      confirm.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    })
+    await waitFor(() => expect(commitCalls()).toHaveLength(1))
+    await act(async () => {
+      settle({ data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }) })
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/900')
+    })
+    expect(commitCalls()).toHaveLength(1)
+  })
+
   it('keeps an ambiguous 503 outcome unknown, bounded and choices-preserving (#7110)', async () => {
     const user = userEvent.setup()
     queueCommitResponder(() => ({

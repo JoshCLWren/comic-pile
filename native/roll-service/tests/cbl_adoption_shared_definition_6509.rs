@@ -369,6 +369,7 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{status} {error}");
     assert_eq!(error["detail"]["code"], "already_adopted", "{error}");
+    assert_eq!(error["detail"]["custom_cbl_list_id"], list_a, "{error}");
     // Explicit version-guarded Update keeps A's original definition link even
     // though the personal selection now diverges from it.
     let mut update = adoption_body("h-6509s", "rev-6509s", "a-update", true);

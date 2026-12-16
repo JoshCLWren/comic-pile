@@ -55,7 +55,13 @@ describe('adoption recovery outcome classes (#7110)', () => {
     queueCommitResponder(() => ({ status: 503, data: { detail: 'Request timed out' } }))
     queueCommitResponder(() => ({
       status: 409,
-      data: { detail: { code: 'already_adopted', message: 'You already have this source in a Reading List. Open that list to update it.' } },
+      data: {
+        detail: {
+          code: 'already_adopted',
+          message: 'You already have this source in a Reading List. Open that list to update it.',
+          custom_cbl_list_id: 900,
+        },
+      },
     }))
     renderPage('/cbl-sources', reader)
     await searchFor(user)
@@ -66,6 +72,9 @@ describe('adoption recovery outcome classes (#7110)', () => {
         screen.getByText(/You already have this source in a Reading List/),
       ).toBeInTheDocument()
     })
+    expect(
+      screen.getByRole('link', { name: 'Open Reading List #900' }),
+    ).toHaveAttribute('href', '/reading-lists/900')
     expect(commitCalls()).toHaveLength(2)
     expect(screen.queryByRole('button', { name: 'Retry original save' })).not.toBeInTheDocument()
   })
