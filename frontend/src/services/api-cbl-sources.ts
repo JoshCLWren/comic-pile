@@ -1,4 +1,3 @@
-import { getCredentialGeneration } from './api'
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
@@ -423,12 +422,6 @@ export function createCblSourcesApi(client: HttpClient) {
      * List (#4022). The first add creates the owned list; an exact repeat or a
      * revised selection updates that same list ID. No plan ID participates in
      * identity or navigation.
-     *
-     * Replay safety (#7110): recovery must call this again with the exact
-     * frozen `preview` and `choices` from the first attempt — same content
-     * fingerprint, decisions, list version and idempotency key — so the
-     * payload this builds is identical and the server replays its durable
-     * receipt instead of committing a second, divergent adoption.
      */
     commitSource: (
       listId: number,
@@ -438,7 +431,7 @@ export function createCblSourcesApi(client: HttpClient) {
       client.post<CBLAdoptionCommitResult>(
         `/v2/reading-lists/${listId}/adoption-commits`,
         commitPayload(preview, choices),
-        { timeout: 60_000, skipAuthRefresh: true, requiredCredentialGeneration: getCredentialGeneration() },
+        { timeout: 60_000 },
       ),
     /** @deprecated Use `commitSource`; the source-linked upsert is also an update. */
     commitNew: (
@@ -449,7 +442,7 @@ export function createCblSourcesApi(client: HttpClient) {
       client.post<CBLAdoptionCommitResult>(
         `/v2/reading-lists/${listId}/adoption-commits`,
         commitPayload(preview, choices),
-        { timeout: 60_000, skipAuthRefresh: true, requiredCredentialGeneration: getCredentialGeneration() },
+        { timeout: 60_000 },
       ),
   }
 }

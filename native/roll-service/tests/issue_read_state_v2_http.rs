@@ -1115,14 +1115,20 @@ async fn queue_lock_waiters(conn: &Conn, user_id: i32) -> i64 {
 
 /// Block until exactly `expected` sessions wait on the queue lock. This observes
 /// database state (no sleeps-as-synchronization, no retries): the loop only
-/// yields between observations and the shared test bound exists solely to
-/// fail a hung run.
+/// yields between observations and the bound exists solely to fail a hung run.
 async fn wait_for_queue_lock_waiters(conn: &Conn, user_id: i32, expected: i64) {
-    comicpile_roll_service::test_support::wait_for_condition(
-        &format!("expected {expected} queue-lock waiters"),
-        || Box::pin(async move { queue_lock_waiters(conn, user_id).await == expected }),
-    )
-    .await;
+    let deadline =
+        std::time::Instant::now() + comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT;
+    loop {
+        if queue_lock_waiters(conn, user_id).await == expected {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "expected {expected} queue-lock waiters"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
 }
 
 /// Mark-unread (reactivating a completed series) and a roll_offer PATCH on the

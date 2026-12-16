@@ -119,25 +119,26 @@ async fn confirmed_repair_revalidates_after_waiting_for_a_graph_writer() {
     // following graph edit caused an unsafe stale repair. This is a real
     // PostgreSQL lock wait rather than a timing-dependent sleep.
     let observer = state.pool.get().await.unwrap();
-    let observer_ref = &observer;
-    test_support::wait_for_condition(
-        "confirmed repair should block on the writer's advisory lock",
-        || {
-            Box::pin(async move {
-                observer_ref
-                    .query_one(
-                        "SELECT EXISTS(SELECT 1 FROM pg_locks
+    tokio::time::timeout(test_support::HANG_GUARD_TIMEOUT, async {
+        loop {
+            let waiting: bool = observer
+                .query_one(
+                    "SELECT EXISTS(SELECT 1 FROM pg_locks
                      WHERE locktype='advisory' AND NOT granted
                        AND classid::integer=$1 AND objid::integer=$2)",
-                        &[&699001_i32, &owner],
-                    )
-                    .await
-                    .unwrap()
-                    .get::<_, bool>(0)
-            })
-        },
-    )
-    .await;
+                    &[&699001_i32, &owner],
+                )
+                .await
+                .unwrap()
+                .get(0);
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("confirmed repair should block on the writer's advisory lock");
 
     // The writer resolves the cycle by deleting a *different* list entry.
     // The requested entry still exists, but is no longer an offered repair.

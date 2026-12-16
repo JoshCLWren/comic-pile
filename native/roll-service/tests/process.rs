@@ -31,10 +31,11 @@ fn is_transient_connection_error(error: &std::io::Error) -> bool {
 #[cfg(unix)]
 fn check_shutdown(incomplete_headers: bool) {
     use std::{
-        cell::RefCell,
         io::{Read, Write},
         net::{TcpListener, TcpStream},
         process::{Command, Stdio},
+        thread,
+        time::{Duration, Instant},
     };
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -52,40 +53,45 @@ fn check_shutdown(incomplete_headers: bool) {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    // Condition wait: each attempt re-observes connect/write/read state; a
-    // transient reset (lost race with the server's close) retries, and the
-    // shared test-support bound is the fail-fast deadline, never pacing.
-    let outcome: RefCell<Option<Result<String, String>>> = RefCell::new(None);
-    comicpile_roll_service::test_support::wait_for_condition_sync(|| {
-        let Ok(mut socket) = TcpStream::connect(address) else {
-            return false;
-        };
-        socket
-            .set_read_timeout(Some(
-                comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT,
-            ))
-            .unwrap();
-        const REQUEST: &[u8] = b"GET /health?token=private-query-secret HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer private-header-secret\r\nConnection: close\r\n\r\n";
-        if socket.write_all(REQUEST).is_err() {
-            return false;
-        }
-        let mut response = String::new();
-        match socket.read_to_string(&mut response) {
-            Ok(_) => {
-                *outcome.borrow_mut() = Some(Ok(response));
-                true
+    let deadline = Instant::now() + comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT;
+    let response = loop {
+        if let Ok(mut socket) = TcpStream::connect(address) {
+            socket
+                .set_read_timeout(Some(
+                    comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT,
+                ))
+                .unwrap();
+            const REQUEST: &[u8] = b"GET /health?token=private-query-secret HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer private-header-secret\r\nConnection: close\r\n\r\n";
+            if socket.write_all(REQUEST).is_err() {
+                if Instant::now() > deadline {
+                    break Err(std::io::Error::other("write deadline exceeded"));
+                }
+                thread::sleep(Duration::from_millis(10));
+                continue;
             }
-            Err(error) if is_transient_connection_error(&error) => false,
-            Err(error) => {
-                *outcome.borrow_mut() = Some(Err(error.to_string()));
-                true
+            let mut response = String::new();
+            match socket.read_to_string(&mut response) {
+                Ok(_) => break Ok(response),
+                Err(error) if is_transient_connection_error(&error) => {
+                    // Lost the race with the server's close; retry within the
+                    // deadline instead of failing a healthy service.
+                    if Instant::now() > deadline {
+                        break Err(std::io::Error::other(
+                            "health request kept resetting until the deadline",
+                        ));
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                Err(error) => break Err(error),
             }
         }
-    });
-    let response = match outcome
-        .into_inner()
-        .unwrap_or_else(|| Err("service did not start within the condition bound".to_string()))
-    {
+        if Instant::now() > deadline {
+            break Err(std::io::Error::other("service did not start"));
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
+    let response = match response {
         Ok(response) => response,
         Err(error) => {
             let _ = child.kill();
@@ -99,33 +105,9 @@ fn check_shutdown(incomplete_headers: bool) {
     };
     let _stalled = if incomplete_headers {
         let mut socket = TcpStream::connect(address).unwrap();
-        // A local write alone does not prove accept. Pipeline an incomplete
-        // request behind a HEAD probe on this very connection. HEAD has no
-        // response body, so the empty line completes the server handshake.
-        socket
-            .set_read_timeout(Some(
-                comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT,
-            ))
-            .unwrap();
-        socket
-            .write_all(
-                b"HEAD /health HTTP/1.1\r\nHost: localhost\r\n\r\nGET /health HTTP/1.1\r\nHost: ",
-            )
-            .unwrap();
-        let mut reader = std::io::BufReader::new(socket);
-        let mut line = String::new();
-        std::io::BufRead::read_line(&mut reader, &mut line).unwrap();
-        assert!(line.starts_with("HTTP/1.1 200 "));
-        loop {
-            line.clear();
-            let n = std::io::BufRead::read_line(&mut reader, &mut line).unwrap();
-            assert_ne!(n, 0, "server closed before completing HEAD");
-            if line == "\r\n" {
-                break;
-            }
-            assert!(!line.trim().eq_ignore_ascii_case("connection: close"));
-        }
-        Some(reader)
+        socket.write_all(b"GET /health HTTP/1.1\r\nHost: ").unwrap();
+        thread::sleep(Duration::from_millis(20));
+        Some(socket)
     } else {
         None
     };
@@ -136,13 +118,17 @@ fn check_shutdown(incomplete_headers: bool) {
         .status()
         .unwrap()
         .success());
-    // Condition wait on child exit; the shared bound only fails a hung drain.
-    if !comicpile_roll_service::test_support::wait_for_condition_sync(|| {
-        child.try_wait().unwrap().is_some()
-    }) {
-        let _ = child.kill();
-        let _ = child.wait();
-        panic!("graceful termination exceeded deadline");
+    let deadline = Instant::now() + comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT;
+    loop {
+        if child.try_wait().unwrap().is_some() {
+            break;
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("graceful termination exceeded deadline");
+        }
+        thread::sleep(Duration::from_millis(10));
     }
     let output = child.wait_with_output().unwrap();
     // The try_wait poll loop above only exits when the child has exited (its

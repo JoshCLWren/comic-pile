@@ -40,8 +40,7 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
     // instead of a fixed three attempts. A retry cannot false-pass: if
     // the first attempt already created the user, the retry returns
     // UsernameExists and the assertion below still fails.
-    let deadline =
-        std::time::Instant::now() + comicpile_roll_service::test_support::HANG_GUARD_TIMEOUT;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     let response = loop {
         let candidate = router(state.clone())
             .oneshot(
@@ -62,9 +61,7 @@ pub(super) async fn register(state: &Arc<AppState>, username: &str) -> (String, 
         if !transient || std::time::Instant::now() >= deadline {
             break candidate;
         }
-        // Condition-driven retry: the next attempt re-observes the outcome;
-        // yield only (each attempt itself is paced by the request budget).
-        tokio::task::yield_now().await;
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     };
     let (parts, body) = response.into_parts();
     let status = parts.status;
