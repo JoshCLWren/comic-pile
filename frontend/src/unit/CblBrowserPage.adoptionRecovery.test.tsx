@@ -12,6 +12,7 @@ import {
   it,
 } from 'vitest'
 import type { AuthUser } from '../types'
+import { readOwnedCblList, saveOwnedCblList } from '../utils/cblAdoptionOwnership'
 import type { LedgerResponse } from '../test/network-budget/requestLedger'
 import {
   browsePage,
@@ -20,6 +21,7 @@ import {
   confirmAdd,
   expandVolume,
   openChecklist,
+  ownedList,
   ownedListRequestIds,
   preview,
   queueCommitResponder,
@@ -28,6 +30,7 @@ import {
   selectSource,
   serveBrowse,
   serveCommitResponder,
+  serveOwnedList,
   servePreview,
   source,
 } from './CblBrowserPage.fixture'
@@ -215,6 +218,40 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('keeps the current source linked to its own list after another source commits', async () => {
+    const user = userEvent.setup()
+    let settle = (_value: LedgerResponse) => {}
+    serveCommitResponder(() => new Promise<LedgerResponse>(resolve => { settle = resolve }))
+    serveBrowse(browsePage({
+      items: [source, { ...source, id: 8, name: 'Other Reading Order' }],
+      total: 2,
+      total_pages: 1,
+    }))
+    serveOwnedList(ownedList({ id: 901, list_version: 1, user_id: reader.id }))
+    saveOwnedCblList({
+      sourceId: 8, listId: 901, listVersion: 1,
+      contentHash: preview().source.content_hash, revisionSha: preview().source.revision_sha,
+    })
+    renderPage(['/cbl-sources?list=8', '/cbl-sources?list=7'], reader)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeEnabled())
+    await confirmAdd(user)
+    await waitFor(() => expect(commitCalls()).toHaveLength(1))
+
+    await user.click(screen.getByRole('button', { name: 'history-back' }))
+    expect(await screen.findByTestId('cbl-owned-list')).toHaveTextContent('Reading List #901')
+    await act(async () => {
+      settle({ data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }) })
+    })
+    await waitFor(() => expect(screen.getByLabelText('Search source lists')).not.toBeDisabled())
+    expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?list=8')
+    expect(screen.getByTestId('cbl-owned-list')).toHaveTextContent('Reading List #901')
+    expect(readOwnedCblList(7)?.listId).toBe(900)
+    expect(readOwnedCblList(8)?.listId).toBe(901)
+    expect(ownedListRequestIds()).not.toContain(900)
+    expect(commitCalls()).toHaveLength(1)
+  })
+
   it('recovers a timed-out commit even after Back changed the source view (#4136)', async () => {
     const user = userEvent.setup()
     let rejectCommit: (error: unknown) => void = () => undefined
@@ -254,8 +291,10 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     })
     await waitFor(() => {
       expect(commitCalls()).toHaveLength(2)
-      expect(ownedListRequestIds()).toContain(900)
+      expect(readOwnedCblList(source.id)?.listId).toBe(900)
+      expect(screen.getByLabelText('Search source lists')).not.toBeDisabled()
     })
+    expect(ownedListRequestIds()).not.toContain(900)
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
     expect(screen.queryByRole('heading', { name: 'Add this reading order?' })).not.toBeInTheDocument()
     expect(screen.queryByText(/This save may already have succeeded/)).not.toBeInTheDocument()
