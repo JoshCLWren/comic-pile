@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import Dice3D from '../components/Dice3D'
 import { SPIN_DURATION_MS, getSettledFaceRotation } from '../components/diceMotion'
 import {
-  eulerFromQuaternion,
   quaternionAngleBetween,
   quaternionFromEuler,
 } from '../components/diceThrowMotion'
@@ -142,7 +141,7 @@ describe('pointer-seeded continuous throw (#7234)', () => {
   it('starts immediately on activation and handles a response before the first tumble frame', () => {
     const frames = frameDriver()
     const onSettled = vi.fn()
-    const { rerender, unmount } = render(
+    const { unmount } = render(
       <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={onSettled} />,
     )
     const initial = poseQuaternion()
