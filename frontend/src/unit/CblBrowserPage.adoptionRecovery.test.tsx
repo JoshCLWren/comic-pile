@@ -232,7 +232,7 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
       sourceId: 8, listId: 901, listVersion: 1,
       contentHash: preview().source.content_hash, revisionSha: preview().source.revision_sha,
     })
-    renderPage(['/cbl-sources?list=8', '/cbl-sources?list=7'], reader)
+    renderPage('/cbl-sources?list=7', reader, ['/cbl-sources?list=8'])
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeEnabled())
     await confirmAdd(user)
     await waitFor(() => expect(commitCalls()).toHaveLength(1))
