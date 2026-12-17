@@ -83,7 +83,9 @@ export function createDiceLaunchContext(
 
 function resolveLaunchSeed(launch: DiceLaunchContext | number | null | undefined): number {
   if (typeof launch === 'number') return launch >>> 0
-  if (!launch) return 0
+  // A neutral fallback seed still throws forward on every axis for callers
+  // that do not supply a launch context (for example direct renderer tests).
+  if (!launch) return 19
   const qx = Math.round((normalizeLaunchCoordinate(launch.x) + 1) * 32767)
   const qy = Math.round((normalizeLaunchCoordinate(launch.y) + 1) * 32767)
   return mixSeed(launch.seed, qx, qy)

@@ -13,7 +13,7 @@ import {
   createComicTextureAtlas,
   type NumberNormals,
 } from './diceComicAtlas'
-import type { Dice3DProps, DiceSide } from './diceTypes'
+import type { Dice3DProps, DiceLaunchContext, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
 import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
@@ -21,7 +21,6 @@ import {
   getIdleRotation,
   hashIdleSeed,
   SPIN_DURATION_MS,
-  easeInOutCubic,
   getSettledFaceRotation,
   prefersReducedMotionFallback,
   serializeDiceFaceArt,
@@ -29,6 +28,36 @@ import {
   type ActiveSpin,
   type DiceMotionPhase,
 } from './diceMotion'
+import {
+  createThrowLanding,
+  eulerFromQuaternion,
+  getThrowInitialVelocity,
+  getThrowTumbleAngularAcceleration,
+  getThrowTumbleAngularVelocity,
+  getThrowTumbleQuaternion,
+  quaternionFromEuler,
+  sampleThrowLandingQuaternion,
+  type Quaternion,
+  type RotationVector,
+  type ThrowLandingPlan,
+} from './diceThrowMotion'
+
+const FRAME_FALLBACK_MS = 16
+
+interface TumbleState {
+  base: Quaternion
+  launch: DiceLaunchContext | number | null
+  initialVelocity: RotationVector
+  startedAt: number | null
+}
+
+interface LandingState {
+  token: number
+  face: number
+  identity: ActiveSpin['identity']
+  plan: ThrowLandingPlan | null
+  startedAt: number | null
+}
 
 export default function Dice3D({
   sides = 6,
@@ -42,6 +71,7 @@ export default function Dice3D({
   faceArt = null,
   cameraDistance = 4,
   spin = null,
+  launch = null,
   onSettled = null,
   reducedMotion,
   idlePaused = false,
@@ -77,11 +107,12 @@ export default function Dice3D({
   const previewFaceRef = useRef<number | null>(null)
   const onPreviewFaceRef = useRef(onPreviewFace)
   onPreviewFaceRef.current = onPreviewFace
-  const tumbleElapsedRef = useRef(0)
   // Pose and clock of the current idle rotation; cleared whenever another phase moves the die (#7233).
   const idleMotionRef = useRef<{ base: FaceRotation; elapsed: number; seed: number } | null>(null)
   const idleSeedRef = useRef(0)
-  const spinRef = useRef<ActiveSpin | null>(null)
+  const tumbleRef = useRef<TumbleState | null>(null)
+  const landingRef = useRef<LandingState | null>(null)
+  const launchRef = useRef<DiceLaunchContext | null>(null)
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)
   const idlePausedRef = useRef(idlePaused)
@@ -96,6 +127,7 @@ export default function Dice3D({
   cameraDistanceRef.current = cameraDistance;
   idlePausedRef.current = idlePaused;
   reducedMotionRef.current = reducedMotion ?? prefersReducedMotionFallback();
+  launchRef.current = launch ?? spin?.launch ?? null;
 
   // Sync ref in layout so the animation loop sees it before the next frame.
   useLayoutEffect(() => {
@@ -297,7 +329,6 @@ export default function Dice3D({
 
     let animationFrameId: number | null = null
     lastFrameAtRef.current = null
-    tumbleElapsedRef.current = 0
 
     const setPhase = (phase: DiceMotionPhase) => {
       phaseRef.current = phase
@@ -314,23 +345,41 @@ export default function Dice3D({
 
     const mesh = meshRef.current
     if (spin != null && settledTokenRef.current !== spin.token && mesh) {
-      spinRef.current = {
-        token: spin.token,
-        face: spin.face,
-        startedAt: null,
-        from: { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z },
-        identity: {
-          issueId: spin.issueId,
-          threadId: spin.threadId,
-          identityLabel: spin.identityLabel,
-        },
+      if (landingRef.current?.token !== spin.token) {
+        landingRef.current = {
+          token: spin.token,
+          face: spin.face,
+          plan: null,
+          startedAt: null,
+          identity: {
+            issueId: spin.issueId,
+            threadId: spin.threadId,
+            identityLabel: spin.identityLabel,
+          },
+        }
+        setSettledFace(null)
+        setSettledIdentity(null)
       }
-      setSettledFace(null)
-      setSettledIdentity(null)
       setPhase('spin')
     } else if (spin == null && isRolling) {
+      if (mesh && !tumbleRef.current && !landingRef.current) {
+        tumbleRef.current = {
+          base: quaternionFromEuler({
+            x: mesh.rotation.x,
+            y: mesh.rotation.y,
+            z: mesh.rotation.z,
+          }),
+          launch: launchRef.current,
+          initialVelocity: getThrowInitialVelocity(sides, launchRef.current),
+          startedAt: null,
+        }
+      }
       setPhase('tumble')
     } else if (spin == null && settledTokenRef.current === null) {
+      if (!isRolling) {
+        tumbleRef.current = null
+        landingRef.current = null
+      }
       setPhase(targetRotationRef.current ? 'target' : 'idle')
     }
 
@@ -349,7 +398,6 @@ export default function Dice3D({
       }
       const previous = lastFrameAtRef.current
       const frameElapsedMs = previous == null ? 16 : Math.max(0, timestamp - previous)
-      const deltaMs = Math.min(60, frameElapsedMs)
       lastFrameAtRef.current = timestamp
       const reduced = reducedMotionRef.current
       let isStable = false
@@ -369,45 +417,115 @@ export default function Dice3D({
         }
         setPhase('settled')
         isStable = true;
-      } else if (phaseRef.current === 'spin' && spinRef.current) {
-        const active = spinRef.current
-        if (active.startedAt == null) active.startedAt = timestamp
-        const elapsed = timestamp - active.startedAt
-        const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
-        const eased = easeInOutCubic(progress)
-        const target = getSettledFaceRotation(active.face, sides, numberNormalsRef.current, faceFramesRef.current)
-        // Unwrap the landing in the forward spin direction; never replay the path backwards.
-        const turn = 2 * Math.PI
-        const forward = (from: number, to: number) => ((to - from) % turn + turn) % turn
-        const shortest = (from: number, to: number) => forward(from, to + Math.PI) - Math.PI
-        currentMesh.rotation.x = active.from.x + eased * (sides === 2 ? 2 * turn + forward(active.from.x, target.x) : shortest(active.from.x, target.x))
-        currentMesh.rotation.y = active.from.y + eased * (sides === 2 ? shortest(active.from.y, target.y) : turn + forward(active.from.y, target.y))
-        currentMesh.rotation.z = active.from.z + eased * shortest(active.from.z, target.z)
-
-        if (progress >= 1) {
+      } else if (phaseRef.current === 'spin' && landingRef.current) {
+        const landing = landingRef.current
+        const target = getSettledFaceRotation(landing.face, sides, numberNormalsRef.current, faceFramesRef.current)
+        if (reduced) {
+          // Reduced motion snaps to the exact commanded face without a decorative spin.
           currentMesh.rotation.set(target.x, target.y, target.z)
-          settledTokenRef.current = active.token
-          spinRef.current = null
-          setSettledFace(active.face)
-          setSettledIdentity(active.identity)
+          settledTokenRef.current = landing.token
+          landingRef.current = null
+          tumbleRef.current = null
+          setSettledFace(landing.face)
+          setSettledIdentity(landing.identity)
           setPhase('settled')
           const onSettle = onSettledRef.current
-          if (onSettle) onSettle(active.token, active.face)
+          if (onSettle) onSettle(landing.token, landing.face)
           isStable = true
+        } else {
+          if (landing.plan == null || landing.startedAt == null) {
+            const tumble = tumbleRef.current
+            let start: Quaternion
+            let initialVelocity: RotationVector
+            let initialAcceleration: RotationVector = { x: 0, y: 0, z: 0 }
+            let startedAt: number
+            if (tumble) {
+              if (tumble.startedAt == null) tumble.startedAt = timestamp - FRAME_FALLBACK_MS
+              const throwElapsed = Math.max(0, timestamp - tumble.startedAt)
+              start = getThrowTumbleQuaternion(
+                throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
+              )
+              initialVelocity = getThrowTumbleAngularVelocity(
+                throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
+              )
+              initialAcceleration = getThrowTumbleAngularAcceleration(
+                throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
+              )
+              startedAt = timestamp
+              tumbleRef.current = null
+            } else {
+              start = quaternionFromEuler({
+                x: currentMesh.rotation.x,
+                y: currentMesh.rotation.y,
+                z: currentMesh.rotation.z,
+              })
+              initialVelocity = getThrowInitialVelocity(sides, launchRef.current)
+              startedAt = timestamp - FRAME_FALLBACK_MS
+            }
+            landing.plan = createThrowLanding(
+              start,
+              target,
+              initialVelocity,
+              SPIN_DURATION_MS,
+              sides,
+              launchRef.current,
+              initialAcceleration,
+            )
+            landing.startedAt = startedAt
+          }
+          const elapsed = Math.max(0, timestamp - landing.startedAt)
+          const progress = Math.min(1, elapsed / landing.plan.duration)
+          if (progress >= 1) {
+            currentMesh.rotation.set(target.x, target.y, target.z)
+            settledTokenRef.current = landing.token
+            landingRef.current = null
+            tumbleRef.current = null
+            setSettledFace(landing.face)
+            setSettledIdentity(landing.identity)
+            setPhase('settled')
+            const onSettle = onSettledRef.current
+            if (onSettle) onSettle(landing.token, landing.face)
+            isStable = true
+          } else {
+            const sampled = sampleThrowLandingQuaternion(landing.plan, elapsed)
+            const pose = unwrapEulerNear(
+              eulerFromQuaternion(sampled),
+              { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z },
+            )
+            currentMesh.rotation.set(pose.x, pose.y, pose.z)
+          }
         }
       } else if (phaseRef.current === 'settled') {
         // The winning face stays presented; no winner keeps spinning (#6046).
         isStable = true;
       } else if (isRollingRef.current) {
-        // Acceleration before the authoritative face arrives; the spin phase
-        // then decelerates onto it. A d2 flips end-over-end.
-        tumbleElapsedRef.current += deltaMs
-        const ramp = reduced ? 0.4 : Math.min(1, 0.35 + tumbleElapsedRef.current / 320)
-        currentMesh.rotation.x += deltaMs * (sides === 2 ? 0.008 : 0.004) * ramp
-        if (sides !== 2) {
-          currentMesh.rotation.y += deltaMs * 0.006 * ramp
-          currentMesh.rotation.z += deltaMs * 0.0035 * ramp
+        // The seeded throw starts immediately on activation and continues while
+        // the authoritative face is in flight. No fixed Euler increments or
+        // restart at response: the landing below starts from this exact pose
+        // and angular velocity (#7234).
+        if (!tumbleRef.current) {
+          tumbleRef.current = {
+            base: quaternionFromEuler({
+              x: currentMesh.rotation.x,
+              y: currentMesh.rotation.y,
+              z: currentMesh.rotation.z,
+            }),
+            launch: launchRef.current,
+            initialVelocity: getThrowInitialVelocity(sides, launchRef.current),
+            startedAt: null,
+          }
         }
+        const tumble = tumbleRef.current
+        if (tumble.startedAt == null) tumble.startedAt = timestamp - FRAME_FALLBACK_MS
+        const throwElapsed = Math.max(0, timestamp - tumble.startedAt)
+        const sampled = getThrowTumbleQuaternion(
+          throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
+        )
+        const pose = unwrapEulerNear(
+          eulerFromQuaternion(sampled),
+          { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z },
+        )
+        currentMesh.rotation.set(pose.x, pose.y, pose.z)
       } else if (targetRotationRef.current && !hiddenRef.current) {
         const { x, y, z } = targetRotationRef.current;
         const dx = x - currentMesh.rotation.x;
@@ -495,7 +613,7 @@ export default function Dice3D({
       }
     };
     // A new spin token or motion preference restarts the loop with fresh clocks.
-  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, reducedMotion, idlePaused])
+  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, launch, reducedMotion, idlePaused])
 
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes. An
@@ -523,7 +641,8 @@ export default function Dice3D({
     if (spin != null) return
     if (settledTokenRef.current == null && phaseRef.current !== 'settled') return
     settledTokenRef.current = null
-    spinRef.current = null
+    landingRef.current = null
+    tumbleRef.current = null
     targetRotationRef.current = null
     setSettledFace(null)
     setSettledIdentity(null)
