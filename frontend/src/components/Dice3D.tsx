@@ -13,7 +13,7 @@ import {
   createComicTextureAtlas,
   type NumberNormals,
 } from './diceComicAtlas'
-import type { Dice3DProps, DiceSide } from './diceTypes'
+import type { Dice3DProps, DiceRollLaunch, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
 import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
@@ -21,13 +21,23 @@ import {
   getIdleRotation,
   hashIdleSeed,
   SPIN_DURATION_MS,
-  easeInOutCubic,
   getSettledFaceRotation,
   prefersReducedMotionFallback,
   serializeDiceFaceArt,
   unwrapEulerNear,
+  beginThrowLanding,
+  getThrowAxis,
+  getThrowCruiseSpeed,
+  getThrowTumbleAngle,
+  getThrowLandingRotation,
+  quatAxisAngle,
+  quatFromEuler,
+  quatMul,
+  quatToEuler,
   type ActiveSpin,
   type DiceMotionPhase,
+  type Quat,
+  type ThrowAxis,
 } from './diceMotion'
 
 export default function Dice3D({
