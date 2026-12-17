@@ -392,7 +392,14 @@ async fn adoption_commit_234_populated_library_stays_within_whole_transaction_bu
     eprintln!("7109 whole-transaction: populated 234 commands={commands}");
 }
 
-async fn seed_source(state: &Arc<AppState>, source_list_id: i32, entry_count: i32, series_count: i32) {
+async fn seed_source(
+    state: &Arc<AppState>,
+    source_list_id: i32,
+    entry_count: i32,
+    series_count: i32,
+    base_identity: i32,
+    base_entry: i32,
+) {
     let conn = db::checkout(state).await.expect("seed connection");
     let last = entry_count - 1;
     conn.batch_execute(&format!(
@@ -415,9 +422,7 @@ async fn seed_source(state: &Arc<AppState>, source_list_id: i32, entry_count: i3
            format('Scale Series %s', n % {series_count}),
            (n / {series_count})::text, 2005, 2005, {base_identity} + n, NOW()
         FROM generate_series(0, {last}) AS n;
-        "#,
-        base_identity = source_list_id * 1000,
-        base_entry = source_list_id * 1000 + 500_000,
+        "#
     ))
     .await
     .expect("seed scaled CBL source");
@@ -427,11 +432,26 @@ async fn seed_source(state: &Arc<AppState>, source_list_id: i32, entry_count: i3
 /// This proves the set-based path does not grow SQL work with entry count.
 #[tokio::test]
 async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
-    for (entry_count, source_list_id) in [(500_i32, 7_109_500_i32), (1000, 7_109_100), (2000, 7_109_200)] {
+    for (entry_count, source_list_id, base_identity, base_entry) in [
+        (500_i32, 7_109_500_i32, 80_000_000_i32, 81_000_000_i32),
+        (1000_i32, 7_109_600_i32, 82_000_000_i32, 83_000_000_i32),
+        (2000_i32, 7_109_700_i32, 84_000_000_i32, 86_000_000_i32),
+    ] {
         let (state, _guard) = database().await;
-        let (token, csrf, _user_id) =
-            test_support::seeded_user::seed_user(&state, &format!("cp-7109-scale-{entry_count}")).await;
-        seed_source(&state, source_list_id, entry_count, SERIES_COUNT).await;
+        let (token, csrf, _user_id) = test_support::seeded_user::seed_user(
+            &state,
+            &format!("cp-7109-scale-{entry_count}"),
+        )
+        .await;
+        seed_source(
+            &state,
+            source_list_id,
+            entry_count,
+            SERIES_COUNT,
+            base_identity,
+            base_entry,
+        )
+        .await;
         let payload = json!({
             "entry_decisions": {},
             "series_decisions": [],
@@ -440,9 +460,13 @@ async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
             "revision_sha": "rev-7109-scale",
             "idempotency_key": format!("7109-scale-{entry_count}")
         });
-        let ((status, body), commands) = transaction_budget::check_counted(
-            post_commit_to(&state, &token, &csrf, source_list_id, payload),
-        )
+        let ((status, body), commands) = transaction_budget::check_counted(post_commit_to(
+            &state,
+            &token,
+            &csrf,
+            source_list_id,
+            payload,
+        ))
         .await;
         assert_eq!(status, StatusCode::CREATED, "{status} size={entry_count} {body}");
         assert_eq!(body["unresolved_positions"], json!([]), "size={entry_count} {body}");
