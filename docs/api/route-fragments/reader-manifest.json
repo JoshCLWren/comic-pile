@@ -19,10 +19,8 @@
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 7262,
-      "consumers": [
-        "JoshCLWren/comic-ripper"
-      ],
-      "comment": "#7262: complete owner-scoped thread/issue manifest for comic-ripper polling, served with private ETag revalidation."
+      "consumers": [],
+      "comment": "#7262: complete owner-scoped thread/issue manifest for local readers, served with private ETag revalidation."
     }
   ]
 }
