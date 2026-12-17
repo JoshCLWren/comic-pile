@@ -1,4 +1,5 @@
 import type { DiceSpecialFace } from './diceSpecialFaces'
+import { isFunction, isNumber, isObject } from '../utils/runtimeChecks'
 
 export type DiceSide = 2 | 4 | 6 | 8 | 10 | 12 | 20 | 30 | 50 | 100
 
@@ -85,9 +86,10 @@ function clampUnit(value: number): number {
 }
 
 function freshEntropy(): number {
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+  const webCrypto = globalThis.crypto
+  if (webCrypto != null && isFunction(webCrypto.getRandomValues)) {
     const buffer = new Uint32Array(1)
-    crypto.getRandomValues(buffer)
+    webCrypto.getRandomValues(buffer)
     return buffer[0] >>> 0
   }
   return Math.floor(Math.random() * 0x100000000) >>> 0
@@ -119,11 +121,13 @@ export function createRollLaunch(
   return { pointerX: x, pointerY: y, seed: mixRollLaunchSeed(x, y, freshEntropy()) }
 }
 
-/** Runtime shape guard: callers may hand a stray event object to `handleRoll`. */
+/**
+ * Runtime shape guard: callers may hand a stray event object to `handleRoll`.
+ * Decoded with the shared runtime-check helpers instead of `typeof` narrowing.
+ */
 export function isDiceRollLaunch(value: unknown): value is DiceRollLaunch {
-  if (typeof value !== 'object' || value === null) return false
-  const seed = (value as DiceRollLaunch).seed
-  return typeof seed === 'number' && Number.isFinite(seed)
+  if (!isObject(value)) return false
+  return isNumber(value.pointerX) && isNumber(value.pointerY) && isNumber(value.seed)
 }
 
 export interface Dice3DProps {
