@@ -154,7 +154,7 @@ The original text above is preserved as history. Amendments, with citations:
 
 The user-facing contract for these flows lives in [docs/manual-qa/](manual-qa/README.md).
 
-### Global CBL definitions and reader participation (#6288, amended by #7227 and #7228)
+### Global CBL definitions and reader participation (#6288)
 
 The shared definition layer (#6287/#6289) keeps one canonical authored
 definition per logical CBL in `global_cbl_definitions`; a reader's
@@ -162,17 +162,13 @@ participation is their own `custom_cbl_lists` row linked by a
 `global_cbl_definition_adoptions` row. The execution decision record
 classifies fields exactly once:
 
-- **Shared template:** display name, description, source identity and the
-  default mode, ordered comic references, checkpoints, targets and gates for
-  a new adoption.
-- **Personal execution:** the owner's persisted mode, membership, positions,
-  checkpoints, gates, skips and overlap decisions. Read state, ratings,
-  queue position, exclusions and progress also stay personal.
-
-A strict list uses authored order even within a series. Inferred series
-succession may yield to strict order; requested Thread reorders and explicit
-prerequisites do not. This amends the implicit series-edge rule above, not
-the requirement to reject a genuine authored cycle.
+- **Authored (definition-owned, propagated on trusted edit):** name,
+  description, mode, entry position, canonical comic references
+  (`external_issue_identity_id` / authority `issue_id`), checkpoints and
+  their targets, gates, and source links.
+- **Personal (participation-owned, never propagated over):** list-local
+  `skipped` entries, overlap decisions, read state, ratings, queue
+  position, exclusions, and personal progress.
 
 Adoption maps ordered definition entries to the adopter's own issues via
 confirmed external-identity mappings (falling back to an issue the adopter
@@ -189,7 +185,7 @@ references); the definition and other readers are unchanged.
 Definition edits require the definition authority and an
 `expected_revision` matching the revision last read (stale reads fail
 with 409; non-authorities fail with 403). The edit transaction locks the
-definition and changes only the template. Existing participations are not
-rebuilt, even for the template authority. Personal updates, explicit source
-replacements, undo and new adoptions validate the affected reader's graph
-before commit. See the [cutover gate](READING_LIST_RUNTIME.md) before deployment.
+definition first, then affected readers in deterministic user order,
+rewrites each participation's authored projection, and preserves every
+adopter's personal skipped entries and overlap decisions. A propagation
+that would cycle any adopter's graph aborts the whole edit.

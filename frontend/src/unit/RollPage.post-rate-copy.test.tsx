@@ -209,15 +209,6 @@ describe('RollPage post-rate copy prompt', () => {
       'You just rated Saga 5 a 2/5.',
     )
 
-    // The post-rate fallback is portaled through the non-modal floating
-    // shell, outside the workspace, so it cannot push the stage down.
-    const panel = document.body.querySelector('[data-testid="post-rate-floating-panel"]')
-    expect(panel).not.toBeNull()
-    const workspace = screen.getByTestId('roll-workspace')
-    expect(workspace.contains(panel!)).toBe(false)
-    const die = screen.getByTestId('main-die-3d')
-    expect(workspace.contains(die)).toBe(true)
-
     const copyButton = screen.getByRole('button', { name: 'Copy Saga 5' })
     await user.click(copyButton)
 

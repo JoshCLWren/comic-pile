@@ -10,15 +10,22 @@
 //!
 //! ## Authored vs personal field classification (execution decision record)
 //!
-//! Shared fields are source defaults. Adoption seeds one personal mode,
-//! membership, order and gate set from a frozen revision. Afterwards, edits to
-//! the source never rewrite a reader's execution graph or progress. Only an
-//! explicit personal edit or reviewed replacement can change that graph.
+//! Authored fields live on the shared definition and propagate to every
+//! adopter's participation on a trusted edit:
+//! `name`, `description`, `mode`, entry `position`,
+//! `external_issue_identity_id` / `issue_id` comic references,
+//! `is_checkpoint`, `checkpoint_target_issue_ids`, `gate`, and source links.
+//!
+//! Personal fields live on the reader's participation and are never copied
+//! into the shared definition nor overwritten by propagation: entry
+//! `skipped`, overlap decisions, read state, ratings, queue position,
+//! exclusions, and personal progress. A definition edit rewrites only the
+//! authored projection of each participation list and preserves those
+//! personal fields by issue identity.
 
 pub mod adoption;
 pub mod api;
 pub mod api_docs;
-pub mod cutover;
 pub mod discovery;
 pub mod domain;
 pub mod edit;
