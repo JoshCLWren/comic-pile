@@ -42,7 +42,7 @@ import { RatingView } from './components/RatingView'
 import { ManualRatingView } from './components/ManualRatingView'
 import { DirectReadIssuePanel } from '../../components/DirectReadIssuePanel'
 import { PostRateCopyPrompt } from './components/PostRateCopyPrompt'
-import { LastReadStrip } from './components/LastReadStrip'
+import LastReadFloatingSummary from './components/LastReadFloatingSummary'
 import FloatingPanel from '../../components/FloatingPanel'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useToast } from '../../contexts/useToast'
@@ -631,9 +631,8 @@ export default function RollPage() {
             ) : null}
 
             {!rateWorkspaceOpen && lastRead != null && showLastRead && (
-              <FloatingPanel
+              <LastReadFloatingSummary
                 isOpen={showLastRead}
-                title="Last read"
                 onClose={() => setDismissedLastReadKey(lastReadKey)}
                 data-testid="last-read-floating-panel"
               >
@@ -643,12 +642,11 @@ export default function RollPage() {
                   onRollAgain={actions.handleRoll}
                   embedded
                 />
-              </FloatingPanel>
+              </LastReadFloatingSummary>
             )}
             {!rateWorkspaceOpen && lastRead == null && rating.lastRated != null && (
-              <FloatingPanel
+              <LastReadFloatingSummary
                 isOpen={rating.lastRated != null}
-                title="Just rated"
                 onClose={rating.clearLastRated}
                 data-testid="post-rate-floating-panel"
               >
@@ -657,7 +655,7 @@ export default function RollPage() {
                   onDismiss={rating.clearLastRated}
                   embedded
                 />
-              </FloatingPanel>
+              </LastReadFloatingSummary>
             )}
 
             {!manualReadOpen && <ThreadPool
