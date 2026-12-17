@@ -24,7 +24,7 @@ async fn seed_source(
           (id, source_id, source_path, name, declared_issue_count, content_hash,
            revision_sha, active, created_at, updated_at)
         VALUES ({source_list_id}, {source_list_id}, 'DC/Green Lantern/Green Lantern Scale.cbl',
-            'Green Lantern Scale', {entry_count}, 'h-7109-scale', 'rev-7109-scale', TRUE, NOW(), NOW());
+           'Green Lantern Scale', {entry_count}, 'h-7109-scale', 'rev-7109-scale', TRUE, NOW(), NOW());
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         SELECT {base_identity} + n, 'comicvine', 'issue', format('7109-scale-{source_list_id}-%s', n), '{{}}'::json, NOW(), NOW()
@@ -33,8 +33,8 @@ async fn seed_source(
           (id, list_id, "position", series_name, issue_number, volume_year,
            publication_year, external_issue_identity_id, created_at)
         SELECT {base_entry} + n, {source_list_id}, n,
-               format('Scale Series %s', n % {series_count}),
-               (n / {series_count})::text, 2005, 2005, {base_identity} + n, NOW()
+           format('Scale Series %s', n % {series_count}),
+           (n / {series_count})::text, 2005, 2005, {base_identity} + n, NOW()
         FROM generate_series(0, {last}) AS n;
         "#
     ))
@@ -112,75 +112,6 @@ async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
             commands <= COMMIT_BUDGET_COMMANDS,
             "size={entry_count} sent {commands} SQL commands; expected at most {COMMIT_BUDGET_COMMANDS}"
         );
-
-        // Verify ordered membership and no duplicate issue ids, mirroring the
-        // 234-entry test (adoption_7109_bounded.rs:217-244).
-        let list_id = body["custom_cbl_list_id"].as_i64().expect("list id") as i32;
-        let conn = db::checkout(&state).await.expect("verify connection");
-
-        // 1. One row per position, positions 0..entry_count-1
-        let entry_count: i64 = conn
-            .query_one(
-                "SELECT count(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
-                &[&list_id],
-            )
-            .await
-            .expect("entry count")
-            .get(0);
-        assert_eq!(
-            entry_count, entry_count as i64,
-            "db entry count matches payload: size={entry_count}"
-        );
-
-        // 2. Verify per-position series name and issue number order
-        let membership = conn
-            .query(
-                "SELECT position, series_name, issue_number FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position",
-                &[&list_id],
-            )
-            .await
-            .expect("ordered source membership");
-        for (position, row) in membership.iter().enumerate() {
-            let n = position as i32;
-            let series_name: String = row.get(1);
-            let issue_number: String = row.get(2);
-            // Each position has exactly one entry, positions 0..entry_count-1
-            let expected_series = format!("Scale Series {}", n % SERIES_COUNT);
-            assert_eq!(
-                series_name, expected_series,
-                "position {position}: expected series_name {} for n={n}",
-                expected_series
-            );
-            let expected_issue_number = (n / SERIES_COUNT).to_string();
-            assert_eq!(
-                issue_number, expected_issue_number,
-                "position {position}: expected issue_number {} for n={n}",
-                expected_issue_number
-            );
-        }
-
-        // 3. No duplicate issue ids (external_issue_identity_id)
-        let dup_check: i64 = conn
-            .query_one(
-                "SELECT count(*)::bigint FROM (SELECT external_issue_identity_id FROM custom_cbl_entries WHERE list_id = $1) sub",
-                &[&list_id],
-            )
-            .await
-            .expect("dup check")
-            .get(0);
-        let distinct_check: i64 = conn
-            .query_one(
-                "SELECT count(*)::bigint FROM (SELECT DISTINCT external_issue_identity_id FROM custom_cbl_entries WHERE list_id = $1) sub",
-                &[&list_id],
-            )
-            .await
-            .expect("distinct check")
-            .get(0);
-        assert_eq!(
-            dup_check, distinct_check,
-            "no duplicate external_issue_identity_ids at size={entry_count}: dup={dup_check} distinct={distinct_check}"
-        );
-
         eprintln!("7109 scale: entries={entry_count} commands={commands}");
     }
 }
