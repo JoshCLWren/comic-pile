@@ -1,10 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Paging regressions for `GET /api/v2/creators/showcase` (#6867): one seed
-//! fixes a shuffled order of every eligible creator, `next_page_token` walks
-//! it four scenes at a time, and the traversal reaches each creator with
-//! usable art exactly once before the token runs out. Covers tied scores,
-//! issues shared between creators, bounds, owner scope and bad tokens.
-//! Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
+//! Paging regressions for `GET /api/v2/creators/showcase` (#6867, floors per
+//! #7223): one seed fixes a shuffled order of every eligible creator,
+//! `next_page_token` walks it four scenes at a time, and the traversal
+//! reaches each creator with usable art exactly once before the token runs
+//! out. Covers tied scores, issues shared between creators, bounds, owner
+//! scope and bad tokens. Creators below the six-rated-issue floor and a
+//! covered creator below the six-distinct-cover floor never enter the
+//! traversal. Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 #[allow(dead_code)]
 mod creators_showcase_support;
@@ -13,17 +15,19 @@ use axum::http::StatusCode;
 use creators_showcase_support::*;
 use serde_json::{json, Value};
 
-/// Fourteen creators with usable art: ties at 5.0 and 4.0, small samples,
-/// one creator with ten issues, and one issue shared by creators 100 and 101.
-/// Creator 199 has rated issues but no stored covers, so it never exhibits.
+/// Fourteen eligible creators with usable art: ties at 5.0 and 4.0, one
+/// creator with ten issues, and one issue shared by creators 100 and 101.
+/// Every eligible creator clears both exhibition floors (#7223). Creators
+/// 198 (three rated issues) and 199 (six rated issues but no stored covers)
+/// never exhibit.
 async fn seed_exhibition(conn: &Conn, user_id: i32) -> Vec<String> {
     let mut keys: Vec<String> = Vec::new();
     for creator_id in 100..114i64 {
         let ratings: Vec<f64> = match creator_id {
-            100..=103 => vec![5.0; 5],
-            104..=107 => vec![4.0; 5],
+            100..=103 => vec![5.0; 6],
+            104..=107 => vec![4.0; 6],
             108 => vec![5.0, 5.0, 4.5, 4.5, 4.0, 4.0, 3.0, 3.0, 2.0, 2.0],
-            _ => vec![3.5],
+            _ => vec![3.5; 6],
         };
         let title = format!("Paged {creator_id}");
         seed_rated_series(conn, user_id, &title, creator_id, &title, &ratings).await;
@@ -34,8 +38,24 @@ async fn seed_exhibition(conn: &Conn, user_id: i32) -> Vec<String> {
     let credits = json!([writer(100, "Paged 100"), writer(101, "Paged 101")]);
     credit_identity_with_cover(conn, shared, "cv-shared", credits, "https://img/shared.jpg").await;
     rate(conn, user_id, shared_thread, shared, 5.0).await;
+    // Below the rated floor: three rated issues with usable art.
+    let thin_thread = thread(conn, user_id, "Thin", None).await;
+    for n in 1..=3 {
+        let thin = issue(conn, thin_thread, &n.to_string(), n, "read").await;
+        let cover = fixture_cover_url(&format!("thin-{n}.jpg"));
+        credit_identity_with_cover(
+            conn,
+            thin,
+            &format!("cv-thin-{n}"),
+            json!([writer(198, "Thin")]),
+            &cover,
+        )
+        .await;
+        rate(conn, user_id, thin_thread, thin, 5.0).await;
+    }
+    // Below the cover floor: six rated issues but no stored covers at all.
     let bare_thread = thread(conn, user_id, "Bare", None).await;
-    for n in 1..=5 {
+    for n in 1..=6 {
         let bare = issue(conn, bare_thread, &n.to_string(), n, "read").await;
         credit_identity(
             conn,
@@ -103,18 +123,27 @@ async fn showcase_pages_reach_every_covered_creator_once_per_seed() {
         assert!(shown, "{key} keeps the shared issue: {page:?}");
     }
 
-    // Canonical statistics are unchanged by paging.
+    // Full-population statistics are unchanged by paging, and every ranked
+    // scene now carries an honest average (#7223).
     let page = pages
         .iter()
         .find(|p| scene_keys(p).iter().any(|k| k == "creator:108"))
         .unwrap();
     assert_eq!(scene_for(page, "creator:108")["ratings_count"], 10);
     assert_eq!(scene_for(page, "creator:108")["average_rating"], 3.7);
-    let thin = pages
+    let mid = pages
         .iter()
         .find(|p| scene_keys(p).iter().any(|k| k == "creator:110"))
         .unwrap();
-    assert!(scene_for(thin, "creator:110")["average_rating"].is_null());
+    assert_eq!(scene_for(mid, "creator:110")["average_rating"], 3.5);
+    assert_eq!(scene_for(mid, "creator:110")["ratings_count"], 6);
+    // Creators below either floor never enter the traversal.
+    for thin_key in ["creator:198", "creator:199"] {
+        assert!(
+            !order.iter().any(|key| key == thin_key),
+            "{thin_key} must never exhibit: {order:?}"
+        );
+    }
 
     // The same seed repeats the same order; some other seed changes it.
     assert_eq!(
