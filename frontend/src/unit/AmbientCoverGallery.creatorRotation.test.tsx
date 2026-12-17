@@ -50,6 +50,7 @@ const SCENE_A = {
   display_name: 'Grant Morrison',
   average_rating: 8.4,
   ratings_count: 12,
+  credited_roles: ['writer'],
   coverage: COVERAGE,
   issues: [
     {
@@ -76,6 +77,7 @@ const SCENE_B = {
   display_name: 'Jeff Lemire',
   average_rating: 7.1,
   ratings_count: 20,
+  credited_roles: ['writer'],
   coverage: COVERAGE,
   issues: [
     {
