@@ -13,10 +13,6 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // successor exists and no shipped caller uses it.
         .merge(reading_list::contract_routes().split_for_parts().0)
         .route(
-            "/api/v2/reading-lists/{list_id}/sharedDefinition",
-            get(crate::global_cbl::api::get_reading_list_shared_definition),
-        )
-        .route(
             "/api/v2/reading-lists/{list_id}/abandonment-previews",
             post(reading_abandonment::preview_abandonment),
         )

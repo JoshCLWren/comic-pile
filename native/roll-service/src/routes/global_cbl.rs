@@ -5,37 +5,47 @@
 //! `/api/*` requests directly to the inner router built from `mount_all`
 //! (#6754); there is no second ingress registry to keep in sync.
 
-use crate::global_cbl::api as global_cbl_api;
 use crate::*;
-use utoipa::OpenApi;
+use utoipa_axum::router::OpenApiRouter;
+
+pub(crate) fn contract_routes() -> OpenApiRouter<Arc<crate::AppState>> {
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(
+            crate::global_cbl::api::list_global_cbl_definitions
+        ))
+        .routes(utoipa_axum::routes!(
+            crate::global_cbl::api::get_reading_list_shared_definition
+        ))
+        .routes(utoipa_axum::routes!(
+            crate::global_cbl::api::get_global_cbl_definition,
+            crate::global_cbl::api::edit_global_cbl_definition
+        ))
+        .routes(utoipa_axum::routes!(
+            crate::global_cbl::api::adopt_global_cbl_definition
+        ))
+        .routes(utoipa_axum::routes!(
+            crate::global_cbl::api::remove_global_cbl_adoption
+        ))
+}
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
-        .route(
-            "/api/v2/globalCblDefinitions",
-            get(global_cbl_api::list_global_cbl_definitions),
-        )
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}",
-            get(global_cbl_api::get_global_cbl_definition)
-                .patch(global_cbl_api::edit_global_cbl_definition),
-        )
+        .merge(contract_routes().split_for_parts().0)
+        // #6293: the reconciliation read is intentionally left out of the
+        // canonical v2 contract, so it is mounted directly next to its handler
+        // instead of through `contract_routes`.
         .route(
             "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
-            get(global_cbl_api::get_global_cbl_definition_reconciliation),
-        )
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
-            post(global_cbl_api::adopt_global_cbl_definition),
-        )
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}",
-            delete(global_cbl_api::remove_global_cbl_adoption),
+            get(crate::global_cbl::api::get_global_cbl_definition_reconciliation),
         )
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::global_cbl::api_docs::GlobalCblDefinitionsApi::openapi()
+    // Handler-derived contract (#6760): the handlers own their documentation,
+    // so this family registers the same contract it mounts. The reconciliation
+    // read stays out of the canonical contract; the `HTTPBearer` scheme is
+    // declared by the canonical runtime contract this merges into.
+    contract_routes().into_openapi()
 }
 
 /// Mounted v2 paths owned here that intentionally stay out of the canonical v2
