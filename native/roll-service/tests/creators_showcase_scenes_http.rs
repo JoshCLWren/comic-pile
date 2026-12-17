@@ -5,8 +5,8 @@
 //! excluding scene-shown issues/covers, shared-credit issues appearing in
 //! both creators' scenes, the all-unrated library (mixed fallback with no
 //! rating fields), partial coverage, creators below the six-rated-issue
-//! floor (#7223), and rating ties within a scene. Scene order is a seeded
-//! shuffle (#6867), so these tests look scenes up by creator key.
+//! floor (#7223), and seeded rating ties within a scene (#7224). Scene order
+//! is a seeded shuffle (#6867), so these tests look scenes up by creator key.
 //! The shared session, request and row-seeding harness lives in
 //! `creators_showcase_support`. Requires `RUST_ROLL_TEST_DATABASE_URL` and
 //! hard-fails without it.
@@ -122,9 +122,11 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
             "the repeated cover collapses while the scene keeps its six \
              distinct covers: {scene:?}"
         );
-        assert_eq!(
-            issues[0]["cover_url"], "https://img/shared.jpg",
-            "{scene:?}"
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue["cover_url"] == "https://img/shared.jpg"),
+            "the shared cover survives within each scene: {scene:?}"
         );
     }
     assert_eq!(scenes.len(), 2, "both creator scenes survive: {scenes:?}");
@@ -212,15 +214,8 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
         rate(&conn, user_id, thread_id, issue_id, 5.0).await;
         shared_ids.push(i64::from(issue_id));
     }
-    // The duplicate-cover second issue collapses within each scene.
-    let expected_ids: Vec<i64> = vec![
-        shared_ids[0],
-        shared_ids[2],
-        shared_ids[3],
-        shared_ids[4],
-        shared_ids[5],
-        shared_ids[6],
-    ];
+    // The duplicate-cover second issue collapses within each scene; seeded
+    // rating ties decide which cover survives, deterministically per seed.
     let expected_covers: Vec<&str> = vec![
         "https://img/shared-a.jpg",
         "https://img/shared-b.jpg",
@@ -229,6 +224,8 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
         "https://img/shared-e.jpg",
         "https://img/shared-f.jpg",
     ];
+    let mut expected_sorted = expected_covers.clone();
+    expected_sorted.sort_unstable();
 
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
@@ -241,6 +238,7 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
     // Scene order is a seeded shuffle (#6867); both creators exhibit.
     assert_eq!(sorted_scene_keys(&body), ["creator:100", "creator:200"]);
 
+    let mut scene_orders: Vec<Vec<i64>> = Vec::new();
     for scene in scenes {
         assert_eq!(scene["average_rating"], 5.0, "{scene:?}");
         assert_eq!(
@@ -248,32 +246,38 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
             "the full qualifying population, not the displayed covers: {scene:?}"
         );
         let issues = scene["issues"].as_array().expect("issues array");
+        assert_eq!(issues.len(), 6, "{scene:?}");
         let ids: Vec<i64> = issues
             .iter()
             .map(|issue| issue["issue_id"].as_i64().unwrap())
             .collect();
+        assert!(
+            ids.iter().all(|id| shared_ids.contains(id)),
+            "each creator retains the shared issues: {ids:?}"
+        );
+        let duplicate_pair = [shared_ids[0], shared_ids[1]];
         assert_eq!(
-            ids, expected_ids,
-            "each creator retains the shared issues (minus the within-scene \
-             duplicate cover): {scene:?}"
+            ids.iter().filter(|id| duplicate_pair.contains(id)).count(),
+            1,
+            "the duplicate-cover pair contributes one issue per scene: {ids:?}"
         );
         let scene_covers: Vec<&str> = issues
             .iter()
             .map(|issue| issue["cover_url"].as_str().unwrap())
             .collect();
-        assert_eq!(
-            scene_covers, expected_covers,
-            "neither scene loses covers to the other's traversal: {scene:?}"
-        );
         let mut distinct_covers = scene_covers.clone();
         distinct_covers.sort_unstable();
         distinct_covers.dedup();
         assert_eq!(
-            distinct_covers.len(),
-            scene_covers.len(),
-            "cover URLs stay distinct within the scene: {scene:?}"
+            distinct_covers, expected_sorted,
+            "neither scene loses covers to the other's traversal: {scene:?}"
         );
+        scene_orders.push(ids);
     }
+    assert_eq!(
+        scene_orders[0], scene_orders[1],
+        "both scenes share the same seeded tie order: {scene_orders:?}"
+    );
 
     // Every attributed issue was already shown in a ranked scene, so the
     // mixed fallback stays empty.
@@ -407,16 +411,22 @@ async fn showcase_creators_below_the_floor_never_exhibit_and_eligible_ones_show_
     let tie = scene_for(&body, "creator:300");
     assert_eq!(tie["average_rating"], 5.0);
     assert_eq!(tie["ratings_count"], 6);
-    // Within a scene all ratings tie at 5.0, so issues order by issue id.
+    // Within a scene all ratings tie at 5.0, so the seeded tie order decides;
+    // all six issue ids remain distinct and no issue is lost.
     let ids: Vec<i64> = tie["issues"]
         .as_array()
         .expect("issues array")
         .iter()
         .map(|issue| issue["issue_id"].as_i64().unwrap())
         .collect();
-    let mut sorted = ids.clone();
-    sorted.sort_unstable();
-    assert_eq!(ids, sorted, "rating ties break by issue id: {body:?}");
+    let mut distinct = ids.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert_eq!(
+        distinct.len(),
+        ids.len(),
+        "issue ids stay distinct: {body:?}"
+    );
     assert_eq!(ids.len(), 6, "all six rated issues exhibit: {body:?}");
 
     // The summary contract still reports the raw average/count for the

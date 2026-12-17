@@ -24,6 +24,33 @@ pub(super) fn shuffle_key(seed: u32, creator_key: &str) -> u64 {
     u64::from_be_bytes(bytes)
 }
 
+/// Stable per-seed tie key for ranked issues within one creator scene (#7224):
+/// equal-rated issues vary across seeds but stay deterministic within one.
+pub(super) fn issue_tie_key(seed: u32, issue_id: i64) -> u64 {
+    shuffle_key(seed, &format!("issue:{issue_id}"))
+}
+
+/// Order every pool's rated issues for one seed (#7224): personal rating stays
+/// primary, so a lower-rated issue never outranks a higher-rated usable one.
+/// Equal ratings break on the seeded tie key, then issue id for collisions.
+pub(super) fn order_pool_issues(
+    pools: &mut [super::CreatorPool],
+    ratings: &std::collections::HashMap<i64, f64>,
+    seed: u32,
+) {
+    for pool in pools {
+        pool.rated_issue_ids.sort_by(|a, b| {
+            ratings
+                .get(b)
+                .copied()
+                .partial_cmp(&ratings.get(a).copied())
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| issue_tie_key(seed, *a).cmp(&issue_tie_key(seed, *b)))
+                .then_with(|| a.cmp(b))
+        });
+    }
+}
+
 pub(super) fn encode(cursor: Cursor) -> String {
     format!("{TOKEN_PREFIX}{}.{}", cursor.seed, cursor.offset)
 }
@@ -109,5 +136,17 @@ mod tests {
         };
         assert_eq!(order(1), order(1));
         assert_ne!(order(1), order(2));
+    }
+
+    #[test]
+    fn issue_tie_order_is_stable_per_seed_and_varies_across_seeds() {
+        let ids: Vec<i64> = (1..=20).collect();
+        let order = |seed: u32| {
+            let mut sorted = ids.clone();
+            sorted.sort_by_cached_key(|id| (issue_tie_key(seed, *id), *id));
+            sorted
+        };
+        assert_eq!(order(5), order(5));
+        assert_ne!(order(5), order(6));
     }
 }
