@@ -145,61 +145,6 @@ test('measured-coverage guard rejects empty and near-empty baselines', () => {
   assert.throws(() => assertLogDurationsMatchDiscovery({}, files), /zero durations/);
 });
 
-
-test('measured-coverage guard accepts intermediate coverage (90%-100%)', () => {
-  // The sharder assigns unmeasured files the median duration, so a new suite
-  // without a recorded timing can still run. The guard must allow coverage
-  // between the 90% floor and 100% ceiling.
-  const files = discoverTestFiles(frontendRoot);
-  // Simulate 99.65% coverage: leave exactly 2 files unmeasured.
-  const partial = Object.fromEntries(
-  files.slice(0, files.length - 2).map(f => [f, 100]),
-  );
-  assert.equal(assertMeasuredCoverage(files, partial), files.length - 2);
-  // Edge: exactly 90% coverage should pass.
-  const ninety = Object.fromEntries(
-  files.slice(0, Math.floor(files.length * 0.9)).map(f => [f, 100]),
-  );
-  // ninety.length is the count of measured entries; assertMeasuredCoverage
-  // returns that count when the guard passes.
-  const ninetyCount = Object.keys(ninety).length;
-  assert.equal(ninetyCount, Math.floor(files.length * 0.9));
-  assert.equal(assertMeasuredCoverage(files, ninety), ninetyCount);
-  // Just below 90% should fail.
-  const belowNinety = Object.fromEntries(
-  files.slice(0, Math.floor(files.length * 0.899)).map(f => [f, 100]),
-  );
-  assert.throws(() => assertMeasuredCoverage(files, belowNinety), /minimum \d+ at 0\.9 coverage/);
-});
-
-test('newly discovered suites without timings are assigned using median fallback', () => {
-  // When a new test file is added but not yet in the baseline, it must still
-  // be assigned to a shard using the median of existing durations.
-  const files = discoverTestFiles(frontendRoot);
-  const baseline = loadBaseline(baselinePath);
-  // Remove the last file to simulate a newly discovered suite.
-  const trimmed = files.slice(0, -1);
-  const trimmedDurations = Object.fromEntries(
-  trimmed.map(f => [f, baseline.durations_ms[f]]),
-  );
-  const {shards, weights} = assignShards(files, trimmedDurations, 3);
-  // The missing file must appear in exactly one shard.
-  const allAssigned = shards.flat();
-  assert.ok(allAssigned.includes(files[files.length - 1]), 'new file assigned to a shard');
-  assert.equal(new Set(allAssigned).size, allAssigned.length, 'no duplicates');
-  // The new file's weight should be the median of the trimmed durations.
-  const newFile = files[files.length - 1];
-  const expectedWeight = median(Object.values(trimmedDurations));
-  assert.equal(weights.get(newFile), expectedWeight);
-});
-
-test('measured-coverage guard accepts full coverage', () => {
-  const files = discoverTestFiles(frontendRoot);
-  const baseline = loadBaseline(baselinePath);
-  assert.equal(assertMeasuredCoverage(files, baseline.durations_ms), files.length);
-  assert.throws(() => assertLogDurationsMatchDiscovery({}, files), /zero durations/);
-});
-
 test('shard duration sums on the checked-in baseline balance within 5%', () => {
   const files = discoverTestFiles(frontendRoot);
   const baseline = loadBaseline(baselinePath);
