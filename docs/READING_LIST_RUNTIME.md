@@ -26,10 +26,39 @@ unknown-provenance prerequisites. Converted rows remain audit data and are
 excluded from both loading and cycle validation, so an inert legacy cycle cannot
 veto a canonical Reading List write.
 
+## Personal modes: deployment gate (#7227, #7228)
+
+A shared definition seeds a new adoption. Existing personal mode, membership,
+order, skips and gates are not rewritten by a template edit. No mode migration
+or bulk conversion is required. Deploy the personal authority and authored
+frontier together, never separately.
+
+Before merging, use the exact candidate revision with an authorized **read-only**
+production connection in `DATABASE_URL`. From the repository root:
+
+```sh
+cargo run --locked -p comicpile-roll-service --example personal_mode_preflight
+```
+
+The audit uses a repeatable-read, read-only transaction and rolls it back. It
+lists mode differences and validates each affected owner's complete graph.
+Keep the detailed JSON private. Record revision, UTC time, target, exit status,
+counts and validation result in review. The last known comparison was three
+personal strict / template loose pairs: list/definition 1000185/169,
+1000186/170 and 1000187/171. Investigate missing, extra or changed pairs,
+including an empty result. Stop on a failed audit or any invalid graph; do
+not rewrite a list or weaken an explicit prerequisite to make it pass.
+
+A green build or synthetic fixture is not this preflight. After deployment,
+verify signed-in list and Roll behavior including the Black Hammer authored
+#13 before #12, release dates and explicit prerequisites before issue closure.
+
 ## One eligibility answer
 
 `reading_eligibility::evaluate` derives the first unread, non-collection-excluded
-Issue in each active Thread by natural position and ID. The snapshot validates the
+Issue in each active Thread. Strict authored order takes precedence over implicit
+series numbering. Unconstrained Threads retain natural position and ID.
+The snapshot validates the
 complete authoritative constraint set before exposing candidates. A persisted
 authoritative-prerequisite cycle is contained to its affected Threads: healthy Threads keep
 their frontiers, while cyclic Threads report a `reading_cycle` blocker with the

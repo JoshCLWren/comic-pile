@@ -8,6 +8,8 @@
 //! list membership on Undo without reversing later read events, and exposes
 //! the latest reversible snapshot only while it still applies.
 
+#[path = "reading_list_replacement/personal_graph.rs"]
+mod personal_graph;
 #[path = "reading_list_replacement/support.rs"]
 mod support;
 
@@ -49,6 +51,20 @@ async fn preview_is_read_only_and_targets_explicit_owned_list() {
         json!([ISSUE_MANUAL]),
         "{body}"
     );
+
+    let preview = body["after"].as_array().unwrap();
+    for (issue_id, identity) in [(ISSUE_A, 4026110), (ISSUE_B, 4026111)] {
+        let row = preview
+            .iter()
+            .find(|row| row["issue_id"] == issue_id)
+            .unwrap();
+        assert_eq!(row["external_issue_identity_id"], identity);
+    }
+    let manual = preview
+        .iter()
+        .find(|row| row["issue_id"] == ISSUE_MANUAL)
+        .unwrap();
+    assert!(manual.get("external_issue_identity_id").is_none());
 
     // A canceled preview writes nothing at all.
     assert_eq!(

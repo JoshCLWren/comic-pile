@@ -8,7 +8,7 @@ use crate::{
     db,
     global_cbl::{
         domain::load_snapshot_for_participation,
-        participation::{lock_reader, rebuild_participation},
+        participation::{lock_reader, seed_participation},
     },
     reading_list::{graph_preflight, list_from_row, load_entries},
     ApiError, AppState,
@@ -181,7 +181,7 @@ pub(crate) async fn adopt_definition(
     let snapshot = load_snapshot_for_participation(&tx, definition_id)
         .await?
         .ok_or_else(not_found)?;
-    rebuild_participation(&tx, user.id(), list_id, &snapshot).await?;
+    seed_participation(&tx, user.id(), list_id, &snapshot).await?;
     graph_preflight(&tx, user).await?;
     let participation = load_participation_in_tx(&tx, user.id(), list_id).await?;
     tx.commit().await.map_err(db::query_error)?;

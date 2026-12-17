@@ -2289,7 +2289,7 @@ pub async fn cbl_adoption_commit(
     if let Some(err) = validate_commit_request(&request) {
         return Err(err);
     }
-    match do_cbl_adoption_commit(&state, auth.id(), list_id, request).await {
+    match do_cbl_adoption_commit(&state, auth, list_id, request).await {
         Ok((status, resp)) => Ok((status, Json(resp))),
         Err(e) => Err(map_commit_error(e)),
     }
@@ -2301,6 +2301,7 @@ enum CommitErr {
     /// The reader already owns this source (#6634). A second "add" must stop
     /// instead of silently reusing or re-pointing the existing list.
     AlreadyAdopted(String),
+    GraphCycle(String),
     #[allow(dead_code)]
     NotFound(String),
     #[allow(dead_code)]
@@ -2393,6 +2394,7 @@ fn map_commit_error(e: CommitErr) -> (StatusCode, Json<JsonValue>) {
             Json(serde_json::json!({"detail": msg})),
         ),
         CommitErr::Unexpected(_) => adoption_unexpected(),
+        CommitErr::GraphCycle(message) => adoption_conflict("reading_constraint_cycle", &message),
         CommitErr::Db(api) => {
             if api.is_database_unavailable() {
                 (
@@ -2582,10 +2584,11 @@ async fn store_cbl_adoption_receipt(
 
 async fn do_cbl_adoption_commit(
     state: &Arc<AppState>,
-    user_id: i32,
+    auth: AuthenticatedUser,
     list_id: i32,
     request: CblAdoptionCommitRequest,
 ) -> Result<(StatusCode, CblAdoptionCommitResponseWire), CommitErr> {
+    let user_id = auth.id();
     let mut client = checkout(state).await.map_err(CommitErr::Db)?;
     let tx = client.build_transaction().start().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
@@ -2729,10 +2732,14 @@ async fn do_cbl_adoption_commit(
     // identity. `custom_cbl_source_links` owns that identity, so neither a
     // display name nor any legacy Plan decides which list is updated:
     // same-name sources and other readers can never collide.
+    let mut overlap_decisions = request
+        .overlap_decisions
+        .clone()
+        .unwrap_or_else(|| serde_json::json!([]));
     let (canonical_list_id, current_version, previous_selections, canonical_name) = {
         let link = tx
             .run_query_opt(
-                "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json, l.name
+                "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json, l.name, sl.overlap_decisions_json
                  FROM custom_cbl_source_links sl
                  JOIN custom_cbl_lists l ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
                  WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2
@@ -2760,6 +2767,20 @@ async fn do_cbl_adoption_commit(
                         "Reading List version mismatch: expected {expected}, current {version}"
                     )));
                 }
+            }
+            // Source answers are opaque preview IDs, not executable volume
+            // mappings. Preserve the prior receipt choices; never claim to
+            // install new answers over a reader's explicit personal rules.
+            let saved: Option<JsonValue> = row.get(4);
+            if overlap_decisions != serde_json::json!([])
+                && saved.as_ref() != Some(&overlap_decisions)
+            {
+                return Err(CommitErr::Adoption(
+                    "Review overlapping series on your saved Reading List before updating this source.".into(),
+                ));
+            }
+            if let Some(saved) = saved {
+                overlap_decisions = saved;
             }
             (linked_list_id, version, selections, name)
         } else {
@@ -2854,29 +2875,31 @@ async fn do_cbl_adoption_commit(
     // excluded now must not survive in the list or its reader/Queue projections.
     // Removal is scoped to issues this source previously adopted, so manually
     // added entries or entries from other sources remain.
+    let mut membership_changed = false;
     if !previous_source_issue_ids.is_empty() {
-        tx.run_execute(
-            "DELETE FROM custom_cbl_entries e
+        membership_changed =
+            tx.run_execute(
+                "DELETE FROM custom_cbl_entries e
              USING custom_cbl_lists l
              WHERE e.list_id = l.id
                AND l.user_id = $1 AND e.list_id = $2
                AND e.issue_id = ANY($3::int[])
                AND e.issue_id <> ALL($4::int[])",
-            &[
-                &user_id,
-                &canonical_list_id,
-                &previous_source_issue_ids,
-                &adopted_issue_ids,
-            ],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("reconcile reading list entries: {e}"))
-            }
-        })?;
+                &[
+                    &user_id,
+                    &canonical_list_id,
+                    &previous_source_issue_ids,
+                    &adopted_issue_ids,
+                ],
+            )
+            .await
+            .map_err(|e| {
+                if crate::db::is_transport_failure(&e) {
+                    CommitErr::Db(ApiError::database_unavailable())
+                } else {
+                    CommitErr::Unexpected(format!("reconcile reading list entries: {e}"))
+                }
+            })? != 0;
     }
 
     // Insert the missing entries with one set-based statement rather than one
@@ -2885,8 +2908,9 @@ async fn do_cbl_adoption_commit(
     // floor for an empty list, so there is no unchecked i32 + 1 in Rust. The
     // NOT EXISTS guard keeps repeated commits idempotent (#5523).
     if !adopted_issue_ids.is_empty() {
-        tx.run_execute(
-            r#"
+        membership_changed |=
+            tx.run_execute(
+                r#"
             INSERT INTO custom_cbl_entries
               (list_id, issue_id, position, created_at, is_checkpoint,
                checkpoint_target_issue_ids, gate, skipped)
@@ -2903,16 +2927,16 @@ async fn do_cbl_adoption_commit(
                 WHERE existing.list_id = $1 AND existing.issue_id = ids.issue_id
             )
             "#,
-            &[&canonical_list_id, &adopted_issue_ids],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("insert reading list entries: {e}"))
-            }
-        })?;
+                &[&canonical_list_id, &adopted_issue_ids],
+            )
+            .await
+            .map_err(|e| {
+                if crate::db::is_transport_failure(&e) {
+                    CommitErr::Db(ApiError::database_unavailable())
+                } else {
+                    CommitErr::Unexpected(format!("insert reading list entries: {e}"))
+                }
+            })? != 0;
     }
 
     // Persist the committed source identity, checkbox decisions and approved
@@ -2925,10 +2949,6 @@ async fn do_cbl_adoption_commit(
         "series_overrides": series_overrides_raw,
         "adopted_issue_ids": adopted_issue_ids,
     });
-    let overlap_decisions = request
-        .overlap_decisions
-        .clone()
-        .unwrap_or_else(|| serde_json::json!([]));
     // The link's list ID is immutable on conflict: a concurrent or stale write
     // can never silently re-point this source at another Reading List. The
     // reader-row lock above serializes adoption writers, so the returned ID
@@ -2995,6 +3015,19 @@ async fn do_cbl_adoption_commit(
             CommitErr::Unexpected(e.to_string())
         }
     })?;
+
+    // One bounded owner snapshot, only if the entry set changed. The reader
+    // lock is held and a refusal rolls back the source link and membership
+    // before there is any receipt. Exact replays return before this point.
+    if membership_changed {
+        crate::reading_list::graph_preflight(&tx, auth)
+            .await
+            .map_err(|error| match error {
+                ApiError::Conflict(message) => CommitErr::GraphCycle(message),
+                ApiError::Unprocessable(message) => CommitErr::Adoption(message),
+                error => CommitErr::Db(error),
+            })?;
+    }
 
     let status = if request.list_version.is_some() {
         StatusCode::OK
