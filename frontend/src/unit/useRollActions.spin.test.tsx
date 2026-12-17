@@ -149,6 +149,26 @@ describe('authoritative spin activation (#6046)', () => {
     expect(enterRatingView).toHaveBeenCalledWith(903, 2, expect.objectContaining({ thread_id: 903 }))
   })
 
+  it('keeps one launch context through the draw and clears it when the offer ends', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+    const launch = { x: 0.25, y: -0.5, seed: 0x1234 }
+
+    act(() => { result.current.actions.handleRoll(launch) })
+    expect(result.current.actions.launch).toEqual(launch)
+    await flushMicrotasks()
+    expect(result.current.actions.spin?.launch).toEqual(launch)
+    expect(roll).toHaveBeenCalledTimes(1)
+
+    const token = result.current.actions.spin?.token ?? 0
+    act(() => { result.current.actions.handleSettled(token, 4) })
+    expect(result.current.actions.launch).toEqual(launch)
+    act(() => { result.current.state.setIsRatingView(true) })
+    act(() => { result.current.state.setIsRatingView(false) })
+    expect(result.current.actions.launch).toBeNull()
+  })
+
   it('uses returned identity when a pool refresh changes the numeric face', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(5, 1)))
