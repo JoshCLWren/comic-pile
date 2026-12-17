@@ -19,13 +19,15 @@ export function IssueAffinityPanel({ issueId }: { issueId: number }) {
   const { data, isPending, isError } = useIssueAffinity(issueId)
   // The response always carries a numeric estimate for an owned target;
   // insufficient evidence is the explicit 3.5 default.
-  const estimate = data?.estimate ?? null
-  const dataSupported = data?.status === 'ready'
-  const summary = dataSupported && data ? provenance(data) : 'Default estimate'
-  const averageHint =
-    dataSupported && data && data.model !== 'personal_mean' && data.personal_mean != null
-      ? ` · your average ${stars(data.personal_mean)}`
-      : ''
+  // Round displayed estimate and displayed personal baseline to nearest 0.5
+  // in legal range 0.5–5.0, deterministic half-up ties.
+  // 3.24→3.0, 3.25→3.5, 3.74→3.5, 3.75→4.0, 4.82→5.0.
+  // Consistent one decimal place.
+  const roundHalf = (value: number) => {
+    return (Math.round(value * 2) / 2).toFixed(1)
+  }
+  const estimate = data?.estimate != null ? roundHalf(data.estimate) : '3.5'
+  const personalMean = data?.personal_mean != null ? roundHalf(data.personal_mean) : null
   return (
     <div
       role="status"
