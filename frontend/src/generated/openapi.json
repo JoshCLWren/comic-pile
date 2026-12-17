@@ -10298,277 +10298,6 @@
         ],
         "type": "object"
       },
-      "NativeSeriesMappingPreviewCounts": {
-        "properties": {
-          "already_confirmed": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "excluded_special": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "needs_review_ambiguous": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "needs_review_conflict": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "safe_exact_match": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "unresolved": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "already_confirmed",
-          "safe_exact_match",
-          "needs_review_ambiguous",
-          "needs_review_conflict",
-          "unresolved",
-          "excluded_special"
-        ],
-        "type": "object"
-      },
-      "NativeSeriesMappingPreviewProviderSeries": {
-        "description": "Wire-exact mirror of `app/schemas/catalog.py::SeriesMappingPreviewProviderSeries`.\n\nPydantic coerces `start_year` and `count_of_issues` from strings to integers;\nthe conversion helper below does the same so the generated contract types\nthese as integers rather than `unknown`.",
-        "properties": {
-          "count_of_issues": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "image": {},
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "publisher": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "site_detail_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "start_year": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "type": "object"
-      },
-      "NativeSeriesMappingPreviewRequest": {
-        "description": "Request contract for `app/schemas/catalog.py::SeriesMappingPreviewRequest`.",
-        "properties": {
-          "origin_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "provider": {
-            "type": "string"
-          },
-          "provider_series_external_id": {
-            "type": "string"
-          },
-          "scope_mode": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "origin_issue_id",
-          "provider",
-          "provider_series_external_id"
-        ],
-        "type": "object"
-      },
-      "NativeSeriesMappingPreviewResponse": {
-        "description": "Wire-exact mirror of `app/schemas/catalog.py::SeriesMappingPreviewResponse`.\n\nEvery field is always emitted, including the nullable ones and the two\ndefaults (`metadata_refresh_required: false`, `reason: null`). Internal plan\nfields (`_identity_metadata`, `_provider_metadata`, `confidence`, `_roster_*`,\n`_sibling_roster`, `_is_origin`, `_roster_only`) are deliberately absent: the\nPython Pydantic model drops them, so a raw `Value` would leak them and omit\nthe defaults.",
-        "properties": {
-          "counts": {
-            "$ref": "#/components/schemas/NativeSeriesMappingPreviewCounts"
-          },
-          "expires_at": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "issued_at": {
-            "format": "double",
-            "type": "number"
-          },
-          "preview_token": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "provider_series": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/NativeSeriesMappingPreviewProviderSeries"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/NativeSeriesMappingPreviewRow"
-            },
-            "type": "array"
-          },
-          "scope": {
-            "$ref": "#/components/schemas/NativeSeriesMappingPreviewScope"
-          }
-        },
-        "required": [
-          "scope",
-          "counts",
-          "rows",
-          "issued_at"
-        ],
-        "type": "object"
-      },
-      "NativeSeriesMappingPreviewRow": {
-        "description": "Wire-exact mirror of `app/schemas/catalog.py::SeriesMappingPreviewRow`.\n\nEvery field is always emitted, including the nullable ones and the two\ndefaults (`metadata_refresh_required: false`, `reason: null`). Internal plan\nfields (`_identity_metadata`, `_provider_metadata`, `confidence`, `_roster_*`,\n`_sibling_roster`, `_is_origin`, `_roster_only`) are deliberately absent: the\nPython Pydantic model drops them, so a raw `Value` would leak them and omit\nthe defaults.",
-        "properties": {
-          "classification": {
-            "type": "string"
-          },
-          "current_mapping_status": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "default_selected": {
-            "type": "boolean"
-          },
-          "external_id": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "metadata_refresh_required": {
-            "type": "boolean"
-          },
-          "proposed_mapping": {
-            "type": "boolean"
-          },
-          "provider": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "row_id": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "thread_title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "row_id",
-          "issue_id",
-          "issue_number",
-          "classification",
-          "proposed_mapping",
-          "default_selected",
-          "metadata_refresh_required"
-        ],
-        "type": "object"
-      },
-      "NativeSeriesMappingPreviewScope": {
-        "properties": {
-          "basis": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "origin_issue_id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "scope_key": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "series_label": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "origin_issue_id"
-        ],
-        "type": "object"
-      },
       "NativeSetCurrentIssueRequest": {
         "description": "Request body of `POST /api/v1/threads/{thread_id}:setCurrentIssue`.",
         "properties": {
@@ -15697,42 +15426,29 @@
         "type": "object"
       },
       "SeriesMappingPreviewCounts": {
-        "description": "Schema for classification counts in preview responses.",
         "properties": {
           "already_confirmed": {
-            "description": "Number of already confirmed mappings",
-            "minimum": 0.0,
-            "title": "Already Confirmed",
+            "format": "int64",
             "type": "integer"
           },
           "excluded_special": {
-            "description": "Number of excluded special/annual issues",
-            "minimum": 0.0,
-            "title": "Excluded Special",
+            "format": "int64",
             "type": "integer"
           },
           "needs_review_ambiguous": {
-            "description": "Number of issues needing review due to ambiguity",
-            "minimum": 0.0,
-            "title": "Needs Review Ambiguous",
+            "format": "int64",
             "type": "integer"
           },
           "needs_review_conflict": {
-            "description": "Number of issues needing review due to conflicts",
-            "minimum": 0.0,
-            "title": "Needs Review Conflict",
+            "format": "int64",
             "type": "integer"
           },
           "safe_exact_match": {
-            "description": "Number of safe exact matches",
-            "minimum": 0.0,
-            "title": "Safe Exact Match",
+            "format": "int64",
             "type": "integer"
           },
           "unresolved": {
-            "description": "Number of unresolved issues",
-            "minimum": 0.0,
-            "title": "Unresolved",
+            "format": "int64",
             "type": "integer"
           }
         },
@@ -15744,122 +15460,67 @@
           "unresolved",
           "excluded_special"
         ],
-        "title": "SeriesMappingPreviewCounts",
         "type": "object"
       },
       "SeriesMappingPreviewProviderSeries": {
-        "description": "Schema for provider series information in preview responses.",
+        "description": "Wire-exact mirror of `app/schemas/catalog.py::SeriesMappingPreviewProviderSeries`.\n\nPydantic coerces `start_year` and `count_of_issues` from strings to integers;\nthe conversion helper below does the same so the generated contract types\nthese as integers rather than `unknown`.",
         "properties": {
           "count_of_issues": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Total number of issues in the series",
-            "title": "Count Of Issues"
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "id": {
-            "description": "Provider series ID",
-            "title": "Id",
             "type": "string"
           },
-          "image": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Image information",
-            "title": "Image"
-          },
+          "image": {},
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Series name, when provider metadata is available",
-            "title": "Name"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "publisher": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Publisher name",
-            "title": "Publisher"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "site_detail_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "URL to the series on the provider site",
-            "title": "Site Detail Url"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "start_year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Start year",
-            "title": "Start Year"
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
           "id"
         ],
-        "title": "SeriesMappingPreviewProviderSeries",
         "type": "object"
       },
       "SeriesMappingPreviewRequest": {
-        "description": "Schema for series mapping preview requests.",
+        "description": "Request contract for `app/schemas/catalog.py::SeriesMappingPreviewRequest`.",
         "properties": {
           "origin_issue_id": {
-            "description": "The anchor issue ID for the mapping preview",
-            "minimum": 1.0,
-            "title": "Origin Issue Id",
+            "format": "int32",
             "type": "integer"
           },
           "provider": {
-            "description": "External provider name (e.g., comicvine)",
-            "minLength": 1,
-            "title": "Provider",
             "type": "string"
           },
           "provider_series_external_id": {
-            "description": "Provider-specific series identifier",
-            "minLength": 1,
-            "title": "Provider Series External Id",
             "type": "string"
           },
           "scope_mode": {
-            "default": "confirmed_origin",
-            "description": "Preview scope mode: 'confirmed_origin' (generic, requires confirmed origin evidence for sibling scope) or 'queue_thread_bootstrap' (queue repair may propose the anchor's whole owned thread, including its first issue)",
-            "title": "Scope Mode",
             "type": "string"
           }
         },
@@ -15868,199 +15529,126 @@
           "provider",
           "provider_series_external_id"
         ],
-        "title": "SeriesMappingPreviewRequest",
         "type": "object"
       },
       "SeriesMappingPreviewResponse": {
-        "description": "Schema for series mapping preview responses.",
+        "description": "Wire-exact mirror of `app/schemas/catalog.py::SeriesMappingPreviewResponse`.\n\nEvery field is always emitted, including the nullable ones and the two\ndefaults (`metadata_refresh_required: false`, `reason: null`). Internal plan\nfields (`_identity_metadata`, `_provider_metadata`, `confidence`, `_roster_*`,\n`_sibling_roster`, `_is_origin`, `_roster_only`) are deliberately absent: the\nPython Pydantic model drops them, so a raw `Value` would leak them and omit\nthe defaults.",
         "properties": {
           "counts": {
-            "$ref": "#/components/schemas/SeriesMappingPreviewCounts",
-            "description": "Classification counts"
+            "$ref": "#/components/schemas/SeriesMappingPreviewCounts"
           },
           "expires_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Token expiration timestamp (Unix epoch)",
-            "title": "Expires At"
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "issued_at": {
-            "description": "Token issuance timestamp (Unix epoch)",
-            "title": "Issued At",
+            "format": "double",
             "type": "number"
           },
           "preview_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Preview token when scope is available",
-            "title": "Preview Token"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "provider_series": {
-            "anyOf": [
+            "oneOf": [
               {
                 "$ref": "#/components/schemas/SeriesMappingPreviewProviderSeries"
               },
               {
                 "type": "null"
               }
-            ],
-            "description": "Provider series information"
+            ]
           },
           "rows": {
-            "description": "Individual issue mappings",
             "items": {
               "$ref": "#/components/schemas/SeriesMappingPreviewRow"
             },
-            "title": "Rows",
             "type": "array"
           },
           "scope": {
-            "$ref": "#/components/schemas/SeriesMappingPreviewScope",
-            "description": "Scope information"
+            "$ref": "#/components/schemas/SeriesMappingPreviewScope"
           }
         },
         "required": [
           "scope",
           "counts",
+          "rows",
           "issued_at"
         ],
-        "title": "SeriesMappingPreviewResponse",
         "type": "object"
       },
       "SeriesMappingPreviewRow": {
-        "description": "Schema for individual rows in preview responses.",
+        "description": "Wire-exact mirror of `app/schemas/catalog.py::SeriesMappingPreviewRow`.\n\nEvery field is always emitted, including the nullable ones and the two\ndefaults (`metadata_refresh_required: false`, `reason: null`). Internal plan\nfields (`_identity_metadata`, `_provider_metadata`, `confidence`, `_roster_*`,\n`_sibling_roster`, `_is_origin`, `_roster_only`) are deliberately absent: the\nPython Pydantic model drops them, so a raw `Value` would leak them and omit\nthe defaults.",
         "properties": {
           "classification": {
-            "description": "Classification: already_confirmed, safe_exact_match, needs_review_ambiguous, needs_review_conflict, unresolved, excluded_special",
-            "title": "Classification",
             "type": "string"
           },
           "current_mapping_status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Current mapping status if any",
-            "title": "Current Mapping Status"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "default_selected": {
-            "description": "Whether this safe mapping or verified metadata refresh is selected by default",
-            "title": "Default Selected",
             "type": "boolean"
           },
           "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Provider-specific identifier",
-            "title": "External Id"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "issue_id": {
-            "description": "Internal issue ID",
-            "title": "Issue Id",
+            "format": "int32",
             "type": "integer"
           },
           "issue_number": {
-            "description": "Issue number",
-            "title": "Issue Number",
             "type": "string"
           },
           "metadata_refresh_required": {
-            "default": false,
-            "description": "Verified existing identity has no usable metadata and may be refreshed without replacing it",
-            "title": "Metadata Refresh Required",
             "type": "boolean"
           },
           "proposed_mapping": {
-            "description": "Whether this issue would be mapped in the proposed scope",
-            "title": "Proposed Mapping",
             "type": "boolean"
           },
           "provider": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "External provider name",
-            "title": "Provider"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Explanation for the classification",
-            "title": "Reason"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "row_id": {
-            "description": "Stable row identifier, for example 'issue:789'",
-            "title": "Row Id",
             "type": "string"
           },
           "thread_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Thread ID if the issue belongs to a thread",
-            "title": "Thread Id"
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "thread_title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Thread title if applicable",
-            "title": "Thread Title"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Issue title",
-            "title": "Title"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -16069,58 +15657,36 @@
           "issue_number",
           "classification",
           "proposed_mapping",
-          "default_selected"
+          "default_selected",
+          "metadata_refresh_required"
         ],
-        "title": "SeriesMappingPreviewRow",
         "type": "object"
       },
       "SeriesMappingPreviewScope": {
-        "description": "Schema for the scope information in preview responses.",
         "properties": {
           "basis": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Basis for scope determination",
-            "title": "Basis"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "origin_issue_id": {
-            "description": "Origin issue ID",
-            "title": "Origin Issue Id",
+            "format": "int32",
             "type": "integer"
           },
           "scope_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Opaque scope key when available",
-            "title": "Scope Key"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "series_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Series label when available",
-            "title": "Series Label"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
-            "description": "Scope status: 'available' or 'unavailable'",
-            "title": "Status",
             "type": "string"
           }
         },
@@ -16128,7 +15694,6 @@
           "status",
           "origin_issue_id"
         ],
-        "title": "SeriesMappingPreviewScope",
         "type": "object"
       },
       "SetCurrentIssueRequest": {
@@ -18772,54 +18337,6 @@
           "metrics"
         ],
         "x-comicpile-native-v2": true
-      }
-    },
-    "/api/v1/catalog/series-mappings/preview": {
-      "post": {
-        "description": "Preview a series mapping with safe scoping and classification.\n\nThis endpoint provides a read-only preview of what issues would be mapped\nto a selected ComicVine series, with safe scoping rules and classification\nof each issue mapping status.\n\nArgs:\n    request: Preview request with origin issue, provider, and series ID.\n    current_user: Authenticated user for authorization.\n    db: Database session.\n\nReturns:\n    Preview response with scope information, counts, and classified rows.",
-        "operationId": "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SeriesMappingPreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SeriesMappingPreviewResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Preview Series Mapping",
-        "tags": [
-          "catalog",
-          "catalog"
-        ]
       }
     },
     "/api/v1/creators": {
@@ -29219,7 +28736,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NativeSeriesMappingPreviewRequest"
+                "$ref": "#/components/schemas/SeriesMappingPreviewRequest"
               }
             }
           },
@@ -29230,7 +28747,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeSeriesMappingPreviewResponse"
+                  "$ref": "#/components/schemas/SeriesMappingPreviewResponse"
                 }
               }
             },
