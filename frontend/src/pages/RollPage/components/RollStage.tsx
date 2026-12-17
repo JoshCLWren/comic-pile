@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { AmbientCoverGallery } from '../../../components/AmbientCoverGallery'
@@ -70,7 +70,7 @@ export function RollStage({
     setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
   }, [])
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     measure()
     const node = stageRef.current
     if (node == null || typeof ResizeObserver === 'undefined') return
