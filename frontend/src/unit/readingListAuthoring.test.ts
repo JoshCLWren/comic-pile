@@ -199,7 +199,7 @@ describe('describeCyclePath', () => {
       (issueId) => (issueId === 1 ? 'Starman #55' : 'All-Star Comics #1'),
     )
     expect(message).toBe(
-      'This order would create a reading cycle: Starman #55 → All-Star Comics #1 → Starman #55. Change the sequence and try again.',
+      'This order would create a reading cycle: Starman #55 → All-Star Comics #1 → Starman #55. Revise this order and try again, or discard the draft to keep the saved order.',
     )
   })
 
@@ -228,7 +228,7 @@ describe('describeCyclePath', () => {
       () => 'Issue #99001',
     )
     expect(message).toBe(
-      'This order would create a reading cycle: Starman #55 → JSA #1 → Starman #55. Change the sequence and try again.',
+      'This order would create a reading cycle: Starman #55 → JSA #1 → Starman #55. Conflicting requirements: list Other. Revise this order and try again, or discard the draft to keep the saved order.',
     )
     expect(message).not.toContain('Issue #99001')
   })

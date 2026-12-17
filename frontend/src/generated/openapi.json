@@ -21969,6 +21969,9 @@
           "404": {
             "description": "Issue not owned"
           },
+          "409": {
+            "description": "Identity change would introduce a reading cycle; nothing changed"
+          },
           "422": {
             "description": "Validation failed"
           }
@@ -22079,6 +22082,9 @@
           "404": {
             "description": "Issue not owned"
           },
+          "409": {
+            "description": "Identity change would introduce a reading cycle; nothing changed"
+          },
           "422": {
             "description": "Validation failed"
           }
@@ -22142,6 +22148,9 @@
           },
           "404": {
             "description": "Issue not owned"
+          },
+          "409": {
+            "description": "Identity change would introduce a reading cycle; nothing changed"
           },
           "422": {
             "description": "Validation failed"
@@ -22423,7 +22432,7 @@
             "description": "Reading order not found"
           },
           "409": {
-            "description": "ComicVine issue already exists for this reader"
+            "description": "An issue already exists or the import would introduce a reading cycle"
           },
           "422": {
             "description": "Validation failed"
@@ -22683,6 +22692,9 @@
           },
           "404": {
             "description": "Reading order not found"
+          },
+          "409": {
+            "description": "Import would introduce a reading cycle; nothing changed"
           },
           "422": {
             "description": "Validation failed"
@@ -23818,6 +23830,16 @@
             },
             "description": "Dependency not found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The note would change a historical prerequisite's execution; nothing changed"
+          },
           "415": {
             "description": "Body is not application/json (plain text)"
           },
@@ -24122,6 +24144,9 @@
           },
           "404": {
             "description": "Definition or caller's adoption not found"
+          },
+          "409": {
+            "description": "Removing the adoption would introduce a reading cycle; nothing changed"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -26096,6 +26121,9 @@
           "404": {
             "description": "Constraint not found"
           },
+          "409": {
+            "description": "The requested repair would create a new reading cycle; nothing changed"
+          },
           "500": {
             "description": "Invalid reading snapshot"
           },
@@ -26180,8 +26208,8 @@
           "401": {
             "description": "Not authenticated"
           },
-          "409": {
-            "description": "Projected reading graph would cycle; nothing was changed"
+          "422": {
+            "description": "Invalid projected graph, including a structured reading_list_cycle path; nothing changed"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -26338,6 +26366,9 @@
           "404": {
             "description": "Reading List not found"
           },
+          "409": {
+            "description": "Deleting the list would introduce a reading cycle; nothing changed"
+          },
           "503": {
             "description": "Database temporarily unavailable"
           }
@@ -26442,10 +26473,10 @@
             "description": "Reading List not found"
           },
           "409": {
-            "description": "Predecessor changes must be acknowledged"
+            "description": "Stale version or unacknowledged predecessor changes"
           },
           "422": {
-            "description": "Invalid Issue or checkpoint"
+            "description": "Invalid Issue, checkpoint or projected graph, including a structured reading_list_cycle path"
           }
         },
         "security": [
@@ -26663,6 +26694,9 @@
           },
           "404": {
             "description": "Abandonment not found for this reader"
+          },
+          "409": {
+            "description": "Restored participation conflicts with current reading order; nothing changed"
           }
         },
         "security": [
@@ -29182,7 +29216,7 @@
             "description": "Authentication required"
           },
           "409": {
-            "description": "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, or idempotency_conflict"
+            "description": "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, idempotency_conflict, or a projected reading graph cycle"
           },
           "422": {
             "description": "invalid_approved_row"

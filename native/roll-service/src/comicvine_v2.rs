@@ -1509,6 +1509,7 @@ pub async fn list_corrections(
         (status = 401, description = "Invalid or revoked access token"),
         (status = 403, description = "CSRF validation failed"),
         (status = 404, description = "Issue not owned"),
+        (status = 409, description = "Identity change would introduce a reading cycle; nothing changed"),
         (status = 422, description = "Validation failed"),
     ),
     security(("HTTPBearer" = []))
@@ -1526,8 +1527,10 @@ pub async fn confirm_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
+    let before = crate::reading_graph::write_guard::before_issue_identity_change(&tx, user).await?;
     let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
+    crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
     // Release the pooled connection before inline hydration checks one out;
     // on a small pool the handler holding it would starve the hydrator.
@@ -1590,6 +1593,7 @@ async fn hydrate_confirmed_identity_if_configured(
         (status = 401, description = "Invalid or revoked access token"),
         (status = 403, description = "CSRF validation failed"),
         (status = 404, description = "Issue not owned"),
+        (status = 409, description = "Identity change would introduce a reading cycle; nothing changed"),
         (status = 422, description = "Validation failed"),
     ),
     security(("HTTPBearer" = []))
@@ -1610,6 +1614,7 @@ pub async fn replace_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
+    let before = crate::reading_graph::write_guard::before_issue_identity_change(&tx, user).await?;
     // Python `reason or "replaced by user"`.
     let reason = request
         .reason
@@ -1627,6 +1632,7 @@ pub async fn replace_identity(
     .map_err(db::query_error)?;
     let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
+    crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
     drop(connection);
     response.metadata_hydration = hydrate_confirmed_identity_if_configured(
@@ -1654,6 +1660,7 @@ pub async fn replace_identity(
         (status = 401, description = "Invalid or revoked access token"),
         (status = 403, description = "CSRF validation failed"),
         (status = 404, description = "Issue not owned"),
+        (status = 409, description = "Identity change would introduce a reading cycle; nothing changed"),
         (status = 422, description = "Validation failed"),
     ),
     security(("HTTPBearer" = []))
@@ -1668,6 +1675,7 @@ pub async fn remove_identity(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
+    let before = crate::reading_graph::write_guard::before_issue_identity_change(&tx, user).await?;
     let updated = tx
         .execute(
             "UPDATE issue_external_identity_mappings m \
@@ -1686,6 +1694,7 @@ pub async fn remove_identity(
         )));
     }
     let response = identity_state(&tx, user.id(), issue_id).await?;
+    crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
 }
@@ -2196,6 +2205,7 @@ struct SimEntry {
         (status = 401, description = "Invalid or revoked access token"),
         (status = 403, description = "CSRF validation failed"),
         (status = 404, description = "Reading order not found"),
+        (status = 409, description = "Import would introduce a reading cycle; nothing changed"),
         (status = 422, description = "Validation failed"),
         (status = 502, description = "ComicVine returned an error or an incomplete roster"),
         (status = 503, description = "ComicVine is not configured"),
@@ -2316,6 +2326,13 @@ pub async fn import_series(
         .first()
         .copied();
     let thread_created = reused_thread_id.is_none();
+    // A new thread has no prior constraints or owned membership to alter.
+    // A reused thread may reseat existing issues and change volume evidence.
+    let before = if thread_created {
+        None
+    } else {
+        Some(crate::option_inputs::load_inputs_in_transaction(&tx, user).await?)
+    };
 
     // (status, total_issues, next_unread_issue_id) of a reused thread, used for
     // the Python adoption reopen rule below.
@@ -2852,6 +2869,7 @@ pub async fn import_series(
         response.position = Some(target);
         response.total_items = Some(total as i32);
     }
+    crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok((StatusCode::CREATED, Json(response)))
 }

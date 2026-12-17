@@ -364,6 +364,9 @@ pub(super) fn analyze_cycles(
                     break;
                 }
                 if members.contains(&edge.target_issue_id) {
+                    problem
+                        .cyclic_edge_pairs
+                        .insert((edge.source_issue_id, edge.target_issue_id));
                     if problem.affected_edges.len() < MAX_REPORTED_EDGES {
                         problem.affected_edges.push(edge.clone());
                     }

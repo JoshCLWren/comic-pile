@@ -396,7 +396,10 @@ pub(crate) async fn restore(
     .await
     .map_err(db::query_error)?;
     queue_exclusions::renormalize_active_queue(tx, user_id).await?;
-    crate::stop_reading_support::refresh_blocked_containing_cycles(tx, user).await?;
+    // Restored exclusions and skipped entries can reintroduce a wait that
+    // conflicts with an order added while they were inactive. Do not turn
+    // read-path containment into permission to commit that conflicting graph.
+    crate::stop_reading_support::validate_and_refresh_blocked(tx, user).await?;
     load_operation(tx, user_id, list_id, operation_id, false).await
 }
 

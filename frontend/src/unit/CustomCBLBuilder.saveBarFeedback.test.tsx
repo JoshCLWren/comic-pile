@@ -91,7 +91,7 @@ describe('Reading List save bar feedback (#6924)', () => {
         path: [{
           source_issue_id: 26360, source_issue_name: 'Starman #55', source_thread_id: 180,
           target_issue_id: 30001, target_issue_name: 'All-Star Comics #1', target_thread_id: 9001,
-          origin: 'prerequisite', prerequisite_origin: 'manual', provenance: [],
+          origin: 'list JSA strict order', prerequisite_origin: null, provenance: [],
         }],
       } },
     }]
@@ -99,11 +99,15 @@ describe('Reading List save bar feedback (#6924)', () => {
 
     const alert = await within(bar).findByRole('alert')
     expect(alert).toHaveTextContent('Starman #55 → All-Star Comics #1')
+    expect(alert).toHaveTextContent('Conflicting requirements: list JSA strict order')
+    expect(alert).toHaveTextContent('discard the draft to keep the saved order')
     expect(alert).not.toHaveTextContent('26360')
     expect(within(bar).getByText('Save failed')).toBeInTheDocument()
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(within(bar).queryByText('Changes saved')).not.toBeInTheDocument()
     expectDraftKept(bar)
+    fireEvent.click(within(bar).getByRole('button', { name: 'Discard changes' }))
+    await waitFor(() => expect(screen.getByLabelText('Skip Starman series in this list')).not.toBeChecked())
     expect(transport.calls(PUT)).toHaveLength(1)
   })
 
