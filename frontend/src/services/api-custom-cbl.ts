@@ -30,7 +30,7 @@ export function unresolvedDefinitionEntryId(reference: components['schemas']['Gl
 }
 
 /** Strict lists gate every entry on all earlier entries; loose lists only gate explicit intents. */
-export type ReadingListMode = 'strict' | 'loose'
+export type ReadingListMode = 'strict' | 'loose' | 'unordered'
 
 /** Positional intent for one member Issue in a Reading List. */
 export type ReadingListGate = 'none' | 'hold' | 'after_previous'

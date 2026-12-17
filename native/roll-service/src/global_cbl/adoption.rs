@@ -104,7 +104,7 @@ pub(crate) async fn adopt_definition(
 
     let header = tx
         .query_opt(
-            "SELECT id, name, description, mode \
+            "SELECT id, name, description \
              FROM global_cbl_definitions WHERE id = $1 FOR SHARE",
             &[&definition_id],
         )
@@ -113,9 +113,9 @@ pub(crate) async fn adopt_definition(
     let header = header.ok_or_else(not_found)?;
     let name: String = header.get(1);
     let description: Option<String> = header.get(2);
-    let mode: String = header.get(3);
 
     lock_reader(&tx, user.id()).await?;
+    let mode = crate::preferences::default_reading_list_mode(&tx, user.id()).await?;
 
     let existing = tx
         .query_opt(
