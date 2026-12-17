@@ -40,6 +40,13 @@ export interface FixtureOptions {
   manualThread?: { id: number; title: string } | null
   /** Hold a rate write so repeated activation is observable. */
   rateDelayMs?: number
+  /**
+   * Hold the named request paths (for example the post-roll die-state and
+   * eligible-issue-ids reads) until the returned promise resolves. Only
+   * requests after the first `/roll/offer` are held, so the initial pool
+   * read still settles the idle stage.
+   */
+  hold?: { paths: string[]; promise: Promise<void> }
 }
 
 /** Comic Vine-shaped cover URL for one face and display variant. */
@@ -88,6 +95,7 @@ export async function installFixtures(
   }
   const offers: Array<{ thread_id: number; result: number }> = []
   const rateWrites: string[] = []
+  let offerSeen = false
 
   await page.context().route('**/a/uploads/**', async (route) => {
     const url = new URL(route.request().url())
@@ -128,6 +136,14 @@ export async function installFixtures(
     if (path.endsWith('/v2/auth/refresh')) return route.fulfill({ json: { access_token: 'test-access-token' } })
     if (path.endsWith('/v2/auth/csrf')) return route.fulfill({ json: { csrf_token: 'test-csrf' } })
 
+    if (
+      (path.endsWith('/roll/die-state') || path.endsWith('/roll/eligible-issue-ids'))
+      && options.hold
+      && options.hold.paths.includes(path)
+      && offerSeen
+    ) {
+      await options.hold.promise
+    }
     if (path.endsWith('/roll/die-state')) {
       return route.fulfill({ json: { die: options.die, default_die: 6, ladder: [...DICE], last_roll: null } })
     }
@@ -163,6 +179,7 @@ export async function installFixtures(
     if (path.endsWith('/roll/offer')) {
       const winner = { thread_id: options.winner, result: options.winner }
       offers.push(winner)
+      offerSeen = true
       return route.fulfill({ json: {
         ...winner,
         title: `Roll Motion Comic ${winner.thread_id}`,
