@@ -28,9 +28,24 @@ export function seriesMetaParts(series: ComicVineSeriesResult): string[] {
   ].filter((part): part is string => part !== null)
 }
 
-export function stripParenthesizedYears(title: string): string {
-  return title.replace(/\((\d{4}(-\d{4})?)\)/g, '').trim()
+const SEARCH_DECORATION_PATTERN =
+  /\s*\(\s*(?:vol(?:ume)?\.?\s*\d+|\d{4}(?:\s*[-–—]\s*(?:\d{4}|present|ongoing))?)\s*\)\s*/gi
+
+/**
+ * Build the automatic ComicVine search seed from a series/thread title.
+ *
+ * Strips only recognizable parenthesized catalog volume and publication-year
+ * decorations from generated seeds. Stored/displayed titles and reader-typed
+ * queries are never rewritten. When stripping removes all text, the original
+ * title is retained so a bare decoration still has searchable text.
+ */
+export function seriesSearchSeed(title: string): string {
+  const seed = title.replace(SEARCH_DECORATION_PATTERN, ' ').replace(/\s+/g, ' ').trim()
+  return seed || title
 }
+
+/** Shared title-to-search-seed helper, retaining the prior utility name. */
+export const stripParenthesizedYears = seriesSearchSeed
 
 export function seriesMetaText(series: ComicVineSeriesResult): string {
   return seriesMetaParts(series).join(' · ')
