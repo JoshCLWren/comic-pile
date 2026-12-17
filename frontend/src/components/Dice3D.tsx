@@ -34,6 +34,7 @@ import {
   unwrapEulerNear,
   createThrowLaunch,
   getContinuousThrowRotation,
+  getThrowSettleElapsed,
   type ActiveSpin,
   type DiceMotionPhase,
   type ThrowLaunch,
@@ -569,6 +570,7 @@ export default function Dice3D({
   faceArt = null,
   cameraDistance = 4,
   spin = null,
+  launchSeed = null,
   onSettled = null,
   reducedMotion,
   idlePaused = false,
@@ -608,10 +610,16 @@ export default function Dice3D({
   // Pose and clock of the current idle rotation; cleared whenever another phase moves the die (#7233).
   const idleMotionRef = useRef<{ base: FaceRotation; elapsed: number; seed: number } | null>(null)
   const idleSeedRef = useRef(0)
-  // Throw launch state for continuous throw motion (#7234). Replaces the old
-  // tumble + spin phases with a single continuous throw from current pose.
-  const throwLaunchRef = useRef<ThrowLaunch | null>(null)
-  const throwTargetRef = useRef<FaceRotation | null>(null)
+  // Continuous throw state (#7234): starts at activation with the seeded
+  // angular velocity, then steers the same in-flight throw to the target when
+  // the authoritative spin command arrives.
+  const throwRef = useRef<{
+    launch: ThrowLaunch
+    startedAt: number | null
+    from: FaceRotation
+    target: FaceRotation | null
+    targetArrivedAt: number | null
+  } | null>(null)
   const spinRef = useRef<ActiveSpin | null>(null)
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)

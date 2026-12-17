@@ -85,6 +85,12 @@ export interface Dice3DProps {
   cameraDistance?: number
   /** Authoritative spin-to-face command from the Roll offer response (#6046). */
   spin?: DiceSpinCommand | null
+  /**
+   * Activation-time launch seed for the continuous throw (#7234). The throw
+   * starts immediately when isRolling becomes true; the later spin command
+   * steers the same in-flight throw to its authoritative face.
+   */
+  launchSeed?: number | null
   /** Fired once per spin token when the exact face is front-facing and upright. */
   onSettled?: ((token: number, face: number) => void) | null
   /** Reduced motion skips idle motion and settles without a decorative spin. */

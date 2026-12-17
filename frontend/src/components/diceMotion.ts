@@ -146,14 +146,13 @@ export interface ThrowLaunch {
   seed: number
 }
 
-/**
- * Deterministic seed -> unit values used to shape the initial angular velocity.
- * The seed combines pointer coordinates (when available) with fresh entropy.
- */
-function launchSeedUnit(seed: number, salt: number): number {
-  const x = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453123
-  return x - Math.floor(x)
-}
+/** Brief acceleration ramp at the start of a throw (ms). */
+const THROW_ACCEL_MS = 120
+/** Exponential deceleration time constant after the ramp (ms). */
+const THROW_DECAY_TAU_MS = 180
+/** Minimum steering window after the authoritative target arrives (ms). */
+export const THROW_MIN_STEER_MS = 360
+const TAU = Math.PI * 2
 
 /**
  * Create a throw launch state from a seed. The seed mixes pointer position
@@ -166,18 +165,18 @@ export function createThrowLaunch(
   startedAt: number,
 ): ThrowLaunch {
   // Base speed range: 0.008 to 0.018 rad/ms (tuned for SPIN_DURATION_MS ~1080ms)
-  const baseSpeed = 0.008 + 0.01 * launchSeedUnit(seed, 1)
+  const baseSpeed = 0.008 + 0.01 * seedUnit(seed, 1)
   // Axis: sample a random point on the unit sphere, biased away from pure X/Y/Z
   // so the die doesn't just tumble on one axis.
-  const u = launchSeedUnit(seed, 2)
-  const v = launchSeedUnit(seed, 3)
+  const u = seedUnit(seed, 2)
+  const v = seedUnit(seed, 3)
   const theta = 2 * Math.PI * u
   const phi = Math.acos(2 * v - 1)
   const axisX = Math.sin(phi) * Math.cos(theta)
   const axisY = Math.sin(phi) * Math.sin(theta)
   const axisZ = Math.cos(phi)
   // Add a slight wobble component so motion isn't perfectly rigid
-  const wobbleAmp = 0.15 * launchSeedUnit(seed, 4)
+  const wobbleAmp = 0.15 * seedUnit(seed, 4)
   return {
     angularVelocity: {
       x: axisX * baseSpeed * (1 + wobbleAmp),
@@ -187,6 +186,33 @@ export function createThrowLaunch(
     startedAt,
     seed,
   }
+}
+
+/**
+ * Forward angular displacement of free flight at `elapsed` ms: a short smooth
+ * acceleration ramp followed by exponential deceleration. The profile is
+ * independent of when the authoritative target arrives, so attaching a target
+ * never restarts or jumps the throw.
+ */
+function freeThrowAngle(speed: number, elapsed: number): number {
+  const t = Math.max(0, elapsed)
+  if (t <= THROW_ACCEL_MS) return (speed * t * t) / (2 * THROW_ACCEL_MS)
+  const accelAngle = (speed * THROW_ACCEL_MS) / 2
+  return accelAngle + speed * THROW_DECAY_TAU_MS * (1 - Math.exp(-(t - THROW_ACCEL_MS) / THROW_DECAY_TAU_MS))
+}
+
+/**
+ * Elapsed time (from throw start) at which a throw whose authoritative target
+ * arrived at `targetArrivedAt` settles exactly on that target. Fast responses
+ * keep the nominal SPIN_DURATION_MS budget; slow responses still get a short
+ * steering window, always inside the existing settle timeout.
+ */
+export function getThrowSettleElapsed(
+  targetArrivedAt: number,
+  spinDurationMs: number = SPIN_DURATION_MS,
+): number {
+  const arrived = Math.max(0, targetArrivedAt)
+  return Math.max(spinDurationMs, arrived + THROW_MIN_STEER_MS)
 }
 
 /**
@@ -303,76 +329,91 @@ function eulerToQuat(e: FaceRotation): Quat {
 /**
  * Compute the continuous throw rotation at a given elapsed time.
  *
- * The throw follows a natural physical arc: initial angular velocity decays
- * exponentially while steering toward the target face. The steering is a
- * quaternion slerp that increases in influence as the throw progresses, so
- * the die continuously moves from its current pose toward the settled face
- * without a hard handoff or backwards correction.
+ * The throw starts immediately from `startRotation` with a seeded angular
+ * velocity: a short smooth acceleration ramp, then exponential deceleration.
+ * When the authoritative target arrives at `targetArrivedAt`, the same
+ * in-flight throw steers toward it with an ease-in-out quaternion blend (or an
+ * explicit forward coin flip for d2) and lands exactly on the target at
+ * `getThrowSettleElapsed(targetArrivedAt)`. No restart or backwards correction
+ * happens at the API response.
  *
  * @param elapsed - Milliseconds since the throw started
  * @param launch - The throw launch state (angular velocity, start time, seed)
  * @param startRotation - The die's rotation when the throw started
- * @param targetRotation - The authoritative settled face rotation to steer toward
- * @param sides - Number of die sides (affects d2 handling)
- * @param spinDurationMs - Total duration budget for the throw (default SPIN_DURATION_MS)
+ * @param targetRotation - The authoritative settled face rotation, or null while awaiting it
+ * @param sides - Number of die sides (d2 uses an explicit forward flip)
+ * @param spinDurationMs - Nominal total duration budget for the throw
+ * @param targetArrivedAt - Elapsed ms when the target arrived (default 0)
  * @returns The current rotation as Euler angles
  */
 export function getContinuousThrowRotation(
   elapsed: number,
   launch: ThrowLaunch,
   startRotation: FaceRotation,
-  targetRotation: FaceRotation,
+  targetRotation: FaceRotation | null,
   sides: number,
   spinDurationMs: number = SPIN_DURATION_MS,
+  targetArrivedAt: number = 0,
 ): FaceRotation {
-  const t = Math.min(1, Math.max(0, elapsed / spinDurationMs))
-
-  // Exponential decay of angular velocity: fast start, natural deceleration
-  // Decay factor chosen so velocity is ~3% of initial at t=1
-  const decayRate = 5.8
-
-  // Angular displacement from initial velocity (integrated with decay)
-  // For constant decay: ∫ v0 * exp(-decay * t) dt = v0/decay * (1 - exp(-decay * t))
-  const integratedScale = (1 - Math.exp(-decayRate * t)) / decayRate
-
-  // Initial angular velocity vector (rad/ms)
+  const t = Math.max(0, elapsed)
   const wx = launch.angularVelocity.x
   const wy = launch.angularVelocity.y
   const wz = launch.angularVelocity.z
   const speed = Math.sqrt(wx * wx + wy * wy + wz * wz)
 
-  // Free-flight rotation from initial angular velocity (as a delta from start)
-  // Total angle = speed * spinDurationMs * integratedScale
-  const freeAngle = speed * spinDurationMs * integratedScale
+  if (sides === 2) {
+    // d2 is a coin: it flips forward around X and lands strictly upright on
+    // face 1 (0) or face 2 (PI). The free flip is continuous; once the target
+    // arrives, extra forward turns are added so the coin always completes at
+    // least one full flip plus the forward delta to the winning face.
+    const flipSpeed = speed > 0 ? speed : 0.01
+    const startX = startRotation.x
+    const freeX = startX + freeThrowAngle(flipSpeed, t)
+    if (targetRotation == null) {
+      return { x: freeX, y: startRotation.y, z: startRotation.z }
+    }
+    const arrivedAt = Math.max(0, targetArrivedAt)
+    const settleAt = getThrowSettleElapsed(arrivedAt, spinDurationMs)
+    if (t <= arrivedAt) {
+      return { x: freeX, y: startRotation.y, z: startRotation.z }
+    }
+    if (t >= settleAt) {
+      return { x: targetRotation.x, y: targetRotation.y, z: targetRotation.z }
+    }
+    const forwardDelta = ((targetRotation.x - startX) % TAU + TAU) % TAU
+    const freeAtSettle = freeThrowAngle(flipSpeed, settleAt)
+    const minTotal = TAU + forwardDelta
+    const turns = Math.max(1, Math.ceil((freeAtSettle - forwardDelta) / TAU))
+    const finalTotal = forwardDelta + TAU * turns
+    const extra = finalTotal - freeAtSettle
+    const w = easeInOutCubic((t - arrivedAt) / (settleAt - arrivedAt))
+    return {
+      x: freeX + extra * w,
+      y: startRotation.y + (targetRotation.y - startRotation.y) * w,
+      z: startRotation.z + (targetRotation.z - startRotation.z) * w,
+    }
+  }
+
+  // Free-flight orientation from the seeded angular velocity, independent of
+  // the target so attaching it later never jumps the pose.
+  const freeAngle = freeThrowAngle(speed, t)
   const freeAxis: AxisAngle = speed > 0
     ? { x: wx / speed, y: wy / speed, z: wz / speed, angle: freeAngle }
     : { x: 1, y: 0, z: 0, angle: 0 }
   const freeQuat = axisAngleToQuat(freeAxis)
-
-  // Starting orientation as quaternion
   const startQuat = eulerToQuat(startRotation)
-
-  // Free-flight orientation at time t (startQuat * freeQuat)
   const freeOrientation = quatMultiply(startQuat, freeQuat)
+  if (targetRotation == null) return quatToEuler(freeOrientation)
 
-  // Target orientation as quaternion
-  const targetQuat = eulerToQuat(targetRotation)
-
-  // Steering influence: starts at 0, reaches 1 at t=1 with ease-in-out
-  // This creates a smooth transition from free flight to targeted landing
-  const steerT = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
-
-  // Blend free-flight orientation toward target
-  const blendedQuat = quatSlerp(freeOrientation, targetQuat, steerT)
-
-  // For d2, ensure we do the full flip (add half-turns as needed)
-  if (sides === 2) {
-    // The free flight should naturally include at least one full flip
-    // If the blended result hasn't flipped enough, the steering will handle it
-    // since targetRotation for face 2 is PI on X axis
+  const arrivedAt = Math.max(0, targetArrivedAt)
+  const settleAt = getThrowSettleElapsed(arrivedAt, spinDurationMs)
+  if (t <= arrivedAt) return quatToEuler(freeOrientation)
+  if (t >= settleAt) {
+    return { x: targetRotation.x, y: targetRotation.y, z: targetRotation.z }
   }
-
-  return quatToEuler(blendedQuat)
+  const targetQuat = eulerToQuat(targetRotation)
+  const w = easeInOutCubic((t - arrivedAt) / (settleAt - arrivedAt))
+  return quatToEuler(quatSlerp(freeOrientation, targetQuat, w))
 }
 
 /** Pick the Euler representation equivalent to `next` that is closest to `prev` (avoids gimbal jumps). */
