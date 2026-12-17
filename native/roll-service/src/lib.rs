@@ -64,6 +64,7 @@ pub(crate) mod python_text;
 pub mod queue;
 pub mod queue_exclusions;
 pub mod reader_context;
+pub mod reader_manifest;
 pub mod reader_stats;
 pub mod reading_abandonment;
 pub mod reading_blocker_projection;
