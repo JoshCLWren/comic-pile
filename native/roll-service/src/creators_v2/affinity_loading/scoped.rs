@@ -260,18 +260,7 @@ where
                 &b.display_name,
             ))
         });
-        refs.dedup_by(|discarded, kept| {
-            if discarded.kind != kept.kind || discarded.external_id != kept.external_id {
-                return false;
-            }
-            if discarded.display_name != kept.display_name {
-                kept.aliases
-                    .insert(std::mem::take(&mut discarded.display_name));
-            }
-            kept.aliases.append(&mut discarded.aliases);
-            kept.aliases.remove(&kept.display_name);
-            true
-        });
+        refs.dedup_by(|a, b| a.kind == b.kind && a.external_id == b.external_id);
     }
 
     let tags =

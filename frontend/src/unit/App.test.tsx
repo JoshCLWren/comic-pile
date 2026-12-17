@@ -185,8 +185,11 @@ function signIn() {
 test('renders retained navigation labels', async () => {
   signIn()
   renderWithAuth('/')
-  const mobileNav = await screen.findByRole('navigation', { name: /mobile navigation/i }, { timeout: 5000 })
-  expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
+  await waitFor(() => {
+    const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
+    expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
+  })
+  const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
   expect(within(mobileNav).queryByRole('link', { name: /analytics page/i })).not.toBeInTheDocument()

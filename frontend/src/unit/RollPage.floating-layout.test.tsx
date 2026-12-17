@@ -281,10 +281,10 @@ describe('Roll last-read summary floating layout (#7235)', () => {
       expect(document.body.querySelector('[data-testid="last-read-floating-panel"]')).not.toBeNull(),
     )
 
-    // The summary is open but the roll control is still present and rollable.
+    // The summary is open but the roll control is still present.
+    expect(screen.getByTestId('main-die-3d')).toBeInTheDocument()
     const die = screen.getByTestId('main-die-3d')
-    expect(die).toBeInTheDocument()
-    await waitFor(() => expect(die).not.toBeDisabled())
+    expect(die).not.toBeDisabled()
     fireEvent.click(die)
   })
 

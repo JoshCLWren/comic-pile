@@ -1,7 +1,7 @@
 //! Shared-definition reads and trusted authored edits for global CBLs (#6288).
 //!
 //! Handlers stay thin (see `api`); definition rules, revision fencing, and
-//! template transactions live here. SQL is confined to this module and the
+//! propagation transactions live here. SQL is confined to this module and the
 //! `participation` projection builder, and every multi-row read or write is a
 //! single set-based statement — never per-row queries in a loop over entries.
 
@@ -27,12 +27,6 @@ pub(crate) const AUTHORED_FIELDS: &[&str] = &[
 
 /// Personal fields owned by each reader's participation (see module docs).
 pub(crate) const PERSONAL_FIELDS: &[&str] = &[
-    "mode",
-    "entries.position",
-    "entries.issue_id",
-    "entries.is_checkpoint",
-    "entries.checkpoint_target_issue_ids",
-    "entries.gate",
     "entries.skipped",
     "overlap_decisions",
     "read_state",
@@ -54,7 +48,6 @@ pub(crate) struct DefinitionEntryRecord {
     pub id: i32,
     pub position: i32,
     pub issue_id: Option<i32>,
-    pub my_issue_id: Option<i32>,
     pub external_issue_identity_id: Option<i32>,
     pub is_checkpoint: bool,
     pub checkpoint_target_issue_ids: Vec<i32>,
@@ -222,24 +215,10 @@ FROM global_cbl_definition_unresolved_references
 "#;
 
 const ENTRY_SELECT: &str = r#"
-WITH my_issues AS MATERIALIZED (
-    SELECT DISTINCT i.id FROM custom_cbl_entries c
-    JOIN custom_cbl_lists l ON l.id = c.list_id AND l.user_id = $2
-    JOIN issues i ON i.id = c.issue_id AND i.merged_into_issue_id IS NULL
-    JOIN threads t ON t.id = i.thread_id AND t.user_id = $2
-    WHERE c.list_id = $3
-), my_identities AS (
-    SELECT m.external_identity_id, MIN(i.id) AS issue_id
-    FROM my_issues i JOIN issue_external_identity_mappings m ON m.issue_id = i.id
-    WHERE m.status = 'confirmed'
-    GROUP BY m.external_identity_id HAVING COUNT(DISTINCT i.id) = 1
-)
-SELECT e.id, e."position", e.issue_id, e.external_issue_identity_id, e.is_checkpoint,
-       e.checkpoint_target_issue_ids::text, e.gate, COALESCE(mapped.issue_id, direct.id)
-FROM global_cbl_definition_entries e
-LEFT JOIN my_identities mapped ON mapped.external_identity_id = e.external_issue_identity_id
-LEFT JOIN my_issues direct ON e.external_issue_identity_id IS NULL AND direct.id = e.issue_id
-WHERE e.definition_id = $1 ORDER BY e."position", e.id
+SELECT id, "position", issue_id, external_issue_identity_id, is_checkpoint,
+       checkpoint_target_issue_ids::text, gate
+FROM global_cbl_definition_entries
+WHERE definition_id = $1 ORDER BY "position", id
 "#;
 
 fn entries_from_rows(rows: &[Row]) -> Vec<DefinitionEntryRecord> {
@@ -253,7 +232,6 @@ fn entries_from_rows(rows: &[Row]) -> Vec<DefinitionEntryRecord> {
             checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(&row.get::<_, String>(5))
                 .unwrap_or_default(),
             gate: row.get(6),
-            my_issue_id: row.get(7),
         })
         .collect()
 }
@@ -346,10 +324,7 @@ pub(crate) async fn load_detail(
         .map_err(db::query_error)?;
     let summary = summary_from_row(summary_row.as_ref().ok_or_else(not_found)?);
     let entry_rows = conn
-        .query(
-            ENTRY_SELECT,
-            &[&definition_id, &user_id, &summary.my_custom_cbl_list_id],
-        )
+        .query(ENTRY_SELECT, &[&definition_id])
         .await
         .map_err(db::query_error)?;
     let entries = entries_from_rows(&entry_rows);
