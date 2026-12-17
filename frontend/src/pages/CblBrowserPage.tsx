@@ -290,6 +290,10 @@ export default function CblBrowserPage() {
     if (mutation && !mutation.isPending) mutation.reset()
   }, [deepLinkedListId])
 
+  useEffect(() => {
+    console.log('[dbg] state staleReview=', staleReview, 'selected=', !!selectedSource, 'deepLinked=', deepLinkedListId)
+  }, [staleReview, selectedSource, deepLinkedListId])
+
   /**
    * Browse the shared catalog immediately: entering the page shows the root
    * folders and sources without requiring a search submission.
@@ -517,6 +521,7 @@ export default function CblBrowserPage() {
       || detail.source_revision_sha !== ownedLink.revisionSha
     ) {
       const replacement = forgetMatchingOwnedCblList(ownedLink)
+      console.log('[dbg] forget branch replacement=', JSON.stringify(replacement), 'stale=', !replacement)
       setOwnedLink(replacement)
       setStaleReview(!replacement)
       setConfirmOpen(false)
