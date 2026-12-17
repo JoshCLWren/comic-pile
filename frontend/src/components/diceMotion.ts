@@ -309,6 +309,10 @@ function eulerToQuat(e: FaceRotation): Quat {
  * the die continuously moves from its current pose toward the settled face
  * without a hard handoff or backwards correction.
  *
+ * A d2 takes the dedicated upright coin-flip path (a quaternion path cannot
+ * express a multi-turn flip); every other solid uses the free-flight/steering
+ * blend below.
+ *
  * @param elapsed - Milliseconds since the throw started
  * @param launch - The throw launch state (angular velocity, start time, seed)
  * @param startRotation - The die's rotation when the throw started
@@ -326,6 +330,26 @@ export function getContinuousThrowRotation(
   spinDurationMs: number = SPIN_DURATION_MS,
 ): FaceRotation {
   const t = Math.min(1, Math.max(0, elapsed / spinDurationMs))
+
+  // The authoritative d2 landing is an upright coin flip: the coin always
+  // turns forward (positive X) by at least one full revolution before settling
+  // on face 1 (x = 0) or face 2 (x = PI), matching the forced full turns plus
+  // forward X flip the landing always had (#7234). The eased profile starts at
+  // rest, accelerates through the flip and decelerates to an exact stop; the
+  // final pose is upright modulo whole turns, and the renderer snaps to the
+  // exact target when the throw completes.
+  if (sides === 2) {
+    const turn = 2 * Math.PI
+    const shortest = targetRotation.x - startRotation.x
+    const fullTurns = Math.max(0, Math.ceil((turn - shortest) / turn))
+    const delta = shortest + fullTurns * turn
+    const eased = easeInOutCubic(t)
+    return {
+      x: startRotation.x + delta * eased,
+      y: startRotation.y + (targetRotation.y - startRotation.y) * eased,
+      z: startRotation.z + (targetRotation.z - startRotation.z) * eased,
+    }
+  }
 
   // Exponential decay of angular velocity: fast start, natural deceleration
   // Decay factor chosen so velocity is ~3% of initial at t=1
@@ -364,13 +388,6 @@ export function getContinuousThrowRotation(
 
   // Blend free-flight orientation toward target
   const blendedQuat = quatSlerp(freeOrientation, targetQuat, steerT)
-
-  // For d2, ensure we do the full flip (add half-turns as needed)
-  if (sides === 2) {
-    // The free flight should naturally include at least one full flip
-    // If the blended result hasn't flipped enough, the steering will handle it
-    // since targetRotation for face 2 is PI on X axis
-  }
 
   return quatToEuler(blendedQuat)
 }
