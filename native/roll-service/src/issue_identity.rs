@@ -2274,7 +2274,7 @@ fn adoption_unexpected() -> (StatusCode, Json<JsonValue>) {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(
-            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. The Reading List was not changed."}}),
+            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. Check your Reading Lists before trying again."}}),
         ),
     )
 }
@@ -2366,6 +2366,20 @@ fn validate_commit_request(
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(serde_json::json!({"detail": errors})),
         ))
+    }
+}
+
+// Only COMMIT needs this distinction: without a server rejection, the write
+// may already be durable. SQLSTATE 40003 means statement completion unknown.
+// Return the existing retryable response so the reader replays the frozen
+// request, not a second adoption. Keep confirmed server rejections separate.
+fn adoption_commit_failure(sqlstate: Option<&str>) -> CommitErr {
+    if matches!(sqlstate, None | Some("40003"))
+        || crate::db::failure_status(sqlstate, false) == StatusCode::SERVICE_UNAVAILABLE
+    {
+        CommitErr::Db(ApiError::database_unavailable())
+    } else {
+        CommitErr::Unexpected("adoption commit rejected".into())
     }
 }
 
@@ -2602,11 +2616,6 @@ async fn do_cbl_adoption_commit(
     ).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("list lookup: {e}")) })?
         .ok_or_else(|| CommitErr::Adoption("CBL source list not found".to_string()))?;
     let active: bool = list_row.get(6);
-    if !active {
-        return Err(CommitErr::Adoption(
-            "CBL source list is not active".to_string(),
-        ));
-    }
     let source_repository: String = list_row.get(1);
     let source_path: String = list_row.get(2);
     let content_hash: String = list_row.get(3);
@@ -2614,25 +2623,21 @@ async fn do_cbl_adoption_commit(
     let list_name: String = list_row.get(5);
 
     // #7110: an exact replay of a request that already committed must return
-    // its durable receipt even when the shared source advanced after the
-    // commit. The fingerprint binds the frozen content hash, revision,
-    // choices, list version and idempotency key, so only the identical
-    // request replays; every fresh or changed payload still falls through
-    // to the stale-fingerprint and already-adopted refusals below without
-    // writing. Checking the receipt before the stale refusal is what lets a
-    // lost response, recovered after the catalog syncs, navigate to the one
-    // canonical list instead of reporting a false stale preview.
+    // its durable receipt even when the shared source advanced or was
+    // deactivated after the commit. The fingerprint binds the frozen content
+    // hash, revision, choices, list version and idempotency key, so only the
+    // identical request replays; every fresh or changed payload still falls
+    // through to the active, stale-fingerprint and already-adopted refusals
+    // below without writing. Checking the receipt before those refusals is
+    // what lets a lost response, recovered after the catalog syncs, navigate
+    // to the one canonical list instead of reporting a false stale preview.
     let request_fingerprint = cbl_adoption_request_fingerprint(list_id, &request);
     if let Some(replayed) =
         replay_cbl_adoption_receipt(&tx, user_id, list_id, &request_fingerprint).await?
     {
-        tx.commit().await.map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("commit replay tx: {e}"))
-            }
-        })?;
+        // Only locks and reads preceded this branch. The receipt is already
+        // durable; closing this read transaction cannot invalidate it.
+        drop(tx);
         let status = if request.list_version.is_some() {
             StatusCode::OK
         } else {
@@ -2641,6 +2646,11 @@ async fn do_cbl_adoption_commit(
         return Ok((status, replayed));
     }
 
+    if !active {
+        return Err(CommitErr::Adoption(
+            "CBL source list is not active".to_string(),
+        ));
+    }
     if content_hash != request.content_hash {
         return Err(CommitErr::Stale(format!(
             "Source fingerprint mismatch: expected {content_hash}, got {}",
@@ -3011,13 +3021,9 @@ async fn do_cbl_adoption_commit(
         &resp,
     )
     .await?;
-    tx.commit().await.map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(e.to_string())
-        }
-    })?;
+    tx.commit()
+        .await
+        .map_err(|e| adoption_commit_failure(e.as_db_error().map(|db| db.code().code())))?;
     Ok((status, resp))
 }
 
@@ -3069,17 +3075,20 @@ pub struct ConfirmedOwnedIssue {
 /// the whole list, so preview and commit share a statement count that does not
 /// grow with the number of positions.
 /// Measured round-trip budget for reconciling one whole CBL source list
-/// (#7109): one statement for the source entries, one for the owned-issue
-/// fallback index, up to three for the confirmed-series candidate expansion,
-/// up to four for the identity index, and up to nine for collection-guard
-/// state (an entitled reader with no exclusions short-circuits after the
-/// first guard query). The budget is a constant, not a function of the entry
-/// count: the DB-backed counting test asserts the same bound at 234 and 2000
-/// entries, so adding entries can never silently reintroduce per-entry SQL.
+/// (#7109): one statement for the source entries, up to two for the scoped
+/// owned-issue fallback index (title/number scope plus confirmed-series
+/// scope; either may be empty and skipped), up to three for the
+/// confirmed-series candidate expansion, up to four for the identity index,
+/// and up to nine for collection-guard state (an entitled reader with no
+/// exclusions short-circuits after the first guard query). The budget is a
+/// constant, not a function of the entry count or the reader's library size:
+/// the DB-backed counting tests assert the same bound at 234 and 2000
+/// entries, so adding entries or library rows can never silently reintroduce
+/// per-entry SQL or a whole-library transfer.
 // Enforced by the DB-backed counting tests; production code never reads the
 // budgets back, so they are dead in non-test builds by design.
 #[allow(dead_code)]
-pub(crate) const ADOPTION_RECONCILE_MAX_STATEMENTS: usize = 24;
+pub(crate) const ADOPTION_RECONCILE_MAX_STATEMENTS: usize = 25;
 
 /// Measured round-trip budget for materializing one adoption (#7109),
 /// asserted by the existing counting test at 234–2000 entries.
@@ -3093,11 +3102,12 @@ pub(crate) const ADOPTION_MATERIALIZE_MAX_STATEMENTS: usize = 9;
 /// tests at 234–2000 entries for fresh and warm readers, with a populated
 /// owned library and with a collection-volume exclusion present, so the
 /// guard-expansion statements cannot silently grow the transaction. The
-/// count is a constant, not a function of the entry count. Raising it
-/// requires re-measuring in those tests; the budget exists so a future
-/// per-entry round trip fails a test instead of a production deadline.
+/// count is a constant, not a function of the entry count or the reader's
+/// library size. Raising it requires re-measuring in those tests; the budget
+/// exists so a future per-entry round trip fails a test instead of a
+/// production deadline.
 #[allow(dead_code)]
-pub const ADOPTION_COMMIT_MAX_STATEMENTS: usize = 48;
+pub const ADOPTION_COMMIT_MAX_STATEMENTS: usize = 49;
 
 #[derive(Default)]
 pub struct AdoptionIdentityIndex {
@@ -3602,10 +3612,55 @@ async fn reconcile_entries_impl<E: DbExec>(
             .await
             .map_err(|e| tx_db_error(e, ""))?,
     };
-    let fallback_index = load_owned_issue_fallback_index(tx, user_id).await?;
-
     // Gather every lookup key once, then issue one bounded query per index.
-    // A long list no longer produces a query per source entry.
+    // A long list no longer produces a query per source entry. The fallback
+    // candidates are scoped to this list's own title/number pairs and its
+    // confirmed ComicVine series (#7109 remainder): the previous load shipped
+    // the reader's whole library (every title and issue number) inside the
+    // transaction, so transfer and memory grew with library size even though
+    // the statement count was flat. Scoping by the entries' own normalized
+    // pairs plus the confirmed-series thread set keeps the resolved set
+    // identical — the Rust matcher below still decides every candidate — while
+    // work is now bounded by the source list, not the reader's library.
+    let mut scope_series: Vec<String> = Vec::new();
+    let mut scope_numbers: Vec<String> = Vec::new();
+    let mut scope_series_ids: Vec<String> = Vec::new();
+    for row in &rows {
+        let series_name: String = row.get(2);
+        let issue_number: String = row.get(3);
+        let want_series = normalize_series_title_for_match(&series_name);
+        let want_issue = normalize_title_number(&issue_number);
+        if !want_series.is_empty() && !want_issue.is_empty() {
+            scope_series.push(want_series);
+            scope_numbers.push(want_issue);
+        }
+        let series_provider: Option<String> = row.get(7);
+        let series_external_id: Option<String> = row.get(8);
+        if series_provider
+            .as_deref()
+            .map(|p| p.eq_ignore_ascii_case("comicvine"))
+            .unwrap_or(false)
+        {
+            if let Some(sid) = series_external_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                scope_series_ids.push(sid.to_string());
+            }
+        }
+    }
+    sort_dedup(&mut scope_series);
+    sort_dedup(&mut scope_series_ids);
+    let fallback_index = load_owned_issue_fallback_index(
+        tx,
+        user_id,
+        &scope_series,
+        &scope_numbers,
+        &scope_series_ids,
+    )
+    .await?;
+
     let mut cvids: Vec<String> = Vec::new();
     let mut candidate_issue_ids: Vec<i32> = Vec::new();
     let mut candidate_thread_ids: Vec<i32> = Vec::new();
@@ -3926,22 +3981,108 @@ impl OwnedIssueFallbackIndex {
     }
 }
 
+/// Load only the owned rows that can possibly feed fallback resolution for
+/// one source list (#7109 remainder): title/number candidates whose
+/// normalized pair is among the list's own pairs, plus every issue of threads
+/// confirmed to the list's ComicVine series (the confirmed-series fallback
+/// matches by number inside those threads regardless of title). The previous
+/// load read the reader's entire library; scoping keeps transfer and memory
+/// bounded by the source list.
+///
+/// The SQL predicate is a TRUE superset by construction, never an
+/// approximate mirror of Rust normalization:
+///
+/// * For ASCII-only titles/numbers, `translate()` folds A-Z exactly as
+///   Rust's `to_lowercase()`, `[[:space:]]` collapses exactly the ASCII
+///   whitespace Rust's `split_whitespace()` splits, and the trailing-year
+///   strip is identical — so the SQL key equals the Rust key.
+/// * Any row containing a non-ASCII byte is admitted unconditionally
+///   (`length(x) <> octet_length(x)` in UTF-8). Rust's Unicode case folding
+///   and White_Space set (dotted capital I `İ`, narrow no-break space
+///   `U+202F`, Kelvin sign, NBSP, etc.) can diverge from PostgreSQL's
+///   locale-dependent `lower()`/`[[:space:]]`; admitting those rows means the
+///   SQL filter can never drop a candidate the Rust matcher would accept.
+///
+/// Rust re-normalizes every returned row and `OwnedIssueFallbackIndex` decides
+/// exact membership, as in #7180; over-admitted rows are simply never looked
+/// up. Two statements, independent of library size and entry count.
 async fn load_owned_issue_fallback_index<E: DbExec>(
     tx: &E,
     user_id: i32,
+    series_norms: &[String],
+    issue_norms: &[String],
+    series_external_ids: &[String],
 ) -> Result<OwnedIssueFallbackIndex, ApiError> {
-    let rows = tx
-        .run_query(
-            r#"
-        SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title, i.issue_number
+    // ASCII-exact mirror of Rust's normalization. `translate()` is used
+    // instead of `lower()` so the fold is locale-independent (Turkish `I`
+    // would otherwise fold to dotless `ı`). Non-ASCII rows are admitted by
+    // the conservative branch in the predicate below, so this mirror only
+    // has to be exact for ASCII input.
+    let ascii_fold = |column: &str| {
+        format!(
+            "translate(btrim(regexp_replace(replace({column}, chr(160), ' '), \
+             '[[:space:]]+', ' ', 'g')), \
+             'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
+        )
+    };
+    let title_sql = format!(
+        "regexp_replace({}, ' \\([0-9][0-9][0-9][0-9]\\)$', '')",
+        ascii_fold("t.title")
+    );
+    let title_plain_sql = ascii_fold("t.title");
+    let issue_sql = ascii_fold("i.issue_number");
+    // Superset guard: a non-ASCII byte means Unicode folding/whitespace could
+    // diverge from PostgreSQL, so admit the row regardless of the normalized
+    // keys. In UTF-8, length <> octet_length exactly when a row is non-ASCII.
+    let non_ascii_sql = "length(t.title) <> octet_length(t.title) \
+         OR length(i.issue_number) <> octet_length(i.issue_number)";
+    let mut rows = Vec::new();
+    if !series_norms.is_empty() {
+        rows.extend(
+            tx.run_query(
+                &format!(
+                    r#"
+        SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title,
+               i.issue_number
         FROM issues i
         JOIN threads t ON t.id = i.thread_id
         WHERE t.user_id = $1
+          AND (({issue_sql} = ANY($3)
+                AND ({title_sql} = ANY($2) OR {title_plain_sql} = ANY($2)))
+               OR {non_ascii_sql})
+        "#
+                ),
+                &[&user_id, &series_norms, &issue_norms],
+            )
+            .await
+            .map_err(|e| tx_db_error(e, ""))?,
+        );
+    }
+    if !series_external_ids.is_empty() {
+        rows.extend(
+            tx.run_query(
+                r#"
+        SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title,
+               i.issue_number
+        FROM issues i
+        JOIN threads t ON t.id = i.thread_id
+        JOIN thread_external_series_mappings m
+          ON m.thread_id = t.id AND m.status = 'confirmed'
+        JOIN external_identities e ON e.id = m.external_identity_id
+        WHERE t.user_id = $1
+          AND e.provider = 'comicvine' AND e.entity_type = 'series'
+          AND e.external_id = ANY($2)
         "#,
-            &[&user_id],
-        )
-        .await
-        .map_err(|e| tx_db_error(e, ""))?;
+                &[&user_id, &series_external_ids],
+            )
+            .await
+            .map_err(|e| tx_db_error(e, ""))?,
+        );
+    }
+    // A thread confirmed to a listed series can satisfy both scopes; keep one
+    // row per owned issue so match counts (unique vs ambiguous) are unchanged.
+    rows.sort_by_key(|row| row.get::<_, i32>(0));
+    rows.dedup_by_key(|row| row.get::<_, i32>(0));
     let mut out = Vec::with_capacity(rows.len());
     for row in &rows {
         let ttitle: String = row.get(4);
@@ -4073,6 +4214,19 @@ impl utoipa::Modify for IssueIdentitySecurityAddon {
 mod contract_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn uncertain_adoption_commit_uses_frozen_recovery_not_confirmed_failure() {
+        for state in [None, Some("40003"), Some("08007"), Some("57P01")] {
+            let (status, Json(body)) = map_commit_error(adoption_commit_failure(state));
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{state:?}");
+            assert_eq!(body["error"]["code"], "database_unavailable");
+        }
+        let (status, Json(body)) = map_commit_error(adoption_commit_failure(Some("23505")));
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["detail"]["code"], "adoption_unexpected_error");
+        assert!(!body.to_string().contains("was not changed"));
+    }
 
     #[test]
     fn cbl_source_reads_are_registered_from_their_handlers() {
