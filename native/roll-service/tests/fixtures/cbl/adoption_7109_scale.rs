@@ -24,7 +24,7 @@ async fn seed_source(
           (id, source_id, source_path, name, declared_issue_count, content_hash,
            revision_sha, active, created_at, updated_at)
         VALUES ({source_list_id}, {source_list_id}, 'DC/Green Lantern/Green Lantern Scale.cbl',
-               'Green Lantern Scale', {entry_count}, 'h-7109-scale', 'rev-7109-scale', TRUE, NOW(), NOW());
+            'Green Lantern Scale', {entry_count}, 'h-7109-scale', 'rev-7109-scale', TRUE, NOW(), NOW());
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
         SELECT {base_identity} + n, 'comicvine', 'issue', format('7109-scale-{source_list_id}-%s', n), '{{}}'::json, NOW(), NOW()
