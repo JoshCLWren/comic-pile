@@ -509,8 +509,12 @@ export default function CblBrowserPage() {
    * a changed source must never silently receive another revision's overrides.
    */
   useEffect(() => {
+    // Compare against the fingerprint already in the cache first: waiting for
+    // the reopen's refetch to settle consumes the stale explanation on the
+    // first round trip and clears the stored link before a later reopen can
+    // show it (#7110 browser coverage; regression from #7282's isFetching guard).
     if (saved || !ownedLink || ownedLink.sourceId !== deepLinkedListId || ownedListQuery.isError
-      || ownedListQuery.isFetching || !previewQuery.data || !ownedListQuery.data) return
+      || !previewQuery.data || !ownedListQuery.data) return
     const key = `${ownedLink.sourceId}:${ownedLink.listId}`
     if (restoredLinkRef.current === key) return
     restoredLinkRef.current = key
