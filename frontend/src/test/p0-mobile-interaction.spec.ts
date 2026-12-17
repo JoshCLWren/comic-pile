@@ -148,12 +148,36 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
 
     await page.locator('#rating-input').fill('3')
 
+    const nextThread = await createThread(page, {
+      title: 'Mobile Next Roll Thread',
+      issues_remaining: 3,
+      total_issues: 3,
+    })
+
     const rateResponse = page.waitForResponse(
       (resp) => resp.url().includes('/api/v2/issues/') && resp.request().method() === 'PATCH',
     )
     await page.locator('button[data-testid="save-and-continue"]').click()
     const response = await rateResponse
     expect(response.ok()).toBeTruthy()
+
+    const summary = page.getByTestId('last-read-floating-panel')
+    await expect(summary).toBeVisible()
+    await expect(summary).toContainText('Mobile Rate Thread')
+    const nav = page.getByRole('navigation', { name: 'Mobile navigation' })
+    // Check the real click target without navigating away before the next Roll.
+    await nav.getByRole('link', { name: 'Queue page' }).click({ trial: true })
+    await expect(summary).toBeVisible()
+
+    await expect(page.getByTestId('main-die-3d')).toBeEnabled()
+    const [nextOffer] = await Promise.all([
+      page.waitForResponse((resp) => new URL(resp.url()).pathname === '/api/v2/roll/offer'
+        && resp.request().method() === 'POST'),
+      page.getByTestId('main-die-3d').click(),
+    ])
+    expect(nextOffer.ok()).toBeTruthy()
+    expect(await nextOffer.json()).toMatchObject({ thread_id: nextThread.id })
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
   test('mobile queue: create thread via modal', async ({ authenticatedPage }) => {
