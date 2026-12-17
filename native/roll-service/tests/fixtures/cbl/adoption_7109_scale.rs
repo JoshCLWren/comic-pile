@@ -121,16 +121,16 @@ async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
         let conn = db::checkout(&state).await.expect("verify connection");
 
         // 1. One row per position, positions 0..entry_count-1
-        let entry_count_row: sqlx::Row = conn
+        let entry_count: i64 = conn
             .query_one(
                 "SELECT count(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",
                 &[&list_id],
             )
             .await
-            .expect("entry count");
-        let entry_count_db: i64 = entry_count_row.get(0);
+            .expect("entry count")
+            .get(0);
         assert_eq!(
-            entry_count_db, entry_count as i64,
+            entry_count, entry_count as i64,
             "db entry count matches payload: size={entry_count}"
         );
 
@@ -162,22 +162,22 @@ async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
         }
 
         // 3. No duplicate issue ids (external_issue_identity_id)
-        let dup_row: sqlx::Row = conn
+        let dup_check: i64 = conn
             .query_one(
                 "SELECT count(*)::bigint FROM (SELECT external_issue_identity_id FROM custom_cbl_entries WHERE list_id = $1) sub",
                 &[&list_id],
             )
             .await
-            .expect("dup check");
-        let dup_check: i64 = dup_row.get(0);
-        let distinct_row: sqlx::Row = conn
+            .expect("dup check")
+            .get(0);
+        let distinct_check: i64 = conn
             .query_one(
                 "SELECT count(*)::bigint FROM (SELECT DISTINCT external_issue_identity_id FROM custom_cbl_entries WHERE list_id = $1) sub",
                 &[&list_id],
             )
             .await
-            .expect("distinct check");
-        let distinct_check: i64 = distinct_row.get(0);
+            .expect("distinct check")
+            .get(0);
         assert_eq!(
             dup_check, distinct_check,
             "no duplicate external_issue_identity_ids at size={entry_count}: dup={dup_check} distinct={distinct_check}"
