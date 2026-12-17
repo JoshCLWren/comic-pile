@@ -82,7 +82,7 @@ import ReadingModeLauncher from '../../components/ReadingModeLauncher'
  * Data and mutation ownership stays in the page so a second cache layer is
  * never introduced.
  */
-export default function RollPage() {
+export function RollPage() {
   const state = useRollPageState()
   const manualReadOpen = state.isDirectReadOpen && state.selectedThread != null
   const rateWorkspaceOpen = state.isRatingView || manualReadOpen
