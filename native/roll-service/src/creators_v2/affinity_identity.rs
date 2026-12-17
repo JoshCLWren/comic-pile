@@ -197,8 +197,9 @@ fn exactly_one<'a>(mut iter: impl Iterator<Item = &'a str>) -> Option<&'a str> {
 /// Resolve a semantic tag to a proven provider stable id: first the
 /// carrying issue's own provider features (exactly one distinct id with
 /// a matching normalized label in the namespace), then the population
-/// index (exactly one id loaded-wide). Ambiguous or absent matches
-/// prove nothing.
+/// index (exactly one id loaded-wide). A local match proves nothing when
+/// the same normalized name maps to multiple provider ids globally — the
+/// name is ambiguous regardless of the carrying issue's own view.
 fn resolve_proven(
     namespace: &str,
     name: &str,
@@ -211,7 +212,18 @@ fn resolve_proven(
         .map(|f| f.stable_id.as_str())
         .collect();
     if let Some(id) = exactly_one(local.iter().copied()) {
-        return Some(id.to_string());
+        // The carrying issue confirms one id for this name; the population
+        // must not contradict it. If the same name maps to multiple ids
+        // globally, the tag stays ambiguous and keeps its own identity.
+        let global_ids: BTreeSet<&str> = index
+            .by_ns_name
+            .get(&(namespace.to_string(), name.to_string()))
+            .map(|ids| ids.iter().map(String::as_str).collect())
+            .unwrap_or_default();
+        if global_ids.len() <= 1 {
+            return Some(id.to_string());
+        }
+        return None;
     }
     index.global_match(namespace, name).map(str::to_string)
 }
