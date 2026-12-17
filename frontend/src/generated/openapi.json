@@ -26536,7 +26536,7 @@
     },
     "/api/v2/reading-lists/{list_id}/adoption-commits": {
       "post": {
-        "description": "Returns the durable receipt as soon as the canonical transaction commits\n(#7110). No ComicVine work runs on this response path, so a slow or\nfailing provider can never delay or lose a committed adoption; covers an\nadoption left missing are filled by the existing exact-issue metadata\nrepair. The wire contract, status codes and error body come from the\nexisting handler unchanged.",
+        "description": "Returns the durable receipt as soon as the canonical transaction commits\n(#7110). No ComicVine work runs on this response path, so a slow or\nfailing provider can never delay or lose a committed adoption; covers an\nadoption left missing are filled outside the request.",
         "operationId": "cbl_adoption_commit",
         "parameters": [
           {
