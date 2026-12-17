@@ -51,7 +51,7 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
         {position && item.source_cbl_source_list_id != null && (
           <p className="text-sm">Based on <Link className="underline" to={`${position}&list=${item.source_cbl_source_list_id}`}>{sourceNames.get(item.source_cbl_source_list_id) || item.source_path || 'View original source'}</Link></p>
         )}
-        <p className="text-sm">{item.mode} · {item.entry_count} entries · {item.my_adoption_id == null ? 'Not adopted' : `Adopted · ${item.my_resolved_entry_count} mapped · ${item.my_unresolved_reference_count} unresolved`}</p>
+        <p className="text-sm">Template default: {item.mode} · {item.entry_count} entries · {item.my_adoption_id == null ? 'Not adopted' : `Adopted · ${item.my_resolved_entry_count} mapped · ${item.my_unresolved_reference_count} unresolved`}</p>
       </div>
       {item.my_custom_cbl_list_id != null && <Link className="underline" to={`/reading-lists/${item.my_custom_cbl_list_id}`}>Open my list</Link>}
       <button className={action} disabled={change.isPending} onClick={() => change.mutate(item)}>{item.my_adoption_id == null ? 'Adopt' : 'Remove my adoption'}</button>

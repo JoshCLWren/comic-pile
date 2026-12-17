@@ -1,7 +1,9 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { customCBLApi } from '../services/api-custom-cbl'
 import type { CBLSourceReadingListRelationship } from '../services/api-cbl-sources'
+import { readingGraphPreview, withSavedChoice } from './readingGraphFixture'
 import { saveOwnedCblList } from '../utils/cblAdoptionOwnership'
 import {
   commitCalls,
@@ -11,6 +13,7 @@ import {
   renderPage,
   searchFor,
   selectSource,
+  serveGraphResponder,
   serveOwnedList,
   serveRelationships,
 } from './CblBrowserPage.fixture'
@@ -76,6 +79,7 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
       revisionSha: 'abcdef1234567890',
     })
     serveOwnedList(ownedList())
+    const templateLookup = vi.spyOn(customCBLApi, 'sharedDefinitionForList')
     respondWith([relationship({ reading_list_id: 100 })])
     renderPage()
     await searchFor(user)
@@ -84,8 +88,45 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     expect(await screen.findByTestId('cbl-owned-list')).toHaveTextContent(
       'Previously added. Linked to Reading List #900',
     )
-    expect(screen.getByRole('button', { name: 'Update this Reading List' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Update this Reading List' })).toBeEnabled()
+    })
+    expect(templateLookup).not.toHaveBeenCalled()
+    templateLookup.mockRestore()
     expect(screen.queryByRole('link', { name: 'Open existing Reading List' })).not.toBeInTheDocument()
+  })
+
+  it('explains the difference between preview and Roll before a new adoption', async () => {
+    const user = userEvent.setup()
+    serveGraphResponder(() => ({ data: withSavedChoice('continue_series') }))
+    renderPage()
+    await searchFor(user)
+    await selectSource(user)
+    expect(await screen.findByText(/Overlap answers only change this preview/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('To change Roll, set your overlap choices on the saved Reading List.')
+    expect(commitCalls()).toHaveLength(0)
+  })
+
+  it.each([
+    ['overlap', 'Review overlapping series on your saved Reading List before updating this source.'],
+    ['unavailable', 'Retry the reading graph before updating your saved Reading List.'],
+  ])('does not offer an unverified linked update: %s', async (reason, message) => {
+    const user = userEvent.setup()
+    saveOwnedCblList({
+      sourceId: 7, listId: 900, listVersion: 3, contentHash: 'hash-1', revisionSha: 'abcdef1234567890',
+    })
+    serveOwnedList(ownedList())
+    serveGraphResponder(() => reason === 'overlap'
+      ? { data: readingGraphPreview() }
+      : { status: 503, data: { detail: 'Unavailable' } })
+    renderPage()
+    await searchFor(user)
+    await selectSource(user)
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Update this Reading List' })).toBeDisabled()
+    expect(commitCalls()).toHaveLength(0)
   })
 
   it('never claims exact from an ambiguous or unmapped comparison', async () => {

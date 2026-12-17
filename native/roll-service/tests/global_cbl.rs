@@ -4,9 +4,11 @@
 //! DB-backed HTTP tests over the canonical migration schema: two synthetic
 //! readers discover the same source-backed and custom definitions, adoption
 //! state is per-reader, unauthorized edits fail 403, stale revisions fail
-//! 409, and a successful authority edit propagates authored fields into
-//! every participation while preserving personal skipped/overlap state.
+//! 409, and a successful template edit leaves existing personal lists,
+//! including order, modes, skipped entries, and overlap decisions, intact.
 
+#[path = "global_cbl/cutover.rs"]
+mod cutover;
 #[allow(dead_code)]
 mod global_cbl_common;
 
@@ -227,12 +229,31 @@ async fn unauthorized_and_stale_edits_fail_without_mutating_the_definition() {
 }
 
 #[tokio::test]
-async fn successful_edit_propagates_authored_fields_and_preserves_personal_state() {
+async fn template_edits_do_not_rewrite_existing_participation() {
     let (state, _guard) = setup().await;
     let authority = register(&state, "global-prop-authority").await;
     let reader_b = register(&state, "global-prop-reader").await;
     let reader_c = register(&state, "global-prop-other").await;
     seed_world(&state, authority.id, reader_b.id, reader_c.id).await;
+
+    // Separate the final comic from B's natural series order, so the
+    // shared loose mode and B's personal strict mode produce different frontiers.
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO threads
+           (id, user_id, title, format, issues_remaining, queue_position, status, total_issues, created_at)
+         VALUES (6104, $1, 'Separate frontier series', 'Comic', 1, 44, 'active', 1, NOW())",
+        &[&reader_b.id],
+    )
+    .await
+    .unwrap();
+    conn.batch_execute(
+        "UPDATE issues SET thread_id = 6104, position = 1 WHERE id = 7203;
+         UPDATE threads SET issues_remaining = 1, total_issues = 2 WHERE id = 6102;",
+    )
+    .await
+    .unwrap();
+    drop(conn);
 
     // Reader B adopts, then records personal state on their participation.
     let (status, adopted) = authed(
@@ -247,7 +268,7 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
     let b_list_id = adopted["custom_cbl_list_id"].as_i64().unwrap() as i32;
     let conn = state.pool.get().await.unwrap();
     conn.execute(
-        "UPDATE custom_cbl_entries SET skipped = true WHERE list_id = $1 AND issue_id = 7202",
+        "UPDATE custom_cbl_entries SET skipped = true WHERE list_id = $1 AND issue_id = 7201",
         &[&b_list_id],
     )
     .await
@@ -261,6 +282,51 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
     .await
     .unwrap();
 
+    let b_path = format!("/api/v2/reading-lists/{b_list_id}");
+    let (status, b_loose) = authed(&state, "GET", &b_path, &reader_b, None).await;
+    assert_eq!(status, StatusCode::OK, "{b_loose}");
+    assert_eq!(b_loose["mode"], "loose");
+    let (status, before_roll) = authed(
+        &state,
+        "GET",
+        "/api/v2/roll/eligible-issue-ids",
+        &reader_b,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{before_roll}");
+    assert!(before_roll["issue_ids"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(7203)));
+
+    let mut write = json!({
+        "name": b_loose["name"],
+        "description": b_loose["description"],
+        "mode": "strict",
+        "issue_ids": [7201, 7202, 7203],
+        "expected_updated_at": b_loose["updated_at"]
+    });
+    let (mut status, mut saved) =
+        authed(&state, "PUT", &b_path, &reader_b, Some(write.clone())).await;
+    if status == StatusCode::CONFLICT {
+        assert_eq!(
+            saved["detail"]["code"], "reading_list_predecessor_confirmation_required",
+            "{saved}"
+        );
+        write["confirmed_predecessor_changes"] = saved["detail"]["predecessor_changes"].clone();
+        (status, saved) = authed(&state, "PUT", &b_path, &reader_b, Some(write)).await;
+    }
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["mode"], "strict");
+    let (status, b_before) = authed(&state, "GET", &b_path, &reader_b, None).await;
+    assert_eq!(status, StatusCode::OK, "{b_before}");
+    let a_path = "/api/v2/reading-lists/9501";
+    let (status, a_before) = authed(&state, "GET", a_path, &authority, None).await;
+    assert_eq!(status, StatusCode::OK, "{a_before}");
+    assert_eq!(b_before["mode"], "strict");
+    assert_eq!(a_before["mode"], "loose");
+
     let (status, detail) = authed(
         &state,
         "GET",
@@ -272,8 +338,7 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
     assert_eq!(status, StatusCode::OK, "{detail}");
     let old_revision = detail["revision"].as_str().unwrap().to_owned();
 
-    // Trusted edit: rename and reorder (loose mode, no order gates, so the
-    // new sequence stays cycle-safe against each reader's series order).
+    // The edited mode, order, and checkpoint now affect only future adopts.
     let (status, edited) = authed(
         &state,
         "PATCH",
@@ -282,6 +347,7 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
         Some(json!({
             "expected_revision": old_revision,
             "name": "Shared Source Event II",
+            "mode": "strict",
             "entries": [
                 { "external_issue_identity_id": 8103, "issue_id": 7103,
                   "is_checkpoint": true, "checkpoint_target_issue_ids": [7101], "gate": "none" },
@@ -292,10 +358,8 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{edited}");
-    assert_eq!(
-        edited["propagated_adoption_count"], 2,
-        "authority + reader B"
-    );
+    assert_eq!(edited["propagated_adoption_count"], 0);
+    assert_eq!(edited["definition"]["mode"], "strict");
     assert_eq!(edited["definition"]["name"], "Shared Source Event II");
     assert_ne!(
         edited["definition"]["revision"].as_str().unwrap(),
@@ -303,39 +367,72 @@ async fn successful_edit_propagates_authored_fields_and_preserves_personal_state
         "a successful edit must advance the revision"
     );
 
-    // B's participation reflects the authored rename/reorder/checkpoint,
-    // mapped to B's own issues, with B's skipped flag preserved.
-    let (status, b_list) = authed(
+    let (status, b_after) = authed(&state, "GET", &b_path, &reader_b, None).await;
+    assert_eq!(status, StatusCode::OK, "{b_after}");
+    let (status, a_after) = authed(&state, "GET", a_path, &authority, None).await;
+    assert_eq!(status, StatusCode::OK, "{a_after}");
+    for field in ["id", "mode", "entries", "updated_at", "list_version"] {
+        assert_eq!(b_after[field], b_before[field], "reader B changed: {field}");
+        assert_eq!(
+            a_after[field], a_before[field],
+            "authority changed: {field}"
+        );
+    }
+
+    let (status, after_roll) = authed(
         &state,
         "GET",
-        &format!("/api/v2/reading-lists/{b_list_id}"),
+        "/api/v2/roll/eligible-issue-ids",
         &reader_b,
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{b_list}");
-    assert_eq!(b_list["name"], "Shared Source Event II");
-    assert_eq!(entry_issue_ids(&b_list), vec![7203, 7201, 7202]);
-    let entries = b_list["entries"].as_array().unwrap();
-    assert_eq!(entries[0]["is_checkpoint"], true);
-    assert_eq!(entries[0]["checkpoint_target_issue_ids"], json!([7201]));
-    assert_eq!(entries[2]["skipped"], true, "personal skip preserved");
-
-    // The authority's own participation propagated too, keeping its skip.
-    let (status, a_list) = authed(
+    assert_eq!(status, StatusCode::OK, "{after_roll}");
+    let eligible = after_roll["issue_ids"].as_array().unwrap();
+    assert!(eligible.contains(&json!(7202)), "{after_roll}");
+    assert!(!eligible.contains(&json!(7203)), "{after_roll}");
+    let (status, body) = authed(
         &state,
-        "GET",
-        "/api/v2/reading-lists/9501",
-        &authority,
-        None,
+        "POST",
+        "/api/v2/reading-boundaries",
+        &reader_b,
+        Some(json!({"thread_ids": [6104]})),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{a_list}");
-    assert_eq!(entry_issue_ids(&a_list), vec![7103, 7101, 7102]);
-    assert_eq!(
-        a_list["entries"][2]["skipped"], true,
-        "authority personal skip preserved"
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let boundary = &body["threads"]["6104"];
+    assert_eq!(boundary["state"], "blocked", "{body}");
+    assert!(
+        boundary["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|blocker| {
+                blocker["kind"] == "strict_order"
+                    && blocker["waiting_on"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|issue| {
+                            issue["issue_id"] == 7202
+                                && issue["reading_lists"]
+                                    .as_array()
+                                    .unwrap()
+                                    .iter()
+                                    .any(|list| {
+                                        list["list_id"] == b_list_id && list["mode"] == "strict"
+                                    })
+                        })
+            }),
+        "{body}"
     );
+    let (status, read_view) =
+        authed(&state, "GET", &format!("{b_path}/reader"), &reader_b, None).await;
+    assert_eq!(status, StatusCode::OK, "{read_view}");
+    assert_eq!(read_view["mode"], "strict");
+    let last = read_view["entries"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["issue_id"], 7203);
+    assert_eq!(last["availability"], "blocked");
 
     // Personal state outside the projection is untouched by adoption+edit.
     let b_decisions: i64 = conn
