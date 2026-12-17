@@ -24,6 +24,7 @@ function recover(key: string, sourceId: number) {
     if (data?.sourceId !== sourceId || !isNonEmptyString(data.choices?.idempotency_key)
       || !isObject(data.choices.entry_decisions) || !isObject(data.choices.series_decisions)
       || !Array.isArray(data.choices.overlap_decisions) || !Array.isArray(data.preview?.entries)
+      || data.preview.source?.source_list_id !== sourceId
       || !isNonEmptyString(data.preview.source?.content_hash)
       || !isNonEmptyString(data.preview.source.revision_sha)) return null
     return data

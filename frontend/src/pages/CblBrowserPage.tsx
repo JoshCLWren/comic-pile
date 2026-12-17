@@ -407,6 +407,7 @@ export default function CblBrowserPage() {
     }
     const identity = saved.choices.idempotency_key
     if (!identity || restoredSave.current === identity
+      || saved.preview.source.source_list_id !== saved.sourceId
       || previewQuery.data?.source.content_hash !== saved.preview.source.content_hash
       || previewQuery.data.source.revision_sha !== saved.preview.source.revision_sha) return
     restoredSave.current = identity

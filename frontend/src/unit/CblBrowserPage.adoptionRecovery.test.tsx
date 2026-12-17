@@ -215,6 +215,50 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('prevents a double submit while the first frozen request is in flight (#7110)', async () => {
+    const user = userEvent.setup()
+    let settle = (_value: LedgerResponse) => {}
+    serveCommitResponder(() => new Promise<LedgerResponse>(resolve => { settle = resolve }))
+    renderPage('/cbl-sources', reader)
+    await searchFor(user)
+    await selectSource(user)
+    await confirmAdd(user)
+    await waitFor(() => expect(commitCalls()).toHaveLength(1))
+    expect(screen.getByRole('button', { name: 'Saving Reading List…' })).toBeDisabled()
+    await act(async () => {
+      settle({ data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }) })
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/900')
+    })
+    expect(commitCalls()).toHaveLength(1)
+  })
+
+  it('ignores a stored submission whose preview belongs to another source (#7110)', async () => {
+    const user = userEvent.setup()
+    serveBrowse(browsePage({ items: [source], total: 1, total_pages: 1 }))
+    servePreview(preview())
+    sessionStorage.setItem(
+      `comicpile.adoption.v1:42:${source.id}`,
+      JSON.stringify({
+        sourceId: source.id,
+        preview: preview({ source: { source_list_id: 999 } }),
+        choices: {
+          series_decisions: {},
+          entry_decisions: {},
+          overlap_decisions: [],
+          list_version: null,
+          idempotency_key: '7:wrong-preview',
+        },
+      }),
+    )
+    renderPage(`/cbl-sources?list=${source.id}`, reader)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('button', { name: 'Retry original save' })).not.toBeInTheDocument()
+  })
+
   it('recovers a timed-out commit even after Back changed the source view (#4136)', async () => {
     const user = userEvent.setup()
     let rejectCommit: (error: unknown) => void = () => undefined

@@ -50,6 +50,23 @@ describe('adoption recovery outcome classes (#7110)', () => {
     expect(commitCalls()[1]?.body).toEqual(commitCalls()[0]?.body)
   })
 
+  it('recovers a 408 request timeout by replaying the frozen request', async () => {
+    const user = userEvent.setup()
+    queueCommitResponder(() => ({ status: 408, data: { detail: 'Request timed out' } }))
+    queueCommitResponder(() => ({
+      data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }),
+    }))
+    renderPage('/cbl-sources', reader)
+    await searchFor(user)
+    await selectSource(user)
+    await confirmAdd(user)
+    await waitFor(() => {
+      expect(commitCalls()).toHaveLength(2)
+      expect(screen.getByTestId('location')).toHaveTextContent('/reading-lists/900')
+    })
+    expect(commitCalls()[1]?.body).toEqual(commitCalls()[0]?.body)
+  })
+
   it('answers an already-adopted source truthfully after an ambiguous replay', async () => {
     const user = userEvent.setup()
     queueCommitResponder(() => ({ status: 503, data: { detail: 'Request timed out' } }))

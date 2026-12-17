@@ -316,6 +316,16 @@ export function createCblSourcesApi(client: HttpClient) {
     }
     return payload
   }
+  const commitAdoption = (
+    listId: number,
+    preview: CBLAdoptionPreview,
+    choices: CBLAdoptionPlanChoices,
+  ) =>
+    client.post<CBLAdoptionCommitResult>(
+      `/v2/reading-lists/${listId}/adoption-commits`,
+      commitPayload(preview, choices),
+      { timeout: 60_000, skipAuthRefresh: true, requiredCredentialGeneration: getCredentialGeneration() },
+    )
   return {
     /**
      * Discover shared sources for the Add-material picker. The canonical List
@@ -430,27 +440,9 @@ export function createCblSourcesApi(client: HttpClient) {
      * payload this builds is identical and the server replays its durable
      * receipt instead of committing a second, divergent adoption.
      */
-    commitSource: (
-      listId: number,
-      preview: CBLAdoptionPreview,
-      choices: CBLAdoptionPlanChoices,
-    ) =>
-      client.post<CBLAdoptionCommitResult>(
-        `/v2/reading-lists/${listId}/adoption-commits`,
-        commitPayload(preview, choices),
-        { timeout: 60_000, skipAuthRefresh: true, requiredCredentialGeneration: getCredentialGeneration() },
-      ),
+    commitSource: commitAdoption,
     /** @deprecated Use `commitSource`; the source-linked upsert is also an update. */
-    commitNew: (
-      listId: number,
-      preview: CBLAdoptionPreview,
-      choices: CBLAdoptionPlanChoices,
-    ) =>
-      client.post<CBLAdoptionCommitResult>(
-        `/v2/reading-lists/${listId}/adoption-commits`,
-        commitPayload(preview, choices),
-        { timeout: 60_000, skipAuthRefresh: true, requiredCredentialGeneration: getCredentialGeneration() },
-      ),
+    commitNew: commitAdoption,
   }
 }
 
