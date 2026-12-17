@@ -16,9 +16,9 @@
 //! selections by different readers therefore resolve to one definition,
 //! while intentionally customized selections stay distinct definitions.
 //! Personal selections, exclusions, overlap decisions and order written by
-//! the adoption commit are never rebuilt or overwritten here; the link records
-//! source provenance without making the template an execution authority.
-//! A list that already has an adoption row keeps
+//! the adoption commit are never rebuilt or overwritten here; the link only
+//! makes the list discoverable as a participation and eligible for trusted
+//! authored-edit propagation. A list that already has an adoption row keeps
 //! it: links are never silently re-pointed when a later explicit update
 //! diverges from the definition it first adopted.
 
