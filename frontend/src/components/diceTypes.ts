@@ -52,6 +52,21 @@ export interface DiceFaceArt {
 }
 
 /**
+ * Browser-local launch context for one accepted die activation (#7234).
+ *
+ * `x`/`y` are the click/touch position normalized to the die's own box in
+ * `[-1, 1]`; keyboard and assistive activation uses the neutral `(0, 0)` point.
+ * `seed` is fresh entropy generated once for the accepted activation. This
+ * context shapes only the physical animation; it is never sent with the
+ * authoritative roll request and never influences the winner.
+ */
+export interface DiceLaunchContext {
+  x: number
+  y: number
+  seed: number
+}
+
+/**
  * One authoritative spin command. A new `token` starts exactly one spin; the
  * renderer reports the same token back when the commanded face is settled.
  */
@@ -83,6 +98,11 @@ export interface Dice3DProps {
   cameraDistance?: number
   /** Authoritative spin-to-face command from the Roll offer response (#6046). */
   spin?: DiceSpinCommand | null
+  /**
+   * Stable, browser-local launch context for the physical throw in flight
+   * (#7234). One activation owns one context for its whole landing sequence.
+   */
+  launch?: DiceLaunchContext | null
   /** Fired once per spin token when the exact face is front-facing and upright. */
   onSettled?: ((token: number, face: number) => void) | null
   /** Reduced motion skips idle motion and settles without a decorative spin. */

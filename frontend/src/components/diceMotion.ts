@@ -1,4 +1,4 @@
-import type { DiceFaceArt, DiceSpinCommand } from './diceTypes'
+import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from './diceTypes'
 import { isFunction, isWindowDefined } from '../utils/runtimeChecks'
 import { getFaceRotation, type FaceRotation } from './diceProjection'
 import { getArtFaceRotation, type FaceFrame } from './diceArtProjection'
@@ -207,4 +207,198 @@ export function serializeDiceFaceArt(faceArt: readonly DiceFaceArt[] | null | un
         : null,
     ]
   }))
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pointer-seeded continuous throw (#7234)                                    */
+/* -------------------------------------------------------------------------- */
+
+/** Fresh entropy for one activation. Reused only for animation, never for the draw. */
+export function freshDiceLaunchSeed(): number {
+  return Math.floor(Math.random() * 0x100000000)
+}
+
+/**
+ * Normalize an activation point to the die's own box. A missing point/box (or
+ * a keyboard/assistive activation) is neutral; every activation still gets a
+ * fresh seed, so two presses at the same spot take different trajectories.
+ */
+export function createDiceLaunch(
+  point: { x: number; y: number } | null,
+  rect: { left: number; top: number; width: number; height: number } | null,
+  seed = freshDiceLaunchSeed(),
+): DiceLaunchContext {
+  if (!point || !rect || rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0, seed }
+  const unit = (value: number) => Math.max(-1, Math.min(1, value))
+  return {
+    x: unit(((point.x - rect.left) / rect.width) * 2 - 1),
+    y: unit(((point.y - rect.top) / rect.height) * 2 - 1),
+    seed,
+  }
+}
+
+type Quat = readonly [number, number, number, number]
+type Vec3 = readonly [number, number, number]
+
+const ROLL_ACCEL_TAU_MS = 170
+const ROLL_STEER_TAU_MS = 110
+const ROLL_OMEGA_BASE = 0.018
+const ROLL_OMEGA_MAX = 0.055
+/** A thrown die completes a revolution before it can land, even on its starting face. */
+const ROLL_MIN_TRAVEL = 2 * Math.PI * 0.92
+const ROLL_SETTLE_EPS = 0.02
+
+function quatFromEuler({ x, y, z }: FaceRotation): Quat {
+  const [a, b, c] = [x / 2, y / 2, z / 2]
+  const [ca, cb, cc] = [Math.cos(a), Math.cos(b), Math.cos(c)]
+  const [sa, sb, sc] = [Math.sin(a), Math.sin(b), Math.sin(c)]
+  return [sa * cb * cc + ca * sb * sc, ca * sb * cc - sa * cb * sc, sa * cb * sc + ca * sb * cc, ca * cb * cc - sa * sb * sc]
+}
+
+function quatMultiply(p: Quat, q: Quat): Quat {
+  return [
+    p[3] * q[0] + p[0] * q[3] + p[1] * q[2] - p[2] * q[1],
+    p[3] * q[1] - p[0] * q[2] + p[1] * q[3] + p[2] * q[0],
+    p[3] * q[2] + p[0] * q[1] - p[1] * q[0] + p[2] * q[3],
+    p[3] * q[3] - p[0] * q[0] - p[1] * q[1] - p[2] * q[2],
+  ]
+}
+
+function quatNormalize(q: Quat): Quat {
+  const length = Math.hypot(q[0], q[1], q[2], q[3]) || 1
+  return [q[0] / length, q[1] / length, q[2] / length, q[3] / length]
+}
+
+/** Rotation-vector step (`|v|` is the angle) in the die's local frame. */
+function quatFromVector(v: Vec3): Quat {
+  const angle = Math.hypot(v[0], v[1], v[2])
+  if (angle < 1e-12) return [0, 0, 0, 1]
+  const scale = Math.sin(angle / 2) / angle
+  return [v[0] * scale, v[1] * scale, v[2] * scale, Math.cos(angle / 2)]
+}
+
+/** Three.js's XYZ extraction, matching the renderer's Euler order. */
+function quatToEuler(q: Quat): FaceRotation {
+  const [x, y, z, w] = q
+  const m13 = 2 * (x * z + y * w)
+  const pitch = Math.asin(Math.max(-1, Math.min(1, m13)))
+  if (Math.abs(m13) < 0.9999999) {
+    return {
+      x: Math.atan2(2 * (x * w - y * z), 1 - 2 * (x * x + y * y)),
+      y: pitch,
+      z: Math.atan2(2 * (z * w - x * y), 1 - 2 * (y * y + z * z)),
+    }
+  }
+  return { x: Math.atan2(2 * (y * z + x * w), 1 - 2 * (x * x + z * z)), y: pitch, z: 0 }
+}
+
+/** Shortest local-frame rotation vector carrying `q` onto `target`. */
+function targetVector(q: Quat, target: Quat): Vec3 {
+  const p = quatMultiply([-q[0], -q[1], -q[2], q[3]], target)
+  const sign = p[3] < 0 ? -1 : 1
+  const v: Vec3 = [p[0] * sign, p[1] * sign, p[2] * sign]
+  const length = Math.hypot(v[0], v[1], v[2])
+  if (length < 1e-12) return [0, 0, 0]
+  const angle = 2 * Math.atan2(length, Math.max(0, p[3] * sign))
+  const scale = angle / length
+  return [v[0] * scale, v[1] * scale, v[2] * scale]
+}
+
+const length3 = (v: Vec3) => Math.hypot(v[0], v[1], v[2])
+const blend3 = (from: Vec3, to: Vec3, alpha: number): Vec3 => [
+  from[0] + (to[0] - from[0]) * alpha,
+  from[1] + (to[1] - from[1]) * alpha,
+  from[2] + (to[2] - from[2]) * alpha,
+]
+
+export interface DiceThrowState {
+  launch: DiceLaunchContext
+  quaternion: Quat
+  /** Current local angular velocity, radians per millisecond. */
+  omega: Vec3
+  /** The velocity the throw accelerates toward before a target exists. */
+  launchOmega: Vec3
+  startedAt: number | null
+  /** Total angular distance travelled, used to keep a full physical revolution. */
+  travelled: number
+}
+
+export interface DiceThrowFrame {
+  state: DiceThrowState
+  rotation: FaceRotation
+  settled: boolean
+}
+
+/** Seed one continuous throw from the presented pose and the activation context. */
+export function createDiceThrow(from: FaceRotation, launch: DiceLaunchContext): DiceThrowState {
+  const u1 = seedUnit(launch.seed, 11)
+  const u2 = seedUnit(launch.seed, 12)
+  const u3 = seedUnit(launch.seed, 13)
+  const u4 = seedUnit(launch.seed, 14)
+  const px = Math.max(-1, Math.min(1, launch.x))
+  const py = Math.max(-1, Math.min(1, launch.y))
+  // Positive components keep every throw moving forward on all three axes;
+  // pointer position and fresh entropy bend the axis and set the launch speed.
+  const axis: Vec3 = [0.55 + 0.22 * u1 + 0.28 * px, 0.8 + 0.24 * u2 + 0.34 * py, 0.42 + 0.2 * u3 + 0.14 * px * py]
+  const norm = length3(axis) || 1
+  const speed = ROLL_OMEGA_BASE * (0.86 + 0.3 * u4)
+  const omega: Vec3 = [axis[0] / norm * speed, axis[1] / norm * speed, axis[2] / norm * speed]
+  return { launch, quaternion: quatFromEuler(from), omega, launchOmega: omega, startedAt: null, travelled: 0 }
+}
+
+/**
+ * Integrate one frame of the same throw. Before the target arrives the die
+ * accelerates toward its seeded angular velocity. Once it arrives, velocity is
+ * blended toward the rotation still needed, so the die decelerates onto the
+ * exact upright target without restarting, reversing or adding a decorative
+ * spin. The step is clamped to the remaining angle so it can never overshoot.
+ */
+export function advanceDiceThrow(
+  state: DiceThrowState,
+  deltaMs: number,
+  now: number,
+  target: FaceRotation | null,
+): DiceThrowFrame {
+  const dt = Math.max(0, Math.min(60, deltaMs))
+  const startedAt = state.startedAt ?? now
+  const quaternion = state.quaternion
+  const targetQuat = target == null ? null : quatFromEuler(target)
+  const remaining = targetQuat == null ? 0 : length3(targetVector(quaternion, targetQuat))
+  const steering = targetQuat != null && state.travelled >= ROLL_MIN_TRAVEL
+
+  if (steering && (remaining <= ROLL_SETTLE_EPS || now >= startedAt + SPIN_DURATION_MS)) {
+    return {
+      state: { ...state, startedAt, quaternion: targetQuat, omega: [0, 0, 0] },
+      // The caller applies this exact Euler pose, preserving upright cover registration.
+      rotation: target as FaceRotation,
+      settled: true,
+    }
+  }
+
+  let omega: Vec3 = state.omega
+  if (steering && targetQuat != null) {
+    const timeLeft = Math.max(1, startedAt + SPIN_DURATION_MS - now)
+    const desiredSpeed = Math.min(ROLL_OMEGA_MAX, Math.max(0.001, remaining / timeLeft * 1.6))
+    const desired: Vec3 = remaining > 1e-9
+      ? (() => {
+          const v = targetVector(quaternion, targetQuat)
+          return [v[0] / remaining * desiredSpeed, v[1] / remaining * desiredSpeed, v[2] / remaining * desiredSpeed]
+        })()
+      : [0, 0, 0]
+    omega = blend3(omega, desired, 1 - Math.exp(-dt / ROLL_STEER_TAU_MS))
+  } else {
+    omega = blend3(omega, state.launchOmega, 1 - Math.exp(-dt / ROLL_ACCEL_TAU_MS))
+  }
+
+  const step = length3(omega) * dt
+  if (steering && step > remaining && remaining > 0) {
+    const ratio = remaining / step
+    omega = [omega[0] * ratio, omega[1] * ratio, omega[2] * ratio]
+  }
+  const next = quatNormalize(quatMultiply(quaternion, quatFromVector([omega[0] * dt, omega[1] * dt, omega[2] * dt])))
+  return {
+    state: { ...state, startedAt, quaternion: next, omega, travelled: state.travelled + length3(omega) * dt },
+    rotation: quatToEuler(next),
+    settled: false,
+  }
 }
