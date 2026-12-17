@@ -8,14 +8,17 @@
 //! reader-specific pending references (`scope = adopter_participation` in
 //! the evidence JSON) instead of being dropped or silently omitted.
 //!
-//! The definition is read once to seed a new reader list. Later template
-//! edits do not rebuild existing personal lists.
+//! Rebuilding a projection rewrites only authored fields. The reader's
+//! personal `skipped` flags are carried over by mapped issue id and overlap
+//! decisions (a separate table keyed by list) are never touched, so a
+//! trusted definition edit propagates order, mode, checkpoints, and gates
+//! without rewriting any reader's personal state.
 
 use crate::{
     db, global_cbl::domain::DefinitionSnapshot, reading_list::QUEUE_LOCK_NAMESPACE, ApiError,
 };
 use serde_json::json;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use tokio_postgres::Transaction;
 
 pub(crate) async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {
@@ -131,14 +134,58 @@ async fn resolve_entries(
         .collect())
 }
 
-/// Seed one new reader list from the frozen template. The caller has already
-/// inserted its personal row; unresolved entries receive durable references.
-pub(crate) async fn seed_participation(
+/// Rebuild one adopter's participation from the frozen definition snapshot.
+///
+/// Authored name/description/mode and entry order, checkpoints, and gates
+/// are rewritten; personal `skipped` flags survive by mapped issue id and
+/// overlap decisions are untouched. Unresolved entries are recorded as
+/// durable reader-specific pending references. Returns the mapped count.
+pub(crate) async fn rebuild_participation(
     tx: &Transaction<'_>,
     adopter_user_id: i32,
     list_id: i32,
     definition: &DefinitionSnapshot,
 ) -> Result<i32, ApiError> {
+    let skipped_rows = tx
+        .query(
+            "SELECT issue_id, skipped FROM custom_cbl_entries WHERE list_id = $1",
+            &[&list_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let preserved_skipped: HashMap<i32, bool> = skipped_rows
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+
+    tx.execute(
+        "UPDATE custom_cbl_lists \
+         SET name = $3, description = $4, mode = $5, updated_at = clock_timestamp() \
+         WHERE id = $1 AND user_id = $2",
+        &[
+            &list_id,
+            &adopter_user_id,
+            &definition.name,
+            &definition.description,
+            &definition.mode,
+        ],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "DELETE FROM custom_cbl_entries WHERE list_id = $1",
+        &[&list_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    tx.execute(
+        "DELETE FROM global_cbl_definition_unresolved_references \
+         WHERE custom_cbl_list_id = $1 AND evidence_json->>'scope' = 'adopter_participation'",
+        &[&list_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+
     // Resolution reads the live definition rows; the snapshot supplies the
     // authored header and the canonical entry order. In-memory assembly
     // here performs dedupe and checkpoint filtering only — no SQL per row.
@@ -154,6 +201,7 @@ pub(crate) async fn seed_participation(
     let mut checkpoints: Vec<bool> = Vec::new();
     let mut targets: Vec<String> = Vec::new();
     let mut gates: Vec<String> = Vec::new();
+    let mut skipped_flags: Vec<bool> = Vec::new();
     let mut pending_positions: Vec<i32> = Vec::new();
     let mut pending_externals: Vec<i32> = Vec::new();
     let mut pending_series: Vec<String> = Vec::new();
@@ -200,6 +248,7 @@ pub(crate) async fn seed_participation(
         checkpoints.push(entry.is_checkpoint);
         targets.push(serde_json::to_string(&entry_targets).unwrap_or_else(|_| "[]".to_string()));
         gates.push(entry.gate);
+        skipped_flags.push(preserved_skipped.get(&issue_id).copied().unwrap_or(false));
     }
 
     if !issue_ids.is_empty() {
@@ -208,9 +257,9 @@ pub(crate) async fn seed_participation(
                  (list_id, issue_id, "position", created_at, is_checkpoint,
                   checkpoint_target_issue_ids, gate, skipped)
                SELECT $1, issue_id, pos, NOW(), is_cp, targets::json,
-                      gate::varchar(14), false
-               FROM unnest($2::int[], $3::int[], $4::bool[], $5::text[], $6::text[])
-                 AS e(issue_id, pos, is_cp, targets, gate)"#,
+                      gate::varchar(14), skipped
+               FROM unnest($2::int[], $3::int[], $4::bool[], $5::text[], $6::text[], $7::bool[])
+                 AS e(issue_id, pos, is_cp, targets, gate, skipped)"#,
             &[
                 &list_id,
                 &issue_ids,
@@ -218,6 +267,7 @@ pub(crate) async fn seed_participation(
                 &checkpoints,
                 &targets,
                 &gates,
+                &skipped_flags,
             ],
         )
         .await

@@ -49,9 +49,6 @@ pub struct GlobalCblDefinitionEntry {
     pub id: i32,
     pub position: i32,
     pub issue_id: Option<i32>,
-    /// A uniquely resolved issue currently in the caller's personal list.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub my_issue_id: Option<i32>,
     pub external_issue_identity_id: Option<i32>,
     pub is_checkpoint: bool,
     pub checkpoint_target_issue_ids: Vec<i32>,
@@ -138,9 +135,9 @@ pub struct GlobalCblDefinitionDetail {
     pub unresolved_references: Vec<GlobalCblUnresolvedReference>,
     /// The caller's own pending references from their participation.
     pub my_unresolved_references: Vec<GlobalCblUnresolvedReference>,
-    /// Source fields used to seed new adoptions.
+    /// Execution decision record: fields a trusted edit propagates.
     pub authored_fields: Vec<String>,
-    /// Reader-owned fields independent of later template edits.
+    /// Execution decision record: personal fields propagation preserves.
     pub personal_fields: Vec<String>,
 }
 
@@ -207,7 +204,7 @@ pub struct GlobalCblAdoption {
     pub my_unresolved_references: Vec<GlobalCblUnresolvedReference>,
 }
 
-/// Result of a template edit. The legacy propagation count is always zero.
+/// Result of a trusted authored edit and its propagation.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct GlobalCblDefinitionEdit {
     pub definition: GlobalCblDefinitionDetail,
@@ -289,7 +286,6 @@ fn detail_dto(record: &DefinitionDetailRecord, user_id: i32) -> GlobalCblDefinit
                 id: entry.id,
                 position: entry.position,
                 issue_id: entry.issue_id,
-                my_issue_id: entry.my_issue_id,
                 external_issue_identity_id: entry.external_issue_identity_id,
                 is_checkpoint: entry.is_checkpoint,
                 checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids.clone(),

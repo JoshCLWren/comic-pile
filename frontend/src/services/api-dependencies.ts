@@ -1,6 +1,11 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
-import type { DependencyCreatePayload, ThreadIssueDependenciesResponse } from '../types'
+import type {
+  DependencyCreatePayload,
+  ThreadIssueDependenciesResponse,
+  BlockingInfoResponse,
+  BatchBlockingInfoResponse,
+} from '../types'
 
 export type { ThreadIssueDependenciesResponse }
 
@@ -35,13 +40,9 @@ export function createDependenciesApi(client: HttpClient) {
         path: { issue_id: issueId },
       }),
     getBlockingInfo: (threadId: number) =>
-      typedOperation(client, 'get', '/api/v2/threads/{thread_id}/eligibility', {
-        path: { thread_id: threadId },
-      }),
+      client.get<BlockingInfoResponse>(`/v2/threads/${threadId}/eligibility`),
     getBatchBlockingInfo: (threadIds: number[]) =>
-      typedOperation(client, 'post', '/api/v2/threads:explainEligibility', {
-        body: { thread_ids: threadIds },
-      }),
+      client.post<BatchBlockingInfoResponse>('/v2/threads:explainEligibility', { thread_ids: threadIds }),
     getConnectedThreads: (threadId: number) =>
       typedOperation(client, 'get', '/api/v2/threads/{thread_id}/connections', { path: { thread_id: threadId } }),
     createDependency: ({ sourceType = 'thread', sourceId, targetType = 'thread', targetId }: DependencyCreatePayload) =>
