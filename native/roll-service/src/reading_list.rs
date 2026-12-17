@@ -240,7 +240,7 @@ pub(crate) type ReadingListRow = (
 );
 
 pub(crate) async fn load_list(
-    conn: &deadpool_postgres::Object,
+    conn: &impl deadpool_postgres::GenericClient,
     list_id: i32,
     user_id: i32,
 ) -> Result<Option<ReadingListRow>, ApiError> {
@@ -912,25 +912,12 @@ pub async fn update_reading_list(
             .into_response());
     }
 
-    let list = list_from_row(
-        (
-            list_id,
-            name,
-            request.description,
-            mode,
-            row.get(3),
-            String::new(),
-            entries.len() as i32,
-            0,
-            None,
-            None,
-            None,
-            None,
-        ),
-        user.id(),
-        entries,
-        warnings.clone(),
-    );
+    // Return this write's optimistic token and source provenance together.
+    // A post-commit read can pair our entries with another edit's timestamp.
+    let stored = load_list(&tx, list_id, user.id())
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
+    let list = list_from_row(stored, user.id(), entries, warnings.clone());
     let mut json = serde_json::to_value(&list).map_err(|e| {
         tracing::debug!(
             error_kind = crate::error_kind(&e),
@@ -941,12 +928,6 @@ pub async fn update_reading_list(
     json["predecessor_changes"] = serde_json::to_value(&changes).unwrap_or_default();
     json["warnings"] = serde_json::to_value(&warnings).unwrap_or_default();
     tx.commit().await.map_err(db::query_error)?;
-    // The metadata timestamp is selected after commit so clients get the
-    // actual persisted optimistic token rather than a manufactured clock.
-    let conn = db::checkout(&state).await?;
-    if let Some(row) = load_list(&conn, list_id, user.id()).await? {
-        json["updated_at"] = serde_json::json!(row.5);
-    }
     Ok((StatusCode::OK, Json(json)).into_response())
 }
 
