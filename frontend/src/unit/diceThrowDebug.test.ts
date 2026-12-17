@@ -7,35 +7,31 @@ const START = { x: 0.61, y: -0.24, z: 0.18 }
 const TARGET = { x: -0.37, y: 1.24, z: 0.52 }
 const LAUNCH = { x: 0.45, y: -0.25, seed: 12345 }
 
-function sep(a: any, b: any) {
-  return new THREE.Quaternion().setFromEuler(new THREE.Euler(a.x, a.y, a.z)).angleTo(
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(b.x, b.y, b.z)),
-  )
+function qFromEuler(e: any) {
+  return new THREE.Quaternion().setFromEuler(new THREE.Euler(e.x, e.y, e.z))
 }
 
 it('debug', () => {
-  for (const targetAtMs of [32, 320, 720]) {
-    let state: DiceThrowState | null = null
-    const frames: any[] = []
-    const infos: any[] = []
-    for (let now = 0; now <= SPIN_DURATION_MS + 64; now += FRAME_MS) {
-      if (!state) state = createDiceThrow(START, LAUNCH)
-      const frame = advanceDiceThrow(state, FRAME_MS, now, now >= targetAtMs ? TARGET : null)
-      state = frame.state
-      frames.push(frame.rotation)
-      infos.push({
-        now,
-        omega: Math.hypot(...(frame.state.omega as any)),
-        travelled: (frame.state as any).travelled,
-        settled: frame.settled,
-      })
-      if (frame.settled) break
-    }
-    const steps = frames.slice(1).map((f, i) => sep(frames[i], f))
-    const maxIndex = steps.indexOf(Math.max(...steps))
-    console.log('TARGET_AT', targetAtMs, 'frames', frames.length)
-    console.log('maxStep', Math.max(...steps), 'at index', maxIndex, 'now', infos[maxIndex + 1]?.now)
-    console.log('steps', steps.map((s) => s.toFixed(3)).join(' '))
-    console.log('nearMax', infos.slice(Math.max(0, maxIndex - 2), maxIndex + 3))
+  const targetAtMs = 32
+  let state: DiceThrowState | null = null
+  const rows: any[] = []
+  for (let now = 0; now <= SPIN_DURATION_MS + 64; now += FRAME_MS) {
+    if (!state) state = createDiceThrow(START, LAUNCH)
+    const frame = advanceDiceThrow(state, FRAME_MS, now, now >= targetAtMs ? TARGET : null)
+    state = frame.state
+    const q = new THREE.Quaternion(...(state.quaternion as any))
+    const e = qFromEuler(frame.rotation)
+    const tq = qFromEuler(TARGET)
+    rows.push({
+      now,
+      extractionError: q.angleTo(e).toFixed(4),
+      remaining: q.angleTo(tq).toFixed(4),
+      omega: Math.hypot(...(state.omega as any)).toFixed(4),
+      travelled: (state as any).travelled.toFixed(2),
+      settled: frame.settled,
+      rotY: frame.rotation.y.toFixed(3),
+    })
+    if (frame.settled) break
   }
+  console.log(rows.filter((r, i) => i > rows.length - 12 || r.extractionError !== '0.0000' || i % 10 === 0))
 })
