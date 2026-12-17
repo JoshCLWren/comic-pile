@@ -26,6 +26,8 @@ interface PostRateCopyPromptProps {
   /** Pending state of the page-owned undo mutation. */
   undoPending?: boolean
   canUndo?: boolean
+  /** Omit outer card chrome when rendered inside the translucent FloatingPanel shell. */
+  embedded?: boolean
 }
 
 /**
@@ -50,6 +52,7 @@ export function PostRateCopyPrompt({
   onUndo,
   undoPending = false,
   canUndo = false,
+  embedded = false,
 }: PostRateCopyPromptProps) {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 
@@ -75,7 +78,11 @@ export function PostRateCopyPrompt({
       aria-label="Just rated"
       aria-live="polite"
       data-testid="post-rate-copy-prompt"
-      className="mx-auto w-full max-w-xl rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4 shadow-lg"
+      className={
+        embedded
+          ? 'w-full min-w-0'
+          : 'mx-auto w-full max-w-xl rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4 shadow-lg'
+      }
     >
       <div className="flex items-start gap-3">
         <ComicIssueCover

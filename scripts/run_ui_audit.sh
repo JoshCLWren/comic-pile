@@ -53,28 +53,39 @@ node scripts/generate_ui_audit_ingress.mjs vercel.json "$AUDIT_INGRESS_CONF"
 : > "$AUDIT_RUNNER_LOG"
 exec > >(tee -a "$AUDIT_RUNNER_LOG") 2>&1
 
-echo "Starting isolated UI audit backend at $AUDIT_BASE_URL..."
-# CI can point the image build at a warm BuildKit cache via
-# UI_AUDIT_BAKE_CACHE_FROM / UI_AUDIT_BAKE_CACHE_TO (the ui-audit job sets
-# both from the same GHA scope the cache-warm step uses). The warm step's
-# layers are only imported into that step's builder, and its image is
-# never loaded into the daemon, so a plain `compose up --build` starts
-# from an empty local cache and recompiles the Rust service. Building
-# the two buildable services through Bake with the cache first loads the
-# images (and builder cache) locally; the compose build below then hits
-# them. Without the env vars (local runs) nothing changes.
-if [ -n "${UI_AUDIT_BAKE_CACHE_FROM:-}" ]; then
-  bake_cache_args=(--set "*.cache-from=${UI_AUDIT_BAKE_CACHE_FROM}")
-  if [ -n "${UI_AUDIT_BAKE_CACHE_TO:-}" ]; then
-    bake_cache_args+=(--set "*.cache-to=${UI_AUDIT_BAKE_CACHE_TO}")
-  fi
-  COMPOSE_PROJECT_NAME="$AUDIT_PROJECT_NAME" docker buildx bake \
-    -f "$COMPOSE_FILE" \
-    --set '*.output=type=docker' \
-    "${bake_cache_args[@]}" \
-    migrate native-roll-test
+checkout_sha="$(git rev-parse HEAD)"
+if [ -n "${UI_AUDIT_IMAGE:-}" ]; then
+  : "${UI_AUDIT_IMAGE_ID:?Prepared UI audit images must provide the original image ID}"
+  echo "Using prepared UI audit backend image (no build in audit startup)."
+else
+  UI_AUDIT_IMAGE="comicpile-ui-audit:local-${checkout_sha}-$$"
+  build_started=$SECONDS
+  docker build --file native/roll-service/Dockerfile.audit --tag "$UI_AUDIT_IMAGE" \
+    --label "org.opencontainers.image.revision=$checkout_sha" .
+  echo "Local UI audit backend build completed in $((SECONDS - build_started))s."
 fi
-compose up -d --build
+export UI_AUDIT_IMAGE
+image_id="$(docker image inspect --format '{{.Id}}' "$UI_AUDIT_IMAGE")"
+image_sha="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$UI_AUDIT_IMAGE")"
+if [[ "$image_sha" != "$checkout_sha" || "$image_id" != "${UI_AUDIT_IMAGE_ID:-$image_id}" ]]; then
+  echo "UI audit image identity mismatch: checkout=$checkout_sha revision=$image_sha id=$image_id." >&2
+  exit 1
+fi
+echo "UI audit backend image: tag=$UI_AUDIT_IMAGE revision=$image_sha id=$image_id"
+
+echo "Starting isolated UI audit backend at $AUDIT_BASE_URL..."
+compose_started=$SECONDS
+compose up -d --no-build
+echo "Compose startup completed in $((SECONDS - compose_started))s."
+for service in migrate native-roll-test; do
+  container_id="$(compose ps --all --quiet "$service")"
+  container_image_id="$(docker container inspect --format '{{.Image}}' "$container_id")"
+  if [[ "$container_image_id" != "$image_id" ]]; then
+    echo "UI audit service $service used $container_image_id, expected $image_id." >&2
+    exit 1
+  fi
+  echo "UI audit service $service started image id=$container_image_id"
+done
 
 echo "Waiting for UI audit backend readiness..."
 deadline=$((SECONDS + AUDIT_READY_TIMEOUT_SECONDS))
