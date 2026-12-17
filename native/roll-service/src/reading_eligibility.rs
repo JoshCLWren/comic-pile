@@ -12,27 +12,6 @@ pub fn evaluate(
     validated: &ValidatedReadingInputs,
 ) -> Result<HashMap<i32, ThreadEligibility>, crate::ApiError> {
     let inputs = validated.inputs();
-    let _topological_order = validated.topological_order();
-
-    // Build issue -> thread mapping
-    let issue_thread: HashMap<i32, i32> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|i| (i.id, i.thread_id))
-        .collect();
-
-    // Build thread -> issues in position order
-    let mut thread_issues: BTreeMap<i32, Vec<(i32, i32)>> = BTreeMap::new();
-    for issue in &inputs.core.issues {
-        thread_issues
-            .entry(issue.thread_id)
-            .or_default()
-            .push((issue.position, issue.id));
-    }
-    for issues in thread_issues.values_mut() {
-        issues.sort_unstable();
-    }
 
     // Build adjacency for topological processing
     let mut incoming: HashMap<i32, Vec<ConstraintEdge>> = HashMap::new();
@@ -64,21 +43,7 @@ pub fn evaluate(
         .map(|i| (i.id, i.on_sale_date.clone()))
         .collect();
     let as_of_date = validated.inputs().as_of_date;
-
-    // Process in topological order to find first unread issue per thread
-    let mut next_unread: HashMap<i32, i32> = HashMap::new();
-    let mut issue_satisfied: HashMap<i32, bool> = HashMap::new();
-
-    for &issue_id in _topological_order {
-        let is_read = read_issues.contains(&issue_id);
-        let is_satisfied = is_read;
-
-        issue_satisfied.insert(issue_id, is_satisfied);
-
-        if !is_satisfied && !next_unread.contains_key(&issue_thread[&issue_id]) {
-            next_unread.insert(issue_thread[&issue_id], issue_id);
-        }
-    }
+    let next_unread = validated.next_unread_by_thread();
 
     // Build thread eligibility
     let mut result = HashMap::new();
@@ -270,6 +235,12 @@ pub fn evaluate(
     // keep their normal frontiers; affected Threads are blocked with the exact
     // cyclic Issues so Queue/Roll can name a repair instead of returning 500.
     if validated.graph_problem().is_some() {
+        let issue_thread: HashMap<i32, i32> = inputs
+            .core
+            .issues
+            .iter()
+            .map(|issue| (issue.id, issue.thread_id))
+            .collect();
         for thread in &inputs.core.threads {
             if thread.status != "active" || !validated.affected_thread_ids().contains(&thread.id) {
                 continue;

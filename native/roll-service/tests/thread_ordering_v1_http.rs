@@ -865,6 +865,9 @@ async fn thread_detail_blocked_order_matches_queue_list_() {
     }
 }
 
+#[path = "thread_ordering_v1_http/authored.rs"]
+mod authored;
+
 #[tokio::test]
 async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     // Production regression #3735. Allocate fresh primary keys while retaining

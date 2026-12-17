@@ -18,7 +18,7 @@
 
 use crate::affinity::AffinityFeature;
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One semantic entity kind parsed from stored provider metadata. The
 /// namespace is the affinity core identity dimension for the kind.
@@ -67,13 +67,18 @@ impl SemanticKind {
 }
 
 /// One parsed semantic credit: a stable provider id, its display label, and
-/// the metadata key it was read from (its provenance).
+/// the metadata key it was read from (its provenance). Alternate observed
+/// labels for the same kind and provider id are kept as identity evidence
+/// for tag proof, not as additional features.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SemanticCredit {
     pub kind: SemanticKind,
     pub external_id: i64,
     pub display_name: String,
     pub source: &'static str,
+    /// Other observed labels for this exact kind and provider ID, for tag
+    /// proof only. Never votes as a separate feature.
+    pub aliases: BTreeSet<String>,
 }
 
 impl SemanticCredit {
@@ -120,8 +125,7 @@ fn parse_source(
     kind: SemanticKind,
     source: &'static str,
     raw: Option<&str>,
-    seen: &mut HashSet<(SemanticKind, i64)>,
-    out: &mut Vec<SemanticCredit>,
+    credits: &mut BTreeMap<(SemanticKind, i64), SemanticCredit>,
 ) {
     let Some(text) = raw else {
         return;
@@ -144,31 +148,34 @@ fn parse_source(
         else {
             continue;
         };
-        if seen.insert((kind, external_id)) {
-            out.push(SemanticCredit {
+        let credit = credits
+            .entry((kind, external_id))
+            .or_insert_with(|| SemanticCredit {
                 kind,
                 external_id,
                 display_name: name.to_string(),
                 source,
+                aliases: BTreeSet::new(),
             });
+        if name != credit.display_name.as_str() {
+            credit.aliases.insert(name.to_string());
         }
     }
 }
 
 /// Reconcile `(kind, source, raw-array-text)` triples in precedence order:
 /// the first usable occurrence of each stable id wins, so one provider
-/// entity appears once per kind per issue. Output is sorted by
-/// `(kind, external_id)` for determinism.
+/// entity appears once per kind per issue. Alternate names observed beside
+/// the same id are kept as identity evidence (`aliases`), not as extra
+/// features. Output is sorted by `(kind, external_id)` for determinism.
 pub(crate) fn extract_semantic_credits(
     sources: &[(SemanticKind, &'static str, Option<&str>)],
 ) -> Vec<SemanticCredit> {
-    let mut out: Vec<SemanticCredit> = Vec::new();
-    let mut seen: HashSet<(SemanticKind, i64)> = HashSet::new();
+    let mut credits = BTreeMap::new();
     for &(kind, source, raw) in sources {
-        parse_source(kind, source, raw, &mut seen, &mut out);
+        parse_source(kind, source, raw, &mut credits);
     }
-    out.sort_by_key(|c| (c.kind, c.external_id));
-    out
+    credits.into_values().collect()
 }
 
 /// Read the twelve semantic source columns projected by
@@ -296,6 +303,30 @@ mod tests {
             ]
         );
         assert_eq!(credits[0].display_name, "Wolverine");
+        // The alternate label is identity evidence for tag proof, not a
+        // second feature.
+        assert_eq!(credits[0].aliases, BTreeSet::from(["Logan".to_string()]));
+        assert!(credits[1].aliases.is_empty());
+    }
+
+    #[test]
+    fn aliases_accumulate_across_all_sources() {
+        let credits = extract_semantic_credits(&texts([
+            Some(r#"[{"id":1,"name":"Wolverine"}]"#),
+            Some(r#"[{"id":1,"name":"Logan"},{"id":1,"name":"James Howlett"}]"#),
+            Some(r#"[{"id":1,"name":"Patch"}]"#),
+            None,
+        ]));
+        assert_eq!(credits.len(), 1);
+        assert_eq!(credits[0].display_name, "Wolverine");
+        assert_eq!(
+            credits[0].aliases,
+            BTreeSet::from([
+                "James Howlett".to_string(),
+                "Logan".to_string(),
+                "Patch".to_string(),
+            ])
+        );
     }
 
     #[test]

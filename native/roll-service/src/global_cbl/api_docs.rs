@@ -106,7 +106,7 @@ pub fn get_reading_list_shared_definition_docs() {}
     patch,
     path = "/api/v2/globalCblDefinitions/{definition_id}",
     tag = "globalCblDefinitions",
-    description = "Trusted authored edit by the definition authority only. Propagates authored fields to every adopter's participation while preserving personal skipped entries and overlap decisions.",
+    description = "Trusted authored edit by the definition authority only. Updates template defaults for new adoptions only. Existing personal lists, order, and progress are unchanged.",
     params(("definition_id" = i32, Path, description = "Shared definition identifier")),
     request_body = GlobalCblDefinitionWrite,
     responses(
