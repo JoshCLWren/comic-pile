@@ -112,8 +112,126 @@ pub(super) fn strict_covers(
     }
     Ok(covers)
 }
+/// A stable Kahn pass prefers natural succession whenever possible. Only
+/// when every ready issue is waiting for a natural predecessor do we break
+/// a soft edge, at an authored source that can unlock the stalled order.
+/// No authored edge is removed. Residual authored cycles are left intact
+/// for canonical validation/containment. Each adjacency is visited O(1)
+/// times, including on very long, interleaved lists.
+fn add_series_fallbacks(
+    mut by_thread: BTreeMap<i32, Vec<(i32, i32)>>,
+    threads: &HashMap<i32, &super::Thread>,
+    strict_members: &HashSet<i32>,
+    requested_order: Option<i32>,
+    edges: &mut BTreeSet<ConstraintEdge>,
+    budget: &mut recovery_bounds::GraphMaterializationBudget,
+) -> Result<(), EdgeBuildError> {
+    let mut keys = HashMap::new();
+    let mut previous = HashMap::new();
+    let mut following = HashMap::new();
+    let mut curated = Vec::new();
+    for (&thread, issues) in &mut by_thread {
+        issues.sort_unstable();
+        let origin = format!(
+            "Thread {} series order",
+            label(&threads[&thread].name, thread)
+        );
+        for &(position, id) in issues.iter() {
+            keys.insert(id, (thread, position, id));
+        }
+        if requested_order != Some(thread)
+            && issues.iter().any(|&(_, id)| strict_members.contains(&id))
+        {
+            for pair in issues.windows(2) {
+                previous.insert(pair[1].1, pair[0].1);
+                following.insert(pair[0].1, pair[1].1);
+            }
+            curated.push((origin, issues.as_slice()));
+        } else {
+            for pair in issues.windows(2) {
+                insert_edge(
+                    edges,
+                    ConstraintEdge::new(pair[0].1, pair[1].1, &origin),
+                    budget,
+                )?;
+            }
+        }
+    }
+    if curated.is_empty() {
+        return Ok(());
+    }
+
+    let mut outgoing: HashMap<i32, Vec<i32>> = HashMap::new();
+    let mut indegree: HashMap<i32, usize> = keys.keys().map(|&id| (id, 0)).collect();
+    let mut authored = HashSet::new();
+    for edge in edges.iter() {
+        if !budget.follow_edge() {
+            return Err(budget_error(budget));
+        }
+        let (source, target) = (edge.source_issue_id, edge.target_issue_id);
+        authored.insert((source, target));
+        outgoing.entry(source).or_default().push(target);
+        *indegree.entry(target).or_default() += 1;
+    }
+    let mut ready = BTreeSet::new();
+    let mut deferred = BTreeSet::new();
+    let mut rank = HashMap::new();
+    for (&id, &degree) in &indegree {
+        if degree == 0 {
+            if !previous.contains_key(&id) {
+                ready.insert(keys[&id]);
+            } else if outgoing.contains_key(&id) {
+                deferred.insert(keys[&id]);
+            }
+        }
+    }
+    while let Some((_, _, id)) = ready.pop_first().or_else(|| deferred.pop_first()) {
+        rank.insert(id, rank.len());
+        if let Some(&next) = following.get(&id) {
+            if indegree[&next] == 0 && !rank.contains_key(&next) {
+                deferred.remove(&keys[&next]);
+                ready.insert(keys[&next]);
+            }
+        }
+        for &target in outgoing.get(&id).into_iter().flatten() {
+            if !budget.follow_edge() {
+                return Err(budget_error(budget));
+            }
+            let Some(degree) = indegree.get_mut(&target) else {
+                return Err(super::invalid("Constraint edge targets an unknown issue").into());
+            };
+            *degree -= 1;
+            if *degree == 0 {
+                if previous
+                    .get(&target)
+                    .is_none_or(|source| rank.contains_key(source))
+                {
+                    ready.insert(keys[&target]);
+                } else if outgoing.contains_key(&target) {
+                    deferred.insert(keys[&target]);
+                }
+            }
+        }
+    }
+    for (origin, issues) in curated {
+        for pair in issues.windows(2) {
+            let (source, target) = (pair[0].1, pair[1].1);
+            if authored.contains(&(source, target))
+                || rank
+                    .get(&source)
+                    .zip(rank.get(&target))
+                    .is_some_and(|(a, b)| a < b)
+            {
+                insert_edge(edges, ConstraintEdge::new(source, target, &origin), budget)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn constraint_edges_bounded(
     snapshot: &Snapshot,
+    requested_order: Option<i32>,
     budget: &mut recovery_bounds::GraphMaterializationBudget,
 ) -> Result<BTreeSet<ConstraintEdge>, EdgeBuildError> {
     if snapshot_exceeds_graph_budget(snapshot, budget) {
@@ -146,17 +264,7 @@ pub(super) fn constraint_edges_bounded(
             threads[&i.thread_id].comicvine_volume_id.as_deref(),
         );
     }
-    for (id, mut issues) in by_thread {
-        issues.sort_unstable();
-        let origin = format!("Thread {} series order", label(&threads[&id].name, id));
-        for pair in issues.windows(2) {
-            insert_edge(
-                &mut edges,
-                ConstraintEdge::new(pair[0].1, pair[1].1, &origin),
-                budget,
-            )?;
-        }
-    }
+    let mut strict_members = HashSet::new();
     for l in &snapshot.lists {
         if !budget.visit_node() {
             return Err(budget_error(budget));
@@ -164,6 +272,7 @@ pub(super) fn constraint_edges_bounded(
         let entries: Vec<_> = l.entries.iter().filter(|e| !e.skipped).collect();
         let name = label(&l.name, l.list_id);
         if l.mode == "strict" {
+            strict_members.extend(entries.iter().map(|entry| entry.issue_id));
             let origin = format!("list {name} strict order");
             let mut waiting: HashMap<&str, HashSet<&str>> = HashMap::new();
             for d in &l.overlap_decisions {
@@ -281,6 +390,14 @@ pub(super) fn constraint_edges_bounded(
             budget,
         )?;
     }
+    add_series_fallbacks(
+        by_thread,
+        &threads,
+        &strict_members,
+        requested_order,
+        &mut edges,
+        budget,
+    )?;
     // Contract collection-excluded unread nodes exactly as the unbounded
     // builder did (#6744), but over the already budget-bounded edge set and
     // under the same budget: every expansion/insertion is charged before it
