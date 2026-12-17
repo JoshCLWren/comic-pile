@@ -84,31 +84,6 @@ export function forgetOwnedCblList(sourceId: number): void {
   writeAll(links)
 }
 
-/**
- * Forget only the committed pointer actually observed by a failed lookup.
- * A later adoption can replace that pointer while its older request is still
- * in flight. Return the replacement, if any, so the caller can keep it.
- */
-export function forgetMatchingOwnedCblList(
-  expected: OwnedCblListLink,
-): OwnedCblListLink | null {
-  const links = readAll()
-  const key = String(expected.sourceId)
-  const current = links[key]
-  if (!current) return null
-  if (
-    current.listId !== expected.listId
-    || current.listVersion !== expected.listVersion
-    || current.contentHash !== expected.contentHash
-    || current.revisionSha !== expected.revisionSha
-  ) {
-    return current
-  }
-  delete links[key]
-  writeAll(links)
-  return null
-}
-
 /** Resolve the canonical list ID from a commit response, never its plan projection. */
 export function canonicalListId(result: CBLAdoptionCommitResult): number | null {
   const value = result.custom_cbl_list_id

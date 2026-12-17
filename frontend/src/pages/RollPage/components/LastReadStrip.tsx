@@ -17,8 +17,6 @@ interface LastReadStripProps {
   /** Pending state of the page-owned undo mutation. */
   undoPending?: boolean
   canUndo?: boolean
-  /** Omit outer card chrome when rendered inside the translucent FloatingPanel shell. */
-  embedded?: boolean
 }
 
 function issueLabel(view: RollLastReadView): string {
@@ -47,7 +45,6 @@ export function LastReadStrip({
   onUndo,
   undoPending = false,
   canUndo = false,
-  embedded = false,
 }: LastReadStripProps) {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 
@@ -84,11 +81,7 @@ export function LastReadStrip({
       aria-label="Last read"
       aria-live="polite"
       data-testid="last-read-strip"
-      className={
-        embedded
-          ? 'w-full min-w-0'
-          : 'mx-auto w-full max-w-xl rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4 shadow-lg'
-      }
+      className="mx-auto w-full max-w-xl rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4 shadow-lg"
     >
       <div className="flex items-start gap-3">
         <ComicIssueCover
@@ -98,7 +91,7 @@ export function LastReadStrip({
           threadTitle={title}
           issueNumber={issueNumber ?? ''}
           variant="compact"
-          frameClassName={embedded ? 'h-16 w-12' : 'h-20 w-14'}
+          frameClassName="h-20 w-14"
           imageClassName="h-full w-full object-cover"
           altText={`${label} cover`}
           testId="last-read-cover"
@@ -106,11 +99,9 @@ export function LastReadStrip({
         />
 
         <div className="min-w-0 flex-1">
-          {!embedded && (
-            <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-muted)]">
-              Last read
-            </p>
-          )}
+          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--theme-text-muted)]">
+            Last read
+          </p>
           <p className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
             {title}
             {issueNumber ? <span className="text-[var(--theme-text-muted)]"> {issueNumber}</span> : null}
