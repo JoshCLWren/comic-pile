@@ -329,7 +329,7 @@ async fn adoption_update_preserves_hold_gate_and_projects_queue_and_roll_7109() 
     let (status, reader) = authed_json(
         &state,
         "GET",
-        &format!("/api/v2/reading-lists/{list_id}"),
+        &format!("/api/v2/reading-lists/{list_id}/reader"),
         &token,
         &csrf,
         None,
