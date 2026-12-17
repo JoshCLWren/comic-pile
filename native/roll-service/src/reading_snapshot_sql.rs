@@ -74,11 +74,10 @@ owned_issues AS MATERIALIZED (
     WHERE i.merged_into_issue_id IS NULL
     LIMIT {issues_probe}
 ),
--- #6292: authored fields come from the shared definition. The owned row is
--- only this reader's participation projection, and a never-adopted legacy
--- list keeps its local values through COALESCE.
+-- The owned list supplies the executable mode and entries. The shared name
+-- is only a display label, never an input to order evaluation.
 owned_lists AS (
-    SELECT l.id, COALESCE(d.mode, l.mode) AS mode, COALESCE(d.name, l.name) AS name
+    SELECT l.id, l.mode AS mode, COALESCE(d.name, l.name) AS name
     FROM custom_cbl_lists l
     LEFT JOIN global_cbl_definition_adoptions a
            ON a.custom_cbl_list_id = l.id AND a.user_id = (SELECT user_id FROM me)
