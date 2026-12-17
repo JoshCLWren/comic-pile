@@ -166,7 +166,10 @@ export function getDiceSpecialFaceSymbol(kind: DiceSpecialFaceKind): DiceSymbolP
   }
 }
 
+export const SYMBOL_STROKE = 0.055
+
 export interface DiceSymbolBox {
+  turned?: boolean
   x: number
   y: number
   size: number
@@ -183,14 +186,14 @@ export function drawDiceSpecialFaceSymbol(
   color: string,
 ): void {
   ctx.strokeStyle = color
-  ctx.lineWidth = Math.max(1, box.size * 0.055)
+  ctx.lineWidth = Math.max(1, box.size * SYMBOL_STROKE)
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   for (const path of getDiceSpecialFaceSymbol(kind)) {
     ctx.beginPath()
     path.points.forEach(([normalizedX, normalizedY], index) => {
-      const x = box.x + normalizedX * box.size
-      const y = box.y + normalizedY * box.size
+      const x = box.x + (box.turned ? 1 - normalizedX : normalizedX) * box.size
+      const y = box.y + (box.turned ? 1 - normalizedY : normalizedY) * box.size
       if (index === 0) ctx.moveTo(x, y)
       else ctx.lineTo(x, y)
     })
