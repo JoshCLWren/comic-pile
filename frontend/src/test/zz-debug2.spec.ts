@@ -18,6 +18,9 @@ async function sampleStage(page: Page) {
 
 test('debug cancel layout', async ({ page }) => {
   const { offers } = await installFixtures(page, { die: 20, winner: 3 })
+  await page.context().route('**/v2/ambientCovers', async (route) => {
+    await route.fulfill({ json: { items: [], next_page_token: null } })
+  })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.getByTestId('roll-stage')).toBeVisible()
