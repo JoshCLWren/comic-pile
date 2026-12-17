@@ -93,8 +93,9 @@ test('derived catalogue preserves the pre-change operation counts and retired re
   // -1: POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore deleted (#3230);
   // -4: the issue-duplicate-reconciliation operations retired (#7001);
   // +1: caller's existing Reading Lists related to a CBL source (#6946);
-  // +1: GET /api/v2/issues/{issue_id}/affinity (#7023).
-  assert.equal(inventory.operations.length, 188);
+  // +1: GET /api/v2/issues/{issue_id}/affinity (#7023);
+  // +1: GET /api/v2/readerManifest (#7262).
+  assert.equal(inventory.operations.length, 189);
   const relationships = inventory.operations.filter(
     operation => operation.path === '/api/v2/cblSources/{source_id}/readingListRelationships',
   );
