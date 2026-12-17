@@ -310,12 +310,28 @@ export default function Dice3D({
     previousSidesRef.current = sides;
   }, [sides, color, renderConfig, faceArtSignature]);
 
+  // Seed the throw from the browser-owned launch context (#7234): one seed per
+  // activation shapes the tumble axis and cruise speed, while a throw already
+  // in flight keeps its seed so reseeding can never jump the pose.
+  useEffect(() => {
+    if (throwBaseRef.current != null) return
+    const seed = launch?.seed ?? 0
+    throwAxisRef.current = getThrowAxis(seed, sides)
+    throwCruiseRef.current = getThrowCruiseSpeed(seed)
+  }, [launch, sides]);
+
   useEffect(() => {
     if (!rendererRef.current) return;
 
     let animationFrameId: number | null = null
     lastFrameAtRef.current = null
-    tumbleElapsedRef.current = 0
+    // A finished throw releases its pose seed; a running one keeps it so a
+    // mid-roll effect restart can never jump the trajectory (#7234).
+    if (!isRolling) {
+      throwBaseRef.current = null
+      throwStartedAtRef.current = null
+      throwSpeedRef.current = 0
+    }
 
     const setPhase = (phase: DiceMotionPhase) => {
       phaseRef.current = phase
@@ -332,11 +348,15 @@ export default function Dice3D({
 
     const mesh = meshRef.current
     if (spin != null && settledTokenRef.current !== spin.token && mesh) {
+      // Capture the landing from the live pose and incoming tumble speed so
+      // the authoritative face continues the throw instead of restarting it.
+      const target = getSettledFaceRotation(spin.face, sides, numberNormalsRef.current, faceFramesRef.current)
+      const from = quatFromEuler({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z })
       spinRef.current = {
         token: spin.token,
         face: spin.face,
         startedAt: null,
-        from: { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z },
+        landing: beginThrowLanding(from, target, throwSpeedRef.current),
         identity: {
           issueId: spin.issueId,
           threadId: spin.threadId,
