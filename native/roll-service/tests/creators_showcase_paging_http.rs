@@ -159,30 +159,77 @@ async fn showcase_pages_reach_every_covered_creator_once_per_seed() {
         );
     }
 
-    // The same seed repeats the same creator order and tie order; some other
-    // seed changes both the traversal and equal-rating issue ordering.
+    // The same seed repeats the same creator order and tie order; across many
+    // seeds the traversal and equal-rating issue order both vary, while every
+    // seed still reaches each covered creator once and keeps ratings primary.
     let again = showcase_pages(&state, &token, &csrf, 11).await;
     assert_eq!(traversal(&again), order);
     let tied_order = scene_issue_ids(&pages, "creator:100");
     assert_eq!(scene_issue_ids(&again, "creator:100"), tied_order);
-    let mut varied = false;
-    let mut varied_ties = false;
-    for seed in 12..20 {
+    let mut tied_sorted = tied_order.clone();
+    tied_sorted.sort_unstable();
+
+    let seeds: Vec<u32> = (12..18).collect();
+    let mut traversals: Vec<Vec<String>> = vec![order.clone()];
+    let mut tie_orders: Vec<Vec<i64>> = vec![tied_order.clone()];
+    for seed in seeds {
         let other = showcase_pages(&state, &token, &csrf, seed).await;
-        if traversal(&other) != order {
-            varied = true;
+        for page in &other {
+            for scene in page["scenes"].as_array().unwrap() {
+                let ratings: Vec<f64> = scene["issues"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|issue| issue["effective_rating"].as_f64().unwrap())
+                    .collect();
+                assert!(
+                    ratings.windows(2).all(|w| w[0] >= w[1]),
+                    "seed {seed} keeps ratings descending within the scene: {scene:?}"
+                );
+            }
         }
-        if scene_issue_ids(&other, "creator:100") != tied_order {
-            varied_ties = true;
-        }
-        if varied && varied_ties {
-            break;
-        }
+        let this_traversal = traversal(&other);
+        let mut reached_this = this_traversal.clone();
+        reached_this.sort();
+        assert_eq!(
+            reached_this, expected,
+            "seed {seed} reaches every covered creator exactly once: {this_traversal:?}"
+        );
+        let this_ties = scene_issue_ids(&other, "creator:100");
+        let mut this_ties_sorted = this_ties.clone();
+        this_ties_sorted.sort_unstable();
+        assert_eq!(
+            this_ties_sorted, tied_sorted,
+            "seed {seed} shows the same tied issues, only reordered: {this_ties:?}"
+        );
+        traversals.push(this_traversal);
+        tie_orders.push(this_ties);
     }
-    assert!(varied, "a different seed can vary the creator order");
+
+    // A second seed repeats its creator traversal and tie order too.
+    let repeated_seed = 14u32;
+    let repeated = showcase_pages(&state, &token, &csrf, repeated_seed).await;
+    let repeated_index = (repeated_seed - 11) as usize;
+    assert_eq!(
+        traversal(&repeated),
+        traversals[repeated_index],
+        "seed {repeated_seed} repeats its creator traversal"
+    );
+    assert_eq!(
+        scene_issue_ids(&repeated, "creator:100"),
+        tie_orders[repeated_index],
+        "seed {repeated_seed} repeats its tie order"
+    );
+
+    let distinct_traversals: std::collections::HashSet<&Vec<String>> = traversals.iter().collect();
     assert!(
-        varied_ties,
-        "a different seed can vary tied cover ordering: {tied_order:?}"
+        distinct_traversals.len() > 1,
+        "different seeds vary the creator traversal: {traversals:?}"
+    );
+    let distinct_ties: std::collections::HashSet<&Vec<i64>> = tie_orders.iter().collect();
+    assert!(
+        distinct_ties.len() > 1,
+        "different seeds vary tied cover ordering: {tie_orders:?}"
     );
 
     // Owner scope: another reader's traversal is one empty page.

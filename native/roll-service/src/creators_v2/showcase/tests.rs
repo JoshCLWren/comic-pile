@@ -435,3 +435,4 @@ fn scene_issues_keep_rating_order_and_skip_issues_without_art() {
 }
 
 mod capacity;
+mod fallback;

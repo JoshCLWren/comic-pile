@@ -377,6 +377,16 @@ pub fn sorted_scene_keys(body: &Value) -> Vec<String> {
     keys
 }
 
+/// Issue ids of one scene, in wire order.
+pub fn issue_ids(scene: &Value) -> Vec<i64> {
+    scene["issues"]
+        .as_array()
+        .expect("issues array")
+        .iter()
+        .map(|issue| issue["issue_id"].as_i64().unwrap())
+        .collect()
+}
+
 /// The scene for `key`; panics when that creator has no scene on this page.
 pub fn scene_for<'a>(body: &'a Value, key: &str) -> &'a Value {
     body["scenes"]

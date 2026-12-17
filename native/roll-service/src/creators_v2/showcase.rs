@@ -45,11 +45,13 @@ use std::{
 use utoipa::{IntoParams, ToSchema};
 
 mod covers;
+mod fallback;
 mod order;
 #[cfg(test)]
 mod tests;
 
 use covers::{display_cover_url, usable_cover};
+use fallback::{scene_display_cover_urls, select_fallback_issues};
 
 /// Paging for the shuffled exhibition (#6867). Send `seed` to repeat an
 /// order; send the previous response's `next_page_token` for the next page.
@@ -388,24 +390,16 @@ pub async fn get_showcase(
         .iter()
         .flat_map(|scene| scene.issues.iter().map(|issue| issue.issue_id))
         .collect();
-    let scene_cover_urls: HashSet<String> = scenes
-        .iter()
-        .flat_map(|scene| {
-            scene
-                .issues
-                .iter()
-                .filter_map(|issue| issue.cover_url.clone())
-        })
-        .collect();
+    let scene_cover_urls: HashSet<String> = scene_display_cover_urls(&scenes);
     let fallback_budget =
         MAX_FALLBACK_ISSUES.min(MAX_DISTINCT_ISSUES.saturating_sub(scene_issue_ids.len()));
 
     // Fallback: unranked mixed-collection scene from remaining attributed issues.
-    // Collect a bounded candidate pool, load covers in one query, then filter
-    // out issues/covers already shown in a ranked scene and dedupe cover URLs
-    // within the fallback itself. It may only use leftover distinct-issue budget.
-    let mut fallback_issues: Vec<CreatorShowcaseIssue> = Vec::new();
-    if fallback_budget > 0 {
+    // Collect a bounded candidate pool, load covers in one query, then exclude
+    // issues/covers already shown in a ranked scene and dedupe normalized cover
+    // URLs within the fallback itself. It may only use leftover distinct-issue
+    // budget.
+    let fallback_issues: Vec<CreatorShowcaseIssue> = if fallback_budget > 0 {
         let mut fallback_candidates: Vec<CreatorShowcaseIssue> = Vec::new();
         for issue_id in all_attributed_issue_ids(&library) {
             if fallback_candidates.len() >= MAX_DISTINCT_ISSUES {
@@ -429,20 +423,15 @@ pub async fn get_showcase(
         }
         let fallback_ids: Vec<i64> = fallback_candidates.iter().map(|i| i.issue_id).collect();
         let fallback_covers = load_covers(&state, user_id, &fallback_ids).await?;
-        let mut fallback_cover_urls: HashSet<String> = HashSet::new();
-        for mut issue in fallback_candidates {
-            if fallback_issues.len() >= fallback_budget {
-                break;
-            }
-            issue.cover_url = fallback_covers.get(&issue.issue_id).cloned().flatten();
-            if let Some(url) = &issue.cover_url {
-                if scene_cover_urls.contains(url) || !fallback_cover_urls.insert(url.clone()) {
-                    continue;
-                }
-            }
-            fallback_issues.push(issue);
-        }
-    }
+        select_fallback_issues(
+            fallback_candidates,
+            &fallback_covers,
+            &scene_cover_urls,
+            fallback_budget,
+        )
+    } else {
+        Vec::new()
+    };
 
     let next_page_token = (next_offset < pools.len()).then(|| {
         order::encode(order::Cursor {

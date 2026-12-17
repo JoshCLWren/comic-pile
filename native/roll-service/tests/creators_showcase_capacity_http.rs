@@ -14,15 +14,6 @@ use creators_showcase_support::*;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-fn issue_ids(scene: &Value) -> Vec<i64> {
-    scene["issues"]
-        .as_array()
-        .expect("issues array")
-        .iter()
-        .map(|issue| issue["issue_id"].as_i64().unwrap())
-        .collect()
-}
-
 fn response_issue_ids(body: &Value) -> HashSet<i64> {
     body["scenes"]
         .as_array()
@@ -50,10 +41,12 @@ fn all_scenes(pages: &[Value]) -> Vec<&Value> {
 async fn showcase_large_sample_tiers_cap_at_sixty_four_per_scene() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-capacity").await;
     let conn = state.pool.get().await.unwrap();
+    // Seed 5's creator shuffle puts 603 and 600 on page one: the two
+    // sixty-four-cover scenes fill the full 128-distinct-issue budget there.
     for (creator_id, title, ratings) in [
-        (600i64, "Cap Six", vec![4.0; 6]),
+        (600i64, "Cap SixtyFour", vec![4.0; 64]),
         (601, "Cap Fifteen", vec![4.0; 15]),
-        (602, "Cap SixtyFour", vec![4.0; 64]),
+        (602, "Cap Six", vec![4.0; 6]),
         (603, "Cap Eighty", [vec![5.0; 70], vec![4.0; 10]].concat()),
     ] {
         seed_rated_series(
@@ -66,13 +59,17 @@ async fn showcase_large_sample_tiers_cap_at_sixty_four_per_scene() {
         )
         .await;
     }
-
+    // Note: each page's fallback is the leftover budget for that page, and its
+    // candidates are every attributed issue not shown in that page's scenes —
+    // so the full-budget page has candidates (the other page's scenes' issues)
+    // waiting yet must return none.
     let pages = showcase_pages(&state, &token, &csrf, 5).await;
     assert_eq!(
         pages.len(),
         2,
         "four creators at two scenes a page: {pages:?}"
     );
+    let mut saw_full_budget = false;
     for page in &pages {
         let scenes = page["scenes"].as_array().expect("scenes array");
         assert!(scenes.len() <= 2, "at most two scenes per page: {page:?}");
@@ -116,12 +113,27 @@ async fn showcase_large_sample_tiers_cap_at_sixty_four_per_scene() {
             "overall distinct-issue budget stays 128: {page:?}"
         );
         if scene_ids.len() == 128 {
+            saw_full_budget = true;
             assert!(
                 fallback.is_empty(),
-                "a full 128-issue scene budget leaves no fallback room: {page:?}"
+                "a full 128-issue scene budget leaves no room even with fallback \
+                 candidates waiting: {page:?}"
+            );
+        } else {
+            // The other page has leftover budget for a full six-issue fallback
+            // from the issues the other page's scenes do not show.
+            assert_eq!(scene_ids.len(), 21, "six-plus-fifteen scene page: {page:?}");
+            assert_eq!(
+                fallback.len(),
+                6,
+                "the non-full page admits the six-issue fallback: {page:?}"
             );
         }
     }
+    assert!(
+        saw_full_budget,
+        "seed 5 must reach a page whose scenes fill the 128-issue budget: {pages:?}"
+    );
 
     let scenes = all_scenes(&pages);
     let mut keys: Vec<String> = scenes
@@ -135,9 +147,9 @@ async fn showcase_large_sample_tiers_cap_at_sixty_four_per_scene() {
         "every eligible creator exhibits once: {pages:?}"
     );
     for (key, expected_shown, expected_count) in [
-        ("creator:600", 6usize, 6i64),
+        ("creator:600", 64usize, 64i64),
         ("creator:601", 15, 15),
-        ("creator:602", 64, 64),
+        ("creator:602", 6, 6),
         ("creator:603", 64, 80),
     ] {
         let scene = scenes

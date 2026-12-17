@@ -134,8 +134,29 @@ mod tests {
             sorted.sort_by_cached_key(|key| (shuffle_key(seed, key), key.clone()));
             sorted
         };
-        assert_eq!(order(1), order(1));
-        assert_ne!(order(1), order(2));
+        let seeds: Vec<u32> = (0..16).collect();
+        let orders: Vec<Vec<String>> = seeds.iter().map(|seed| order(*seed)).collect();
+        let mut all_keys = keys.clone();
+        all_keys.sort();
+        for (seed, expected) in seeds.iter().zip(&orders) {
+            assert_eq!(
+                &order(*seed),
+                expected,
+                "seed {seed} repeats its creator order"
+            );
+            let mut sorted = expected.clone();
+            sorted.sort();
+            assert_eq!(
+                &sorted, &all_keys,
+                "seed {seed} keeps every creator exactly once"
+            );
+        }
+        let distinct: std::collections::HashSet<&Vec<String>> = orders.iter().collect();
+        assert!(
+            distinct.len() > 1,
+            "different seeds reorder creators: {}",
+            distinct.len()
+        );
     }
 
     #[test]
@@ -146,7 +167,22 @@ mod tests {
             sorted.sort_by_cached_key(|id| (issue_tie_key(seed, *id), *id));
             sorted
         };
-        assert_eq!(order(5), order(5));
-        assert_ne!(order(5), order(6));
+        let seeds: Vec<u32> = (0..16).collect();
+        let orders: Vec<Vec<i64>> = seeds.iter().map(|seed| order(*seed)).collect();
+        for (seed, expected) in seeds.iter().zip(&orders) {
+            assert_eq!(&order(*seed), expected, "seed {seed} repeats its tie order");
+            let mut sorted = expected.clone();
+            sorted.sort_unstable();
+            assert_eq!(
+                &sorted, &ids,
+                "seed {seed} keeps every tied issue exactly once"
+            );
+        }
+        let distinct: std::collections::HashSet<&Vec<i64>> = orders.iter().collect();
+        assert!(
+            distinct.len() > 1,
+            "different seeds reorder equal-rated issues: {}",
+            distinct.len()
+        );
     }
 }
