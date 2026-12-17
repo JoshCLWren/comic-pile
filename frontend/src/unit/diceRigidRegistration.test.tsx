@@ -158,7 +158,8 @@ describe('rigid die artwork registration (#6046)', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
       fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(),
     }))
-    const run = (seed: number) => {
+    const command = { token: 9, face: 3, issueId: 102, threadId: 902, identityLabel: 'Fixture 3' }
+    const run = (seed: number, immediate = false) => {
       let nextId = 0
       const callbacks = new Map<number, FrameRequestCallback>()
       vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -174,21 +175,16 @@ describe('rigid die artwork registration (#6046)', () => {
       const onSettled = vi.fn()
       const launch = { pointerX: 0.25, pointerY: 0.75, seed }
       const { container, rerender, unmount } = render(
-        <Dice3D sides={6} value={1} isRolling launch={launch} onSettled={onSettled} />,
+        <Dice3D sides={6} value={1} isRolling launch={launch} onSettled={onSettled} spin={immediate ? command : null} />,
       )
       tick(1000)
-      tick(1160)
+      tick(immediate ? 1016 : 1160)
       const tumblePose = container.querySelector('.dice-3d')?.getAttribute('data-die-rotation')
-      rerender(
-        <Dice3D
-          sides={6}
-          value={1}
-          isRolling
-          launch={launch}
-          onSettled={onSettled}
-          spin={{ token: 9, face: 3, issueId: 102, threadId: 902, identityLabel: 'Fixture 3' }}
-        />,
-      )
+      if (!immediate) {
+        rerender(
+          <Dice3D sides={6} value={1} isRolling launch={launch} onSettled={onSettled} spin={command} />,
+        )
+      }
       tick(1300)
       const landingPose = container.querySelector('.dice-3d')?.getAttribute('data-die-rotation')
       for (let at = 1300 + 16; at <= 1300 + SPIN_DURATION_MS + 16; at += 16) tick(at)
@@ -212,6 +208,13 @@ describe('rigid die artwork registration (#6046)', () => {
     expect(entropyVariant.settledFace).toBe('3')
     expect(pointerVariant.settledRotation).toBe(first.settledRotation)
     expect(entropyVariant.settledRotation).toBe(first.settledRotation)
+
+    const fastA = run(seedA, true)
+    expect(run(seedA, true)).toEqual(fastA)
+    const fastB = run(seedB, true)
+    expect(fastB.tumblePose).not.toBe(fastA.tumblePose)
+    expect(fastB.landingPose).not.toBe(fastA.landingPose)
+    expect(fastB.settledRotation).toBe(fastA.settledRotation)
   })
 
   it('does not retrace the entire authoritative spin backwards when landing on its starting face', () => {

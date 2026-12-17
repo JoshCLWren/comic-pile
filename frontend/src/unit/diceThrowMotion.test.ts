@@ -7,7 +7,6 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  MIN_THROW_LANDING_ARC,
   SPIN_DURATION_MS,
   beginThrowLanding,
   getThrowAxis,
@@ -20,7 +19,6 @@ import {
   quatMul,
   quatToEuler,
   type Quat,
-  type ThrowLanding,
 } from '../components/diceMotion'
 import { mixRollLaunchSeed } from '../components/diceTypes'
 import type { FaceRotation } from '../components/diceProjection'
@@ -44,13 +42,6 @@ function tumblePose(seed: number, sides: number, elapsedMs: number): FaceRotatio
   return quatToEuler(quatMul(quatAxisAngle(axis, angle), IDENTITY))
 }
 
-function signedStep(previous: Quat, next: Quat, landing: ThrowLanding): number {
-  const raw = quatMul(next, conj(previous))
-  const delta: Quat = raw[3] < 0 ? [-raw[0], -raw[1], -raw[2], -raw[3]] : raw
-  const alongAxis = delta[0] * landing.axis.x + delta[1] * landing.axis.y + delta[2] * landing.axis.z
-  return 2 * Math.atan2(alongAxis, delta[3])
-}
-
 describe('continuous pointer-seeded throw (#7234)', () => {
   it('reproduces a seeded tumble path and varies it by pointer and entropy for the same winner', () => {
     const pointerA = mixRollLaunchSeed(0.1, 0.2, 9001)
@@ -67,72 +58,76 @@ describe('continuous pointer-seeded throw (#7234)', () => {
     }
   })
 
-  it('continues the tumble direction with a visible monotone arc, then settles exactly on every target', () => {
-    const targets: FaceRotation[] = [
-      { x: 0, y: 0, z: 0 },
-      { x: Math.PI, y: 0, z: 0 },
-      { x: 0.6, y: 1.1, z: -0.3 },
-      { x: -2.4, y: 0.2, z: 2.9 },
-    ]
-    const arrivals: Quat[] = [
-      IDENTITY,
-      quatFromEuler({ x: 0.4, y: -0.7, z: 0.25 }),
-    ]
-    const speeds = [0, getThrowCruiseSpeed(mixRollLaunchSeed(0.4, 0.6, 42))]
-    const steps = 120
+  function worldStep(previous: Quat, next: Quat): [number, number, number] {
+    const raw = quatMul(next, conj(previous))
+    const sign = raw[3] < 0 ? -1 : 1
+    const length = Math.hypot(raw[0], raw[1], raw[2])
+    const scale = length < 1e-12 ? 2 : 2 * Math.atan2(length, Math.abs(raw[3])) / length
+    return [raw[0] * sign * scale, raw[1] * sign * scale, raw[2] * sign * scale]
+  }
 
+  it('carries the incoming world angular vector without a snap and settles exactly', () => {
+    const from = quatFromEuler({ x: 0.4, y: -0.7, z: 0.25 })
+    const target = { x: 0.6, y: 1.1, z: -0.3 }
+    const deltaMs = 0.25
+    const cruise = 0.008
     for (const sides of SUPPORTED_SIDES) {
-      const tumbleAxis = getThrowAxis(mixRollLaunchSeed(0.4, 0.6, 42), sides)
-      const unitTumble = normalize(tumbleAxis)
-      for (const target of targets) {
-        // Include the arrival pose equal to the target (a landing on the
-        // starting face must still visibly continue rather than freeze).
-        const fromPoses = [...arrivals, quatFromEuler(target)]
-        for (const from of fromPoses) {
-          for (const speed of speeds) {
-            const landing = beginThrowLanding(from, target, speed, tumbleAxis)
-            expect(landing.angle).toBeGreaterThanOrEqual(MIN_THROW_LANDING_ARC)
-            const aligned = landing.axis.x * unitTumble.x + landing.axis.y * unitTumble.y + landing.axis.z * unitTumble.z
-            expect(aligned).toBeGreaterThan(-1e-9)
-            if (quatAngleBetween(from, quatFromEuler(target)) < 1e-6) {
-              expect(landing.angle).toBeGreaterThanOrEqual(2 * Math.PI - 1e-9)
-            }
-
-            expect(getThrowLandingRotation(landing, target, 1)).toEqual(target)
-            const startQuat = quatFromEuler(getThrowLandingRotation(landing, target, 0))
-            expect(quatAngleBetween(startQuat, from)).toBeLessThan(1e-6)
-
-            let previous = startQuat
-            let firstStep = 0
-            let middleStep = 0
-            let lastStep = 0
-            for (let index = 1; index <= steps; index += 1) {
-              const pose = getThrowLandingRotation(landing, target, index / steps)
-              const next = quatFromEuler(pose)
-              const delta = signedStep(previous, next, landing)
-              expect(delta).toBeGreaterThanOrEqual(-1e-7)
-              // Continuous path: no step jumps across a large angle.
-              expect(quatAngleBetween(previous, next)).toBeLessThan(0.4)
-              if (index === 1) firstStep = delta
-              if (index === steps / 2) middleStep = delta
-              if (index === steps) lastStep = delta
-              previous = next
-            }
-            const stepMs = SPIN_DURATION_MS / steps
-            if (speed === 0) {
-              // Fast response: starts from rest and accelerates then decelerates.
-              expect(firstStep).toBeLessThan(middleStep)
-              expect(lastStep).toBeLessThan(middleStep)
-              expect(lastStep).toBeLessThan(0.05)
-            } else {
-              // Delayed response: carries the incoming tumble speed and decelerates.
-              expect(firstStep / stepMs).toBeCloseTo(speed, 2)
-              expect(lastStep).toBeLessThan(firstStep)
-              expect(lastStep).toBeLessThan(0.05)
-            }
-          }
-        }
+      const axis = normalize(getThrowAxis(42, sides))
+      const before = quatMul(quatAxisAngle(axis, -cruise * deltaMs), from)
+      const landing = beginThrowLanding(from, target, cruise, axis)
+      const next = quatFromEuler(getThrowLandingRotation(landing, target, deltaMs / SPIN_DURATION_MS))
+      const incoming = worldStep(before, from)
+      const outgoing = worldStep(from, next)
+      expect(Math.hypot(...outgoing)).toBeGreaterThan(0)
+      for (const index of [0, 1, 2] as const) {
+        expect(outgoing[index] / deltaMs).toBeCloseTo(incoming[index] / deltaMs, 4)
       }
+      const nearFinish = quatFromEuler(getThrowLandingRotation(landing, target, 1 - deltaMs / SPIN_DURATION_MS))
+      expect(quatAngleBetween(nearFinish, quatFromEuler(target)) / deltaMs).toBeLessThan(0.0001)
+      expect(getThrowLandingRotation(landing, target, 1)).toEqual(target)
+    }
+  })
+
+  it('lands the aligned quarter-turn at cruise without adding a revolution or reversing', () => {
+    const axis = { x: 1, y: 0, z: 0 }
+    const target = { x: Math.PI / 2, y: 0, z: 0 }
+    const landing = beginThrowLanding(IDENTITY, target, 0.008, axis)
+    let previous = IDENTITY
+    let travelled = 0
+    for (let i = 1; i <= 120; i += 1) {
+      const current = quatFromEuler(getThrowLandingRotation(landing, target, i / 120))
+      const [signedX] = worldStep(previous, current)
+      expect(signedX).toBeGreaterThanOrEqual(-1e-7)
+      travelled += signedX
+      previous = current
+    }
+    expect(travelled).toBeCloseTo(Math.PI / 2, 6)
+    expect(getThrowLandingRotation(landing, target, 1)).toEqual(target)
+  })
+
+  it('steers a nearly perpendicular launch without taking a complementary revolution', () => {
+    const target = { x: Math.PI / 30, y: 0, z: 0 }
+    const landing = beginThrowLanding(IDENTITY, target, 0.008, normalize({ x: -0.01, y: 1, z: 0 }))
+    expect(landing.angle).toBeCloseTo(Math.PI / 30, 6)
+    expect(getThrowLandingRotation(landing, target, 1)).toEqual(target)
+  })
+
+  it('preserves the fixed coin axis, including a moving return to the same face', () => {
+    const axis = { x: 1, y: 0, z: 0 }
+    for (const expectedTravel of [Math.PI, 2 * Math.PI]) {
+      const target = { x: expectedTravel === Math.PI ? Math.PI : 0, y: 0, z: 0 }
+      const landing = beginThrowLanding(IDENTITY, target, 0.008, axis, true)
+      let previous = IDENTITY
+      let travelled = 0
+      for (let i = 1; i <= 120; i += 1) {
+        const current = quatFromEuler(getThrowLandingRotation(landing, target, i / 120))
+        const [dx, dy, dz] = worldStep(previous, current)
+        expect(dx).toBeGreaterThanOrEqual(-1e-7)
+        expect(Math.hypot(dy, dz)).toBeLessThan(1e-7)
+        travelled += dx
+        previous = current
+      }
+      expect(travelled).toBeCloseTo(expectedTravel, 6)
     }
   })
 })

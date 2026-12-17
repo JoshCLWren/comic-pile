@@ -90,12 +90,13 @@ export default function Dice3D({
   const onPreviewFaceRef = useRef(onPreviewFace)
   onPreviewFaceRef.current = onPreviewFace
   // One continuous pointer-seeded throw (#7234): a closed-form tumble from the
-  // activation pose, then a shortest-arc landing onto the authoritative face.
+  // activation pose, then a continuous landing onto the authoritative face.
   const throwAxisRef = useRef<ThrowAxis>(getThrowAxis(0, sides))
   const throwCruiseRef = useRef(getThrowCruiseSpeed(0))
   const throwBaseRef = useRef<Quat | null>(null)
   const throwStartedAtRef = useRef<number | null>(null)
   const throwSpeedRef = useRef(0)
+  const consumedLaunchRef = useRef<Dice3DProps['launch']>(null)
   // Pose and clock of the current idle rotation; cleared whenever another phase moves the die (#7233).
   const idleMotionRef = useRef<{ base: FaceRotation; elapsed: number; seed: number } | null>(null)
   const idleSeedRef = useRef(0)
@@ -324,7 +325,6 @@ export default function Dice3D({
     if (!rendererRef.current) return;
 
     let animationFrameId: number | null = null
-    lastFrameAtRef.current = null
     // A finished throw releases its pose seed; a running one keeps it so a
     // mid-roll effect restart can never jump the trajectory (#7234).
     if (!isRolling) {
@@ -346,27 +346,7 @@ export default function Dice3D({
     document.addEventListener('visibilitychange', handleVisibility)
     hiddenRef.current = document.visibilityState === 'hidden'
 
-    const mesh = meshRef.current
-    if (spin != null && settledTokenRef.current !== spin.token && mesh) {
-      // Capture the landing from the live pose and incoming tumble speed so
-      // the authoritative face continues the throw instead of restarting it.
-      const target = getSettledFaceRotation(spin.face, sides, numberNormalsRef.current, faceFramesRef.current)
-      const from = quatFromEuler({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z })
-      spinRef.current = {
-        token: spin.token,
-        face: spin.face,
-        startedAt: null,
-        landing: beginThrowLanding(from, target, throwSpeedRef.current, throwAxisRef.current),
-        identity: {
-          issueId: spin.issueId,
-          threadId: spin.threadId,
-          identityLabel: spin.identityLabel,
-        },
-      }
-      setSettledFace(null)
-      setSettledIdentity(null)
-      setPhase('spin')
-    } else if (spin == null && isRolling) {
+    if (spin == null && isRolling) {
       setPhase('tumble')
     } else if (spin == null && settledTokenRef.current === null) {
       setPhase(targetRotationRef.current ? 'target' : 'idle')
@@ -398,6 +378,50 @@ export default function Dice3D({
         camera.position.z = lerp(camera.position.z, clampHeroCameraDistance(cameraDistanceRef.current), 0.12)
       }
 
+      const advanceTumble = () => {
+        if (throwBaseRef.current == null || throwStartedAtRef.current == null) {
+          throwBaseRef.current = quatFromEuler({
+            x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z,
+          })
+          throwStartedAtRef.current = timestamp - Math.max(1, Math.min(frameElapsedMs, 16))
+        }
+        const elapsed = Math.max(0, timestamp - throwStartedAtRef.current)
+        const angle = getThrowTumbleAngle(elapsed, throwCruiseRef.current, reduced)
+        const pose = quatToEuler(quatMul(quatAxisAngle(throwAxisRef.current, angle), throwBaseRef.current))
+        currentMesh.rotation.set(pose.x, pose.y, pose.z)
+        throwSpeedRef.current = getThrowTumbleSpeed(elapsed, throwCruiseRef.current, reduced)
+        return elapsed
+      }
+
+      let sampledTumble = false
+      if (!lockMotion && spin != null && settledTokenRef.current !== spin.token && spinRef.current?.token !== spin.token) {
+        // Give an accepted local launch observable seeded motion even when
+        // its authoritative result arrives before the first animation frame.
+        const localLaunch = launch != null && launch !== consumedLaunchRef.current
+        let elapsed = 0
+        if (!reduced && isRollingRef.current && (localLaunch || throwBaseRef.current != null)) {
+          elapsed = advanceTumble()
+          sampledTumble = true
+        }
+        if (localLaunch && sampledTumble && elapsed < 32) {
+          setPhase('tumble')
+        } else {
+          const target = getSettledFaceRotation(spin.face, sides, numberNormalsRef.current, faceFramesRef.current)
+          const from = quatFromEuler({ x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z })
+          if (localLaunch) consumedLaunchRef.current = launch
+          spinRef.current = {
+            token: spin.token,
+            face: spin.face,
+            startedAt: timestamp,
+            landing: beginThrowLanding(from, target, throwSpeedRef.current, throwAxisRef.current, sides === 2),
+            identity: { issueId: spin.issueId, threadId: spin.threadId, identityLabel: spin.identityLabel },
+          }
+          setSettledFace(null)
+          setSettledIdentity(null)
+          setPhase('spin')
+        }
+      }
+
       if (lockMotion) {
         if (targetRotationRef.current) {
           const { x, y, z } = targetRotationRef.current;
@@ -408,7 +432,6 @@ export default function Dice3D({
         isStable = true;
       } else if (phaseRef.current === 'spin' && spinRef.current) {
         const active = spinRef.current
-        if (active.startedAt == null) active.startedAt = timestamp
         const elapsed = timestamp - active.startedAt
         const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
         const target = getSettledFaceRotation(active.face, sides, numberNormalsRef.current, faceFramesRef.current)
@@ -427,8 +450,7 @@ export default function Dice3D({
           if (onSettle) onSettle(active.token, active.face)
           isStable = true
         } else {
-          // Continue the throw: one shortest-arc slerp from the live pose,
-          // decelerating onto the target with no restart and no extra turn.
+          // Continue from the sampled pose and actual angular tangent.
           const pose = getThrowLandingRotation(active.landing, target, progress)
           currentMesh.rotation.set(pose.x, pose.y, pose.z)
         }
@@ -436,24 +458,7 @@ export default function Dice3D({
         // The winning face stays presented; no winner keeps spinning (#6046).
         isStable = true;
       } else if (isRollingRef.current) {
-        // One continuous seeded throw (#7234): a closed-form axis-angle tumble
-        // that accelerates smoothly from the activation pose, so the path is
-        // reproducible for a seed and frame-rate independent. A d2 keeps its
-        // end-over-end flip about x.
-        if (throwBaseRef.current == null || throwStartedAtRef.current == null) {
-          throwBaseRef.current = quatFromEuler({
-            x: currentMesh.rotation.x,
-            y: currentMesh.rotation.y,
-            z: currentMesh.rotation.z,
-          })
-          // Backdate the start by one frame so even the first frame moves.
-          throwStartedAtRef.current = timestamp - Math.max(1, frameElapsedMs)
-        }
-        const tumbleElapsed = Math.max(0, timestamp - throwStartedAtRef.current)
-        const angle = getThrowTumbleAngle(tumbleElapsed, throwCruiseRef.current, reduced)
-        const pose = quatToEuler(quatMul(quatAxisAngle(throwAxisRef.current, angle), throwBaseRef.current))
-        currentMesh.rotation.set(pose.x, pose.y, pose.z)
-        throwSpeedRef.current = getThrowTumbleSpeed(tumbleElapsed, throwCruiseRef.current, reduced)
+        if (!sampledTumble) advanceTumble()
       } else if (targetRotationRef.current && !hiddenRef.current) {
         const { x, y, z } = targetRotationRef.current;
         const dx = x - currentMesh.rotation.x;
@@ -541,7 +546,7 @@ export default function Dice3D({
       }
     };
     // A new spin token or motion preference restarts the loop with fresh clocks.
-  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, reducedMotion, idlePaused])
+  }, [freeze, lockMotion, isRolling, launch, sides, spin, spinToken, reducedMotion, idlePaused])
 
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes. An

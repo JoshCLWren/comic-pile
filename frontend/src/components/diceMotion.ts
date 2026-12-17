@@ -8,7 +8,7 @@ export type DiceMotionPhase = 'idle' | 'tumble' | 'spin' | 'target' | 'settled'
 export interface ActiveSpin {
   token: number
   face: number
-  startedAt: number | null
+  startedAt: number
   identity: Pick<DiceSpinCommand, 'issueId' | 'threadId' | 'identityLabel'>
   /** Continuous throw landing captured when the authoritative target arrived (#7234). */
   landing: ThrowLanding
@@ -306,22 +306,13 @@ export function getThrowTumbleSpeed(elapsedMs: number, cruise: number, reduced: 
 
 /** Landing envelope of one commanded throw (#7234). */
 export interface ThrowLanding {
-  /** Orientation when the authoritative target arrived. */
   from: Quat
-  /** Unit axis of the monotone landing arc. */
   axis: ThrowAxis
-  /** Total arc angle from `from` to the exact target, radians (always visible). */
   angle: number
-  /**
-   * Initial landing speed in units of the full arc per normalized progress:
-   * the incoming tumble speed when it fits, clamped to [0, 2] so the arc
-   * stays monotone and never overshoots or reverses.
-   */
-  start: number
+  along: number
+  across: ThrowAxis
+  bend: ThrowAxis | null
 }
-
-/** The shortest visible landing arc; shorter turns gain one full rotation. */
-export const MIN_THROW_LANDING_ARC = Math.PI / 2
 
 function unitAxis(axis: ThrowAxis): ThrowAxis {
   const length = Math.hypot(axis.x, axis.y, axis.z)
@@ -333,62 +324,74 @@ function quatConj([x, y, z, w]: Quat): Quat {
   return [-x, -y, -z, w]
 }
 
-/**
- * Choose a continuous monotone landing arc from `from` to the exact target
- * (#7234). The shortest arc carries the tumble's incoming angular speed; when
- * its axis opposes the tumble direction the complement arc is used so the die
- * keeps turning the way it was thrown instead of reversing. A guaranteed
- * visible arc (at least `MIN_THROW_LANDING_ARC` and long enough for the
- * incoming speed to stay inside the monotone envelope) prevents a frozen
- * landing when the target already matches the arrival pose.
- */
+/** Begin from the actual world-space tangent, not merely its speed. */
 export function beginThrowLanding(
   from: Quat,
   target: FaceRotation,
   incomingSpeed: number,
   tumbleAxis: ThrowAxis,
+  coin = false,
 ): ThrowLanding {
-  const qTarget = quatFromEuler(target)
-  let relative = quatMul(qTarget, quatConj(from))
+  let relative = quatMul(quatFromEuler(target), quatConj(from))
   if (relative[3] < 0) relative = [-relative[0], -relative[1], -relative[2], -relative[3]]
-  const w = Math.min(1, Math.max(-1, relative[3]))
-  const shortest = 2 * Math.acos(w)
   const sinHalf = Math.hypot(relative[0], relative[1], relative[2])
   const tumble = unitAxis(tumbleAxis)
-  let axis: ThrowAxis = sinHalf < 1e-6
-    ? tumble
-    : { x: relative[0] / sinHalf, y: relative[1] / sinHalf, z: relative[2] / sinHalf }
-  let angle = sinHalf < 1e-6 ? 0 : shortest
-  const alignment = axis.x * tumble.x + axis.y * tumble.y + axis.z * tumble.z
-  if (alignment < 0) {
-    axis = { x: -axis.x, y: -axis.y, z: -axis.z }
-    angle = angle > 0 ? 2 * Math.PI - angle : 0
-  }
+  const coincident = sinHalf < 1e-8
   const speed = Number.isFinite(incomingSpeed) ? Math.max(0, incomingSpeed) : 0
-  // Keep at least a visible arc and enough angle that the incoming speed fits
-  // inside the monotone cubic (start <= 2).
-  const minimum = Math.max(MIN_THROW_LANDING_ARC, (speed * SPIN_DURATION_MS) / 2)
-  while (angle < minimum) angle += 2 * Math.PI
-  const start = Math.min(2, Math.max(0, (speed * SPIN_DURATION_MS) / angle))
-  return { from, axis, angle, start }
+  let axis = coincident ? tumble : unitAxis({ x: relative[0], y: relative[1], z: relative[2] })
+  let angle = coincident ? 0 : 2 * Math.atan2(sinHalf, relative[3])
+  let dot = axis.x * tumble.x + axis.y * tumble.y + axis.z * tumble.z
+  // Steer across a nearly perpendicular path instead of adding a long wrap.
+  if (speed > 0 && dot < -0.75) {
+    axis = { x: -axis.x, y: -axis.y, z: -axis.z }
+    angle = 2 * Math.PI - angle
+    dot = -dot
+  }
+  // A moving coin at exactly its target can only continue without reversing
+  // by completing the ongoing flip. A solid can curve back in another axis.
+  if (coin && coincident && speed > 0) angle = 2 * Math.PI
+  const impulse = SPIN_DURATION_MS * speed
+  const along = Math.min(1, Math.max(0, dot)) * impulse
+  const across = {
+    x: impulse * tumble.x - along * axis.x,
+    y: impulse * tumble.y - along * axis.y,
+    z: impulse * tumble.z - along * axis.z,
+  }
+  const bend = angle === 0 && !coin
+    ? unitAxis(Math.abs(tumble.x) < 0.9
+      ? { x: 0, y: tumble.z, z: -tumble.y }
+      : { x: -tumble.z, y: 0, z: tumble.x })
+    : null
+  return { from, axis, angle, along, across, bend }
 }
 
-/**
- * Pose at `progress` (0..1) of the landing: a monotone axis-angle arc from the
- * arrival orientation to the exact target, eased by a cubic that starts at the
- * incoming speed and decelerates to rest exactly at arrival.
- */
+/** Monotone phase with the requested initial slope and zero final speed. */
+function landingProgress(t: number, slope: number): number {
+  if (slope > 2) return 1 - (1 - t) ** slope
+  return slope * t + (3 - 2 * slope) * t * t + (slope - 2) * t * t * t
+}
+
 export function getThrowLandingRotation(
   landing: ThrowLanding,
   target: FaceRotation,
   progress: number,
 ): FaceRotation {
   if (progress >= 1) return target
-  const p = Math.min(1, Math.max(0, progress))
-  const s = landing.start
-  const eased = s * p + (3 - 2 * s) * p * p + (s - 2) * p * p * p
-  const pose = quatMul(quatAxisAngle(landing.axis, landing.angle * eased), landing.from)
-  return quatToEuler(pose)
+  const t = Math.max(0, progress)
+  const { axis, angle, along, across, bend } = landing
+  const turn = angle > 0
+    ? angle * landingProgress(t, along / angle)
+    : along * t * (1 - t) ** Math.max(2, along)
+  // The perpendicular component starts at the incoming world tangent,
+  // then tapers to zero as the die approaches the commanded face.
+  const shear = t * (1 - t) ** Math.max(2, Math.hypot(across.x, across.y, across.z) / 0.8)
+  const coincidentBend = bend ? 30 * t * t * (1 - t) ** 3 : 0
+  const vector = {
+    x: axis.x * turn + across.x * shear + (bend?.x ?? 0) * coincidentBend,
+    y: axis.y * turn + across.y * shear + (bend?.y ?? 0) * coincidentBend,
+    z: axis.z * turn + across.z * shear + (bend?.z ?? 0) * coincidentBend,
+  }
+  return quatToEuler(quatMul(quatAxisAngle(vector, Math.hypot(vector.x, vector.y, vector.z)), landing.from))
 }
 
 export function prefersReducedMotionFallback(): boolean {
