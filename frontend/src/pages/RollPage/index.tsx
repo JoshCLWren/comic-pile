@@ -43,6 +43,7 @@ import { ManualRatingView } from './components/ManualRatingView'
 import { DirectReadIssuePanel } from '../../components/DirectReadIssuePanel'
 import { PostRateCopyPrompt } from './components/PostRateCopyPrompt'
 import { LastReadStrip } from './components/LastReadStrip'
+import FloatingPanel from '../../components/FloatingPanel'
 import { useRollLastRead } from '../../hooks/useRollLastRead'
 import { useToast } from '../../contexts/useToast'
 import { invalidateDirectReadIssueSelection } from '../../query/cacheEffects'
@@ -629,21 +630,35 @@ export default function RollPage() {
               </div>
             ) : null}
 
-            {!rateWorkspaceOpen &&
-              (lastRead ? (
-                showLastRead ? (
-                  <LastReadStrip
-                    view={lastRead}
-                    onDismiss={() => setDismissedLastReadKey(lastReadKey)}
-                    onRollAgain={actions.handleRoll}
-                  />
-                ) : null
-              ) : (
+            {!rateWorkspaceOpen && lastRead != null && showLastRead && (
+              <FloatingPanel
+                isOpen={showLastRead}
+                title="Last read"
+                onClose={() => setDismissedLastReadKey(lastReadKey)}
+                data-testid="last-read-floating-panel"
+              >
+                <LastReadStrip
+                  view={lastRead}
+                  onDismiss={() => setDismissedLastReadKey(lastReadKey)}
+                  onRollAgain={actions.handleRoll}
+                  embedded
+                />
+              </FloatingPanel>
+            )}
+            {!rateWorkspaceOpen && lastRead == null && rating.lastRated != null && (
+              <FloatingPanel
+                isOpen={rating.lastRated != null}
+                title="Just rated"
+                onClose={rating.clearLastRated}
+                data-testid="post-rate-floating-panel"
+              >
                 <PostRateCopyPrompt
                   reference={rating.lastRated}
                   onDismiss={rating.clearLastRated}
+                  embedded
                 />
-              ))}
+              </FloatingPanel>
+            )}
 
             {!manualReadOpen && <ThreadPool
               ownerId={pendingUserId ?? 0}
@@ -681,7 +696,7 @@ export default function RollPage() {
                 isRolling: state.isRolling,
                 dieSlot: (
                   <RollDiceButton
-                    disabled={committedPool.status === 'updating'}
+                    disabled={committedPool.status === 'updating' && committedPool.pool.length === 0}
                     sides={displayDie}
                     value={Math.max(1, Math.min(state.rolledResult ?? 1, displayDie))}
                     isRolling={state.isRolling}

@@ -345,6 +345,7 @@ function main(argv) {
   const files = discoverTestFiles(frontendRoot);
   if (!files.length) throw new Error('no test files discovered under frontend/');
   const baseline = loadBaseline(baselinePath);
+  assertMeasuredCoverage(files, baseline.durations_ms);
   const {shards, sumsMs} = assignShards(files, baseline.durations_ms, shardCount);
   const mine = shards[args.shard - 1];
   if (!mine.length) throw new Error(`shard ${args.shard}/${shardCount} would be empty`);
