@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { CBLAdoptionCommitResult, CBLAdoptionPreview } from '../services/api-cbl-sources'
 import {
   canonicalListId,
+  forgetMatchingOwnedCblList,
   forgetOwnedCblList,
   readOwnedCblList,
   restoreCommittedChoices,
@@ -110,6 +111,31 @@ const preview = {
 
 describe('cblAdoptionOwnership', () => {
   beforeEach(() => localStorage.clear())
+
+  it('forgets only the exact source and generation observed by the failed lookup', () => {
+    const old = { sourceId: 7, listId: 90, listVersion: 1, contentHash: 'hash', revisionSha: 'rev' }
+    const other = { ...old, sourceId: 8, listId: 91 }
+    saveOwnedCblList(old)
+    saveOwnedCblList(other)
+    expect(forgetMatchingOwnedCblList(old)).toBeNull()
+    expect(readOwnedCblList(7)).toBeNull()
+    expect(readOwnedCblList(8)).toEqual(other)
+    expect(forgetMatchingOwnedCblList(old)).toBeNull()
+  })
+
+  it.each([
+    { listId: 92 },
+    { listVersion: 2 },
+    { contentHash: 'new-hash' },
+    { revisionSha: 'new-rev' },
+  ])('keeps a replacement (%o) if an older lookup fails afterward', (replacement) => {
+    const old = { sourceId: 7, listId: 90, listVersion: 1, contentHash: 'hash', revisionSha: 'rev' }
+    const current = { ...old, ...replacement }
+    saveOwnedCblList(old)
+    saveOwnedCblList(current)
+    expect(forgetMatchingOwnedCblList(old)).toEqual(current)
+    expect(readOwnedCblList(7)).toEqual(current)
+  })
 
   it('restores a whole-volume exclusion and a single rechecked issue', () => {
     const restored = restoreCommittedChoices(preview, {
