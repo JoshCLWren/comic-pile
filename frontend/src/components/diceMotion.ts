@@ -297,34 +297,43 @@ export function getThrowTumbleAngle(elapsedMs: number, cruise: number, reduced: 
   return cruise * ramped
 }
 
+/** Angular speed (rad/ms) of the tumble at `elapsed` ms; feeds the landing hand-off. */
+export function getThrowTumbleSpeed(elapsedMs: number, cruise: number, reduced: boolean): number {
+  if (reduced) return cruise * 0.4
+  const time = Math.max(0, elapsedMs)
+  return time <= THROW_RAMP_MS ? (cruise * time) / THROW_RAMP_MS : cruise
+}
+
 /** Landing envelope of one commanded throw (#7234). */
 export interface ThrowLanding {
   /** Orientation when the authoritative target arrived. */
   from: Quat
   /** Angle still to travel when the landing began, radians. */
   theta0: number
-  /** Power-law decay of the remaining angle; > 1 arrives at rest. */
-  decay: number
+  /**
+   * Initial landing speed in units of `theta0` per envelope: the incoming
+   * tumble speed when it fits, clamped to [0, 2] so the arc stays monotone.
+   */
+  start: number
 }
 
 /**
- * Choose the landing envelope so the throw keeps its momentum: the initial
- * landing speed equals the incoming tumble speed whenever it fits the
- * envelope, and is clamped inside it otherwise. Any decay > 1 arrives with
- * zero velocity, monotonically approaching the target — never overshooting,
- * reversing, or adding a decorative turn.
+ * Choose the landing envelope so the throw keeps its momentum (#7234). A fast
+ * response arrives before the tumble builds speed, so `start` near 0 eases in
+ * from rest; a delayed response hands its cruise speed over, clamped so the
+ * shortest arc never overshoots, reverses, or adds a decorative turn.
  */
 export function beginThrowLanding(from: Quat, target: FaceRotation, incomingSpeed: number): ThrowLanding {
   const theta0 = quatAngleBetween(from, quatFromEuler(target))
-  if (theta0 < 1e-6) return { from, theta0, decay: 2 }
-  const decay = Math.min(8, Math.max(1.5, (incomingSpeed * SPIN_DURATION_MS) / theta0))
-  return { from, theta0, decay }
+  if (theta0 < 1e-6) return { from, theta0, start: 0 }
+  const start = Math.min(2, Math.max(0, (incomingSpeed * SPIN_DURATION_MS) / theta0))
+  return { from, theta0, start }
 }
 
 /**
  * Pose at `progress` (0..1) of the landing: a shortest-arc slerp from the
- * arrival orientation to the exact target, eased by the decay so angular
- * speed falls smoothly to zero at arrival.
+ * arrival orientation to the exact target, eased by a cubic that starts at
+ * the incoming speed and decelerates to rest exactly at arrival.
  */
 export function getThrowLandingRotation(
   landing: ThrowLanding,
@@ -332,7 +341,8 @@ export function getThrowLandingRotation(
   progress: number,
 ): FaceRotation {
   const p = Math.min(1, Math.max(0, progress))
-  const eased = 1 - Math.pow(1 - p, landing.decay)
+  const s = landing.start
+  const eased = s * p + (3 - 2 * s) * p * p + (s - 2) * p * p * p
   return quatToEuler(quatSlerp(landing.from, quatFromEuler(target), eased))
 }
 
