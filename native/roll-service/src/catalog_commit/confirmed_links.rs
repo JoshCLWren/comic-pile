@@ -67,7 +67,7 @@ pub(super) async fn persist(
               publisher_key, volume_key, issue_number_key, status, provenance_source)
          SELECT 'identity:comicvine:issue:' || e.external_id, e.id,
                 'issue-edition:comicvine:' || e.external_id, p.id, p.publisher_key,
-                v.external_id, e.metadata_json->>'issue_number', 'confirmed', 'user_series_confirmation'
+                v.external_id, public.normalize_comicvine_issue_label(e.metadata_json->>'issue_number'), 'confirmed', 'user_series_confirmation'
          FROM external_identities e
          JOIN external_identities v ON v.id = $1 AND v.provider = 'comicvine' AND v.entity_type = 'series'
          JOIN global_comicvine_series_mappings p ON p.external_identity_id = v.id AND p.status = 'confirmed'
@@ -95,7 +95,7 @@ pub(super) async fn persist(
          WHERE i.id = a.issue_id AND i.thread_id = t.id AND t.user_id = $3
            AND i.global_issue_mapping_id IS NULL AND i.merged_into_issue_id IS NULL
            AND e.metadata_json #>> '{volume,id}' = v.external_id
-           AND e.metadata_json->>'issue_number' = g.issue_number_key
+           AND public.normalize_comicvine_issue_label(e.metadata_json->>'issue_number') = g.issue_number_key
            AND p.external_identity_id = $4 AND p.status = 'confirmed' AND g.status = 'confirmed'
            AND EXISTS (SELECT 1 FROM issue_external_identity_mappings m
                        WHERE m.issue_id = i.id AND m.status = 'confirmed' AND m.external_identity_id = a.identity_id)

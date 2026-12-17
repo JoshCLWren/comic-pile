@@ -2870,4 +2870,199 @@ mod tests {
         // A different user cannot replay the preview.
         assert!(verify_preview_token("synthetic-native-test", token, 2).is_err());
     }
+
+    /// #7294: provider '001' must link to existing canonical issue '1' when
+    /// normalizing the issue number. Without normalization, the UPDATE comparison
+    /// '001' = '1' fails, leaving the pointer null despite a successful receipt.
+    /// Additionally, '2B' must NOT match '2' (different normalized issue_number).
+    #[tokio::test]
+    async fn confirmed_links_normalizes_issue_number_for_reused_canonical() {
+        let state = crate::test_support::test_state(1)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _db = crate::test_support::reset_for_test(&state).await;
+        let mut connection = state.pool.get().await.expect("database connection");
+
+        // Setup: user has a thread with 2 issues - issue 1 and issue 2, both already confirmed
+        // Issue 1 has issue_number '1' with mapping 100 (issue_number_key = '1')
+        // Issue 2 has issue_number '2' with mapping 200 (issue_number_key = '2')
+        connection
+            .batch_execute(
+                r#"INSERT INTO users (id, username, created_at, is_admin)
+                 VALUES (1, 'reused-canonical-test', now(), false);
+                 INSERT INTO threads
+                     (id, user_id, title, issues_remaining, queue_position, status,
+                      total_issues, created_at, is_blocked, is_test, manual_creator_credits,
+                      queue_position_is_manual)
+                 VALUES (10, 1, 'Test Series', 2, 1, 'active', 2, now(), false, false,
+                         '[]', false);
+                 -- Issue 100: first issue with issue_number '1'
+                 INSERT INTO issues
+                     (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (100, 10, '1', 'unread', now(), 1);
+                 INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json,
+                      created_at, updated_at)
+                 VALUES (10, 'comicvine', 'series', '10',
+                         'https://comicvine.example/series-10',
+                         '{"name":"Trusted Series","publisher":{"id":9,"name":""}}'::jsonb,
+                         now(), now());
+                 INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json,
+                      created_at, updated_at)
+                 VALUES (100, 'comicvine', 'issue', 'issue-100',
+                         'https://comicvine.example/issue-100',
+                         '{"name":"Test Issue One","volume":{"id":10,"name":"Test Series"},"issue_number":"1"}'::jsonb,
+                         now(), now());
+                 INSERT INTO global_comicvine_series_mappings
+                     (id, identity_key, external_identity_id, edition_key, publisher_key, volume_key, status, provenance_source)
+                 VALUES (10, 'identity:comicvine:series:10', 10,
+                         'series-edition:comicvine:10', '', '10', 'confirmed', 'manual_backfill');
+                 -- Mapping 100 for issue_number '1' (external_identity_id = 100 matches the identity)
+                 INSERT INTO global_comicvine_issue_mappings
+                     (id, identity_key, external_identity_id, edition_key, series_mapping_id,
+                      publisher_key, volume_key, issue_number_key, status, provenance_source)
+                 VALUES (100, 'identity:comicvine:issue:issue-100', 100,
+                         'issue-edition:comicvine:issue-100', 10,
+                         '', '10', '1', 'confirmed', 'manual_backfill');
+                 INSERT INTO issue_external_identity_mappings
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
+                 SELECT 100, 100, 'confirmed', 'manual_backfill', 1.0, now(), now(), '{}'::jsonb;
+                 -- Issue 101: second issue with issue_number '2'
+                 INSERT INTO issues
+                     (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (101, 10, '2', 'unread', now(), 2);
+                 INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json,
+                      created_at, updated_at)
+                 VALUES (101, 'comicvine', 'issue', 'issue-101',
+                         'https://comicvine.example/issue-101',
+                         '{"name":"Test Issue Two","volume":{"id":10,"name":"Test Series"},"issue_number":"2"}'::jsonb,
+                         now(), now());
+                 -- Mapping 200 for issue_number '2' (external_identity_id = 101 matches the identity)
+                 INSERT INTO global_comicvine_issue_mappings
+                     (id, identity_key, external_identity_id, edition_key, series_mapping_id,
+                      publisher_key, volume_key, issue_number_key, status, provenance_source)
+                 VALUES (200, 'identity:comicvine:issue:issue-101', 101,
+                         'issue-edition:comicvine:issue-101', 10,
+                         '', '10', '2', 'confirmed', 'manual_backfill');
+                 INSERT INTO issue_external_identity_mappings
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
+                 SELECT 101, 101, 'confirmed', 'manual_backfill', 1.0, now(), now(), '{}'::jsonb;"#,
+            )
+            .await
+            .expect("seed two confirmed issues with mappings");
+
+        // Test 001: New confirmation for issue '1' with provider '001' should link to existing mapping 100
+        // because '001' normalizes to '1'
+        connection
+            .batch_execute(
+                r#"INSERT INTO issues
+                     (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (102, 10, '3', 'unread', now(), 3);
+                 INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json,
+                      created_at, updated_at)
+                 VALUES (102, 'comicvine', 'issue', 'issue-102',
+                         'https://comicvine.example/issue-102',
+                         '{"name":"Test Issue One Copy","volume":{"id":10,"name":"Test Series"},"issue_number":"001"}'::jsonb,
+                         now(), now());
+                 INSERT INTO issue_external_identity_mappings
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
+                 SELECT 102, 102, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb;"#,
+            )
+            .await
+            .expect("seed new issue with provider issue_number '001'");
+
+        let mut tx = connection.transaction().await.expect("transaction");
+        crate::catalog_commit::confirmed_links::persist(
+            &mut tx,
+            1,
+            "comicvine",
+            10,
+            &[10],
+            &[102],
+            &[102],
+        )
+        .await
+        .expect("persist should succeed");
+        tx.commit().await.expect("transaction commit");
+
+        // Issue 102 should have a mapping with issue_number_key = '1' (normalized from '001')
+        let mapping_id: Option<i32> = connection
+            .query_one(
+                "SELECT global_issue_mapping_id FROM issues WHERE id = 102",
+                &[],
+            )
+            .await
+            .expect("query issue 102")
+            .get::<_, Option<i32>>(0);
+        // The mapping should have issue_number_key = '1' (normalized from '001')
+        let mapping = connection
+            .query_one(
+                "SELECT issue_number_key FROM global_comicvine_issue_mappings WHERE id = $1",
+                &[&mapping_id.unwrap()],
+            )
+            .await
+            .expect("query mapping");
+        assert_eq!(
+            mapping.get::<_, String>("issue_number_key"),
+            "1",
+            "issue 102 with provider issue_number '001' should link to a mapping with issue_number_key '1'"
+        );
+
+        // Test 002: Issue with provider '2B' should NOT merge with existing issue '2'
+        // because '2B' normalizes to '2b', which is different from '2'
+        connection
+            .batch_execute(
+                r#"INSERT INTO issues
+                     (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (103, 10, '4', 'unread', now(), 4);
+                 INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json,
+                      created_at, updated_at)
+                 VALUES (103, 'comicvine', 'issue', 'issue-103',
+                         'https://comicvine.example/issue-103',
+                         '{"name":"Test Issue Two B","volume":{"id":10,"name":"Test Series"},"issue_number":"2B"}'::jsonb,
+                         now(), now());
+                 INSERT INTO issue_external_identity_mappings
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
+                 SELECT 103, 103, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb;"#,
+            )
+            .await
+            .expect("seed new issue with provider issue_number '2B'");
+
+        let mut tx2 = connection.transaction().await.expect("transaction 2");
+        crate::catalog_commit::confirmed_links::persist(
+            &mut tx2,
+            1,
+            "comicvine",
+            10,
+            &[10],
+            &[103],
+            &[103],
+        )
+        .await
+        .expect("persist should succeed for 2B");
+        tx2.commit().await.expect("transaction commit 2");
+
+        // Issue 103 should have a mapping with issue_number_key = '2b' (normalized from '2B')
+        let mapping_id_103: Option<i32> = connection
+            .query_one(
+                "SELECT global_issue_mapping_id FROM issues WHERE id = 103",
+                &[],
+            )
+            .await
+            .expect("query issue 103")
+            .get::<_, Option<i32>>(0);
+        // '2B' normalizes to '2b', which should NOT match '2'
+        // So mapping should exist for '2b', not for '2'
+        let mapping_103 = connection
+            .query_one(
+                "SELECT issue_number_key FROM global_comicvine_issue_mappings WHERE id = $1",
+                &[&mapping_id_103.unwrap()],
+            )
+            .await
+            .expect("query mapping");
+        assert_eq!(
+            mapping_103.get::<_, String>("issue_number_key"),
+            "2b",
+            "issue 103 with provider issue_number '2B' should link to a mapping with issue_number_key '2b', not '2'"
+        );
+    }
 }
