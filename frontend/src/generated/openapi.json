@@ -5029,7 +5029,6 @@
         "description": "One ranked creator scene.",
         "properties": {
           "average_rating": {
-            "description": "Full-population mean of the qualifying rated population (#7223);\nevery eligible creator carries at least six ratings, so a ranked\nscene always has one.",
             "format": "double",
             "type": [
               "number",
@@ -5042,13 +5041,6 @@
           "coverage": {
             "$ref": "#/components/schemas/CreatorSummaryCoverage"
           },
-          "credited_roles": {
-            "description": "Normalized credit roles over the full qualifying population, stable\norder and deduplicated (#7223). Never inferred from names or\nbiographies.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "display_name": {
             "type": "string"
           },
@@ -5059,7 +5051,6 @@
             "type": "array"
           },
           "ratings_count": {
-            "description": "Size of the full qualifying population (#7223), not the displayed\ncover count.",
             "format": "int64",
             "type": "integer"
           }
@@ -5069,7 +5060,6 @@
           "display_name",
           "average_rating",
           "ratings_count",
-          "credited_roles",
           "coverage",
           "issues"
         ],
