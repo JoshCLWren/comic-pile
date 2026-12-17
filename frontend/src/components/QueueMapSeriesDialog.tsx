@@ -22,6 +22,7 @@ import type {
 } from '../services/api-series-mapping'
 import { getApiErrorDetail, isIndeterminateApiOutcome } from '../utils/apiError'
 import { formatIssueCount } from '../utils/formatIssueCount'
+import { seriesSearchSeed } from '../utils/comicVineSeriesSearch'
 import QueueMapSeriesOutcome from './QueueMapSeriesOutcome'
 import { ComicVineDiscoveryNotice, ComicVineSeriesEvidence } from './ComicVineSeriesResults'
 
@@ -104,10 +105,6 @@ type DialogStep = 'search' | 'preview'
 const SEARCH_PAGE_SIZE = 20
 const SEARCH_DEBOUNCE_MS = 300
 
-function stripParenthesizedYears(title: string): string {
-  return title.replace(/\((\d{4}(-\d{4})?)\)/g, '').trim()
-}
-
 function seriesMetaText(series: ComicVineSeriesResult): string {
   const parts = [
     series.publisher,
@@ -181,8 +178,9 @@ export default function QueueMapSeriesDialog({
   onFinishBatch,
 }: QueueMapSeriesDialogProps) {
   const [step, setStep] = useState<DialogStep>('search')
-  const [query, setQuery] = useState(threadTitle)
-  const [searchTerm, setSearchTerm] = useState(() => stripParenthesizedYears(threadTitle))
+  const [query, setQuery] = useState(() => seriesSearchSeed(threadTitle))
+  const [searchTerm, setSearchTerm] = useState(() => seriesSearchSeed(threadTitle))
+  const [searchThreadId, setSearchThreadId] = useState<number | null>(isOpen ? threadId : null)
   const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
   // Explicit row decisions override each row's `default_selected`, so a preview that ships rows unselected (#6546) stays selectable.
   const [rowSelection, setRowSelection] = useState<SeriesMappingRowSelection>(
@@ -195,7 +193,8 @@ export default function QueueMapSeriesDialog({
   const searchQuery = useComicVineSearch({
     query: searchTerm,
     pageSize: SEARCH_PAGE_SIZE,
-    enabled: isOpen && step === 'search',
+    // Wait until the open/thread reset pairs the search term with this thread.
+    enabled: isOpen && searchThreadId === threadId && step === 'search',
     // Rank the Queue's thread-level series search by the same owned issue
     // context the per-issue dialog uses, once the origin issue is known.
     issueId: originIssueId,
@@ -214,19 +213,18 @@ export default function QueueMapSeriesDialog({
   )
   const commit = useQueueSeriesMappingCommit()
 
-  
-
-  
-
   useEffect(() => {
     if (isOpen) {
-      const initial = stripParenthesizedYears(threadTitle)
+      const initial = seriesSearchSeed(threadTitle)
       setStep('search')
       setQuery(initial)
       setSearchTerm(initial)
+      setSearchThreadId(threadId)
       setSelectedSeries(null)
       setRowSelection(new Map())
       commit.reset()
+    } else {
+      setSearchThreadId(null)
     }
     // Reset only on open transitions; the search query is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
