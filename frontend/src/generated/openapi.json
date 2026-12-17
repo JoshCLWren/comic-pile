@@ -13896,7 +13896,7 @@
         "type": "object"
       },
       "ReadingModeResponse": {
-        "description": "Current reading-mode state for the active session (wire response).",
+        "description": "Current reading-mode state (wire response).",
         "properties": {
           "bandwidth": {
             "type": [
@@ -27243,7 +27243,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Return the active session's current reading mode (read + get-or-create).",
+        "summary": "Return the current reading-mode state (read-only; creates nothing).",
         "tags": [
           "reading-mode"
         ],
@@ -27307,7 +27307,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Set the active session reading mode (quiz answers or manual pair).",
+        "summary": "Set the reading mode (quiz answers or manual pair).",
         "tags": [
           "reading-mode"
         ],
@@ -27387,7 +27387,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Mark the active session as a candidate for the reading-mode quiz.",
+        "summary": "Mark the current reading state as a candidate for the reading-mode quiz.",
         "tags": [
           "reading-mode"
         ],
