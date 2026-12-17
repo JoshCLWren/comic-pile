@@ -1,0 +1,26 @@
+{
+  "family": "reader-manifest",
+  "owned_path_patterns": [
+    "^/api/v2/readerManifest$"
+  ],
+  "defaults": {
+    "runtime": "python-fastapi",
+    "status": "transitional",
+    "owning_issue": null,
+    "consumers": []
+  },
+  "operations": [
+    {
+      "bucket": "operations",
+      "method": "GET",
+      "path": "/api/v2/readerManifest",
+      "dest": "/api/native_api.rs",
+      "src": "^/api/v2/readerManifest$",
+      "runtime": "native-rust",
+      "status": "target",
+      "owning_issue": 7262,
+      "consumers": [],
+      "comment": "#7262: complete owner-scoped thread/issue manifest for local readers, served with private ETag revalidation."
+    }
+  ]
+}
