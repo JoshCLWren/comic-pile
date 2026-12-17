@@ -60,6 +60,7 @@ function scene(id: number, issueIds: number[] = [id]): CreatorShowcaseScene {
     display_name: `Creator ${id}`,
     average_rating: 4,
     ratings_count: 5,
+    credited_roles: ['writer'],
     coverage: COVERAGE,
     issues: issueIds.map((issueId) => ({
       issue_id: issueId,
