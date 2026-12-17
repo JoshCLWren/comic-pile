@@ -508,9 +508,10 @@ export default function CblBrowserPage() {
     if (saved || !ownedLink || ownedLink.sourceId !== deepLinkedListId || ownedListQuery.isError
       || ownedListQuery.isFetching || !previewQuery.data || !ownedListQuery.data) return
     const key = `${ownedLink.sourceId}:${ownedLink.listId}`
-    if (restoredLinkRef.current === key) return
+    if (restoredLinkRef.current === key) { console.log('[dbg] restore skip already-restored', key, 'fetching=', ownedListQuery.isFetching, 'hash=', ownedListQuery.data?.source_content_hash); return }
     restoredLinkRef.current = key
     const detail = ownedListQuery.data
+    console.log('[dbg] restore run', key, 'fetching=', ownedListQuery.isFetching, 'detailHash=', detail.source_content_hash, 'linkHash=', ownedLink.contentHash)
     if (
       detail.source_content_hash !== ownedLink.contentHash
       || detail.source_revision_sha !== ownedLink.revisionSha
