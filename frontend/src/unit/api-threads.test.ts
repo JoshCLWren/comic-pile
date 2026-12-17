@@ -361,7 +361,7 @@ describe('dependenciesApi blocking reads (#5976)', () => {
     const result = await api.getBlockingInfo(42)
 
     expect(client.get).toHaveBeenCalledTimes(1)
-    expect(client.get).toHaveBeenCalledWith('/v2/threads/42/eligibility')
+    expect(client.get).toHaveBeenCalledWith('/v2/threads/42/eligibility', {})
     expect(result.is_blocked).toBe(false)
   })
 
