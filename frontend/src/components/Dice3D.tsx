@@ -594,6 +594,9 @@ export default function Dice3D({
   const pixelRatioRef = useRef(1)
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
+  // One completion notification per stable lockMotion transition: the RAF loop
+  // runs every frame, so the lock branch must not re-fire per frame (#7234).
+  const lockSettleNotifiedRef = useRef(false)
   const onSettledRef = useRef<((token: number, face: number) => void) | null>(onSettled)
   const faceArtRef = useRef(faceArt)
   const valueRef = useRef(value)
@@ -887,7 +890,11 @@ export default function Dice3D({
         if (onSettle) onSettle(spin.token, spin.face)
       }
     } else if (spin == null && isRolling) {
-      // Legacy path: no spin command yet but rolling (should not happen in new flow)
+      // Awaiting the authoritative offer: the legacy fixed-increment tumble
+      // runs outside the seeded throw (#7234). It intentionally does not use
+      // the launch seed — the seeded throw starts when the spin command
+      // arrives and continues from the pose the tumble left behind (covered
+      // by Dice3D.throw.test.tsx).
       setPhase('tumble')
     } else if (spin == null && settledTokenRef.current === null) {
       setPhase(targetRotationRef.current ? 'target' : 'idle')
@@ -928,8 +935,12 @@ export default function Dice3D({
         }
         setPhase('settled')
         isStable = true;
-        const onComplete = onRollCompleteRef.current
-        if (onComplete) onComplete()
+        // Fire once per stable lock transition, not once per animation frame.
+        if (!lockSettleNotifiedRef.current) {
+          lockSettleNotifiedRef.current = true
+          const onComplete = onRollCompleteRef.current
+          if (onComplete) onComplete()
+        }
       } else if (phaseRef.current === 'throw' && spinRef.current && throwLaunchRef.current && throwTargetRef.current) {
         // Continuous throw: from current pose with initial angular velocity,
         // naturally decelerating and steering to the target face (#7234).
@@ -1073,21 +1084,28 @@ export default function Dice3D({
 
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes. An
-  // active authoritative spin owns the target until it has settled.
+  // active authoritative spin owns the target until it has settled; once it has
+  // settled, only that spin's own winning face is left alone, so a rebuild
+  // while the offer is on screen still re-presents the correct orientation.
   useEffect(() => {
     artLayerRef.current?.setWinningFace(sides === 2 ? (value === 2 ? 2 : 1) : value)
-    // When a spin command is present, it fully owns the die's orientation.
-    // The value effect must not interfere until the spin prop is cleared.
-    if (spin != null) return
+    // An unsettled spin command fully owns the die's orientation.
+    if (spin != null && settledTokenRef.current !== spin.token) return
     if (!isRolling && meshRef.current) {
+      // A settled spin keeps presenting exactly its own winning face.
+      if (spin != null && settledTokenRef.current === spin.token && value === spin.face) return
       // Keep d2 strictly binary and settle on an upright face after a flip.
       const nextRotation = getSettledFaceRotation(value, sides, numberNormalsRef.current, faceFramesRef.current)
       if (lockMotion) {
         meshRef.current.rotation.set(nextRotation.x, nextRotation.y, nextRotation.z)
         targetRotationRef.current = null
+        // The value effect is the single completion signal for this transition;
+        // the guarded RAF lock branch must not repeat it every frame (#7234).
+        lockSettleNotifiedRef.current = true
         const onComplete = onRollCompleteRef.current
         if (onComplete) onComplete()
       } else {
+        lockSettleNotifiedRef.current = false
         targetRotationRef.current = nextRotation
         phaseRef.current = 'target'
       }
