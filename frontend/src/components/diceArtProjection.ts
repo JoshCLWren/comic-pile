@@ -109,15 +109,9 @@ function convexHull(points: Vec2[]): Vec2[] {
   return [...build(sorted), ...build([...sorted].reverse())]
 }
 
-/** The physical perimeter and the UVs sampled by those same mesh triangles. */
-export interface MeshFace extends FaceFrame {
-  uvOutline: Vec2[]
-  turned?: boolean
-}
-
 interface FaceAccumulator {
   anchor: { normal: Vec3; area: number; u: Vec3; v: Vec3 } | null
-  triangles: Array<{ uvs: Vec2[]; points: [Vec3, Vec3, Vec3]; normal: Vec3; area: number }>
+  triangles: Array<{ points: [Vec3, Vec3, Vec3]; normal: Vec3; area: number }>
 }
 
 interface GeometryAttributes {
@@ -139,7 +133,7 @@ export function buildFaceFrames(
   geometry: GeometryAttributes,
   faceForUv: (u: number, v: number) => number,
   minAlignment = 0.9,
-): Map<number, MeshFace> {
+): Map<number, FaceFrame> {
   const { position, uv, index, triangleCount } = geometry
   const groups = new Map<number, FaceAccumulator>()
 
@@ -162,7 +156,7 @@ export function buildFaceFrames(
     const face = faceForUv((uvs[0][0] + uvs[1][0] + uvs[2][0]) / 3, (uvs[0][1] + uvs[1][1] + uvs[2][1]) / 3)
     const group = groups.get(face) ?? { anchor: null, triangles: [] }
     groups.set(face, group)
-    group.triangles.push({ uvs: Math.abs(det) < 1e-12 ? [] : uvs, points: [points[0], points[1], points[2]], normal, area })
+    group.triangles.push({ points: [points[0], points[1], points[2]], normal, area })
 
     if (Math.abs(det) < 1e-12 || (group.anchor && group.anchor.area >= area)) continue
     // Tangent space: world direction of increasing u and v across this triangle.
@@ -179,7 +173,7 @@ export function buildFaceFrames(
     if (axisU && axisV) group.anchor = { normal, area, u: axisU, v: axisV }
   }
 
-  const frames = new Map<number, MeshFace>()
+  const frames = new Map<number, FaceFrame>()
   for (const [face, group] of groups) {
     const anchor = group.anchor
     if (!anchor) continue
@@ -213,7 +207,6 @@ export function buildFaceFrames(
     const radius = Math.max(...local.map(([a, b]) => Math.max(Math.abs(a), Math.abs(b))))
     if (radius < 1e-9) continue
     frames.set(face, {
-      uvOutline: convexHull(surface.flatMap((tri) => tri.uvs)),
       face,
       center,
       normal,
