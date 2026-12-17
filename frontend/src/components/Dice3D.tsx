@@ -325,6 +325,9 @@ export default function Dice3D({
     hiddenRef.current = document.visibilityState === 'hidden'
 
     const mesh = meshRef.current
+    // An activation that ended without a settle (rejected offer, reset, pending
+    // shortcut) has no landing to finish; a later throw must start fresh.
+    if (!isRolling && spin == null) throwRef.current = null
     if (spin != null && settledTokenRef.current !== spin.token && mesh) {
       // A new commanded face gets its own settling window, but the rigid pose
       // and angular velocity of the same activation's throw keep evolving.

@@ -270,7 +270,7 @@ function quatNormalize(q: Quat): Quat {
   return [q[0] / length, q[1] / length, q[2] / length, q[3] / length]
 }
 
-/** Rotation-vector step (`|v|` is the angle) in the die's local frame. */
+/** Rotation-vector step (`|v|` is the angle) in the world frame. */
 function quatFromVector(v: Vec3): Quat {
   const angle = length3(v)
   if (angle < 1e-12) return [0, 0, 0, 1]
@@ -324,7 +324,7 @@ export interface DiceThrowState {
   launch: DiceLaunchContext
   /** Current rigid pose; the single source of continuity across the whole throw. */
   quaternion: Quat
-  /** Current angular velocity in the die's local frame, radians per millisecond. */
+  /** Current angular velocity in the world frame, radians per millisecond. */
   omega: Vec3
   /** The velocity the throw accelerates toward before a target exists. */
   launchOmega: Vec3

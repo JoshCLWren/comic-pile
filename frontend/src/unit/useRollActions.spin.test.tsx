@@ -20,7 +20,7 @@ import {
   useRollPendingSelectionController,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
-import type { DiceFaceArt } from '../components/diceTypes'
+import type { DiceFaceArt, DiceLaunchContext } from '../components/diceTypes'
 import type { RollResponse } from '../types'
 import { cast } from '../utils/cast'
 
@@ -149,6 +149,22 @@ describe('authoritative spin activation (#6046)', () => {
     expect(enterRatingView).toHaveBeenCalledWith(903, 2, expect.objectContaining({ thread_id: 903 }))
   })
 
+  it('keeps the launch context in the browser and sends an argument-free roll command', async () => {
+    const launch: DiceLaunchContext = { x: 0.75, y: -0.5, seed: 987654 }
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+
+    act(() => { result.current.actions.handleRoll(launch) })
+    expect(result.current.actions.launch).toEqual(launch)
+    expect(roll).toHaveBeenCalledTimes(1)
+    expect(roll.mock.calls[0]).toHaveLength(0)
+
+    await flushMicrotasks()
+    expect(result.current.actions.launch).toEqual(launch)
+    expect(roll.mock.calls[0]).toHaveLength(0)
+  })
+
   it('uses returned identity when a pool refresh changes the numeric face', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(5, 1)))
@@ -205,6 +221,7 @@ describe('authoritative spin activation (#6046)', () => {
     expect(result.current.state.isRolling).toBe(false)
     expect(result.current.state.errorMessage).toContain('server down')
     expect(result.current.actions.spin).toBeNull()
+    expect(result.current.actions.launch).toBeNull()
 
     act(() => { result.current.actions.handleRoll() })
     await flushMicrotasks()
