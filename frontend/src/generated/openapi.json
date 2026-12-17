@@ -2568,7 +2568,7 @@
         "type": "object"
       },
       "CheckDuplicatesRequest": {
-        "description": "Body of `POST /api/v1/threads/check-duplicates`.",
+        "description": "Body of `POST /api/v2/threads:checkDuplicates`.",
         "properties": {
           "comicvine_volume_id": {
             "format": "int32",
@@ -2594,7 +2594,7 @@
         "type": "object"
       },
       "CheckDuplicatesResponse": {
-        "description": "Response of `POST /api/v1/threads/check-duplicates`.",
+        "description": "Response of `POST /api/v2/threads:checkDuplicates`.",
         "properties": {
           "matches": {
             "items": {
@@ -6676,6 +6676,14 @@
         ],
         "type": "object"
       },
+      "DuplicateMatchKind": {
+        "description": "How strongly an existing series resembles the candidate; the advisory\nlookup only ever produces these two kinds.",
+        "enum": [
+          "same_comicvine_volume",
+          "similar_title"
+        ],
+        "type": "string"
+      },
       "EditorKind": {
         "enum": [
           "reading_list",
@@ -6788,6 +6796,15 @@
           "active_thread_ids"
         ],
         "type": "object"
+      },
+      "ExclusionSourceKind": {
+        "description": "Reader-owned source that spawned a bulk exclusion group; the exclusion\nhandler accepts only these kinds (see `queue_exclusions.rs`).",
+        "enum": [
+          "reading_list",
+          "reading_plan",
+          "crossover"
+        ],
+        "type": "string"
       },
       "FacetGroup": {
         "description": "A single facet group. Groups are always present, even when empty.",
@@ -9384,6 +9401,25 @@
         ],
         "type": "object"
       },
+      "ManualCreatorCredit": {
+        "description": "One manual creator credit as carried on a thread response.\n\nThe stored column is free-form JSON; every writer normalizes it to this\nshape, so the published contract pins `name` and `roles` instead of an\narbitrary value (the Python schema claimed the same shape).",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "roles"
+        ],
+        "type": "object"
+      },
       "ManualDieRequest": {
         "oneOf": [
           {
@@ -9410,6 +9446,17 @@
             "type": "object"
           }
         ]
+      },
+      "MappingHealthStatus": {
+        "description": "Canonical mapping-health state of one queue row; `mapping_status` only ever\nderives these five values from the stored issue-mapping counts (#5433).",
+        "enum": [
+          "not_applicable",
+          "fully_mapped",
+          "partial",
+          "unresolved",
+          "needs_review"
+        ],
+        "type": "string"
       },
       "MetadataCorrectionRequest": {
         "description": "Python `MetadataCorrectionRequest`: unconstrained `str` fields (empty is\naccepted), `reason` `max_length=500`.",
@@ -9613,7 +9660,7 @@
             "type": "integer"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/MappingHealthStatus"
           },
           "tracked_issue_count": {
             "format": "int32",
@@ -9912,7 +9959,7 @@
             "type": "integer"
           },
           "match_type": {
-            "type": "string"
+            "$ref": "#/components/schemas/DuplicateMatchKind"
           },
           "start_year": {
             "format": "int32",
@@ -9944,6 +9991,9 @@
           "title",
           "status",
           "issues_remaining",
+          "total_issues",
+          "comicvine_volume_id",
+          "start_year",
           "match_type"
         ],
         "type": "object"
@@ -10716,7 +10766,7 @@
           },
           "manual_creator_credits": {
             "items": {
-              "type": "object"
+              "$ref": "#/components/schemas/ManualCreatorCredit"
             },
             "type": "array"
           },
@@ -10769,6 +10819,9 @@
           "issues_remaining",
           "queue_position",
           "status",
+          "last_rating",
+          "last_activity_at",
+          "notes",
           "is_test",
           "is_blocked",
           "blocking_reasons",
@@ -11318,7 +11371,7 @@
             "type": "integer"
           },
           "source_kind": {
-            "type": "string"
+            "$ref": "#/components/schemas/ExclusionSourceKind"
           },
           "source_name": {
             "type": "string"
@@ -17258,7 +17311,7 @@
         "type": "object"
       },
       "ThreadCreateRequest": {
-        "description": "Body of `POST /api/v1/threads/`.",
+        "description": "Body of `POST /api/v2/threads`.",
         "properties": {
           "is_test": {
             "type": "boolean"
@@ -17410,7 +17463,12 @@
               "null"
             ]
           },
-          "manual_creator_credits": {},
+          "manual_creator_credits": {
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCredit"
+            },
+            "type": "array"
+          },
           "next_unread_issue_id": {
             "format": "int32",
             "type": [
@@ -17464,6 +17522,9 @@
           "issues_remaining",
           "queue_position",
           "status",
+          "last_rating",
+          "last_activity_at",
+          "notes",
           "is_test",
           "is_blocked",
           "blocking_reasons",
@@ -17594,7 +17655,12 @@
               }
             ]
           },
-          "manual_creator_credits": {},
+          "manual_creator_credits": {
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCredit"
+            },
+            "type": "array"
+          },
           "next_unread_issue_number": {
             "type": [
               "string",
@@ -17676,6 +17742,7 @@
           "issues_remaining",
           "queue_position",
           "status",
+          "last_activity_at",
           "is_blocked",
           "blocking_reasons",
           "created_at",
@@ -17745,7 +17812,8 @@
           "issue_id",
           "issue_number",
           "status",
-          "has_confirmed_identity"
+          "has_confirmed_identity",
+          "cover_image_url"
         ],
         "type": "object"
       },
@@ -18208,6 +18276,7 @@
           "name",
           "normalized_name",
           "scope",
+          "owner_user_id",
           "color",
           "created_at",
           "updated_at"
@@ -19819,416 +19888,6 @@
         ]
       }
     },
-    "/api/v1/threads/": {
-      "post": {
-        "description": "Create a new thread at the end of the user's queue.\n\nArgs:\n    request: FastAPI request object for rate limiting.\n    thread_data: Thread creation data.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    ThreadResponse with created thread details.",
-        "operationId": "create_thread_api_v1_threads__post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ThreadCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Create Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/check-duplicates": {
-      "post": {
-        "description": "Report the reader's series that may already be this volume (#3612).\n\nAdvisory only. A confirmed ComicVine volume is reported as a strong match;\ntitle resemblance is reported as an uncertain suggestion so same-titled\nvolumes remain creatable and renameable. Nothing is written, merged, or\ndeleted by checking.\n\nArgs:\n    request: FastAPI request object for rate limiting.\n    check_data: Proposed title, format, optional ComicVine volume, and the\n        thread to exclude when checking a rename.\n    current_user: The authenticated reader.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    Possible existing volumes, strongest match first.",
-        "operationId": "check_potential_duplicates_api_v1_threads_check_duplicates_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CheckPotentialDuplicatesRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CheckPotentialDuplicatesResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Check Potential Duplicates",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/excluded/threads": {
-      "get": {
-        "description": "List excluded threads with deterministic cursor-based pagination.\n\nArgs:\n    request: FastAPI request object for rate limiting.\n    search: Optional case-insensitive title search filter.\n    sort: Sort order – ``title`` or ``created``.\n    page_size: Threads per page (default 50, max 200).\n    page_token: Opaque cursor token for pagination continuation.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    Paginated excluded threads plus ``next_page_token`` when more pages exist.\n\nRaises:\n    HTTPException: If the sort value is unsupported or the page token is stale/malformed.",
-        "operationId": "list_excluded_threads_api_v1_threads_excluded_threads_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "search",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Search"
-            }
-          },
-          {
-            "description": "Sort order: title or created",
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "created",
-              "description": "Sort order: title or created",
-              "title": "Sort",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Number of threads to return per page (default 50, max 200)",
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "description": "Number of threads to return per page (default 50, max 200)",
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Page Size",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Opaque cursor token for pagination continuation",
-            "in": "query",
-            "name": "page_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Opaque cursor token for pagination continuation",
-              "title": "Page Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QueueThreadListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Excluded Threads",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/reactivate": {
-      "post": {
-        "description": "Reactivate a completed thread by adding more issues.\n\nRaises:\n    HTTPException: 404 when not found; 400 when not completed or the issue\n        count is invalid.",
-        "operationId": "reactivate_thread_api_v1_threads_reactivate_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReactivateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Reactivate Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/stale": {
-      "get": {
-        "description": "List the authenticated user's threads not read in ``days`` (default 30).\n\nThe result is bounded at the database to ``page_size`` items (default 200, max 200).",
-        "operationId": "list_stale_threads_api_v1_threads_stale_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "days",
-            "required": false,
-            "schema": {
-              "default": 30,
-              "title": "Days",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "default": 200,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Page Size",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ThreadResponse"
-                  },
-                  "title": "Response List Stale Threads Api V1 Threads Stale Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Stale Threads",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}": {
-      "delete": {
-        "description": "Delete a thread and prune dependent session/continuity state.\n\nRaises:\n    HTTPException: 404 when not found; 400 when deletion is refused.",
-        "operationId": "delete_thread_api_v1_threads__thread_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Delete Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      },
-      "put": {
-        "description": "Update an owned thread.\n\nArgs:\n    thread_id: The thread ID to update.\n    thread_data: Thread update data.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    ThreadResponse with updated thread details.",
-        "operationId": "update_thread_api_v1_threads__thread_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ThreadUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Update Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
     "/api/v1/threads/{thread_id}/dependency-order-check": {
       "get": {
         "operationId": "thread_ordering_dependency_order_check",
@@ -20276,263 +19935,6 @@
         "summary": "Documentation-only operation for the dependency order check.",
         "tags": [
           "dependencies"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/exclude": {
-      "post": {
-        "description": "Remove a thread from the active queue without deleting data.\n\nRaises:\n    HTTPException: 404 when not found; 400 when thread is not active.",
-        "operationId": "exclude_thread_api_v1_threads__thread_id__exclude_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Exclude Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/issues:validateOrder": {
-      "get": {
-        "operationId": "thread_ordering_validate_order",
-        "parameters": [
-          {
-            "description": "Owned Thread identifier",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IssueOrderValidationResponse"
-                }
-              }
-            },
-            "description": "Human-readable ordering warnings"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread not found"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for issue order validation.",
-        "tags": [
-          "issues"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/reading-orders": {
-      "get": {
-        "operationId": "thread_ordering_reading_orders",
-        "parameters": [
-          {
-            "description": "Thread identifier",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadReadingOrdersResponse"
-                }
-              }
-            },
-            "description": "Owned reading orders containing the thread"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for reading orders containing a thread.",
-        "tags": [
-          "reading-orders"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/restore": {
-      "post": {
-        "description": "Restore an excluded thread back to the active queue.\n\nRaises:\n    HTTPException: 404 when not found; 400 when thread is not excluded.",
-        "operationId": "restore_thread_api_v1_threads__thread_id__restore_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Restore Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/test-backdate": {
-      "put": {
-        "description": "Backdate a thread's last_activity_at (test environments only).\n\nArgs:\n    thread_id: The thread ID to backdate.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n    days_ago: Number of days to backdate last_activity_at (1-3650).\n\nReturns:\n    ThreadResponse with updated thread details.",
-        "operationId": "backdate_thread_for_testing_api_v1_threads__thread_id__test_backdate_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Number of days to backdate the thread",
-            "in": "query",
-            "name": "days_ago",
-            "required": true,
-            "schema": {
-              "description": "Number of days to backdate the thread",
-              "maximum": 3650,
-              "minimum": 1,
-              "title": "Days Ago",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Backdate Thread For Testing",
-        "tags": [
-          "threads",
-          "threads"
         ]
       }
     },

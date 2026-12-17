@@ -1,28 +1,31 @@
-//! Native cutover of the Thread lifecycle writers that kept their original
-//! `/api/v1/threads` URLs (#4832 part A):
+//! Native cutover of the Thread lifecycle writers (#4832 part A).
 //!
-//! * `POST /api/v1/threads/` (create; retained until live v2 proof)
+//! Surviving operations, each documented from its handler and registered
+//! through `contract_routes()`:
+//!
 //! * `POST /api/v2/threads` (AIP-133 standard Create, #5702)
-//! * `PUT` / `DELETE /api/v1/threads/{thread_id}`
-//! * `PATCH` / `DELETE /api/v2/threads/{thread_id}` (#5703, canonical AIP-134/135
-//!   resource methods; the v1 pair remains mounted until live callers are
-//!   migrated and authenticated production proof exists)
-//!
-//! The v1 exclude, restore and reactivate writers are retired (#5934). Their
-//! canonical replacements are `POST /api/v2/queue-exclusions`,
-//! `POST /api/v2/queue-exclusions/restore` and
-//! `POST /api/v2/threads/{thread_id}:reactivate`.
-//! * `POST /api/v1/threads/check-duplicates`
+//! * `PATCH` / `DELETE /api/v2/threads/{thread_id}` (#5703, canonical
+//!   AIP-134/135 resource methods)
 //! * `POST /api/v2/threads:checkDuplicates` (AIP-136 advisory collection
 //!   custom method, #5705; same bounded, owner-scoped wire contract)
 //!
-//! The v1 thread stale and excluded collection reads are retired (#5972);
-//! their canonical replacements are `GET /api/v2/threads?collection=stale` and
-//! `GET /api/v2/threads?collection=excluded`.
+//! The v1 surface they replaced is retired: the inner router answers every one
+//! of these paths with the native JSON 404 (see
+//! `retired_unowned_legacy_routes_return_404_in_inner_router` in `lib.rs`):
 //!
-//! The membership batch was retired from `/api/v1/threads/groups:batch` and is
-//! now the single v2 operation `POST /api/v2/reading-order-groups:resolveMemberships` (#5711).
+//! * `POST /api/v1/threads/`, `PUT` / `DELETE /api/v1/threads/{thread_id}`
+//! * `POST /api/v1/threads/check-duplicates`
+//! * the v1 exclude, restore and reactivate writers (#5934)
+//! * the v1 stale and excluded collection reads (#5972)
 //! * `PUT /api/v1/threads/{thread_id}/test-backdate` (TEST_ENVIRONMENT-only)
+//!
+//! #6756 removed their documentation-only operations from the published
+//! contract. The canonical replacements are `POST /api/v2/queue-exclusions`,
+//! `POST /api/v2/queue-exclusions/restore`,
+//! `POST /api/v2/threads/{thread_id}:reactivate`,
+//! `GET /api/v2/threads?collection=stale`,
+//! `GET /api/v2/threads?collection=excluded` and the single v2 membership
+//! operation `POST /api/v2/reading-order-groups:resolveMemberships` (#5711).
 //!
 //! The Python handlers (`app/api/thread.py`, `app/api/dependency_group_batch.py`
 //! and `app/services/thread_service.py`) are the behavioral oracle. Status
@@ -91,6 +94,17 @@ pub(crate) const MAX_ISSUES_TO_ADD: i64 = 10_000;
 // Wire types
 // ---------------------------------------------------------------------------
 
+/// One manual creator credit as carried on a thread response.
+///
+/// The stored column is free-form JSON; every writer normalizes it to this
+/// shape, so the published contract pins `name` and `roles` instead of an
+/// arbitrary value (the Python schema claimed the same shape).
+#[derive(Debug, Clone, utoipa::ToSchema)]
+pub struct ManualCreatorCredit {
+    pub name: String,
+    pub roles: Vec<String>,
+}
+
 /// The Python `ThreadResponse` projection every lifecycle writer returns.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ThreadResponse {
@@ -99,8 +113,14 @@ pub struct ThreadResponse {
     pub issues_remaining: i32,
     pub queue_position: i32,
     pub status: String,
+    // The lifecycle writers always serialize these nullable columns; the
+    // contract therefore pins them as present (`null` when unknown), matching
+    // the Python projection the frontend boundary types derive from (#6756).
+    #[schema(required)]
     pub last_rating: Option<f64>,
+    #[schema(required)]
     pub last_activity_at: Option<String>,
+    #[schema(required)]
     pub notes: Option<String>,
     pub is_test: bool,
     pub is_blocked: bool,
@@ -110,13 +130,14 @@ pub struct ThreadResponse {
     pub reading_progress: Option<String>,
     pub next_unread_issue_id: Option<i32>,
     pub next_unread_issue_number: Option<String>,
+    #[schema(value_type = Vec<ManualCreatorCredit>)]
     pub manual_creator_credits: Value,
     /// The owner marked this series' publishing run as finished (#6795).
     /// Only Roll's Finish Him! face reads it; `false` means unknown.
     pub publishing_run_complete: bool,
 }
 
-/// Body of `POST /api/v1/threads/`.
+/// Body of `POST /api/v2/threads`.
 #[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 pub struct ThreadCreateRequest {
     pub title: String,
@@ -127,16 +148,6 @@ pub struct ThreadCreateRequest {
     pub manual_creator_credits: Vec<Value>,
     #[serde(default)]
     pub is_test: bool,
-}
-
-/// Body of `PUT /api/v1/threads/{thread_id}`.
-#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
-pub struct ThreadUpdateRequest {
-    pub title: Option<String>,
-    pub issues_remaining: Option<i32>,
-    pub notes: Option<String>,
-    pub manual_creator_credits: Option<Vec<Value>>,
-    pub is_test: Option<bool>,
 }
 
 /// Fields a caller may name in an AIP-134 `update_mask` for a Thread patch.
@@ -190,7 +201,7 @@ pub struct ThreadPatchPrecondition {
     pub manual_creator_credits: Option<Vec<Value>>,
 }
 
-/// Body of `POST /api/v1/threads/check-duplicates`.
+/// Body of `POST /api/v2/threads:checkDuplicates`.
 #[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 pub struct CheckDuplicatesRequest {
     pub title: String,
@@ -204,6 +215,16 @@ pub struct GroupsBatchRequest {
     pub thread_ids: Vec<i32>,
 }
 
+/// How strongly an existing series resembles the candidate; the advisory
+/// lookup only ever produces these two kinds.
+#[derive(Debug, Clone, utoipa::ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum DuplicateMatchKind {
+    SameComicvineVolume,
+    SimilarTitle,
+}
+
 /// One possible existing volume.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct PotentialDuplicateMatch {
@@ -211,13 +232,19 @@ pub struct PotentialDuplicateMatch {
     pub title: String,
     pub status: String,
     pub issues_remaining: i32,
+    // These columns serialize as `null` rather than being omitted, so the
+    // contract pins them present (#6756).
+    #[schema(required)]
     pub total_issues: Option<i32>,
+    #[schema(required)]
     pub comicvine_volume_id: Option<i64>,
+    #[schema(required)]
     pub start_year: Option<i32>,
+    #[schema(value_type = DuplicateMatchKind)]
     pub match_type: String,
 }
 
-/// Response of `POST /api/v1/threads/check-duplicates`.
+/// Response of `POST /api/v2/threads:checkDuplicates`.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct CheckDuplicatesResponse {
     pub matches: Vec<PotentialDuplicateMatch>,
@@ -2047,60 +2074,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(patch_thread))
         .routes(utoipa_axum::routes!(check_potential_duplicates_v2))
 }
-
-// ---------------------------------------------------------------------------
-// OpenAPI documentation-only operations for the retired v1 surface
-// ---------------------------------------------------------------------------
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/",
-    tag = "threads",
-    description = "Create a thread at the end of the reader's queue.",
-    request_body = ThreadCreateRequest,
-    responses(
-        (status = 201, description = "Created (or the duplicate created seconds earlier)", body = ThreadResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn create_thread_documentation() {}
-
-#[utoipa::path(
-    put,
-    path = "/api/v1/threads/{thread_id}",
-    tag = "threads",
-    description = "Update an owned thread.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    request_body = ThreadUpdateRequest,
-    responses(
-        (status = 200, description = "Updated thread", body = ThreadResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn update_thread_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/check-duplicates",
-    tag = "threads",
-    description = "Advisory check for existing volumes that may be the proposed series.",
-    request_body = CheckDuplicatesRequest,
-    responses(
-        (status = 200, description = "Possible existing volumes", body = CheckDuplicatesResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn check_potential_duplicates_documentation() {}
 
 #[cfg(test)]
 mod tests {
