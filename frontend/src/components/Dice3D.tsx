@@ -387,7 +387,6 @@ export default function Dice3D({
       }
       const previous = lastFrameAtRef.current
       const frameElapsedMs = previous == null ? 16 : Math.max(0, timestamp - previous)
-      const deltaMs = Math.min(60, frameElapsedMs)
       lastFrameAtRef.current = timestamp
       const reduced = reducedMotionRef.current
       let isStable = false
@@ -412,40 +411,49 @@ export default function Dice3D({
         if (active.startedAt == null) active.startedAt = timestamp
         const elapsed = timestamp - active.startedAt
         const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
-        const eased = easeInOutCubic(progress)
         const target = getSettledFaceRotation(active.face, sides, numberNormalsRef.current, faceFramesRef.current)
-        // Unwrap the landing in the forward spin direction; never replay the path backwards.
-        const turn = 2 * Math.PI
-        const forward = (from: number, to: number) => ((to - from) % turn + turn) % turn
-        const shortest = (from: number, to: number) => forward(from, to + Math.PI) - Math.PI
-        currentMesh.rotation.x = active.from.x + eased * (sides === 2 ? 2 * turn + forward(active.from.x, target.x) : shortest(active.from.x, target.x))
-        currentMesh.rotation.y = active.from.y + eased * (sides === 2 ? shortest(active.from.y, target.y) : turn + forward(active.from.y, target.y))
-        currentMesh.rotation.z = active.from.z + eased * shortest(active.from.z, target.z)
-
         if (progress >= 1) {
+          // Exact upright settle on the authoritative face (#7234).
           currentMesh.rotation.set(target.x, target.y, target.z)
           settledTokenRef.current = active.token
           spinRef.current = null
+          throwBaseRef.current = null
+          throwStartedAtRef.current = null
+          throwSpeedRef.current = 0
           setSettledFace(active.face)
           setSettledIdentity(active.identity)
           setPhase('settled')
           const onSettle = onSettledRef.current
           if (onSettle) onSettle(active.token, active.face)
           isStable = true
+        } else {
+          // Continue the throw: one shortest-arc slerp from the live pose,
+          // decelerating onto the target with no restart and no extra turn.
+          const pose = getThrowLandingRotation(active.landing, target, progress)
+          currentMesh.rotation.set(pose.x, pose.y, pose.z)
         }
       } else if (phaseRef.current === 'settled') {
         // The winning face stays presented; no winner keeps spinning (#6046).
         isStable = true;
       } else if (isRollingRef.current) {
-        // Acceleration before the authoritative face arrives; the spin phase
-        // then decelerates onto it. A d2 flips end-over-end.
-        tumbleElapsedRef.current += deltaMs
-        const ramp = reduced ? 0.4 : Math.min(1, 0.35 + tumbleElapsedRef.current / 320)
-        currentMesh.rotation.x += deltaMs * (sides === 2 ? 0.008 : 0.004) * ramp
-        if (sides !== 2) {
-          currentMesh.rotation.y += deltaMs * 0.006 * ramp
-          currentMesh.rotation.z += deltaMs * 0.0035 * ramp
+        // One continuous seeded throw (#7234): a closed-form axis-angle tumble
+        // that accelerates smoothly from the activation pose, so the path is
+        // reproducible for a seed and frame-rate independent. A d2 keeps its
+        // end-over-end flip about x.
+        if (throwBaseRef.current == null || throwStartedAtRef.current == null) {
+          throwBaseRef.current = quatFromEuler({
+            x: currentMesh.rotation.x,
+            y: currentMesh.rotation.y,
+            z: currentMesh.rotation.z,
+          })
+          // Backdate the start by one frame so even the first frame moves.
+          throwStartedAtRef.current = timestamp - Math.max(1, frameElapsedMs)
         }
+        const tumbleElapsed = Math.max(0, timestamp - throwStartedAtRef.current)
+        const angle = getThrowTumbleAngle(tumbleElapsed, throwCruiseRef.current, reduced)
+        const pose = quatToEuler(quatMul(quatAxisAngle(throwAxisRef.current, angle), throwBaseRef.current))
+        currentMesh.rotation.set(pose.x, pose.y, pose.z)
+        throwSpeedRef.current = getThrowTumbleSpeed(tumbleElapsed, throwCruiseRef.current, reduced)
       } else if (targetRotationRef.current && !hiddenRef.current) {
         const { x, y, z } = targetRotationRef.current;
         const dx = x - currentMesh.rotation.x;
