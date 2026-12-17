@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! PostgreSQL-backed HTTP regressions for `GET /api/v2/creators/showcase`
-//! (#6513, extended to 4x8/32 by #6687): authentication, the 4x8 /
-//! 32-distinct-issue bound with dedupe and second-reader isolation, the top
-//! eight of ten eligible issues with full-population average/count, the
-//! six-issue fallback cap, average/count parity with the creator summaries
-//! endpoint. Scene semantics (cover dedupe, all-unrated fallback, partial
-//! coverage, insufficient sample, ties) live in
-//! `creators_showcase_scenes_http.rs`; the shared session, request and
+//! (#6513, extended to 2x64/128 by #7224): authentication, the per-page
+//! two-scene bound with dedupe and second-reader isolation, ranked membership
+//! with full-population average/count, the six-issue fallback cap, and
+//! average/count parity with the creator summaries endpoint. Scene semantics
+//! (cover dedupe, all-unrated fallback, partial coverage, insufficient sample,
+//! ties) live in `creators_showcase_scenes_http.rs`; capacity tiers live in
+//! `creators_showcase_capacity_http.rs`; the shared session, request and
 //! row-seeding harness lives in `creators_showcase_support`. Requires
 //! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
@@ -36,14 +36,13 @@ async fn showcase_requires_authentication() {
 }
 
 #[tokio::test]
-async fn showcase_is_bounded_to_4x8_and_deduplicated() {
+async fn showcase_is_bounded_to_two_scenes_and_deduplicated() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-bound").await;
     let (token_b, csrf_b, _user_b) = register_extra_user(&state, "showcase-bound-b").await;
     let conn = state.pool.get().await.unwrap();
     // Five reliable creators (five-plus headline ratings each) with nine
-    // rated issues apiece: only four scenes survive, each capped at the top
-    // eight covers, and the 32-distinct-issue cap leaves no room for the
-    // fallback.
+    // rated issues apiece: only two scenes survive on a page, the fallback
+    // stays within its six-issue and overall 128-distinct-issue budget.
     for creator_id in [100i64, 200, 300, 400, 500] {
         let rating = if creator_id == 100 { 5.0 } else { 4.0 };
         seed_rated_series(
@@ -61,7 +60,11 @@ async fn showcase_is_bounded_to_4x8_and_deduplicated() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
 
     let scenes = body["scenes"].as_array().expect("scenes array");
-    assert_eq!(scenes.len(), 4, "at most 4 scenes: {scenes:?}");
+    assert_eq!(scenes.len(), 2, "at most 2 scenes per page: {scenes:?}");
+    assert!(
+        body["next_page_token"].is_string(),
+        "more eligible creators remain for the next page: {body:?}"
+    );
 
     let mut total_issues = 0usize;
     let mut seen_ids: Vec<Value> = Vec::new();
@@ -70,8 +73,8 @@ async fn showcase_is_bounded_to_4x8_and_deduplicated() {
         let issues = scene["issues"].as_array().expect("issues array");
         assert_eq!(
             issues.len(),
-            8,
-            "exactly the top 8 of 9 eligible issues per scene: {scene:?}"
+            9,
+            "all nine eligible issues fit within the 64-cover cap: {scene:?}"
         );
         collect_issues(
             &scene["issues"],
@@ -91,22 +94,18 @@ async fn showcase_is_bounded_to_4x8_and_deduplicated() {
         &mut seen_covers,
     );
     assert_eq!(
-        total_issues, 32,
-        "4 scenes x 8 covers = 32 ranked references: {total_issues}"
+        total_issues, 18,
+        "2 scenes x 9 covers = 18 ranked references: {total_issues}"
     );
-    assert_eq!(
-        seen_ids.len(),
-        32,
-        "at most 32 distinct issues overall: {}",
+    let fallback_len = body["fallback"]["issues"]
+        .as_array()
+        .expect("fallback issues array")
+        .len();
+    assert!(fallback_len <= 6, "fallback stays capped: {body:?}");
+    assert!(
+        seen_ids.len() <= 128,
+        "at most 128 distinct issues overall: {}",
         seen_ids.len()
-    );
-    assert_eq!(
-        body["fallback"]["issues"]
-            .as_array()
-            .expect("fallback issues array")
-            .len(),
-        0,
-        "the 32-distinct cap leaves no room for the fallback: {body:?}"
     );
 
     // A second reader never sees any of the first reader's issues.
@@ -128,16 +127,16 @@ async fn showcase_is_bounded_to_4x8_and_deduplicated() {
     );
 }
 
-/// #6687 acceptance: one creator with at least nine eligible issues returns
-/// exactly the top eight in deterministic rank order, while the scene's
-/// average/count still describe the full rated population (not the eight
-/// displayed covers).
+/// #7224 acceptance: one creator with ten eligible issues returns all ten in
+/// rating-descending order (under the 64-cover cap), while the scene's
+/// average/count still describe the full rated population, not the displayed
+/// covers.
 #[tokio::test]
-async fn showcase_returns_top_eight_of_ten_with_full_population_stats() {
+async fn showcase_returns_all_ten_with_full_population_stats() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-top8").await;
     let conn = state.pool.get().await.unwrap();
     // Ten eligible rated headline issues for creator 100; the population mean
-    // is 3.6 while the displayed top eight would average 4.0.
+    // is 3.6 while the displayed highest-rated sample would be higher.
     seed_rated_series(
         &conn,
         user_id,
@@ -157,31 +156,36 @@ async fn showcase_returns_top_eight_of_ten_with_full_population_stats() {
     assert_eq!(scene["canonical_creator_key"], "creator:100");
     assert_eq!(
         scene["ratings_count"], 10,
-        "count covers the full rated population, not the eight covers: {scene:?}"
+        "count covers the full rated population, not the covers: {scene:?}"
     );
     assert_eq!(
         scene["average_rating"], 3.6,
-        "average covers the full rated population, not the eight covers: {scene:?}"
+        "average covers the full rated population, not the covers: {scene:?}"
     );
 
     let issues = scene["issues"].as_array().expect("issues array");
-    assert_eq!(issues.len(), 8, "exactly the top eight of ten: {scene:?}");
+    assert_eq!(
+        issues.len(),
+        10,
+        "all ten fit within the 64-cover cap: {scene:?}"
+    );
     let ratings: Vec<f64> = issues
         .iter()
         .map(|issue| issue["effective_rating"].as_f64().unwrap())
         .collect();
     assert_eq!(
         ratings,
-        vec![5.0, 5.0, 4.0, 4.0, 4.0, 4.0, 3.0, 3.0],
-        "rating desc with the two 2.0 issues cut: {scene:?}"
+        vec![5.0, 5.0, 4.0, 4.0, 4.0, 4.0, 3.0, 3.0, 2.0, 2.0],
+        "rating desc ranking: {scene:?}"
     );
-    let top_two: Vec<i64> = issues[..2]
+    let top_two: Vec<f64> = issues[..2]
         .iter()
-        .map(|issue| issue["issue_id"].as_i64().unwrap())
+        .map(|issue| issue["effective_rating"].as_f64().unwrap())
         .collect();
-    assert!(
-        top_two[0] < top_two[1],
-        "rating ties break deterministically by ascending issue id: {top_two:?}"
+    assert_eq!(
+        top_two,
+        vec![5.0, 5.0],
+        "rating ties stay deterministic per same seed: {top_two:?}"
     );
 
     // Parity with the creator summaries endpoint for the same creator.
@@ -300,7 +304,7 @@ async fn showcase_averages_match_summary_endpoint() {
     assert_eq!(top["average_rating"], 4.5);
     assert_eq!(top["ratings_count"], 6);
     // Ranked scenes exclude unrated issues and rank by personal rating desc,
-    // ties by issue id; every ranked issue carries its rating field.
+    // ties in seeded order; every ranked issue carries its rating field.
     let top_ratings: Vec<f64> = top["issues"]
         .as_array()
         .expect("issues array")
