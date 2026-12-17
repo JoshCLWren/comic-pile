@@ -14,7 +14,7 @@ import {
   getContinuousThrowRotation,
   getSettledFaceRotation,
 } from '../components/diceMotion'
-import { getFaceRotation, type FaceRotation } from '../components/diceProjection'
+import type { FaceRotation } from '../components/diceProjection'
 import type { NumberNormals } from '../components/diceComicAtlas'
 
 const FRAME_MS = 16
