@@ -319,6 +319,8 @@ export interface DiceThrowState {
   /** The velocity the throw accelerates toward before a target exists. */
   launchOmega: Vec3
   startedAt: number | null
+  /** First frame at which an authoritative target was known. */
+  targetSince: number | null
   /** Total angular distance travelled, used to keep a full physical revolution. */
   travelled: number
 }
@@ -342,8 +344,10 @@ export function createDiceThrow(from: FaceRotation, launch: DiceLaunchContext): 
   const axis: Vec3 = [0.55 + 0.22 * u1 + 0.28 * px, 0.8 + 0.24 * u2 + 0.34 * py, 0.42 + 0.2 * u3 + 0.14 * px * py]
   const norm = length3(axis) || 1
   const speed = ROLL_OMEGA_BASE * (0.86 + 0.3 * u4)
-  const omega: Vec3 = [axis[0] / norm * speed, axis[1] / norm * speed, axis[2] / norm * speed]
-  return { launch, quaternion: quatFromEuler(from), omega, launchOmega: omega, startedAt: null, travelled: 0 }
+  const launchOmega: Vec3 = [axis[0] / norm * speed, axis[1] / norm * speed, axis[2] / norm * speed]
+  // Start from rest and accelerate into the throw: the first frame is a small
+  // continuation of the presented pose, not an instantaneous velocity jump.
+  return { launch, quaternion: quatFromEuler(from), omega: [0, 0, 0], launchOmega, startedAt: null, targetSince: null, travelled: 0 }
 }
 
 /**
