@@ -20,7 +20,7 @@ import {
   useRollPendingSelectionController,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
-import type { DiceFaceArt } from '../components/diceTypes'
+import type { DiceFaceArt, DiceRollLaunch } from '../components/diceTypes'
 import type { RollResponse } from '../types'
 import { cast } from '../utils/cast'
 
@@ -147,6 +147,40 @@ describe('authoritative spin activation (#6046)', () => {
     expect(result.current.state.rolledResult).toBe(4)
     expect(enterRatingView).toHaveBeenCalledTimes(1)
     expect(enterRatingView).toHaveBeenCalledWith(903, 2, expect.objectContaining({ thread_id: 903 }))
+  })
+
+  it('keeps one pointer-seeded launch per accepted activation and never sends it to the API', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+    const launch: DiceRollLaunch = { pointerX: 0.2, pointerY: 0.8, seed: 12345 }
+
+    act(() => {
+      result.current.actions.handleRoll(launch)
+      result.current.actions.handleRoll({ pointerX: 0.9, pointerY: 0.1, seed: 999 })
+    })
+    expect(roll).toHaveBeenCalledTimes(1)
+    expect(roll).toHaveBeenCalledWith()
+    expect(result.current.actions.launch).toEqual(launch)
+
+    await flushMicrotasks()
+    expect(result.current.actions.launch).toEqual(launch)
+    expect(result.current.actions.spin?.face).toBe(4)
+  })
+
+  it('falls back to a fresh neutral launch when a stray click event reaches handleRoll', () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+    const stray = cast<DiceRollLaunch>({ type: 'click', target: null })
+
+    act(() => { result.current.actions.handleRoll(stray) })
+
+    expect(roll).toHaveBeenCalledTimes(1)
+    expect(roll).toHaveBeenCalledWith()
+    expect(result.current.actions.launch?.pointerX).toBe(0.5)
+    expect(result.current.actions.launch?.pointerY).toBe(0.5)
+    expect(Number.isFinite(result.current.actions.launch?.seed)).toBe(true)
   })
 
   it('uses returned identity when a pool refresh changes the numeric face', async () => {

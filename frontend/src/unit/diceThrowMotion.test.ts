@@ -32,10 +32,6 @@ function conj([x, y, z, w]: Quat): Quat {
   return [-x, -y, -z, w]
 }
 
-function dot(a: Quat, b: Quat): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
-}
-
 function normalize(axis: { x: number; y: number; z: number }) {
   const length = Math.hypot(axis.x, axis.y, axis.z)
   return { x: axis.x / length, y: axis.y / length, z: axis.z / length }
