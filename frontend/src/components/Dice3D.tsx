@@ -356,7 +356,7 @@ export default function Dice3D({
         token: spin.token,
         face: spin.face,
         startedAt: null,
-        landing: beginThrowLanding(from, target, throwSpeedRef.current),
+        landing: beginThrowLanding(from, target, throwSpeedRef.current, throwAxisRef.current),
         identity: {
           issueId: spin.issueId,
           threadId: spin.threadId,

@@ -308,42 +308,87 @@ export function getThrowTumbleSpeed(elapsedMs: number, cruise: number, reduced: 
 export interface ThrowLanding {
   /** Orientation when the authoritative target arrived. */
   from: Quat
-  /** Angle still to travel when the landing began, radians. */
-  theta0: number
+  /** Unit axis of the monotone landing arc. */
+  axis: ThrowAxis
+  /** Total arc angle from `from` to the exact target, radians (always visible). */
+  angle: number
   /**
-   * Initial landing speed in units of `theta0` per envelope: the incoming
-   * tumble speed when it fits, clamped to [0, 2] so the arc stays monotone.
+   * Initial landing speed in units of the full arc per normalized progress:
+   * the incoming tumble speed when it fits, clamped to [0, 2] so the arc
+   * stays monotone and never overshoots or reverses.
    */
   start: number
 }
 
-/**
- * Choose the landing envelope so the throw keeps its momentum (#7234). A fast
- * response arrives before the tumble builds speed, so `start` near 0 eases in
- * from rest; a delayed response hands its cruise speed over, clamped so the
- * shortest arc never overshoots, reverses, or adds a decorative turn.
- */
-export function beginThrowLanding(from: Quat, target: FaceRotation, incomingSpeed: number): ThrowLanding {
-  const theta0 = quatAngleBetween(from, quatFromEuler(target))
-  if (theta0 < 1e-6) return { from, theta0, start: 0 }
-  const start = Math.min(2, Math.max(0, (incomingSpeed * SPIN_DURATION_MS) / theta0))
-  return { from, theta0, start }
+/** The shortest visible landing arc; shorter turns gain one full rotation. */
+export const MIN_THROW_LANDING_ARC = Math.PI / 2
+
+function unitAxis(axis: ThrowAxis): ThrowAxis {
+  const length = Math.hypot(axis.x, axis.y, axis.z)
+  if (!Number.isFinite(length) || length < 1e-9) return { x: 1, y: 0, z: 0 }
+  return { x: axis.x / length, y: axis.y / length, z: axis.z / length }
+}
+
+function quatConj([x, y, z, w]: Quat): Quat {
+  return [-x, -y, -z, w]
 }
 
 /**
- * Pose at `progress` (0..1) of the landing: a shortest-arc slerp from the
- * arrival orientation to the exact target, eased by a cubic that starts at
- * the incoming speed and decelerates to rest exactly at arrival.
+ * Choose a continuous monotone landing arc from `from` to the exact target
+ * (#7234). The shortest arc carries the tumble's incoming angular speed; when
+ * its axis opposes the tumble direction the complement arc is used so the die
+ * keeps turning the way it was thrown instead of reversing. A guaranteed
+ * visible arc (at least `MIN_THROW_LANDING_ARC` and long enough for the
+ * incoming speed to stay inside the monotone envelope) prevents a frozen
+ * landing when the target already matches the arrival pose.
+ */
+export function beginThrowLanding(
+  from: Quat,
+  target: FaceRotation,
+  incomingSpeed: number,
+  tumbleAxis: ThrowAxis,
+): ThrowLanding {
+  const qTarget = quatFromEuler(target)
+  let relative = quatMul(qTarget, quatConj(from))
+  if (relative[3] < 0) relative = [-relative[0], -relative[1], -relative[2], -relative[3]]
+  const w = Math.min(1, Math.max(-1, relative[3]))
+  const shortest = 2 * Math.acos(w)
+  const sinHalf = Math.hypot(relative[0], relative[1], relative[2])
+  const tumble = unitAxis(tumbleAxis)
+  let axis: ThrowAxis = sinHalf < 1e-6
+    ? tumble
+    : { x: relative[0] / sinHalf, y: relative[1] / sinHalf, z: relative[2] / sinHalf }
+  let angle = sinHalf < 1e-6 ? 0 : shortest
+  const alignment = axis.x * tumble.x + axis.y * tumble.y + axis.z * tumble.z
+  if (alignment < 0) {
+    axis = { x: -axis.x, y: -axis.y, z: -axis.z }
+    angle = angle > 0 ? 2 * Math.PI - angle : 0
+  }
+  const speed = Number.isFinite(incomingSpeed) ? Math.max(0, incomingSpeed) : 0
+  // Keep at least a visible arc and enough angle that the incoming speed fits
+  // inside the monotone cubic (start <= 2).
+  const minimum = Math.max(MIN_THROW_LANDING_ARC, (speed * SPIN_DURATION_MS) / 2)
+  while (angle < minimum) angle += 2 * Math.PI
+  const start = Math.min(2, Math.max(0, (speed * SPIN_DURATION_MS) / angle))
+  return { from, axis, angle, start }
+}
+
+/**
+ * Pose at `progress` (0..1) of the landing: a monotone axis-angle arc from the
+ * arrival orientation to the exact target, eased by a cubic that starts at the
+ * incoming speed and decelerates to rest exactly at arrival.
  */
 export function getThrowLandingRotation(
   landing: ThrowLanding,
   target: FaceRotation,
   progress: number,
 ): FaceRotation {
+  if (progress >= 1) return target
   const p = Math.min(1, Math.max(0, progress))
   const s = landing.start
   const eased = s * p + (3 - 2 * s) * p * p + (s - 2) * p * p * p
-  return quatToEuler(quatSlerp(landing.from, quatFromEuler(target), eased))
+  const pose = quatMul(quatAxisAngle(landing.axis, landing.angle * eased), landing.from)
+  return quatToEuler(pose)
 }
 
 export function prefersReducedMotionFallback(): boolean {

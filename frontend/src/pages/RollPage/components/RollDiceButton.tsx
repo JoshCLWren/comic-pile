@@ -1,7 +1,7 @@
-import { useState, type KeyboardEvent, type RefObject } from 'react'
+import { useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
-import { isDiceSide } from '../../../components/diceTypes'
-import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
+import { createRollLaunch, isDiceSide } from '../../../components/diceTypes'
+import type { DiceFaceArt, DiceRollLaunch, DiceSpinCommand } from '../../../components/diceTypes'
 import type { RollLandingAnnouncement } from '../useRollActions'
 import {
   diceSpecialFaceAriaLabel,
@@ -42,7 +42,9 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
    * rolling, so the reader sees what the die landed on before the next face.
    */
   announcement?: RollLandingAnnouncement | null
-  onRoll: () => void
+  /** Browser-owned launch context for the current accepted activation (#7234). */
+  launch?: DiceRollLaunch | null
+  onRoll: (launch: DiceRollLaunch) => void
 }
 
 /**
@@ -65,6 +67,7 @@ export function RollDiceButton({
   reducedMotion = false,
   presentationFace = null,
   announcement = null,
+  launch = null,
   onRoll,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
@@ -96,7 +99,25 @@ export function RollDiceButton({
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
-    if (!disabled && !isRolling) onRoll()
+    if (!disabled && !isRolling) onRoll(createRollLaunch())
+  }
+
+  // Pointer activation captures the normalized local click/touch coordinates
+  // at the moment of the press; keyboard and assistive clicks (detail 0) use
+  // neutral coordinates with fresh entropy (#7234).
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (event.detail === 0) {
+      onRoll(createRollLaunch())
+      return
+    }
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) {
+      onRoll(createRollLaunch())
+      return
+    }
+    const pointerX = (event.clientX - rect.left) / rect.width
+    const pointerY = (event.clientY - rect.top) / rect.height
+    onRoll(createRollLaunch(pointerX, pointerY))
   }
 
   return (
@@ -105,7 +126,7 @@ export function RollDiceButton({
         id="main-die-3d"
         ref={dieRef}
         type="button"
-        onClick={onRoll}
+        onClick={handleClick}
         onKeyDown={handleKeyDown}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
         onPointerLeave={() => setHovered(false)}
@@ -132,6 +153,7 @@ export function RollDiceButton({
             onSettled={onSettled}
             reducedMotion={reducedMotion}
             idlePaused={hovered || hasFocus}
+            launch={launch}
             onPreviewFace={setPreviewFace}
           />
         </span>

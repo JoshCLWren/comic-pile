@@ -11,7 +11,13 @@ import { useRollThreadActions, type RollMutations } from './useRollThreadActions
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 import type { ThreadMetadata } from './types'
-import type { DiceFaceArt, DiceSpinCommand } from '../../components/diceTypes'
+import {
+  createRollLaunch,
+  isDiceRollLaunch,
+  type DiceFaceArt,
+  type DiceRollLaunch,
+  type DiceSpinCommand,
+} from '../../components/diceTypes'
 import {
   diceSpecialFaceLabel,
   diceSpecialFaceTargetLabel,
@@ -129,6 +135,9 @@ export function useRollActions({
   // only after the commanded face is front-facing; the signal is reused by the
   // Rate handoff instead of inventing a second settle contract (#6046/#6031).
   const [spin, setSpin] = useState<DiceSpinCommand | null>(null)
+  // One browser-owned launch context per accepted activation (#7234). It shapes
+  // the local throw trajectory only and is never sent to the API.
+  const [launch, setLaunch] = useState<DiceRollLaunch | null>(null)
   const spinTokenRef = useRef(0)
   const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -190,6 +199,7 @@ export function useRollActions({
     // spin lets the remounted die return to its idle showcase instead of
     // replaying the last settle and freezing on that face (#6177 follow-up).
     setSpin(null)
+    setLaunch(null)
   }, [isRatingView, setIsRolling, clearSequence])
 
   /** Whether `token` addresses the sequence's final (resolving) step. */
@@ -294,7 +304,7 @@ export function useRollActions({
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
-  function handleRoll() {
+  function handleRoll(launchContext?: DiceRollLaunch) {
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
     setErrorMessage('')
@@ -309,6 +319,9 @@ export function useRollActions({
       suppressPendingAutoOpenRef.current = false
     }
 
+    // A click handler may forward a stray event object; decode it at this
+    // boundary and fall back to a neutral, freshly seeded launch (#7234).
+    const activeLaunch = isDiceRollLaunch(launchContext) ? launchContext : createRollLaunch()
     if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
     if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
     clearSequence()
@@ -316,6 +329,7 @@ export function useRollActions({
     // retarget the spin to a face that was not mapped when the offer was made.
     const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
     setSpin(null)
+    setLaunch(activeLaunch)
     setIsRolling(true)
     // Seeding the offer response below must not let the pending-session
     // hydration open Rate before the die settles (#6493/#6046): suppress the
@@ -404,6 +418,7 @@ export function useRollActions({
     handleRoll,
     handleKeyDown,
     spin,
+    launch,
     handleSettled,
     isResolvingSettle,
     landingAnnouncement,

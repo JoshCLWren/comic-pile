@@ -708,9 +708,10 @@ export default function RollPage() {
                     reducedMotion={reducedMotion}
                     presentationFace={transition.reverseTargetFace}
                     announcement={actions.landingAnnouncement}
-                    onRoll={() => {
+                    launch={actions.launch}
+                    onRoll={(launch) => {
                       resetSettleSignal()
-                      actions.handleRoll()
+                      actions.handleRoll(launch)
                     }}
                   />
                 ),
