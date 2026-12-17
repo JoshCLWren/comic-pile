@@ -164,7 +164,7 @@ fn response_shape_has_nullable_mode_and_bool_flag() {
     assert!(!parsed.suggested);
 }
 
-pub(super) async fn db_state() -> (
+async fn db_state() -> (
     std::sync::Arc<AppState>,
     deadpool_postgres::Object,
     tokio::sync::MutexGuard<'static, ()>,
@@ -272,11 +272,7 @@ async fn get_reading_mode_without_a_session_creates_no_row() {
 }
 
 #[tokio::test]
-async fn legacy_session_row_is_inert_without_a_mode_event() {
-    // #3230: the session-scoped mode fallback was migrated onto
-    // `reading_mode` event identity (U1797453837). The reader never
-    // consults the row: without an event, GET reports the empty state and
-    // writes nothing; the legacy row stays inert until #5886 drops it.
+async fn get_reading_mode_reads_the_live_session_without_creating_another() {
     let (state, client, _db) = db_state().await;
     client
         .batch_execute(
@@ -286,20 +282,14 @@ async fn legacy_session_row_is_inert_without_a_mode_event() {
              VALUES (1, 1, NOW(), 6, 'deep', 'explore', 'quiz', true)",
         )
         .await
-        .expect("seed legacy session");
+        .expect("seed live session");
     let Json(body) = get_reading_mode(State(state.clone()), AuthenticatedUser::for_test(1))
         .await
-        .expect("legacy get must succeed");
-    assert!(body.bandwidth.is_none() && body.intent.is_none() && body.source.is_none());
-    assert!(!body.suggested);
-    let events = client
-        .query_one(
-            "SELECT count(*)::int FROM events WHERE type='reading_mode'",
-            &[],
-        )
-        .await
-        .unwrap();
-    assert_eq!(events.get::<_, i32>(0), 0);
+        .expect("live get must succeed");
+    assert_eq!(body.bandwidth.as_deref(), Some("deep"));
+    assert_eq!(body.intent.as_deref(), Some("explore"));
+    assert_eq!(body.source.as_deref(), Some("quiz"));
+    assert!(body.suggested);
     let count = client
         .query_one("SELECT count(*)::int FROM sessions", &[])
         .await
