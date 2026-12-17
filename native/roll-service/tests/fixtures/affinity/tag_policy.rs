@@ -189,7 +189,7 @@ async fn ambiguous_tag_names_stay_distinct_and_tag_only_target_predicts() {
 /// does not double-vote alongside either canonical feature.
 #[tokio::test]
 async fn shared_alias_stays_ambiguous_and_tag_keeps_own_identity() {
-    let (state, token, csrf, user_id, _guard) = setup_user("affinity-tag-shared-alias").await;
+    let (state, token, csrf, user_id, _guard) = setup_user("affinity-shared-alias").await;
     let conn = state.pool.get().await.unwrap();
     let thread_id = thread(&conn, user_id, "Series Shared Alias").await;
     let mut rated_ids = Vec::new();
