@@ -40,12 +40,6 @@ export function isAlreadyAdoptedConflict(error: unknown): boolean {
 export function isAmbiguousAdoptionFailure(error: unknown): boolean {
   if (isAmbiguousNetworkFailure(error)) return true
   if (!axios.isAxiosError(error)) return false
-  // Axios can surface a dropped connection with a non-default message while
-  // still carrying a network error code. Treat those as ambiguous only when
-  // no HTTP response arrived, so a real status keeps its own classification.
-  if (!error.response && (error.code === 'ERR_NETWORK' || error.code === 'ECONNRESET')) {
-    return true
-  }
   const status = error.response?.status
   return status === 408 || status === 502 || status === 503 || status === 504
 }

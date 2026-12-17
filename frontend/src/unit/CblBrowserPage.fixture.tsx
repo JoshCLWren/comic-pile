@@ -311,9 +311,9 @@ function authContextValue(user: AuthUser): AuthContextValue {
   }
 }
 
-export function renderPage(initialEntry = '/cbl-sources', authUser?: AuthUser, previousEntries: string[] = []) {
+export function renderPage(initialEntry = '/cbl-sources', authUser?: AuthUser) {
   const element = (
-    <MemoryRouter initialEntries={[...previousEntries, initialEntry]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route
           path="/cbl-sources"

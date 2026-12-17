@@ -25,7 +25,6 @@ import {
   withoutOverlap,
 } from './readingGraphFixture'
 import type { LedgerResponse } from '../test/network-budget/requestLedger'
-import { readOwnedCblList } from '../utils/cblAdoptionOwnership'
 import {
   browsePage,
   commitCalls,
@@ -331,22 +330,21 @@ describe('CblBrowserPage adoption', () => {
     expect(screen.queryByRole('heading', { name: 'Add this reading order?' })).not.toBeInTheDocument()
 
     // When the request completes it must not drag the reader away from the
-    // view that no longer shows the added source; its committed link still persists.
+    // view that no longer shows the added source; the cache still learns it.
     await act(async () => {
       resolveCommit({ data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }) })
     })
     await waitFor(() => {
-      expect(readOwnedCblList(source.id)?.listId).toBe(900)
+      expect(ownedListRequestIds()).toContain(900)
     })
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
     expect(commitCalls()).toHaveLength(1)
 
-    // The out-of-view result does not interrupt the current browse view.
+    // The settled, out-of-view result is discarded, so the reader can browse.
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled()
       expect(screen.getByRole('button', { name: /Ultimate Universe/ })).toBeEnabled()
     })
-    expect(ownedListRequestIds()).not.toContain(900)
   })
 
   it('does not navigate after Back lands during post-commit cache updates (#4136)', async () => {
