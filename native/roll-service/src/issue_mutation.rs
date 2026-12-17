@@ -101,10 +101,14 @@ fn names(inputs: &option_inputs::OptionInputs) -> BTreeMap<i32, String> {
         .collect()
 }
 
-async fn graph_preflight(tx: &Transaction<'_>, user: AuthenticatedUser) -> Result<(), ApiError> {
+async fn graph_preflight(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    requested_order: Option<i32>,
+) -> Result<(), ApiError> {
     let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
     let names = names(&inputs);
-    ValidatedReadingInputs::new(inputs.clone(), &names)
+    ValidatedReadingInputs::new_for_order(inputs.clone(), &names, requested_order)
         .map_err(|error| crate::reading_graph::cycle_conflict(error, &inputs))?;
     Ok(())
 }
@@ -607,7 +611,12 @@ pub async fn create_issues(
     }
 
     recreate_tracking_state(&tx, thread_id, user.id()).await?;
-    graph_preflight(&tx, user).await?;
+    graph_preflight(
+        &tx,
+        user,
+        matches!(request.strategy, IssuePlacementStrategy::NumericResort).then_some(thread_id),
+    )
+    .await?;
     let created_event_id: i32 = tx
         .query_one(
             "INSERT INTO events (type, user_id, thread_id, timestamp)
@@ -712,7 +721,7 @@ pub async fn reorder_issues(
         .collect();
     reseat_positions(&tx, thread_id, &positions).await?;
     recreate_tracking_state(&tx, thread_id, user.id()).await?;
-    graph_preflight(&tx, user).await?;
+    graph_preflight(&tx, user, Some(thread_id)).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1138,7 +1147,16 @@ async fn preview_projection(
     recreate_tracking_state(tx, thread_id, user.id()).await?;
 
     let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
-    let validated = option_inputs::validated_contained(inputs.clone())?;
+    let explicit_order = matches!(strategy, IssuePlacementStrategy::NumericResort)
+        || (!preserves_existing_relative_order
+            && removed_issue_id.is_none()
+            && added_issue_numbers.is_empty());
+    let validated = ValidatedReadingInputs::contained_for_order(
+        inputs.clone(),
+        &names(&inputs),
+        explicit_order.then_some(thread_id),
+    )
+    .map_err(|error| crate::reading_graph::cycle_conflict(error, &inputs))?;
     let graph = crate::reading_graph::project(&inputs, &validated, None);
     let can_commit = graph.status == crate::reading_graph::ReadingGraphStatus::Ok;
     let conflict_message = if can_commit {
