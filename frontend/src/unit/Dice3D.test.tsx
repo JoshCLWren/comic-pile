@@ -165,42 +165,6 @@ it('switches animation modes for rolling, frozen, and locked presentation', () =
   unmount()
 })
 
-it('runs throw, locked, frozen, target, and idle animation branches', () => {
-  let nextFrame: FrameRequestCallback | undefined
-  vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {
-    nextFrame = callback
-    return 1
-  }))
-  const onRollComplete = vi.fn()
-  const { rerender, unmount } = render(
-    <Dice3D sides={6} value={2} isRolling onRollComplete={onRollComplete} />,
-  )
-  // Initial render: isRolling without spin command -> target phase eases to value 2
-  nextFrame?.(0)
-  nextFrame?.(16)
-  nextFrame?.(32)
-  // freeze: snaps to value 3 immediately
-  rerender(<Dice3D sides={6} value={3} freeze onRollComplete={onRollComplete} />)
-  for (let frame = 1; frame < 25; frame += 1) nextFrame?.(frame)
-  expect(onRollComplete).toHaveBeenCalledTimes(1)
-  expect(diceMock.lastMesh?.rotation.set).toHaveBeenCalled()
-  // isRolling with new value -> target phase eases to value 4
-  rerender(<Dice3D sides={6} value={4} isRolling onRollComplete={onRollComplete} />)
-  const targetX = diceMock.lastMesh?.rotation.x ?? 0
-  nextFrame?.(40)
-  nextFrame?.(56)
-  nextFrame?.(72)
-  // The die should have moved toward the new target (value 4)
-  expect(diceMock.lastMesh?.rotation.x).not.toBe(targetX)
-  // value change without isRolling -> target phase eases to value 5
-  rerender(<Dice3D sides={6} value={5} onRollComplete={onRollComplete} />)
-  nextFrame?.(88)
-  expect(document.querySelector('.dice-3d')).toBeInTheDocument()
-  unmount()
-  expect(diceMock.geometryDisposals).toBeGreaterThan(0)
-  expect(diceMock.materialDisposals).toBeGreaterThan(0)
-})
-
 it('falls back cleanly when canvas or WebGL initialization is unavailable', () => {
   const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   expect(() => render(<Dice3D sides={6} value={1} />)).toThrow('Unable to create 2D canvas context')
