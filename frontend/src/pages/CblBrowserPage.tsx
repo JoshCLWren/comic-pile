@@ -330,14 +330,6 @@ export default function CblBrowserPage() {
       FALLBACK_SOURCE_TITLE)
     : null
 
-  useEffect(() => {
-    console.log('[dbg] state staleReview=', staleReview, 'selected=', !!selectedSource, 'deepLinked=', deepLinkedListId)
-  }, [staleReview, selectedSource, deepLinkedListId])
-  useEffect(() => {
-    console.log('[dbg] MOUNT')
-    return () => console.log('[dbg] UNMOUNT')
-  }, [])
-
   const previewQuery = useQuery({
     queryKey: selectedSource
       ? queryKeys.cblSources.preview(selectedSource.id)
@@ -374,11 +366,13 @@ export default function CblBrowserPage() {
   })
 
   const finishCommit = async (committed: CBLAdoptionCommitResult, variables: Submission, stillOwner: () => boolean) => {
+    if (!stillOwner()) return
+    const stillViewingSource = () => stillOwner() && viewedSourceIdRef.current === variables.sourceId
     const listId = canonicalListId(committed)
     if (listId === null) {
       // A response without the canonical list identity is not a successful
       // adoption. Never navigate to the legacy compatibility plan.
-      if (viewedSourceIdRef.current === variables.sourceId) setCommitMissingListId(true)
+      if (stillViewingSource()) setCommitMissingListId(true)
       return
     }
     const link: OwnedCblListLink = {
@@ -389,13 +383,15 @@ export default function CblBrowserPage() {
       revisionSha: variables.preview.source.revision_sha,
     }
     saveOwnedCblList(link)
-    setOwnedLink(link)
-    restoredLinkRef.current = `${link.sourceId}:${link.listId}`
+    if (stillViewingSource()) {
+      setOwnedLink(link)
+      restoredLinkRef.current = `${link.sourceId}:${link.listId}`
+    }
     // The write is real no matter which source the view shows, so the caches
     // must learn the canonical list. Navigation still belongs to the view the
     // reader was on: Back during the awaits must not hijack it.
     await applyCommittedCblAdoption(queryClient, listId)
-    if (stillOwner() && viewedSourceIdRef.current === variables.sourceId) {
+    if (stillViewingSource()) {
       setCommitMissingListId(false)
       navigate(`/reading-lists/${listId}`)
     }
@@ -514,26 +510,16 @@ export default function CblBrowserPage() {
    */
   useEffect(() => {
     if (saved || !ownedLink || ownedLink.sourceId !== deepLinkedListId || ownedListQuery.isError
-      || ownedListQuery.isFetching || !previewQuery.data || !ownedListQuery.data) {
-      console.log('[dbg] restore guard blocked', JSON.stringify({
-        saved: Boolean(saved), noLink: !ownedLink,
-        wrongSource: !!ownedLink && ownedLink.sourceId !== deepLinkedListId,
-        qErr: ownedListQuery.isError, qFetching: ownedListQuery.isFetching,
-        noPreview: !previewQuery.data, noDetail: !ownedListQuery.data,
-      }))
-      return
-    }
+      || ownedListQuery.isFetching || !previewQuery.data || !ownedListQuery.data) return
     const key = `${ownedLink.sourceId}:${ownedLink.listId}`
-    if (restoredLinkRef.current === key) { console.log('[dbg] restore skip already-restored', key, 'fetching=', ownedListQuery.isFetching, 'hash=', ownedListQuery.data?.source_content_hash); return }
+    if (restoredLinkRef.current === key) return
     restoredLinkRef.current = key
     const detail = ownedListQuery.data
-    console.log('[dbg] restore run', key, 'fetching=', ownedListQuery.isFetching, 'detailHash=', detail.source_content_hash, 'linkHash=', ownedLink.contentHash)
     if (
       detail.source_content_hash !== ownedLink.contentHash
       || detail.source_revision_sha !== ownedLink.revisionSha
     ) {
       const replacement = forgetMatchingOwnedCblList(ownedLink)
-      console.log('[dbg] forget branch replacement=', JSON.stringify(replacement), 'stale=', !replacement)
       setOwnedLink(replacement)
       setStaleReview(!replacement)
       setConfirmOpen(false)
@@ -685,7 +671,6 @@ export default function CblBrowserPage() {
 
   /** Clear preview-only decisions when the selected source changes. */
   const resetSelectionState = () => {
-    console.log('[dbg] resetSelectionState', new Error('trace').stack?.split('\n').slice(1,6).join(' | '))
     setCustomizing(false)
     setConfirmOpen(false)
     setSeriesDecisions({})

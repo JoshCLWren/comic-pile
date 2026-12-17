@@ -276,7 +276,6 @@ test.describe('CBL add/update into an owned Reading List', () => {
     })
 
     await installOwnedListSubresourceRoutes(page)
-    page.on('console', (m) => { if (m.text().includes('[dbg]')) console.log('PAGE', m.text()) })
     await page.goto('/cbl-sources?list=42')
     await expect(
       page.getByTestId('cbl-source-detail').getByRole('heading', { name: 'Ultimate Universe' }),
