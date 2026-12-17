@@ -30,8 +30,26 @@ use std::{
     sync::Arc,
 };
 
-mod source_identity;
-pub use source_identity::ReplacementEntryView;
+/// One projected list entry. `gate`/`skipped`/checkpoint intents are carried so
+/// an Undo restores the exact stored list rather than just issue membership.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ReplacementEntryView {
+    pub issue_id: i32,
+    pub position: i32,
+    pub series_name: String,
+    pub issue_number: String,
+    pub is_checkpoint: bool,
+    #[serde(default)]
+    pub checkpoint_target_issue_ids: Vec<i32>,
+    pub gate: String,
+    pub skipped: bool,
+    /// True when the entry was on the list before the reviewed replacement.
+    #[serde(default)]
+    pub saved: bool,
+    /// True when the entry is a reader-added comic absent from the source CBL.
+    #[serde(default)]
+    pub manual: bool,
+}
 
 /// Read-only, explicit-target preview request.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -190,7 +208,6 @@ impl EntryRow {
     fn view(&self, saved: bool, manual: bool) -> ReplacementEntryView {
         ReplacementEntryView {
             issue_id: self.issue_id,
-            external_issue_identity_id: None,
             position: self.position,
             series_name: self.series_name.clone(),
             issue_number: self.issue_number.clone(),
@@ -669,16 +686,13 @@ pub async fn preview_replacement(
         .iter()
         .map(|entry| entry.view(true, !series_names.contains_key(&entry.issue_id)))
         .collect();
-    let identities = source_identity::source_identities(&state, user.id(), &projection).await?;
     let after_views = after
         .iter()
         .map(|entry| {
-            let mut view = entry.view(
+            entry.view(
                 source_set.contains(&entry.issue_id),
                 !series_names.contains_key(&entry.issue_id),
-            );
-            view.external_issue_identity_id = identities.get(&entry.issue_id).copied();
-            view
+            )
         })
         .collect();
     Ok(Json(ReplacementPreviewResponse {
@@ -712,7 +726,7 @@ pub async fn preview_replacement(
         (status = 200, description = "Replacement committed with a reversible snapshot", body = ReplacementCommitResponse),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Reading List or CBL source not found"),
-        (status = 409, description = "Stale version, unapproved manual removal, or conflicting personal graph; nothing changed"),
+        (status = 409, description = "Stale source/list version or unapproved manual removal; nothing changed"),
     ),
     security(("HTTPBearer" = []))
 )]
@@ -740,7 +754,6 @@ pub async fn commit_replacement(
         .start()
         .await
         .map_err(db::query_error)?;
-    crate::global_cbl::participation::lock_reader(&tx, user.id()).await?;
     tx.execute(
         "SELECT 1 FROM users WHERE id = $1 FOR UPDATE",
         &[&user.id()],
@@ -988,7 +1001,6 @@ pub async fn commit_replacement(
         &projection.content_hash,
     )
     .await?;
-    crate::reading_list::graph_preflight(&tx, user).await?;
     tx.commit().await.map_err(db::query_error)?;
 
     Ok(Json(response))
@@ -1010,7 +1022,7 @@ pub async fn commit_replacement(
         (status = 200, description = "List-only snapshot restored", body = ReplacementUndoResponse),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Reading List or snapshot not found"),
-        (status = 409, description = "List changed or restored personal graph would conflict; nothing changed"),
+        (status = 409, description = "List changed after replacement; nothing changed"),
     ),
     security(("HTTPBearer" = []))
 )]
@@ -1027,7 +1039,6 @@ pub async fn undo_replacement(
         .start()
         .await
         .map_err(db::query_error)?;
-    crate::global_cbl::participation::lock_reader(&tx, user.id()).await?;
     tx.execute(
         "SELECT 1 FROM users WHERE id = $1 FOR UPDATE",
         &[&user.id()],
@@ -1171,7 +1182,6 @@ pub async fn undo_replacement(
     )
     .await
     .map_err(db::query_error)?;
-    crate::reading_list::graph_preflight(&tx, user).await?;
     tx.commit().await.map_err(db::query_error)?;
 
     Ok(Json(response))

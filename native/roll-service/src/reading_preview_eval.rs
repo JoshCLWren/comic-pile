@@ -1,11 +1,14 @@
-//! Build a hypothetical personal snapshot for a read-only CBL preview.
-//! Eligibility and cycle validation use the same authored entries as Roll.
+//! Pure Reading List evaluation for the prospective reading-graph preview.
+//!
+//! Faithful port of `app/services/reading_list_evaluator.py::evaluate` and its
+//! list-blocker helpers. The preview must evaluate a *hypothetical* list set
+//! (the proposed list substituted in, overlap answers applied to that list
+//! only) that may even contain a cycle, so it cannot use the stored-state
+//! `ValidatedReadingInputs` pipeline. Everything here is pure: no I/O.
 
-use crate::option_inputs::{
-    OptionInputs, OverlapDecision, Prerequisite, ReadingEntry, ReadingList,
-};
-use crate::reading_constraints::ThreadEligibility;
-use std::collections::{BTreeMap, HashMap};
+use crate::option_inputs::{OptionInputs, Prerequisite, ReadingEntry, ReadingList};
+use crate::reading_constraints::{Blocker, ThreadEligibility};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// One reader-approved `(continuing_volume_id, waiting_volume_id)` exception.
 pub(crate) type Decision = (String, String);
@@ -19,8 +22,9 @@ pub(crate) struct ProposedList {
     pub entries: Vec<ReadingEntry>,
 }
 
-/// The proposed list takes this preview's answers; every other personal list
-/// keeps its own saved gates and overlap decisions.
+/// Everything a scenario evaluation reads. Existing lists never carry overlap
+/// decisions in the preview (Python builds them without any); only the proposed
+/// list takes the reader's answers.
 pub(crate) struct EvalInput<'a> {
     pub inputs: &'a OptionInputs,
     pub prerequisites: Vec<&'a Prerequisite>,
@@ -29,237 +33,214 @@ pub(crate) struct EvalInput<'a> {
     pub proposed: &'a ProposedList,
 }
 
-impl EvalInput<'_> {
-    pub(crate) fn project(&self, decisions: &[Decision]) -> OptionInputs {
-        let mut projected = self.inputs.clone();
-        projected.lists = self.owned_lists.iter().copied().cloned().collect();
-        projected.lists.push(ReadingList {
-            list_id: self.proposed.id,
-            name: self.proposed.name.clone(),
-            mode: self.proposed.mode.clone(),
-            entries: self.proposed.entries.clone(),
-            overlap_decisions: self
-                .inputs
-                .lists
-                .iter()
-                .filter(|list| list.list_id == self.proposed.id)
-                .flat_map(|list| list.overlap_decisions.iter().cloned())
-                .chain(
-                    decisions
-                        .iter()
-                        .map(|(continuing, waiting)| OverlapDecision {
-                            continuing_volume_id: continuing.clone(),
-                            waiting_volume_id: waiting.clone(),
-                        }),
-                )
-                .collect(),
-        });
-        projected.prerequisites = self.prerequisites.iter().copied().cloned().collect();
-        projected
+fn blocker(kind: &str, list_id: i32, waiting: Vec<i32>, gate: Option<i32>) -> Blocker {
+    Blocker {
+        kind: kind.to_string(),
+        list_id: Some(list_id),
+        waiting_on_issue_ids: waiting,
+        gate_issue_id: gate,
+        prerequisite_id: None,
+        origin: None,
+        provenance: Vec::new(),
+        release_date: None,
     }
 }
 
-/// Preserve preview gate labels without independently recomputing eligibility.
+#[allow(clippy::too_many_arguments)]
+fn list_blockers(
+    list_id: i32,
+    mode: &str,
+    entries: &[ReadingEntry],
+    decisions: &[Decision],
+    unread: &HashSet<i32>,
+    excluded: &BTreeSet<i32>,
+    volume_by_issue: &HashMap<i32, Option<&str>>,
+) -> HashMap<i32, Vec<Blocker>> {
+    let mut waiting_by_volume: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for (continuing, waiting) in decisions {
+        waiting_by_volume
+            .entry(continuing.as_str())
+            .or_default()
+            .insert(waiting.as_str());
+    }
+    let mut blockers: HashMap<i32, Vec<Blocker>> = HashMap::new();
+    let mut earlier_unread: Vec<i32> = Vec::new();
+    let mut hold_issue_id: Option<i32> = None;
+    let mut hold_unread: Vec<i32> = Vec::new();
+    let mut previous: Option<i32> = None;
+    for entry in entries
+        .iter()
+        .filter(|entry| !entry.skipped && !excluded.contains(&entry.issue_id))
+    {
+        let mut current: Vec<Blocker> = Vec::new();
+        if unread.contains(&entry.issue_id) {
+            if mode == "strict" {
+                let continuing = volume_by_issue.get(&entry.issue_id).copied().flatten();
+                let waiting_volumes = continuing.and_then(|volume| waiting_by_volume.get(volume));
+                let predecessors: Vec<i32> = match waiting_volumes {
+                    Some(waiting) if !waiting.is_empty() => earlier_unread
+                        .iter()
+                        .copied()
+                        .filter(|predecessor| {
+                            volume_by_issue
+                                .get(predecessor)
+                                .copied()
+                                .flatten()
+                                .is_none_or(|volume| !waiting.contains(volume))
+                        })
+                        .collect(),
+                    _ => earlier_unread.clone(),
+                };
+                if !predecessors.is_empty() {
+                    current.push(blocker("strict_order", list_id, predecessors, None));
+                }
+            }
+            if !hold_unread.is_empty() {
+                current.push(blocker("hold", list_id, hold_unread.clone(), hold_issue_id));
+            }
+            if entry.gate == "hold" && !earlier_unread.is_empty() {
+                current.push(blocker(
+                    "hold",
+                    list_id,
+                    earlier_unread.clone(),
+                    Some(entry.issue_id),
+                ));
+            }
+            if entry.gate == "after_previous" && previous.is_some_and(|id| unread.contains(&id)) {
+                current.push(blocker(
+                    "after_previous",
+                    list_id,
+                    previous.into_iter().collect(),
+                    Some(entry.issue_id),
+                ));
+            }
+            if !current.is_empty() {
+                blockers.insert(entry.issue_id, current);
+            }
+            earlier_unread.push(entry.issue_id);
+        }
+        if entry.gate == "hold" {
+            hold_issue_id = Some(entry.issue_id);
+            hold_unread = earlier_unread.clone();
+        }
+        previous = Some(entry.issue_id);
+    }
+    blockers
+}
+
+type BlockerKey<'a> = (&'a str, i32, i32, i32, &'a [i32]);
+
+fn blocker_key(blocker: &Blocker) -> BlockerKey<'_> {
+    (
+        blocker.kind.as_str(),
+        blocker.list_id.unwrap_or(-1),
+        blocker.gate_issue_id.unwrap_or(-1),
+        blocker.prerequisite_id.unwrap_or(-1),
+        blocker.waiting_on_issue_ids.as_slice(),
+    )
+}
+
+/// Evaluate every active thread's frontier and blockers for one scenario.
 pub(crate) fn evaluate(
     input: &EvalInput<'_>,
     decisions: &[Decision],
-) -> Result<BTreeMap<i32, ThreadEligibility>, crate::ApiError> {
-    let validated = crate::option_inputs::validated_contained(input.project(decisions))?;
-    let projected = validated.inputs();
-    let mut gate_ids = HashMap::new();
-    for list in &projected.lists {
-        let mut hold = None;
-        for entry in list.entries.iter().filter(|entry| {
-            !entry.skipped && !projected.excluded_issue_ids.contains(&entry.issue_id)
-        }) {
-            if entry.gate == "hold" {
-                hold = Some(entry.issue_id);
-            }
-            if let Some(id) = hold {
-                gate_ids.insert((list.list_id, entry.issue_id), id);
-            }
+) -> BTreeMap<i32, ThreadEligibility> {
+    let inputs = input.inputs;
+    let unread: HashSet<i32> = inputs
+        .core
+        .issues
+        .iter()
+        .filter(|issue| issue.status != "read")
+        .map(|issue| issue.id)
+        .collect();
+    let volume_by_issue: HashMap<i32, Option<&str>> = inputs
+        .core
+        .issues
+        .iter()
+        .map(|issue| {
+            (
+                issue.id,
+                inputs
+                    .thread_volumes
+                    .get(&issue.thread_id)
+                    .map(String::as_str),
+            )
+        })
+        .collect();
+    let excluded = &inputs.excluded_issue_ids;
+    let mut restrictions: HashMap<i32, Vec<Blocker>> = HashMap::new();
+    for list in &input.owned_lists {
+        for (issue_id, found) in list_blockers(
+            list.list_id,
+            &list.mode,
+            &list.entries,
+            &[],
+            &unread,
+            excluded,
+            &volume_by_issue,
+        ) {
+            restrictions.entry(issue_id).or_default().extend(found);
+        }
+    }
+    for (issue_id, found) in list_blockers(
+        input.proposed.id,
+        &input.proposed.mode,
+        &input.proposed.entries,
+        decisions,
+        &unread,
+        excluded,
+        &volume_by_issue,
+    ) {
+        restrictions.entry(issue_id).or_default().extend(found);
+    }
+    for prerequisite in &input.prerequisites {
+        if unread.contains(&prerequisite.source_issue_id) {
+            restrictions
+                .entry(prerequisite.target_issue_id)
+                .or_default()
+                .push(Blocker {
+                    kind: "prerequisite".to_string(),
+                    list_id: None,
+                    waiting_on_issue_ids: vec![prerequisite.source_issue_id],
+                    gate_issue_id: None,
+                    prerequisite_id: Some(prerequisite.prerequisite_id),
+                    origin: Some(prerequisite.origin.clone()),
+                    provenance: prerequisite.provenance.clone(),
+                    release_date: None,
+                });
+        }
+    }
+    let mut ordered: Vec<_> = inputs.core.issues.iter().collect();
+    ordered.sort_by_key(|issue| (issue.position, issue.id));
+    let mut frontiers: HashMap<i32, i32> = HashMap::new();
+    for issue in ordered {
+        if unread.contains(&issue.id) && !excluded.contains(&issue.id) {
+            frontiers.entry(issue.thread_id).or_insert(issue.id);
         }
     }
     let mut result = BTreeMap::new();
-    for (thread, mut state) in crate::reading_eligibility::evaluate(&validated)? {
-        if let Some(issue_id) = state.next_issue_id {
-            for blocker in &mut state.blockers {
-                match blocker.kind.as_str() {
-                    "hold" => {
-                        blocker.gate_issue_id = blocker
-                            .list_id
-                            .and_then(|list| gate_ids.get(&(list, issue_id)).copied())
-                    }
-                    "after_previous" => blocker.gate_issue_id = Some(issue_id),
-                    _ => {}
-                }
-            }
-        }
-        result.insert(thread, state);
+    for thread in inputs.core.threads.iter().filter(|t| t.status == "active") {
+        let next_issue_id = frontiers.get(&thread.id).copied();
+        let mut blockers = next_issue_id
+            .and_then(|id| restrictions.remove(&id))
+            .unwrap_or_default();
+        blockers.sort_by(|a, b| blocker_key(a).cmp(&blocker_key(b)));
+        result.insert(
+            thread.id,
+            ThreadEligibility {
+                thread_id: thread.id,
+                next_issue_id,
+                eligible: next_issue_id.is_some() && blockers.is_empty(),
+                blockers,
+            },
+        );
     }
-    Ok(result)
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reading_constraints::Blocker;
-    use crate::reading_inputs::{ReadingIssue, ReadingThread};
-    use std::collections::{BTreeSet, HashSet};
-
-    // Give every entry its own frontier so the original gate assertions
-    // exercise the canonical evaluator, not a preview-only copy of the rules.
-    fn list_blockers(
-        list_id: i32,
-        mode: &str,
-        entries: &[ReadingEntry],
-        decisions: &[Decision],
-        unread: &HashSet<i32>,
-        excluded: &BTreeSet<i32>,
-        volume_by_issue: &HashMap<i32, Option<&str>>,
-    ) -> HashMap<i32, Vec<Blocker>> {
-        let mut inputs = OptionInputs {
-            excluded_issue_ids: excluded.clone(),
-            ..OptionInputs::default()
-        };
-        for entry in entries {
-            let id = entry.issue_id;
-            inputs.core.threads.push(ReadingThread {
-                id,
-                status: "active".into(),
-                title: id.to_string(),
-            });
-            inputs.core.issues.push(ReadingIssue {
-                id,
-                thread_id: id,
-                position: 1,
-                issue_number: "1".into(),
-                status: if unread.contains(&id) {
-                    "unread"
-                } else {
-                    "read"
-                }
-                .into(),
-                on_sale_date: None,
-            });
-            if let Some(Some(volume)) = volume_by_issue.get(&id) {
-                inputs.thread_volumes.insert(id, (*volume).into());
-            }
-        }
-        let proposed = ProposedList {
-            id: list_id,
-            mode: mode.into(),
-            name: "Preview".into(),
-            entries: entries.to_vec(),
-        };
-        let input = EvalInput {
-            inputs: &inputs,
-            prerequisites: vec![],
-            owned_lists: vec![],
-            proposed: &proposed,
-        };
-        evaluate(&input, decisions)
-            .unwrap()
-            .into_values()
-            .filter(|state| !state.blockers.is_empty())
-            .filter_map(|state| Some((state.next_issue_id?, state.blockers)))
-            .collect()
-    }
-
-    #[test]
-    fn preview_uses_authored_frontier_and_keeps_another_lists_overlap() {
-        let mut inputs = OptionInputs::default();
-        for (id, thread, position) in [(12, 1, 1), (13, 1, 2), (21, 2, 1)] {
-            inputs.core.issues.push(ReadingIssue {
-                id,
-                thread_id: thread,
-                position,
-                status: "unread".into(),
-                issue_number: id.to_string(),
-                on_sale_date: None,
-            });
-        }
-        for id in [1, 2] {
-            inputs.core.threads.push(ReadingThread {
-                id,
-                status: "active".into(),
-                title: id.to_string(),
-            });
-            inputs.thread_volumes.insert(id, format!("comicvine:{id}"));
-        }
-        let other = ReadingList {
-            list_id: 5,
-            mode: "strict".into(),
-            name: "Prior".into(),
-            entries: vec![entry(21, "none", false), entry(13, "none", false)],
-            overlap_decisions: vec![OverlapDecision {
-                continuing_volume_id: "comicvine:1".into(),
-                waiting_volume_id: "comicvine:2".into(),
-            }],
-        };
-        let proposed = ProposedList {
-            id: 6,
-            mode: "strict".into(),
-            name: "Black Hammer".into(),
-            entries: vec![entry(13, "none", false), entry(12, "none", false)],
-        };
-        let input = EvalInput {
-            inputs: &inputs,
-            prerequisites: vec![],
-            owned_lists: vec![&other],
-            proposed: &proposed,
-        };
-        let result = evaluate(&input, &[]).unwrap();
-        assert_eq!(result[&1].next_issue_id, Some(13));
-        assert!(result[&1].eligible);
-        inputs.core.issues[1].on_sale_date = Some("2099-01-01".into());
-        inputs.as_of_date = chrono::NaiveDate::from_ymd_opt(2026, 12, 16);
-        let input = EvalInput {
-            inputs: &inputs,
-            prerequisites: vec![],
-            owned_lists: vec![&other],
-            proposed: &proposed,
-        };
-        let future = evaluate(&input, &[]).unwrap();
-        assert_eq!(future[&1].next_issue_id, Some(13));
-        assert!(!future[&1].eligible);
-        assert_eq!(
-            future[&1].blockers[0].release_date.as_deref(),
-            Some("2099-01-01")
-        );
-    }
-
-    #[test]
-    fn preview_keeps_saved_target_overlap_when_membership_changes() {
-        let mut inputs = OptionInputs::default();
-        inputs.lists.push(ReadingList {
-            list_id: 9,
-            mode: "strict".into(),
-            name: "Owned".into(),
-            entries: vec![entry(12, "none", false)],
-            overlap_decisions: vec![OverlapDecision {
-                continuing_volume_id: "comicvine:1".into(),
-                waiting_volume_id: "comicvine:2".into(),
-            }],
-        });
-        let proposed = ProposedList {
-            id: 9,
-            name: "Updated".into(),
-            mode: "strict".into(),
-            entries: vec![entry(12, "none", false), entry(13, "none", false)],
-        };
-        let preview = EvalInput {
-            inputs: &inputs,
-            prerequisites: vec![],
-            owned_lists: vec![],
-            proposed: &proposed,
-        }
-        .project(&[]);
-        let decisions = &preview.lists[0].overlap_decisions;
-        assert_eq!(decisions.len(), 1);
-        assert_eq!(decisions[0].continuing_volume_id, "comicvine:1");
-        assert_eq!(decisions[0].waiting_volume_id, "comicvine:2");
-    }
 
     fn entry(issue_id: i32, gate: &str, skipped: bool) -> ReadingEntry {
         ReadingEntry {
