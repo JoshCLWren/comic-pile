@@ -852,21 +852,36 @@ export default function Dice3D({
     hiddenRef.current = document.visibilityState === 'hidden'
 
     const mesh = meshRef.current
+    const startThrow = (seed: number, target: FaceRotation | null) => {
+      if (!mesh) return
+      throwRef.current = {
+        launch: createThrowLaunch(seed, 0), // startedAt set on first animation frame
+        startedAt: null,
+        from: { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z },
+        target,
+        targetArrivedAt: null,
+      }
+    }
     if (spin != null && settledTokenRef.current !== spin.token && mesh) {
-      // New authoritative spin command: start a continuous throw from current pose.
-      // The launch seed (from pointer + entropy) determines the initial angular
-      // velocity. The throw naturally decelerates and steers to the target face.
-      // startedAt is set on the first animation frame (like the original spin code)
-      // so it uses the renderer's clock, not performance.now() (tests use fake timestamps).
+      // Authoritative spin command. If a seeded throw is already in flight from
+      // activation, attach the target to it instead of restarting the throw.
       const target = getSettledFaceRotation(spin.face, sides, numberNormalsRef.current, faceFramesRef.current)
-      const launchSeed = spin.launchSeed ?? 0
-      throwLaunchRef.current = createThrowLaunch(launchSeed, 0) // startedAt set on first frame
-      throwTargetRef.current = target
+      const spinSeed = spin.launchSeed ?? null
+      const existing = throwRef.current
+      const sameCommand = spinRef.current?.token === spin.token
+      if (existing != null && sameCommand) {
+        // Effect re-ran for the same command (e.g. idlePaused changed): keep the clock.
+      } else if (existing != null && existing.target == null && (spinSeed == null || existing.launch.seed === spinSeed)) {
+        existing.target = target
+        existing.targetArrivedAt = null
+      } else {
+        startThrow(spinSeed ?? 0, target)
+      }
       spinRef.current = {
         token: spin.token,
         face: spin.face,
-        startedAt: null, // Will be set on first animation frame
-        from: { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z },
+        startedAt: null,
+        from: throwRef.current?.from ?? { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z },
         identity: {
           issueId: spin.issueId,
           threadId: spin.threadId,
@@ -881,8 +896,7 @@ export default function Dice3D({
       if (reducedMotionRef.current && mesh) {
         mesh.rotation.set(target.x, target.y, target.z)
         settledTokenRef.current = spin.token
-        throwLaunchRef.current = null
-        throwTargetRef.current = null
+        throwRef.current = null
         spinRef.current = null
         setSettledFace(spin.face)
         setSettledIdentity({
@@ -894,10 +908,22 @@ export default function Dice3D({
         const onSettle = onSettledRef.current
         if (onSettle) onSettle(spin.token, spin.face)
       }
+    } else if (spin == null && isRolling && launchSeed != null && mesh) {
+      // Start the seeded continuous throw immediately at activation (#7234).
+      const existing = throwRef.current
+      if (existing == null || existing.launch.seed !== launchSeed || existing.target != null) {
+        startThrow(launchSeed, null)
+        settledTokenRef.current = null
+        setSettledFace(null)
+        setSettledIdentity(null)
+      }
+      setPhase('throw')
     } else if (spin == null && isRolling) {
-      // Legacy path: no spin command yet but rolling (should not happen in new flow)
+      // Legacy path without a launch seed: keep the die tumbling while awaiting a result.
+      throwRef.current = null
       setPhase('tumble')
     } else if (spin == null && settledTokenRef.current === null) {
+      throwRef.current = null
       setPhase(targetRotationRef.current ? 'target' : 'idle')
     }
 
@@ -916,7 +942,6 @@ export default function Dice3D({
       }
       const previous = lastFrameAtRef.current
       const frameElapsedMs = previous == null ? 16 : Math.max(0, timestamp - previous)
-      const _deltaMs = Math.min(60, frameElapsedMs)
       lastFrameAtRef.current = timestamp
       const reduced = reducedMotionRef.current
       let isStable = false
@@ -936,45 +961,58 @@ export default function Dice3D({
         }
         setPhase('settled')
         isStable = true;
-        const onComplete = onRollCompleteRef.current
-        if (onComplete) onComplete()
-      } else if (phaseRef.current === 'throw' && spinRef.current && throwLaunchRef.current && throwTargetRef.current) {
-        // Continuous throw: from current pose with initial angular velocity,
-        // naturally decelerating and steering to the target face (#7234).
-        const active = spinRef.current
-        const launch = throwLaunchRef.current
-        const target = throwTargetRef.current
-        if (active.startedAt == null) {
-          active.startedAt = timestamp
-          // Update the launch with the actual startedAt from the renderer's clock
-          throwLaunchRef.current = createThrowLaunch(launch.seed, timestamp)
+      } else if (phaseRef.current === 'throw' && throwRef.current) {
+        // Continuous throw: starts at activation with the seeded angular
+        // velocity, then steers the same in-flight throw to the target (#7234).
+        const activeThrow = throwRef.current
+        if (activeThrow.startedAt == null) {
+          activeThrow.startedAt = timestamp
+          activeThrow.launch = createThrowLaunch(activeThrow.launch.seed, timestamp)
         }
-        const elapsed = timestamp - active.startedAt
-        const progress = reduced ? 1 : Math.min(1, elapsed / SPIN_DURATION_MS)
-        // Compute the continuous throw rotation from the starting pose
-        const throwRotation = getContinuousThrowRotation(
-          elapsed,
-          throwLaunchRef.current,
-          active.from,  // Starting pose when throw began
-          target,
-          sides,
-          SPIN_DURATION_MS,
-        )
-        // Apply as absolute rotation
-        currentMesh.rotation.set(throwRotation.x, throwRotation.y, throwRotation.z)
-
-        if (progress >= 1) {
-          currentMesh.rotation.set(target.x, target.y, target.z)
-          settledTokenRef.current = active.token
-          throwLaunchRef.current = null
-          throwTargetRef.current = null
-          spinRef.current = null
-          setSettledFace(active.face)
-          setSettledIdentity(active.identity)
-          setPhase('settled')
-          const onSettle = onSettledRef.current
-          if (onSettle) onSettle(active.token, active.face)
-          isStable = true
+        const elapsed = timestamp - activeThrow.startedAt
+        if (activeThrow.target == null) {
+          if (!reduced) {
+            const pose = getContinuousThrowRotation(
+              elapsed,
+              activeThrow.launch,
+              activeThrow.from,
+              null,
+              sides,
+              SPIN_DURATION_MS,
+            )
+            currentMesh.rotation.set(pose.x, pose.y, pose.z)
+          }
+        } else {
+          if (activeThrow.targetArrivedAt == null) activeThrow.targetArrivedAt = elapsed
+          const arrivedAt = activeThrow.targetArrivedAt
+          const settleAt = getThrowSettleElapsed(arrivedAt, SPIN_DURATION_MS)
+          if (elapsed >= settleAt) {
+            const target = activeThrow.target
+            currentMesh.rotation.set(target.x, target.y, target.z)
+            const activeSpin = spinRef.current
+            if (activeSpin) {
+              settledTokenRef.current = activeSpin.token
+              setSettledFace(activeSpin.face)
+              setSettledIdentity(activeSpin.identity)
+              const onSettle = onSettledRef.current
+              if (onSettle) onSettle(activeSpin.token, activeSpin.face)
+            }
+            throwRef.current = null
+            spinRef.current = null
+            setPhase('settled')
+            isStable = true
+          } else {
+            const pose = getContinuousThrowRotation(
+              elapsed,
+              activeThrow.launch,
+              activeThrow.from,
+              activeThrow.target,
+              sides,
+              SPIN_DURATION_MS,
+              arrivedAt,
+            )
+            currentMesh.rotation.set(pose.x, pose.y, pose.z)
+          }
         }
       } else if (phaseRef.current === 'settled') {
         // The winning face stays presented; no winner keeps spinning (#6046).
@@ -1076,17 +1114,19 @@ export default function Dice3D({
         rendererRef.current.domElement.style.transform = 'translate(-50%, -50%)';
       }
     };
-    // A new spin token or motion preference restarts the loop with fresh clocks.
-  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, reducedMotion, idlePaused])
+    // A new spin token, launch seed or motion preference restarts the loop with fresh clocks.
+  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, launchSeed, reducedMotion, idlePaused])
 
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes. An
   // active authoritative spin owns the target until it has settled.
   useEffect(() => {
     artLayerRef.current?.setWinningFace(sides === 2 ? (value === 2 ? 2 : 1) : value)
-    // When a spin command is present, it fully owns the die's orientation.
-    // The value effect must not interfere until the spin prop is cleared.
-    if (spin != null) return
+    // An unsettled spin command owns the die's orientation. Once it settles,
+    // keep the commanded presentation while the offer is on screen; an atlas
+    // rebuild or a changed value must still be able to reapply the face.
+    if (spin != null && settledTokenRef.current !== spin.token) return
+    if (spin != null && settledTokenRef.current === spin.token && value === spin.face) return
     if (!isRolling && meshRef.current) {
       // Keep d2 strictly binary and settle on an upright face after a flip.
       const nextRotation = getSettledFaceRotation(value, sides, numberNormalsRef.current, faceFramesRef.current)
@@ -1106,16 +1146,17 @@ export default function Dice3D({
   // screen. When the page clears it (Rate closed, pending offer cancelled), the
   // die must resume the idle showcase instead of freezing on the old winner.
   useEffect(() => {
-    if (spin != null) return
+    if (spin != null || isRolling) return
     if (settledTokenRef.current == null && phaseRef.current !== 'settled') return
     settledTokenRef.current = null
     spinRef.current = null
+    throwRef.current = null
     targetRotationRef.current = null
     setSettledFace(null)
     setSettledIdentity(null)
     phaseRef.current = 'idle'
     containerRef.current?.setAttribute('data-motion', 'idle')
-  }, [spin, spinToken])
+  }, [spin, spinToken, isRolling])
 
   const winningFace = getWinningDiceFaceArt(faceArt, sides, value)
   // Hold the die back until its cover art has resolved: the numeral atlas is a
