@@ -8,6 +8,8 @@
 use crate::*;
 use utoipa_axum::router::OpenApiRouter;
 
+pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
+    OpenApiRouter::new()
         .routes(utoipa_axum::routes!(
             crate::global_cbl::api::list_global_cbl_definitions,
             crate::global_cbl::api::get_reading_list_shared_definition,
