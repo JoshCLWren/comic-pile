@@ -333,6 +333,10 @@ export default function CblBrowserPage() {
   useEffect(() => {
     console.log('[dbg] state staleReview=', staleReview, 'selected=', !!selectedSource, 'deepLinked=', deepLinkedListId)
   }, [staleReview, selectedSource, deepLinkedListId])
+  useEffect(() => {
+    console.log('[dbg] MOUNT')
+    return () => console.log('[dbg] UNMOUNT')
+  }, [])
 
   const previewQuery = useQuery({
     queryKey: selectedSource
@@ -673,6 +677,7 @@ export default function CblBrowserPage() {
 
   /** Clear preview-only decisions when the selected source changes. */
   const resetSelectionState = () => {
+    console.log('[dbg] resetSelectionState', new Error('trace').stack?.split('\n').slice(1,6).join(' | '))
     setCustomizing(false)
     setConfirmOpen(false)
     setSeriesDecisions({})
