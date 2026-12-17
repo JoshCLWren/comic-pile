@@ -422,6 +422,8 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
+    // Undo can revert a rating correction, so affinity history must refit.
+    refreshIssueAffinity(client),
   ])
 }
 

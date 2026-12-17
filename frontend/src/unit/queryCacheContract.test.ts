@@ -705,7 +705,7 @@ describe('targeted cache effects', () => {
     // Exact-count guards restored: two queue-movement resets and the full
     // invalidation set below. No extra key may creep into either pass.
     expect(resetQueries).toHaveBeenCalledTimes(2)
-    expect(invalidateQueries).toHaveBeenCalledTimes(13)
+    expect(invalidateQueries).toHaveBeenCalledTimes(14)
     // The queue half is composed from the queue-movement effect, not re-implemented.
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.excluded.pages() })
@@ -738,6 +738,8 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
+    // Undo can revert a rating correction, so affinity history must refit.
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
 
     // SAFETY: mock call args are typed as `unknown[]`; narrowing the first arg
     // to the optional queryKey shape the test then indexes is the checked invariant.
