@@ -7112,7 +7112,7 @@
             "type": "integer"
           },
           "authored_fields": {
-            "description": "Source fields used to seed new adoptions.",
+            "description": "Execution decision record: fields a trusted edit propagates.",
             "items": {
               "type": "string"
             },
@@ -7194,7 +7194,7 @@
             "type": "string"
           },
           "personal_fields": {
-            "description": "Reader-owned fields independent of later template edits.",
+            "description": "Execution decision record: personal fields propagation preserves.",
             "items": {
               "type": "string"
             },
@@ -7270,7 +7270,7 @@
         "type": "object"
       },
       "GlobalCblDefinitionEdit": {
-        "description": "Result of a template edit. The legacy propagation count is always zero.",
+        "description": "Result of a trusted authored edit and its propagation.",
         "properties": {
           "definition": {
             "$ref": "#/components/schemas/GlobalCblDefinitionDetail"
@@ -7314,14 +7314,6 @@
             "type": "boolean"
           },
           "issue_id": {
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "my_issue_id": {
-            "description": "A uniquely resolved issue currently in the caller's personal list.",
             "format": "int32",
             "type": [
               "integer",
@@ -14747,14 +14739,6 @@
               "type": "integer"
             },
             "type": "array"
-          },
-          "external_issue_identity_id": {
-            "description": "Unambiguous catalog identity for an adopted source row, absent on personal extras.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
           },
           "gate": {
             "type": "string"
@@ -23389,7 +23373,7 @@
         "x-comicpile-native-v2": true
       },
       "patch": {
-        "description": "Trusted authored edit by the definition authority only. Updates template defaults for new adoptions only. Existing personal lists, order, and progress are unchanged.",
+        "description": "Trusted authored edit by the definition authority only. Propagates authored fields to every adopter's participation while preserving personal skipped entries and overlap decisions.",
         "operationId": "edit_global_cbl_definition_docs",
         "parameters": [
           {
@@ -26603,7 +26587,7 @@
             "description": "Reading List or CBL source not found"
           },
           "409": {
-            "description": "Stale version, unapproved manual removal, or conflicting personal graph; nothing changed"
+            "description": "Stale source/list version or unapproved manual removal; nothing changed"
           }
         },
         "security": [
@@ -26718,7 +26702,7 @@
             "description": "Reading List or snapshot not found"
           },
           "409": {
-            "description": "List changed or restored personal graph would conflict; nothing changed"
+            "description": "List changed after replacement; nothing changed"
           }
         },
         "security": [
