@@ -366,6 +366,64 @@ async fn frozen_replay_after_source_advances_returns_the_committed_receipt() {
     assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
 }
 
+/// #7110: a lost response recovered after the shared source is deactivated
+/// must still return the committed list. The durable receipt is checked
+/// before the active-source refusal, so the exact frozen replay navigates to
+/// the one canonical list; a fresh payload is still refused and writes
+/// nothing.
+#[tokio::test]
+async fn frozen_replay_after_source_deactivates_returns_the_committed_receipt() {
+    let (state, token, csrf, _guard) = setup().await;
+    let payload = frozen_payload(json!({}));
+    let (status, body) = post_commit(&state, &token, &csrf, payload.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{status} {body}");
+    assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
+
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "UPDATE cbl_source_lists SET active = FALSE WHERE id = $1",
+        &[&SOURCE_ID],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+
+    let (replay_status, replay_body) = post_commit(&state, &token, &csrf, payload).await;
+    assert_eq!(
+        replay_status,
+        StatusCode::CREATED,
+        "{replay_status} {replay_body}"
+    );
+    assert_eq!(replay_body, body, "receipt replay must be identical");
+    assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
+
+    // A matching payload from another reader must not reveal this receipt.
+    let (other_token, other_csrf) = create_test_user(&state).await;
+    let (other_status, other_body) =
+        post_commit(&state, &other_token, &other_csrf, frozen_payload(json!({}))).await;
+    assert_eq!(
+        other_status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{other_body}"
+    );
+    assert_eq!(other_body["detail"]["code"], "adoption_error");
+    assert!(other_body.get("custom_cbl_list_id").is_none());
+
+    let mut fresh = frozen_payload(json!({}));
+    fresh["idempotency_key"] = json!("7110-fresh-after-deactivate");
+    let (refused_status, refused_body) = post_commit(&state, &token, &csrf, fresh).await;
+    assert_eq!(
+        refused_status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{refused_status} {refused_body}"
+    );
+    assert_eq!(
+        refused_body["detail"]["message"], "CBL source list is not active",
+        "{refused_body}"
+    );
+    assert_eq!(adoption_counts(&state).await, (1, 228, 1, 1));
+}
+
 /// #7110 sibling-writer race: two concurrent commits carrying the same
 /// frozen request (the automatic ambiguous replay racing a manual
 /// "Retry original save") must converge on one list, one link and one
