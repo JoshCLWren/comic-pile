@@ -47,8 +47,8 @@ impl log::Log for FallbackRowRecorder {
                     }
                     if sql.contains("SELECT i.id, i.status::text")
                         && sql.contains("FROM unnest(")
-                        && (sql.contains("AS wanted(title, number)")
-                            || sql.contains("AS wanted(volume, number)"))
+                        && (sql.contains("AS keys(title, number)")
+                            || sql.contains("AS keys(volume, number)"))
                     {
                         capture.paired_fallback_queries += 1;
                     }

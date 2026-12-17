@@ -3901,6 +3901,9 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
         ascii_fold("t.title")
     );
     let issue_sql = ascii_fold("i.issue_number");
+    // Compute each ASCII title once per owned thread and use independent
+    // hashed membership lookups. A correlated OR over every requested key
+    // would repeat title/number normalization for every issue/key pair.
     let title_rows = if title_keys.is_empty() {
         Vec::new()
     } else {
@@ -3908,17 +3911,22 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
         tx.run_query(
             &format!(
                 r#"
-        SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title,
-               i.issue_number
-        FROM issues i
-        JOIN threads t ON t.id = i.thread_id
-        WHERE t.user_id = $1
-          AND EXISTS (
-              SELECT 1 FROM unnest($2::text[], $3::text[]) AS wanted(title, number)
-              WHERE ({title_sql} = wanted.title OR length(t.title) <> octet_length(t.title))
-                AND ({issue_sql} = wanted.number
-                     OR length(i.issue_number) <> octet_length(i.issue_number))
-          )
+        WITH wanted AS MATERIALIZED (
+            SELECT * FROM unnest($2::text[], $3::text[]) AS keys(title, number)
+        ), owned_threads AS MATERIALIZED (
+            SELECT t.id, t.title,
+                   CASE WHEN length(t.title) = octet_length(t.title) THEN {title_sql} END AS title_key
+            FROM threads t WHERE t.user_id = $1
+        )
+        SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title, i.issue_number
+        FROM issues i JOIN owned_threads t ON t.id = i.thread_id
+        WHERE CASE
+          WHEN t.title_key IS NULL AND length(i.issue_number) <> octet_length(i.issue_number)
+              THEN EXISTS (SELECT 1 FROM wanted)
+          WHEN t.title_key IS NULL THEN {issue_sql} IN (SELECT number FROM wanted)
+          WHEN length(i.issue_number) <> octet_length(i.issue_number) THEN t.title_key IN (SELECT title FROM wanted)
+          ELSE (t.title_key, {issue_sql}) IN (SELECT title, number FROM wanted)
+        END
         "#
             ),
             &[&user_id, &titles, &numbers],
@@ -3933,6 +3941,9 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
         tx.run_query(
             &format!(
                 r#"
+        WITH wanted AS MATERIALIZED (
+            SELECT * FROM unnest($2::text[], $3::text[]) AS keys(volume, number)
+        )
         SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title,
                i.issue_number, e.external_id
         FROM issues i
@@ -3942,12 +3953,11 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
         JOIN external_identities e ON e.id = m.external_identity_id
         WHERE t.user_id = $1
           AND e.provider = 'comicvine' AND e.entity_type = 'series'
-          AND EXISTS (
-              SELECT 1 FROM unnest($2::text[], $3::text[]) AS wanted(volume, number)
-              WHERE e.external_id = wanted.volume
-                AND ({issue_sql} = wanted.number
-                     OR length(i.issue_number) <> octet_length(i.issue_number))
-          )
+          AND e.external_id IN (SELECT volume FROM wanted)
+          AND CASE
+              WHEN length(i.issue_number) <> octet_length(i.issue_number) THEN TRUE
+              ELSE (e.external_id, {issue_sql}) IN (SELECT volume, number FROM wanted)
+          END
         "#
             ),
             &[&user_id, &volumes, &numbers],

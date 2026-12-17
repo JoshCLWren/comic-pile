@@ -178,7 +178,7 @@ async fn adoption_with_large_unrelated_library_still_resolves_scoped_candidates_
     );
 }
 
-async fn assert_scoped_transfer(growth: i32) -> (Value, Vec<i32>) {
+async fn assert_scoped_transfer(growth: i32) -> (Value, Vec<(String, String)>) {
     let (state, _guard) = database().await;
     let (token, csrf, user_id) =
         test_support::seeded_user::seed_user(&state, "cp-7109-scoped").await;
@@ -272,16 +272,17 @@ async fn assert_scoped_transfer(growth: i32) -> (Value, Vec<i32>) {
         title_thread_issues, 1,
         "the yeared candidate thread keeps exactly its one issue"
     );
-    let membership: Vec<i32> = conn
+    let rows = conn
         .query(
-            "SELECT issue_id FROM custom_cbl_entries WHERE list_id = $1 ORDER BY position",
+            "SELECT i.id, t.title, i.issue_number
+             FROM custom_cbl_entries e JOIN issues i ON i.id = e.issue_id
+             JOIN threads t ON t.id = i.thread_id
+             WHERE e.list_id = $1 ORDER BY e.position",
             &[&list_id],
         )
         .await
-        .expect("ordered membership")
-        .iter()
-        .map(|row| row.get(0))
-        .collect();
+        .expect("ordered membership");
+    let membership: Vec<i32> = rows.iter().map(|row| row.get(0)).collect();
     assert_eq!(&membership[..3], &[7199831, 7199811, 7199861]);
     assert!(!membership.contains(&7199851), "cross-pair decoy");
     assert!(!membership.contains(&7199871), "other reader's issue");
@@ -298,6 +299,7 @@ async fn assert_scoped_transfer(growth: i32) -> (Value, Vec<i32>) {
         post_commit_to(&state, &token, &csrf, SOURCE_LIST_ID, payload).await;
     assert_eq!(replay_status, StatusCode::CREATED);
     assert_eq!(replay, body, "receipt replay must preserve the response");
+    assert_eq!(body["selections"]["adopted_issue_ids"], json!(membership));
     let members = membership.len();
     // Positions 0-2 all carry issue number 0 and resolve through the one
     // confirmed series to the same owned issue, so membership dedupes to
@@ -307,7 +309,19 @@ async fn assert_scoped_transfer(growth: i32) -> (Value, Vec<i32>) {
         ENTRY_COUNT as usize - 2,
         "membership dedupes shared confirmed-series resolutions"
     );
-    (body, membership)
+    let ordered_keys = rows
+        .iter()
+        .map(|row| (row.get::<_, String>(1), row.get::<_, String>(2)))
+        .collect();
+    // Independent transactions can allocate different surrogate IDs to newly
+    // created issues. Compare every logical position across fixtures; the
+    // full ID sequence remains checked against each individual receipt.
+    let mut comparable_receipt = body;
+    comparable_receipt["selections"]
+        .as_object_mut()
+        .expect("receipt selections")
+        .remove("adopted_issue_ids");
+    (comparable_receipt, ordered_keys)
 }
 
 /// #7109 remainder: a candidate whose raw title/number differ from the Rust
