@@ -3612,161 +3612,58 @@ async fn reconcile_entries_impl<E: DbExec>(
             .await
             .map_err(|e| tx_db_error(e, ""))?,
     };
-    // Gather every lookup key once, then issue one bounded query per index.
-    // A long list no longer produces a query per source entry. The fallback
-    // candidates are scoped to this list's own title/number pairs and its
-    // confirmed ComicVine series (#7109 remainder): the previous load shipped
-    // the reader's whole library (every title and issue number) inside the
-    // transaction, so transfer and memory grew with library size even though
-    // the statement count was flat. Scoping by the entries' own normalized
-    // pairs plus the confirmed-series thread set keeps the resolved set
-    // identical — the Rust matcher below still decides every candidate — while
-    // work is now bounded by the source list, not the reader's library.
-    let mut scope_series: Vec<String> = Vec::new();
-    let mut scope_numbers: Vec<String> = Vec::new();
-    let mut scope_series_ids: Vec<String> = Vec::new();
+    // Normalize the exact requested tuples once. Do not form the Cartesian
+    // product of independent title/number or volume/number sets.
+    let mut title_keys = Vec::new();
+    let mut volume_keys = Vec::new();
+    let mut cvids = Vec::new();
     for row in &rows {
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let want_series = normalize_series_title_for_match(&series_name);
-        let want_issue = normalize_title_number(&issue_number);
-        if !want_series.is_empty() && !want_issue.is_empty() {
-            scope_series.push(want_series);
-            scope_numbers.push(want_issue);
+        let Some(cvid) = row.get::<_, Option<String>>(4) else {
+            continue;
+        };
+        let cvid = cvid.trim();
+        if cvid.is_empty() {
+            continue;
         }
-        let series_provider: Option<String> = row.get(7);
-        let series_external_id: Option<String> = row.get(8);
-        if series_provider
+        cvids.push(cvid.to_string());
+        let title = normalize_series_title_for_match(&series_name);
+        let number = normalize_title_number(&issue_number);
+        if number.is_empty() {
+            continue;
+        }
+        if !title.is_empty() {
+            title_keys.push((title, number.clone()));
+        }
+        if row
+            .get::<_, Option<String>>(7)
             .as_deref()
-            .map(|p| p.eq_ignore_ascii_case("comicvine"))
-            .unwrap_or(false)
+            .is_some_and(|p| p.eq_ignore_ascii_case("comicvine"))
         {
-            if let Some(sid) = series_external_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                scope_series_ids.push(sid.to_string());
+            if let Some(volume) = row.get::<_, Option<String>>(8) {
+                let volume = volume.trim();
+                if !volume.is_empty() {
+                    volume_keys.push((volume.to_string(), number));
+                }
             }
         }
     }
-    sort_dedup(&mut scope_series);
-    sort_dedup(&mut scope_series_ids);
-    let fallback_index = load_owned_issue_fallback_index(
-        tx,
-        user_id,
-        &scope_series,
-        &scope_numbers,
-        &scope_series_ids,
-    )
-    .await?;
-
-    let mut cvids: Vec<String> = Vec::new();
-    let mut candidate_issue_ids: Vec<i32> = Vec::new();
-    let mut candidate_thread_ids: Vec<i32> = Vec::new();
-    let mut series_ids: Vec<String> = Vec::new();
-    for row in &rows {
-        let comicvine_issue_id: Option<String> = row.get(4);
-        if let Some(cvid) = comicvine_issue_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            cvids.push(cvid.to_string());
-        }
-        let series_provider: Option<String> = row.get(7);
-        let series_external_id: Option<String> = row.get(8);
-        if series_provider
-            .as_deref()
-            .map(|p| p.eq_ignore_ascii_case("comicvine"))
-            .unwrap_or(false)
-        {
-            if let Some(sid) = series_external_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                series_ids.push(sid.to_string());
-            }
-        }
-        let series_name: String = row.get(2);
-        let issue_number: String = row.get(3);
-        let want_series = normalize_series_title_for_match(&series_name);
-        let want_issue = normalize_title_number(&issue_number);
-        let matches: Vec<(i32, Option<String>, Option<String>, i32)> =
-            if want_series.is_empty() || want_issue.is_empty() {
-                Vec::new()
-            } else {
-                fallback_index
-                    .matches_for(&want_series, &want_issue)
-                    .map(|owned| {
-                        (
-                            owned.id,
-                            owned.status.clone(),
-                            owned.read_at.clone(),
-                            owned.thread_id,
-                        )
-                    })
-                    .collect()
-            };
-        for m in &matches {
-            candidate_issue_ids.push(m.0);
-            candidate_thread_ids.push(m.3);
-        }
-    }
+    sort_dedup(&mut title_keys);
+    sort_dedup(&mut volume_keys);
     sort_dedup(&mut cvids);
-    sort_dedup(&mut series_ids);
+    let fallback_index =
+        load_owned_issue_fallback_index(tx, user_id, &title_keys, &volume_keys).await?;
+    // Only rows that actually passed Rust's matching need issue/series
+    // mapping guards. Do not reload every issue in a confirmed volume.
+    let mut candidate_issue_ids: Vec<_> = fallback_index.rows.iter().map(|row| row.id).collect();
+    let mut candidate_thread_ids: Vec<_> = fallback_index
+        .rows
+        .iter()
+        .map(|row| row.thread_id)
+        .collect();
     sort_dedup(&mut candidate_issue_ids);
     sort_dedup(&mut candidate_thread_ids);
-
-    // Expand the candidate set with threads (and their issues) that are confirmed
-    // to any of the entries' ComicVine series ids. This is required for the
-    // confirmed-series fallback to resolve entries whose owned thread title
-    // differs from the CBL series name.
-    if !series_ids.is_empty() {
-        let id_rows = tx
-            .run_query(
-                "SELECT id FROM external_identities WHERE provider='comicvine' AND entity_type='series' AND external_id = ANY($1)",
-                &[&series_ids],
-            )
-            .await
-            .map_err(|e| tx_db_error(e, ""))?;
-        let series_identity_ids: Vec<i32> = id_rows.into_iter().map(|r| r.get(0)).collect();
-        if !series_identity_ids.is_empty() {
-            let thread_rows = tx
-                .run_query(
-                    r#"
-            SELECT tesm.thread_id
-            FROM thread_external_series_mappings tesm
-            JOIN threads t ON t.id = tesm.thread_id
-            WHERE tesm.external_identity_id = ANY($1)
-              AND tesm.status = 'confirmed'
-              AND t.user_id = $2
-            "#,
-                    &[&series_identity_ids, &user_id],
-                )
-                .await
-                .map_err(|e| tx_db_error(e, ""))?;
-            let extra_thread_ids: Vec<i32> = thread_rows.into_iter().map(|r| r.get(0)).collect();
-            for tid in &extra_thread_ids {
-                candidate_thread_ids.push(*tid);
-            }
-            sort_dedup(&mut candidate_thread_ids);
-            if !extra_thread_ids.is_empty() {
-                let issue_rows = tx
-                    .run_query(
-                        "SELECT id FROM issues WHERE thread_id = ANY($1)",
-                        &[&extra_thread_ids],
-                    )
-                    .await
-                    .map_err(|e| tx_db_error(e, ""))?;
-                for r in issue_rows {
-                    candidate_issue_ids.push(r.get(0));
-                }
-                sort_dedup(&mut candidate_issue_ids);
-            }
-        }
-    }
 
     let identity_index = load_adoption_identity_index(
         tx,
@@ -3981,46 +3878,20 @@ impl OwnedIssueFallbackIndex {
     }
 }
 
-/// Load only the owned rows that can possibly feed fallback resolution for
-/// one source list (#7109 remainder): title/number candidates whose
-/// normalized pair is among the list's own pairs, plus every issue of threads
-/// confirmed to the list's ComicVine series (the confirmed-series fallback
-/// matches by number inside those threads regardless of title). The previous
-/// load read the reader's entire library; scoping keeps transfer and memory
-/// bounded by the source list.
-///
-/// The SQL predicate is a TRUE superset by construction, never an
-/// approximate mirror of Rust normalization:
-///
-/// * For ASCII-only titles/numbers, `translate()` folds A-Z exactly as
-///   Rust's `to_lowercase()`, `[[:space:]]` collapses exactly the ASCII
-///   whitespace Rust's `split_whitespace()` splits, and the trailing-year
-///   strip is identical — so the SQL key equals the Rust key.
-/// * Any row containing a non-ASCII byte is admitted unconditionally
-///   (`length(x) <> octet_length(x)` in UTF-8). Rust's Unicode case folding
-///   and White_Space set (dotted capital I `İ`, narrow no-break space
-///   `U+202F`, Kelvin sign, NBSP, etc.) can diverge from PostgreSQL's
-///   locale-dependent `lower()`/`[[:space:]]`; admitting those rows means the
-///   SQL filter can never drop a candidate the Rust matcher would accept.
-///
-/// Rust re-normalizes every returned row and `OwnedIssueFallbackIndex` decides
-/// exact membership, as in #7180; over-admitted rows are simply never looked
-/// up. Two statements, independent of library size and entry count.
+/// Fetch coupled source keys, not whole confirmed volumes. For a non-ASCII
+/// field, keep a conservative superset for that field only: the other field
+/// still narrows candidates. Rust remains the exact Unicode matcher. Thus
+/// transferred rows are scoped for ASCII keys, not a strict bound for every
+/// possible Unicode library or for genuine duplicate candidates.
 async fn load_owned_issue_fallback_index<E: DbExec>(
     tx: &E,
     user_id: i32,
-    series_norms: &[String],
-    issue_norms: &[String],
-    series_external_ids: &[String],
+    title_keys: &[(String, String)],
+    volume_keys: &[(String, String)],
 ) -> Result<OwnedIssueFallbackIndex, ApiError> {
-    // ASCII-exact mirror of Rust's normalization. `translate()` is used
-    // instead of `lower()` so the fold is locale-independent (Turkish `I`
-    // would otherwise fold to dotless `ı`). Non-ASCII rows are admitted by
-    // the conservative branch in the predicate below, so this mirror only
-    // has to be exact for ASCII input.
     let ascii_fold = |column: &str| {
         format!(
-            "translate(btrim(regexp_replace(replace({column}, chr(160), ' '), \
+            "translate(btrim(regexp_replace({column} COLLATE \"C\", \
              '[[:space:]]+', ' ', 'g')), \
              'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
         )
@@ -4029,41 +3900,52 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
         "regexp_replace({}, ' \\([0-9][0-9][0-9][0-9]\\)$', '')",
         ascii_fold("t.title")
     );
-    let title_plain_sql = ascii_fold("t.title");
     let issue_sql = ascii_fold("i.issue_number");
-    // Superset guard: a non-ASCII byte means Unicode folding/whitespace could
-    // diverge from PostgreSQL, so admit the row regardless of the normalized
-    // keys. In UTF-8, length <> octet_length exactly when a row is non-ASCII.
-    let non_ascii_sql = "length(t.title) <> octet_length(t.title) \
-         OR length(i.issue_number) <> octet_length(i.issue_number)";
-    let mut rows = Vec::new();
-    if !series_norms.is_empty() {
-        rows.extend(
-            tx.run_query(
-                &format!(
-                    r#"
-        SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title,
-               i.issue_number
-        FROM issues i
-        JOIN threads t ON t.id = i.thread_id
-        WHERE t.user_id = $1
-          AND (({issue_sql} = ANY($3)
-                AND ({title_sql} = ANY($2) OR {title_plain_sql} = ANY($2)))
-               OR {non_ascii_sql})
-        "#
-                ),
-                &[&user_id, &series_norms, &issue_norms],
-            )
-            .await
-            .map_err(|e| tx_db_error(e, ""))?,
-        );
-    }
-    if !series_external_ids.is_empty() {
-        rows.extend(
-            tx.run_query(
+    // Compute each ASCII title once per owned thread and use independent
+    // hashed membership lookups. A correlated OR over every requested key
+    // would repeat title/number normalization for every issue/key pair.
+    let title_rows = if title_keys.is_empty() {
+        Vec::new()
+    } else {
+        let (titles, numbers): (Vec<_>, Vec<_>) = title_keys.iter().cloned().unzip();
+        tx.run_query(
+            &format!(
                 r#"
+        WITH wanted AS MATERIALIZED (
+            SELECT * FROM unnest($2::text[], $3::text[]) AS keys(title, number)
+        ), owned_threads AS MATERIALIZED (
+            SELECT t.id, t.title,
+                   CASE WHEN length(t.title) = octet_length(t.title) THEN {title_sql} END AS title_key
+            FROM threads t WHERE t.user_id = $1
+        )
+        SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title, i.issue_number
+        FROM issues i JOIN owned_threads t ON t.id = i.thread_id
+        WHERE CASE
+          WHEN t.title_key IS NULL AND length(i.issue_number) <> octet_length(i.issue_number)
+              THEN EXISTS (SELECT 1 FROM wanted)
+          WHEN t.title_key IS NULL THEN {issue_sql} IN (SELECT number FROM wanted)
+          WHEN length(i.issue_number) <> octet_length(i.issue_number) THEN t.title_key IN (SELECT title FROM wanted)
+          ELSE (t.title_key, {issue_sql}) IN (SELECT title, number FROM wanted)
+        END
+        "#
+            ),
+            &[&user_id, &titles, &numbers],
+        )
+        .await
+        .map_err(|e| tx_db_error(e, ""))?
+    };
+    let volume_rows = if volume_keys.is_empty() {
+        Vec::new()
+    } else {
+        let (volumes, numbers): (Vec<_>, Vec<_>) = volume_keys.iter().cloned().unzip();
+        tx.run_query(
+            &format!(
+                r#"
+        WITH wanted AS MATERIALIZED (
+            SELECT * FROM unnest($2::text[], $3::text[]) AS keys(volume, number)
+        )
         SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title,
-               i.issue_number
+               i.issue_number, e.external_id
         FROM issues i
         JOIN threads t ON t.id = i.thread_id
         JOIN thread_external_series_mappings m
@@ -4071,31 +3953,60 @@ async fn load_owned_issue_fallback_index<E: DbExec>(
         JOIN external_identities e ON e.id = m.external_identity_id
         WHERE t.user_id = $1
           AND e.provider = 'comicvine' AND e.entity_type = 'series'
-          AND e.external_id = ANY($2)
-        "#,
-                &[&user_id, &series_external_ids],
-            )
-            .await
-            .map_err(|e| tx_db_error(e, ""))?,
-        );
+          AND e.external_id IN (SELECT volume FROM wanted)
+          AND CASE
+              WHEN length(i.issue_number) <> octet_length(i.issue_number) THEN TRUE
+              ELSE (e.external_id, {issue_sql}) IN (SELECT volume, number FROM wanted)
+          END
+        "#
+            ),
+            &[&user_id, &volumes, &numbers],
+        )
+        .await
+        .map_err(|e| tx_db_error(e, ""))?
+    };
+    // Observe transfer before Rust filtering or deduplication. No row content
+    // or owner identifiers are logged.
+    tracing::debug!(
+        target: "comicpile::adoption_fallback_rows",
+        title_rows = title_rows.len(),
+        volume_rows = volume_rows.len(),
+        "adoption fallback query results before filtering"
+    );
+    let mut out = Vec::new();
+    for (raw, by_volume) in title_rows
+        .iter()
+        .map(|row| (row, false))
+        .chain(volume_rows.iter().map(|row| (row, true)))
+    {
+        let title: String = raw.get(4);
+        let number: String = raw.get(5);
+        let series_norm = normalize_series_title_for_match(&title);
+        let issue_norm = normalize_title_number(&number);
+        let matched = if by_volume {
+            let volume: String = raw.get(6);
+            volume_keys
+                .binary_search(&(volume, issue_norm.clone()))
+                .is_ok()
+        } else {
+            title_keys
+                .binary_search(&(series_norm.clone(), issue_norm.clone()))
+                .is_ok()
+        };
+        if matched {
+            out.push(OwnedIssueFallbackRow {
+                id: raw.get(0),
+                status: raw.get(1),
+                read_at: raw.get(2),
+                thread_id: raw.get(3),
+                series_norm,
+                issue_norm,
+            });
+        }
     }
-    // A thread confirmed to a listed series can satisfy both scopes; keep one
-    // row per owned issue so match counts (unique vs ambiguous) are unchanged.
-    rows.sort_by_key(|row| row.get::<_, i32>(0));
-    rows.dedup_by_key(|row| row.get::<_, i32>(0));
-    let mut out = Vec::with_capacity(rows.len());
-    for row in &rows {
-        let ttitle: String = row.get(4);
-        let inum: String = row.get(5);
-        out.push(OwnedIssueFallbackRow {
-            id: row.get(0),
-            status: row.get(1),
-            read_at: row.get(2),
-            thread_id: row.get(3),
-            series_norm: normalize_series_title_for_match(&ttitle),
-            issue_norm: normalize_title_number(&inum),
-        });
-    }
+    // Keep unique vs. ambiguous resolution semantics when both scopes match.
+    out.sort_unstable_by_key(|row| row.id);
+    out.dedup_by_key(|row| row.id);
     Ok(OwnedIssueFallbackIndex::from_rows(out))
 }
 
