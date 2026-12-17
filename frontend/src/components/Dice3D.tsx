@@ -13,7 +13,7 @@ import {
   createComicTextureAtlas,
   type NumberNormals,
 } from './diceComicAtlas'
-import type { Dice3DProps, DiceRollLaunch, DiceSide } from './diceTypes'
+import type { Dice3DProps, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
 import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
@@ -29,6 +29,7 @@ import {
   getThrowAxis,
   getThrowCruiseSpeed,
   getThrowTumbleAngle,
+  getThrowTumbleSpeed,
   getThrowLandingRotation,
   quatAxisAngle,
   quatFromEuler,
@@ -55,6 +56,7 @@ export default function Dice3D({
   onSettled = null,
   reducedMotion,
   idlePaused = false,
+  launch = null,
   onPreviewFace = null,
 }: Dice3DProps) {
   const [showArtFallback, setShowArtFallback] = useState(false)
@@ -87,7 +89,13 @@ export default function Dice3D({
   const previewFaceRef = useRef<number | null>(null)
   const onPreviewFaceRef = useRef(onPreviewFace)
   onPreviewFaceRef.current = onPreviewFace
-  const tumbleElapsedRef = useRef(0)
+  // One continuous pointer-seeded throw (#7234): a closed-form tumble from the
+  // activation pose, then a shortest-arc landing onto the authoritative face.
+  const throwAxisRef = useRef<ThrowAxis>(getThrowAxis(0, sides))
+  const throwCruiseRef = useRef(getThrowCruiseSpeed(0))
+  const throwBaseRef = useRef<Quat | null>(null)
+  const throwStartedAtRef = useRef<number | null>(null)
+  const throwSpeedRef = useRef(0)
   // Pose and clock of the current idle rotation; cleared whenever another phase moves the die (#7233).
   const idleMotionRef = useRef<{ base: FaceRotation; elapsed: number; seed: number } | null>(null)
   const idleSeedRef = useRef(0)
