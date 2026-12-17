@@ -640,7 +640,7 @@ export default function RollPage() {
                 <LastReadStrip
                   view={lastRead}
                   onDismiss={() => setDismissedLastReadKey(lastReadKey)}
-                  onRollAgain={actions.handleRoll}
+                  onRollAgain={() => actions.handleRoll()}
                   embedded
                 />
               </FloatingPanel>

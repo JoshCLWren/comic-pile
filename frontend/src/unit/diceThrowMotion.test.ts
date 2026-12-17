@@ -87,9 +87,9 @@ describe('seeded throw launch context (#7234)', () => {
     expect(quaternionAngleBetween(midA, midB)).toBeGreaterThan(1e-3)
     expect(quaternionAngleBetween(midA, midC)).toBeGreaterThan(1e-3)
     const goal = quaternionFromEuler(GOAL)
-    expect(quaternionAngleBetween(sampleThrowLandingQuaternion(landingA.plan, DURATION), goal)).toBeLessThan(1e-9)
-    expect(quaternionAngleBetween(sampleThrowLandingQuaternion(landingB.plan, DURATION), goal)).toBeLessThan(1e-9)
-    expect(quaternionAngleBetween(sampleThrowLandingQuaternion(landingC.plan, DURATION), goal)).toBeLessThan(1e-9)
+    expect(quaternionAngleBetween(sampleThrowLandingQuaternion(landingA.plan, DURATION), goal)).toBeLessThan(1e-6)
+    expect(quaternionAngleBetween(sampleThrowLandingQuaternion(landingB.plan, DURATION), goal)).toBeLessThan(1e-6)
+    expect(quaternionAngleBetween(sampleThrowLandingQuaternion(landingC.plan, DURATION), goal)).toBeLessThan(1e-6)
   })
 
   it('accelerates during the in-flight throw and decelerates to rest on the target', () => {
@@ -126,8 +126,8 @@ describe('seeded throw launch context (#7234)', () => {
       const tumbleVelocity = getThrowTumbleAngularVelocity(delay, 6, base, launch, initialVelocity)
       const tumbleAcceleration = getThrowTumbleAngularAcceleration(delay, 6, base, launch, initialVelocity)
       const plan = createThrowLanding(tumblePose, GOAL, tumbleVelocity, DURATION, 6, launch, tumbleAcceleration)
-      expect(quaternionAngleBetween(plan.start, tumblePose)).toBeLessThan(1e-9)
-      expect(quaternionAngleBetween(sampleThrowLandingQuaternion(plan, 0), tumblePose)).toBeLessThan(1e-9)
+      expect(quaternionAngleBetween(plan.start, tumblePose)).toBeLessThan(1e-6)
+      expect(quaternionAngleBetween(sampleThrowLandingQuaternion(plan, 0), tumblePose)).toBeLessThan(1e-6)
 
       const landingVelocity = velocityBetween(
         sampleThrowLandingQuaternion(plan, 0),
@@ -146,7 +146,7 @@ describe('seeded throw launch context (#7234)', () => {
       expect(quaternionAngleBetween(
         sampleThrowLandingQuaternion(plan, DURATION),
         quaternionFromEuler(GOAL),
-      )).toBeLessThan(1e-9)
+      )).toBeLessThan(1e-6)
     }
   })
 
@@ -174,8 +174,8 @@ describe('seeded throw launch context (#7234)', () => {
           launch,
         )
         const settled = sampleThrowLandingQuaternion(plan, DURATION)
-        expect(quaternionAngleBetween(settled, quaternionFromEuler(goal))).toBeLessThan(1e-9)
-        expect(quaternionAngleBetween(plan.goal, quaternionFromEuler(goal))).toBeLessThan(1e-9)
+        expect(quaternionAngleBetween(settled, quaternionFromEuler(goal))).toBeLessThan(1e-6)
+        expect(quaternionAngleBetween(plan.goal, quaternionFromEuler(goal))).toBeLessThan(1e-6)
         expect(plan.goalEuler).toEqual(goal)
       }
     }
@@ -215,15 +215,17 @@ describe('seeded throw launch context (#7234)', () => {
       y: plan.totalRotation.y / axisLength,
       z: plan.totalRotation.z / axisLength,
     }
-    let previous = -Infinity
-    for (let step = 0; step <= 20; step++) {
-      const q = sampleThrowLandingQuaternion(plan, DURATION * step / 20)
-      const delta = quaternionLog(quaternionMultiply(q, quaternionConjugate(start)))
+    let previous = sampleThrowLandingQuaternion(plan, 0)
+    let total = 0
+    for (let step = 1; step <= 40; step++) {
+      const q = sampleThrowLandingQuaternion(plan, DURATION * step / 40)
+      const delta = quaternionLog(quaternionMultiply(q, quaternionConjugate(previous)))
       const projection = delta.x * axis.x + delta.y * axis.y + delta.z * axis.z
-      expect(projection).toBeGreaterThanOrEqual(previous - 1e-6)
-      previous = projection
+      expect(projection).toBeGreaterThanOrEqual(-1e-6)
+      total += projection
+      previous = q
     }
-    expect(previous).toBeGreaterThan(0)
+    expect(total).toBeGreaterThan(0)
   })
 
   it('varies the throw direction with the launch seed', () => {

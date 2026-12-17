@@ -440,17 +440,23 @@ export default function Dice3D({
             let initialAcceleration: RotationVector = { x: 0, y: 0, z: 0 }
             let startedAt: number
             if (tumble) {
-              if (tumble.startedAt == null) tumble.startedAt = timestamp - FRAME_FALLBACK_MS
-              const throwElapsed = Math.max(0, timestamp - tumble.startedAt)
-              start = getThrowTumbleQuaternion(
-                throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
-              )
-              initialVelocity = getThrowTumbleAngularVelocity(
-                throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
-              )
-              initialAcceleration = getThrowTumbleAngularAcceleration(
-                throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
-              )
+              if (tumble.startedAt == null) {
+                // The response arrived before the first tumble frame: continue
+                // from the exact current pose and launch velocity.
+                start = tumble.base
+                initialVelocity = tumble.initialVelocity
+              } else {
+                const throwElapsed = Math.max(0, timestamp - tumble.startedAt)
+                start = getThrowTumbleQuaternion(
+                  throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
+                )
+                initialVelocity = getThrowTumbleAngularVelocity(
+                  throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
+                )
+                initialAcceleration = getThrowTumbleAngularAcceleration(
+                  throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
+                )
+              }
               startedAt = timestamp
               tumbleRef.current = null
             } else {
@@ -460,7 +466,7 @@ export default function Dice3D({
                 z: currentMesh.rotation.z,
               })
               initialVelocity = getThrowInitialVelocity(sides, launchRef.current)
-              startedAt = timestamp - FRAME_FALLBACK_MS
+              startedAt = timestamp
             }
             landing.plan = createThrowLanding(
               start,
