@@ -63,6 +63,69 @@ export interface DiceSpinCommand {
   identityLabel?: string | null
 }
 
+/**
+ * Browser-owned launch context for one accepted Roll activation (#7234).
+ * The normalized pointer position and fresh entropy shape the local throw
+ * trajectory only: it is never sent to the API and never influences the
+ * authoritative winner.
+ */
+export interface DiceRollLaunch {
+  /** Normalized local pointer position at activation, clamped to [0, 1]. */
+  pointerX: number
+  pointerY: number
+  /** Fresh per-activation entropy, so a repeat click still varies the path. */
+  seed: number
+}
+
+/** Neutral pointer position for keyboard and assistive activation (#7234). */
+export const NEUTRAL_ROLL_POINTER = 0.5
+
+function clampUnit(value: number): number {
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : NEUTRAL_ROLL_POINTER
+}
+
+function freshEntropy(): number {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buffer = new Uint32Array(1)
+    crypto.getRandomValues(buffer)
+    return buffer[0] >>> 0
+  }
+  return Math.floor(Math.random() * 0x100000000) >>> 0
+}
+
+/**
+ * Deterministic seed mix for one activation: the normalized pointer position
+ * contributes trajectory shape and the entropy contributes freshness, so the
+ * same coordinates on a repeat activation still produce a different seed.
+ */
+export function mixRollLaunchSeed(pointerX: number, pointerY: number, entropy: number): number {
+  let hash = 2166136261
+  const mix = (value: number) => {
+    hash = Math.imul(hash ^ (value >>> 0), 16777619) >>> 0
+  }
+  mix(Math.round(clampUnit(pointerX) * 0xffff))
+  mix(Math.round(clampUnit(pointerY) * 0xffff))
+  mix(entropy >>> 0)
+  return hash
+}
+
+/** Build the launch context for one activation at a normalized position. */
+export function createRollLaunch(
+  pointerX: number = NEUTRAL_ROLL_POINTER,
+  pointerY: number = NEUTRAL_ROLL_POINTER,
+): DiceRollLaunch {
+  const x = clampUnit(pointerX)
+  const y = clampUnit(pointerY)
+  return { pointerX: x, pointerY: y, seed: mixRollLaunchSeed(x, y, freshEntropy()) }
+}
+
+/** Runtime shape guard: callers may hand a stray event object to `handleRoll`. */
+export function isDiceRollLaunch(value: unknown): value is DiceRollLaunch {
+  if (typeof value !== 'object' || value === null) return false
+  const seed = (value as DiceRollLaunch).seed
+  return typeof seed === 'number' && Number.isFinite(seed)
+}
+
 export interface Dice3DProps {
   sides?: DiceSide
   value?: number
@@ -89,6 +152,11 @@ export interface Dice3DProps {
   reducedMotion?: boolean
   /** Pause idle motion while a candidate/inspection surface owns attention. */
   idlePaused?: boolean
+  /**
+   * Browser-owned launch context for the current activation (#7234). Shapes
+   * the continuous throw's trajectory only; never sent to the API.
+   */
+  launch?: DiceRollLaunch | null
   /** Presentation-only comic showcase; reports the face most directly facing the reader. */
   onPreviewFace?: ((face: number | null) => void) | null
 }
