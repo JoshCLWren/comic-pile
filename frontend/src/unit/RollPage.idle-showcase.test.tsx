@@ -92,6 +92,7 @@ const SCENE_A = {
   display_name: 'Grant Morrison',
   average_rating: 8.4,
   ratings_count: 12,
+  credited_roles: ['writer'],
   coverage: COVERAGE,
   issues: Array.from({ length: 8 }, (_, index) => sceneIssue(101 + index, 'Batman', 9 - index * 0.2)),
 }
@@ -101,6 +102,7 @@ const SCENE_B = {
   display_name: 'Jeff Lemire',
   average_rating: 7.1,
   ratings_count: 20,
+  credited_roles: ['writer'],
   coverage: COVERAGE,
   issues: Array.from({ length: 8 }, (_, index) => sceneIssue(201 + index, 'Animal Man', 7.5 - index * 0.1)),
 }
