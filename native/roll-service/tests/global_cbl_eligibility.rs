@@ -123,6 +123,31 @@ async fn adopters_share_authored_order_but_keep_private_eligibility() {
         2
     );
 
+    for (reader, expected) in [
+        (&reader_b, [Some(7201), Some(7202), Some(7203)]),
+        (&reader_c, [Some(7301), None, None]),
+    ] {
+        let (status, detail) = authed(
+            &state,
+            "GET",
+            &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}"),
+            reader,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        let mapped = detail["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["my_issue_id"].as_i64())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            mapped, expected,
+            "mapping is scoped to the caller's personal list"
+        );
+    }
+
     let conn = state.pool.get().await.unwrap();
     let definitions: i64 = conn
         .query_one(
