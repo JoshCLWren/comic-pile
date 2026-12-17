@@ -6,7 +6,6 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
@@ -29,19 +28,13 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         .merge(thread_ordering::contract_routes().split_for_parts().0)
         // #5977: canonical AIP-122 spelling of the related-thread read.
         .merge(threads_v2::contract_routes().split_for_parts().0)
-        // #5976: canonical v2 thread reading-eligibility reads.
-        .route(
-            "/api/v2/threads/{thread_id}/eligibility",
-            get(thread_eligibility::get_thread_eligibility_v2),
-        )
-        .route(
-            "/api/v2/threads:explainEligibility",
-            post(thread_eligibility::explain_eligibility_v2),
-        )
+        // #5976/#6762: canonical v2 thread reading-eligibility reads,
+        // registered from their handlers.
+        .merge(thread_eligibility::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     let mut doc = crate::thread_ordering::contract_routes().into_openapi();
-    doc = doc.merge_from(crate::thread_eligibility::ThreadEligibilityV2Api::openapi());
+    doc = doc.merge_from(crate::thread_eligibility::contract_routes().into_openapi());
     doc
 }
