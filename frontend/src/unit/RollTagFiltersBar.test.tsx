@@ -205,6 +205,9 @@ describe('RollTagFiltersBar (#6512)', () => {
         />
       </>,
     )
+    // #6941: the Filters bar rides in the idle toolbar once, beside the pool;
+    // ThreadPool no longer renders it, so there are no duplicate filter controls.
+    expect(screen.getAllByTestId('roll-tag-filters')).toHaveLength(1)
     expect(screen.getByText(/every series is filtered out/i)).toBeInTheDocument()
     expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Filters, 3 active' })).toBeInTheDocument()
