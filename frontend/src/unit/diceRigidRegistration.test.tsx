@@ -5,6 +5,7 @@ import Dice3D from '../components/Dice3D'
 import { DiceArtLayer } from '../components/diceArtLayer'
 import type { FaceFrame } from '../components/diceArtProjection'
 import { SPIN_DURATION_MS } from '../components/diceMotion'
+import { mixRollLaunchSeed } from '../components/diceTypes'
 import { cast } from '../utils/cast'
 
 // Real Three geometry, rotations and matrices; only the GPU is substituted in
@@ -150,6 +151,67 @@ describe('rigid die artwork registration (#6046)', () => {
     } finally {
       layer.dispose()
     }
+  })
+
+  it('seeds the continuous throw from launch context and reproduces the same path (#7234)', () => {
+    // SAFETY: the atlas painter only uses these 2D context operations.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
+      fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(),
+    }))
+    const run = (seed: number) => {
+      let nextId = 0
+      const callbacks = new Map<number, FrameRequestCallback>()
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        callbacks.set(++nextId, callback)
+        return nextId
+      })
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => { callbacks.delete(id) })
+      const tick = (timestamp: number) => {
+        const batch = [...callbacks.values()]
+        callbacks.clear()
+        act(() => { batch.forEach((callback) => callback(timestamp)) })
+      }
+      const onSettled = vi.fn()
+      const launch = { pointerX: 0.25, pointerY: 0.75, seed }
+      const { container, rerender, unmount } = render(
+        <Dice3D sides={6} value={1} isRolling launch={launch} onSettled={onSettled} />,
+      )
+      tick(1000)
+      tick(1160)
+      const tumblePose = container.querySelector('.dice-3d')?.getAttribute('data-die-rotation')
+      rerender(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launch}
+          onSettled={onSettled}
+          spin={{ token: 9, face: 3, issueId: 102, threadId: 902, identityLabel: 'Fixture 3' }}
+        />,
+      )
+      tick(1300)
+      const landingPose = container.querySelector('.dice-3d')?.getAttribute('data-die-rotation')
+      for (let at = 1300 + 16; at <= 1300 + SPIN_DURATION_MS + 16; at += 16) tick(at)
+      const root = container.querySelector('.dice-3d')
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(9, 3)
+      const settledFace = root?.getAttribute('data-settled-face')
+      const settledRotation = root?.getAttribute('data-die-rotation')
+      unmount()
+      return { tumblePose, landingPose, settledFace, settledRotation }
+    }
+    const seedA = mixRollLaunchSeed(0.2, 0.3, 101)
+    const seedB = mixRollLaunchSeed(0.8, 0.4, 101)
+    const seedC = mixRollLaunchSeed(0.2, 0.3, 202)
+    const first = run(seedA)
+    expect(run(seedA)).toEqual(first)
+    const pointerVariant = run(seedB)
+    const entropyVariant = run(seedC)
+    expect(pointerVariant.tumblePose).not.toBe(first.tumblePose)
+    expect(entropyVariant.tumblePose).not.toBe(first.tumblePose)
+    expect(pointerVariant.settledFace).toBe('3')
+    expect(entropyVariant.settledFace).toBe('3')
+    expect(pointerVariant.settledRotation).toBe(first.settledRotation)
+    expect(entropyVariant.settledRotation).toBe(first.settledRotation)
   })
 
   it('does not retrace the entire authoritative spin backwards when landing on its starting face', () => {
