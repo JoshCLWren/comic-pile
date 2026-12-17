@@ -104,11 +104,7 @@ async fn seed_source(state: &Arc<AppState>) {
     .expect("seed hold source");
 }
 
-async fn eligible_issue_ids(
-    state: &Arc<AppState>,
-    token: &str,
-    csrf: &str,
-) -> Vec<i32> {
+async fn eligible_issue_ids(state: &Arc<AppState>, token: &str, csrf: &str) -> Vec<i32> {
     let (status, body) = authed_json(
         state,
         "GET",
@@ -127,12 +123,7 @@ async fn eligible_issue_ids(
         .collect()
 }
 
-async fn mark_read(
-    state: &Arc<AppState>,
-    token: &str,
-    csrf: &str,
-    issue_id: i32,
-) -> Value {
+async fn mark_read(state: &Arc<AppState>, token: &str, csrf: &str, issue_id: i32) -> Value {
     let (status, body) = authed_json(
         state,
         "PATCH",
@@ -157,8 +148,7 @@ async fn mark_read(
 #[tokio::test]
 async fn adoption_update_preserves_hold_gate_and_projects_queue_and_roll_7109() {
     let (state, _guard) = database().await;
-    let (token, csrf, user_id) =
-        test_support::seeded_user::seed_user(&state, "cp-7109-hold").await;
+    let (token, csrf, user_id) = test_support::seeded_user::seed_user(&state, "cp-7109-hold").await;
     seed_source(&state).await;
 
     let initial_payload = json!({
@@ -174,9 +164,7 @@ async fn adoption_update_preserves_hold_gate_and_projects_queue_and_roll_7109() 
     assert_eq!(initial["created_positions"], json!([0, 1, 2]), "{initial}");
     assert_eq!(initial["reused_positions"], json!([]), "{initial}");
     assert_eq!(initial["unresolved_positions"], json!([]), "{initial}");
-    let list_id = initial["custom_cbl_list_id"]
-        .as_i64()
-        .expect("list id") as i32;
+    let list_id = initial["custom_cbl_list_id"].as_i64().expect("list id") as i32;
 
     let conn = db::checkout(&state).await.expect("verify connection");
     let entries: Vec<(i32, i32)> = conn

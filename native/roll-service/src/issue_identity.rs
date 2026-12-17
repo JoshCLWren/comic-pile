@@ -2909,8 +2909,9 @@ async fn do_cbl_adoption_commit(
     // Insert the missing entries with one set-based statement rather than one
     // round trip per issue (the Alpha Flight source has 228 entries). Positions
     // are derived in SQL from the list's current maximum, with an explicit -1
-    // floor for an empty list, so there is no unchecked i32 + 1 in Rust. The
-    // NOT EXISTS guard keeps repeated commits idempotent (#5523).
+    // floor for an empty list, so there is no unchecked i32 + 1 in Rust. Rank
+    // only the missing rows so retained entries do not leave gaps. The NOT
+    // EXISTS guard keeps repeated commits idempotent (#5523).
     if !adopted_issue_ids.is_empty() {
         membership_changed |=
             tx.run_execute(
