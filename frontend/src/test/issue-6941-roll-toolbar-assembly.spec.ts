@@ -29,6 +29,7 @@ async function settledToolbar(page: Page) {
   await expect(die).toHaveAttribute('aria-busy', 'false')
   // The Filters control mounts after its async read settles; measure only the
   // settled layout, never the transient one.
+  await expect(page.getByTestId('roll-tag-filters')).toHaveCount(1)
   await expect(page.getByTestId('roll-tag-filters')).toBeVisible()
   await expect(page.getByTestId('roll-status-line')).toBeVisible()
   await expect(page.getByTestId('roll-die-size-trigger')).toBeVisible()
