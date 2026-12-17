@@ -3,17 +3,7 @@
 //! Handlers only decode/validate transport input and serialize results;
 //! all rules and transactions live in `domain` and `participation`.
 
-use crate::{
-    auth::AuthenticatedUser,
-    global_cbl::{
-        adoption, discovery,
-        domain::{self, AuthoredEntryWrite},
-        dto::{detail_dto, summary_dto, unresolved_dto},
-        edit, reconciliation,
-    },
-    reading_list::ReadingList,
-    ApiError, AppState,
-};
+use crate::global_cbl::reconciliation::DefinitionReconciliationReport;
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
@@ -451,11 +441,26 @@ pub async fn remove_global_cbl_adoption(
 }
 
 /// `GET /api/v2/globalCblDefinitions/{definition_id}/reconciliation`
+/// Reconcile an authored definition with personal participation.
+#[utoipa::path(
+    get,
+    path = "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
+    tag = "globalCblDefinitions",
+    description = "Reconcile an authored definition with personal participation.",
+    params(("definition_id" = i32, Path, description = "Shared definition identifier")),
+    responses(
+        (status = 200, description = "Reconciliation report", body = DefinitionReconciliationReport),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Definition not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_global_cbl_definition_reconciliation(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
     Path(definition_id): Path<i32>,
-) -> Result<Json<reconciliation::DefinitionReconciliationReport>, ApiError> {
+) -> Result<Json<DefinitionReconciliationReport>, ApiError> {
     let report =
         reconciliation::load_reconciliation_report(&state, user.id(), definition_id).await?;
     Ok(Json(report))
