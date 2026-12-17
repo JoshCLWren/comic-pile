@@ -35,9 +35,13 @@ cleanup() {
     fi
   done
   if [[ -n "$rendered_output_dir" ]]; then
-    mkdir -p "$AUDIT_EVIDENCE_DIR/playwright" \
-      && cp -a "$rendered_output_dir/." "$AUDIT_EVIDENCE_DIR/playwright/" \
-      || { if (( exit_code == 0 )); then exit_code=1; fi; }
+    mkdir -p "$AUDIT_EVIDENCE_DIR/playwright"
+    if ! cp -a "$rendered_output_dir/." "$AUDIT_EVIDENCE_DIR/playwright/" >>"$AUDIT_RUNNER_LOG" 2>&1; then
+      echo "Warning: failed to copy rendered audit evidence from $rendered_output_dir" | tee -a "$AUDIT_RUNNER_LOG"
+      if (( exit_code == 0 )); then exit_code=1; fi
+      # Do not remove rendered_output_dir if copy failed, so artifacts remain inspectable.
+      rendered_output_dir=
+    fi
   fi
   echo "Stopping UI audit test stack ($AUDIT_PROJECT_NAME)..." | tee -a "$AUDIT_RUNNER_LOG"
   compose down --volumes --remove-orphans >>"$AUDIT_RUNNER_LOG" 2>&1 || true
@@ -192,5 +196,10 @@ fi
 echo "Chromium browser phase completed in $((SECONDS - browser_started))s (rendered=$rendered_status, P0=$regression_status)."
 echo "Rendered UI audit evidence: frontend/test-results/ui-audit/"
 echo "P0 regression evidence: frontend/test-results/regression/"
-if (( rendered_status != 0 )); then exit "$rendered_status"; fi
-exit "$regression_status"
+if (( rendered_status != 0 && regression_status != 0 )); then
+  exit 1
+elif (( rendered_status != 0 )); then
+  exit "$rendered_status"
+else
+  exit "$regression_status"
+fi
