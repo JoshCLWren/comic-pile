@@ -1150,7 +1150,7 @@ pub async fn undo_replacement(
             &before
                 .get("mode")
                 .and_then(|value| value.as_str())
-                .unwrap_or("strict"),
+                .unwrap_or("loose"),
         ],
     )
     .await

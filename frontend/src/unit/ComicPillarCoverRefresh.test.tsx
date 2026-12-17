@@ -65,7 +65,7 @@ beforeEach(() => {
     // Affinity panel (#7023): no rated history in these fixtures.
     'GET /api/v2/issues/77/affinity': () => ({
       data: {
-        issue_id: 77, status: 'insufficient_history', estimate: 3.5, personal_mean: null,
+        issue_id: 77, status: 'insufficient_history', estimate: null, personal_mean: null,
         model: 'fallback_equal_namespaces', single_namespace: null,
         history_rows: 0, ignored_rows: 0, matching_evidence_issues: 0,
         known_feature_count: 0, target_feature_count: 0, coverage: 0,
