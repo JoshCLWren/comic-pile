@@ -168,6 +168,10 @@ factory label state machine in `docs/AUTONOMOUS_FACTORY_POLICY.md` automatically
 and leave exactly one next-action owner label. Never wait for the user to request
 routine label corrections.
 
+GitHub HTTPS auth: run `bash scripts/setup-git-auth.sh` once per session before
+pushing. It configures a git credential helper from the `GITHUB_TOKEN` secret and
+stores no token value in any file.
+
 ## Deployed route summary
 
 Vercel routes every `/api` request to the one Rust function
