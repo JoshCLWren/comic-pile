@@ -207,3 +207,14 @@ it('offers an explicit reset after moving and removes it after reset', async () 
   await waitFor(() => expect(dialog).toHaveStyle({ left: '300px', top: '100px' }))
   expect(screen.queryByRole('button', { name: 'Reset feedback panel position' })).not.toBeInTheDocument()
 })
+
+it('keeps Modal floating semantics distinct from the generic non-modal panel', () => {
+  renderFloating()
+  const dialog = screen.getByRole('dialog', { name: 'Floating feedback' })
+  // Modal's floating presentation is still a dialog: it traps focus, owns the
+  // overlay layer, and closes on Escape. The generic FloatingPanel used by the
+  // Roll summary is a non-modal region and intentionally keeps none of these.
+  expect(dialog).toHaveAttribute('role', 'dialog')
+  expect(dialog).toHaveAttribute('aria-modal', 'true')
+  expect(screen.getByRole('button', { name: 'Move feedback panel' })).toBeInTheDocument()
+})
