@@ -72,8 +72,15 @@ export interface CreatorShowcaseIssue {
 export interface CreatorShowcaseScene {
   canonical_creator_key: string
   display_name: string
+  /** Full-population mean of the qualifying rated population (#7223). */
   average_rating: number | null
+  /** Size of the full qualifying population, not the displayed cover count. */
   ratings_count: number
+  /**
+   * Normalized credit roles over the full qualifying population, stable
+   * order and deduplicated (#7223). Never inferred from names or biographies.
+   */
+  credited_roles: string[]
   coverage: CreatorSummaryCoverage
   issues: CreatorShowcaseIssue[]
 }
