@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type RefObject, type PointerEvent } from 'react'
+import { useRef, useState, type KeyboardEvent, type RefObject, type PointerEvent } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
 import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
@@ -101,16 +101,46 @@ export function RollDiceButton({
   }
 
   // Capture normalized pointer coordinates for the throw launch seed (#7234).
-  // Keyboard/assistive activation receives no coordinates (uses neutral seed).
-  const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (disabled || isRolling) return
+  // Only the primary pointer's main button arms a launch: right/middle presses
+  // and secondary touches never start a roll. The roll itself starts on click,
+  // so a pointercancel or a drag off the die before the click completes starts
+  // nothing (matching the pre-seed onClick activation). Keyboard/assistive
+  // activation receives no coordinates (neutral seed + fresh entropy).
+  const pendingLaunchRef = useRef<{ x: number; y: number } | null>(null)
+
+  const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    if (disabled || isRolling || event.button !== 0 || !event.isPrimary) {
+      pendingLaunchRef.current = null
+      return
+    }
     const rect = event.currentTarget.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) {
+      pendingLaunchRef.current = null
+      return
+    }
     const x = (event.clientX - rect.left) / rect.width
     const y = (event.clientY - rect.top) / rect.height
     // Clamp to [0, 1] in case of edge cases
-    const clampedX = Math.max(0, Math.min(1, x))
-    const clampedY = Math.max(0, Math.min(1, y))
-    onRoll(clampedX, clampedY)
+    pendingLaunchRef.current = {
+      x: Math.max(0, Math.min(1, x)),
+      y: Math.max(0, Math.min(1, y)),
+    }
+  }
+
+  // A canceled pointer (browser takeover, palm rejection) disarms the capture.
+  const handlePointerCancel = () => {
+    pendingLaunchRef.current = null
+  }
+
+  const handleClick = () => {
+    if (disabled || isRolling) {
+      pendingLaunchRef.current = null
+      return
+    }
+    const pending = pendingLaunchRef.current
+    pendingLaunchRef.current = null
+    if (pending) onRoll(pending.x, pending.y)
+    else onRoll()
   }
 
   return (
@@ -119,9 +149,10 @@ export function RollDiceButton({
         id="main-die-3d"
         ref={dieRef}
         type="button"
-        onClick={(_e) => { if (!disabled && !isRolling) onRoll() }}
+        onClick={handleClick}
         onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
+        onPointerCancel={handlePointerCancel}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
         onPointerLeave={() => setHovered(false)}
         onFocus={() => setHasFocus(true)}
