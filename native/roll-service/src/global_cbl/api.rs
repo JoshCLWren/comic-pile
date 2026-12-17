@@ -460,3 +460,19 @@ pub async fn get_global_cbl_definition_reconciliation(
         reconciliation::load_reconciliation_report(&state, user.id(), definition_id).await?;
     Ok(Json(report))
 }
+
+/// Contract router for the global CBL family (#6760). The handlers own their
+/// `#[utoipa::path]` documentation, so this family registers the same contract
+/// it mounts. The reconciliation read stays out of the canonical contract and
+/// is mounted directly in `routes/global_cbl.rs`.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(list_global_cbl_definitions))
+        .routes(utoipa_axum::routes!(get_reading_list_shared_definition))
+        .routes(utoipa_axum::routes!(
+            get_global_cbl_definition,
+            edit_global_cbl_definition
+        ))
+        .routes(utoipa_axum::routes!(adopt_global_cbl_definition))
+        .routes(utoipa_axum::routes!(remove_global_cbl_adoption))
+}
