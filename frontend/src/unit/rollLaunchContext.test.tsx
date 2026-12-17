@@ -18,10 +18,9 @@ function renderButton(onRoll: (launch: DiceLaunchContext) => void) {
     </QueryClientProvider>,
   )
   const button = screen.getByTestId('main-die-3d')
-  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({
-    left: 100, top: 200, width: 400, height: 300, right: 500, bottom: 500, x: 100, y: 200,
-    toJSON: () => ({}),
-  } as DOMRect)
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(
+    DOMRect.fromRect({ x: 100, y: 200, width: 400, height: 300 })
+  )
   return button
 }
 
