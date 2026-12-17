@@ -115,9 +115,7 @@ async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
 
         // Verify ordered membership and no duplicate issue ids, mirroring the
         // 234-entry test (adoption_7109_bounded.rs:217-244).
-        let list_id = body["custom_cbl_list_id"]
-            .as_i64()
-            .expect("list id") as i32;
+        let list_id = body["custom_cbl_list_id"].as_i64().expect("list id") as i32;
         let conn = db::checkout(&state).await.expect("verify connection");
 
         // 1. One row per position, positions 0..entry_count-1
