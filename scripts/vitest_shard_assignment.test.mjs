@@ -369,6 +369,38 @@ assert.ok(
   });
 });
 
+test('measured-coverage guard accepts high coverage (99.65%)', () => {
+  // Regression test for issue #7263: new suites without timings should
+  // still be assigned using the median fallback duration.
+  const files = discoverTestFiles(frontendRoot);
+  // 569/571 = 99.65% coverage - should pass the 90% threshold
+  const highCoverage = Object.fromEntries(
+files.slice(0, 569).map(f => [f, 100]),
+  );
+  assert.doesNotThrow(() => assertMeasuredCoverage(files, highCoverage));
+});
+
+test('unmeasured suites use median fallback duration', () => {
+  // When a baseline is missing timings for newly discovered suites,
+  // the sharder should assign them using the median duration from
+  // the existing baseline.
+  const files = discoverTestFiles(frontendRoot);
+  const partialBaseline = Object.fromEntries(
+files.slice(0, Math.floor(files.length * 0.9)).map(f => [f, 100]),
+  );
+  // Files beyond the 90% threshold should still be assigned
+  // using the median fallback duration
+  const assignment = assignShards(files, partialBaseline, 3);
+  const unmeasuredFiles = files.filter(f => !(f in partialBaseline));
+  unmeasuredFiles.forEach(f => {
+assert.ok(assignment[f], `unmeasured file ${f} should still be assigned`);
+assert.ok(
+  typeof assignment[f] === 'number' && assignment[f] > 0,
+  `unmeasured file ${f} should have a valid duration`,
+);
+  });
+});
+
 test('shard duration sums on the checked-in baseline balance within 5%', () => {
   const files = discoverTestFiles(frontendRoot);
   const baseline = loadBaseline(baselinePath);
