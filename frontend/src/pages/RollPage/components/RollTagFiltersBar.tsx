@@ -90,10 +90,6 @@ export function RollTagFiltersBar() {
   const listLoading = query !== '' ? results.isLoading : catalog.isLoading
 
   const write = (next: RollTagFilterDraft) => void save(next).catch(() => undefined)
-  const removeToolbarChip = (next: RollTagFilterDraft) => {
-    triggerRef.current?.focus()
-    write(next)
-  }
 
   const applyFormat = (next: RollTagFilterDraft) => {
     if (draft !== null) {
@@ -145,7 +141,7 @@ export function RollTagFiltersBar() {
       </button>
       {saved && chips.length === 1 && (
         <div className="hidden xl:block">
-          <RollActiveFilterChips saved={saved} chips={chips} disabled={isSaving} onRemove={removeToolbarChip} />
+          <RollActiveFilterChips saved={saved} chips={chips} disabled={isSaving} onRemove={write} />
         </div>
       )}
       {!open && saveError && (
