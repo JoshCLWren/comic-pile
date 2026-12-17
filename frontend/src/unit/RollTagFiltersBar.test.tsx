@@ -262,6 +262,19 @@ describe('Roll Filters control (#6938)', () => {
     expect(screen.getByRole('button', { name: 'Edit tag filters' })).toBeInTheDocument()
   })
 
+  it('returns focus to Filters when the toolbar shortcut removes the last chip', async () => {
+    saved = savedFrom({ include_tag_ids: [1], exclude_tag_ids: [], include_mode: 'any' })
+    renderWithRollResources(<RollTagFiltersBar />)
+    const remove = await screen.findByRole('button', { name: 'Remove Horror filter' })
+    remove.focus()
+    expect(remove).toHaveFocus()
+    fireEvent.click(remove, { detail: 0 })
+    expect(await screen.findByRole('button', { name: 'Filters' })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Remove Horror filter' })).not.toBeInTheDocument()
+    expect(saveFilters).toHaveBeenCalledTimes(1)
+    expect(saveFilters).toHaveBeenCalledWith({ include_tag_ids: [], exclude_tag_ids: [], include_mode: 'any' })
+  })
+
   it('a failed chip removal stays visible with the panel closed', async () => {
     saved = savedFrom({ include_tag_ids: [1], exclude_tag_ids: [], include_mode: 'any' })
     saveFilters.mockRejectedValueOnce(new Error('offline'))

@@ -9,6 +9,9 @@ export function useIssueAffinity(issueId: number) {
   const auth = useContext(AuthContext)
   return useQuery({
     queryKey: queryKeys.affinity.detail(issueId, auth?.user?.id),
-    queryFn: () => issuesApi.getAffinity(issueId),
+    queryFn: async () => ({
+      requestedIssueId: issueId,
+      prediction: await issuesApi.getAffinity(issueId),
+    }),
   })
 }
