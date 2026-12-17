@@ -11,7 +11,8 @@ import { useRollThreadActions, type RollMutations } from './useRollThreadActions
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 import type { ThreadMetadata } from './types'
-import type { DiceFaceArt, DiceSpinCommand } from '../../components/diceTypes'
+import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../components/diceTypes'
+import { createDiceLaunch } from '../../components/diceMotion'
 import {
   diceSpecialFaceLabel,
   diceSpecialFaceTargetLabel,
@@ -129,6 +130,9 @@ export function useRollActions({
   // only after the commanded face is front-facing; the signal is reused by the
   // Rate handoff instead of inventing a second settle contract (#6046/#6031).
   const [spin, setSpin] = useState<DiceSpinCommand | null>(null)
+  // Browser-local trajectory context for the accepted activation. It travels
+  // only to the renderer; no coordinate or seed is ever included in the request.
+  const [launch, setLaunch] = useState<DiceLaunchContext | null>(null)
   const spinTokenRef = useRef(0)
   const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -190,6 +194,7 @@ export function useRollActions({
     // spin lets the remounted die return to its idle showcase instead of
     // replaying the last settle and freezing on that face (#6177 follow-up).
     setSpin(null)
+    setLaunch(null)
   }, [isRatingView, setIsRolling, clearSequence])
 
   /** Whether `token` addresses the sequence's final (resolving) step. */
@@ -294,9 +299,12 @@ export function useRollActions({
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
-  function handleRoll() {
+  function handleRoll(launchContext: DiceLaunchContext | null = null) {
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
+    // Fresh entropy for keyboard/inspection callers; pointer callers send the
+    // context captured once at activation. Either way it stays local.
+    setLaunch(launchContext ?? createDiceLaunch(null, null))
     setErrorMessage('')
     navigator.vibrate?.(15)
     const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
@@ -332,6 +340,7 @@ export function useRollActions({
         if (sequence == null || sequence.steps.length === 0) {
           rollGuardRef.current = false
           suppressPendingAutoOpenRef.current = false
+          setLaunch(null)
           setIsRolling(false)
           setErrorMessage('The roll result could not be matched to a die face. Please roll again.')
           return
@@ -362,6 +371,7 @@ export function useRollActions({
           if (!recovered) {
             rollGuardRef.current = false
             suppressPendingAutoOpenRef.current = false
+            setLaunch(null)
             setErrorMessage(
               detail || 'A roll is already pending. Rate, snooze, or cancel it before rolling again.',
             )
@@ -372,6 +382,7 @@ export function useRollActions({
         console.error('Roll failed:', error)
         rollGuardRef.current = false
         suppressPendingAutoOpenRef.current = false
+        setLaunch(null)
         setErrorMessage(detail || 'Failed to roll')
         setIsRolling(false)
       }

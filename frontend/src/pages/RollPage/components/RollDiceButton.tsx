@@ -126,7 +126,7 @@ export function RollDiceButton({
         id="main-die-3d"
         ref={dieRef}
         type="button"
-        onClick={onRoll}
+        onClick={handleClick}
         onKeyDown={handleKeyDown}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
         onPointerLeave={() => setHovered(false)}
@@ -150,6 +150,7 @@ export function RollDiceButton({
             faceArt={faceArt}
             cameraDistance={resolveHeroCameraDistance(displaySides)}
             spin={spin}
+            launch={launch}
             onSettled={onSettled}
             reducedMotion={reducedMotion}
             idlePaused={hovered || hasFocus}
