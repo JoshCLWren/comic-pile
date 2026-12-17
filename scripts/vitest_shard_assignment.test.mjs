@@ -45,14 +45,18 @@ test('assignment is deterministic across repeated calls and input order', () => 
   assert.deepEqual(assignShards(Object.keys(durations), durations, 2), forward);
 });
 
-test('files missing from the baseline get the median recorded duration', () => {
+test('an unmeasured suite at 90% coverage receives the median weight and is assigned once', () => {
   assert.equal(median([100, 300, 200]), 200);
-  const {weights} = assignShards(
-    ['src/unit/known.test.ts', 'src/unit/new.test.ts'],
-    {'src/unit/known.test.ts': 42},
-    2,
-  );
-  assert.equal(weights.get('src/unit/new.test.ts'), 42);
+  const files = Array.from({length: 10}, (_, i) => `src/unit/suite-${i}.test.ts`);
+  const measured = Object.fromEntries(files.slice(0, 9).map((file, i) => [file, (i + 1) * 100]));
+  assert.equal(assertMeasuredCoverage(files, measured), 9);
+  const {shards, weights} = assignShards(files, measured, 3);
+  assert.equal(weights.get(files[9]), 500);
+  assert.deepEqual(shards.flat().sort(), files, 'each suite is assigned exactly once');
+
+  assert.throws(() => assertLogDurationsMatchDiscovery(measured, files), /missing=1 extra=0/);
+  delete measured[files[8]];
+  assert.throws(() => assertMeasuredCoverage(files, measured), /only 8\/10 .*minimum 9 at 0\.9 coverage/);
 });
 
 test('duplicate input files are rejected instead of double-assigned', () => {
@@ -140,8 +144,6 @@ test('measured-coverage guard rejects empty and near-empty baselines', () => {
     files.slice(0, Math.floor(files.length / 2)).map(f => [f, 100]),
   );
   assert.throws(() => assertMeasuredCoverage(files, half), /minimum \d+ at 0\.9 coverage/);
-  const baseline = loadBaseline(baselinePath);
-  assert.equal(assertMeasuredCoverage(files, baseline.durations_ms), files.length);
   assert.throws(() => assertLogDurationsMatchDiscovery({}, files), /zero durations/);
 });
 

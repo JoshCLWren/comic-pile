@@ -20,8 +20,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('ThreadPool roll return position', () => {
-  it('scrolls to the top when leaving the rating view', () => {
+describe('ThreadPool roll return position (#7247)', () => {
+  it('does not request a page-top scroll when leaving the rating view', () => {
+    // #7247: the board returning from the rating workspace is anchored by
+    // `useRollViewport`, which scrolls the die into view. ThreadPool must
+    // not also request the page top, so the return has one anchor.
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
     const { rerender } = render(
       <MemoryRouter>
@@ -37,8 +40,7 @@ describe('ThreadPool roll return position', () => {
       </MemoryRouter>,
     )
 
-    expect(scrollTo).toHaveBeenCalledTimes(1)
-    expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' })
+    expect(scrollTo).not.toHaveBeenCalled()
   })
 
   it('does not reset scroll during ordinary roll-pool rerenders', () => {
