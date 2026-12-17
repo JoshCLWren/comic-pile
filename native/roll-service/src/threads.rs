@@ -572,7 +572,9 @@ pub async fn get_thread_detail(
     // the two views give the same position for the same thread.
     let user = crate::auth::authenticate_claims(&state, &claims).await?;
     let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-    let candidates = eligible_candidate_ids(&validated)?;
+    let projection = ReadingProjection::build(&validated)?;
+    let mut candidates: Vec<i32> = projection.candidates.iter().copied().collect();
+    candidates.sort_unstable();
     let position = display_position_expr("(SELECT user_id FROM auth)", "$4", "$5");
     let sql = format!(
         "WITH auth AS (
@@ -652,12 +654,26 @@ pub async fn get_thread_detail(
     // when the reader opens its Thread Detail.
     let is_blocked = !candidates.contains(&thread_id);
 
+    // Use the exact same active frontier as Queue, even while it is
+    // blocked. Historical/non-queue rows keep their stored display fields.
+    let status: String = row.get(4);
+    let (next_unread_issue_id, next_unread_issue_number) =
+        if status == "active" && stored_position > 0 {
+            let id = projection.frontiers.get(&thread_id).copied().flatten();
+            (
+                id,
+                id.and_then(|id| projection.issue_numbers.get(&id).cloned()),
+            )
+        } else {
+            (row.get(13), row.get(15))
+        };
+
     Ok(Json(ThreadDetailResponse {
         id: row.get(0),
         title: row.get(1),
         issues_remaining: row.get(2),
         queue_position,
-        status: row.get(4),
+        status,
         last_rating: row.get(5),
         last_activity_at: row.get(6),
         notes: row.get(7),
@@ -667,8 +683,8 @@ pub async fn get_thread_detail(
         created_at: row.get(10),
         total_issues: row.get(11),
         reading_progress: row.get(12),
-        next_unread_issue_id: row.get(13),
-        next_unread_issue_number: row.get::<_, Option<String>>(15),
+        next_unread_issue_id,
+        next_unread_issue_number,
         manual_creator_credits: row
             .get::<_, Option<String>>(14)
             .as_deref()
