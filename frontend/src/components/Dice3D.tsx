@@ -383,6 +383,8 @@ export default function Dice3D({
         setPhase('settled')
         isStable = true;
       } else if (phaseRef.current === 'spin' && spinRef.current) {
+        // The target's arrival time determines how long steering has; a late
+        // offer still gets a visible, continuous landing instead of a snap.
         const active = spinRef.current
         const target = getSettledFaceRotation(active.face, sides, numberNormalsRef.current, faceFramesRef.current)
         if (reduced) {

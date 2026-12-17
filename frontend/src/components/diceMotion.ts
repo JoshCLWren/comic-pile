@@ -367,12 +367,14 @@ export function advanceDiceThrow(
   const startedAt = state.startedAt ?? now
   const quaternion = state.quaternion
   const targetQuat = target == null ? null : quatFromEuler(target)
+  const targetSince = targetQuat != null && state.targetSince == null ? now : state.targetSince
   const remaining = targetQuat == null ? 0 : length3(targetVector(quaternion, targetQuat))
   const steering = targetQuat != null && state.travelled >= ROLL_MIN_TRAVEL
+  const deadline = Math.max(startedAt + SPIN_DURATION_MS, targetSince == null ? 0 : targetSince + 200)
 
-  if (steering && (remaining <= ROLL_SETTLE_EPS || now >= startedAt + SPIN_DURATION_MS)) {
+  if (targetQuat != null && (now >= deadline || (steering && remaining <= ROLL_SETTLE_EPS))) {
     return {
-      state: { ...state, startedAt, quaternion: targetQuat, omega: [0, 0, 0] },
+      state: { ...state, startedAt, targetSince, quaternion: targetQuat, omega: [0, 0, 0] },
       // The caller applies this exact Euler pose, preserving upright cover registration.
       rotation: target as FaceRotation,
       settled: true,
@@ -381,7 +383,7 @@ export function advanceDiceThrow(
 
   let omega: Vec3 = state.omega
   if (steering && targetQuat != null) {
-    const timeLeft = Math.max(1, startedAt + SPIN_DURATION_MS - now)
+    const timeLeft = Math.max(1, deadline - now)
     const desiredSpeed = Math.min(ROLL_OMEGA_MAX, Math.max(0.001, remaining / timeLeft * 1.6))
     const desired: Vec3 = remaining > 1e-9
       ? (() => {
@@ -401,7 +403,7 @@ export function advanceDiceThrow(
   }
   const next = quatNormalize(quatMultiply(quaternion, quatFromVector([omega[0] * dt, omega[1] * dt, omega[2] * dt])))
   return {
-    state: { ...state, startedAt, quaternion: next, omega, travelled: state.travelled + length3(omega) * dt },
+    state: { ...state, startedAt, targetSince, quaternion: next, omega, travelled: state.travelled + length3(omega) * dt },
     rotation: quatToEuler(next),
     settled: false,
   }
