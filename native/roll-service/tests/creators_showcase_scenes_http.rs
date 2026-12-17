@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Scene-semantics regressions for `GET /api/v2/creators/showcase` (#6513,
-//! extended for the #7223 exhibition floors): cover-URL dedupe within each
-//! ranked scene (never across creators, #6862) with the fallback still
-//! excluding scene-shown issues/covers, shared-credit issues appearing in
-//! both creators' scenes, the all-unrated library (mixed fallback with no
-//! rating fields), partial coverage, creators below the six-rated-issue
-//! floor (#7223), and rating ties within a scene. Scene order is a seeded
-//! shuffle (#6867), so these tests look scenes up by creator key.
+//! Scene-semantics regressions for `GET /api/v2/creators/showcase` (#6513):
+//! cover-URL dedupe within each ranked scene (never across creators, #6862)
+//! with the fallback still excluding scene-shown issues/covers, shared-credit
+//! issues appearing in both creators' scenes, the all-unrated library
+//! (mixed fallback with no rating fields), partial coverage, small samples
+//! below the five-rated-issue threshold (null average, #6866), and rating
+//! ties within a scene. Scene order is a seeded shuffle (#6867), so these
+//! tests look scenes up by creator key.
 //! The shared session, request and row-seeding harness lives in
 //! `creators_showcase_support`. Requires `RUST_ROLL_TEST_DATABASE_URL` and
 //! hard-fails without it.
@@ -23,83 +23,59 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-cover-dedupe").await;
     let conn = state.pool.get().await.unwrap();
 
-    // Each creator clears the six-rated-issue and six-distinct-cover floors
-    // (#7223) with seven rated issues: six distinct covers plus one repeat of
-    // the first cover. Both creators' sixth distinct cover is the SAME URL —
-    // creator 200's scene must NOT lose it to creator 100's traversal
-    // (#6862): cover distinctness applies within a scene, not across
-    // creators, while each scene still collapses its own duplicate.
-    let covers_a = [
-        "https://img/shared.jpg",
-        "https://img/a2.jpg",
-        "https://img/a3.jpg",
-        "https://img/a4.jpg",
-        "https://img/a5.jpg",
-        "https://img/a6.jpg",
-        "https://img/shared.jpg",
-    ];
-    let covers_b = [
-        "https://img/shared.jpg",
-        "https://img/b2.jpg",
-        "https://img/b3.jpg",
-        "https://img/b4.jpg",
-        "https://img/b5.jpg",
-        "https://img/b6.jpg",
-        "https://img/shared.jpg",
-    ];
-    let seed = |covers: &[&str], creator_id: i64, name: &str| {
-        covers
-            .iter()
-            .enumerate()
-            .map(|(index, cover)| SeedIssue {
-                number: (index + 1).to_string(),
-                credits: json!([writer(creator_id, name)]),
-                cover: Some(cover.to_string()),
-                rating: Some(5.0),
-            })
-            .collect::<Vec<_>>()
-    };
-    seed_thread_issues(
+    // Creator 100's five rated issues share one cover URL, so its scene keeps
+    // only the first cover — but creator 200's five rated issues sharing the
+    // same cover must NOT lose their scene to creator 100's traversal (#6862):
+    // cover distinctness applies within a scene, not across creators.
+    seed_cover_series(
         &conn,
         user_id,
         "Cover A",
-        &seed(&covers_a, 100, "Cover Writer A"),
+        100,
+        "Cover Writer A",
+        &[5.0; 5],
+        "https://img/shared.jpg",
     )
     .await;
-    seed_thread_issues(
+    seed_cover_series(
         &conn,
         user_id,
         "Cover B",
-        &seed(&covers_b, 200, "Cover Writer B"),
+        200,
+        "Cover Writer B",
+        &[4.0; 5],
+        "https://img/shared.jpg",
     )
     .await;
 
     // Fallback candidates (unrated): one repeats the scene cover, one unique,
     // one duplicates the unique fallback cover.
-    seed_thread_issues(
+    let thread_c = thread(&conn, user_id, "Cover C", None).await;
+    let c1 = issue(&conn, thread_c, "1", 1, "read").await;
+    let c2 = issue(&conn, thread_c, "2", 2, "read").await;
+    let c3 = issue(&conn, thread_c, "3", 3, "read").await;
+    credit_identity_with_cover(
         &conn,
-        user_id,
-        "Cover C",
-        &[
-            SeedIssue {
-                number: "1".into(),
-                credits: json!([writer(300, "Cover Writer C")]),
-                cover: Some("https://img/shared.jpg".to_string()),
-                rating: None,
-            },
-            SeedIssue {
-                number: "2".into(),
-                credits: json!([writer(300, "Cover Writer C")]),
-                cover: Some("https://img/unique.jpg".to_string()),
-                rating: None,
-            },
-            SeedIssue {
-                number: "3".into(),
-                credits: json!([writer(300, "Cover Writer C")]),
-                cover: Some("https://img/unique.jpg".to_string()),
-                rating: None,
-            },
-        ],
+        c1,
+        "cv-cd3",
+        json!([writer(300, "Cover Writer C")]),
+        "https://img/shared.jpg",
+    )
+    .await;
+    credit_identity_with_cover(
+        &conn,
+        c2,
+        "cv-cd4",
+        json!([writer(300, "Cover Writer C")]),
+        "https://img/unique.jpg",
+    )
+    .await;
+    credit_identity_with_cover(
+        &conn,
+        c3,
+        "cv-cd5",
+        json!([writer(300, "Cover Writer C")]),
+        "https://img/unique.jpg",
     )
     .await;
 
@@ -111,16 +87,15 @@ async fn showcase_dedupes_cover_urls_within_scene_not_across_scenes() {
         .as_array()
         .expect("fallback issues array");
 
-    // Both scenes survive: each collapses its own repeated cover (seven rated
-    // issues, six distinct covers), but neither scene is consumed by the
-    // other's traversal.
+    // Both scenes survive: each collapses its own five shared-cover issues to
+    // the first, but neither scene is consumed by the other's traversal.
     for scene in scenes {
         let issues = scene["issues"].as_array().expect("issues array");
+        assert!(!issues.is_empty(), "scene must not be empty: {scene:?}");
         assert_eq!(
             issues.len(),
-            6,
-            "the repeated cover collapses while the scene keeps its six \
-             distinct covers: {scene:?}"
+            1,
+            "duplicate cover URLs within one scene collapse to one: {scene:?}"
         );
         assert_eq!(
             issues[0]["cover_url"], "https://img/shared.jpg",
@@ -173,11 +148,10 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
     let (token_b, csrf_b, _user_b) = register_extra_user(&state, "showcase-shared-b").await;
     let conn = state.pool.get().await.unwrap();
 
-    // Seven issues, every one credited to both creators 100 and 200 and
-    // rated 5.0, so both creators clear the six-rated-issue and
-    // six-distinct-cover floors (#7223) on the identical pool. The second
-    // issue repeats the first issue's cover URL, which must collapse within
-    // each scene without consuming the other scene's cover.
+    // Six issues, every one credited to both creators 100 and 200 and rated
+    // 5.0, so both creators clear the reliability threshold on the identical
+    // pool. The second issue repeats the first issue's cover URL, which must
+    // collapse within each scene without consuming the other scene's cover.
     let covers = [
         "https://img/shared-a.jpg",
         "https://img/shared-a.jpg",
@@ -185,7 +159,6 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
         "https://img/shared-c.jpg",
         "https://img/shared-d.jpg",
         "https://img/shared-e.jpg",
-        "https://img/shared-f.jpg",
     ];
     let thread_id = thread(&conn, user_id, "Shared Series", None).await;
     let mut shared_ids: Vec<i64> = Vec::new();
@@ -219,7 +192,6 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
         shared_ids[3],
         shared_ids[4],
         shared_ids[5],
-        shared_ids[6],
     ];
     let expected_covers: Vec<&str> = vec![
         "https://img/shared-a.jpg",
@@ -227,7 +199,6 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
         "https://img/shared-c.jpg",
         "https://img/shared-d.jpg",
         "https://img/shared-e.jpg",
-        "https://img/shared-f.jpg",
     ];
 
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
@@ -243,10 +214,7 @@ async fn showcase_shared_issues_and_covers_appear_in_both_creator_scenes() {
 
     for scene in scenes {
         assert_eq!(scene["average_rating"], 5.0, "{scene:?}");
-        assert_eq!(
-            scene["ratings_count"], 7,
-            "the full qualifying population, not the displayed covers: {scene:?}"
-        );
+        assert_eq!(scene["ratings_count"], 6, "{scene:?}");
         let issues = scene["issues"].as_array().expect("issues array");
         let ids: Vec<i64> = issues
             .iter()
@@ -343,7 +311,7 @@ async fn showcase_all_unrated_library_returns_mixed_fallback_without_rating_fiel
     }
 }
 
-/// Partial coverage: six rated issues carry creator metadata, but one more
+/// Partial coverage: five rated issues carry creator metadata, but one more
 /// rated issue has none, so `ratings_complete` is false in the scene coverage.
 #[tokio::test]
 async fn showcase_reports_partial_coverage() {
@@ -355,7 +323,7 @@ async fn showcase_reports_partial_coverage() {
         "Partial Series",
         100,
         "Partial Writer",
-        &[4.0; 6],
+        &[4.0; 5],
     )
     .await;
     // A second rated issue with no creator metadata at all.
@@ -366,47 +334,43 @@ async fn showcase_reports_partial_coverage() {
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     let scenes = body["scenes"].as_array().expect("scenes array");
-    assert_eq!(scenes.len(), 1, "one eligible scene: {scenes:?}");
+    assert_eq!(scenes.len(), 1, "one reliable scene: {scenes:?}");
     let scene = &scenes[0];
     assert_eq!(scene["canonical_creator_key"], "creator:100");
-    // Library-wide coverage: 7 rated total, 6 with creator metadata.
-    assert_eq!(scene["coverage"]["rated_issues_total"], 7);
-    assert_eq!(scene["coverage"]["rated_issues_with_creator_metadata"], 6);
+    // Library-wide coverage: 6 rated total, 5 with creator metadata.
+    assert_eq!(scene["coverage"]["rated_issues_total"], 6);
+    assert_eq!(scene["coverage"]["rated_issues_with_creator_metadata"], 5);
     assert_eq!(scene["coverage"]["ratings_complete"], false);
-    // Creator 100's exhibition average covers its six credited issues; the
-    // uncredited rated issue belongs to no creator's population.
+    // Creator 100's headline average covers only its five credited issues.
     assert_eq!(scene["average_rating"], 4.0);
-    assert_eq!(scene["ratings_count"], 6);
+    assert_eq!(scene["ratings_count"], 5);
 }
 
-/// #7223: creators below the six-rated-issue floor never exhibit, eligible
-/// creators always show an honest full-population average, and the unranked
-/// fallback keeps carrying the skipped creators' attributed issues for
-/// non-Roll consumers.
 #[tokio::test]
-async fn showcase_creators_below_the_floor_never_exhibit_and_eligible_ones_show_honest_averages() {
-    let (state, token, csrf, user_id, _guard) = setup_user("showcase-floors").await;
+async fn showcase_small_samples_exhibit_beside_reliable_creators_with_null_average() {
+    let (state, token, csrf, user_id, _guard) = setup_user("showcase-ties").await;
     let conn = state.pool.get().await.unwrap();
 
-    // Below the floor: one rated issue, then five rated issues.
+    // Small samples: one rated issue each, below the canonical
+    // five-rated-issue reliability threshold.
     seed_rated_series(&conn, user_id, "Thin A", 100, "Thin Writer A", &[5.0]).await;
-    seed_rated_series(&conn, user_id, "Thin B", 200, "Thin Writer B", &[5.0; 5]).await;
-    // Eligible tie: six rated issues each at the same average (5.0).
-    seed_rated_series(&conn, user_id, "Tie A", 300, "Tie Writer A", &[5.0; 6]).await;
-    seed_rated_series(&conn, user_id, "Tie B", 400, "Tie Writer B", &[5.0; 6]).await;
+    seed_rated_series(&conn, user_id, "Thin B", 200, "Thin Writer B", &[5.0]).await;
+    // Reliable tie: five rated issues each at the same average (5.0).
+    seed_rated_series(&conn, user_id, "Tie A", 300, "Tie Writer A", &[5.0; 5]).await;
+    seed_rated_series(&conn, user_id, "Tie B", 400, "Tie Writer B", &[5.0; 5]).await;
 
     let (status, body) = send(&state, get("/api/v2/creators/showcase", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    // Only the two eligible creators exhibit (#7223); their order is a
-    // seeded shuffle (#6867), not a ranking.
+    // Reliable and small-sample creators all exhibit (#6866); their order
+    // is a seeded shuffle (#6867), not a ranking.
     assert_eq!(
         sorted_scene_keys(&body),
-        ["creator:300", "creator:400"],
+        ["creator:100", "creator:200", "creator:300", "creator:400"],
         "{body:?}"
     );
     let tie = scene_for(&body, "creator:300");
     assert_eq!(tie["average_rating"], 5.0);
-    assert_eq!(tie["ratings_count"], 6);
+    assert_eq!(tie["ratings_count"], 5);
     // Within a scene all ratings tie at 5.0, so issues order by issue id.
     let ids: Vec<i64> = tie["issues"]
         .as_array()
@@ -417,11 +381,16 @@ async fn showcase_creators_below_the_floor_never_exhibit_and_eligible_ones_show_
     let mut sorted = ids.clone();
     sorted.sort_unstable();
     assert_eq!(ids, sorted, "rating ties break by issue id: {body:?}");
-    assert_eq!(ids.len(), 6, "all six rated issues exhibit: {body:?}");
+
+    // A small sample never reads as a reliable score: null average, honest
+    // headline count, and its one issue still keeps its personal rating.
+    let thin = scene_for(&body, "creator:100");
+    assert!(thin["average_rating"].is_null(), "{thin:?}");
+    assert_eq!(thin["ratings_count"], 1);
+    assert_eq!(thin["issues"][0]["effective_rating"], 5.0, "{thin:?}");
 
     // The summary contract still reports the raw average/count for the
-    // sub-floor creator; the showcase floor does not change canonical
-    // analytics.
+    // small-sample creator; the showcase does not change canonical analytics.
     let (status, summaries) = send(
         &state,
         get("/api/v2/creators/summaries?keys=creator:100", &token, &csrf),
@@ -432,17 +401,9 @@ async fn showcase_creators_below_the_floor_never_exhibit_and_eligible_ones_show_
     assert_eq!(summary["average_rating"], 5.0);
     assert_eq!(summary["ratings_count"], 1);
 
-    // The skipped creators' attributed issues still reach the unranked
-    // fallback with their personal ratings (one + five, under the six-issue
-    // fallback cap).
+    // Every rated issue now exhibits, so the fallback has nothing left.
     let fallback = body["fallback"]["issues"]
         .as_array()
         .expect("fallback issues array");
-    assert_eq!(fallback.len(), 6, "{fallback:?}");
-    for issue in fallback {
-        assert_eq!(
-            issue["effective_rating"], 5.0,
-            "fallback keeps every personal rating: {issue:?}"
-        );
-    }
+    assert!(fallback.is_empty(), "{fallback:?}");
 }
