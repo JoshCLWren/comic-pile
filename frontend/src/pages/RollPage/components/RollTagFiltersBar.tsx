@@ -145,7 +145,7 @@ export function RollTagFiltersBar() {
       </button>
       {saved && chips.length === 1 && (
         <div className="hidden xl:block">
-          <RollActiveFilterChips saved={saved} chips={chips} disabled={isSaving} onRemove={write} />
+          <RollActiveFilterChips saved={saved} chips={chips} disabled={isSaving} onRemove={removeToolbarChip} />
         </div>
       )}
       {!open && saveError && (
