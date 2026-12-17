@@ -78,8 +78,7 @@ export function createDiceLaunchContext(
   return { x: nx, y: ny, seed: mixSeed(qe, qx, qy) }
 }
 
-function resolveLaunchSeed(launch: DiceLaunchContext | number | null | undefined): number {
-  if (typeof launch === 'number') return launch >>> 0
+function resolveLaunchSeed(launch: DiceLaunchContext | null | undefined): number {
   // A neutral fallback seed still throws forward on every axis for callers
   // that do not supply a launch context (for example direct renderer tests).
   if (!launch) return 19
@@ -195,7 +194,7 @@ function seededCruiseVelocity(sides: number, seed: number): RotationVector {
 
 export function getThrowInitialVelocity(
   sides: number,
-  launch: DiceLaunchContext | number | null | undefined,
+  launch: DiceLaunchContext | null | undefined,
 ): RotationVector {
   const seed = resolveLaunchSeed(launch)
   if (sides === 2) {
@@ -239,7 +238,7 @@ function wobbleVector(time: number, sides: number, seed: number): RotationVector
 export function getThrowTumbleRotationVector(
   elapsedMs: number,
   sides: number,
-  launch: DiceLaunchContext | number | null | undefined,
+  launch: DiceLaunchContext | null | undefined,
   initialVelocity?: RotationVector,
 ): RotationVector {
   const time = Math.max(0, elapsedMs)
@@ -263,7 +262,7 @@ export function getThrowTumbleQuaternion(
   elapsedMs: number,
   sides: number,
   base: FaceRotation | Quaternion,
-  launch: DiceLaunchContext | number | null | undefined,
+  launch: DiceLaunchContext | null | undefined,
   initialVelocity?: RotationVector,
 ): Quaternion {
   const rotation = getThrowTumbleRotationVector(elapsedMs, sides, launch, initialVelocity)
@@ -275,7 +274,7 @@ export function getThrowTumbleRotation(
   elapsedMs: number,
   sides: number,
   base: FaceRotation | Quaternion,
-  launch: DiceLaunchContext | number | null | undefined,
+  launch: DiceLaunchContext | null | undefined,
   initialVelocity?: RotationVector,
 ): FaceRotation {
   return eulerFromQuaternion(getThrowTumbleQuaternion(elapsedMs, sides, base, launch, initialVelocity))
@@ -285,7 +284,7 @@ export function getThrowTumbleAngularVelocity(
   elapsedMs: number,
   sides: number,
   base: FaceRotation | Quaternion,
-  launch: DiceLaunchContext | number | null | undefined,
+  launch: DiceLaunchContext | null | undefined,
   initialVelocity?: RotationVector,
 ): RotationVector {
   const dt = 0.25
@@ -299,7 +298,7 @@ export function getThrowTumbleAngularAcceleration(
   elapsedMs: number,
   sides: number,
   base: FaceRotation | Quaternion,
-  launch: DiceLaunchContext | number | null | undefined,
+  launch: DiceLaunchContext | null | undefined,
   initialVelocity?: RotationVector,
 ): RotationVector {
   const dt = 1
@@ -339,7 +338,7 @@ export function createThrowLanding(
   initialVelocity: RotationVector,
   durationMs: number,
   sides: number,
-  launch: DiceLaunchContext | number | null | undefined,
+  launch: DiceLaunchContext | null | undefined,
   initialAcceleration: RotationVector = ZERO_VECTOR,
 ): ThrowLandingPlan {
   const duration = Math.max(1, durationMs)

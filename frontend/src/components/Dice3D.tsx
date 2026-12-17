@@ -46,7 +46,7 @@ const FRAME_FALLBACK_MS = 16
 
 interface TumbleState {
   base: Quaternion
-  launch: DiceLaunchContext | number | null
+  launch: DiceLaunchContext | null
   initialVelocity: RotationVector
   startedAt: number | null
 }

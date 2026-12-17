@@ -61,7 +61,7 @@ function localActivationCoordinates(
   button: HTMLButtonElement,
   clientX: number,
   clientY: number,
-): { x: number; y: number } {
+) {
   const rect = button.getBoundingClientRect()
   const width = rect.width > 0 ? rect.width : 1
   const height = rect.height > 0 ? rect.height : 1
