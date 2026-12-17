@@ -9,8 +9,9 @@ export interface ActiveSpin {
   token: number
   face: number
   startedAt: number | null
-  from: FaceRotation
   identity: Pick<DiceSpinCommand, 'issueId' | 'threadId' | 'identityLabel'>
+  /** Continuous throw landing captured when the authoritative target arrived (#7234). */
+  landing: ThrowLanding
 }
 
 /**
