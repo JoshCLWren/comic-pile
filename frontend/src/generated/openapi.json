@@ -12082,108 +12082,6 @@
         ],
         "type": "object"
       },
-      "ReaderManifestIssue": {
-        "description": "One owner-scoped issue row in reading order.",
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issue_number": {
-            "type": "string"
-          },
-          "position": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "status": {
-            "type": "string"
-          },
-          "thread_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "thread_id",
-          "issue_number",
-          "position",
-          "status"
-        ],
-        "type": "object"
-      },
-      "ReaderManifestResponse": {
-        "description": "Complete reader manifest response.",
-        "properties": {
-          "threads": {
-            "items": {
-              "$ref": "#/components/schemas/ReaderManifestThread"
-            },
-            "type": "array"
-          },
-          "user": {
-            "$ref": "#/components/schemas/ReaderManifestUser"
-          }
-        },
-        "required": [
-          "user",
-          "threads"
-        ],
-        "type": "object"
-      },
-      "ReaderManifestThread": {
-        "description": "One owner-scoped thread with all of its visible issues.",
-        "properties": {
-          "format": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "issues": {
-            "items": {
-              "$ref": "#/components/schemas/ReaderManifestIssue"
-            },
-            "type": "array"
-          },
-          "status": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "format",
-          "status",
-          "issues"
-        ],
-        "type": "object"
-      },
-      "ReaderManifestUser": {
-        "description": "Authenticated owner identity included in the manifest.",
-        "properties": {
-          "id": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "username": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "username"
-        ],
-        "type": "object"
-      },
       "ReaderStatsResponse": {
         "properties": {
           "average_rating": {
@@ -13998,7 +13896,7 @@
         "type": "object"
       },
       "ReadingModeResponse": {
-        "description": "Current reading-mode state (wire response).",
+        "description": "Current reading-mode state for the active session (wire response).",
         "properties": {
           "bandwidth": {
             "type": [
@@ -25812,47 +25710,6 @@
         "x-comicpile-native-v2": true
       }
     },
-    "/api/v2/readerManifest": {
-      "get": {
-        "description": "Return one authenticated reader's complete thread and issue manifest (active, completed, excluded) in one owner-scoped read, with existing private ETag revalidation.",
-        "operationId": "get_reader_manifest",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReaderManifestResponse"
-                }
-              }
-            },
-            "description": "Complete owner-scoped reader manifest"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Not authenticated"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "`GET /api/v2/readerManifest` — complete owner-scoped reader snapshot.",
-        "tags": [
-          "readerManifest"
-        ],
-        "x-comicpile-native-v2": true
-      }
-    },
     "/api/v2/readerStats": {
       "get": {
         "description": "Bounded, owner-scoped reading statistics for one reader-local date range. Read-only.",
@@ -27386,7 +27243,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Return the current reading-mode state (read-only; creates nothing).",
+        "summary": "Return the active session's current reading mode (read + get-or-create).",
         "tags": [
           "reading-mode"
         ],
@@ -27450,7 +27307,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Set the reading mode (quiz answers or manual pair).",
+        "summary": "Set the active session reading mode (quiz answers or manual pair).",
         "tags": [
           "reading-mode"
         ],
@@ -27530,7 +27387,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Mark the current reading state as a candidate for the reading-mode quiz.",
+        "summary": "Mark the active session as a candidate for the reading-mode quiz.",
         "tags": [
           "reading-mode"
         ],
