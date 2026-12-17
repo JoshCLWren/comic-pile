@@ -243,10 +243,20 @@ async fn shared_alias_stays_ambiguous_and_tag_keeps_own_identity() {
     let (status, body) = get_affinity(&state, &token, &csrf, target).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["status"], "ready", "{body:?}");
-    // The shared alias does not prove either provider ID; the tag keeps
-    // its own identity alongside the proven writer and custom Moody.
-    assert_eq!(body["target_feature_count"], 3, "{body:?}");
+    // The shared alias does not prove either provider ID: the tag keeps
+    // its own `character/tag:logan` identity instead of merging into 9001
+    // or 9002. The canonical character feature (from "Wolverine") and the
+    // proven writer and custom Moody features are all present.
+    assert_eq!(body["target_feature_count"], 4, "{body:?}");
     let keys = contribution_keys(&body);
+    assert!(
+        keys.contains(&("character".to_string(), "9001".to_string())),
+        "canonical character must still be present: {keys:?}"
+    );
+    assert!(
+        keys.contains(&("character".to_string(), "tag:logan".to_string())),
+        "ambiguous alias tag keeps its own identity: {keys:?}"
+    );
     assert!(
         keys.contains(&("creator:writer".to_string(), "100".to_string())),
         "{keys:?}"
@@ -258,7 +268,7 @@ async fn shared_alias_stays_ambiguous_and_tag_keeps_own_identity() {
     assert!(
         !keys
             .iter()
-            .any(|(ns, id)| ns == "character" && (id == "9001" || id == "9002")),
-        "shared alias must not merge into either provider id: {keys:?}"
+            .any(|(ns, id)| ns == "character" && id == "9002"),
+        "shared alias must not merge into the second provider id: {keys:?}"
     );
 }
