@@ -379,14 +379,20 @@ mod tests {
             ("unreleased comics", TagClass::Unknown),
             // Genuine unprefixed content is preserved, including a label
             // that happens to start with an administrative word.
-            ("moody", TagClass::Semantic {
-                namespace: "custom".into(),
-                name: "moody".into(),
-            }),
-            ("physical comedy", TagClass::Semantic {
-                namespace: "custom".into(),
-                name: "physical comedy".into(),
-            }),
+            (
+                "moody",
+                TagClass::Semantic {
+                    namespace: "custom".into(),
+                    name: "moody".into(),
+                },
+            ),
+            (
+                "physical comedy",
+                TagClass::Semantic {
+                    namespace: "custom".into(),
+                    name: "physical comedy".into(),
+                },
+            ),
         ];
         for (raw, expected) in cases {
             assert_eq!(

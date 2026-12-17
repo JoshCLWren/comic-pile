@@ -271,7 +271,9 @@ async fn shared_alias_stays_ambiguous_and_tag_keeps_own_identity() {
     // The ambiguous alias tag has no matching history evidence, so it
     // does not appear in contributions even though it is a target feature.
     assert!(
-        !keys.iter().any(|(ns, id)| ns == "character" && id == "tag:logan"),
+        !keys
+            .iter()
+            .any(|(ns, id)| ns == "character" && id == "tag:logan"),
         "ambiguous alias tag must not contribute: {keys:?}"
     );
 }
