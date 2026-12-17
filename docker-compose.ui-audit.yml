@@ -38,9 +38,8 @@ services:
       - test-network
 
   migrate:
-    build:
-      context: .
-      dockerfile: native/roll-service/Dockerfile.audit
+    image: ${UI_AUDIT_IMAGE:?Run scripts/run_ui_audit.sh to prepare the audit backend image}
+    pull_policy: never
     environment:
       MIGRATE_DATABASE_URL: postgresql://postgres:postgres@postgres-test:5432/comic_pile_test
     depends_on:
@@ -54,9 +53,8 @@ services:
 
   # The visual audit exercises the native Rust contract only.
   native-roll-test:
-    build:
-      context: .
-      dockerfile: native/roll-service/Dockerfile.audit
+    image: ${UI_AUDIT_IMAGE:?Run scripts/run_ui_audit.sh to prepare the audit backend image}
+    pull_policy: never
     environment:
       RUST_ROLL_DATABASE_URL: postgresql://postgres:postgres@postgres-test:5432/comic_pile_test
       RUST_ROLL_JWT_SECRET: test-secret-key-for-testing-only
