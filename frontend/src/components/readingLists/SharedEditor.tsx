@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   customCBLApi,
+  unresolvedDefinitionEntryId,
   type CustomCBL,
   type CustomCBLWrite,
   type ReadingListMode,
@@ -30,11 +31,8 @@ function sharedRows(definition: SharedDefinition, list: Pick<CustomCBL, 'entries
   }
   const missing = new Map(
     definition.my_unresolved_references.flatMap(ref => {
-      const evidence = ref.evidence
-      return evidence && typeof evidence === 'object' && 'definition_entry_id' in evidence
-        && typeof evidence.definition_entry_id === 'number'
-        ? [[evidence.definition_entry_id, ref] as const]
-        : []
+      const id = unresolvedDefinitionEntryId(ref)
+      return id === null ? [] : [[id, ref] as const]
     }),
   )
   return definition.entries.map(entry => {
