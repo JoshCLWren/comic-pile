@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn black_hammer_authored_order_beats_partially_covered_natural_positions() {
-    let (state, token, csrf, user_id, _guard) = setup_user("tord-authored-black-hammer").await;
+    let (state, token, csrf, user_id, _guard) = setup_user("tord-bh").await;
     let conn = state.pool.get().await.unwrap();
     let black_hammer = thread(&conn, user_id, "Black Hammer (2016)").await;
     let other = thread(&conn, user_id, "Interleaved title").await;

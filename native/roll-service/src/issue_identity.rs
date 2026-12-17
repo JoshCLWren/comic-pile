@@ -2736,7 +2736,7 @@ async fn do_cbl_adoption_commit(
         .overlap_decisions
         .clone()
         .unwrap_or_else(|| serde_json::json!([]));
-    let (canonical_list_id, current_version, previous_selections, canonical_name) = {
+    let (canonical_list_id, current_version, previous_selections, canonical_name, created) = {
         let link = tx
             .run_query_opt(
                 "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json, l.name, sl.overlap_decisions_json
@@ -2782,7 +2782,7 @@ async fn do_cbl_adoption_commit(
             if let Some(saved) = saved {
                 overlap_decisions = saved;
             }
-            (linked_list_id, version, selections, name)
+            (linked_list_id, version, selections, name, false)
         } else {
             // Display name is not identity. A collision with another list (or
             // another reader's list of the same name) is harmless here.
@@ -2810,24 +2810,28 @@ async fn do_cbl_adoption_commit(
                         CommitErr::Unexpected(format!("create reading list: {e}"))
                     }
                 })?;
-            (row.get::<_, i32>(0), 0, None, display_name)
+            (row.get::<_, i32>(0), 0, None, display_name, true)
         }
     };
     let list_version = current_version.checked_add(1).ok_or_else(|| {
         CommitErr::Unexpected("canonical Reading List version overflow".to_string())
     })?;
-    tx.run_execute(
-        "UPDATE custom_cbl_lists SET updated_at = NOW() WHERE id = $1 AND user_id = $2",
-        &[&canonical_list_id, &user_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("update reading list: {e}"))
-        }
-    })?;
+    // A new list's INSERT already set this transaction's NOW(). Refresh
+    // the optimistic token only for an existing list.
+    if !created {
+        tx.run_execute(
+            "UPDATE custom_cbl_lists SET updated_at = NOW() WHERE id = $1 AND user_id = $2",
+            &[&canonical_list_id, &user_id],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("update reading list: {e}"))
+            }
+        })?;
+    }
 
     // The source link is the durable identity and carries the last adopted
     // issue set, so exclusions reconcile against this source's own history

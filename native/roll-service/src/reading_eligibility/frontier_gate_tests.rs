@@ -33,7 +33,15 @@ fn contained_cycle_blocks_only_the_affected_thread() {
         is_blocked: false,
         queue_position: 3,
     });
-    // Series order 10 -> 11 conflicts with a strict list that puts 11 first.
+    // An explicit prerequisite, unlike inferred series order, cannot be
+    // dropped to make the strict list's opposite order valid.
+    inputs.prerequisites.push(Prerequisite {
+        prerequisite_id: 1,
+        source_issue_id: 10,
+        target_issue_id: 11,
+        origin: "reader".into(),
+        provenance: vec![],
+    });
     inputs.lists.push(crate::option_inputs::ReadingList {
         list_id: 1,
         mode: "strict".to_string(),
