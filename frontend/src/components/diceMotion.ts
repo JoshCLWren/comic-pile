@@ -360,6 +360,11 @@ export function createDiceThrow(from: FaceRotation, launch: DiceLaunchContext): 
   return { launch, quaternion: quatFromEuler(from), omega: [0, 0, 0], launchOmega, startedAt: null, targetSince: null, travelled: 0 }
 }
 
+/** Continue the same physical throw toward the next commanded face of a draw. */
+export function retargetDiceThrow(state: DiceThrowState): DiceThrowState {
+  return { ...state, startedAt: null, targetSince: null }
+}
+
 /**
  * Integrate one frame of the same throw. Before the target arrives the die
  * accelerates toward its seeded angular velocity. Once it arrives, a critically

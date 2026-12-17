@@ -26,6 +26,7 @@ import {
   unwrapEulerNear,
   createDiceThrow,
   advanceDiceThrow,
+  retargetDiceThrow,
   type ActiveSpin,
   type DiceMotionPhase,
   type DiceThrowState,
@@ -266,10 +267,8 @@ export default function Dice3D({
     // A warm switch restarts idle motion from the carried pose (#6965/#7233);
     // an in-flight target toward the old solid must not survive the new mapping.
     idleMotionRef.current = null; targetRotationRef.current = null
-    // A new solid has a new face mapping; an in-flight landing toward the old
-    // mapping must not survive the rebuild. The next frame seeds a fresh throw
-    // from the carried pose using the same activation context.
-    throwRef.current = null
+    // The mesh pose carries over, so the in-flight throw carries over too;
+    // only the face mapping changes when a denomination/atlas rebuild commits.
     idleSeedRef.current = hashIdleSeed(`${sides}:${serializeDiceFaceArt(currentFaceArt)}`)
     previewFaceRef.current = null
     const artGeneration = ++artGenerationRef.current
@@ -327,6 +326,9 @@ export default function Dice3D({
 
     const mesh = meshRef.current
     if (spin != null && settledTokenRef.current !== spin.token && mesh) {
+      // A new commanded face gets its own settling window, but the rigid pose
+      // and angular velocity of the same activation's throw keep evolving.
+      if (throwRef.current) throwRef.current = retargetDiceThrow(throwRef.current)
       spinRef.current = {
         token: spin.token,
         face: spin.face,
