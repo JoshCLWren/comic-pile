@@ -148,6 +148,12 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
 
     await page.locator('#rating-input').fill('3')
 
+    const nextThread = await createThread(page, {
+      title: 'Mobile Next Roll Thread',
+      issues_remaining: 3,
+      total_issues: 3,
+    })
+
     const rateResponse = page.waitForResponse(
       (resp) => resp.url().includes('/api/v2/issues/') && resp.request().method() === 'PATCH',
     )
@@ -163,12 +169,14 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await nav.getByRole('link', { name: 'Queue page' }).click({ trial: true })
     await expect(summary).toBeVisible()
 
+    await expect(page.getByTestId('main-die-3d')).toBeEnabled()
     const [nextOffer] = await Promise.all([
       page.waitForResponse((resp) => new URL(resp.url()).pathname === '/api/v2/roll/offer'
         && resp.request().method() === 'POST'),
       page.getByTestId('main-die-3d').click(),
     ])
     expect(nextOffer.ok()).toBeTruthy()
+    expect(await nextOffer.json()).toMatchObject({ thread_id: nextThread.id })
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
