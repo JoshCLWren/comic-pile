@@ -161,8 +161,9 @@ test('measured-coverage guard accepts intermediate coverage (90%-100%)', () => {
   );
   // ninety.length is the count of measured entries; assertMeasuredCoverage
   // returns that count when the guard passes.
-  assert.equal(assertMeasuredCoverage(files, ninety), ninety.length);
-  assert.equal(ninety.length, Math.floor(files.length * 0.9));
+  const ninetyCount = Object.keys(ninety).length;
+  assert.equal(ninetyCount, Math.floor(files.length * 0.9));
+  assert.equal(assertMeasuredCoverage(files, ninety), ninetyCount);
   // Just below 90% should fail.
   const belowNinety = Object.fromEntries(
   files.slice(0, Math.floor(files.length * 0.899)).map(f => [f, 100]),
