@@ -159,6 +159,187 @@ export function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }
 
+/**
+ * Continuous pointer-seeded throw (#7234). Quaternions keep the tumble and the
+ * landing on one coherent rotation: the tumble is a closed-form, seeded,
+ * accelerating spin from the activation pose, and the landing is a shortest-
+ * arc deceleration onto `getSettledFaceRotation` with no extra decorative
+ * turn and no backwards correction.
+ */
+export type Quat = readonly [number, number, number, number]
+export interface ThrowAxis {
+  x: number
+  y: number
+  z: number
+}
+
+/** Quaternion for Three.js's default XYZ Euler order. */
+export function quatFromEuler({ x, y, z }: FaceRotation): Quat {
+  const [a, b, c] = [x / 2, y / 2, z / 2]
+  const [sx, sy, sz] = [Math.sin(a), Math.sin(b), Math.sin(c)]
+  const [cx, cy, cz] = [Math.cos(a), Math.cos(b), Math.cos(c)]
+  return [
+    sx * cy * cz + cx * sy * sz,
+    cx * sy * cz - sx * cy * sz,
+    cx * cy * sz + sx * sy * cz,
+    cx * cy * cz - sx * sy * sz,
+  ]
+}
+
+function quatToMatrix([x, y, z, w]: Quat): Matrix3 {
+  const [xx, yy, zz] = [x * x, y * y, z * z]
+  const [xy, xz, yz] = [x * y, x * z, y * z]
+  const [wx, wy, wz] = [w * x, w * y, w * z]
+  return [
+    1 - 2 * (yy + zz), 2 * (xy - wz), 2 * (xz + wy),
+    2 * (xy + wz), 1 - 2 * (xx + zz), 2 * (yz - wx),
+    2 * (xz - wy), 2 * (yz + wx), 1 - 2 * (xx + yy),
+  ]
+}
+
+/** XYZ Euler representation of a quaternion, matching `fromEuler`. */
+export function quatToEuler(quat: Quat): FaceRotation {
+  return toEuler(quatToMatrix(quat))
+}
+
+/** Hamilton product; `quatMul(after, before)` applies `before` first. */
+export function quatMul(a: Quat, b: Quat): Quat {
+  const [ax, ay, az, aw] = a
+  const [bx, by, bz, bw] = b
+  return [
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+    aw * bw - ax * bx - ay * by - az * bz,
+  ]
+}
+
+/** Unit quaternion for a rotation of `angle` radians about `axis`. */
+export function quatAxisAngle(axis: ThrowAxis, angle: number): Quat {
+  const length = Math.hypot(axis.x, axis.y, axis.z) || 1
+  const half = angle / 2
+  const s = Math.sin(half) / length
+  return [axis.x * s, axis.y * s, axis.z * s, Math.cos(half)]
+}
+
+function quatDot(a: Quat, b: Quat): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+}
+
+/** Rotation angle of the shortest arc between two orientations, in [0, PI]. */
+export function quatAngleBetween(a: Quat, b: Quat): number {
+  return 2 * Math.acos(Math.min(1, Math.abs(quatDot(a, b))))
+}
+
+/** Shortest-arc spherical interpolation; exact at t = 0 and t = 1. */
+export function quatSlerp(a: Quat, b: Quat, t: number): Quat {
+  const dot = quatDot(a, b)
+  const target: Quat = dot < 0 ? [-b[0], -b[1], -b[2], -b[3]] : b
+  const cosine = Math.abs(dot)
+  if (cosine > 0.9995) {
+    const lerped: Quat = [
+      a[0] + (target[0] - a[0]) * t,
+      a[1] + (target[1] - a[1]) * t,
+      a[2] + (target[2] - a[2]) * t,
+      a[3] + (target[3] - a[3]) * t,
+    ]
+    const norm = Math.hypot(lerped[0], lerped[1], lerped[2], lerped[3]) || 1
+    return [lerped[0] / norm, lerped[1] / norm, lerped[2] / norm, lerped[3] / norm]
+  }
+  const theta = Math.acos(cosine)
+  const sinTheta = Math.sin(theta)
+  const s0 = Math.sin((1 - t) * theta) / sinTheta
+  const s1 = Math.sin(t * theta) / sinTheta
+  return [
+    a[0] * s0 + target[0] * s1,
+    a[1] * s0 + target[1] * s1,
+    a[2] * s0 + target[2] * s1,
+    a[3] * s0 + target[3] * s1,
+  ]
+}
+
+/** Tumble ramp window: the throw accelerates from rest over this long. */
+export const THROW_RAMP_MS = 320
+/** Legacy tumble magnitude (rad/ms) used as the seeded cruise base (#7234). */
+export const THROW_BASE_CRUISE = 0.008
+const THROW_DEFAULT_AXIS: ThrowAxis = { x: 4, y: 6, z: 3.5 }
+
+/**
+ * Seeded tumble axis (#7234). The d2 keeps its end-over-end flip about x. A
+ * seed of 0 (no launch context) keeps one deterministic legacy direction, so
+ * non-Roll callers stay reproducible; every seeded axis stays in the same
+ * positive octant neighborhood, so distinct pointer positions and entropy
+ * reshape the path without ever inverting the tumble.
+ */
+export function getThrowAxis(seed: number, sides: number): ThrowAxis {
+  if (sides === 2) return { x: 1, y: 0, z: 0 }
+  if (seed === 0) return THROW_DEFAULT_AXIS
+  const wobble = (salt: number) => seedUnit(seed, salt) * 2 - 1
+  return {
+    x: THROW_DEFAULT_AXIS.x + 2.4 * wobble(11),
+    y: THROW_DEFAULT_AXIS.y + 2.4 * wobble(12),
+    z: THROW_DEFAULT_AXIS.z + 2.4 * wobble(13),
+  }
+}
+
+/** Seeded cruise speed (rad/ms) of the tumble. */
+export function getThrowCruiseSpeed(seed: number): number {
+  return THROW_BASE_CRUISE * (0.8 + 0.4 * seedUnit(seed, 14))
+}
+
+/**
+ * Total tumble angle `elapsed` ms into the throw: a smooth ramp from rest
+ * (closed form, so the path is frame-rate independent) times the seeded
+ * cruise speed. Reduced motion keeps a constant slower spin.
+ */
+export function getThrowTumbleAngle(elapsedMs: number, cruise: number, reduced: boolean): number {
+  const time = Math.max(0, elapsedMs)
+  if (reduced) return cruise * 0.4 * time
+  const ramped = time <= THROW_RAMP_MS
+    ? (time * time) / (2 * THROW_RAMP_MS)
+    : THROW_RAMP_MS / 2 + (time - THROW_RAMP_MS)
+  return cruise * ramped
+}
+
+/** Landing envelope of one commanded throw (#7234). */
+export interface ThrowLanding {
+  /** Orientation when the authoritative target arrived. */
+  from: Quat
+  /** Angle still to travel when the landing began, radians. */
+  theta0: number
+  /** Power-law decay of the remaining angle; > 1 arrives at rest. */
+  decay: number
+}
+
+/**
+ * Choose the landing envelope so the throw keeps its momentum: the initial
+ * landing speed equals the incoming tumble speed whenever it fits the
+ * envelope, and is clamped inside it otherwise. Any decay > 1 arrives with
+ * zero velocity, monotonically approaching the target — never overshooting,
+ * reversing, or adding a decorative turn.
+ */
+export function beginThrowLanding(from: Quat, target: FaceRotation, incomingSpeed: number): ThrowLanding {
+  const theta0 = quatAngleBetween(from, quatFromEuler(target))
+  if (theta0 < 1e-6) return { from, theta0, decay: 2 }
+  const decay = Math.min(8, Math.max(1.5, (incomingSpeed * SPIN_DURATION_MS) / theta0))
+  return { from, theta0, decay }
+}
+
+/**
+ * Pose at `progress` (0..1) of the landing: a shortest-arc slerp from the
+ * arrival orientation to the exact target, eased by the decay so angular
+ * speed falls smoothly to zero at arrival.
+ */
+export function getThrowLandingRotation(
+  landing: ThrowLanding,
+  target: FaceRotation,
+  progress: number,
+): FaceRotation {
+  const p = Math.min(1, Math.max(0, progress))
+  const eased = 1 - Math.pow(1 - p, landing.decay)
+  return quatToEuler(quatSlerp(landing.from, quatFromEuler(target), eased))
+}
+
 export function prefersReducedMotionFallback(): boolean {
   return (
     isWindowDefined() &&
