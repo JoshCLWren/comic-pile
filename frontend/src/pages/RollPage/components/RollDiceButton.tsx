@@ -1,7 +1,8 @@
-import { useState, type KeyboardEvent, type RefObject } from 'react'
+import { useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
-import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
+import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../../components/diceTypes'
+import { createDiceLaunch } from '../../../components/diceMotion'
 import type { RollLandingAnnouncement } from '../useRollActions'
 import {
   diceSpecialFaceAriaLabel,
@@ -42,7 +43,10 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
    * rolling, so the reader sees what the die landed on before the next face.
    */
   announcement?: RollLandingAnnouncement | null
-  onRoll: () => void
+  /** Called once per accepted activation with browser-local launch context. */
+  onRoll: (launch: DiceLaunchContext) => void
+  /** Stable launch context for the physical throw currently in flight. */
+  launch?: DiceLaunchContext | null
 }
 
 /**
@@ -66,6 +70,7 @@ export function RollDiceButton({
   presentationFace = null,
   announcement = null,
   onRoll,
+  launch = null,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -96,7 +101,23 @@ export function RollDiceButton({
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
-    if (!disabled && !isRolling) onRoll()
+    // Keyboard and assistive activation has no pointer position: neutral
+    // coordinates, but still fresh per-activation entropy.
+    if (!disabled && !isRolling) onRoll(createDiceLaunch(null, null))
+  }
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (disabled || isRolling) return
+    // A click synthesized from the keyboard has detail 0 and no meaningful
+    // position; treat it as neutral exactly like the explicit key handler.
+    const box = event.currentTarget.getBoundingClientRect()
+    const launchContext = event.detail === 0
+      ? createDiceLaunch(null, null)
+      : createDiceLaunch(
+          { x: event.clientX, y: event.clientY },
+          { left: box.left, top: box.top, width: box.width, height: box.height },
+        )
+    onRoll(launchContext)
   }
 
   return (

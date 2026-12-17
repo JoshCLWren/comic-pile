@@ -20,7 +20,6 @@ import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffs
 import {
   getIdleRotation,
   hashIdleSeed,
-  SPIN_DURATION_MS,
   getSettledFaceRotation,
   prefersReducedMotionFallback,
   serializeDiceFaceArt,
@@ -83,7 +82,6 @@ export default function Dice3D({
   const previewFaceRef = useRef<number | null>(null)
   const onPreviewFaceRef = useRef(onPreviewFace)
   onPreviewFaceRef.current = onPreviewFace
-  const tumbleElapsedRef = useRef(0)
   // Pose and clock of the current idle rotation; cleared whenever another phase moves the die (#7233).
   const idleMotionRef = useRef<{ base: FaceRotation; elapsed: number; seed: number } | null>(null)
   const idleSeedRef = useRef(0)
@@ -313,7 +311,6 @@ export default function Dice3D({
 
     let animationFrameId: number | null = null
     lastFrameAtRef.current = null
-    tumbleElapsedRef.current = 0
 
     const setPhase = (phase: DiceMotionPhase) => {
       phaseRef.current = phase
@@ -550,6 +547,7 @@ export default function Dice3D({
     if (settledTokenRef.current == null && phaseRef.current !== 'settled') return
     settledTokenRef.current = null
     spinRef.current = null
+    throwRef.current = null
     targetRotationRef.current = null
     setSettledFace(null)
     setSettledIdentity(null)
