@@ -1,9 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Cover backfill regressions for `GET /api/v2/creators/showcase` (#6864):
-//! top-ranked issues with no stored cover and repeated cover URLs are skipped
-//! so later usable issues fill the scene, and a creator with no usable art
-//! gives its slot to the next eligible creator, including one found in a
-//! later batch of candidates. Requires `RUST_ROLL_TEST_DATABASE_URL` and
+//! Cover backfill regressions for `GET /api/v2/creators/showcase` (#6864,
+//! floors per #7223): top-ranked issues with no stored cover and repeated
+//! cover URLs are skipped so later usable issues fill the scene, and a
+//! creator with no usable art gives its slot to the next eligible creator,
+//! including one found in a later batch of candidates. Every seeded creator
+//! clears the six-rated-issue floor so the traversal exercises the cover
+//! floor, not the rated floor. Requires `RUST_ROLL_TEST_DATABASE_URL` and
 //! hard-fails without it.
 
 #[allow(dead_code)]
@@ -59,8 +61,9 @@ async fn showcase_backfills_missing_and_duplicate_covers_and_skips_coverless_cre
     let (state, token, csrf, user_id, _guard) = setup_user("showcase-backfill").await;
     let conn = state.pool.get().await.unwrap();
 
-    // Creator 200 ranks first (5.0) but has no usable art anywhere.
-    seed_coverless_series(&conn, user_id, "Bare", 200, &[5.0; 5]).await;
+    // Creator 200 ranks first (5.0), clears the rated floor, but has no
+    // usable art anywhere.
+    seed_coverless_series(&conn, user_id, "Bare", 200, &[5.0; 6]).await;
 
     // Creator 100 (average 57/13): its three best issues have no cover, the
     // next two share one cover, then eight issues carry unique covers.
@@ -96,9 +99,9 @@ async fn showcase_backfills_missing_and_duplicate_covers_and_skips_coverless_cre
     // below them and stays out because the page holds four scenes.
     for (creator_id, title) in [(300i64, "Fill C"), (400, "Fill D"), (500, "Fill E")] {
         let name = format!("{title} Writer");
-        seed_rated_series(&conn, user_id, title, creator_id, &name, &[4.0; 5]).await;
+        seed_rated_series(&conn, user_id, title, creator_id, &name, &[4.0; 6]).await;
     }
-    seed_rated_series(&conn, user_id, "Spare", 600, "Spare Writer", &[3.0; 5]).await;
+    seed_rated_series(&conn, user_id, "Spare", 600, "Spare Writer", &[3.0; 6]).await;
 
     // Walk the whole seeded traversal (#6867): the coverless creator never
     // takes a slot, and every covered creator exhibits exactly once.
@@ -145,7 +148,7 @@ async fn showcase_backfills_missing_and_duplicate_covers_and_skips_coverless_cre
     for page in &pages {
         for scene in page["scenes"].as_array().unwrap() {
             if scene["canonical_creator_key"] != "creator:100" {
-                assert_eq!(scene["issues"].as_array().unwrap().len(), 5, "{scene:?}");
+                assert_eq!(scene["issues"].as_array().unwrap().len(), 6, "{scene:?}");
             }
         }
     }
@@ -157,12 +160,13 @@ async fn showcase_reaches_a_covered_creator_beyond_the_first_cover_batch() {
     let conn = state.pool.get().await.unwrap();
 
     // Nine creators with no art come first in seed 4's order (#6867), more
-    // than one cover batch holds; creator 900 comes tenth.
+    // than one cover batch holds; creator 900 comes tenth. Each bare creator
+    // clears the rated floor so only the cover floor skips it (#7223).
     for creator_id in 100..109i64 {
         let title = format!("Bare {creator_id}");
-        seed_coverless_series(&conn, user_id, &title, creator_id, &[5.0; 5]).await;
+        seed_coverless_series(&conn, user_id, &title, creator_id, &[5.0; 6]).await;
     }
-    seed_rated_series(&conn, user_id, "Late", 900, "Late Writer", &[4.0; 5]).await;
+    seed_rated_series(&conn, user_id, "Late", 900, "Late Writer", &[4.0; 6]).await;
 
     let path = "/api/v2/creators/showcase?seed=4";
     let (status, body) = send(&state, get(path, &token, &csrf)).await;
@@ -171,7 +175,7 @@ async fn showcase_reaches_a_covered_creator_beyond_the_first_cover_batch() {
     let scenes = body["scenes"].as_array().expect("scenes array");
     assert_eq!(scenes.len(), 1, "only one creator has usable art: {body:?}");
     assert_eq!(scenes[0]["canonical_creator_key"], "creator:900");
-    assert_eq!(scenes[0]["issues"].as_array().unwrap().len(), 5);
+    assert_eq!(scenes[0]["issues"].as_array().unwrap().len(), 6);
     assert!(
         body["next_page_token"].is_null(),
         "every creator was reached: {body:?}"
