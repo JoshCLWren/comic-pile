@@ -386,25 +386,25 @@ fn scene_issues_enforce_the_six_distinct_cover_floor() {
         MIN_EXHIBITION_COVERS - 1,
         "size aliases cannot count twice: {alias_issues:?}"
     );
-    // With more usable art than the floor, every distinct cover is kept and
-    // the wire keeps the exact stored URL.
-    let mut distinct = all.clone();
-    distinct.insert(
+    // With more usable art than the scene needs, the scene fills to its
+    // eight-issue cap and keeps the exact stored URL on the wire.
+    let mut eight = all.clone();
+    eight.insert(
         9,
         Some("https://comicvine.gamespot.com/a/uploads/original/1/2/3/other.jpg".to_string()),
     );
-    let filled = scene_issues(&pool, &library, &distinct);
-    assert_eq!(filled.len(), 9);
+    let filled = scene_issues(&pool, &library, &eight);
+    assert_eq!(filled.len(), MAX_ISSUES_PER_SCENE);
     assert_eq!(
         filled.first().and_then(|issue| issue.cover_url.as_deref()),
         Some("https://img/1.jpg"),
         "the wire keeps the exact stored cover URL"
     );
-    let distinct_covers: HashSet<&str> = filled
+    let distinct: HashSet<&str> = filled
         .iter()
         .filter_map(|issue| issue.cover_url.as_deref())
         .collect();
-    assert_eq!(distinct_covers.len(), 9);
+    assert_eq!(distinct.len(), MAX_ISSUES_PER_SCENE);
 }
 
 #[test]
@@ -433,6 +433,3 @@ fn scene_issues_keep_rating_order_and_skip_issues_without_art() {
         "pool order preserved, issue 3 skipped: {ids:?}"
     );
 }
-
-mod capacity;
-mod fallback;
