@@ -303,6 +303,30 @@ mod tests {
             ]
         );
         assert_eq!(credits[0].display_name, "Wolverine");
+        // The alternate label is identity evidence for tag proof, not a
+        // second feature.
+        assert_eq!(credits[0].aliases, BTreeSet::from(["Logan".to_string()]));
+        assert!(credits[1].aliases.is_empty());
+    }
+
+    #[test]
+    fn aliases_accumulate_across_all_sources() {
+        let credits = extract_semantic_credits(&texts([
+            Some(r#"[{"id":1,"name":"Wolverine"}]"#),
+            Some(r#"[{"id":1,"name":"Logan"},{"id":1,"name":"James Howlett"}]"#),
+            Some(r#"[{"id":1,"name":"Patch"}]"#),
+            None,
+        ]));
+        assert_eq!(credits.len(), 1);
+        assert_eq!(credits[0].display_name, "Wolverine");
+        assert_eq!(
+            credits[0].aliases,
+            BTreeSet::from([
+                "James Howlett".to_string(),
+                "Logan".to_string(),
+                "Patch".to_string(),
+            ])
+        );
     }
 
     #[test]

@@ -67,6 +67,13 @@ const ADMINISTRATIVE_PREFIXES: &[&str] = &[
     "location",
 ];
 
+/// Unprefixed labels that are Roll bookkeeping, not taste content. The
+/// namespaced bookkeeping forms (e.g. `physical:floppy`) are excluded by
+/// `ADMINISTRATIVE_PREFIXES`; these are the bare colonless forms that
+/// `classify_tag` would otherwise admit as custom content. Genuine
+/// unprefixed content such as `Moody` or `physical comedy` is preserved.
+const UNPREFIXED_OPERATIONAL_LABELS: &[&str] = &["physical comics", "unreleased comics"];
+
 /// Semantic single-word prefixes mapped to their feature namespace.
 const SEMANTIC_PREFIXES: &[(&str, &str)] = &[
     ("character", "character"),
@@ -106,7 +113,11 @@ pub(crate) fn classify_tag(
     normalize_role: impl Fn(&str) -> Option<String>,
 ) -> TagClass {
     let Some((prefix, rest)) = normalized_name.split_once(':') else {
-        // Unprefixed custom content: participates under its own name.
+        // Unprefixed custom content: participates under its own name,
+        // unless it is a documented operational label.
+        if UNPREFIXED_OPERATIONAL_LABELS.contains(&normalized_name) {
+            return TagClass::Unknown;
+        }
         return TagClass::Semantic {
             namespace: "custom".to_string(),
             name: normalized_name.to_string(),
@@ -350,6 +361,20 @@ mod tests {
             ("creator:writer", TagClass::Unknown),
             ("creator::name", TagClass::Unknown),
             ("character:", TagClass::Unknown),
+            // Bare operational labels are excluded even though colonless
+            // content otherwise participates as custom.
+            ("physical comics", TagClass::Unknown),
+            ("unreleased comics", TagClass::Unknown),
+            // Genuine unprefixed content is preserved, including a label
+            // that happens to start with an administrative word.
+            ("moody", TagClass::Semantic {
+                namespace: "custom".into(),
+                name: "moody".into(),
+            }),
+            ("physical comedy", TagClass::Semantic {
+                namespace: "custom".into(),
+                name: "physical comedy".into(),
+            }),
         ];
         for (raw, expected) in cases {
             assert_eq!(
