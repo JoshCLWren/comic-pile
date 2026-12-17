@@ -35,6 +35,7 @@ function scene(id: number): CreatorShowcaseScene {
     display_name: `Creator ${id}`,
     average_rating: 4,
     ratings_count: 5,
+    credited_roles: ['writer'],
     coverage: COVERAGE,
     issues: [
       {
