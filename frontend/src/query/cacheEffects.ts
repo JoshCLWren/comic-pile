@@ -166,6 +166,8 @@ export async function applyRatedThreadCache(
     // invalidated) to avoid refetching loaded pages through stale cursors
     // (#933). Other read/progress flows keep ordinary invalidation semantics.
     invalidateAfterReaderProgress(client, { resetQueue: true }),
+    // A new or corrected rating changes the personalized prediction history.
+    refreshIssueAffinity(client),
   ])
 }
 
@@ -734,6 +736,8 @@ export async function applyIssueCardMutation(
     // derived from saved ratings; keep them coherent with the shared card.
     client.invalidateQueries({ queryKey: queryKeys.creator.all }),
     client.invalidateQueries({ queryKey: queryKeys.creators.all }),
+    // A new or corrected rating changes the personalized prediction history.
+    refreshIssueAffinity(client),
   ])
 }
 
