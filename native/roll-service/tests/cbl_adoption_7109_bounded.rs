@@ -391,3 +391,6 @@ async fn adoption_commit_234_populated_library_stays_within_whole_transaction_bu
     );
     eprintln!("7109 whole-transaction: populated 234 commands={commands}");
 }
+
+#[path = "fixtures/cbl/adoption_7109_scale.rs"]
+mod adoption_7109_scale;
