@@ -2602,11 +2602,6 @@ async fn do_cbl_adoption_commit(
     ).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("list lookup: {e}")) })?
         .ok_or_else(|| CommitErr::Adoption("CBL source list not found".to_string()))?;
     let active: bool = list_row.get(6);
-    if !active {
-        return Err(CommitErr::Adoption(
-            "CBL source list is not active".to_string(),
-        ));
-    }
     let source_repository: String = list_row.get(1);
     let source_path: String = list_row.get(2);
     let content_hash: String = list_row.get(3);
@@ -2614,14 +2609,14 @@ async fn do_cbl_adoption_commit(
     let list_name: String = list_row.get(5);
 
     // #7110: an exact replay of a request that already committed must return
-    // its durable receipt even when the shared source advanced after the
-    // commit. The fingerprint binds the frozen content hash, revision,
-    // choices, list version and idempotency key, so only the identical
-    // request replays; every fresh or changed payload still falls through
-    // to the stale-fingerprint and already-adopted refusals below without
-    // writing. Checking the receipt before the stale refusal is what lets a
-    // lost response, recovered after the catalog syncs, navigate to the one
-    // canonical list instead of reporting a false stale preview.
+    // its durable receipt even when the shared source advanced or was
+    // deactivated after the commit. The fingerprint binds the frozen content
+    // hash, revision, choices, list version and idempotency key, so only the
+    // identical request replays; every fresh or changed payload still falls
+    // through to the active, stale-fingerprint and already-adopted refusals
+    // below without writing. Checking the receipt before those refusals is
+    // what lets a lost response, recovered after the catalog syncs, navigate
+    // to the one canonical list instead of reporting a false stale preview.
     let request_fingerprint = cbl_adoption_request_fingerprint(list_id, &request);
     if let Some(replayed) =
         replay_cbl_adoption_receipt(&tx, user_id, list_id, &request_fingerprint).await?
@@ -2641,6 +2636,11 @@ async fn do_cbl_adoption_commit(
         return Ok((status, replayed));
     }
 
+    if !active {
+        return Err(CommitErr::Adoption(
+            "CBL source list is not active".to_string(),
+        ));
+    }
     if content_hash != request.content_hash {
         return Err(CommitErr::Stale(format!(
             "Source fingerprint mismatch: expected {content_hash}, got {}",

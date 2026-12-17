@@ -340,6 +340,7 @@ type CommitResult =
     params(("list_id" = i32, Path, description = "CBL source list identifier")),
     request_body = CblAdoptionCommitRequest,
     responses(
+        (status = 200, description = "Reading Plan updated with adopted CBL issues", body = CblAdoptionCommitResponseWire),
         (status = 201, description = "Reading Plan created with adopted CBL issues", body = CblAdoptionCommitResponseWire),
         (status = 409, description = "Stale source fingerprint"),
         (status = 422, description = "Request failed validation"),
