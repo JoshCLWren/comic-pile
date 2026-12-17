@@ -415,6 +415,7 @@ export function useRollActions({
     handleRoll,
     handleKeyDown,
     spin,
+    launch,
     handleSettled,
     isResolvingSettle,
     landingAnnouncement,
