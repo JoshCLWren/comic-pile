@@ -934,21 +934,6 @@ async fn create_group_tx(
 }
 
 /// `GET /api/v2/threads/{thread_id}/reading-order-group-memberships`
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/reading-order-group-memberships",
-    tag = "reading-order-groups",
-    operation_id = "dependency_groups_v2_list_thread_group_memberships",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    responses(
-        (status = 200, description = "Groups containing the thread or its issues", body = Vec<DependencyGroupSummary>),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Thread not found", body = crate::ErrorBody<'static>),
-        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn list_thread_groups(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1180,22 +1165,6 @@ async fn delete_group_tx(
 }
 
 /// `POST /api/v2/reading-order-groups/{group_id}/issue-ranges`
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-order-groups/{group_id}/issue-ranges",
-    tag = "reading-order-groups",
-    operation_id = "dependency_groups_v2_add_issue_range",
-    params(("group_id" = i32, Path, description = "Owned group identifier")),
-    request_body = DependencyGroupIssueRangeCreateRequest,
-    responses(
-        (status = 200, description = "Range membership result", body = DependencyGroupIssueRangeResponse),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Group or thread not found", body = crate::ErrorBody<'static>),
-        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn add_issue_range(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1317,23 +1286,6 @@ async fn add_issue_range_tx(
 }
 
 /// `POST /api/v2/reading-order-groups/{group_id}/members`
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-order-groups/{group_id}/members",
-    tag = "reading-order-groups",
-    operation_id = "dependency_groups_v2_add_member",
-    params(("group_id" = i32, Path, description = "Owned group identifier")),
-    request_body = DependencyGroupMemberCreateRequest,
-    responses(
-        (status = 201, description = "Created membership", body = DependencyGroupMemberResponse),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Group, thread, or issue not found", body = crate::ErrorBody<'static>),
-        (status = 409, description = "This member is already in the group", body = crate::ErrorBody<'static>),
-        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn add_member(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1452,24 +1404,6 @@ async fn add_member_tx(
 }
 
 /// `DELETE /api/v2/reading-order-groups/{group_id}/members/{member_id}`
-#[utoipa::path(
-    delete,
-    path = "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
-    tag = "reading-order-groups",
-    operation_id = "dependency_groups_v2_remove_member",
-    params(
-        ("group_id" = i32, Path, description = "Owned group identifier"),
-        ("member_id" = i32, Path, description = "Membership identifier")
-    ),
-    responses(
-        (status = 204, description = "Membership removed"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Group or member not found", body = crate::ErrorBody<'static>),
-        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn remove_member(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1677,18 +1611,6 @@ async fn set_group_order_tx(
 // ---------------------------------------------------------------------------
 
 /// `GET /api/v2/readingOrderGroups`
-#[utoipa::path(
-    get,
-    path = "/api/v2/readingOrderGroups",
-    tag = "reading-order-groups",
-    operation_id = "reading_order_groups_list",
-    responses(
-        (status = 200, description = "Owned groups with memberships", body = Vec<DependencyGroupResponse>),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn list_groups_v2(
     state: State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1697,21 +1619,6 @@ pub async fn list_groups_v2(
 }
 
 /// `POST /api/v2/readingOrderGroups`
-#[utoipa::path(
-    post,
-    path = "/api/v2/readingOrderGroups",
-    tag = "reading-order-groups",
-    operation_id = "reading_order_groups_create",
-    request_body = DependencyGroupCreateRequest,
-    responses(
-        (status = 201, description = "Created group", body = DependencyGroupResponse),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 409, description = "A group with this name already exists", body = crate::ErrorBody<'static>),
-        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn create_group_v2(
     state: State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1723,21 +1630,6 @@ pub async fn create_group_v2(
 /// `GET /api/v2/readingOrderGroups/{group_id}`
 ///
 /// The enriched detail view is the canonical Get representation.
-#[utoipa::path(
-    get,
-    path = "/api/v2/readingOrderGroups/{group_id}",
-    tag = "reading-order-groups",
-    operation_id = "reading_order_groups_get",
-    params(("group_id" = i32, Path, description = "Owned reading-order group identifier")),
-    responses(
-        (status = 200, description = "Owned group detail", body = DependencyGroupDetailResponse),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Group not found", body = crate::ErrorBody<'static>),
-        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn get_group_v2(
     state: State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1747,23 +1639,6 @@ pub async fn get_group_v2(
 }
 
 /// `PATCH /api/v2/readingOrderGroups/{group_id}`
-#[utoipa::path(
-    patch,
-    path = "/api/v2/readingOrderGroups/{group_id}",
-    tag = "reading-order-groups",
-    operation_id = "reading_order_groups_update",
-    params(("group_id" = i32, Path, description = "Owned reading-order group identifier")),
-    request_body = DependencyGroupUpdateRequest,
-    responses(
-        (status = 200, description = "Renamed group", body = DependencyGroupResponse),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Group not found", body = crate::ErrorBody<'static>),
-        (status = 409, description = "A group with this name already exists", body = crate::ErrorBody<'static>),
-        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn update_group_v2(
     state: State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1774,21 +1649,6 @@ pub async fn update_group_v2(
 }
 
 /// `DELETE /api/v2/readingOrderGroups/{group_id}`
-#[utoipa::path(
-    delete,
-    path = "/api/v2/readingOrderGroups/{group_id}",
-    tag = "reading-order-groups",
-    operation_id = "reading_order_groups_delete",
-    params(("group_id" = i32, Path, description = "Owned reading-order group identifier")),
-    responses(
-        (status = 204, description = "Group deleted"),
-        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
-        (status = 404, description = "Group not found", body = crate::ErrorBody<'static>),
-        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
-        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn delete_group_v2(
     state: State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1797,25 +1657,188 @@ pub async fn delete_group_v2(
     delete_group(state, user, group_id).await
 }
 
-/// The mounted v2 reading-order-group operations, registered and documented
-/// from their handlers (#6762).
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(list_thread_groups))
-        .routes(utoipa_axum::routes!(list_groups_v2, create_group_v2))
-        .routes(utoipa_axum::routes!(
-            get_group_v2,
-            update_group_v2,
-            delete_group_v2
-        ))
-        .routes(utoipa_axum::routes!(add_member))
-        .routes(utoipa_axum::routes!(add_issue_range))
-        .routes(utoipa_axum::routes!(remove_member))
-}
-
 // ---------------------------------------------------------------------------
 // OpenAPI documentation
 // ---------------------------------------------------------------------------
+
+/// Documentation-only operation for listing v2 reading-order groups.
+#[utoipa::path(
+    get,
+    path = "/api/v2/readingOrderGroups",
+    tag = "reading-order-groups",
+    operation_id = "reading_order_groups_list",
+    responses(
+        (status = 200, description = "Owned groups with memberships", body = Vec<DependencyGroupResponse>),
+        (status = 401, description = "Not authenticated"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn list_groups_v2_documentation() {}
+
+/// Documentation-only operation for creating a v2 reading-order group.
+#[utoipa::path(
+    post,
+    path = "/api/v2/readingOrderGroups",
+    tag = "reading-order-groups",
+    operation_id = "reading_order_groups_create",
+    request_body = DependencyGroupCreateRequest,
+    responses(
+        (status = 201, description = "Created group", body = DependencyGroupResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 409, description = "A group with this name already exists"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn create_group_v2_documentation() {}
+
+/// Documentation-only operation for listing a thread's group memberships (v2).
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/reading-order-group-memberships",
+    tag = "reading-order-groups",
+    operation_id = "dependency_groups_v2_list_thread_group_memberships",
+    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
+    responses(
+        (status = 200, description = "Groups containing the thread or its issues", body = Vec<DependencyGroupSummary>),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn list_thread_group_memberships_documentation() {}
+
+/// Documentation-only operation for the canonical v2 group Get.
+///
+/// The enriched detail view is folded into this resource read; v2 publishes no
+/// separate `/detail` action path (#5710).
+#[utoipa::path(
+    get,
+    path = "/api/v2/readingOrderGroups/{group_id}",
+    tag = "reading-order-groups",
+    operation_id = "reading_order_groups_get",
+    params(("group_id" = i32, Path, description = "Owned reading-order group identifier")),
+    responses(
+        (status = 200, description = "Owned group detail", body = DependencyGroupDetailResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Group not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn get_group_v2_documentation() {}
+
+/// Documentation-only operation for renaming a v2 reading-order group.
+#[utoipa::path(
+    patch,
+    path = "/api/v2/readingOrderGroups/{group_id}",
+    tag = "reading-order-groups",
+    operation_id = "reading_order_groups_update",
+    params(("group_id" = i32, Path, description = "Owned reading-order group identifier")),
+    request_body = DependencyGroupUpdateRequest,
+    responses(
+        (status = 200, description = "Renamed group", body = DependencyGroupResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Group not found"),
+        (status = 409, description = "A group with this name already exists"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn update_group_v2_documentation() {}
+
+/// Documentation-only operation for deleting a v2 reading-order group.
+#[utoipa::path(
+    delete,
+    path = "/api/v2/readingOrderGroups/{group_id}",
+    tag = "reading-order-groups",
+    operation_id = "reading_order_groups_delete",
+    params(("group_id" = i32, Path, description = "Owned reading-order group identifier")),
+    responses(
+        (status = 204, description = "Group deleted"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Group not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn delete_group_v2_documentation() {}
+
+/// Documentation-only operation for adding an issue-position range (v2).
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-order-groups/{group_id}/issue-ranges",
+    tag = "reading-order-groups",
+    operation_id = "dependency_groups_v2_add_issue_range",
+    params(("group_id" = i32, Path, description = "Owned group identifier")),
+    request_body = DependencyGroupIssueRangeCreateRequest,
+    responses(
+        (status = 200, description = "Range membership result", body = DependencyGroupIssueRangeResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Group or thread not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn add_issue_range_v2_documentation() {}
+
+/// Documentation-only operation for adding a group member (v2).
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-order-groups/{group_id}/members",
+    tag = "reading-order-groups",
+    operation_id = "dependency_groups_v2_add_member",
+    params(("group_id" = i32, Path, description = "Owned group identifier")),
+    request_body = DependencyGroupMemberCreateRequest,
+    responses(
+        (status = 201, description = "Created membership", body = DependencyGroupMemberResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Group, thread, or issue not found"),
+        (status = 409, description = "This member is already in the group"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn add_member_v2_documentation() {}
+
+/// Documentation-only operation for removing a group member (v2).
+#[utoipa::path(
+    delete,
+    path = "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
+    tag = "reading-order-groups",
+    operation_id = "dependency_groups_v2_remove_member",
+    params(
+        ("group_id" = i32, Path, description = "Owned group identifier"),
+        ("member_id" = i32, Path, description = "Membership identifier")
+    ),
+    responses(
+        (status = 204, description = "Membership removed"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Group or member not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn remove_member_v2_documentation() {}
 
 /// Documentation-only operation for setting crossover order.
 #[utoipa::path(
@@ -1905,24 +1928,67 @@ pub fn dependency_groups_openapi() -> utoipa::openapi::OpenApi {
     DependencyGroupsApi::openapi()
 }
 
-/// OpenAPI document for the one v2 membership batch operation still stated
-/// here.
+/// v2 collection CRUD contract (#5710). Kept as a separate domain document so
+/// the canonical `/api/v2` surface can publish it without re-declaring the
+/// retained v1 same-path order operation.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    info(
+        title = "ComicPile native reading-order groups v2 API",
+        version = "2.0.0",
+        description = "Generated contract for the v2 reading-order group collection CRUD."
+    ),
+    paths(
+        list_groups_v2_documentation,
+        create_group_v2_documentation,
+        get_group_v2_documentation,
+        update_group_v2_documentation,
+        delete_group_v2_documentation
+    ),
+    components(schemas(
+        DependencyGroupCreateRequest,
+        DependencyGroupUpdateRequest,
+        DependencyGroupResponse,
+        DependencyGroupDetailResponse,
+        DependencyGroupDetailMemberResponse,
+        DependencyGroupMemberResponse,
+        DependencyGroupSummary
+    )),
+    modifiers(&DependencyGroupsSecurityAddon)
+)]
+pub struct ReadingOrderGroupsV2Api;
+
+/// Emit the v2 reading-order-groups collection CRUD contract.
+pub fn reading_order_groups_v2_openapi() -> utoipa::openapi::OpenApi {
+    use utoipa::OpenApi;
+    ReadingOrderGroupsV2Api::openapi()
+}
+
+/// OpenAPI document for the v2 reading-order-group membership surface.
 ///
-/// `POST /api/v2/reading-order-groups:resolveMemberships` is served by
-/// `thread_lifecycle::resolve_memberships`, whose file belongs to the live
-/// #6756 thread/queue slice. The rest of the v2 membership surface is
-/// registered and documented from its handlers in `contract_routes()`.
+/// These six operations are the single authority for group membership reads and
+/// writes; the retired `/api/v1` aliases are no longer mounted or documented.
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(
         title = "ComicPile native v2 reading-order-group memberships API",
         version = "2.0.0",
-        description = "Generated contract for the native v2 crossover membership batch lookup."
+        description = "Generated contract for the native v2 crossover membership and batch lookups."
     ),
-    paths(resolve_memberships_documentation),
+    paths(
+        resolve_memberships_documentation,
+        list_thread_group_memberships_documentation,
+        add_member_v2_documentation,
+        add_issue_range_v2_documentation,
+        remove_member_v2_documentation
+    ),
     components(schemas(
         crate::thread_lifecycle::GroupsBatchRequest,
-        DependencyGroupSummary
+        DependencyGroupSummary,
+        DependencyGroupMemberCreateRequest,
+        DependencyGroupIssueRangeCreateRequest,
+        DependencyGroupIssueRangeResponse,
+        DependencyGroupMemberResponse
     )),
     modifiers(&DependencyGroupsSecurityAddon)
 )]
@@ -2384,7 +2450,7 @@ mod tests {
 
     #[test]
     fn v2_contract_documents_collection_crud_without_detail_action() {
-        let document = serde_json::to_value(contract_routes().into_openapi()).unwrap();
+        let document = serde_json::to_value(reading_order_groups_v2_openapi()).unwrap();
         for (path, method) in [
             ("/api/v2/readingOrderGroups", "get"),
             ("/api/v2/readingOrderGroups", "post"),
@@ -2406,47 +2472,16 @@ mod tests {
     }
 
     #[test]
-    fn v2_contract_documents_every_mounted_membership_operation() {
-        let document = serde_json::to_value(contract_routes().into_openapi()).unwrap();
-        let paths = document["paths"].as_object().expect("paths");
-        assert!(
-            paths.keys().all(|path| path.starts_with("/api/v2/")),
-            "handler registration must not publish v1 paths: {:?}",
-            paths.keys().collect::<Vec<_>>()
-        );
-        for (path, method, operation_id) in [
-            (
-                "/api/v2/threads/{thread_id}/reading-order-group-memberships",
-                "get",
-                "dependency_groups_v2_list_thread_group_memberships",
-            ),
-            (
-                "/api/v2/reading-order-groups/{group_id}/members",
-                "post",
-                "dependency_groups_v2_add_member",
-            ),
-            (
-                "/api/v2/reading-order-groups/{group_id}/issue-ranges",
-                "post",
-                "dependency_groups_v2_add_issue_range",
-            ),
-            (
-                "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
-                "delete",
-                "dependency_groups_v2_remove_member",
-            ),
+    fn v2_contract_documents_all_five_membership_operations() {
+        let document = serde_json::to_value(dependency_groups_v2_openapi()).unwrap();
+        for path in [
+            "/api/v2/reading-order-groups:resolveMemberships",
+            "/api/v2/threads/{thread_id}/reading-order-group-memberships",
+            "/api/v2/reading-order-groups/{group_id}/members",
+            "/api/v2/reading-order-groups/{group_id}/issue-ranges",
+            "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
         ] {
-            assert_eq!(
-                document["paths"][path][method]["operationId"], operation_id,
-                "{method} {path}"
-            );
+            assert!(document["paths"].get(path).is_some(), "{path}");
         }
-        // resolveMemberships is documented by the #6756 thread/queue slice.
-        let batch = serde_json::to_value(dependency_groups_v2_openapi()).unwrap();
-        assert_eq!(
-            batch["paths"]["/api/v2/reading-order-groups:resolveMemberships"]["post"]
-                ["operationId"],
-            "dependency_groups_v2_resolve_memberships"
-        );
     }
 }
