@@ -122,6 +122,7 @@ describe('pointer-seeded continuous roll throw (#7234)', () => {
         const run = simulate(LAUNCH, target, 96, SPIN_DURATION_MS + 128, START)
         expect(run.settled, `d${sides} face ${face}`).toBe(true)
         expect(run.final, `d${sides} face ${face}`).toEqual(target)
+        expect(Math.max(...stepSizes(run.frames)), `d${sides} face ${face}`).toBeLessThan(0.32)
       }
     }
   })
