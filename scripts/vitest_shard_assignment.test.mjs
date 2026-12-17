@@ -140,17 +140,36 @@ test('measured-coverage guard rejects empty and near-empty baselines', () => {
   files.slice(0, Math.floor(files.length / 2)).map(f => [f, 100]),
   );
   assert.throws(() => assertMeasuredCoverage(files, half), /minimum \d+ at 0\.9 coverage/);
+  const baseline = loadBaseline(baselinePath);
+  assert.equal(assertMeasuredCoverage(files, baseline.durations_ms), files.length);
+  assert.throws(() => assertLogDurationsMatchDiscovery({}, files), /zero durations/);
 });
 
-test('measured-coverage guard accepts high coverage (99.65%)', () => {
-  // Regression test for issue #7263: new suites without timings should
-  // still be assigned using the median fallback duration.
+test('measured-coverage guard passes at ~99% coverage (new suites get median fallback)', () => {
+  // Simulates the PR #7261 scenario: 569/571 files measured, 2 new suites
+  // without timings. The guard allows >=90% so the sharder can still run
+  // and assign the new suites using the median fallback duration.
   const files = discoverTestFiles(frontendRoot);
-  // 569/571 = 99.65% coverage - should pass the 90% threshold
-  const highCoverage = Object.fromEntries(
-  files.slice(0, 569).map(f => [f, 100]),
+  const baseline = loadBaseline(baselinePath);
+  // Remove exactly 2 entries to simulate newly discovered suites.
+  const durationsWithTwoMissing = { ...baseline.durations_ms };
+  const removed = files.slice(-2);
+  for (const file of removed) {
+  delete durationsWithTwoMissing[file];
+  }
+  // 569/571 ≈ 99.65% > 90% threshold, so this must pass.
+  assert.equal(
+  assertMeasuredCoverage(files, durationsWithTwoMissing),
+  files.length - 2,
   );
-  assert.doesNotThrow(() => assertMeasuredCoverage(files, highCoverage));
+  // Verify the sharder assigns the missing files using the median fallback.
+  const { weights } = assignShards(files, durationsWithTwoMissing, 3);
+  for (const file of removed) {
+  assert.ok(
+  weights.has(file),
+  `missing file ${file} should be assigned a fallback weight`,
+  );
+  }
 });
 
 test('unmeasured suites use median fallback duration', () => {
@@ -158,17 +177,103 @@ test('unmeasured suites use median fallback duration', () => {
   // the sharder should assign them using the median duration from
   // the existing baseline.
   const files = discoverTestFiles(frontendRoot);
-  const partialBaseline = Object.fromEntries(
-  files.slice(0, Math.floor(files.length * 0.9)).map(f => [f, 100]),
+  const baseline = loadBaseline(baselinePath);
+  // Remove the last file to simulate a newly discovered suite.
+  const trimmed = files.slice(0, -1);
+  const trimmedDurations = Object.fromEntries(
+  trimmed.map(f => [f, baseline.durations_ms[f]]),
   );
-  // Files beyond the 90% threshold should still be assigned
-  // using the median fallback duration
-  const assignment = assignShards(files, partialBaseline, 3);
-  const unmeasuredFiles = files.filter(f => !(f in partialBaseline));
-  unmeasuredFiles.forEach(f => {
-  assert.ok(assignment[f], `unmeasured file ${f} should still be assigned`);
+  const {shards, weights} = assignShards(files, trimmedDurations, 3);
+  // The missing file must appear in exactly one shard.
+  const allAssigned = shards.flat();
+  assert.ok(allAssigned.includes(files[files.length - 1]), 'new file assigned to a shard');
+  assert.equal(new Set(allAssigned).size, allAssigned.length, 'no duplicates');
+  // The new file's weight should be the median of the trimmed durations.
+  const newFile = files[files.length - 1];
+  const expectedWeight = median(Object.values(trimmedDurations));
+  assert.equal(weights.get(newFile), expectedWeight);
+});
+
+test('shard duration sums on the checked-in baseline balance within 5%', () => {
+  const files = discoverTestFiles(frontendRoot);
+  const baseline = loadBaseline(baselinePath);
+  // Fail before balancing if the baseline is empty/near-empty: count-equal
+  // fallback weights would otherwise pass the spread assertion silently.
+  assertMeasuredCoverage(files, baseline.durations_ms);
+  const {sumsMs} = assignShards(files, baseline.durations_ms, 3);
+  const mean = sumsMs.reduce((a, b) => a + b, 0) / sumsMs.length;
+  const spread = (Math.max(...sumsMs) - Math.min(...sumsMs)) / mean;
   assert.ok(
-  typeof assignment[f] === 'number' && assignment[f] > 0,
+  spread <= BALANCE_TOLERANCE,
+  `shard sums ${sumsMs.join('/')} spread ${spread.toFixed(4)} > ${BALANCE_TOLERANCE}`,
+  );
+});
+
+function runUpdateBaseline(t, logContents) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vitest-shard-update-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const baselineFile = path.join(dir, 'baseline.json');
+  const sentinel = 'sentinel-baseline-bytes\n';
+  fs.writeFileSync(baselineFile, sentinel);
+  const logFiles = logContents.map((contents, i) => {
+  const logFile = path.join(dir, `shard-${i + 1}.log`);
+  fs.writeFileSync(logFile, contents);
+  return logFile;
+  });
+  const script = path.join(repoRoot, 'scripts', 'vitest_shard_assignment.mjs');
+  const result = spawnSync(
+  process.execPath,
+  [script, '--update-baseline', '--baseline', baselineFile, '--source', 'test fixture', '--logs', ...logFiles],
+  {encoding: 'utf8', cwd: repoRoot},
+  );
+  return {result, baselineFile, sentinel};
+}
+
+test('update mode with empty logs fails and leaves the baseline untouched', t => {
+  const {result, baselineFile, sentinel} = runUpdateBaseline(t, ['no durations in this log\n']);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /zero durations/);
+  assert.equal(fs.readFileSync(baselineFile, 'utf8'), sentinel);
+});
+
+test('update mode with mismatched logs fails and leaves the baseline untouched', t => {
+  const files = discoverTestFiles(frontendRoot);
+  const log = [
+  `✓ ${files[0]} (1 test) 10ms`,
+  '✓ src/unit/NoSuchFile.test.tsx (1 test) 10ms',
+  '',
+  ].join('\n');
+  const {result, baselineFile, sentinel} = runUpdateBaseline(t, [log]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /missing=\d+ extra=1/);
+  assert.equal(fs.readFileSync(baselineFile, 'utf8'), sentinel);
+});
+
+test('update mode with a log set matching discovery rewrites the baseline', t => {
+  const files = discoverTestFiles(frontendRoot);
+  const log = `${files.map(f => `✓ ${f} (1 test) 10ms`).join('\n')}\n`;
+  const {result, baselineFile} = runUpdateBaseline(t, [log]);
+  assert.equal(result.status, 0, result.stderr);
+  const written = JSON.parse(fs.readFileSync(baselineFile, 'utf8'));
+  assert.equal(Object.keys(written.durations_ms).length, files.length);
+});
+
+test('CLI prints each shard file list and the three lists partition discovery', () => {
+  const script = path.join(repoRoot, 'scripts', 'vitest_shard_assignment.mjs');
+  const listed = [];
+  for (const shard of [1, 2, 3]) {
+  const out = execFileSync(
+  process.execPath,
+  [script, '--shard', String(shard), '--shard-count', '3'],
+  {encoding: 'utf8', cwd: repoRoot},
+  );
+  const files = out.split('\n').filter(Boolean);
+  assert.ok(files.length > 0);
+  listed.push(...files);
+  }
+  assert.equal(new Set(listed).size, listed.length);
+  assert.deepEqual([...listed].sort(), discoverTestFiles(frontendRoot));
+});  typeof assignment[f] === 'number' && assignment[f] > 0,
   `unmeasured file ${f} should have a valid duration`,
   );
   });
