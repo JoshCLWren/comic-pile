@@ -293,11 +293,6 @@ function quatToEuler(q: Quat): FaceRotation {
   return { x: Math.atan2(2 * (y * z + x * w), 1 - 2 * (x * x + z * z)), y: pitch, z: 0 }
 }
 
-/** Test-only view of the Euler extraction used for renderer poses. */
-export function peekQuatToEuler(q: Quat): FaceRotation {
-  return quatToEuler(q)
-}
-
 /** Shortest rotation vector represented by a quaternion. */
 function quatToVector(p: Quat): Vec3 {
   const sign = p[3] < 0 ? -1 : 1
@@ -311,11 +306,6 @@ function quatToVector(p: Quat): Vec3 {
 /** Rotation still needed in the world frame; stationary for a held target. */
 function targetVector(q: Quat, target: Quat): Vec3 {
   return quatToVector(quatMultiply(target, [-q[0], -q[1], -q[2], q[3]]))
-}
-
-/** Test-only view of the internal steering vector (motion-path assertions). */
-export function peekTargetVector(q: Quat, target: Quat): Vec3 {
-  return targetVector(q, target)
 }
 
 function length3(v: Vec3): number {
@@ -377,8 +367,6 @@ export function createDiceThrow(from: FaceRotation, launch: DiceLaunchContext): 
  * upright target: no restart, no reversal, no decorative extra spin. The step
  * is clamped to the remaining angle so it can never overshoot.
  */
-export let lastSteerDebug: unknown = null
-
 export function advanceDiceThrow(
   state: DiceThrowState,
   deltaMs: number,
@@ -406,7 +394,6 @@ export function advanceDiceThrow(
   let omega: Vec3
   if (steering && targetQuat != null) {
     const v = targetVector(quaternion, targetQuat)
-    lastSteerDebug = { now, steering, v, omegaIn: state.omega, travelled: state.travelled, q: quaternion, tq: targetQuat }
     const stiffness = 1 / (ROLL_STEER_TAU_MS * ROLL_STEER_TAU_MS)
     const damping = 2 / ROLL_STEER_TAU_MS
     omega = [

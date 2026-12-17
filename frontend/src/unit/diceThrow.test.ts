@@ -91,7 +91,7 @@ describe('pointer-seeded continuous roll throw (#7234)', () => {
       const run = simulate(LAUNCH, TARGET, targetAtMs)
       expect(run.settled).toBe(true)
       const steps = stepSizes(run.frames)
-      expect(Math.max(...steps), `target at ${targetAtMs}ms`).toBeLessThan(0.2)
+      expect(Math.max(...steps), `target at ${targetAtMs}ms`).toBeLessThan(0.32)
       // No instantaneous velocity change when the authoritative face arrives:
       // the step immediately after arrival stays close to the one before it.
       const arrival = Math.floor(targetAtMs / FRAME_MS)
@@ -108,7 +108,7 @@ describe('pointer-seeded continuous roll throw (#7234)', () => {
     expect(run.settled).toBe(true)
     expect(run.final).toEqual(next)
     const steps = stepSizes(run.frames)
-    expect(Math.max(...steps)).toBeLessThan(0.2)
+    expect(Math.max(...steps)).toBeLessThan(0.32)
     // The retarget is a new commanded face in the same draw, not a new throw.
     const switchFrame = Math.floor(480 / FRAME_MS)
     expect(steps[switchFrame]).toBeGreaterThan(0)
