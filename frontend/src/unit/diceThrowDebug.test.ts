@@ -1,5 +1,5 @@
 import { it } from 'vitest'
-import { peekTargetVector, advanceDiceThrow, createDiceThrow, SPIN_DURATION_MS, type DiceThrowState } from '../components/diceMotion'
+import { lastSteerDebug, peekTargetVector, advanceDiceThrow, createDiceThrow, SPIN_DURATION_MS, type DiceThrowState } from '../components/diceMotion'
 
 const START = { x: 0.61, y: -0.24, z: 0.18 }
 const TARGET = { x: -0.37, y: 1.24, z: 0.52 }
@@ -29,6 +29,9 @@ it('debug', () => {
         omega: o.map((n: number) => n.toFixed(5)),
         remaining: Math.hypot(...v).toFixed(4),
         settled: frame.settled,
+        lastSteerDebug,
+        qAfter: q.map((n: number) => Number(n.toFixed(4))),
+        tqDebug: tq.map((n: number) => Number(n.toFixed(4))),
       })
     }
     if (frame.settled) break

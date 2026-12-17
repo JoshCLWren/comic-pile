@@ -372,6 +372,8 @@ export function createDiceThrow(from: FaceRotation, launch: DiceLaunchContext): 
  * upright target: no restart, no reversal, no decorative extra spin. The step
  * is clamped to the remaining angle so it can never overshoot.
  */
+export let lastSteerDebug: unknown = null
+
 export function advanceDiceThrow(
   state: DiceThrowState,
   deltaMs: number,
@@ -399,6 +401,7 @@ export function advanceDiceThrow(
   let omega: Vec3
   if (steering && targetQuat != null) {
     const v = targetVector(quaternion, targetQuat)
+    lastSteerDebug = { now, steering, v, omegaIn: state.omega, travelled: state.travelled, q: quaternion, tq: targetQuat }
     const stiffness = 1 / (ROLL_STEER_TAU_MS * ROLL_STEER_TAU_MS)
     const damping = 2 / ROLL_STEER_TAU_MS
     omega = [
