@@ -90,8 +90,12 @@ pub(super) async fn persist(
          JOIN global_comicvine_issue_mappings g ON g.external_identity_id = a.identity_id
          JOIN global_comicvine_series_mappings p ON p.id = g.series_mapping_id
          JOIN threads t ON t.global_series_mapping_id = p.id
+         JOIN external_identities e ON e.id = a.identity_id
+         JOIN external_identities v ON v.id = p.external_identity_id
          WHERE i.id = a.issue_id AND i.thread_id = t.id AND t.user_id = $3
            AND i.global_issue_mapping_id IS NULL AND i.merged_into_issue_id IS NULL
+           AND e.metadata_json #>> '{volume,id}' = v.external_id
+           AND e.metadata_json->>'issue_number' = g.issue_number_key
            AND p.external_identity_id = $4 AND p.status = 'confirmed' AND g.status = 'confirmed'
            AND EXISTS (SELECT 1 FROM issue_external_identity_mappings m
                        WHERE m.issue_id = i.id AND m.status = 'confirmed' AND m.external_identity_id = a.identity_id)
