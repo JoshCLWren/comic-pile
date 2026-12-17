@@ -1403,13 +1403,10 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
     .await
     .unwrap();
 
-    // Start with the snoozed thread as the pending roll.
-    conn.execute(
-        "INSERT INTO sessions (user_id, started_at, start_die, pending_thread_id) VALUES ($1, NOW(), 6, $2)",
-        &[&user_id, &snoozed],
-    )
-    .await
-    .unwrap();
+    // Start with the snoozed thread as the pending roll, recorded the way
+    // the Roll writer records it (#3230): the offer event alone carries the
+    // pending selection.
+    seed_pending_offer(&conn, user_id, snoozed, "fixture-pending-seed-001").await;
 
     // Roll Again names the pending thread (#4340), snoozing it and stepping the die.
     let (offer_status, offer_body) = send(
@@ -1754,16 +1751,46 @@ async fn offer_value(
     body
 }
 
+/// Seed a pending offer the way the Roll writer records it (#3230): the
+/// offer event is the durable pending selection for every event-derived
+/// reader. The retired `sessions` bridge is never written by fixtures here.
+async fn seed_pending_offer(conn: &Conn, user_id: i32, thread_id: i32, key: &str) {
+    conn.execute(
+        r#"INSERT INTO events (user_id, type, selected_thread_id, die, result,
+                               issue_id, issue_number, context, timestamp)
+            SELECT $1, 'roll', t.id, 6, 1, t.next_unread_issue_id, i.issue_number,
+                   ('{"roll_offer_key":"' || $3 || '"}')::json, NOW()
+            FROM threads t
+            LEFT JOIN issues i ON i.id = t.next_unread_issue_id
+            WHERE t.id = $2"#,
+        &[&user_id, &thread_id, &key],
+    )
+    .await
+    .unwrap();
+}
+
+/// The reader's durable state (#3230): the event-derived pending offer, the
+/// inert legacy session snooze list (always empty — snoozes are
+/// browser-owned), and the projected die.
 async fn session_state(state: &Arc<AppState>, user_id: i32) -> (Option<i32>, Vec<i32>, i32) {
     let conn = state.pool.get().await.unwrap();
     let row = conn
-        .query_one(
-            "SELECT pending_thread_id, COALESCE(snoozed_thread_ids::text, '[]') FROM sessions WHERE user_id = $1",
+        .query_opt(
+            "WITH newest AS (SELECT id, thread_id, issue_id FROM (SELECT id, selected_thread_id AS thread_id, issue_id FROM events WHERE user_id = $1 AND type = 'roll' AND selected_thread_id IS NOT NULL UNION ALL SELECT id, thread_id, NULL::int FROM events WHERE user_id = $1 AND type = 'unsnooze' AND thread_id IS NOT NULL) s ORDER BY id DESC LIMIT 1) SELECT thread_id FROM newest n WHERE NOT EXISTS (SELECT 1 FROM events c WHERE c.user_id = $1 AND c.id > n.id AND (c.type = 'reset_dice' OR (c.context->>'source' = 'roll_offer' AND (c.issue_id = n.issue_id OR (n.issue_id IS NULL AND c.thread_id = n.thread_id)))))",
             &[&user_id],
         )
         .await
         .unwrap();
-    let ids: String = row.get(1);
+    let pending: Option<i32> = row.map(|row| row.get(0));
+    let snoozed: Option<String> = conn
+        .query_opt(
+            "SELECT COALESCE(snoozed_thread_ids::text, '[]') FROM sessions WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .map(|row| row.get(0));
+    let ids: String = snoozed.unwrap_or_else(|| "[]".to_string());
     let die: i32 = conn
         .query_one(
             "SELECT die_after FROM events WHERE user_id = $1 \
@@ -1774,24 +1801,20 @@ async fn session_state(state: &Arc<AppState>, user_id: i32) -> (Option<i32>, Vec
         .await
         .map(|row| row.get(0))
         .unwrap_or(6);
-    (row.get(0), serde_json::from_str(&ids).unwrap(), die)
+    (pending, serde_json::from_str(&ids).unwrap(), die)
 }
 
 #[tokio::test]
 async fn roll_unsnooze_of_an_older_snooze_keeps_pending_roll_and_die_and_is_idempotent() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze-old").await;
     let ids = rollable_threads(&state.pool.get().await.unwrap(), user_id, 4).await;
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "INSERT INTO sessions (user_id, started_at, start_die, pending_thread_id) VALUES ($1, NOW(), 6, $2)",
-            &[&user_id, &ids[0]],
-        )
-        .await
-        .unwrap();
+    seed_pending_offer(
+        &state.pool.get().await.unwrap(),
+        user_id,
+        ids[0],
+        "fixture-pending-seed-001",
+    )
+    .await;
 
     let first = offer_value(&state, &token, &csrf, "unsnooze-old-key-001", Some(ids[0])).await;
     let first_snoozed = first["snoozed_thread_id"].as_i64().unwrap() as i32;
@@ -1836,17 +1859,13 @@ async fn roll_unsnooze_of_an_older_snooze_keeps_pending_roll_and_die_and_is_idem
 async fn roll_unsnooze_after_a_later_die_choice_keeps_the_explicit_die() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze-die").await;
     let ids = rollable_threads(&state.pool.get().await.unwrap(), user_id, 3).await;
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "INSERT INTO sessions (user_id, started_at, start_die, pending_thread_id) VALUES ($1, NOW(), 6, $2)",
-            &[&user_id, &ids[0]],
-        )
-        .await
-        .unwrap();
+    seed_pending_offer(
+        &state.pool.get().await.unwrap(),
+        user_id,
+        ids[0],
+        "fixture-pending-seed-001",
+    )
+    .await;
     let offer = offer_value(&state, &token, &csrf, "unsnooze-die-key-001", Some(ids[0])).await;
     let snoozed = offer["snoozed_thread_id"].as_i64().unwrap() as i32;
     let replacement = offer["thread_id"].as_i64().unwrap() as i32;
@@ -1890,17 +1909,13 @@ async fn roll_unsnooze_after_a_later_die_choice_keeps_the_explicit_die() {
 async fn roll_reset_dice_returns_d6_and_clears_the_pending_roll() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze-reset").await;
     let ids = rollable_threads(&state.pool.get().await.unwrap(), user_id, 3).await;
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "INSERT INTO sessions (user_id, started_at, start_die, pending_thread_id) VALUES ($1, NOW(), 6, $2)",
-            &[&user_id, &ids[0]],
-        )
-        .await
-        .unwrap();
+    seed_pending_offer(
+        &state.pool.get().await.unwrap(),
+        user_id,
+        ids[0],
+        "fixture-pending-seed-001",
+    )
+    .await;
     offer_value(
         &state,
         &token,
@@ -1933,17 +1948,13 @@ async fn roll_reset_dice_returns_d6_and_clears_the_pending_roll() {
 async fn roll_unsnooze_runs_concurrently_with_reset_and_reroll_without_deadlock() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze-conc").await;
     let ids = rollable_threads(&state.pool.get().await.unwrap(), user_id, 4).await;
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "INSERT INTO sessions (user_id, started_at, start_die, pending_thread_id) VALUES ($1, NOW(), 6, $2)",
-            &[&user_id, &ids[0]],
-        )
-        .await
-        .unwrap();
+    seed_pending_offer(
+        &state.pool.get().await.unwrap(),
+        user_id,
+        ids[0],
+        "fixture-pending-seed-001",
+    )
+    .await;
     let offer = offer_value(&state, &token, &csrf, "unsnooze-conc-key-001", Some(ids[0])).await;
     let snoozed = offer["snoozed_thread_id"].as_i64().unwrap() as i32;
     let replacement = offer["thread_id"].as_i64().unwrap() as i32;
@@ -2009,17 +2020,13 @@ async fn roll_unsnooze_runs_concurrently_with_reset_and_reroll_without_deadlock(
 async fn roll_unsnooze_after_a_later_manual_pick_keeps_the_picked_roll() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze-pick").await;
     let ids = rollable_threads(&state.pool.get().await.unwrap(), user_id, 4).await;
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "INSERT INTO sessions (user_id, started_at, start_die, pending_thread_id) VALUES ($1, NOW(), 6, $2)",
-            &[&user_id, &ids[0]],
-        )
-        .await
-        .unwrap();
+    seed_pending_offer(
+        &state.pool.get().await.unwrap(),
+        user_id,
+        ids[0],
+        "fixture-pending-seed-001",
+    )
+    .await;
     let offer = offer_value(&state, &token, &csrf, "unsnooze-pick-key-001", Some(ids[0])).await;
     let snoozed = offer["snoozed_thread_id"].as_i64().unwrap() as i32;
     let picked = ids
@@ -2028,17 +2035,18 @@ async fn roll_unsnooze_after_a_later_manual_pick_keeps_the_picked_roll() {
         .find(|id| *id != snoozed && *id != offer["thread_id"].as_i64().unwrap() as i32)
         .unwrap();
     {
-        // A manual pick records a `roll` event and moves the pending selection.
+        // A manual pick records the same `roll` event `setCurrentIssue`
+        // writes — selected thread and issue — and that event moves the
+        // pending selection for every event-derived reader (#3230).
         let conn = state.pool.get().await.unwrap();
         conn.execute(
-            "INSERT INTO events (user_id, type, timestamp, die, thread_id) \
-             VALUES ($1, 'roll', clock_timestamp(), 8, $2)",
-            &[&user_id, &picked],
-        )
-        .await
-        .unwrap();
-        conn.execute(
-            "UPDATE sessions SET pending_thread_id = $2 WHERE user_id = $1",
+            r#"INSERT INTO events (user_id, type, selected_thread_id, die, result,
+                                   selection_method, issue_id, issue_number, timestamp)
+                SELECT $1, 'roll', t.id, 8, 0, 'manual', t.next_unread_issue_id,
+                       i.issue_number, clock_timestamp()
+                FROM threads t
+                LEFT JOIN issues i ON i.id = t.next_unread_issue_id
+                WHERE t.id = $2"#,
             &[&user_id, &picked],
         )
         .await
@@ -2068,17 +2076,13 @@ async fn roll_unsnooze_after_a_later_manual_pick_keeps_the_picked_roll() {
 async fn roll_unsnooze_after_a_queue_reorder_event_removes_only_the_snooze() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze-reorder").await;
     let ids = rollable_threads(&state.pool.get().await.unwrap(), user_id, 3).await;
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "INSERT INTO sessions (user_id, started_at, start_die, pending_thread_id) VALUES ($1, NOW(), 6, $2)",
-            &[&user_id, &ids[0]],
-        )
-        .await
-        .unwrap();
+    seed_pending_offer(
+        &state.pool.get().await.unwrap(),
+        user_id,
+        ids[0],
+        "fixture-pending-seed-001",
+    )
+    .await;
     let offer = offer_value(
         &state,
         &token,
@@ -2126,17 +2130,13 @@ async fn roll_unsnooze_after_a_queue_reorder_event_removes_only_the_snooze() {
 async fn roll_unsnooze_of_a_removed_series_removes_only_the_snooze() {
     let (state, token, csrf, user_id, _guard) = setup_user("tord-unsnooze-removed").await;
     let ids = rollable_threads(&state.pool.get().await.unwrap(), user_id, 3).await;
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "INSERT INTO sessions (user_id, started_at, start_die, pending_thread_id) VALUES ($1, NOW(), 6, $2)",
-            &[&user_id, &ids[0]],
-        )
-        .await
-        .unwrap();
+    seed_pending_offer(
+        &state.pool.get().await.unwrap(),
+        user_id,
+        ids[0],
+        "fixture-pending-seed-001",
+    )
+    .await;
     let offer = offer_value(
         &state,
         &token,
