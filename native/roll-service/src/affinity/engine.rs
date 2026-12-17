@@ -39,9 +39,15 @@ pub(super) fn dedupe_features(
             std::collections::btree_map::Entry::Occupied(mut slot) => {
                 let kept = slot.get_mut();
                 kept.origin = kept.origin.merged(feature.origin);
-                kept.assigned_at = match (kept.assigned_at, feature.assigned_at) {
-                    (Some(a), Some(b)) => Some(a.min(b)),
-                    (a, b) => a.or(b),
+                kept.assigned_at = if kept.origin.is_provider() {
+                    // Provider metadata is always available; a merged tag
+                    // cannot gate an identity the metadata already supplies.
+                    None
+                } else {
+                    match (kept.assigned_at, feature.assigned_at) {
+                        (Some(a), Some(b)) => Some(a.min(b)),
+                        (a, b) => a.or(b),
+                    }
                 };
                 if !feature.source.is_empty() && !kept.source.contains(&feature.source) {
                     kept.source = format!("{}+{}", kept.source, feature.source);

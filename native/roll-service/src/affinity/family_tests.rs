@@ -314,3 +314,16 @@ fn interaction_columns_are_gated_by_distinct_historical_support() {
         0
     );
 }
+
+#[test]
+fn two_readers_with_different_signals_select_different_families() {
+    let creator_reader = affinity_backtest(&creator_signal_history(), test_cfg());
+    let tag_reader = affinity_backtest(&tag_signal_history(), test_cfg());
+    assert_eq!(creator_reader.selected_family, FeatureFamily::CreatorOnly);
+    assert_eq!(tag_reader.selected_family, FeatureFamily::TagOnly);
+    // The same fold construction serves both readers; only the features
+    // and therefore the selected family differ.
+    assert_eq!(creator_reader.train_rows, tag_reader.train_rows);
+    assert_eq!(creator_reader.validation_rows, tag_reader.validation_rows);
+    assert_eq!(creator_reader.test_rows, tag_reader.test_rows);
+}
