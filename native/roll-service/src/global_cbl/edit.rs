@@ -132,8 +132,9 @@ pub(crate) struct DefinitionEdit {
 }
 
 /// Trusted authored edit (#6288): lock the definition, fence on the expected
-/// revision, apply authored fields, then propagate into every adopter's
-/// participation in deterministic reader order. Personal state (skipped
+/// revision and apply authored fields. Metadata-only edits leave reader
+/// participation untouched. Entry or mode changes retain the guarded legacy
+/// propagation in deterministic reader order. Personal state (skipped
 /// entries, overlap decisions) is preserved by the participation rebuild;
 /// any cycle a propagation would create aborts the whole edit.
 pub(crate) async fn edit_definition(
@@ -218,6 +219,16 @@ pub(crate) async fn edit_definition(
     if let Some(some_entries) = entries.as_deref() {
         replace_definition_entries(&tx, definition_id, some_entries).await?;
     }
+    // A title/description edit must not rebuild a reader's personal list.
+    // Leave all mode and entry changes on the existing graph-validated path
+    // until the personal-authority and authored-frontier changes can land together.
+    if entries.is_none() && final_mode == snapshot.mode {
+        tx.commit().await.map_err(db::query_error)?;
+        return Ok(EditOutcome {
+            propagated_adoption_count: 0,
+        });
+    }
+
     let (updated_snapshot, _) = load_snapshot(&tx, definition_id, false)
         .await?
         .ok_or_else(not_found)?;
