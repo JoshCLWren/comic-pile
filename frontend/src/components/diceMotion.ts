@@ -155,10 +155,6 @@ export function unwrapEulerNear(next: FaceRotation, prev: FaceRotation): FaceRot
   return best
 }
 
-export function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-}
-
 /**
  * Continuous pointer-seeded throw (#7234). Quaternions keep the tumble and the
  * landing on one coherent rotation: the tumble is a closed-form, seeded,
