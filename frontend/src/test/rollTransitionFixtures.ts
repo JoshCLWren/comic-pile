@@ -82,7 +82,7 @@ function issuePayload(id: number, threadId: number, issueNumber = '1') {
 export async function installFixtures(
   page: Page,
   options: FixtureOptions,
-): Promise<{ offers: Array<{ thread_id: number; result: number }>; rateWrites: string[] }> {
+): Promise<{ offers: Array<{ thread_id: number; result: number }>; rateWrites: string[]; heldRefreshes: string[] }> {
   await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
   if (options.decodeRejectOriginal) {
     await page.addInitScript(() => {
@@ -96,6 +96,7 @@ export async function installFixtures(
   const offers: Array<{ thread_id: number; result: number }> = []
   const rateWrites: string[] = []
   let offerSeen = false
+  const heldRefreshes: string[] = []
 
   await page.context().route('**/a/uploads/**', async (route) => {
     const url = new URL(route.request().url())
@@ -139,9 +140,10 @@ export async function installFixtures(
     if (
       (path.endsWith('/roll/die-state') || path.endsWith('/roll/eligible-issue-ids'))
       && options.hold
-      && options.hold.paths.includes(path)
+      && options.hold.paths.some((suffix) => path.endsWith(suffix))
       && offerSeen
     ) {
+      heldRefreshes.push(path)
       await options.hold.promise
     }
     if (path.endsWith('/roll/die-state')) {
@@ -285,5 +287,5 @@ export async function installFixtures(
     if (path.includes('/connections')) return route.fulfill({ json: { connected_threads: [] } })
     return route.fulfill({ json: [] })
   })
-  return { offers, rateWrites }
+  return { offers, rateWrites, heldRefreshes }
 }

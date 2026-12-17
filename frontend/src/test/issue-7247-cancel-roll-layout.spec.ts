@@ -21,7 +21,7 @@ interface StageGeometry {
 
 async function measureStage(page: Page): Promise<StageGeometry | null> {
   return page.evaluate(() => {
-    const stage = document.querySelector('[data-testid="roll-stage"]')
+    const stage = document.querySelector<HTMLDivElement>('[data-testid="roll-stage"]')
     if (!stage) return null
     const box = (selector: string | null) => {
       const node = selector ? document.querySelector(selector) : null
@@ -30,7 +30,7 @@ async function measureStage(page: Page): Promise<StageGeometry | null> {
       return { width: rect.width, height: rect.height }
     }
     return {
-      stageVar: stage.style.getPropertyValue('--roll-hero-size'),
+      stageVar: getComputedStyle(stage).getPropertyValue('--roll-hero-size'),
       dieZone: box('.roll-die-hero .roll-dice-zone'),
       candidates: box('[data-testid="roll-candidates-trigger"]'),
     }
@@ -54,8 +54,9 @@ test.describe('issue #7247 cancel restores the full die layout', () => {
         releaseHold = resolve
       })
       const hold = { paths: ['/roll/die-state', '/roll/eligible-issue-ids'], promise: holdGate }
-      const { offers } = await installFixtures(page, { die: 20, winner: 3, hold })
+      const { offers, rateWrites, heldRefreshes } = await installFixtures(page, { die: 20, winner: 3, hold })
       await gotoRollIdle(page, viewport)
+      await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (20)')
       // d20 with 20 candidates; the offer resolves to face 3 (the selected comic).
       await page.getByTestId('main-die-3d').click()
       // The selected comic's rating workspace opens with the cancel action.
@@ -80,12 +81,21 @@ test.describe('issue #7247 cancel restores the full die layout', () => {
       expect(geometry!.candidates!.height).toBeGreaterThan(0)
 
       // The die stays interactive while the refresh is still delayed.
-      await expect(page.locator('#main-die-3d')).toBeEnabled()
+      await expect.poll(() => heldRefreshes.length).toBeGreaterThan(0)
+      await expect(page.getByTestId('cancel-roll')).toHaveCount(0)
+      const die = page.getByTestId('main-die-3d')
+      await expect(die).toBeEnabled()
+      await die.click()
+      await expect.poll(() => offers.length).toBe(2)
+      await expect(page.getByTestId('cancel-roll')).toBeVisible()
+      await page.getByTestId('cancel-roll').click()
+      await expect(die).toBeEnabled()
+      expect(rateWrites).toEqual([])
 
       // Release the held refresh: the pool reconciles without resurrecting
       // the cancelled rating workspace.
       releaseHold()
-      await page.waitForTimeout(1000)
+      await expect(page.locator('[data-roll-pool]')).toHaveAttribute('aria-busy', 'false')
       const settled = await measureStage(page)
       expect(settled).not.toBeNull()
       expect(settled!.stageVar).not.toBe('0px')
