@@ -102,8 +102,10 @@ export function useRollActions({
     useRollThreadActions({ state, pendingSelection, navigate, mutations, onSnoozeRefreshFailed })
 
   // Launch seed for continuous throw motion (#7234). Set at activation time,
-  // consumed by the first commandStep, then cleared.
+  // exposed to the renderer so the throw starts immediately, and attached to
+  // the first authoritative spin command so it steers the same throw.
   const launchSeedRef = useRef<number | null>(null)
+  const [launchSeed, setLaunchSeed] = useState<number | null>(null)
 
   async function recoverPendingRollConflict() {
     // Steady state: the browser-owned selection is the pending source (#6493).
@@ -194,6 +196,7 @@ export function useRollActions({
     // spin lets the remounted die return to its idle showcase instead of
     // replaying the last settle and freezing on that face (#6177 follow-up).
     setSpin(null)
+    setLaunchSeed(null)
   }, [isRatingView, setIsRolling, clearSequence])
 
   /** Whether `token` addresses the sequence's final (resolving) step. */
@@ -313,10 +316,12 @@ export function useRollActions({
     const baseX = launchX ?? 0.5
     const baseY = launchY ?? 0.5
     const entropy = Math.random()
-    launchSeedRef.current = Math.imul(
+    const seed = Math.imul(
       Math.imul(Math.round(baseX * 10000), 127) ^ Math.imul(Math.round(baseY * 10000), 311),
       Math.round(entropy * 0x7fffffff),
     ) >>> 0
+    launchSeedRef.current = seed
+    setLaunchSeed(seed)
     const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
     if (pending && !suppressPendingAutoOpenRef.current) {
       enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
@@ -422,6 +427,7 @@ export function useRollActions({
     handleRoll,
     handleKeyDown,
     spin,
+    launchSeed,
     handleSettled,
     isResolvingSettle,
     landingAnnouncement,

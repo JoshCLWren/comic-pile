@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type RefObject, type PointerEvent } from 'react'
+import { useRef, useState, type KeyboardEvent, type RefObject, type PointerEvent } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
 import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
@@ -32,6 +32,8 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
   faceArt?: readonly DiceFaceArt[] | null
   /** Authoritative spin-to-face command; one token per activation (#6046). */
   spin?: DiceSpinCommand | null
+  /** Activation-time launch seed for the continuous throw (#7234). */
+  launchSeed?: number | null
   onSettled?: ((token: number, face: number) => void) | null
   reducedMotion?: boolean
   /** Presentation-only face override for the reverse transition (#6031). */
@@ -62,6 +64,7 @@ export function RollDiceButton({
   dieRef,
   faceArt = null,
   spin = null,
+  launchSeed = null,
   onSettled = null,
   reducedMotion = false,
   presentationFace = null,
@@ -101,16 +104,26 @@ export function RollDiceButton({
   }
 
   // Capture normalized pointer coordinates for the throw launch seed (#7234).
-  // Keyboard/assistive activation receives no coordinates (uses neutral seed).
-  const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+  // The roll itself still happens on click, so right/middle buttons, cancelled
+  // pointers and drags off the die cannot start a roll before a click completes.
+  const pointerCoordsRef = useRef<{ x: number; y: number } | null>(null)
+  const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (disabled || isRolling) return
+    if (event.button !== 0 || !event.isPrimary) return
     const rect = event.currentTarget.getBoundingClientRect()
     const x = (event.clientX - rect.left) / rect.width
     const y = (event.clientY - rect.top) / rect.height
-    // Clamp to [0, 1] in case of edge cases
-    const clampedX = Math.max(0, Math.min(1, x))
-    const clampedY = Math.max(0, Math.min(1, y))
-    onRoll(clampedX, clampedY)
+    pointerCoordsRef.current = {
+      x: Math.max(0, Math.min(1, x)),
+      y: Math.max(0, Math.min(1, y)),
+    }
+  }
+  const handleClick = () => {
+    if (disabled || isRolling) return
+    const coords = pointerCoordsRef.current
+    pointerCoordsRef.current = null
+    if (coords) onRoll(coords.x, coords.y)
+    else onRoll()
   }
 
   return (
@@ -119,11 +132,12 @@ export function RollDiceButton({
         id="main-die-3d"
         ref={dieRef}
         type="button"
-        onClick={(_e) => { if (!disabled && !isRolling) onRoll() }}
+        onClick={handleClick}
         onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
+        onPointerCancel={() => { pointerCoordsRef.current = null }}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
-        onPointerLeave={() => setHovered(false)}
+        onPointerLeave={() => { pointerCoordsRef.current = null; setHovered(false) }}
         onFocus={() => setHasFocus(true)}
         onBlur={() => setHasFocus(false)}
         disabled={disabled || isRolling}
@@ -144,6 +158,7 @@ export function RollDiceButton({
             faceArt={faceArt}
             cameraDistance={resolveHeroCameraDistance(displaySides)}
             spin={spin}
+            launchSeed={launchSeed}
             onSettled={onSettled}
             reducedMotion={reducedMotion}
             idlePaused={hovered || hasFocus}

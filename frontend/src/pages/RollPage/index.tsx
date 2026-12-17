@@ -689,6 +689,7 @@ export default function RollPage() {
                     dieRef={mainDieRef}
                     faceArt={dieFaceArt}
                     spin={actions.spin}
+                    launchSeed={actions.launchSeed}
                     onSettled={(token, face) => {
                       // Only the resolving step of the authoritative landing
                       // sequence opens the Rate presentation; intermediate
@@ -708,9 +709,9 @@ export default function RollPage() {
                     reducedMotion={reducedMotion}
                     presentationFace={transition.reverseTargetFace}
                     announcement={actions.landingAnnouncement}
-                    onRoll={() => {
+                    onRoll={(launchX, launchY) => {
                       resetSettleSignal()
-                      actions.handleRoll()
+                      actions.handleRoll(launchX, launchY)
                     }}
                   />
                 ),
