@@ -320,6 +320,22 @@ function seededTurnAxis(seed: number, sides: number): RotationVector {
   return seededDirection(seed, 70)
 }
 
+/**
+ * Minimum signed winding along the landing axis that keeps the Hermite path
+ * monotonic in the initial angular velocity direction, including the initial
+ * angular acceleration. Derived from the derivative of the quintic basis:
+ * h10'=(1-s)^2(1+2s-15s^2), h20'=s(1-s)^2(1-2.5s), h01'=30s^2(1-s)^2.
+ */
+function landingWindingBound(parallel: number, acceleration: number): number {
+  if (Math.abs(parallel) < 1e-12) return acceleration / 20
+  const uStar = -1 - acceleration / (2 * parallel)
+  if (uStar <= 1) return 0.4 * parallel + acceleration / 20
+  const c = parallel / 2 + acceleration / 12
+  const b = parallel / 15 + acceleration / 30
+  const d = parallel / 30
+  return c - b * uStar - d * uStar * uStar
+}
+
 export function createThrowLanding(
   start: Quaternion,
   goalEuler: FaceRotation,
@@ -357,15 +373,19 @@ export function createThrowLanding(
   } else {
     const axis = { x: r0.x / theta, y: r0.y / theta, z: r0.z / theta }
     const parallel = initialDelta.x * axis.x + initialDelta.y * axis.y + initialDelta.z * axis.z
+    const accelParallel = initialAccelerationScaled.x * axis.x
+      + initialAccelerationScaled.y * axis.y
+      + initialAccelerationScaled.z * axis.z
+    const bound = landingWindingBound(parallel, accelParallel)
     let angle: number
-    if (parallel > 1e-9) {
-      angle = theta
-      while (angle < parallel / 2 && angle < 16 * Math.PI) angle += 2 * Math.PI
-    } else if (parallel < -1e-9) {
-      angle = theta - 2 * Math.PI
-      while (Math.abs(angle) < Math.abs(parallel) / 2 && Math.abs(angle) < 16 * Math.PI) {
-        angle -= 2 * Math.PI
-      }
+    if (parallel > 1e-9 || (Math.abs(parallel) <= 1e-9 && accelParallel > 1e-9)) {
+      // Continue forward in the current angular-velocity direction; add whole
+      // turns only as needed to keep the landing monotonic.
+      const turns = Math.max(0, Math.ceil((bound - theta) / (2 * Math.PI)))
+      angle = theta + 2 * Math.PI * turns
+    } else if (parallel < -1e-9 || (Math.abs(parallel) <= 1e-9 && accelParallel < -1e-9)) {
+      const turns = Math.max(0, Math.ceil((theta - bound) / (2 * Math.PI)))
+      angle = theta - 2 * Math.PI * turns
     } else {
       angle = theta < 0.35 ? theta + 2 * Math.PI : theta
     }
