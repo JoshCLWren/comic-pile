@@ -1,5 +1,6 @@
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import OverlayPortal from './OverlayPortal'
+import FloatingPanelSurface, { FloatingPanelMoveControls, PanelScrollBody } from './FloatingPanelSurface'
 import { useFloatingPanelPosition } from './useFloatingPanelPosition'
 import { BREAKPOINTS, useMatchMedia } from '../utils/responsive'
 
@@ -36,25 +37,16 @@ export default function FloatingPanel({
   const [overlayElement, setOverlayElement] = useState<HTMLDivElement | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const isDesktop = useMatchMedia(`(min-width: ${BREAKPOINTS.md}px)`)
-  const {
-    position: floatingPosition,
-    hasMoved: hasMovedPanel,
-    isDragging: isDraggingPanel,
-    handleDragStart,
-    handleDragMove,
-    handleDragEnd,
-    handleHandleKeyDown,
-    reset: resetFloatingPosition,
-  } = useFloatingPanelPosition({
+  const panelMotion = useFloatingPanelPosition({
     isOpen,
     enabled: isDesktop,
     panelRef,
     overlayElement,
   })
+  const { position: floatingPosition, isDragging: isDraggingPanel } = panelMotion
 
-  const panelClassName = `relative w-full max-w-md max-h-[calc(100dvh-var(--mobile-nav-height,4rem)-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] md:max-h-[min(85dvh,44rem)] surface-floating flex flex-col overflow-hidden rounded-xl animate-slide-up md:animate-fade-in md:absolute ${isDraggingPanel ? 'select-none' : ''}`
+  const panelClassName = `relative w-full max-w-md max-h-[min(40dvh,calc(100dvh-var(--mobile-nav-height,4rem)-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] md:max-h-[min(85dvh,44rem)] rounded-xl animate-slide-up md:animate-fade-in md:absolute ${isDraggingPanel ? 'select-none' : ''}`
 
-  const moveHintId = useId()
 
   if (!isOpen) return null
 
@@ -72,11 +64,12 @@ export default function FloatingPanel({
     <OverlayPortal layer="dialog">
       <div
         ref={setOverlayElement}
-        className={`fixed inset-0 z-50 flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:items-start md:justify-end md:p-6 ${overlayClassName || ''}`}
+        className={`fixed inset-0 z-50 flex items-end justify-center p-4 pb-[calc(var(--mobile-nav-height,4rem)+env(safe-area-inset-bottom)+1rem)] md:items-start md:justify-end md:p-6 ${overlayClassName || ''}`}
         style={{ pointerEvents: 'none' }}
       >
-        <div
-          ref={panelRef}
+        <FloatingPanelSurface
+          panelRef={panelRef}
+          floating
           data-testid={testId}
           tabIndex={-1}
           className={panelClassName}
@@ -85,44 +78,7 @@ export default function FloatingPanel({
           aria-label={title}
         >
           <div className="flex items-center justify-between gap-2 md:gap-3 px-4 md:px-5 pt-2.5 pb-2 md:py-3 shrink-0">
-            <div className="hidden md:flex items-center gap-1">
-              <button
-                type="button"
-                className={`inline-flex h-8 w-8 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] active:cursor-grabbing ${isDraggingPanel ? 'cursor-grabbing bg-[var(--theme-bg-hover)]' : ''}`}
-                aria-label="Move panel"
-                aria-describedby={moveHintId}
-                title="Drag to move. Arrow keys reposition; Home resets."
-                data-testid="floating-panel-handle"
-                onPointerDown={handleDragStart}
-                onPointerMove={handleDragMove}
-                onPointerUp={handleDragEnd}
-                onPointerCancel={handleDragEnd}
-                onKeyDown={handleHandleKeyDown}
-              >
-                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="h-4 w-4">
-                  <circle cx="6" cy="4" r="1.2" />
-                  <circle cx="10" cy="4" r="1.2" />
-                  <circle cx="6" cy="8" r="1.2" />
-                  <circle cx="10" cy="8" r="1.2" />
-                  <circle cx="6" cy="12" r="1.2" />
-                  <circle cx="10" cy="12" r="1.2" />
-                </svg>
-              </button>
-              {hasMovedPanel && (
-                <button
-                  type="button"
-                  onClick={resetFloatingPosition}
-                  className="inline-flex h-8 items-center rounded-lg px-2 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                  aria-label="Reset panel position"
-                >
-                  Reset
-                </button>
-              )}
-              <span id={moveHintId} className="sr-only">
-                Drag the move handle to reposition the panel. With the handle focused, use the
-                arrow keys to move it and Home to reset it.
-              </span>
-            </div>
+            <FloatingPanelMoveControls motion={panelMotion} />
             <h2 className="min-w-0 flex-1 text-base md:text-lg font-black tracking-tight text-[var(--theme-text-primary)]">{title}</h2>
             <button
               type="button"
@@ -133,10 +89,8 @@ export default function FloatingPanel({
               &times;
             </button>
           </div>
-          <div className="overflow-y-auto space-y-3 min-h-0 px-4 md:px-5 pb-3.5 md:pb-4 overscroll-contain">
-            {children}
-          </div>
-        </div>
+          <PanelScrollBody compact>{children}</PanelScrollBody>
+        </FloatingPanelSurface>
       </div>
     </OverlayPortal>
   )

@@ -154,6 +154,22 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await page.locator('button[data-testid="save-and-continue"]').click()
     const response = await rateResponse
     expect(response.ok()).toBeTruthy()
+
+    const summary = page.getByTestId('last-read-floating-panel')
+    await expect(summary).toBeVisible()
+    await expect(summary).toContainText('Mobile Rate Thread')
+    const nav = page.getByRole('navigation', { name: 'Mobile navigation' })
+    // Check the real click target without navigating away before the next Roll.
+    await nav.getByRole('link', { name: 'Queue page' }).click({ trial: true })
+    await expect(summary).toBeVisible()
+
+    const [nextOffer] = await Promise.all([
+      page.waitForResponse((resp) => new URL(resp.url()).pathname === '/api/v2/roll/offer'
+        && resp.request().method() === 'POST'),
+      page.getByTestId('main-die-3d').click(),
+    ])
+    expect(nextOffer.ok()).toBeTruthy()
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
   test('mobile queue: create thread via modal', async ({ authenticatedPage }) => {

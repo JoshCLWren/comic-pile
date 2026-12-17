@@ -28,7 +28,7 @@ fn policy(method: &Method, path: &str) -> Policy {
     let numeric = |id: &str| id.parse::<i32>().is_ok_and(|id| id > 0);
     let segments: Vec<_> = path.trim_start_matches('/').split('/').collect();
     match segments.as_slice() {
-        ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators"] => {
+        ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest"] => {
             Policy::Revalidate
         }
         ["api", "v2", "threads" | "queue-entries" | "issues" | "reading-lists", id]
@@ -237,6 +237,10 @@ mod tests {
     #[test]
     fn only_reviewed_get_paths_opt_in() {
         assert_eq!(policy(&Method::GET, "/api/v2/threads"), Policy::Revalidate);
+        assert_eq!(
+            policy(&Method::GET, "/api/v2/readerManifest"),
+            Policy::Revalidate
+        );
         assert_eq!(
             policy(&Method::GET, "/api/v2/reading-lists/12/reader"),
             Policy::Revalidate
