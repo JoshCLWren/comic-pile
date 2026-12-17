@@ -145,6 +145,33 @@ test('measured-coverage guard rejects empty and near-empty baselines', () => {
   assert.throws(() => assertLogDurationsMatchDiscovery({}, files), /zero durations/);
 });
 
+test('measured-coverage guard passes at ~99% coverage (new suites get median fallback)', () => {
+  // Simulates the PR #7261 scenario: 569/571 files measured, 2 new suites
+  // without timings. The guard allows >=90% so the sharder can still run
+  // and assign the new suites using the median fallback duration.
+  const files = discoverTestFiles(frontendRoot);
+  const baseline = loadBaseline(baselinePath);
+  // Remove exactly 2 entries to simulate newly discovered suites.
+  const durationsWithTwoMissing = { ...baseline.durations_ms };
+  const removed = files.slice(-2);
+  for (const file of removed) {
+  delete durationsWithTwoMissing[file];
+  }
+  // 569/571 ≈ 99.65% > 90% threshold, so this must pass.
+  assert.equal(
+  assertMeasuredCoverage(files, durationsWithTwoMissing),
+  files.length - 2,
+  );
+  // Verify the sharder assigns the missing files using the median fallback.
+  const { weights } = assignShards(files, durationsWithTwoMissing, 3);
+  for (const file of removed) {
+  assert.ok(
+  weights.has(file),
+  `missing file ${file} should be assigned a fallback weight`,
+  );
+  }
+});
+
 test('shard duration sums on the checked-in baseline balance within 5%', () => {
   const files = discoverTestFiles(frontendRoot);
   const baseline = loadBaseline(baselinePath);
