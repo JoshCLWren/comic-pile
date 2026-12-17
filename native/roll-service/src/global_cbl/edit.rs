@@ -1,17 +1,10 @@
-//! Trusted authored edits and propagation for global CBL definitions (#6288).
-//!
-//! Lock order is deadlock-free across adopt/edit/remove: definition row
-//! first, then per-reader advisory locks in ascending user order, then that
-//! reader's participation rows.
+//! Trusted edits to source templates; existing reader lists are not rewritten.
 
 use crate::{
     auth::AuthenticatedUser,
     db,
-    global_cbl::{
-        domain::{
-            load_snapshot, not_found, validate_entry_writes, AuthoredEntryWrite, EditOutcome,
-        },
-        participation,
+    global_cbl::domain::{
+        load_snapshot, not_found, validate_entry_writes, AuthoredEntryWrite, EditOutcome,
     },
     reading_list::{validate_mode, validate_name},
     ApiError, AppState,
@@ -132,10 +125,8 @@ pub(crate) struct DefinitionEdit {
 }
 
 /// Trusted authored edit (#6288): lock the definition, fence on the expected
-/// revision, apply authored fields, then propagate into every adopter's
-/// participation in deterministic reader order. Personal state (skipped
-/// entries, overlap decisions) is preserved by the participation rebuild;
-/// any cycle a propagation would create aborts the whole edit.
+/// revision and apply authored fields. The template mode is a default for
+/// future adoptions, never a mutation of an existing reader graph.
 pub(crate) async fn edit_definition(
     state: &Arc<AppState>,
     editor: AuthenticatedUser,
@@ -166,9 +157,7 @@ pub(crate) async fn edit_definition(
         .await
         .map_err(db::query_error)?;
 
-    // Lock order (deadlock-free across adopt/edit/remove): definition row,
-    // then per-reader advisory locks in ascending user order, then that
-    // reader's participation rows.
+    // Serialize edits with the definition read that seeds a new adoption.
     let (snapshot, current_revision) = load_snapshot(&tx, definition_id, true)
         .await?
         .ok_or_else(not_found)?;
@@ -218,57 +207,8 @@ pub(crate) async fn edit_definition(
     if let Some(some_entries) = entries.as_deref() {
         replace_definition_entries(&tx, definition_id, some_entries).await?;
     }
-    let (updated_snapshot, _) = load_snapshot(&tx, definition_id, false)
-        .await?
-        .ok_or_else(not_found)?;
-
-    // Adopters in deterministic order; advisory lock precedes each reader's
-    // row locks, matching the canonical Reading List writer order.
-    let adopters = tx
-        .query(
-            "SELECT id, user_id, custom_cbl_list_id \
-             FROM global_cbl_definition_adoptions \
-             WHERE definition_id = $1 ORDER BY user_id, id",
-            &[&definition_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let mut propagated: i32 = 0;
-    for adopter in &adopters {
-        let adoption_id: i32 = adopter.get(0);
-        let adopter_user_id: i32 = adopter.get(1);
-        let list_id: i32 = adopter.get(2);
-        participation::lock_reader(&tx, adopter_user_id).await?;
-        let still_adopted = tx
-            .query_opt(
-                "SELECT id FROM global_cbl_definition_adoptions \
-                 WHERE id = $1 AND definition_id = $2 FOR UPDATE",
-                &[&adoption_id, &definition_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if still_adopted.is_none() {
-            continue;
-        }
-        let list_row = tx
-            .query_opt(
-                "SELECT id FROM custom_cbl_lists WHERE id = $1 AND user_id = $2 FOR UPDATE",
-                &[&list_id, &adopter_user_id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if list_row.is_none() {
-            continue;
-        }
-        participation::rebuild_participation(&tx, adopter_user_id, list_id, &updated_snapshot)
-            .await?;
-        crate::reading_list::graph_preflight(&tx, AuthenticatedUser::from_id(adopter_user_id))
-            .await?;
-        propagated += 1;
-    }
-
     tx.commit().await.map_err(db::query_error)?;
     Ok(EditOutcome {
-        propagated_adoption_count: propagated,
+        propagated_adoption_count: 0,
     })
 }
