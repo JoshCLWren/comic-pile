@@ -91,15 +91,6 @@ export function RollDiceButton({
     ? `${label}. ${diceSpecialFaceAriaLabel(focusedAction)}`
     : label
 
-  // Native buttons already synthesize a click for Enter/Space. Handling the
-  // keys explicitly and preventing the default keeps one activation per press
-  // in every runtime (including jsdom) without a second roll mutation.
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return
-    event.preventDefault()
-    if (!disabled && !isRolling) onRoll()
-  }
-
   // Capture normalized pointer coordinates for the throw launch seed (#7234).
   // Only the primary pointer's main button arms a launch: right/middle presses
   // and secondary touches never start a roll. The roll itself starts on click,
@@ -107,6 +98,17 @@ export function RollDiceButton({
   // nothing (matching the pre-seed onClick activation). Keyboard/assistive
   // activation receives no coordinates (neutral seed + fresh entropy).
   const pendingLaunchRef = useRef<{ x: number; y: number } | null>(null)
+
+  // Native buttons already synthesize a click for Enter/Space. Handling the
+  // keys explicitly and preventing the default keeps one activation per press
+  // in every runtime (including jsdom) without a second roll mutation.
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    // A key activation rolls neutral and drops any press that never clicked.
+    pendingLaunchRef.current = null
+    if (!disabled && !isRolling) onRoll()
+  }
 
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (disabled || isRolling || event.button !== 0 || !event.isPrimary) {
