@@ -5,6 +5,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from '../query/queryClient'
 import { resetQueryRetryBudget } from '../query/outageRetryBudget'
 import { isFunction } from '../utils/runtimeChecks'
+import { installBroadcastChannelIsolation } from './testUtils/broadcastChannelIsolation'
+
+// Keep process-wide BroadcastChannel traffic contained to the test-file realm
+// so concurrently-running Vitest files cannot receive each other's broadcasts.
+installBroadcastChannelIsolation()
 
 // Tests run against the same process-wide `queryClient` singleton the app uses
 // (see App.tsx) so cache writes (`setQueryData`/`invalidateQueries`, e.g. roll
