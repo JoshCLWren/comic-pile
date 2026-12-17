@@ -52,7 +52,7 @@ async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
         (2000_i32, 7_109_700_i32, 84_000_000_i32, 86_000_000_i32),
     ] {
         let (state, _guard) = database().await;
-        let (token, csrf, _user_id) =
+        let (token, csrf, user_id) =
             test_support::seeded_user::seed_user(&state, &format!("cp-7109-scale-{entry_count}"))
                 .await;
         seed_source(
@@ -113,5 +113,51 @@ async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
             "size={entry_count} sent {commands} SQL commands; expected at most {COMMIT_BUDGET_COMMANDS}"
         );
         eprintln!("7109 scale: entries={entry_count} commands={commands}");
+
+        // Check committed membership outside the measured statement window.
+        let list_id = body["custom_cbl_list_id"]
+            .as_i64()
+            .and_then(|value| i32::try_from(value).ok())
+            .expect("personal list ID");
+        let conn = db::checkout(&state).await.expect("verify connection");
+        let membership = conn
+            .query(
+                "SELECT c.position, i.id, i.issue_number, t.title, t.user_id
+                 FROM custom_cbl_entries c
+                 JOIN custom_cbl_lists l ON l.id = c.list_id
+                 JOIN issues i ON i.id = c.issue_id
+                 JOIN threads t ON t.id = i.thread_id
+                 WHERE c.list_id = $1 AND l.user_id = $2
+                 ORDER BY c.position",
+                &[&list_id, &user_id],
+            )
+            .await
+            .expect("ordered, owner-scoped source membership");
+        assert_eq!(membership.len(), entry_count as usize, "size={entry_count}");
+        let mut seen = std::collections::HashSet::with_capacity(membership.len());
+        for (index, row) in membership.iter().enumerate() {
+            let n = i32::try_from(index).expect("fixture position");
+            let position: i32 = row.get(0);
+            let issue_id: i32 = row.get(1);
+            let number: String = row.get(2);
+            let title: String = row.get(3);
+            let owner: i32 = row.get(4);
+            assert_eq!(owner, user_id, "size={entry_count} source position {n}");
+            let expected_title = format!("Scale Series {}", n % SERIES_COUNT);
+            assert_eq!(position, n, "size={entry_count} source position {n}");
+            assert!(
+                seen.insert(issue_id),
+                "size={entry_count} duplicate issue {issue_id} at position {n}"
+            );
+            assert_eq!(
+                number,
+                (n / SERIES_COUNT).to_string(),
+                "size={entry_count} source position {n}"
+            );
+            assert!(
+                title == expected_title || title == format!("{expected_title} (2005)"),
+                "size={entry_count} source position {n}: unexpected series title {title}"
+            );
+        }
     }
 }
