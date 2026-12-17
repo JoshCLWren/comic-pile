@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
 import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../../components/diceTypes'
@@ -72,6 +72,9 @@ export function RollDiceButton({
   onRoll,
   launch = null,
 }: RollDiceButtonProps) {
+  // Touch/pen taps may synthesize a click with a stale or origin-only client
+  // point; remember the real activation point from the pointer that began it.
+  const pointerPointRef = useRef<{ x: number; y: number } | null>(null)
   const [previewFace, setPreviewFace] = useState<number | null>(null)
   const [hovered, setHovered] = useState(false)
   const [hasFocus, setHasFocus] = useState(false)
@@ -106,17 +109,22 @@ export function RollDiceButton({
     if (!disabled && !isRolling) onRoll(createDiceLaunch(null, null))
   }
 
+  const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    pointerPointRef.current = { x: event.clientX, y: event.clientY }
+  }
+
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (disabled || isRolling) return
     // A click synthesized from the keyboard has detail 0 and no meaningful
     // position; treat it as neutral exactly like the explicit key handler.
+    const point = event.detail === 0 ? null : pointerPointRef.current ?? { x: event.clientX, y: event.clientY }
+    pointerPointRef.current = null
     const box = event.currentTarget.getBoundingClientRect()
-    const launchContext = event.detail === 0
-      ? createDiceLaunch(null, null)
-      : createDiceLaunch(
-          { x: event.clientX, y: event.clientY },
-          { left: box.left, top: box.top, width: box.width, height: box.height },
-        )
+    const launchContext = createDiceLaunch(
+      point,
+      point == null ? null : { left: box.left, top: box.top, width: box.width, height: box.height },
+    )
     onRoll(launchContext)
   }
 
@@ -128,6 +136,7 @@ export function RollDiceButton({
         type="button"
         onClick={handleClick}
         onKeyDown={handleKeyDown}
+        onPointerDown={handlePointerDown}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
         onPointerLeave={() => setHovered(false)}
         onFocus={() => setHasFocus(true)}
