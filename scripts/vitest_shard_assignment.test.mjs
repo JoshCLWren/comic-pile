@@ -145,29 +145,74 @@ test('measured-coverage guard rejects empty and near-empty baselines', () => {
   assert.throws(() => assertLogDurationsMatchDiscovery({}, files), /zero durations/);
 });
 
-test('measured-coverage guard passes at ~99% coverage (new suites get median fallback)', () => {
-  // Simulates the PR #7261 scenario: 569/571 files measured, 2 new suites
-  // without timings. The guard allows >=90% so the sharder can still run
-  // and assign the new suites using the median fallback duration.
+test('measured-coverage guard accepts intermediate coverage (90%-100%)', () => {
+  // The sharder assigns unmeasured files the median duration, so a new suite
+  // without a recorded timing can still run. The guard must allow coverage
+  // between the 90% floor and 100% ceiling.
+  const files = discoverTestFiles(frontendRoot);
+  // Simulate 99.65% coverage: leave exactly 2 files unmeasured.
+  const partial = Object.fromEntries(
+  files.slice(0, files.length - 2).map(f => [f, 100]),
+  );
+  assert.equal(assertMeasuredCoverage(files, partial), files.length - 2);
+  // Edge: exactly 90% coverage should pass.
+  const ninety = Object.fromEntries(
+  files.slice(0, Math.floor(files.length * 0.9)).map(f => [f, 100]),
+  );
+  assert.equal(assertMeasuredCoverage(files, ninety), files.length);
+  // Just below 90% should fail.
+  const belowNinety = Object.fromEntries(
+  files.slice(0, Math.floor(files.length * 0.899)).map(f => [f, 100]),
+  );
+  assert.throws(() => assertMeasuredCoverage(files, belowNinety), /minimum \d+ at 0\.9 coverage/);
+});
+
+test('newly discovered suites without timings are assigned using median fallback', () => {
+  // When a new test file is added but not yet in the baseline, it must still
+  // be assigned to a shard using the median of existing durations.
   const files = discoverTestFiles(frontendRoot);
   const baseline = loadBaseline(baselinePath);
-  // Remove exactly 2 entries to simulate newly discovered suites.
+  // Remove the last file to simulate a newly discovered suite.
+  const trimmed = files.slice(0, -1);
+  const trimmedDurations = Object.fromEntries(
+  trimmed.map(f => [f, baseline.durations_ms[f]]),
+  );
+  const {shards, weights} = assignShards(files, trimmedDurations, 3);
+  // The missing file must appear in exactly one shard.
+  const allAssigned = shards.flat();
+  assert.ok(allAssigned.includes(files[files.length - 1]), 'new file assigned to a shard');
+  assert.equal(new Set(allAssigned).size, allAssigned.length, 'no duplicates');
+  // The new file's weight should be the median of the baseline durations.
+  const newFile = files[files.length - 1];
+  const expectedWeight = median(Object.values(baseline.durations_ms));
+  assert.equal(weights.get(newFile), expectedWeight);
+});
+
+test('newly discovered suites without timings are assigned exactly once via median fallback', () => {
+  // Regression test for issue #7263: when a new test file is added that has
+  // no entry in the duration baseline, the sharder must still assign it to
+  // exactly one shard using the median fallback duration, and the
+  // measured-coverage guard must not block the run.
+  const files = discoverTestFiles(frontendRoot);
+  const baseline = loadBaseline(baselinePath);
+  // Simulate 2 new suites by removing their entries from the baseline.
   const durationsWithTwoMissing = { ...baseline.durations_ms };
-  const removed = files.slice(-2);
-  for (const file of removed) {
+  const newSuites = files.slice(-2);
+  for (const file of newSuites) {
   delete durationsWithTwoMissing[file];
   }
-  // 569/571 ≈ 99.65% > 90% threshold, so this must pass.
-  assert.equal(
-  assertMeasuredCoverage(files, durationsWithTwoMissing),
-  files.length - 2,
-  );
-  // Verify the sharder assigns the missing files using the median fallback.
-  const { weights } = assignShards(files, durationsWithTwoMissing, 3);
-  for (const file of removed) {
+  // The guard should pass (99.65% > 90%).
+  assert.doesNotThrow(() => assertMeasuredCoverage(files, durationsWithTwoMissing));
+  // The sharder should assign every file exactly once.
+  const { shards, weights } = assignShards(files, durationsWithTwoMissing, 3);
+  const flattened = shards.flat();
+  assert.equal(new Set(flattened).size, flattened.length, 'no file assigned twice');
+  assert.deepEqual([...flattened].sort(), files, 'no file dropped or invented');
+  // Each new suite should have a valid (positive) fallback weight.
+  for (const file of newSuites) {
   assert.ok(
-  weights.has(file),
-  `missing file ${file} should be assigned a fallback weight`,
+  weights.has(file) && weights.get(file) > 0,
+  `new suite ${file} should have a valid median fallback weight`,
   );
   }
 });
