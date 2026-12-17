@@ -3,12 +3,11 @@
  * restore the full die layout on a remounted Roll stage, even while a
  * background eligible/die-state refresh is still delayed.
  *
- * The d20 has 20 candidates and the offer resolves to face 3; the selected
- * comic's rating workspace opens, then Cancel returns to the idle Roll
- * board. The post-roll die-state / eligible-issue-ids reads are held, so the
- * retained pool is the only data available while the refresh is pending.
- * The spec asserts the normal stage/die/candidates geometry in that window,
- * then the reconciled pool after the hold is released.
+ * The d20 has 20 candidates and the offer resolves to face 3 (the selected
+ * comic). The post-roll die-state / eligible-issue-ids reads are held, so
+ * the retained pool is the only data available while the refresh is
+ * pending. The spec asserts the normal stage/die/candidates geometry in
+ * that window, then the reconciled pool after the hold is released.
  */
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
@@ -16,7 +15,6 @@ import { installFixtures } from './rollTransitionFixtures'
 
 interface StageGeometry {
   stageVar: string
-  stage: { width: number; height: number } | null
   dieZone: { width: number; height: number } | null
   candidates: { width: number; height: number } | null
 }
@@ -33,7 +31,6 @@ async function measureStage(page: Page): Promise<StageGeometry | null> {
     }
     return {
       stageVar: stage.style.getPropertyValue('--roll-hero-size'),
-      stage: box('[data-testid="roll-stage"]'),
       dieZone: box('.roll-die-hero .roll-dice-zone'),
       candidates: box('[data-testid="roll-candidates-trigger"]'),
     }
@@ -79,7 +76,6 @@ test.describe('issue #7247 cancel restores the full die layout', () => {
       expect(geometry!.dieZone).not.toBeNull()
       expect(geometry!.dieZone!.width).toBeGreaterThan(0)
       expect(geometry!.dieZone!.height).toBeGreaterThan(0)
-      expect(geometry!.dieZone!.width).toBeGreaterThan(0)
       expect(geometry!.candidates).not.toBeNull()
       expect(geometry!.candidates!.height).toBeGreaterThan(0)
 
@@ -96,6 +92,7 @@ test.describe('issue #7247 cancel restores the full die layout', () => {
       expect(settled!.dieZone).not.toBeNull()
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await expect(page.getByTestId('cancel-roll')).toHaveCount(0)
+      await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (20)')
     })
   }
 })
