@@ -438,11 +438,9 @@ async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
         (2000_i32, 7_109_700_i32, 84_000_000_i32, 86_000_000_i32),
     ] {
         let (state, _guard) = database().await;
-        let (token, csrf, _user_id) = test_support::seeded_user::seed_user(
-            &state,
-            &format!("cp-7109-scale-{entry_count}"),
-        )
-        .await;
+        let (token, csrf, _user_id) =
+            test_support::seeded_user::seed_user(&state, &format!("cp-7109-scale-{entry_count}"))
+                .await;
         seed_source(
             &state,
             source_list_id,
@@ -468,12 +466,34 @@ async fn adoption_commit_scales_500_1000_2000_within_constant_budget_7109() {
             payload,
         ))
         .await;
-        assert_eq!(status, StatusCode::CREATED, "{status} size={entry_count} {body}");
-        assert_eq!(body["unresolved_positions"], json!([]), "size={entry_count} {body}");
-        assert_eq!(body["excluded_positions"], json!([]), "size={entry_count} {body}");
-        let created = body["created_positions"].as_array().map(Vec::len).unwrap_or_default();
-        let reused = body["reused_positions"].as_array().map(Vec::len).unwrap_or_default();
-        assert_eq!(created + reused, entry_count as usize, "size={entry_count} {body}");
+        assert_eq!(
+            status,
+            StatusCode::CREATED,
+            "{status} size={entry_count} {body}"
+        );
+        assert_eq!(
+            body["unresolved_positions"],
+            json!([]),
+            "size={entry_count} {body}"
+        );
+        assert_eq!(
+            body["excluded_positions"],
+            json!([]),
+            "size={entry_count} {body}"
+        );
+        let created = body["created_positions"]
+            .as_array()
+            .map(Vec::len)
+            .unwrap_or_default();
+        let reused = body["reused_positions"]
+            .as_array()
+            .map(Vec::len)
+            .unwrap_or_default();
+        assert_eq!(
+            created + reused,
+            entry_count as usize,
+            "size={entry_count} {body}"
+        );
         assert!(
             commands <= COMMIT_BUDGET_COMMANDS,
             "size={entry_count} sent {commands} SQL commands; expected at most {COMMIT_BUDGET_COMMANDS}"
