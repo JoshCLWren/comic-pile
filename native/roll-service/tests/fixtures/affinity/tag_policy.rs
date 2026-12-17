@@ -245,8 +245,9 @@ async fn shared_alias_stays_ambiguous_and_tag_keeps_own_identity() {
     assert_eq!(body["status"], "ready", "{body:?}");
     // The shared alias does not prove either provider ID: the tag keeps
     // its own `character/tag:logan` identity instead of merging into 9001
-    // or 9002. The canonical character feature (from "Wolverine") and the
-    // proven writer and custom Moody features are all present.
+    // or 9002 (so target_feature_count is 4, not 3). The canonical
+    // character feature (from "Wolverine") and the proven writer and
+    // custom Moody features are all present.
     assert_eq!(body["target_feature_count"], 4, "{body:?}");
     let keys = contribution_keys(&body);
     assert!(
@@ -254,8 +255,10 @@ async fn shared_alias_stays_ambiguous_and_tag_keeps_own_identity() {
         "canonical character must still be present: {keys:?}"
     );
     assert!(
-        keys.contains(&("character".to_string(), "tag:logan".to_string())),
-        "ambiguous alias tag keeps its own identity: {keys:?}"
+        !keys
+            .iter()
+            .any(|(ns, id)| ns == "character" && id == "9002"),
+        "shared alias must not merge into the second provider id: {keys:?}"
     );
     assert!(
         keys.contains(&("creator:writer".to_string(), "100".to_string())),
@@ -265,10 +268,10 @@ async fn shared_alias_stays_ambiguous_and_tag_keeps_own_identity() {
         keys.contains(&("custom".to_string(), "tag:moody".to_string())),
         "{keys:?}"
     );
+    // The ambiguous alias tag has no matching history evidence, so it
+    // does not appear in contributions even though it is a target feature.
     assert!(
-        !keys
-            .iter()
-            .any(|(ns, id)| ns == "character" && id == "9002"),
-        "shared alias must not merge into the second provider id: {keys:?}"
+        !keys.iter().any(|(ns, id)| ns == "character" && id == "tag:logan"),
+        "ambiguous alias tag must not contribute: {keys:?}"
     );
 }
