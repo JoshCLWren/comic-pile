@@ -293,16 +293,19 @@ function quatToEuler(q: Quat): FaceRotation {
   return { x: Math.atan2(2 * (y * z + x * w), 1 - 2 * (x * x + z * z)), y: pitch, z: 0 }
 }
 
-/** Shortest local-frame rotation vector carrying `q` onto `target`. */
-function targetVector(q: Quat, target: Quat): Vec3 {
-  const p = quatMultiply([-q[0], -q[1], -q[2], q[3]], target)
+/** Shortest rotation vector represented by a quaternion. */
+function quatToVector(p: Quat): Vec3 {
   const sign = p[3] < 0 ? -1 : 1
   const v: Vec3 = [p[0] * sign, p[1] * sign, p[2] * sign]
   const length = length3(v)
   if (length < 1e-12) return [0, 0, 0]
   const angle = 2 * Math.atan2(length, Math.max(0, p[3] * sign))
-  const scale = angle / length
-  return [v[0] * scale, v[1] * scale, v[2] * scale]
+  return scale3(v, angle / length)
+}
+
+/** Rotation still needed in the world frame; stationary for a held target. */
+function targetVector(q: Quat, target: Quat): Vec3 {
+  return quatToVector(quatMultiply(target, [-q[0], -q[1], -q[2], q[3]]))
 }
 
 /** Test-only view of the internal steering vector (motion-path assertions). */
@@ -414,7 +417,9 @@ export function advanceDiceThrow(
     omega = scale3(omega, remaining / step)
     step = remaining
   }
-  const next = quatNormalize(quatMultiply(quaternion, quatFromVector(scale3(omega, dt))))
+  // Angular velocity is world-frame, so the step is applied on the left; the
+  // target vector seen by the controller stays still as the die rotates.
+  const next = quatNormalize(quatMultiply(quatFromVector(scale3(omega, dt)), quaternion))
   return {
     state: { ...state, startedAt, targetSince, quaternion: next, omega, travelled: state.travelled + step },
     rotation: quatToEuler(next),
