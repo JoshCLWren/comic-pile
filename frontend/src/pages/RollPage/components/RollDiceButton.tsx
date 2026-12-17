@@ -118,6 +118,7 @@ export function RollDiceButton({
     if (disabled || isRolling) return
     // A click synthesized from the keyboard has detail 0 and no meaningful
     // position; treat it as neutral exactly like the explicit key handler.
+    console.log('CLICK DEBUG', event.detail, event.clientX, event.clientY, pointerPointRef.current)
     const point = event.detail === 0 ? null : pointerPointRef.current ?? { x: event.clientX, y: event.clientY }
     pointerPointRef.current = null
     const box = event.currentTarget.getBoundingClientRect()

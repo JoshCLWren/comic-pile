@@ -53,6 +53,7 @@ describe('roll launch context (#7234)', () => {
       fireEvent.click(button, { detail: 1, clientX: 300, clientY: 350 })
     }
 
+    console.log('CALLS', onRoll.mock.calls)
     expect(onRoll).toHaveBeenCalledTimes(2)
     expect(onRoll.mock.calls[0][0]).toEqual({ x: 0, y: 1, seed: seedFor(0.5) })
     expect(onRoll.mock.calls[1][0]).toEqual({ x: 0, y: 1, seed: seedFor(0.75) })
