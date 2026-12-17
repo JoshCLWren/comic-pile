@@ -160,7 +160,7 @@ pub(crate) fn validate_name(name: &str) -> Result<String, ApiError> {
 }
 
 pub(crate) fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
-    match mode.unwrap_or("loose") {
+    match mode.unwrap_or("strict") {
         "strict" => Ok("strict".to_string()),
         "loose" => Ok("loose".to_string()),
         _ => Err(ApiError::BadRequest(
@@ -1307,7 +1307,8 @@ mod tests {
         assert!(validate_name("   ").is_err());
         assert_eq!(validate_name(" Julix ").unwrap(), "Julix");
         assert!(validate_mode(Some("nonsense")).is_err());
-        assert_eq!(validate_mode(None).unwrap(), "loose");
+        assert_eq!(validate_mode(None).unwrap(), "strict");
+        assert_eq!(validate_mode(Some("loose")).unwrap(), "loose");
         assert_eq!(validate_mode(Some("strict")).unwrap(), "strict");
     }
 

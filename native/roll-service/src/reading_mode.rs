@@ -9,9 +9,9 @@
 //! `app/services/reading_quiz.py`):
 //! - All four operations are sessionless (#4350): no `initialize`, no
 //!   session row created. Writers record each transition as a
-//!   `reading_mode` event (and update the legacy row when a live one
-//!   exists); the newest such event wins over row columns, which remain
-//!   only the pre-event fallback. Responses never expose a session id.
+//!   `reading_mode` event; the newest such event is the only state source
+//!   (#3230: the legacy row fallback was migrated onto event identity and
+//!   the `sessions` table is inert). Responses never expose a session id.
 //! - `PUT /api/v2/reading-mode` validates `source` then resolves quiz answers
 //!   before any session work (no session is created on a 422), mirroring the
 //!   Python service order (`if source not in values`, `resolve_quiz_answers`,
@@ -26,18 +26,13 @@
 //!   unknown question, unknown answer, partial answers.
 #![forbid(unsafe_code)]
 
-use crate::{
-    auth::AuthenticatedUser,
-    db, queue,
-    reading_session::{self, SessionPolicy},
-    ApiError, AppState,
-};
+use crate::{auth::AuthenticatedUser, db, queue, ApiError, AppState};
 use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
 use utoipa_axum::router::OpenApiRouter;
 
-/// Current reading-mode state for the active session (wire response).
+/// Current reading-mode state (wire response).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ReadingModeResponse {
     #[schema(required)]
@@ -61,18 +56,6 @@ pub struct ReadingModeSetRequest {
 
 fn unprocessable(detail: String) -> ApiError {
     ApiError::Unprocessable(detail)
-}
-
-/// Read-only live-session resolution inside the caller's locked transaction.
-async fn live_session_id(
-    tx: &tokio_postgres::Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<Option<i32>, ApiError> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs_f64())
-        .unwrap_or(0.0);
-    reading_session::current_session_id(tx, user, now, SessionPolicy::default()).await
 }
 
 fn is_valid_reading_mode(bandwidth: &str, intent: &str) -> bool {
@@ -117,7 +100,7 @@ fn resolve_quiz_answers(answers: &BTreeMap<String, String>) -> Result<(String, S
     }
 }
 
-/// Return the active session's current reading mode (read + get-or-create).
+/// Return the current reading-mode state (read-only; creates nothing).
 #[utoipa::path(
     get,
     path = "/api/v2/reading-mode",
@@ -134,20 +117,18 @@ pub async fn get_reading_mode(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingModeResponse>, ApiError> {
-    // Sessionless (#4350): resolve read-only under the per-reader advisory
-    // lock, derive effective mode (newest reading_mode event wins over the
-    // legacy row), and create nothing.
+    // Sessionless (#4350, #3230): read-only under the per-reader advisory
+    // lock, newest reading_mode event is the only state source, and nothing
+    // is created or migrated on a read.
     let mut conn = db::checkout(&state).await?;
     let tx = conn.transaction().await.map_err(db::query_error)?;
     crate::reading_session_write::lock_session(&tx, user).await?;
-    let session_id = live_session_id(&tx, user).await?;
-    let response =
-        crate::reading_session_write::effective_reading_mode(&tx, user, session_id).await?;
+    let response = crate::reading_session_write::effective_reading_mode(&tx, user).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
 }
 
-/// Set the active session reading mode (quiz answers or manual pair).
+/// Set the reading mode (quiz answers or manual pair).
 #[utoipa::path(
     put,
     path = "/api/v2/reading-mode",
@@ -199,21 +180,20 @@ pub async fn set_reading_mode(
         )));
     }
 
-    // Sessionless write (#4350): locks first (queue, then session), then
-    // persist the full state as an event (plus the legacy row update when
-    // a live session exists); no session is created.
+    // Sessionless write (#4350, #3230): locks first (queue, then session),
+    // then persist the full state as the only durable record; no session is
+    // created, read, or written.
     let mut conn = db::checkout(&state).await?;
     let tx = conn.transaction().await.map_err(db::query_error)?;
     queue::lock_queue(&tx, user.id()).await?;
     crate::reading_session_write::lock_session(&tx, user).await?;
-    let session_id = live_session_id(&tx, user).await?;
     let response = ReadingModeResponse {
         bandwidth: Some(bandwidth),
         intent: Some(intent),
         source: Some(payload.source.clone()),
         suggested: false,
     };
-    crate::reading_session_write::persist_reading_mode(&tx, user, session_id, &response).await?;
+    crate::reading_session_write::persist_reading_mode(&tx, user, &response).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
 }
@@ -235,22 +215,20 @@ pub async fn dismiss_reading_mode_suggestion(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingModeResponse>, ApiError> {
-    // Sessionless (#4350): locked tx, effective state, clear only the flag,
-    // persist event (+ legacy row when bridged); no row is created.
+    // Sessionless (#4350, #3230): locked tx, effective state, clear only the
+    // flag, persist the event; no session row is created or read.
     let mut conn = db::checkout(&state).await?;
     let tx = conn.transaction().await.map_err(db::query_error)?;
     queue::lock_queue(&tx, user.id()).await?;
     crate::reading_session_write::lock_session(&tx, user).await?;
-    let session_id = live_session_id(&tx, user).await?;
-    let mut response =
-        crate::reading_session_write::effective_reading_mode(&tx, user, session_id).await?;
+    let mut response = crate::reading_session_write::effective_reading_mode(&tx, user).await?;
     response.suggested = false;
-    crate::reading_session_write::persist_reading_mode(&tx, user, session_id, &response).await?;
+    crate::reading_session_write::persist_reading_mode(&tx, user, &response).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
 }
 
-/// Mark the active session as a candidate for the reading-mode quiz.
+/// Mark the current reading state as a candidate for the reading-mode quiz.
 #[utoipa::path(
     post,
     path = "/api/v2/reading-mode/suggestions",
@@ -267,17 +245,15 @@ pub async fn suggest_reading_mode(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingModeResponse>, ApiError> {
-    // Sessionless (#4350): locked tx, effective state, set only the flag,
-    // persist event (+ legacy row when bridged); no row is created.
+    // Sessionless (#4350, #3230): locked tx, effective state, set only the
+    // flag, persist the event; no session row is created or read.
     let mut conn = db::checkout(&state).await?;
     let tx = conn.transaction().await.map_err(db::query_error)?;
     queue::lock_queue(&tx, user.id()).await?;
     crate::reading_session_write::lock_session(&tx, user).await?;
-    let session_id = live_session_id(&tx, user).await?;
-    let mut response =
-        crate::reading_session_write::effective_reading_mode(&tx, user, session_id).await?;
+    let mut response = crate::reading_session_write::effective_reading_mode(&tx, user).await?;
     response.suggested = true;
-    crate::reading_session_write::persist_reading_mode(&tx, user, session_id, &response).await?;
+    crate::reading_session_write::persist_reading_mode(&tx, user, &response).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(response))
 }
@@ -293,6 +269,9 @@ pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
 
 #[cfg(test)]
 mod contract_tests;
+
+#[cfg(test)]
+mod durable_mode_tests;
 
 #[cfg(test)]
 mod tests;
