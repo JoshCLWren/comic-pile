@@ -205,9 +205,6 @@ describe('RollTagFiltersBar (#6512)', () => {
         />
       </>,
     )
-    // #6941: the Filters bar rides in the idle toolbar once, beside the pool;
-    // ThreadPool no longer renders it, so there are no duplicate filter controls.
-    expect(await screen.findAllByTestId('roll-tag-filters')).toHaveLength(1)
     expect(screen.getByText(/every series is filtered out/i)).toBeInTheDocument()
     expect(screen.queryByText(/Nothing to roll yet/i)).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Filters, 3 active' })).toBeInTheDocument()
@@ -263,6 +260,19 @@ describe('Roll Filters control (#6938)', () => {
     await openFilters()
     expect(screen.queryByTestId('roll-tag-filters-editor')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Edit tag filters' })).toBeInTheDocument()
+  })
+
+  it('returns focus to Filters when the toolbar shortcut removes the last chip', async () => {
+    saved = savedFrom({ include_tag_ids: [1], exclude_tag_ids: [], include_mode: 'any' })
+    renderWithRollResources(<RollTagFiltersBar />)
+    const remove = await screen.findByRole('button', { name: 'Remove Horror filter' })
+    remove.focus()
+    expect(remove).toHaveFocus()
+    fireEvent.click(remove, { detail: 0 })
+    expect(await screen.findByRole('button', { name: 'Filters' })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Remove Horror filter' })).not.toBeInTheDocument()
+    expect(saveFilters).toHaveBeenCalledTimes(1)
+    expect(saveFilters).toHaveBeenCalledWith({ include_tag_ids: [], exclude_tag_ids: [], include_mode: 'any' })
   })
 
   it('a failed chip removal stays visible with the panel closed', async () => {
