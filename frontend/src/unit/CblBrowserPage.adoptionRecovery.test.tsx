@@ -235,7 +235,6 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
   })
 
   it('ignores a stored submission whose preview belongs to another source (#7110)', async () => {
-    const user = userEvent.setup()
     serveBrowse(browsePage({ items: [source], total: 1, total_pages: 1 }))
     servePreview(preview())
     sessionStorage.setItem(

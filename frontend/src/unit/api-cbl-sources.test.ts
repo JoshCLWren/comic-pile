@@ -269,6 +269,23 @@ describe('cblSourcesApi.commitSource', () => {
     )
   })
 
+  it('carries approved overlap decisions in the frozen commit payload', async () => {
+    await cblSourcesApi.commitSource(42, reviewedPreview, {
+      series_decisions: {},
+      entry_decisions: {},
+      overlap_decisions: [{ overlap_id: 'overlap-1', choice: 'protect_order' }],
+      idempotency_key: '42:attempt-overlap',
+    })
+    expect(client.post).toHaveBeenCalledWith(
+      '/v2/reading-lists/42/adoption-commits',
+      expect.objectContaining({
+        overlap_decisions: [{ overlap_id: 'overlap-1', choice: 'protect_order' }],
+        idempotency_key: '42:attempt-overlap',
+      }),
+      { timeout: ADOPTION_COMMIT_TIMEOUT_MS, requiredCredentialGeneration: expect.any(Number), skipAuthRefresh: true },
+    )
+  })
+
   it('keeps a rechecked issue inside an excluded volume out of the position overrides', async () => {
     await cblSourcesApi.commitSource(42, reviewedPreview, {
       series_decisions: { bprd: false },
