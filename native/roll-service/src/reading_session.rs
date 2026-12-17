@@ -1,10 +1,6 @@
-//! Native session resolution retained for the disposable parity runner
-//! (`examples/session_bootstrap.rs`) and its tests. Session creation
-//! (`initialize`/`bootstrap`) was retired with its last callers (#4350),
-//! and the last runtime reader of live rows — the reading-mode row fallback
-//! — was migrated onto `reading_mode` event identity (#3230,
-//! U1797453837 backfill), so no mounted route resolves or writes `sessions`
-//! any more; #5886 retires the remaining surfaces and drops the table.
+//! Native session resolution for bridged readers. Session creation
+//! (`initialize`/`bootstrap`) was retired with its last callers (#4350);
+//! live rows are resolved read-only via `current_session_id`.
 //! All writes share Python's per-user advisory transaction lock. Pure
 //! resolution never changes durable state. Initialization writes no
 //! session_start snapshot (#3230): undo evidence is per-action, event-keyed
@@ -239,6 +235,23 @@ fn session_error(error: tokio_postgres::Error) -> ApiError {
     } else {
         db::query_error(error)
     }
+}
+
+/// Return the authoritative current session id without creating a session or
+/// writing a checkpoint. Uses the same window and ordering as the Roll/Python
+/// resolver so Reset clears the session the rest of the app reads.
+pub(crate) async fn current_session_id(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    now: f64,
+    policy: SessionPolicy,
+) -> Result<Option<i32>, ApiError> {
+    let sql = format!("SELECT s.id {}", session_resolution_body("$1", "$2", "$3"));
+    let row = tx
+        .query_opt(&sql, &[&user.id(), &now, &policy.gap_hours])
+        .await
+        .map_err(session_error)?;
+    Ok(row.map(|row| row.get(0)))
 }
 
 #[cfg(test)]
