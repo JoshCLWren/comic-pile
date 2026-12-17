@@ -797,8 +797,6 @@ jobs:
     # The audit run also executes the inventory P0 regression scope against
     # the same stack (see run_ui_audit.sh), so allow the extra browser time.
     timeout-minutes: 30
-    env:
-      UI_AUDIT_IMAGE: comicpile-ui-audit:${{ github.sha }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -857,23 +855,23 @@ jobs:
       - name: Set up Docker Buildx for the audit image cache
         uses: docker/setup-buildx-action@v4
 
-      # Produce one Docker-daemon image from this checkout. PRs still read the
-      # existing cache scope; only trusted main writes back to that scope.
-      - name: Build and load the audit backend image
+      # run_ui_audit.sh starts the stack with `docker compose up --build`, so a
+      # fresh runner recompiles the Rust audit image from scratch (186s of the
+      # 495s ui-audit job in run 49272443569). Build the same image through
+      # Buildx first to restore/export this scope, and pass the same scope to
+      # the audit step below: the compose/Bake build does not inherit this
+      # step's imported layers (nor is this step's image loaded into the
+      # daemon), so without the shared cache the audit build recompiles the
+      # Rust service again (~2m39s). Cache is restored on every run and
+      # written back only from main, keeping PR scopes out of the cache budget.
+      - name: Warm the audit image layer cache
         uses: docker/build-push-action@v7
         with:
           context: .
           file: native/roll-service/Dockerfile.audit
           push: false
-          load: true
-          tags: ${{ env.UI_AUDIT_IMAGE }}
-          labels: org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=ui-audit-rust
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
-
-      - name: Pin the loaded audit image ID
-        id: audit-image
-        run: docker image inspect --format 'id={{.Id}}' "$UI_AUDIT_IMAGE" >> "$GITHUB_OUTPUT"
 
       - name: Run self-contained rendered UI audit and inventory P0 regression
         run: pnpm run audit:ui
@@ -881,7 +879,14 @@ jobs:
           # Absolute: the shared runner spawns the selector with cwd=frontend/,
           # so a relative ".venv/bin/python" would ENOENT under frontend/.
           E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python
-          UI_AUDIT_IMAGE_ID: ${{ steps.audit-image.outputs.id }}
+          # Route compose builds through Bake, and give run_ui_audit.sh the
+          # same GHA cache scope as the warm step above so its Bake build
+          # imports the warmed layers instead of recompiling the Rust
+          # service. Cache is written back only from main, matching the
+          # warm step.
+          COMPOSE_BAKE: "true"
+          UI_AUDIT_BAKE_CACHE_FROM: type=gha,scope=ui-audit-rust
+          UI_AUDIT_BAKE_CACHE_TO: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
           # The P0 regression specs register a fresh user per test and run
           # fullyParallel, so they are independent across workers. The
           # regression config's non-CI default is already 4; the CI default

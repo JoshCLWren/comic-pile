@@ -1,5 +1,6 @@
-import { useMemo, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { scrollToTopSemantic } from '../../../scroll/scrollCoordinator'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import type { RollPoolThread, RollPoolReason } from '../../../types/roll'
 import type { IssueCardsResponse } from '../../../generated/nativeV2Client'
@@ -111,6 +112,7 @@ export function ThreadPool({
   ownerId = 0,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
+  const wasRatingView = useRef(isRatingView)
   const view: RollPresentationProps = presentation ?? { dieSlot: null, isRolling: false }
   const snoozedTotal = snoozedCount ?? snoozedThreads.length
   // The scoped eligible query applies the browser-owned snooze cookie that
@@ -136,6 +138,18 @@ export function ThreadPool({
         return (rankA === -1 ? Number.MAX_SAFE_INTEGER : rankA) - (rankB === -1 ? Number.MAX_SAFE_INTEGER : rankB)
       }).filter((thread) => eligibleThreadIds.includes(thread.id))
     : pool
+
+  useEffect(() => {
+    const returnedToRoll = wasRatingView.current && !isRatingView
+    wasRatingView.current = isRatingView
+
+    if (returnedToRoll) {
+      // Explicit semantic scroll for the intentional rating→dice transition
+      // (#2582). Gated by the scroll coordinator so it defers while a route
+      // restore is actively settling instead of racing it.
+      scrollToTopSemantic()
+    }
+  }, [isRatingView])
 
   // A silent refresh renders the same board as a settled pool. With no faces
   // yet (a die step, for example) it keeps the die in place instead of showing

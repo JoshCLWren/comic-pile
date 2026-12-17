@@ -130,14 +130,8 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
-fn scope_hash(list_id: i32, scope: &ComputedScope) -> String {
+fn scope_hash(scope: &ComputedScope) -> String {
     let mut hasher = Sha256::new();
-    // Re-adoption can reuse every issue and thread. A whole-list preview
-    // belongs to the original personal list, not another identical selection.
-    if scope.mode == "whole_list" {
-        hasher.update(b"whole-list-v2:");
-        hasher.update(list_id.to_be_bytes());
-    }
     hasher.update(scope.mode.as_bytes());
     hasher.update(b"|");
     hasher.update(scope.anchor_issue_id.unwrap_or(0).to_string().as_bytes());
@@ -491,7 +485,7 @@ pub(crate) fn compute(
         shared_commitments,
         reachable_issue_ids: closure.difference(&base_selected).copied().collect(),
     };
-    result.scope_hash = scope_hash(input.list_id, &result);
+    result.scope_hash = scope_hash(&result);
     Ok(result)
 }
 

@@ -15,7 +15,7 @@ import {
   readRollPendingSelection,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
-import { pickRollMoreAction, waitForRollReady } from './rollMoreActionsTestUtils'
+import { pickRollMoreAction } from './rollMoreActionsTestUtils'
 import { SNOOZE_REQUIRES_PENDING_SERIES_REASON } from '../components/snoozeAvailability'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
@@ -458,7 +458,7 @@ describe('RollPage parent handlers', () => {
   it('runs the dice keyboard and timed roll completion paths', async () => {
     const user = userEvent.setup()
     renderRollPage()
-    const die = await waitForRollReady()
+    const die = await screen.findByRole('button', { name: 'Roll the dice' })
     die.focus()
     await user.keyboard('{Enter}')
     await waitFor(() => expect(offers()).toHaveLength(1), { timeout: 4000 })
@@ -598,12 +598,12 @@ describe('RollPage parent handlers', () => {
   it('handles normal roll failures and unresolved pending conflicts', async () => {
     renderRollPage()
     offerMode = 'fail'
-    fireEvent.click(await waitForRollReady())
+    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
     await waitFor(() => expect(offers()).toHaveLength(1), { timeout: 4000 })
     expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
     remount()
     offerMode = 'conflict'
-    fireEvent.click(await waitForRollReady())
+    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
     await waitFor(() => expect(offers()).toHaveLength(2), { timeout: 4000 })
     expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
     // 409 recovery: the authoritative last roll names the pending offer, so
@@ -611,7 +611,7 @@ describe('RollPage parent handlers', () => {
     lastRoll = { thread_id: 1, issue_id: 101, issue_number: '1', result: 4, die: 6, rolled_at: '2026-12-12T00:00:00Z' }
     offerMode = 'conflict'
     remount()
-    fireEvent.click(await waitForRollReady())
+    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(), { timeout: 4000 })
   })
 
@@ -1133,7 +1133,7 @@ describe('RollPage parent handlers', () => {
     lastRoll = { thread_id: 3, issue_id: 30, issue_number: '2', result: 5, die: 6, rolled_at: '2026-12-12T00:00:00Z' }
     offerMode = 'conflict'
     renderRollPage()
-    fireEvent.click(await waitForRollReady())
+    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(), { timeout: 4000 })
   })
 

@@ -49,26 +49,18 @@ pub async fn list_reading_lists(
     // One owner-scoped set-based read serves the whole index: exact progress
     // counts and the first five authored issue ids per list. It deliberately
     // does not load Option inputs or the eligibility graph; the full reader is
-    // only for an explicitly opened list. A committed whole-list stop hides
-    // the list from Following and search, not from its direct detail or Undo.
-    // A branch stop or manually skipped entries are not an End marker.
+    // only for an explicitly opened list.
     let rows = conn
         .query(
-            "WITH visible_lists AS (
-                 SELECT l.id FROM custom_cbl_lists l
-                 WHERE l.user_id=$1 AND NOT EXISTS (
-                     SELECT 1 FROM reading_abandonment_operations op
-                     WHERE op.user_id=l.user_id AND op.list_id=l.id
-                       AND op.mode='whole_list' AND op.status='committed'
-                 )
-             ), ranked AS (
+            "WITH ranked AS (
                  SELECT e.list_id, e.issue_id, e.skipped, i.status,
                         row_number() OVER (
                             PARTITION BY e.list_id ORDER BY e.position, e.id
                         ) AS authored_rank
                  FROM custom_cbl_entries e
-                 JOIN visible_lists l ON l.id=e.list_id
+                 JOIN custom_cbl_lists l ON l.id=e.list_id
                  LEFT JOIN issues i ON i.id=e.issue_id
+                 WHERE l.user_id=$1
              )
              SELECT l.id, l.name, l.description, l.mode, l.updated_at::text,
                     count(r.issue_id)::int,
@@ -80,8 +72,8 @@ pub async fn list_reading_lists(
                         '{}'::int[]
                     )
              FROM custom_cbl_lists l
-             JOIN visible_lists v ON v.id=l.id
              LEFT JOIN ranked r ON r.list_id=l.id
+             WHERE l.user_id=$1
              GROUP BY l.id
              ORDER BY lower(l.name), l.id",
             &[&user.id()],
