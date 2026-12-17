@@ -14,11 +14,10 @@ import TriStateCheckbox from '../components/TriStateCheckbox'
 import { useCblCommit, type Submission } from '../hooks/useCblCommit'
 import { useCblSourceRelationships } from '../hooks/useCblSourceRelationships'
 import { exactReadingListMatch } from '../utils/cblSourceRelationships'
-import { applyCommittedCblAdoption } from '../query/cacheEffects'
+import { applyCommittedCblAdoption, refreshOwnedReadingListDetail } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
-import { useSharedList } from '../components/readingLists/sharedDefinitionQueries'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -30,7 +29,7 @@ import {
 } from '../services/api-cbl-sources'
 import {
   canonicalListId,
-  forgetOwnedCblList,
+  forgetMatchingOwnedCblList,
   parseCommittedOverlapDecisions,
   parseCommittedSelections,
   readOwnedCblList,
@@ -398,6 +397,27 @@ export default function CblBrowserPage() {
     id => { if (viewedSourceIdRef.current === id) setStaleReview(true) },
   )
 
+  // A failed lookup for an ended list must not clear a later adoption
+  // or turn a transient error into permission to start over.
+  const missingLookup = useRef<Error | null>(null)
+  useEffect(() => {
+    const error = ownedListQuery.error
+    if (!ownedLink || ownedLink.sourceId !== deepLinkedListId || ownedListQuery.isFetching
+      || !axios.isAxiosError(error) || error.response?.status !== 404
+      || missingLookup.current === error || saved || commitMutation.isPending) return
+    missingLookup.current = error
+    const replacement = forgetMatchingOwnedCblList(ownedLink)
+    restoredLinkRef.current = null
+    setSeriesDecisions({})
+    setEntryDecisions({})
+    setOverlapChoices({})
+    setOwnedLink(replacement)
+    setConfirmOpen(false)
+    if (replacement?.listId === ownedLink.listId) {
+      void refreshOwnedReadingListDetail(queryClient, ownedLink.listId)
+    }
+  }, [ownedLink, deepLinkedListId, ownedListQuery.error, ownedListQuery.isFetching, queryClient, saved, commitMutation.isPending])
+
   // Restore the original checklist once on re-entry, never over later edits.
   const restoredSave = useRef<string | null>(null)
   useEffect(() => {
@@ -484,7 +504,8 @@ export default function CblBrowserPage() {
    * a changed source must never silently receive another revision's overrides.
    */
   useEffect(() => {
-    if (saved || !ownedLink || !previewQuery.data || !ownedListQuery.data) return
+    if (saved || !ownedLink || ownedLink.sourceId !== deepLinkedListId || ownedListQuery.isError
+      || ownedListQuery.isFetching || !previewQuery.data || !ownedListQuery.data) return
     const key = `${ownedLink.sourceId}:${ownedLink.listId}`
     if (restoredLinkRef.current === key) return
     restoredLinkRef.current = key
@@ -493,9 +514,9 @@ export default function CblBrowserPage() {
       detail.source_content_hash !== ownedLink.contentHash
       || detail.source_revision_sha !== ownedLink.revisionSha
     ) {
-      forgetOwnedCblList(ownedLink.sourceId)
-      setOwnedLink(null)
-      setStaleReview(true)
+      const replacement = forgetMatchingOwnedCblList(ownedLink)
+      setOwnedLink(replacement)
+      setStaleReview(!replacement)
       setConfirmOpen(false)
       return
     }
@@ -506,7 +527,7 @@ export default function CblBrowserPage() {
     setSeriesDecisions(restored.series)
     setEntryDecisions(restored.entries)
     setOverlapChoices(restoreOverlapChoices(parseCommittedOverlapDecisions(detail.overlap_decisions)))
-  }, [saved, ownedLink, previewQuery.data, ownedListQuery.data])
+  }, [saved, ownedLink, deepLinkedListId, previewQuery.data, ownedListQuery.data, ownedListQuery.isError, ownedListQuery.isFetching])
 
   const isPreviewing = previewQuery.isFetching
   const isCommitting = commitMutation.isPending
@@ -777,8 +798,16 @@ export default function CblBrowserPage() {
   // would undercount the remaining attention entries.
   const needsAttentionCount =
     (summary?.unresolved_count ?? 0) + (summary?.awaiting_opt_in_count ?? 0)
-  const shared = useSharedList(ownedLink?.listId ?? null)
-  const commitBlockedReason = shared.summary ? 'Open your shared list to review changes for all adopters.' : shared.pending || isPreviewing
+  const overlapNotice = !ownedLink && hasGenuineOverlap(graph)
+    ? 'Overlap answers only change this preview. To change Roll, set your overlap choices on the saved Reading List.'
+    : null
+  const linkedOverlap = ownedLink && hasGenuineOverlap(graph)
+  const linkedBlock = ownedLink && graphUnavailable
+    ? 'Retry the reading graph before updating your saved Reading List.'
+    : linkedOverlap && pendingOverlaps.length
+      ? 'Review overlapping series on your saved Reading List before updating this source.'
+      : null
+  const commitBlockedReason = linkedBlock ?? (isPreviewing
     ? 'Wait for the preview to finish.'
     : !preview
       ? 'Preview this source before adding it.'
@@ -796,7 +825,7 @@ export default function CblBrowserPage() {
                   ? 'Checking the reading graph…'
                   : (summary?.final_adopted_count ?? 0) === 0
                     ? 'Nothing is selected to add.'
-                    : null
+                    : null)
   const commitBlocked = Boolean(saved) || commitBlockedReason !== null || isCommitting || !preview
   const consequenceLine =
     preview && summary
@@ -838,7 +867,7 @@ export default function CblBrowserPage() {
       choices: {
         series_decisions: seriesDecisions,
         entry_decisions: entryDecisions,
-        overlap_decisions: overlapChoicePayload(graphQuery.data ?? null, overlapChoices),
+        overlap_decisions: ownedLink ? [] : overlapChoicePayload(graphQuery.data ?? null, overlapChoices),
         list_version: ownedListQuery.data?.list_version ?? ownedLink?.listVersion ?? null,
         idempotency_key: `${selectedSource.id}:${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${preview.source.content_hash}`}`,
       },
@@ -950,7 +979,7 @@ export default function CblBrowserPage() {
           {graphUnavailable && (
             <p role="status" className="text-xs text-[var(--theme-warning)]">
               ComicPile could not load the reading graph, so it cannot check overlapping series
-              right now. You can still add this source.{' '}
+              right now.{!ownedLink && ' You can still add this source.'}{' '}
               <button
                 type="button"
                 onClick={() => void graphQuery.refetch()}
@@ -961,12 +990,13 @@ export default function CblBrowserPage() {
             </p>
           )}
 
-          {graph && (hasGenuineOverlap(graph) || graphCycleErrors.length > 0) && (
+          {overlapNotice && <p className="text-sm text-[var(--theme-warning)]">{overlapNotice}</p>}
+          {graph && ((!ownedLink && hasGenuineOverlap(graph)) || graphCycleErrors.length > 0) && (
             <ReadingGraphSummary
               preview={graph}
               choices={overlapChoices}
               onReview={reviewOverlaps}
-              disabled={isCommitting}
+              disabled={isCommitting || Boolean(ownedLink)}
               busy={graphQuery.isFetching}
             />
           )}
@@ -1359,7 +1389,7 @@ export default function CblBrowserPage() {
         listId={ownedLink?.listId ?? null}
         listName={ownedListQuery.data?.name ?? null}
         sourceTitle={selectedSourceTitle}
-        consequenceLine={consequenceLine}
+        consequenceLine={overlapNotice ? [consequenceLine, overlapNotice].filter(Boolean).join(' ') : consequenceLine}
         beforeLine={
           ownedLink
             ? `Reading List #${ownedLink.listId} · ${ownedListQuery.data?.issue_count ?? 'saved'} issues`
