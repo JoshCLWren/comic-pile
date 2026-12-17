@@ -391,7 +391,7 @@ export function advanceDiceThrow(
     return {
       state: { ...state, startedAt, targetSince, quaternion: targetQuat, omega: [0, 0, 0] },
       // The caller applies this exact Euler pose, preserving upright cover registration.
-      rotation: target as FaceRotation,
+      rotation: target,
       settled: true,
     }
   }
