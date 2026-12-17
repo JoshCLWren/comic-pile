@@ -24,6 +24,14 @@ it('debug euler extraction', () => {
         extractionError: q.angleTo(mineQ).toFixed(4),
         frameRotation: [frame.rotation.x, frame.rotation.y, frame.rotation.z].map((n) => n.toFixed(3)),
         settled: frame.settled,
+        gapToTarget: new THREE.Quaternion().setFromEuler(new THREE.Euler(mine.x, mine.y, mine.z)).angleTo(
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(TARGET.x, TARGET.y, TARGET.z)),
+        ).toFixed(4),
+        targetQ: (() => {
+          const e = new THREE.Euler(TARGET.x, TARGET.y, TARGET.z)
+          const q = new THREE.Quaternion().setFromEuler(e)
+          return q.angleTo(new THREE.Quaternion(...(state.quaternion as any))).toFixed(4)
+        })(),
       })
     }
     if (frame.settled) break

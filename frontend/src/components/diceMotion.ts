@@ -253,7 +253,7 @@ function quatFromEuler({ x, y, z }: FaceRotation): Quat {
   const [a, b, c] = [x / 2, y / 2, z / 2]
   const [ca, cb, cc] = [Math.cos(a), Math.cos(b), Math.cos(c)]
   const [sa, sb, sc] = [Math.sin(a), Math.sin(b), Math.sin(c)]
-  return [sa * cb * cc + ca * sb * sc, ca * sb * cc - sa * cb * sc, sa * cb * sc + ca * sb * cc, ca * cb * cc - sa * sb * sc]
+  return [sa * cb * cc + ca * sb * sc, ca * sb * cc - sa * cb * sc, ca * cb * sc + sa * sb * cc, ca * cb * cc - sa * sb * sc]
 }
 
 function quatMultiply(p: Quat, q: Quat): Quat {
@@ -291,6 +291,11 @@ function quatToEuler(q: Quat): FaceRotation {
     }
   }
   return { x: Math.atan2(2 * (y * z + x * w), 1 - 2 * (x * x + z * z)), y: pitch, z: 0 }
+}
+
+/** Test-only view of the Euler extraction used for renderer poses. */
+export function peekQuatToEuler(q: Quat): FaceRotation {
+  return quatToEuler(q)
 }
 
 /** Shortest rotation vector represented by a quaternion. */
