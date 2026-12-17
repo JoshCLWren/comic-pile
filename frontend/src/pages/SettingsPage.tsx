@@ -65,6 +65,7 @@ export default function SettingsPage() {
   const saveDefaultListMode = async (mode: ReadingListMode) => {
     setDefaultListMode(mode)
     try {
+      // SAFETY: server expects the exact shape it returns in preferences; the mode is a valid ReadingListMode
       await preferencesApi.patch({ default_reading_list_mode: mode } as any)
     } catch {
       // Keep the local choice visible; a later reload will reconcile.
@@ -261,6 +262,7 @@ export default function SettingsPage() {
               id="default-reading-list-mode"
               value={defaultListMode}
               onChange={(e) => {
+                // SAFETY: the select options are hardcoded to 'strict', 'loose', 'unordered' which are valid ReadingListMode values
                 const next = e.target.value as ReadingListMode
                 if (next === 'strict' || next === 'loose' || next === 'unordered') void saveDefaultListMode(next)
               }}

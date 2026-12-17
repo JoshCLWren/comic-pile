@@ -18,7 +18,8 @@ import {
   type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode, type ReadingListPredecessorChange,
   type ReplacementUndoSnapshot,
 } from '../services/api-custom-cbl'
-import { preferencesApi } from '../services/api-preferences'import type { IssueReadRateResponse } from '../services/issueCardsApi'
+import { preferencesApi } from '../services/api-preferences'
+import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
 import ReadingListEntryCard from './ReadingListEntryCard'
