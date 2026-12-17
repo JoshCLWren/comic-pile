@@ -119,6 +119,29 @@ fn provider_features_for(
     out.into_iter().collect()
 }
 
+/// Names observed beside the same provider ID are identity evidence, not
+/// votes. Yields one feature per alternate label so the tag proof index
+/// can match a tag name to any observed label for the exact ID and kind.
+fn semantic_alias_evidence(
+    semantic_refs: &HashMap<i64, Vec<SemanticCredit>>,
+    issue_id: i64,
+) -> impl Iterator<Item = AffinityFeature> + '_ {
+    semantic_refs
+        .get(&issue_id)
+        .into_iter()
+        .flatten()
+        .flat_map(|credit| {
+            credit.aliases.iter().map(move |alias| {
+                AffinityFeature::new(
+                    credit.kind.namespace(),
+                    credit.external_id.to_string(),
+                    alias.clone(),
+                    credit.source,
+                )
+            })
+        })
+}
+
 /// All features attributed to one canonical issue: provider features
 /// merged with the issue's tag features under the #7170 category policy
 /// and proven-identity dedupe (see `affinity_identity`).
@@ -130,9 +153,24 @@ fn features_for(
     index: &super::affinity_identity::ProviderIdentityIndex,
 ) -> Vec<AffinityFeature> {
     let provider = provider_features_for(library, semantic_refs, issue_id);
+    // When both tags and alternate labels exist, the tag resolver must see
+    // the canonical label and every observed alternate as identity
+    // evidence for the same provider id, so a tag naming an alias merges
+    // once instead of voting alongside the canonical feature.
+    let mut aliases = semantic_alias_evidence(semantic_refs, issue_id).peekable();
+    let evidence: Vec<_> = if !tags.is_empty() && aliases.peek().is_some() {
+        provider.iter().cloned().chain(aliases).collect()
+    } else {
+        Vec::new()
+    };
+    let identity_evidence = if evidence.is_empty() {
+        &provider
+    } else {
+        &evidence
+    };
     let tag_features = super::affinity_identity::tag_features_for_issue(
         tags,
-        &provider,
+        identity_evidence,
         index,
         normalize_manual_role,
     );
@@ -246,6 +284,8 @@ pub async fn load_creator_affinity_input(
             .iter()
             .flat_map(|issue| {
                 provider_features_for(&snapshot.library, &snapshot.semantic_refs, issue.id)
+                    .into_iter()
+                    .chain(semantic_alias_evidence(&snapshot.semantic_refs, issue.id))
             })
             .collect::<Vec<_>>()
             .iter(),
