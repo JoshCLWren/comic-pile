@@ -514,7 +514,15 @@ export default function CblBrowserPage() {
    */
   useEffect(() => {
     if (saved || !ownedLink || ownedLink.sourceId !== deepLinkedListId || ownedListQuery.isError
-      || ownedListQuery.isFetching || !previewQuery.data || !ownedListQuery.data) return
+      || ownedListQuery.isFetching || !previewQuery.data || !ownedListQuery.data) {
+      console.log('[dbg] restore guard blocked', JSON.stringify({
+        saved: Boolean(saved), noLink: !ownedLink,
+        wrongSource: !!ownedLink && ownedLink.sourceId !== deepLinkedListId,
+        qErr: ownedListQuery.isError, qFetching: ownedListQuery.isFetching,
+        noPreview: !previewQuery.data, noDetail: !ownedListQuery.data,
+      }))
+      return
+    }
     const key = `${ownedLink.sourceId}:${ownedLink.listId}`
     if (restoredLinkRef.current === key) { console.log('[dbg] restore skip already-restored', key, 'fetching=', ownedListQuery.isFetching, 'hash=', ownedListQuery.data?.source_content_hash); return }
     restoredLinkRef.current = key
