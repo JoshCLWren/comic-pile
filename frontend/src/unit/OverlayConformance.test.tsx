@@ -21,6 +21,7 @@ const APPROVED_FILES = new Set([
   'components/Modal.tsx',
   'components/OverlayPortal.tsx',
   'components/PositionMenu.tsx',
+  'components/FloatingPanel.tsx',
 ])
 
 const DIALOG_PATTERNS = [

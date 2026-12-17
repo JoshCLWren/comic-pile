@@ -291,7 +291,7 @@ async fn showcase_averages_match_summary_endpoint() {
     assert_eq!(
         scenes.len(),
         2,
-        "creator 300 is below the reliability threshold: {scenes:?}"
+        "creator 300 has no rated issue and never exhibits (#7223): {scenes:?}"
     );
 
     // Creators 100 and 200 tie at average 4.5; scene order is a seeded
@@ -316,8 +316,10 @@ async fn showcase_averages_match_summary_endpoint() {
     assert_eq!(top_ratings, vec![5.0, 5.0, 4.5, 4.5, 4.0, 4.0], "{top:?}");
 
     // Averages and counts equal the creator summary endpoint's for the same
-    // creators (never recomputed from the sampled covers).
-    for (key, expected_count) in [("creator:100", 6i64), ("creator:200", 5)] {
+    // creators (never recomputed from the sampled covers). Both creators
+    // carry headline-only writer credits, so the exhibition population and
+    // the canonical headline population coincide.
+    for (key, expected_count) in [("creator:100", 6i64), ("creator:200", 6)] {
         let (status, summaries) = send(
             &state,
             get(
