@@ -70,7 +70,7 @@ export function RollStage({
     setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
   }, [])
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     measure()
     const node = stageRef.current
     if (node == null || typeof ResizeObserver === 'undefined') return
@@ -81,7 +81,9 @@ export function RollStage({
 
   // The stage can settle before the observer reports a size (or never report
   // one in jsdom); measuring on every pool change keeps a real die visible.
-  useEffect(() => {
+  // #7247: measure on every pool change in a layout effect so a remount
+  // (a cancel returns to the idle board) paints with the real hero size.
+  useLayoutEffect(() => {
     measure()
   }, [pool.length, measure])
 
