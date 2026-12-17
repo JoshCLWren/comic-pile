@@ -99,9 +99,11 @@ export function RollStage({
 
   // SAFETY: `--roll-hero-size` is a custom CSS property accepted by React's
   // CSSProperties index signature; the value is a bounded pixel string.
-  const stageStyle = {
+  // Until the first layout measurement the stylesheet default (320px) stays
+  // in force, so a remount never paints the die at 0px.
+  const stageStyle = size > 0 ? ({
     '--roll-hero-size': `${size}px`,
-  } as CSSProperties
+  } as CSSProperties) : undefined
 
   return (
     <div className="roll-stage" data-testid="roll-stage" ref={stageRef} style={stageStyle}>
