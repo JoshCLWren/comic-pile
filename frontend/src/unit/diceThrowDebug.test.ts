@@ -1,37 +1,37 @@
 import { it } from 'vitest'
-import { advanceDiceThrow, createDiceThrow, SPIN_DURATION_MS, type DiceThrowState } from '../components/diceMotion'
 import * as THREE from 'three'
 
-const FRAME_MS = 16
-const START = { x: 0.61, y: -0.24, z: 0.18 }
-const TARGET = { x: -0.37, y: 1.24, z: 0.52 }
-const LAUNCH = { x: 0.45, y: -0.25, seed: 12345 }
-
-function qFromEuler(e: any) {
-  return new THREE.Quaternion().setFromEuler(new THREE.Euler(e.x, e.y, e.z))
+function qFromEuler(e: any): [number, number, number, number] {
+  const [a, b, c] = [e.x / 2, e.y / 2, e.z / 2]
+  const [ca, cb, cc] = [Math.cos(a), Math.cos(b), Math.cos(c)]
+  const [sa, sb, sc] = [Math.sin(a), Math.sin(b), Math.sin(c)]
+  return [sa * cb * cc + ca * sb * sc, ca * sb * cc - sa * cb * sc, sa * cb * sc + ca * sb * cc, ca * cb * cc - sa * sb * sc]
+}
+function mul(p: any, q: any) {
+  return [
+    p[3] * q[0] + p[0] * q[3] + p[1] * q[2] - p[2] * q[1],
+    p[3] * q[1] - p[0] * q[2] + p[1] * q[3] + p[2] * q[0],
+    p[3] * q[2] + p[0] * q[1] - p[1] * q[0] + p[2] * q[3],
+    p[3] * q[3] - p[0] * q[0] - p[1] * q[1] - p[2] * q[2],
+  ]
+}
+function targetVector(q: any, target: any) {
+  const p = mul([-q[0], -q[1], -q[2], q[3]], target)
+  const sign = p[3] < 0 ? -1 : 1
+  const v = [p[0] * sign, p[1] * sign, p[2] * sign]
+  const length = Math.hypot(...v)
+  if (length < 1e-12) return { angle: 0, length }
+  const angle = 2 * Math.atan2(length, Math.max(0, p[3] * sign))
+  return { angle, length }
 }
 
-it('debug', () => {
-  const targetAtMs = 32
-  let state: DiceThrowState | null = null
-  const rows: any[] = []
-  for (let now = 0; now <= SPIN_DURATION_MS + 64; now += FRAME_MS) {
-    if (!state) state = createDiceThrow(START, LAUNCH)
-    const frame = advanceDiceThrow(state, FRAME_MS, now, now >= targetAtMs ? TARGET : null)
-    state = frame.state
-    const q = new THREE.Quaternion(...(state.quaternion as any))
-    const e = qFromEuler(frame.rotation)
-    const tq = qFromEuler(TARGET)
-    rows.push({
-      now,
-      extractionError: q.angleTo(e).toFixed(4),
-      remaining: q.angleTo(tq).toFixed(4),
-      omega: Math.hypot(...(state.omega as any)).toFixed(4),
-      travelled: (state as any).travelled.toFixed(2),
-      settled: frame.settled,
-      rotY: frame.rotation.y.toFixed(3),
-    })
-    if (frame.settled) break
-  }
-  console.log(rows.filter((r, i) => i > rows.length - 12 || r.extractionError !== '0.0000' || i % 10 === 0))
+it('debug targetVector', () => {
+  const START = { x: 0.83, y: 0.21, z: -0.91 }
+  const TARGET = { x: -0.37, y: 1.24, z: 0.52 }
+  const q = qFromEuler(START)
+  const t = qFromEuler(TARGET)
+  const qT = new THREE.Quaternion(...q)
+  const tT = new THREE.Quaternion(...t)
+  const tv = targetVector(q, t)
+  console.log({ three: qT.angleTo(tT), targetVector: tv.angle, length: tv.length, p3dot: q[3] * t[3] - q[0] * t[0] - q[1] * t[1] - q[2] * t[2] })
 })
