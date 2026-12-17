@@ -1,5 +1,5 @@
 //! #7169: effective tag inputs with real ownership and canonical membership.
-//! The wire prediction is deliberately unchanged until tags are classified.
+//! #7170 layer: unprefixed custom tags now also become custom features.
 
 use super::*;
 use comicpile_roll_service::creators_v2::affinity_loading::load_creator_affinity_input;
@@ -102,7 +102,16 @@ async fn effective_tags_preserve_canonical_sources_timestamps_and_reader_visibil
     let input = load_creator_affinity_input(&state, reader, i64::from(duplicate))
         .await
         .unwrap();
-    assert!(input.target_owned && input.target_features.is_empty());
+    assert!(input.target_owned);
+    // #7170: unprefixed custom tags participate as their own features.
+    assert_eq!(
+        input
+            .target_features
+            .iter()
+            .map(|f| (f.namespace.as_str(), f.stable_id.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("custom", "tag:my tags"), ("custom", "tag:x-men")]
+    );
     assert_eq!(input.target_issue_id, target.to_string());
     assert_eq!(input.history.len(), 1);
     let tags = &input.tags_by_issue[&i64::from(target)];
