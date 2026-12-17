@@ -188,7 +188,8 @@ test('newly discovered suites without timings are assigned using median fallback
   assert.equal(new Set(allAssigned).size, allAssigned.length, 'no duplicates');
   // The new file's weight should be the median of the trimmed durations.
   const newFile = files[files.length - 1];
-  const expectedWeight = median(Object.values(trimmedDurations));
+  const knownDurations = Object.values(trimmedDurations);
+  const expectedWeight = median(knownDurations);
   assert.equal(weights.get(newFile), expectedWeight);
 });
 
