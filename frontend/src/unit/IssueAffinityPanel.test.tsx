@@ -127,7 +127,7 @@ describe('IssueAffinityPanel (#7023)', () => {
 
   it.each([0,1,2])('uses default for %i matches', async (matches) => {
     affinityHandler = () => ({ data: affinityResponse({
-      status: 'insufficient_evidence', estimate: null, matching_evidence_issues: matches, contributions: [],
+      status: 'insufficient_evidence', estimate: 3.5, matching_evidence_issues: matches, contributions: [],
     }) })
     renderPanel()
     expect(await screen.findByText('3.5 / 5')).toBeVisible()
@@ -137,12 +137,22 @@ describe('IssueAffinityPanel (#7023)', () => {
 
   it('uses default for no history', async () => {
     affinityHandler = () => ({ data: affinityResponse({
-      status: 'insufficient_history', estimate: null, history_rows: 0, personal_mean: null,
+      status: 'insufficient_history', estimate: 3.5, history_rows: 0, personal_mean: null,
       matching_evidence_issues: 0, contributions: [],
     }) })
     renderPanel()
     expect(await screen.findByText('3.5 / 5')).toBeVisible()
     expect(screen.getByText('Default estimate')).toBeVisible()
+  })
+
+  it('uses the default when a successful response declares insufficient evidence', async () => {
+    affinityHandler = () => ({ data: affinityResponse({
+      status: 'insufficient_evidence', estimate: 4.25, matching_evidence_issues: 0,
+    }) })
+    renderPanel()
+    expect(await screen.findByText('3.5 / 5')).toBeVisible()
+    expect(screen.getByText('Default estimate')).toBeVisible()
+    expect(screen.queryByText(/your average|matching rated comics/)).not.toBeInTheDocument()
   })
 
   it('distinguishes a selected personal mean from matching evidence', async () => {
@@ -161,6 +171,23 @@ describe('IssueAffinityPanel (#7023)', () => {
     renderPanel()
     expect(await screen.findByText(/3 matching rated comics/)).toHaveTextContent(namespace)
     expect(screen.queryByText(/writer/)).toBeNull()
+  })
+
+  it('automatically displays the prediction for an owned issue resolved to its canonical copy', async () => {
+    affinityHandler = () => ({ data: affinityResponse({ issue_id: 17, estimate: 4.25 }) })
+    const view = renderPanel()
+    expect(await screen.findByText('4.5 / 5')).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent('3 matching rated comics')
+    expect(ledger.requests().filter((r) => r.path.endsWith('/affinity')).map((r) => r.path)).toEqual([AFFINITY_PATH])
+    expect(screen.queryByText('Unavailable')).not.toBeInTheDocument()
+    expect(screen.queryByText('Default estimate')).not.toBeInTheDocument()
+
+    view.rerender(<IssueAffinityPanel issueId={43} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…')
+    expect(screen.queryByText('4.5 / 5')).not.toBeInTheDocument()
+    await waitFor(() => expect(ledger.requests().filter((r) => r.path.endsWith('/affinity')).map((r) => r.path)).toEqual([
+      AFFINITY_PATH, '/api/v2/issues/43/affinity',
+    ]))
   })
 
   it('never renders the previous selection while the next issue loads', async () => {
