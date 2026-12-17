@@ -305,6 +305,11 @@ function targetVector(q: Quat, target: Quat): Vec3 {
   return [v[0] * scale, v[1] * scale, v[2] * scale]
 }
 
+/** Test-only view of the internal steering vector (motion-path assertions). */
+export function peekTargetVector(q: Quat, target: Quat): Vec3 {
+  return targetVector(q, target)
+}
+
 function length3(v: Vec3): number {
   return Math.hypot(v[0], v[1], v[2])
 }
