@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import Modal from '../../../components/Modal'
 import { ComicIssueCover } from '../../../components/ComicIssueCard'
 import { AmbientCoverGallery } from '../../../components/AmbientCoverGallery'
@@ -70,7 +70,12 @@ export function RollStage({
     setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
   }, [])
 
-  useEffect(() => {
+  // #7247: measure the mounted stage in a layout effect, before paint. The
+  // board unmounts while the rating workspace owns the page, so returning
+  // from it (a cancel) remounts this stage; a passive effect would paint the
+  // first frame with the unmeasured 0px hero size and no ambient wall, and
+  // only settle after paint.
+  useLayoutEffect(() => {
     measure()
     const node = stageRef.current
     if (node == null || typeof ResizeObserver === 'undefined') return
@@ -81,7 +86,7 @@ export function RollStage({
 
   // The stage can settle before the observer reports a size (or never report
   // one in jsdom); measuring on every pool change keeps a real die visible.
-  useEffect(() => {
+  useLayoutEffect(() => {
     measure()
   }, [pool.length, measure])
 
@@ -99,9 +104,11 @@ export function RollStage({
 
   // SAFETY: `--roll-hero-size` is a custom CSS property accepted by React's
   // CSSProperties index signature; the value is a bounded pixel string.
-  const stageStyle = {
+  // Until the first layout measurement the stylesheet default (320px) stays
+  // in force, so a remount never paints the die at 0px.
+  const stageStyle = size > 0 ? ({
     '--roll-hero-size': `${size}px`,
-  } as CSSProperties
+  } as CSSProperties) : undefined
 
   return (
     <div className="roll-stage" data-testid="roll-stage" ref={stageRef} style={stageStyle}>
