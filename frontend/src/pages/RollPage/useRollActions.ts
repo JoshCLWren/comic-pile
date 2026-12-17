@@ -400,6 +400,7 @@ export function useRollActions({
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
+      if (isRolling || rollGuardRef.current) return
       handleRoll(createDiceLaunchContext(0, 0))
     }
   }
