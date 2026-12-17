@@ -32,9 +32,6 @@ export interface ThrowLandingPlan {
 
 const ZERO_VECTOR: RotationVector = { x: 0, y: 0, z: 0 }
 const THROW_ACCEL_MS = 220
-/** Total throw budget from activation, kept inside the Roll settle timeout. */
-export const THROW_TOTAL_BUDGET_MS = 1560
-export const THROW_MIN_LANDING_MS = 240
 
 /** Deterministic seed -> [0, 1) values used only to shape the path (not per frame). */
 function seedUnit(seed: number, salt: number): number {
