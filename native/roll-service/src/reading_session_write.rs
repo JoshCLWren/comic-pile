@@ -6,6 +6,9 @@
 //! the table is inert storage until #5886 drops it. The pending offer is
 //! derived from `events` alone for every reader, and the per-reader advisory
 //! lock the writers already hold serializes concurrent Roll decisions.
+//! The reading-mode row fallback is migrated too: its values moved onto
+//! `reading_mode` event identity (U1797453837 backfill), so mode state is
+//! event-sourced for every reader as well.
 
 use crate::{auth::AuthenticatedUser, db, reading_mode::ReadingModeResponse, ApiError};
 use tokio_postgres::Transaction;
@@ -110,16 +113,18 @@ fn mode_from_context(context: &serde_json::Value) -> ReadingModeResponse {
     }
 }
 
-/// Effective reading-mode state: the newest `reading_mode` event wins over
-/// the legacy session-row columns, which are consulted only when no such
-/// event exists. #3230: no mode writer updates the row any more, so the row
-/// is inert legacy storage — a read-only fallback that preserves a
-/// pre-event mode selection until that reader's next transition supersedes
-/// it with an event. A stale row value can never shadow a newer event.
+/// Effective reading-mode state: the newest owner-scoped `reading_mode`
+/// event wins; with no event the state is empty. #3230: the legacy
+/// session-row fallback is gone — its values were migrated onto `reading_mode`
+/// event identity by `U1797453837__backfill_reading_mode_events`, and the
+/// `sessions` table is inert storage until #5886 drops it. `events.context`
+/// is nullable and is read as `Option<serde_json::Value>`: a SQL NULL context
+/// (no context recorded) is handled explicitly instead of panicking the row
+/// decoder. SQL NULL is distinct from a JSON `null` context, though both
+/// carry no mode fields and yield the same empty state.
 pub(crate) async fn effective_reading_mode(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
-    session_id: Option<i32>,
 ) -> Result<ReadingModeResponse, ApiError> {
     let event = tx
         .query_opt(
@@ -130,27 +135,19 @@ pub(crate) async fn effective_reading_mode(
         .await
         .map_err(db::query_error)?;
     if let Some(event) = event {
-        let context: serde_json::Value = event.get(0);
-        return Ok(mode_from_context(&context));
-    }
-    if let Some(id) = session_id {
-        let row = tx
-            .query_opt(
-                "SELECT reading_bandwidth, reading_intent, reading_mode_source,
-                        reading_mode_suggested
-                 FROM sessions WHERE id = $1 AND user_id = $2",
-                &[&id, &user.id()],
-            )
-            .await
-            .map_err(db::query_error)?;
-        if let Some(row) = row {
-            return Ok(ReadingModeResponse {
-                bandwidth: row.get(0),
-                intent: row.get(1),
-                source: row.get(2),
-                suggested: row.get(3),
-            });
-        }
+        let context: Option<serde_json::Value> = event.try_get(0).map_err(db::query_error)?;
+        return Ok(match context {
+            // A recorded context (including a JSON `null`) is the event's state.
+            Some(context) => mode_from_context(&context),
+            // SQL NULL: no context was recorded. Distinct from a JSON `null`
+            // context, but both carry no mode fields, so the state stays empty.
+            None => ReadingModeResponse {
+                bandwidth: None,
+                intent: None,
+                source: None,
+                suggested: false,
+            },
+        });
     }
     Ok(ReadingModeResponse {
         bandwidth: None,
@@ -165,17 +162,15 @@ pub(crate) async fn effective_reading_mode(
 /// Repeated no-op dismissals or suggestions therefore accumulate no durable
 /// rows (the #7092 sessionless dismissal wrote nothing at all). #3230: the
 /// event is the only durable record — the legacy session row is never
-/// written and the event is never stamped with a session id; the row columns
-/// survive only as the read fallback in [`effective_reading_mode`]. The
-/// caller holds the queue+session locks, so the before-image read and the
+/// written, never read, and the event is never stamped with a session id.
+/// The caller holds the queue+session locks, so the before-image read and the
 /// write are one atomic unit.
 pub(crate) async fn persist_reading_mode(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
-    session_id: Option<i32>,
     state: &ReadingModeResponse,
 ) -> Result<(), ApiError> {
-    let changed = effective_reading_mode(tx, user, session_id).await? != *state;
+    let changed = effective_reading_mode(tx, user).await? != *state;
     if !changed {
         return Ok(());
     }
