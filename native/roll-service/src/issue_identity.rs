@@ -2274,7 +2274,7 @@ fn adoption_unexpected() -> (StatusCode, Json<JsonValue>) {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(
-            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. The Reading List was not changed."}}),
+            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. Check your Reading Lists before trying again."}}),
         ),
     )
 }
@@ -2366,6 +2366,20 @@ fn validate_commit_request(
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(serde_json::json!({"detail": errors})),
         ))
+    }
+}
+
+// Only COMMIT needs this distinction: without a server rejection, the write
+// may already be durable. SQLSTATE 40003 means statement completion unknown.
+// Return the existing retryable response so the reader replays the frozen
+// request, not a second adoption. Keep confirmed server rejections separate.
+fn adoption_commit_failure(sqlstate: Option<&str>) -> CommitErr {
+    if matches!(sqlstate, None | Some("40003"))
+        || crate::db::failure_status(sqlstate, false) == StatusCode::SERVICE_UNAVAILABLE
+    {
+        CommitErr::Db(ApiError::database_unavailable())
+    } else {
+        CommitErr::Unexpected("adoption commit rejected".into())
     }
 }
 
@@ -2602,11 +2616,6 @@ async fn do_cbl_adoption_commit(
     ).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("list lookup: {e}")) })?
         .ok_or_else(|| CommitErr::Adoption("CBL source list not found".to_string()))?;
     let active: bool = list_row.get(6);
-    if !active {
-        return Err(CommitErr::Adoption(
-            "CBL source list is not active".to_string(),
-        ));
-    }
     let source_repository: String = list_row.get(1);
     let source_path: String = list_row.get(2);
     let content_hash: String = list_row.get(3);
@@ -2614,25 +2623,21 @@ async fn do_cbl_adoption_commit(
     let list_name: String = list_row.get(5);
 
     // #7110: an exact replay of a request that already committed must return
-    // its durable receipt even when the shared source advanced after the
-    // commit. The fingerprint binds the frozen content hash, revision,
-    // choices, list version and idempotency key, so only the identical
-    // request replays; every fresh or changed payload still falls through
-    // to the stale-fingerprint and already-adopted refusals below without
-    // writing. Checking the receipt before the stale refusal is what lets a
-    // lost response, recovered after the catalog syncs, navigate to the one
-    // canonical list instead of reporting a false stale preview.
+    // its durable receipt even when the shared source advanced or was
+    // deactivated after the commit. The fingerprint binds the frozen content
+    // hash, revision, choices, list version and idempotency key, so only the
+    // identical request replays; every fresh or changed payload still falls
+    // through to the active, stale-fingerprint and already-adopted refusals
+    // below without writing. Checking the receipt before those refusals is
+    // what lets a lost response, recovered after the catalog syncs, navigate
+    // to the one canonical list instead of reporting a false stale preview.
     let request_fingerprint = cbl_adoption_request_fingerprint(list_id, &request);
     if let Some(replayed) =
         replay_cbl_adoption_receipt(&tx, user_id, list_id, &request_fingerprint).await?
     {
-        tx.commit().await.map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("commit replay tx: {e}"))
-            }
-        })?;
+        // Only locks and reads preceded this branch. The receipt is already
+        // durable; closing this read transaction cannot invalidate it.
+        drop(tx);
         let status = if request.list_version.is_some() {
             StatusCode::OK
         } else {
@@ -2641,6 +2646,11 @@ async fn do_cbl_adoption_commit(
         return Ok((status, replayed));
     }
 
+    if !active {
+        return Err(CommitErr::Adoption(
+            "CBL source list is not active".to_string(),
+        ));
+    }
     if content_hash != request.content_hash {
         return Err(CommitErr::Stale(format!(
             "Source fingerprint mismatch: expected {content_hash}, got {}",
@@ -3011,13 +3021,9 @@ async fn do_cbl_adoption_commit(
         &resp,
     )
     .await?;
-    tx.commit().await.map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(e.to_string())
-        }
-    })?;
+    tx.commit()
+        .await
+        .map_err(|e| adoption_commit_failure(e.as_db_error().map(|db| db.code().code())))?;
     Ok((status, resp))
 }
 
@@ -4208,6 +4214,19 @@ impl utoipa::Modify for IssueIdentitySecurityAddon {
 mod contract_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn uncertain_adoption_commit_uses_frozen_recovery_not_confirmed_failure() {
+        for state in [None, Some("40003"), Some("08007"), Some("57P01")] {
+            let (status, Json(body)) = map_commit_error(adoption_commit_failure(state));
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{state:?}");
+            assert_eq!(body["error"]["code"], "database_unavailable");
+        }
+        let (status, Json(body)) = map_commit_error(adoption_commit_failure(Some("23505")));
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["detail"]["code"], "adoption_unexpected_error");
+        assert!(!body.to_string().contains("was not changed"));
+    }
 
     #[test]
     fn cbl_source_reads_are_registered_from_their_handlers() {
