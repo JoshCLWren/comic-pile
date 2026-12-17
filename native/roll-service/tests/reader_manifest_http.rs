@@ -118,8 +118,9 @@ async fn call_manifest(
 async fn reader_manifest_returns_all_owned_threads_and_issues_with_etag_304() {
     let ctx = setup("manifest").await;
     let active = seed_thread(&ctx.state, ctx.user_id, "Active Series", "active", 1).await;
-    let first = seed_issue(&ctx.state, active, "1", 1, "read", None).await;
+    // Insert positions out of order so the response must prove its ORDER BY.
     let second = seed_issue(&ctx.state, active, "2", 2, "unread", None).await;
+    let first = seed_issue(&ctx.state, active, "1", 1, "read", None).await;
     let _merged = seed_issue(&ctx.state, active, "1-dup", 3, "read", Some(first)).await;
     let completed = seed_thread(&ctx.state, ctx.user_id, "Completed Series", "completed", 0).await;
     let done_issue = seed_issue(&ctx.state, completed, "7", 1, "read", None).await;
