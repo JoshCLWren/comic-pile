@@ -246,6 +246,12 @@ export async function installFixtures(
       } })
     }
 
+    // The ambient cover canvas expects the CoverPoolResponse shape; the
+    // catch-all below would return a bare array and crash the page.
+    if (path.endsWith('/v2/ambientCovers')) {
+      return route.fulfill({ json: { items: [], next_page_token: null } })
+    }
+
     // The Roll idle stage mounts the ambient creator wall (#6701); without a
     // showcase shape its catch-all below returned an array and crashed the page.
     if (path.endsWith('/creators/showcase')) {
