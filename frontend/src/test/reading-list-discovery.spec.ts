@@ -453,9 +453,7 @@ for (const width of [390, 1440]) {
         'reading-lists': Array.from({ length: 20 }, (_, i) => ({
           id: i + 1, name: 'List ' + (i + 1), issue_count: 1, mode: 'loose', read_count: 0, preview_issue_ids: [],
         })),
-        globalCblDefinitions: { definitions: url.searchParams.get('q') !== 'Omega' ? [] : includeMine ? [{
-          id: 100, name: 'Omega adapted', source_cbl_source_list_id: 91, my_custom_cbl_list_id: 7, my_adoption_id: 10, mode: 'loose', entry_count: 3,
-        }] : [{ id: 101, name: 'Omega new', source_cbl_source_list_id: 91, my_custom_cbl_list_id: null, my_adoption_id: null, mode: 'strict', entry_count: 2 }] },
+        globalCblDefinitions: { definitions: url.searchParams.get('q') !== 'Omega' ? [] : includeMine ? [{ id: 100, name: 'Omega adapted', source_cbl_source_list_id: 91, my_custom_cbl_list_id: 7, my_adoption_id: 10, mode: 'loose', entry_count: 3 }] : [{ id: 101, name: 'Omega new', source_cbl_source_list_id: 91, my_custom_cbl_list_id: null, my_adoption_id: null, mode: 'strict', entry_count: 2 }] },
         cblSources: {
           scope: search ? 'search' : 'folder', query: search ? 'Omega' : null, folder: '', breadcrumbs: [],
           folders: [], page: 1, page_size: 50, total: Number(search), catalog_total: 100, total_pages: 1,
@@ -473,13 +471,15 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('heading', { name: 'List 20' })).toBeVisible()
     expect(catalogs).toHaveLength(0)
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Shared Reading Lists' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Shared Reading Lists' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^(Show|Hide) shared lists$/ })).toHaveCount(0)
     const input = page.getByLabel('Search reading lists')
     await input.fill('Omega')
     await input.press('Enter')
     await expect(page.getByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
     await expect(page.getByRole('button', { name: /Omega fork/ })).toBeVisible()
     await expect(page.getByRole('article', { name: 'Omega new' })).toBeVisible()
-    // New-to-me shared orders are results; followed stays hidden until Include my lists.
     await expect(page.evaluate(() => { const s = document.querySelector('#cbl-browser-search'), t = Array.from(document.querySelectorAll('label')).find(l => l.textContent?.includes('Include my lists')), r = document.querySelector('[data-testid="cbl-browse-results"]'); return Boolean(s && t && r && (s.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) && (t.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING) && !document.querySelector('[aria-label="Shared Reading Lists"]')) })).resolves.toBe(true)
     await expect(page.getByRole('link', { name: 'Open my list' })).toHaveCount(0)
     const includeMine = page.getByLabel('Include my lists')
