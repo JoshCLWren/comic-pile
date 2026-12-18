@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Cover backfill regressions for `GET /api/v2/creators/showcase` (#6864,
-//! floors per #7223, capacity per #7224): top-ranked issues with no stored
-//! cover and repeated cover URLs are skipped so later usable issues fill the
-//! scene, and a creator with no usable art gives its slot to the next eligible
-//! creator, including one found in a later batch of candidates. Every seeded
-//! creator clears the six-rated-issue floor so the traversal exercises the
-//! cover floor, not the rated floor. Requires `RUST_ROLL_TEST_DATABASE_URL`
-//! and hard-fails without it.
+//! floors per #7223): top-ranked issues with no stored cover and repeated
+//! cover URLs are skipped so later usable issues fill the scene, and a
+//! creator with no usable art gives its slot to the next eligible creator,
+//! including one found in a later batch of candidates. Every seeded creator
+//! clears the six-rated-issue floor so the traversal exercises the cover
+//! floor, not the rated floor. Requires `RUST_ROLL_TEST_DATABASE_URL` and
+//! hard-fails without it.
 
 #[allow(dead_code)]
 mod creators_showcase_support;
@@ -95,8 +95,8 @@ async fn showcase_backfills_missing_and_duplicate_covers_and_skips_coverless_cre
         gaps.push(i64::from(issue_id));
     }
 
-    // Three more covered creators fill the next pages; a fourth ranks
-    // later and still exhibits once the traversal pages past them.
+    // Three more covered creators fill the remaining slots; a fourth ranks
+    // below them and stays out because the page holds four scenes.
     for (creator_id, title) in [(300i64, "Fill C"), (400, "Fill D"), (500, "Fill E")] {
         let name = format!("{title} Writer");
         seed_rated_series(&conn, user_id, title, creator_id, &name, &[4.0; 6]).await;
@@ -109,7 +109,7 @@ async fn showcase_backfills_missing_and_duplicate_covers_and_skips_coverless_cre
     let mut keys: Vec<String> = Vec::new();
     for page in &pages {
         assert_scene_covers_usable_and_distinct(page);
-        assert!(scene_keys(page).len() <= 2, "{page:?}");
+        assert!(scene_keys(page).len() <= 4, "{page:?}");
         keys.extend(scene_keys(page));
     }
     keys.sort();
@@ -131,39 +131,20 @@ async fn showcase_backfills_missing_and_duplicate_covers_and_skips_coverless_cre
     let first = scene_for(body, "creator:100");
 
     // Creator 100 skips its three coverless issues and the repeated cover,
-    // then fills all nine distinct usable covers (well under the 64 cap).
+    // then fills all eight slots from later usable issues.
     let ids: Vec<i64> = first["issues"]
         .as_array()
         .expect("issues array")
         .iter()
         .map(|issue| issue["issue_id"].as_i64().unwrap())
         .collect();
-    // Either of the two equal-rated issues sharing https://img/gaps-dup.jpg
-    // may survive the seeded tie order; the three coverless issues and the
-    // other duplicate are skipped, and every unique later cover appears.
-    let duplicate_survivors = [gaps[3], gaps[4]];
-    assert_eq!(ids.len(), 9, "{body:?}");
-    let actual_set: std::collections::HashSet<i64> = ids.iter().copied().collect();
-    assert_eq!(
-        ids.iter()
-            .filter(|id| duplicate_survivors.contains(id))
-            .count(),
-        1,
-        "one duplicate-cover issue survives: {ids:?}"
-    );
-    let mut expected_set: std::collections::HashSet<i64> = gaps[5..13].iter().copied().collect();
-    assert!(
-        actual_set
-            .iter()
-            .all(|id| duplicate_survivors.contains(id) || expected_set.contains(id)),
-        "only usable distinct-cover issues survive: {ids:?}"
-    );
-    expected_set.extend(ids.iter().filter(|id| duplicate_survivors.contains(id)));
-    assert_eq!(actual_set, expected_set, "{body:?}");
+    let mut expected = vec![gaps[3]];
+    expected.extend_from_slice(&gaps[5..12]);
+    assert_eq!(ids, expected, "{body:?}");
     // Averages still cover the full rated population, not the shown covers.
     assert_eq!(first["ratings_count"], 13, "{body:?}");
 
-    // Covered creators with six issues stop when their pool runs out.
+    // Covered creators with fewer than eight issues stop when they run out.
     for page in &pages {
         for scene in page["scenes"].as_array().unwrap() {
             if scene["canonical_creator_key"] != "creator:100" {

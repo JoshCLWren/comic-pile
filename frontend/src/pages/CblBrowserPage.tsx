@@ -18,6 +18,7 @@ import { applyCommittedCblAdoption, refreshOwnedReadingListDetail } from '../que
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
+import { useSharedList } from '../components/readingLists/sharedDefinitionQueries'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -365,13 +366,11 @@ export default function CblBrowserPage() {
   })
 
   const finishCommit = async (committed: CBLAdoptionCommitResult, variables: Submission, stillOwner: () => boolean) => {
-    if (!stillOwner()) return
-    const stillViewingSource = () => stillOwner() && viewedSourceIdRef.current === variables.sourceId
     const listId = canonicalListId(committed)
     if (listId === null) {
       // A response without the canonical list identity is not a successful
       // adoption. Never navigate to the legacy compatibility plan.
-      if (stillViewingSource()) setCommitMissingListId(true)
+      if (viewedSourceIdRef.current === variables.sourceId) setCommitMissingListId(true)
       return
     }
     const link: OwnedCblListLink = {
@@ -382,15 +381,13 @@ export default function CblBrowserPage() {
       revisionSha: variables.preview.source.revision_sha,
     }
     saveOwnedCblList(link)
-    if (stillViewingSource()) {
-      setOwnedLink(link)
-      restoredLinkRef.current = `${link.sourceId}:${link.listId}`
-    }
+    setOwnedLink(link)
+    restoredLinkRef.current = `${link.sourceId}:${link.listId}`
     // The write is real no matter which source the view shows, so the caches
     // must learn the canonical list. Navigation still belongs to the view the
     // reader was on: Back during the awaits must not hijack it.
     await applyCommittedCblAdoption(queryClient, listId)
-    if (stillViewingSource()) {
+    if (stillOwner() && viewedSourceIdRef.current === variables.sourceId) {
       setCommitMissingListId(false)
       navigate(`/reading-lists/${listId}`)
     }
@@ -802,16 +799,8 @@ export default function CblBrowserPage() {
   // would undercount the remaining attention entries.
   const needsAttentionCount =
     (summary?.unresolved_count ?? 0) + (summary?.awaiting_opt_in_count ?? 0)
-  const overlapNotice = !ownedLink && hasGenuineOverlap(graph)
-    ? 'Overlap answers only change this preview. To change Roll, set your overlap choices on the saved Reading List.'
-    : null
-  const linkedOverlap = ownedLink && hasGenuineOverlap(graph)
-  const linkedBlock = ownedLink && graphUnavailable
-    ? 'Retry the reading graph before updating your saved Reading List.'
-    : linkedOverlap && pendingOverlaps.length
-      ? 'Review overlapping series on your saved Reading List before updating this source.'
-      : null
-  const commitBlockedReason = linkedBlock ?? (isPreviewing
+  const shared = useSharedList(ownedLink?.listId ?? null)
+  const commitBlockedReason = shared.summary ? 'Open your shared list to review changes for all adopters.' : shared.pending || isPreviewing
     ? 'Wait for the preview to finish.'
     : !preview
       ? 'Preview this source before adding it.'
@@ -829,7 +818,7 @@ export default function CblBrowserPage() {
                   ? 'Checking the reading graph…'
                   : (summary?.final_adopted_count ?? 0) === 0
                     ? 'Nothing is selected to add.'
-                    : null)
+                    : null
   const commitBlocked = Boolean(saved) || commitBlockedReason !== null || isCommitting || !preview
   const consequenceLine =
     preview && summary
@@ -871,7 +860,7 @@ export default function CblBrowserPage() {
       choices: {
         series_decisions: seriesDecisions,
         entry_decisions: entryDecisions,
-        overlap_decisions: ownedLink ? [] : overlapChoicePayload(graphQuery.data ?? null, overlapChoices),
+        overlap_decisions: overlapChoicePayload(graphQuery.data ?? null, overlapChoices),
         list_version: ownedListQuery.data?.list_version ?? ownedLink?.listVersion ?? null,
         idempotency_key: `${selectedSource.id}:${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${preview.source.content_hash}`}`,
       },
@@ -983,7 +972,7 @@ export default function CblBrowserPage() {
           {graphUnavailable && (
             <p role="status" className="text-xs text-[var(--theme-warning)]">
               ComicPile could not load the reading graph, so it cannot check overlapping series
-              right now.{!ownedLink && ' You can still add this source.'}{' '}
+              right now. You can still add this source.{' '}
               <button
                 type="button"
                 onClick={() => void graphQuery.refetch()}
@@ -994,13 +983,12 @@ export default function CblBrowserPage() {
             </p>
           )}
 
-          {overlapNotice && <p className="text-sm text-[var(--theme-warning)]">{overlapNotice}</p>}
-          {graph && ((!ownedLink && hasGenuineOverlap(graph)) || graphCycleErrors.length > 0) && (
+          {graph && (hasGenuineOverlap(graph) || graphCycleErrors.length > 0) && (
             <ReadingGraphSummary
               preview={graph}
               choices={overlapChoices}
               onReview={reviewOverlaps}
-              disabled={isCommitting || Boolean(ownedLink)}
+              disabled={isCommitting}
               busy={graphQuery.isFetching}
             />
           )}
@@ -1393,7 +1381,7 @@ export default function CblBrowserPage() {
         listId={ownedLink?.listId ?? null}
         listName={ownedListQuery.data?.name ?? null}
         sourceTitle={selectedSourceTitle}
-        consequenceLine={overlapNotice ? [consequenceLine, overlapNotice].filter(Boolean).join(' ') : consequenceLine}
+        consequenceLine={consequenceLine}
         beforeLine={
           ownedLink
             ? `Reading List #${ownedLink.listId} · ${ownedListQuery.data?.issue_count ?? 'saved'} issues`
