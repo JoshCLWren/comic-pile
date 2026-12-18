@@ -2791,16 +2791,17 @@ async fn do_cbl_adoption_commit(
             } else {
                 list_name.clone()
             };
-            // A newly adopted CBL source starts strict so a continuity guide
-            // never spoils later issues. The reader can explicitly override the
-            // saved list to loose order later in the Reading List editor; a
-            // repeat commit must preserve that choice instead of resetting it.
+            // The reader's default seeds new lists only. Linked updates above
+            // retain the persisted personal mode regardless of later preferences.
+            let mode = crate::preferences::default_reading_list_mode(&tx, user_id)
+                .await
+                .map_err(CommitErr::Db)?;
             let row = tx
                 .run_query_one(
                     "INSERT INTO custom_cbl_lists (user_id, name, description, mode, created_at, updated_at)
-                     VALUES ($1, $2, NULL, 'strict', NOW(), NOW())
+                     VALUES ($1, $2, NULL, $3, NOW(), NOW())
                      RETURNING id",
-                    &[&user_id, &display_name],
+                    &[&user_id, &display_name, &mode],
                 )
                 .await
                 .map_err(|e| {

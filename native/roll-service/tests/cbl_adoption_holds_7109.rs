@@ -369,3 +369,6 @@ async fn adoption_update_preserves_hold_gate_and_projects_queue_and_roll_7109() 
         .get(0);
     assert_eq!(members, 4, "replay must not duplicate membership");
 }
+
+#[path = "cbl_adoption_holds_7109/personal_mode.rs"]
+mod personal_mode;

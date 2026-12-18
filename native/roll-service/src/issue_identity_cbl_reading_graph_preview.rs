@@ -777,13 +777,14 @@ struct Loaded {
     inputs: OptionInputs,
     volume_years: HashMap<String, i32>,
     source_update: Option<SourceUpdate>,
+    new_list_mode: String,
 }
 
 async fn load(
     state: &AppState,
     user: AuthenticatedUser,
     list_id: i64,
-    included_positions: &[i64],
+    request: &ReadingGraphPreviewRequest,
 ) -> Result<Loaded, PreviewError> {
     let not_found = || {
         structured_error(
@@ -812,9 +813,17 @@ async fn load(
     // the entire source list and issues per-entry lookups, which would turn a
     // short preview selection into a full-list fan-out (#5342 review).
     let entries =
-        reconcile_entries_for_adoption_positions(&tx, user.id(), &meta, included_positions).await?;
+        reconcile_entries_for_adoption_positions(&tx, user.id(), &meta, &request.included_positions)
+            .await?;
     let inputs = option_inputs::load_inputs_in_transaction(&tx, user).await?;
     let source_update = SourceUpdate::load(&tx, user.id(), list_key).await?;
+    // Only a new personal list consumes the reader's preference. An existing
+    // target's mode is read from the same personal snapshot as its entries.
+    let new_list_mode = if request.target_list_id.is_none() && source_update.is_none() {
+        crate::preferences::default_reading_list_mode(&tx, user.id()).await?
+    } else {
+        crate::preferences::default_mode()
+    };
     let keys: BTreeSet<String> = inputs.thread_volumes.values().cloned().collect();
     let volume_years = load_volume_years(&tx, &keys).await?;
     tx.rollback().await.map_err(db::query_error)?;
@@ -826,6 +835,7 @@ async fn load(
         inputs,
         volume_years,
         source_update,
+        new_list_mode,
     })
 }
 
@@ -856,7 +866,7 @@ pub async fn preview_cbl_reading_graph_handler(
 ) -> Result<Json<ReadingGraphPreview>, PreviewError> {
     let list_id = parse_path_int(list_id)?;
     let request = parse_request(&body)?;
-    let loaded = load(&state, user, list_id, &request.included_positions).await?;
+    let loaded = load(&state, user, list_id, &request).await?;
     build_preview(&loaded, user.id(), list_id, &request).map(Json)
 }
 
@@ -989,7 +999,7 @@ fn build_preview(
     );
     let proposed = ProposedList {
         id: proposed_id,
-        mode: target.map_or_else(|| "strict".to_string(), |list| list.mode.clone()),
+        mode: target.map_or_else(|| loaded.new_list_mode.clone(), |list| list.mode.clone()),
         name: target.map_or_else(|| loaded.list_name.clone(), |list| list.name.clone()),
         entries: source_update::preview_entries(
             target,
