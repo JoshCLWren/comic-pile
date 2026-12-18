@@ -2568,7 +2568,7 @@
         "type": "object"
       },
       "CheckDuplicatesRequest": {
-        "description": "Body of `POST /api/v1/threads/check-duplicates`.",
+        "description": "Body of `POST /api/v2/threads:checkDuplicates`.",
         "properties": {
           "comicvine_volume_id": {
             "format": "int32",
@@ -2594,7 +2594,7 @@
         "type": "object"
       },
       "CheckDuplicatesResponse": {
-        "description": "Response of `POST /api/v1/threads/check-duplicates`.",
+        "description": "Response of `POST /api/v2/threads:checkDuplicates`.",
         "properties": {
           "matches": {
             "items": {
@@ -6676,6 +6676,14 @@
         ],
         "type": "object"
       },
+      "DuplicateMatchKind": {
+        "description": "How strongly an existing series resembles the candidate; the advisory\nlookup only ever produces these two kinds.",
+        "enum": [
+          "same_comicvine_volume",
+          "similar_title"
+        ],
+        "type": "string"
+      },
       "EditorKind": {
         "enum": [
           "reading_list",
@@ -6788,6 +6796,15 @@
           "active_thread_ids"
         ],
         "type": "object"
+      },
+      "ExclusionSourceKind": {
+        "description": "Reader-owned source that spawned a bulk exclusion group; the exclusion\nhandler accepts only these kinds (see `queue_exclusions.rs`).",
+        "enum": [
+          "reading_list",
+          "reading_plan",
+          "crossover"
+        ],
+        "type": "string"
       },
       "FacetGroup": {
         "description": "A single facet group. Groups are always present, even when empty.",
@@ -9384,6 +9401,48 @@
         ],
         "type": "object"
       },
+      "ManualCreatorCredit": {
+        "description": "One manual creator credit as carried on a thread response.\n\nThe stored column is free-form JSON; every writer normalizes it to this\nshape, so the published contract pins `name` and `roles` instead of an\narbitrary value (the Python schema claimed the same shape).",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "roles"
+        ],
+        "type": "object"
+      },
+      "ManualCreatorCreditRequest": {
+        "description": "One client-supplied manual creator credit.\n\nThe parser accepts object entries, ignores extra keys, and normalizes\nblank/missing names away. Properties are therefore optional rather than\ncopying the stricter response shape.",
+        "properties": {
+          "name": {
+            "description": "Creator display name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roles": {
+            "description": "Creator roles; missing/non-array roles normalize to an empty list.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "ManualDieRequest": {
         "oneOf": [
           {
@@ -9410,6 +9469,17 @@
             "type": "object"
           }
         ]
+      },
+      "MappingHealthStatus": {
+        "description": "Canonical mapping-health state of one queue row; `mapping_status` only ever\nderives these five values from the stored issue-mapping counts (#5433).",
+        "enum": [
+          "not_applicable",
+          "fully_mapped",
+          "partial",
+          "unresolved",
+          "needs_review"
+        ],
+        "type": "string"
       },
       "MetadataCorrectionRequest": {
         "description": "Python `MetadataCorrectionRequest`: unconstrained `str` fields (empty is\naccepted), `reason` `max_length=500`.",
@@ -9613,7 +9683,7 @@
             "type": "integer"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/MappingHealthStatus"
           },
           "tracked_issue_count": {
             "format": "int32",
@@ -9912,7 +9982,7 @@
             "type": "integer"
           },
           "match_type": {
-            "type": "string"
+            "$ref": "#/components/schemas/DuplicateMatchKind"
           },
           "start_year": {
             "format": "int32",
@@ -9944,6 +10014,9 @@
           "title",
           "status",
           "issues_remaining",
+          "total_issues",
+          "comicvine_volume_id",
+          "start_year",
           "match_type"
         ],
         "type": "object"
@@ -10716,7 +10789,7 @@
           },
           "manual_creator_credits": {
             "items": {
-              "type": "object"
+              "$ref": "#/components/schemas/ManualCreatorCredit"
             },
             "type": "array"
           },
@@ -10769,6 +10842,9 @@
           "issues_remaining",
           "queue_position",
           "status",
+          "last_rating",
+          "last_activity_at",
+          "notes",
           "is_test",
           "is_blocked",
           "blocking_reasons",
@@ -11318,7 +11394,7 @@
             "type": "integer"
           },
           "source_kind": {
-            "type": "string"
+            "$ref": "#/components/schemas/ExclusionSourceKind"
           },
           "source_name": {
             "type": "string"
@@ -17258,7 +17334,7 @@
         "type": "object"
       },
       "ThreadCreateRequest": {
-        "description": "Body of `POST /api/v1/threads/`.",
+        "description": "Body of `POST /api/v2/threads`.",
         "properties": {
           "is_test": {
             "type": "boolean"
@@ -17268,7 +17344,9 @@
             "type": "integer"
           },
           "manual_creator_credits": {
-            "items": {},
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCreditRequest"
+            },
             "type": "array"
           },
           "notes": {
@@ -17410,7 +17488,12 @@
               "null"
             ]
           },
-          "manual_creator_credits": {},
+          "manual_creator_credits": {
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCredit"
+            },
+            "type": "array"
+          },
           "next_unread_issue_id": {
             "format": "int32",
             "type": [
@@ -17464,6 +17547,9 @@
           "issues_remaining",
           "queue_position",
           "status",
+          "last_rating",
+          "last_activity_at",
+          "notes",
           "is_test",
           "is_blocked",
           "blocking_reasons",
@@ -17594,7 +17680,12 @@
               }
             ]
           },
-          "manual_creator_credits": {},
+          "manual_creator_credits": {
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCredit"
+            },
+            "type": "array"
+          },
           "next_unread_issue_number": {
             "type": [
               "string",
@@ -17676,6 +17767,7 @@
           "issues_remaining",
           "queue_position",
           "status",
+          "last_activity_at",
           "is_blocked",
           "blocking_reasons",
           "created_at",
@@ -17745,7 +17837,8 @@
           "issue_id",
           "issue_number",
           "status",
-          "has_confirmed_identity"
+          "has_confirmed_identity",
+          "cover_image_url"
         ],
         "type": "object"
       },
@@ -17792,8 +17885,9 @@
         "description": "Committed values a stale client read before issuing a Thread patch.",
         "properties": {
           "manual_creator_credits": {
-            "description": "Manual creator credits observed by the client.",
-            "items": {},
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCreditRequest"
+            },
             "type": [
               "array",
               "null"
@@ -17846,8 +17940,9 @@
             ]
           },
           "manual_creator_credits": {
-            "description": "Manual creator credits. `null` clears them; names and roles are bounded.",
-            "items": {},
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCreditRequest"
+            },
             "type": [
               "array",
               "null"
@@ -17875,13 +17970,17 @@
             ]
           },
           "update_mask": {
-            "description": "Explicit field mask (AIP-134). Either an array of field names or one\ncomma-separated string. Omit for presence-based partial update.",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
+            "description": "Explicit field mask (AIP-135). Either an array of field names or one comma-separated string. Omit for presence-based partial update.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
             ]
           }
         },
@@ -18208,6 +18307,7 @@
           "name",
           "normalized_name",
           "scope",
+          "owner_user_id",
           "color",
           "created_at",
           "updated_at"
@@ -19819,416 +19919,6 @@
         ]
       }
     },
-    "/api/v1/threads/": {
-      "post": {
-        "description": "Create a new thread at the end of the user's queue.\n\nArgs:\n    request: FastAPI request object for rate limiting.\n    thread_data: Thread creation data.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    ThreadResponse with created thread details.",
-        "operationId": "create_thread_api_v1_threads__post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ThreadCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Create Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/check-duplicates": {
-      "post": {
-        "description": "Report the reader's series that may already be this volume (#3612).\n\nAdvisory only. A confirmed ComicVine volume is reported as a strong match;\ntitle resemblance is reported as an uncertain suggestion so same-titled\nvolumes remain creatable and renameable. Nothing is written, merged, or\ndeleted by checking.\n\nArgs:\n    request: FastAPI request object for rate limiting.\n    check_data: Proposed title, format, optional ComicVine volume, and the\n        thread to exclude when checking a rename.\n    current_user: The authenticated reader.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    Possible existing volumes, strongest match first.",
-        "operationId": "check_potential_duplicates_api_v1_threads_check_duplicates_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CheckPotentialDuplicatesRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CheckPotentialDuplicatesResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Check Potential Duplicates",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/excluded/threads": {
-      "get": {
-        "description": "List excluded threads with deterministic cursor-based pagination.\n\nArgs:\n    request: FastAPI request object for rate limiting.\n    search: Optional case-insensitive title search filter.\n    sort: Sort order – ``title`` or ``created``.\n    page_size: Threads per page (default 50, max 200).\n    page_token: Opaque cursor token for pagination continuation.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    Paginated excluded threads plus ``next_page_token`` when more pages exist.\n\nRaises:\n    HTTPException: If the sort value is unsupported or the page token is stale/malformed.",
-        "operationId": "list_excluded_threads_api_v1_threads_excluded_threads_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "search",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Search"
-            }
-          },
-          {
-            "description": "Sort order: title or created",
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "created",
-              "description": "Sort order: title or created",
-              "title": "Sort",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Number of threads to return per page (default 50, max 200)",
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "description": "Number of threads to return per page (default 50, max 200)",
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Page Size",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Opaque cursor token for pagination continuation",
-            "in": "query",
-            "name": "page_token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Opaque cursor token for pagination continuation",
-              "title": "Page Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QueueThreadListResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Excluded Threads",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/reactivate": {
-      "post": {
-        "description": "Reactivate a completed thread by adding more issues.\n\nRaises:\n    HTTPException: 404 when not found; 400 when not completed or the issue\n        count is invalid.",
-        "operationId": "reactivate_thread_api_v1_threads_reactivate_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReactivateRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Reactivate Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/stale": {
-      "get": {
-        "description": "List the authenticated user's threads not read in ``days`` (default 30).\n\nThe result is bounded at the database to ``page_size`` items (default 200, max 200).",
-        "operationId": "list_stale_threads_api_v1_threads_stale_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "days",
-            "required": false,
-            "schema": {
-              "default": 30,
-              "title": "Days",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page_size",
-            "required": false,
-            "schema": {
-              "default": 200,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Page Size",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ThreadResponse"
-                  },
-                  "title": "Response List Stale Threads Api V1 Threads Stale Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Stale Threads",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}": {
-      "delete": {
-        "description": "Delete a thread and prune dependent session/continuity state.\n\nRaises:\n    HTTPException: 404 when not found; 400 when deletion is refused.",
-        "operationId": "delete_thread_api_v1_threads__thread_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Delete Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      },
-      "put": {
-        "description": "Update an owned thread.\n\nArgs:\n    thread_id: The thread ID to update.\n    thread_data: Thread update data.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    ThreadResponse with updated thread details.",
-        "operationId": "update_thread_api_v1_threads__thread_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ThreadUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Update Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
     "/api/v1/threads/{thread_id}/dependency-order-check": {
       "get": {
         "operationId": "thread_ordering_dependency_order_check",
@@ -20276,263 +19966,6 @@
         "summary": "Documentation-only operation for the dependency order check.",
         "tags": [
           "dependencies"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/exclude": {
-      "post": {
-        "description": "Remove a thread from the active queue without deleting data.\n\nRaises:\n    HTTPException: 404 when not found; 400 when thread is not active.",
-        "operationId": "exclude_thread_api_v1_threads__thread_id__exclude_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Exclude Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/issues:validateOrder": {
-      "get": {
-        "operationId": "thread_ordering_validate_order",
-        "parameters": [
-          {
-            "description": "Owned Thread identifier",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IssueOrderValidationResponse"
-                }
-              }
-            },
-            "description": "Human-readable ordering warnings"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "404": {
-            "description": "Thread not found"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for issue order validation.",
-        "tags": [
-          "issues"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/reading-orders": {
-      "get": {
-        "operationId": "thread_ordering_reading_orders",
-        "parameters": [
-          {
-            "description": "Thread identifier",
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadReadingOrdersResponse"
-                }
-              }
-            },
-            "description": "Owned reading orders containing the thread"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "422": {
-            "description": "Request validation failed"
-          },
-          "503": {
-            "description": "Database temporarily unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Documentation-only operation for reading orders containing a thread.",
-        "tags": [
-          "reading-orders"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/restore": {
-      "post": {
-        "description": "Restore an excluded thread back to the active queue.\n\nRaises:\n    HTTPException: 404 when not found; 400 when thread is not excluded.",
-        "operationId": "restore_thread_api_v1_threads__thread_id__restore_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Restore Thread",
-        "tags": [
-          "threads",
-          "threads"
-        ]
-      }
-    },
-    "/api/v1/threads/{thread_id}/test-backdate": {
-      "put": {
-        "description": "Backdate a thread's last_activity_at (test environments only).\n\nArgs:\n    thread_id: The thread ID to backdate.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n    days_ago: Number of days to backdate last_activity_at (1-3650).\n\nReturns:\n    ThreadResponse with updated thread details.",
-        "operationId": "backdate_thread_for_testing_api_v1_threads__thread_id__test_backdate_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "thread_id",
-            "required": true,
-            "schema": {
-              "title": "Thread Id",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Number of days to backdate the thread",
-            "in": "query",
-            "name": "days_ago",
-            "required": true,
-            "schema": {
-              "description": "Number of days to backdate the thread",
-              "maximum": 3650,
-              "minimum": 1,
-              "title": "Days Ago",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ThreadResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Backdate Thread For Testing",
-        "tags": [
-          "threads",
-          "threads"
         ]
       }
     },
@@ -27600,15 +27033,43 @@
             "description": "Range membership result"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group or thread not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27617,7 +27078,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for adding an issue-position range (v2).",
+        "summary": "`POST /api/v2/reading-order-groups/{group_id}/issue-ranges`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27661,18 +27122,53 @@
             "description": "Created membership"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group, thread, or issue not found"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "This member is already in the group"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27681,7 +27177,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for adding a group member (v2).",
+        "summary": "`POST /api/v2/reading-order-groups/{group_id}/members`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27718,15 +27214,43 @@
             "description": "Membership removed"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group or member not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27735,7 +27259,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for removing a group member (v2).",
+        "summary": "`DELETE /api/v2/reading-order-groups/{group_id}/members/{member_id}`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27909,9 +27433,23 @@
             "description": "Owned groups with memberships"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27920,7 +27458,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for listing v2 reading-order groups.",
+        "summary": "`GET /api/v2/readingOrderGroups`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27950,15 +27488,43 @@
             "description": "Created group"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "A group with this name already exists"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27967,7 +27533,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for creating a v2 reading-order group.",
+        "summary": "`POST /api/v2/readingOrderGroups`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27994,15 +27560,43 @@
             "description": "Group deleted"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28011,14 +27605,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for deleting a v2 reading-order group.",
+        "summary": "`DELETE /api/v2/readingOrderGroups/{group_id}`",
         "tags": [
           "reading-order-groups"
         ],
         "x-comicpile-native-v2": true
       },
       "get": {
-        "description": "The enriched detail view is folded into this resource read; v2 publishes no\nseparate `/detail` action path (#5710).",
+        "description": "The enriched detail view is the canonical Get representation.",
         "operationId": "reading_order_groups_get",
         "parameters": [
           {
@@ -28044,15 +27638,43 @@
             "description": "Owned group detail"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28061,7 +27683,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical v2 group Get.",
+        "summary": "`GET /api/v2/readingOrderGroups/{group_id}`",
         "tags": [
           "reading-order-groups"
         ],
@@ -28103,18 +27725,53 @@
             "description": "Renamed group"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group not found"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "A group with this name already exists"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28123,7 +27780,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for renaming a v2 reading-order group.",
+        "summary": "`PATCH /api/v2/readingOrderGroups/{group_id}`",
         "tags": [
           "reading-order-groups"
         ],
@@ -30969,15 +30626,43 @@
             "description": "Blocked status and reasons"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -30986,7 +30671,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical v2 thread eligibility read.",
+        "summary": "Serve `GET /api/v2/threads/{thread_id}/eligibility`.",
         "tags": [
           "dependencies"
         ],
@@ -31448,15 +31133,43 @@
             "description": "Groups containing the thread or its issues"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31465,7 +31178,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for listing a thread's group memberships (v2).",
+        "summary": "`GET /api/v2/threads/{thread_id}/reading-order-group-memberships`",
         "tags": [
           "reading-order-groups"
         ],
@@ -31769,12 +31482,33 @@
             "description": "Blocking explanations keyed by thread id"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31783,7 +31517,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical v2 batch eligibility explanation.",
+        "summary": "Serve `POST /api/v2/threads:explainEligibility`.",
         "tags": [
           "dependencies"
         ],

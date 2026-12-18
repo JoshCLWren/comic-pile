@@ -1003,42 +1003,9 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 #[allow(dead_code)]
 pub fn dependency_order_check_documentation() {}
 
-/// Documentation-only operation for issue order validation.
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/{thread_id}/issues:validateOrder",
-    tag = "issues",
-    operation_id = "thread_ordering_validate_order",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Human-readable ordering warnings", body = IssueOrderValidationResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn validate_order_documentation() {}
-
-/// Documentation-only operation for reading orders containing a thread.
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/{thread_id}/reading-orders",
-    tag = "reading-orders",
-    operation_id = "thread_ordering_reading_orders",
-    params(("thread_id" = i32, Path, description = "Thread identifier")),
-    responses(
-        (status = 200, description = "Owned reading orders containing the thread", body = ThreadReadingOrdersResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn thread_reading_orders_documentation() {}
+// ---------------------------------------------------------------------------
+// OpenAPI document
+// ---------------------------------------------------------------------------
 
 /// OpenAPI document for the native same-path thread ordering surface.
 #[derive(utoipa::OpenApi)]
@@ -1049,9 +1016,7 @@ pub fn thread_reading_orders_documentation() {}
         description = "Generated contract for the native thread ordering and dependency-inspection handlers that retain their original method and path."
     ),
     paths(
-        dependency_order_check_documentation,
-        validate_order_documentation,
-        thread_reading_orders_documentation
+        dependency_order_check_documentation
     ),
     components(schemas(
         DependencyOrderRequirement,
@@ -1175,17 +1140,19 @@ mod tests {
     #[test]
     fn contract_documents_every_operation_and_stays_current() {
         let document = serde_json::to_value(thread_ordering_openapi()).unwrap();
-        for path in [
-            "/api/v1/threads/{thread_id}/dependency-order-check",
-            "/api/v1/threads/{thread_id}/issues:validateOrder",
-            "/api/v1/threads/{thread_id}/reading-orders",
-        ] {
-            assert!(document["paths"].get(path).is_some(), "{path}");
-        }
+        // Still mounted: the v1 dependency order check has no v2 replacement
+        // yet, so it stays documented from the same-path contract.
+        let path = "/api/v1/threads/{thread_id}/dependency-order-check";
+        assert!(document["paths"].get(path).is_some(), "{path}");
         for retired in [
             "/api/v1/threads/{thread_id}:getBlockingInfo",
             "/api/v1/threads:getBlockingInfo",
             "/api/v1/threads/{thread_id}/connected",
+            // #6756: #5958 retired these v1 reads without a shim; the inner
+            // router answers 404 (see `retired_unowned_legacy_routes...` in
+            // `lib.rs`), so their documentation-only operations are gone.
+            "/api/v1/threads/{thread_id}/issues:validateOrder",
+            "/api/v1/threads/{thread_id}/reading-orders",
         ] {
             assert!(
                 document["paths"].get(retired).is_none(),

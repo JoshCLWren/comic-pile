@@ -33,7 +33,6 @@ const DESTINATIONS = [
   'Settings page',
   "What's new page",
   // #6886: the More entry is gone; its destinations sit in the sidebar.
-  'CBL sources page',
   'Reading Plans page',
   'Glossary page',
   'Public demo page',

@@ -31,7 +31,6 @@ type NavIconName =
   | 'more'
   | 'new'
   | 'glossary'
-  | 'cbl-sources'
   | 'demo'
 
 interface NavItem {
@@ -66,12 +65,6 @@ const WHATS_NEW_NAV_ITEM: NavItem = {
   ariaLabel: "What's new page",
 }
 
-// #6886: every secondary destination sits directly in the desktop sidebar;
-// the mobile tray reuses the same lists because the bottom bar has no room.
-const MANAGE_NAV_ITEMS: NavItem[] = [
-  { path: '/cbl-sources', label: 'CBL sources', icon: 'cbl-sources', ariaLabel: 'CBL sources page' },
-]
-
 const ACCOUNT_NAV_ITEMS: NavItem[] = [
   { path: '/settings', label: 'Settings', icon: 'settings', ariaLabel: 'Settings page' },
   WHATS_NEW_NAV_ITEM,
@@ -81,7 +74,6 @@ const ACCOUNT_NAV_ITEMS: NavItem[] = [
 
 const MORE_GROUPS: MoreGroup[] = [
   { title: 'Explore', items: EXPLORE_NAV_ITEMS },
-  { title: 'Management', items: MANAGE_NAV_ITEMS },
   { title: 'Account & help', items: ACCOUNT_NAV_ITEMS },
 ]
 
@@ -161,12 +153,6 @@ function NavIcon({ name }: { name: NavIconName }) {
         <path d="M20 4.5v17A2.5 2.5 0 0 0 17.5 19H14" />
       </>
     ),
-    'cbl-sources': (
-      <>
-        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-        <path d="m9 10 2 2 4-4" />
-      </>
-    ),
     demo: (
       <>
         <circle cx="12" cy="12" r="10" />
@@ -193,6 +179,8 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   const moreMenuRef = useRef<HTMLElement>(null)
 
   const isActive = useCallback((path: string) =>
+    // The retained /cbl-sources deep link is part of Reading Lists (Discover).
+    (path === '/reading-lists' && location.pathname === '/cbl-sources') ||
     location.pathname === path || (path !== '/' && location.pathname.startsWith(`${path}/`)), [location.pathname])
 
   const isMoreRoute = location.pathname === '/more' || MORE_PATHS.some((p) => isActive(p))
@@ -304,10 +292,6 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
           <div className="my-2 border-t border-[var(--theme-border)]" aria-hidden="true" />
           {!effectiveCollapsed && <p className="px-1 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Explore</p>}
           {EXPLORE_NAV_ITEMS.map((item) => renderDesktopItem(item))}
-
-          <div className="my-2 border-t border-[var(--theme-border)]" aria-hidden="true" />
-          {!effectiveCollapsed && <p className="px-1 text-[10px] font-bold uppercase tracking-widest text-[var(--theme-text-dim)]">Manage</p>}
-          {MANAGE_NAV_ITEMS.map((item) => renderDesktopItem(item))}
 
           <div className="mt-auto pt-2">
             <div className="my-2 border-t border-[var(--theme-border)]" aria-hidden="true" />
