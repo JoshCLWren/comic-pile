@@ -311,18 +311,14 @@ fn family_backtest_compares_four_families_on_identical_folds() {
 
 #[test]
 fn tag_only_family_can_be_selected_when_creator_evidence_is_absent() {
-    // Twenty rows; only tag evidence exists, and two distinct tags
-    // separate the ratings. The tag-only family may select a tag
-    // model while the creator-only family has no creator evidence at
-    // all and degenerates to the personal baseline.
+    // Twenty rows; only tag evidence exists: one tag in every row and
+    // a rating break after row 14. The tag-only family may select a
+    // tag model while the creator-only family has no creator
+    // evidence at all and degenerates to the personal baseline.
     let mut history = Vec::new();
     for t in 0..20i64 {
-        let (rating, features) = if t < 12 {
-            (5.0, vec![feat("character", "char:x")])
-        } else {
-            (1.0, vec![feat("character", "char:y")])
-        };
-        history.push(frow(&format!("issue-{t}"), rating, t, features));
+        let rating = if t < 15 { 5.0 } else { 1.0 };
+        history.push(frow(&format!("issue-{t}"), rating, t, vec![feat("character", "char:x")]));
     }
     let report = affinity_backtest(&history, test_cfg());
     let creator_only = &report.families[0];
@@ -353,20 +349,13 @@ fn fixture_where_tags_lose_keeps_the_creator_model() {
 
 #[test]
 fn as_of_run_excludes_later_tag_assignments() {
-    // The `character` tags are assigned at t=14, after the ratings of
-    // rows 0..=13. The as-of run must hide them there; the
-    // retrospective run must keep them and label itself retrospective.
+    // The `character`/`char:x` tag is assigned at t=14, after the
+    // ratings of rows 0..=13. The as-of run must hide it there; the
+    // retrospective run must keep it and label itself retrospective.
     let mut history = Vec::new();
     for t in 0..20i64 {
-        let (rating, tag) = if t < 12 {
-            (5.0, Some("char:x"))
-        } else {
-            (1.0, Some("char:y"))
-        };
-        let feature = match tag {
-            Some(name) => tfeat("character", name, Some(14)),
-            None => feat("creator:writer", "person:a"),
-        };
+        let rating = if t < 15 { 5.0 } else { 1.0 };
+        let feature = tfeat("character", "char:x", Some(14));
         history.push(frow(&format!("issue-{t}"), rating, t, vec![feature]));
     }
     let as_of = affinity_backtest(&history, test_cfg());
@@ -382,13 +371,13 @@ fn as_of_run_excludes_later_tag_assignments() {
     }
     let trimmed_report = affinity_backtest(&trimmed, test_cfg());
     assert_eq!(as_of, trimmed_report);
-    // The retrospective run keeps the tags for every row and is
+    // The retrospective run keeps the tag for every row and is
     // separately labelled.
     let retrospective = affinity_backtest_retrospective(&history, test_cfg());
     assert!(retrospective.retrospective);
     assert_ne!(retrospective, as_of);
-    // Every row keeps a tag in the retrospective run, so the tag-only
-    // family reports tag evidence in all folds.
+    // Every row keeps the tag in the retrospective run, so the
+    // tag-only family reports tag evidence in all folds.
     let tag_only = &retrospective.families[1];
     assert_eq!(tag_only.validation_coverage.unwrap(), 1.0);
     assert_eq!(tag_only.test_coverage.unwrap(), 1.0);
