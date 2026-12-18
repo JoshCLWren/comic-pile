@@ -2909,8 +2909,9 @@ async fn do_cbl_adoption_commit(
     // Insert the missing entries with one set-based statement rather than one
     // round trip per issue (the Alpha Flight source has 228 entries). Positions
     // are derived in SQL from the list's current maximum, with an explicit -1
-    // floor for an empty list, so there is no unchecked i32 + 1 in Rust. The
-    // NOT EXISTS guard keeps repeated commits idempotent (#5523).
+    // floor for an empty list, so there is no unchecked i32 + 1 in Rust. Rank
+    // only the missing rows so retained entries do not leave gaps. The NOT
+    // EXISTS guard keeps repeated commits idempotent (#5523).
     if !adopted_issue_ids.is_empty() {
         membership_changed |=
             tx.run_execute(
@@ -2918,18 +2919,22 @@ async fn do_cbl_adoption_commit(
             INSERT INTO custom_cbl_entries
               (list_id, issue_id, position, created_at, is_checkpoint,
                checkpoint_target_issue_ids, gate, skipped)
-            SELECT $1, ids.issue_id,
-                   (COALESCE(base.max_position, -1) + ids.ord)::int,
+            SELECT $1, missing.issue_id,
+                   (COALESCE(base.max_position, -1) + missing.ord)::int,
                    NOW(), false, '[]'::json, 'none', false
-            FROM unnest($2::int[]) WITH ORDINALITY AS ids(issue_id, ord)
+            FROM (
+                SELECT ids.issue_id,
+                       ROW_NUMBER() OVER (ORDER BY ids.ord) AS ord
+                FROM unnest($2::int[]) WITH ORDINALITY AS ids(issue_id, ord)
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM custom_cbl_entries existing
+                    WHERE existing.list_id = $1 AND existing.issue_id = ids.issue_id
+                )
+            ) AS missing
             CROSS JOIN (
                 SELECT MAX(position) AS max_position
                 FROM custom_cbl_entries WHERE list_id = $1
             ) AS base
-            WHERE NOT EXISTS (
-                SELECT 1 FROM custom_cbl_entries existing
-                WHERE existing.list_id = $1 AND existing.issue_id = ids.issue_id
-            )
             "#,
                 &[&canonical_list_id, &adopted_issue_ids],
             )
