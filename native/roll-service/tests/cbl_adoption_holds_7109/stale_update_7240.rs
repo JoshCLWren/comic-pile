@@ -3,7 +3,8 @@ use super::*;
 #[tokio::test]
 async fn a_delayed_source_update_cannot_recreate_a_removed_personal_list() {
     let (state, _guard) = database().await;
-    let (token, csrf, user_id) = test_support::seeded_user::seed_user(&state, "cp-7240-update").await;
+    let (token, csrf, user_id) =
+        test_support::seeded_user::seed_user(&state, "cp-7240-update").await;
     seed_source(&state).await;
     let payload = json!({
         "entry_decisions": {}, "series_decisions": [], "series_overrides": [],
