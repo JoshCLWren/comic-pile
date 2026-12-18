@@ -30,8 +30,8 @@ describe('customCBLApi', () => {
     await expect(customCBLApi.list()).resolves.toEqual(lists)
     await expect(customCBLApi.get(9)).resolves.toEqual(detail)
 
-    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/reading-lists')
-    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/reading-lists/9')
+    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/reading-lists', {})
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/reading-lists/9', {})
   })
 
   it('creates, updates, and deletes an exact ordered list', async () => {
@@ -60,7 +60,7 @@ describe('customCBLApi', () => {
 
     expect(client.post).toHaveBeenCalledWith('/v2/reading-lists', payload)
     expect(client.put).toHaveBeenCalledWith('/v2/reading-lists/9', payload)
-    expect(client.delete).toHaveBeenCalledWith('/v2/reading-lists/9')
+    expect(client.delete).toHaveBeenCalledWith('/v2/reading-lists/9', { data: undefined })
   })
 
   it('searches canonical issues with the requested limit', async () => {
@@ -165,7 +165,7 @@ describe('customCBLApi', () => {
       expectedUpdatedAt: '2026-09-14T03:05:00Z',
       sourceLabel: 'Alpha Flight',
     })
-    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/replacement-snapshots/latest')
+    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/replacement-snapshots/latest', {})
   })
 
   it('resolves a missing durable replacement snapshot to null', async () => {
