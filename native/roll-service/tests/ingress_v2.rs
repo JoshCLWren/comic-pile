@@ -159,10 +159,10 @@ async fn v2_auth_ingress_is_canonical_and_retired_auth_aliases_are_404() {
 
 #[tokio::test]
 async fn guest_demo_ingress_needs_no_auth_or_database_state() {
-    let mut router = comicpile_roll_service::ingress::ingress_app_with_dispatch(
-        test_build_info(),
-        || async { StatusCode::IM_A_TEAPOT },
-    );
+    let mut router =
+        comicpile_roll_service::ingress::ingress_app_with_dispatch(test_build_info(), || async {
+            StatusCode::IM_A_TEAPOT
+        });
     let response = router
         .call(
             Request::builder()
