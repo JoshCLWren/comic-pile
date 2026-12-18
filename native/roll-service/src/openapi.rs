@@ -471,9 +471,8 @@ mod tests {
     /// stable operationId and a success response.
     #[test]
     fn issue_read_state_operations_are_in_runtime_contract() {
-        let domain =
-            serde_json::to_value(crate::issue_read_state::contract_routes().into_openapi())
-                .expect("issue read-state OpenAPI");
+        let domain = serde_json::to_value(crate::issue_read_state::contract_routes().into_openapi())
+            .expect("issue read-state OpenAPI");
         let aggregate = document();
         for (path, method, operation_id, success) in [
             (

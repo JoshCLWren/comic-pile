@@ -79,12 +79,11 @@ fn handler_registration_is_the_issue_read_state_contract() {
     let mut count = 0;
     for (path, method, operation_id, codes) in expected {
         let operation = operation_by_method(&document, path, method);
-        assert!(operation.is_object(), "missing {method} {path}");
-        assert_eq!(
-            operation["operationId"],
-            json!(operation_id),
-            "{method} {path}"
+        assert!(
+            operation.is_object(),
+            "missing {method} {path}"
         );
+        assert_eq!(operation["operationId"], json!(operation_id), "{method} {path}");
         assert_eq!(statuses(&operation), codes, "{method} {path}");
         assert_eq!(
             operation["security"],
