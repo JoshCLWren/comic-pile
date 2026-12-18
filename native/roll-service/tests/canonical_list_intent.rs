@@ -467,7 +467,7 @@ async fn unordered_only_issue_remains_eligible_in_mixed_strict_thread_and_matche
 
     // Thread A: issues #1 (id 11), #2 (id 12), #3 (id 13) in natural order.
     // Thread B: issue #1 (id 21).
-    let (thread_a, issues_a) = seed_series(&state, owner, "Series A", 1, &["1", "2", "3"]).await;
+    let (_thread_a, issues_a) = seed_series(&state, owner, "Series A", 1, &["1", "2", "3"]).await;
     let (thread_b, issues_b) = seed_series(&state, owner, "Series B", 2, &["1"]).await;
     let a1 = issues_a[0]; // A#1
     let a2 = issues_a[1]; // A#2 (unordered-only)

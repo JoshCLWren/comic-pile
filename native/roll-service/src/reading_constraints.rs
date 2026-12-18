@@ -1094,14 +1094,14 @@ impl ValidatedReadingInputs {
     fn eligible_frontiers_unfiltered_by_tags(
         &self,
     ) -> Result<Vec<EligibleFrontier>, ValidationError> {
-        // Scan for first eligible unread per thread (by position) so unordered-only
-        // issues appear as frontiers even when first-by-position is strict-blocked.
-        let edges = self.unsatisfied_edges()?;
+        if self.graph_analysis_truncated {
+            return Ok(Vec::new()); // no eligibility from a partial analysis
+        }
+        // Scan first eligible unread by position (unordered-only issues included).
         let mut e: HashMap<i32, Vec<ConstraintEdge>> = HashMap::new();
-        for x in edges {
+        for x in self.unsatisfied_edges()? {
             e.entry(x.target_issue_id).or_default().push(x);
         }
-        let a = self.inputs.as_of_date;
         let osb: HashMap<i32, Option<String>> = self
             .inputs
             .core
@@ -1143,7 +1143,7 @@ impl ValidatedReadingInputs {
                 for &i in v {
                     let unsat = e.get(&i).cloned().unwrap_or_default();
                     let on_sale = osb.get(&i).and_then(|d| d.as_deref());
-                    let rd = is_future_release(on_sale, a)
+                    let rd = is_future_release(on_sale, self.inputs.as_of_date)
                         .then(|| on_sale.unwrap_or_default().to_string())
                         .filter(|d| !d.is_empty());
                     if unsat.is_empty() && rd.is_none() {
