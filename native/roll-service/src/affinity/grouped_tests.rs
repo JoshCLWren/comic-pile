@@ -311,15 +311,16 @@ fn family_backtest_compares_four_families_on_identical_folds() {
 
 #[test]
 fn tag_only_family_can_be_selected_when_creator_evidence_is_absent() {
-    // Twenty rows; only a tag feature exists. The tag alone separates
-    // the ratings, so the tag-only family may select a tag model while
-    // the creator-only family has no creator evidence at all.
+    // Twenty rows; only tag evidence exists, and two distinct tags
+    // separate the ratings. The tag-only family may select a tag
+    // model while the creator-only family has no creator evidence at
+    // all and degenerates to the personal baseline.
     let mut history = Vec::new();
     for t in 0..20i64 {
         let (rating, features) = if t < 12 {
             (5.0, vec![feat("character", "char:x")])
         } else {
-            (1.0, vec![feat("character", "char:x")])
+            (1.0, vec![feat("character", "char:y")])
         };
         history.push(frow(&format!("issue-{t}"), rating, t, features));
     }
@@ -352,19 +353,21 @@ fn fixture_where_tags_lose_keeps_the_creator_model() {
 
 #[test]
 fn as_of_run_excludes_later_tag_assignments() {
-    // The `character`/`char:x` tag is assigned at t=10, after the
-    // ratings of rows 0..=9. The as-of run must hide it there; the
-    // retrospective run must keep it and label itself retrospective.
+    // The `character` tags are assigned at t=14, after the ratings of
+    // rows 0..=13. The as-of run must hide them there; the
+    // retrospective run must keep them and label itself retrospective.
     let mut history = Vec::new();
     for t in 0..20i64 {
-        let (rating, features) = if t < 12 {
-            (5.0, vec![])
+        let (rating, tag) = if t < 12 {
+            (5.0, Some("char:x"))
         } else {
-            (1.0, vec![])
+            (1.0, Some("char:y"))
         };
-        let mut features = features;
-        features.push(tfeat("character", "char:x", Some(10)));
-        history.push(frow(&format!("issue-{t}"), rating, t, features));
+        let feature = match tag {
+            Some(name) => tfeat("character", name, Some(14)),
+            None => feat("creator:writer", "person:a"),
+        };
+        history.push(frow(&format!("issue-{t}"), rating, t, vec![feature]));
     }
     let as_of = affinity_backtest(&history, test_cfg());
     assert!(!as_of.retrospective);
@@ -372,25 +375,25 @@ fn as_of_run_excludes_later_tag_assignments() {
     // assignments removed from the earlier rows.
     let mut trimmed = history.clone();
     for row in trimmed.iter_mut() {
-        if row.rated_at < 10 {
+        if row.rated_at < 14 {
             row.features
                 .retain(|feature| feature.assigned_at.is_none());
         }
     }
     let trimmed_report = affinity_backtest(&trimmed, test_cfg());
     assert_eq!(as_of, trimmed_report);
-    // The retrospective run keeps the tag for every row and is
+    // The retrospective run keeps the tags for every row and is
     // separately labelled.
     let retrospective = affinity_backtest_retrospective(&history, test_cfg());
     assert!(retrospective.retrospective);
     assert_ne!(retrospective, as_of);
-    // Every row keeps the tag in the retrospective run, so the
-    // tag-only family reports tag evidence in all folds.
+    // Every row keeps a tag in the retrospective run, so the tag-only
+    // family reports tag evidence in all folds.
     let tag_only = &retrospective.families[1];
-    assert!(tag_only.validation_coverage.unwrap() > 0.0);
-    assert!(tag_only.test_coverage.unwrap() > 0.0);
-    // In the as-of run the tag is absent for rows 0..=9, so those
-    // rows carry no tag evidence.
+    assert_eq!(tag_only.validation_coverage.unwrap(), 1.0);
+    assert_eq!(tag_only.test_coverage.unwrap(), 1.0);
+    // In the as-of run rows 0..=13 carry no tag, so the tag-only
+    // family's coverage is below full in the validation fold.
     let as_of_tag_only = &as_of.families[1];
-    assert!(as_of_tag_only.validation_coverage.unwrap() < tag_only.validation_coverage.unwrap());
+    assert!(as_of_tag_only.validation_coverage.unwrap() < 1.0);
 }
