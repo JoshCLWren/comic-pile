@@ -2784,6 +2784,12 @@ async fn do_cbl_adoption_commit(
             }
             (linked_list_id, version, selections, name, false)
         } else {
+            if request.list_version.is_some() {
+                return Err(CommitErr::Stale(
+                    "This Reading List no longer exists. Review the source again before adding it."
+                        .into(),
+                ));
+            }
             // Display name is not identity. A collision with another list (or
             // another reader's list of the same name) is harmless here.
             let display_name = if list_name.is_empty() {
@@ -2957,6 +2963,7 @@ async fn do_cbl_adoption_commit(
         "series_decisions": series_decisions_raw,
         "series_overrides": series_overrides_raw,
         "adopted_issue_ids": adopted_issue_ids,
+        "created_artifacts": materialized.created_artifacts.accumulate(previous_selections.as_ref()),
     });
     // The link's list ID is immutable on conflict: a concurrent or stale write
     // can never silently re-point this source at another Reading List. The
@@ -4089,8 +4096,10 @@ struct MaterializedAdoption {
     excluded_positions: Vec<i32>,
     unresolved_positions: Vec<i32>,
     adopted_issue_ids: Vec<i32>,
+    created_artifacts: adoption_provenance::CreatedArtifacts,
 }
 
+mod adoption_provenance;
 mod batch;
 use batch::materialize_adoption_entries_tx;
 

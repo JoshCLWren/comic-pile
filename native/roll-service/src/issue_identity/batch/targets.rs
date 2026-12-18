@@ -99,9 +99,9 @@ pub(super) async fn insert_admitted(
     user: i32,
     pending: Vec<Pending>,
     admitted: &[i32],
-) -> Result<(), CommitErr> {
+) -> Result<Vec<i32>, CommitErr> {
     if pending.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let admitted: HashSet<_> = admitted.iter().copied().collect();
     let (mut ids, mut titles, mut identities) = (Vec::new(), Vec::new(), Vec::new());
@@ -112,22 +112,25 @@ pub(super) async fn insert_admitted(
             identities.push(target.identity);
         }
     }
-    if !ids.is_empty() {
-        tx.run_execute(
-            "WITH input AS (
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = tx.run_query(
+        "WITH input AS (
                SELECT * FROM unnest($1::int[], $2::text[], $3::int[]) AS u(id,name,ext)
              ), added AS (
                INSERT INTO threads(id,user_id,title,issues_remaining,queue_position,status,total_issues,reading_progress,created_at)
                SELECT id,$4,name,0,0,'active',0,'not_started',NOW() FROM input
                RETURNING id
+             ), mapped AS (
+               INSERT INTO thread_external_series_mappings(thread_id,external_identity_id,status,evidence_source,created_at,updated_at)
+               SELECT id,ext,'confirmed','cbl_adoption_commit',NOW(),NOW()
+               FROM added JOIN input USING (id) WHERE ext IS NOT NULL
              )
-             INSERT INTO thread_external_series_mappings(thread_id,external_identity_id,status,evidence_source,created_at,updated_at)
-             SELECT id,ext,'confirmed','cbl_adoption_commit',NOW(),NOW()
-             FROM added JOIN input USING (id) WHERE ext IS NOT NULL",
-            &[&ids, &titles, &identities, &user],
-        ).await.map_err(failure)?;
-    }
-    Ok(())
+             SELECT id FROM added ORDER BY id",
+        &[&ids, &titles, &identities, &user],
+    ).await.map_err(failure)?;
+    Ok(rows.into_iter().map(|row| row.get(0)).collect())
 }
 
 pub(super) async fn resolve(

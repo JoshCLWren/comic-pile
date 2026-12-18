@@ -129,6 +129,28 @@ async fn green_lantern_production_shape_adopts_without_merging_same_name_volumes
         .get(0);
     assert_eq!(distinct, ENTRY_COUNT as i64, "one membership per entry");
 
+    // Cleanup evidence must identify inserted rows, not source positions or
+    // reused entries. In this fixture only the 2005 volume existed beforehand.
+    let row = conn
+        .query_one(
+            "SELECT sl.selections_json->'created_artifacts',
+                    (SELECT array_agg(e.issue_id ORDER BY e.issue_id)
+                     FROM custom_cbl_entries e JOIN issues i ON i.id = e.issue_id
+                     WHERE e.list_id = $1 AND i.thread_id <> $2),
+                    (SELECT array_agg(id ORDER BY id) FROM threads
+                     WHERE user_id = $3 AND id <> $2)
+             FROM custom_cbl_source_links sl
+             WHERE sl.custom_cbl_list_id = $1 AND sl.user_id = $3",
+            &[&list_id, &OWNED_THREAD_ID, &user_id],
+        )
+        .await
+        .expect("per-adoption creation evidence");
+    let provenance: Value = row.get(0);
+    let created_issues: Vec<i32> = row.get(1);
+    let created_threads: Vec<i32> = row.get(2);
+    assert_eq!(provenance["issue_ids"], json!(created_issues));
+    assert_eq!(provenance["thread_ids"], json!(created_threads));
+
     // The reader's 2005 volume keeps exactly its own issues; the 2011 sibling
     // becomes its own thread with its own numbers, even though both volumes
     // share the name "Green Lantern" and overlapping issue numbers.
