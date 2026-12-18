@@ -22,6 +22,7 @@ const HIST_ISSUE_B: i32 = 388614;
 const SERIES_IDENTITY: i32 = 388621;
 const ISSUE_1_IDENTITY: i32 = 388622;
 const ISSUE_2_IDENTITY: i32 = 388623;
+const EXCLUDED_VOLUME_ISSUE_IDENTITY: i32 = 388624;
 const SYNC_LIST: i32 = 388631;
 const HIST_LIST: i32 = 388632;
 const SYNC_SOURCE: i32 = 388641;
@@ -464,14 +465,21 @@ async fn release_sync_rejects_new_cycle_and_rolls_back_source() {
 async fn release_sync_mapping_only_change_refreshes_blocked() {
     let fixture = setup().await;
     seed_sync_fixture(&fixture.state, fixture.user_id, true).await;
+    // Seed a confirmed-prerequisite blocker into SYNC_ISSUE_2 and a stale
+    // blocked flag on its thread. The new ComicVine issue identity carries
+    // volume_id metadata (not an issue mapping yet) for the excluded volume,
+    // so the sync's mapping-only write turns SYNC_ISSUE_2 into volume-excluded
+    // evidence and the canonical refresh must clear the stale blocked flag.
     exec(
         &fixture.state,
-        &format!("INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress) VALUES ({HIST_A_THREAD}, {fixture.user_id}, 'Historical A', 1, 2, 'active', 1, 'not_started'); INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES ({HIST_ISSUE_A}, {HIST_A_THREAD}, '1', 'unread', NOW(), 1); INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) VALUES ({HIST_ISSUE_A}, {SYNC_ISSUE_2}, 'reader', NOW()); INSERT INTO collection_exclusions (id, user_id, provider, external_volume_id, created_at) VALUES ({EXCLUSION_ID}, {fixture.user_id}, 'comicvine', '4050-9999', NOW()); UPDATE threads SET is_blocked = TRUE WHERE id = {SYNC_THREAD};"),
+        &format!("INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress) VALUES ({HIST_A_THREAD}, {fixture.user_id}, 'Historical A', 1, 2, 'active', 1, 'not_started'); INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES ({HIST_ISSUE_A}, {HIST_A_THREAD}, '1', 'unread', NOW(), 1); INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) VALUES ({HIST_ISSUE_A}, {SYNC_ISSUE_2}, 'reader', NOW()); INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ({EXCLUDED_VOLUME_ISSUE_IDENTITY}, 'comicvine', 'issue', '9103', '{{\"volume_id\": \"4050-9999\"}}'::json, NOW(), NOW()); INSERT INTO collection_exclusions (id, user_id, provider, external_volume_id, created_at) VALUES ({EXCLUSION_ID}, {fixture.user_id}, 'comicvine', '4050-9999', NOW()); UPDATE threads SET is_blocked = TRUE WHERE id = {SYNC_THREAD};"),
     )
     .await;
+    // Future store_date keeps the existing SYNC_ISSUE_2 out of reuse/append;
+    // the mapping and identity metadata are still written before the date gate.
     let previous = set_roster(json!({
         "3876": [
-            {"id": "4050-9999", "issue_number": "2", "store_date": "2025-01-01"}
+            {"id": "9103", "issue_number": "2", "store_date": "2025-01-01"}
         ]
     }));
     let (status, body) =
@@ -480,14 +488,30 @@ async fn release_sync_mapping_only_change_refreshes_blocked() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["result"]["created_issues"], 0, "{body}");
     assert_eq!(body["result"]["reused_issues"], 0, "{body}");
+    assert_eq!(
+        body["result"]["future_skips"], 1,
+        "the future-dated row must skip reuse/appending after the mapping write: {body}"
+    );
+    assert_eq!(
+        texts(
+            &fixture.state,
+            &format!(
+                "SELECT count(*)::text FROM dependencies \
+                 WHERE source_issue_id = {HIST_ISSUE_A} AND target_issue_id = {SYNC_ISSUE_2}"
+            )
+        )
+        .await,
+        vec!["1".to_string()],
+        "the seeded blocker edge must remain; the volume exclusion is what unblocks the thread"
+    );
     let observed = texts(
         &fixture.state,
-        &format!("SELECT concat_ws('|', (SELECT is_blocked::text FROM threads WHERE id = {SYNC_THREAD}), (SELECT count(*)::text FROM issues WHERE thread_id = {SYNC_THREAD}), (SELECT count(*)::text FROM custom_cbl_entries WHERE list_id = {SYNC_LIST}), (SELECT count(*)::text FROM issue_external_identity_mappings m JOIN external_identities e ON e.id = m.external_identity_id WHERE m.issue_id = {SYNC_ISSUE_2} AND e.external_id = '4050-9999' AND m.status = 'confirmed'))"),
+        &format!("SELECT concat_ws('|', (SELECT is_blocked::text FROM threads WHERE id = {SYNC_THREAD}), (SELECT count(*)::text FROM issues WHERE thread_id = {SYNC_THREAD}), (SELECT count(*)::text FROM custom_cbl_entries WHERE list_id = {SYNC_LIST}), (SELECT count(*)::text FROM issue_external_identity_mappings m JOIN external_identities e ON e.id = m.external_identity_id WHERE m.issue_id = {SYNC_ISSUE_2} AND e.external_id = '9103' AND m.status = 'confirmed' AND e.metadata_json->>'volume_id' = '4050-9999'))"),
     )
     .await;
     assert_eq!(
         observed,
         vec!["false|2|1|1".to_string()],
-        "mapping-only exclusion refreshes blocked without creating or appending: {body}"
+        "mapping-only volume exclusion refreshes blocked without creating or appending: {body}"
     );
 }
