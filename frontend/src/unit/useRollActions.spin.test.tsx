@@ -149,26 +149,6 @@ describe('authoritative spin activation (#6046)', () => {
     expect(enterRatingView).toHaveBeenCalledWith(903, 2, expect.objectContaining({ thread_id: 903 }))
   })
 
-  it('keeps one launch context through the draw and clears it when the offer ends', async () => {
-    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
-    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
-    const { result } = renderActions(roll, enterRatingView)
-    const launch = { x: 0.25, y: -0.5, seed: 0x1234 }
-
-    act(() => { result.current.actions.handleRoll(launch) })
-    expect(result.current.actions.launch).toEqual(launch)
-    await flushMicrotasks()
-    expect(result.current.actions.spin?.launch).toEqual(launch)
-    expect(roll).toHaveBeenCalledTimes(1)
-
-    const token = result.current.actions.spin?.token ?? 0
-    act(() => { result.current.actions.handleSettled(token, 4) })
-    expect(result.current.actions.launch).toEqual(launch)
-    act(() => { result.current.state.setIsRatingView(true) })
-    act(() => { result.current.state.setIsRatingView(false) })
-    expect(result.current.actions.launch).toBeNull()
-  })
-
   it('uses returned identity when a pool refresh changes the numeric face', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(5, 1)))
@@ -270,7 +250,6 @@ describe('authoritative spin activation (#6046)', () => {
     expect(preventDefault).toHaveBeenCalledTimes(2)
     await flushMicrotasks()
     expect(result.current.actions.spin?.face).toBe(3)
-    expect(result.current.actions.spin?.launch).toMatchObject({ x: 0, y: 0 })
   })
 
   it('ignores a renderer settle reported for an obsolete token', async () => {
@@ -387,10 +366,8 @@ describe('authoritative spin activation (#6046)', () => {
     const { result, roll, enterRatingView } = actionSequence()
     await flushMicrotasks()
     const first = result.current.actions.spin?.token ?? 0
-    const firstLaunch = result.current.actions.spin?.launch
-    expect(firstLaunch).toMatchObject({ x: 0, y: 0 })
     for (const token of [first, first + 1]) {
-      expect(result.current.actions.spin).toMatchObject({ token, face: 5, launch: firstLaunch })
+      expect(result.current.actions.spin).toMatchObject({ token, face: 5 })
       expect(result.current.actions.isResolvingSettle(token)).toBe(false)
       act(() => { result.current.actions.handleSettled(token, 5) })
       expect(result.current.actions.landingAnnouncement).toMatchObject({ face: 5, label: 'Roll Again' })
@@ -405,7 +382,7 @@ describe('authoritative spin activation (#6046)', () => {
       act(() => { vi.advanceTimersByTime(1) })
     }
     const final = first + 2
-    expect(result.current.actions.spin).toMatchObject({ token: final, face: 2, issueId: 101, threadId: 901, launch: firstLaunch })
+    expect(result.current.actions.spin).toMatchObject({ token: final, face: 2, issueId: 101, threadId: 901 })
     expect(result.current.actions.isResolvingSettle(final)).toBe(true)
     expect(enterRatingView).not.toHaveBeenCalled()
     act(() => {

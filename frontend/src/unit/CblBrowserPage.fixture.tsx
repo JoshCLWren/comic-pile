@@ -311,12 +311,9 @@ function authContextValue(user: AuthUser): AuthContextValue {
   }
 }
 
-export function renderPage(initialEntries: string | string[] = '/cbl-sources', authUser?: AuthUser) {
-  // `Array.isArray` is a type guard, so callers may pass one entry or a
-  // route stack (multi-entry navigation tests).
-  const entries = Array.isArray(initialEntries) ? initialEntries : [initialEntries]
+export function renderPage(initialEntry = '/cbl-sources', authUser?: AuthUser) {
   const element = (
-    <MemoryRouter initialEntries={entries}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route
           path="/cbl-sources"
