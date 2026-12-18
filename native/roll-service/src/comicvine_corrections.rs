@@ -471,34 +471,46 @@ pub async fn attach_issue_identity(
                 reused_global: true,
             });
         }
-        if !is_editor(tx, actor).await? {
-            return Err(permission_denied());
+        if is_editor(tx, actor).await? {
+            if !may_override(row.get(2), actor) {
+                return Err(lower_authority_denied());
+            }
+            let mapping_id = upsert_global_issue_confirmed(
+                tx,
+                actor,
+                identity_id,
+                &external_id,
+                evidence_source,
+            )
+            .await?;
+            finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, evidence_source)
+                .await?;
+            return Ok(AttachedIssue {
+                identity_id,
+                external_id,
+                reused_global: false,
+            });
         }
-        if !may_override(row.get(2), actor) {
-            return Err(lower_authority_denied());
-        }
-        let mapping_id = upsert_global_issue_confirmed(
-            tx,
-            actor,
-            identity_id,
-            &external_id,
-            evidence_source,
-        )
-        .await?;
-        finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, evidence_source).await?;
+        // A reader without edit authority attaches a personal copy to the
+        // existing (unresolved) global identity without creating or replacing
+        // an authoritative decision, and without provider calls.
+        attach_personal_issue(tx, issue_id, identity_id, evidence_source).await?;
         return Ok(AttachedIssue {
             identity_id,
             external_id,
             reused_global: false,
         });
     }
-    if !is_editor(tx, actor).await? {
-        return Err(permission_denied());
+    // No existing global mapping: only an editor may create an authoritative
+    // decision; a reader records a personal link only.
+    if is_editor(tx, actor).await? {
+        let mapping_id =
+            upsert_global_issue_confirmed(tx, actor, identity_id, &external_id, evidence_source)
+                .await?;
+        finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, evidence_source).await?;
+    } else {
+        attach_personal_issue(tx, issue_id, identity_id, evidence_source).await?;
     }
-    let mapping_id =
-        upsert_global_issue_confirmed(tx, actor, identity_id, &external_id, evidence_source)
-            .await?;
-    finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, evidence_source).await?;
     Ok(AttachedIssue {
         identity_id,
         external_id,
