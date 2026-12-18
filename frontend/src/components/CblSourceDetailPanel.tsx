@@ -256,19 +256,14 @@ export function CblSourceDetailPanel({
               <span className="font-semibold text-[var(--theme-text-primary)]">
                 {entry.series_name} #{entry.issue_number}
               </span>
-              <details className="min-w-0">
-                <summary className="cursor-pointer text-xs font-bold text-[var(--theme-text-muted)]">
-                  Issue details
-                </summary>
-                <div className="mt-2 space-y-1 text-xs text-[var(--theme-text-dim)]">
-                  {entry.comicvine_issue_id && (
-                    <p className="tabular-nums">ComicVine issue {entry.comicvine_issue_id}</p>
-                  )}
-                  {entry.comicvine_volume_id && (
-                    <p className="tabular-nums">vol {entry.comicvine_volume_id}</p>
-                  )}
-                </div>
-              </details>
+              <span className="tabular-nums text-[var(--theme-text-dim)]">
+                {entry.comicvine_issue_id}
+              </span>
+              {entry.comicvine_volume_id && (
+                <span className="tabular-nums text-[var(--theme-text-dim)]">
+                  vol {entry.comicvine_volume_id}
+                </span>
+              )}
               {ownedIssueId != null && (
                 <div data-testid={`cbl-source-owned-${entry.position}`}>
                   <CompactIssueCardTrigger
