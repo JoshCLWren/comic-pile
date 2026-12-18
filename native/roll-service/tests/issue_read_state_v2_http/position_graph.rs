@@ -123,7 +123,13 @@ async fn position_move_checks_the_same_explicit_order_as_full_reorder() {
 
     let (status, roll) = send(
         &state,
-        authed("GET", "/api/v2/roll/eligible-issue-ids", &token, &csrf, None),
+        authed(
+            "GET",
+            "/api/v2/roll/eligible-issue-ids",
+            &token,
+            &csrf,
+            None,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{roll}");
