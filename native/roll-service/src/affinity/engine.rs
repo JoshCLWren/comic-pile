@@ -28,9 +28,32 @@ pub(super) fn dedupe_features(
     sorted.sort();
     let mut out = BTreeMap::new();
     for feature in sorted {
-        out.entry(feature.key()).or_insert(feature);
+        match out.entry(feature.key()) {
+            std::collections::btree_map::Entry::Vacant(slot) => {
+                slot.insert(feature);
+            }
+            std::collections::btree_map::Entry::Occupied(mut slot) => {
+                // One identity votes once; when duplicate sources
+                // disagree about the tag assignment time, the earliest
+                // assignment time wins so the as-of run hides the
+                // feature earliest.
+                if assignment_priority(&feature) < assignment_priority(slot.get()) {
+                    slot.insert(feature);
+                }
+            }
+        }
     }
     out
+}
+
+/// Ordering for duplicate identities: a tag-derived feature (with an
+/// `assigned_at`) is constrained by that time; a provider or metadata
+/// feature is always visible.
+fn assignment_priority(feature: &AffinityFeature) -> (u8, i64) {
+    match feature.assigned_at {
+        Some(t) => (0, t),
+        None => (1, 0),
+    }
 }
 
 /// Validate, optionally exclude the target, and keep one authoritative row
