@@ -59,6 +59,7 @@ function CardUnderTest() {
             gate: 'none',
             skipped: false,
             is_checkpoint: false,
+            checkpoint_target_issue_ids: [] as number[],
           }}
           index={0}
           entryCount={1}

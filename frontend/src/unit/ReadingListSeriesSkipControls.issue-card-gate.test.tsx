@@ -19,8 +19,9 @@ const entries: CustomCBLEntry[] = [
     status: 'unread',
     gate: 'none',
     skipped: false,
-  },
-  {
+      checkpoint_target_issue_ids: [] as number[],
+    },
+    {
     id: 2,
     position: 2,
     issue_id: 12,
@@ -30,8 +31,9 @@ const entries: CustomCBLEntry[] = [
     status: 'unread',
     gate: 'none',
     skipped: true,
-  },
-]
+      checkpoint_target_issue_ids: [] as number[],
+    },
+  ]
 
 describe('series skip controls issue-card gate (#5904)', () => {
   it('renders the series-level skip control without an invented exact issue card', () => {

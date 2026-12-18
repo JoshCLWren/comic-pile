@@ -30,6 +30,7 @@ function entry(
     issue_number: issueNumber,
     status: 'unread',
     is_checkpoint: false,
+    checkpoint_target_issue_ids: [] as number[],
     gate: 'none',
     skipped: false,
   }

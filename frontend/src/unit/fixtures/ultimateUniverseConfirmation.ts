@@ -36,9 +36,10 @@ function makeUbpEntries(): CustomCBLEntry[] {
       // 12 read, 11 unread. Ultimate Black Panther #24 exists outside the list.
       status: issueNumber <= 12 ? 'read' : 'unread',
       is_checkpoint: false,
-      gate: 'none' as const,
-      skipped: false,
-    }
+        checkpoint_target_issue_ids: [] as number[],
+        gate: 'none' as const,
+        skipped: false,
+      }
   })
 }
 
@@ -55,9 +56,10 @@ function makeFillerEntries(): CustomCBLEntry[] {
       issue_number: String(occurrence),
       status: index % 3 === 0 ? 'read' : 'unread',
       is_checkpoint: false,
-      gate: occurrence % 7 === 0 ? 'hold' as const : 'none' as const,
-      skipped: false,
-    }
+        checkpoint_target_issue_ids: [] as number[],
+        gate: occurrence % 7 === 0 ? 'hold' as const : 'none' as const,
+        skipped: false,
+      }
   })
 }
 
@@ -140,9 +142,10 @@ export function makeSeriesSkipChanges(list: CustomCBL): ReadingListPredecessorCh
     issue_number: '1',
     status: 'unread',
     is_checkpoint: false,
-    gate: 'none',
-    skipped: false,
-  }
+      checkpoint_target_issue_ids: [] as number[],
+      gate: 'none',
+      skipped: false,
+    }
   return skipped.map((target, index) => {
     const before = pool.slice(0, 16 + (index % 7))
     const after = before.slice(0, 1 + (index % 4))

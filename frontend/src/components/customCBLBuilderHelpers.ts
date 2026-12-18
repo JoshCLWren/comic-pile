@@ -32,6 +32,7 @@ export function draftEntry(result: CustomCBLIssueSearchResult, position: number)
     issue_number: result.issue_number,
     status: result.status,
     is_checkpoint: false,
+    checkpoint_target_issue_ids: [] as number[],
     gate: DEFAULT_GATE,
     skipped: false,
   }

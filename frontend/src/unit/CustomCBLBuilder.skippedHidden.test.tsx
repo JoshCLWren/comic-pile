@@ -63,6 +63,7 @@ function ultimateEntries(): CustomCBLEntry[] {
         ...existingList.entries[0]!, gate: 'none', id: 1000 + index, position: index, issue_id: 50_000 + panther,
         thread_id: PANTHER, series_name: 'Ultimate Black Panther', issue_number: String(panther),
         status: panther <= 12 ? 'read' : 'unread', skipped: true,
+        checkpoint_target_issue_ids: [] as number[],
       }
     }
     other += 1
