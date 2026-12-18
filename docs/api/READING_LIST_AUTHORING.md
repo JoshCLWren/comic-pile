@@ -105,12 +105,13 @@ moves focus to the first result without adding an issue or resubmitting. Added
 entries remain unsaved until Save; changing the query hides stale results.
 
 For an adopted shared CBL definition, the editor separates shared authored state
-from personal state. The authority edits the shared definition (name, mode,
+from personal state. The authority edits the shared template (name, default mode,
 description, entry order/gates/checkpoints) and may preview/apply a reviewed
 replacement from a linked source CBL; saves require the latest revision and a
 conflict shows an exact before/after issue-ID diff for fresh consent. Non-
-authority adopters see the shared order read-only. Personal skips and overlap
-choices are saved per reader and do not mutate the shared definition. The reader
+authority adopters see the template read-only. Existing lists never inherit
+subsequent template changes. Each reader, including the author, saves their own
+mode, order, gates, skips and overlap choices to the personal list. The reader
 can export the shared order plus their own mapping.
 
 CI regenerates the gitignored schema/client in `rust-ingress` and typechecks against them. The generator does not read `ENVIRONMENT`; do not claim a test-only
