@@ -245,7 +245,7 @@ function ReadingContextContent({
                   threadTitle={seriesName ?? 'Comic'}
                   issueNumber={issue.issue_number}
                   status={issue.status === 'read' ? 'read' : 'unread'}
-                  rating={issue.rating}
+                  rating={issue.rating ?? null}
                 />
                 ) : null}
                 <span className="min-w-0 break-words text-[var(--theme-text-muted)]">
