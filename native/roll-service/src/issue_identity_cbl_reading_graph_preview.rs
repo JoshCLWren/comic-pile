@@ -812,9 +812,13 @@ async fn load(
     // Reconcile only the selected positions: the generic adoption helper walks
     // the entire source list and issues per-entry lookups, which would turn a
     // short preview selection into a full-list fan-out (#5342 review).
-    let entries =
-        reconcile_entries_for_adoption_positions(&tx, user.id(), &meta, &request.included_positions)
-            .await?;
+    let entries = reconcile_entries_for_adoption_positions(
+        &tx,
+        user.id(),
+        &meta,
+        &request.included_positions,
+    )
+    .await?;
     let inputs = option_inputs::load_inputs_in_transaction(&tx, user).await?;
     let source_update = SourceUpdate::load(&tx, user.id(), list_key).await?;
     // Only a new personal list consumes the reader's preference. An existing
