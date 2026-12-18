@@ -1,7 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
 
 import {
   createCustomCBLApi,
+  type AbandonmentOperation,
+  type AbandonmentPreview,
+  type CustomCBL,
+  type ReadingListReader,
   type ReplacementCommitPayload,
   type ReplacementCommitResult,
   type ReplacementPreviewPayload,
@@ -38,15 +42,15 @@ describe('customCBLApi', () => {
   })
 
   it('lists and loads custom CBLs', async () => {
-    const lists = [{ id: 9, name: 'Starman into JSA', description: null, issue_count: 3, updated_at: '2026-09-14T03:00:00Z' }]
+    const lists = [{ id: 9, name: 'Starman into JSA', description: null, mode: 'loose', issue_count: 3, updated_at: '2026-09-14T03:00:00Z' }]
     const detail = { ...lists[0], user_id: 1, created_at: lists[0].updated_at, entries: [] }
     client.get.mockResolvedValueOnce(lists).mockResolvedValueOnce(detail)
 
     await expect(customCBLApi.list()).resolves.toEqual(lists)
     await expect(customCBLApi.get(9)).resolves.toEqual(detail)
 
-    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/reading-lists')
-    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/reading-lists/9')
+    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/reading-lists', {})
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/reading-lists/9', {})
   })
 
   it('creates, updates, and deletes an exact ordered list', async () => {
@@ -60,6 +64,7 @@ describe('customCBLApi', () => {
       user_id: 1,
       name: payload.name,
       description: payload.description,
+      mode: 'loose',
       issue_count: 3,
       created_at: '2026-09-14T03:00:00Z',
       updated_at: '2026-09-14T03:00:00Z',
@@ -75,7 +80,7 @@ describe('customCBLApi', () => {
 
     expect(client.post).toHaveBeenCalledWith('/v2/reading-lists', payload)
     expect(client.put).toHaveBeenCalledWith('/v2/reading-lists/9', payload)
-    expect(client.delete).toHaveBeenCalledWith('/v2/reading-lists/9')
+    expect(client.delete).toHaveBeenCalledWith('/v2/reading-lists/9', { data: undefined })
   })
 
   it('searches canonical issues with the requested limit', async () => {
@@ -180,7 +185,7 @@ describe('customCBLApi', () => {
       expectedUpdatedAt: '2026-09-14T03:05:00Z',
       sourceLabel: 'Alpha Flight',
     })
-    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/replacement-snapshots/latest')
+    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/replacement-snapshots/latest', {})
   })
 
   it('resolves a missing durable replacement snapshot to null', async () => {
@@ -213,5 +218,117 @@ describe('customCBLApi', () => {
 
     await expect(customCBLApi.replacementUndo(9, payload)).resolves.toEqual(result)
     expect(client.post).toHaveBeenCalledWith('/v2/reading-lists/9/replacements:undo', payload)
+  })
+
+  it('reads the reader projection and shared definition through exact path operations', async () => {
+    const reader = { list_id: 9, name: 'Starman into JSA', mode: 'loose', entries: [] }
+    const shared = { definition: null }
+    client.get.mockResolvedValueOnce(reader).mockResolvedValueOnce(shared)
+
+    await expect(customCBLApi.getReader(9)).resolves.toEqual(reader)
+    await expect(customCBLApi.sharedDefinitionForList(9)).resolves.toEqual(shared)
+
+    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/reading-lists/9/reader', {})
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/reading-lists/9/sharedDefinition', {})
+  })
+
+  it('checks thread memberships with and without an excluded list', async () => {
+    const checked = { thread_ids: [4, 9] }
+    client.post.mockResolvedValueOnce(checked).mockResolvedValueOnce(checked)
+
+    await expect(customCBLApi.checkThreadMemberships([4, 9])).resolves.toEqual(checked)
+    await expect(customCBLApi.checkThreadMemberships([4, 9], 7)).resolves.toEqual(checked)
+
+    expect(client.post).toHaveBeenNthCalledWith(1, '/v2/reading-lists/memberships:check', {
+      thread_ids: [4, 9],
+    })
+    expect(client.post).toHaveBeenNthCalledWith(2, '/v2/reading-lists/memberships:check', {
+      thread_ids: [4, 9],
+      exclude_list_id: 7,
+    })
+  })
+
+  it('reads, saves, and removes overlap decisions with the version token', async () => {
+    const overlaps = { list_id: 9, updated_at: 'v1', candidate_volumes: [], decisions: [] }
+    const write = { continuing_volume_id: 'vol-a', waiting_volume_id: 'vol-b', expected_updated_at: 'v1' }
+    client.get.mockResolvedValueOnce(overlaps)
+    client.put.mockResolvedValueOnce(overlaps)
+    client.delete.mockResolvedValueOnce(overlaps)
+
+    await expect(customCBLApi.overlaps(9)).resolves.toEqual(overlaps)
+    await expect(customCBLApi.saveOverlap(9, write)).resolves.toEqual(overlaps)
+    await expect(customCBLApi.removeOverlap(9, 12, 'v1')).resolves.toEqual(overlaps)
+
+    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/overlap-decisions', {})
+    expect(client.put).toHaveBeenCalledWith('/v2/reading-lists/9/overlap-decisions', write)
+    expect(client.delete).toHaveBeenCalledWith('/v2/reading-lists/9/overlap-decisions/12', {
+      params: { expected_updated_at: 'v1' },
+      data: undefined,
+    })
+  })
+
+  it('previews, commits, lists, and restores abandonment operations', async () => {
+    const request = { mode: 'whole_list', expected_scope_hash: 'scope-1' }
+    const preview = {
+      list_id: 9,
+      list_name: 'Starman into JSA',
+      mode: 'whole_list',
+      anchor_issue_id: null,
+      scope_hash: 'scope-1',
+      affected_series_count: 0,
+      unread_issue_count: 0,
+      whole_series_count: 0,
+      issue_scoped_count: 0,
+      protected_series_count: 0,
+      protected_issue_count: 0,
+      reachable_issue_count: 0,
+      reachable_issue_ids: [],
+      affected_personal_lists: [],
+      shared_commitments: [],
+      series: [],
+    }
+    const operation = {
+      id: 31,
+      list_id: 9,
+      mode: 'whole_list',
+      anchor_issue_id: null,
+      status: 'committed',
+      scope_hash: 'scope-1',
+      queue_exclusion_group_id: null,
+      created_at: '2026-09-14T03:05:00Z',
+      restored_at: null,
+      idempotent: false,
+      excluded_thread_ids: [],
+      excluded_issue_ids: [],
+      skipped_entry_ids: [],
+    }
+    const restored = { ...operation, status: 'restored', restored_at: '2026-09-14T03:10:00Z' }
+    client.post.mockResolvedValueOnce(preview).mockResolvedValueOnce(operation)
+    client.get.mockResolvedValueOnce({ operations: [operation] })
+    client.delete.mockResolvedValueOnce(restored)
+
+    await expect(customCBLApi.previewAbandonment(9, request)).resolves.toEqual(preview)
+    await expect(customCBLApi.commitAbandonment(9, request)).resolves.toEqual(operation)
+    await expect(customCBLApi.listAbandonments(9)).resolves.toEqual({ operations: [operation] })
+    await expect(customCBLApi.restoreAbandonment(9, 31)).resolves.toEqual(restored)
+
+    expect(client.post).toHaveBeenNthCalledWith(1, '/v2/reading-lists/9/abandonment-previews', request)
+    expect(client.post).toHaveBeenNthCalledWith(2, '/v2/reading-lists/9/abandonments', request)
+    expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/abandonments', {})
+    expect(client.delete).toHaveBeenCalledWith('/v2/reading-lists/9/abandonments/31', { data: undefined })
+  })
+
+  it('takes reading-list, reader, abandonment, XML, and replacement messages from the contract', () => {
+    const compileOnly = () => {
+      const list: Promise<CustomCBL> = customCBLApi.get(9)
+      const lists: Promise<Array<{ id: number }>> = customCBLApi.list()
+      const reader: Promise<ReadingListReader> = customCBLApi.getReader(9)
+      const xml: Promise<string> = customCBLApi.exportXml(9)
+      const preview: Promise<AbandonmentPreview> = customCBLApi.previewAbandonment(9, { mode: 'whole_list' })
+      const operation: Promise<AbandonmentOperation> = customCBLApi.commitAbandonment(9, { mode: 'whole_list' })
+      const replacement: Promise<ReplacementPreviewResult> = customCBLApi.replacementPreview(9, { source_list_id: 42 })
+      return [list, lists, reader, xml, preview, operation, replacement]
+    }
+    expectTypeOf(compileOnly).returns.toBeArray()
   })
 })
