@@ -26,7 +26,8 @@ use super::{not_found, resolve_user_id};
 use crate::{
     affinity::{
         AffinityConfig, AffinityPrediction, AffinityStatus, BacktestReport, BacktestStatus,
-        FeatureContribution, NamespaceCoefficient, SelectedModel,
+        ConfoundingReport, FamilyBacktest, FamilyComparison, FamilyStratum, FeatureContribution,
+        NamespaceCoefficient, Pooling, SelectedModel, StratumDimension,
     },
     auth::VerifiedAccessClaims,
     ApiError, AppState,
@@ -74,6 +75,137 @@ impl From<&FeatureContribution> for FeatureContributionDto {
             effect: value.effect,
             coefficient: value.coefficient,
             contribution: value.contribution,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct FamilyStratumDto {
+    pub dimension: String,
+    pub value: String,
+    pub validation_rows: i64,
+    pub validation_mae: Option<f64>,
+    pub test_rows: i64,
+    pub test_mae: Option<f64>,
+    pub test_rmse: Option<f64>,
+    pub test_coverage: f64,
+}
+
+impl From<&FamilyStratum> for FamilyStratumDto {
+    fn from(value: &FamilyStratum) -> Self {
+        Self {
+            dimension: match value.dimension {
+                StratumDimension::EvidenceAvailability => "evidence",
+                StratumDimension::Namespace => "namespace",
+                StratumDimension::ReadStatus => "read_status",
+            }
+            .to_string(),
+            value: value.value.clone(),
+            validation_rows: count(value.validation_rows),
+            validation_mae: value.validation_mae,
+            test_rows: count(value.test_rows),
+            test_mae: value.test_mae,
+            test_rmse: value.test_rmse,
+            test_coverage: value.test_coverage,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct FamilyBacktestDto {
+    pub family: String,
+    pub status: String,
+    pub pooling: String,
+    pub model: String,
+    pub validation_mae: Option<f64>,
+    pub validation_rmse: Option<f64>,
+    pub validation_half_step_mae: Option<f64>,
+    pub test_mae: Option<f64>,
+    pub test_rmse: Option<f64>,
+    pub test_half_step_mae: Option<f64>,
+    pub validation_coverage: Option<f64>,
+    pub test_coverage: Option<f64>,
+    pub train_rows: i64,
+    pub validation_rows: i64,
+    pub test_rows: i64,
+    pub train_feature_identities: i64,
+    pub interaction_pairs: i64,
+    pub strata: Vec<FamilyStratumDto>,
+}
+
+impl From<&FamilyBacktest> for FamilyBacktestDto {
+    fn from(value: &FamilyBacktest) -> Self {
+        Self {
+            family: value.family.label().to_string(),
+            status: backtest_status_str(value.status).to_string(),
+            pooling: match value.pooling {
+                Pooling::Mean => "mean",
+                Pooling::TopPositive => "top_positive",
+                Pooling::TopNegative => "top_negative",
+                Pooling::SignedExtrema => "signed_extrema",
+                Pooling::EvidenceWeighted => "evidence_weighted",
+            }
+            .to_string(),
+            model: model_fields(&value.selected_model).0.to_string(),
+            validation_mae: value.validation_mae,
+            validation_rmse: value.validation_rmse,
+            validation_half_step_mae: value.validation_half_step_mae,
+            test_mae: value.test_mae,
+            test_rmse: value.test_rmse,
+            test_half_step_mae: value.test_half_step_mae,
+            validation_coverage: value.validation_coverage,
+            test_coverage: value.test_coverage,
+            train_rows: count(value.train_rows),
+            validation_rows: count(value.validation_rows),
+            test_rows: count(value.test_rows),
+            train_feature_identities: count(value.train_feature_identities),
+            interaction_pairs: count(value.interaction_pairs),
+            strata: value.strata.iter().map(FamilyStratumDto::from).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct FamilyComparisonDto {
+    pub timing: String,
+    pub status: String,
+    pub selected_family: String,
+    pub families: Vec<FamilyBacktestDto>,
+}
+
+impl From<&FamilyComparison> for FamilyComparisonDto {
+    fn from(value: &FamilyComparison) -> Self {
+        Self {
+            timing: value.timing.label().to_string(),
+            status: backtest_status_str(value.status).to_string(),
+            selected_family: value.selected_family.label().to_string(),
+            families: value.families.iter().map(FamilyBacktestDto::from).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct ConfoundingReportDto {
+    pub straddling_series: i64,
+    pub straddling_rows: i64,
+    pub held_out_rows: i64,
+    pub held_out_rows_with_creator_and_tag_evidence: i64,
+    pub merged_identity_features: i64,
+    pub series_grouped_minus_chronological_test_mae: Option<f64>,
+}
+
+impl From<&ConfoundingReport> for ConfoundingReportDto {
+    fn from(value: &ConfoundingReport) -> Self {
+        Self {
+            straddling_series: count(value.straddling_series),
+            straddling_rows: count(value.straddling_rows),
+            held_out_rows: count(value.held_out_rows),
+            held_out_rows_with_creator_and_tag_evidence: count(
+                value.held_out_rows_with_creator_and_tag_evidence,
+            ),
+            merged_identity_features: count(value.merged_identity_features),
+            series_grouped_minus_chronological_test_mae: value
+                .series_grouped_minus_chronological_test_mae,
         }
     }
 }
@@ -132,6 +264,10 @@ pub struct BacktestDto {
     pub test_rows: i64,
     pub usable_rows: i64,
     pub series_grouped: SeriesGroupedBacktestDto,
+    pub retrospective: FamilyComparisonDto,
+    pub as_of_rating: FamilyComparisonDto,
+    pub series_grouped_families: FamilyComparisonDto,
+    pub confounding: ConfoundingReportDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -185,6 +321,11 @@ fn model_fields(model: &SelectedModel) -> (&'static str, Option<String>) {
         SelectedModel::CreatorMeanRidge => ("creator_mean_ridge", None),
         SelectedModel::CombinedMeanRidge => ("combined_mean_ridge", None),
         SelectedModel::CombinedExtremaRidge => ("combined_extrema_ridge", None),
+        SelectedModel::ProviderMeanRidge => ("provider_mean_ridge", None),
+        SelectedModel::TagMeanRidge => ("tag_mean_ridge", None),
+        SelectedModel::CreatorExtremaRidge => ("creator_extrema_ridge", None),
+        SelectedModel::TagExtremaRidge => ("tag_extrema_ridge", None),
+        SelectedModel::CombinedInteractionRidge => ("combined_interaction_ridge", None),
         SelectedModel::SemanticMeanEqual => ("semantic_mean_equal", None),
         SelectedModel::PersonalMean => ("personal_mean", None),
         SelectedModel::EqualNamespaces => ("equal_namespaces", None),
@@ -229,6 +370,10 @@ fn backtest_dto(report: &BacktestReport) -> BacktestDto {
             validation_rows: count(report.series_grouped_validation_rows),
             test_rows: count(report.series_grouped_test_rows),
         },
+        retrospective: FamilyComparisonDto::from(&report.retrospective),
+        as_of_rating: FamilyComparisonDto::from(&report.as_of_rating),
+        series_grouped_families: FamilyComparisonDto::from(&report.series_grouped_families),
+        confounding: ConfoundingReportDto::from(&report.confounding),
     }
 }
 
