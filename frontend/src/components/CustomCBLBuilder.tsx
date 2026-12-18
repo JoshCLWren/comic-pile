@@ -122,22 +122,28 @@ export default function CustomCBLBuilder({
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [mode, setMode] = useState<ReadingListMode>(DEFAULT_MODE)
-  // #7229: the reader-owned preferred default for future new lists. Unset on
-  // the server means the effective strict default; changing it here persists
-  // it through the same preferences endpoint the backend reads on creation
-  // and adoption.
-  const [preferredDefaultMode, setPreferredDefaultMode] = useState<ReadingListMode>(DEFAULT_MODE)
+  // #7229: the reader-owned preferred default for future new lists. The
+  // preference is account-level, so it is read once per mount; `null` means
+  // it has not loaded (or failed) and the strict default stands. Changing it
+  // here persists it through the same preferences endpoint the backend reads
+  // on creation and adoption.
+  const [preferredDefaultMode, setPreferredDefaultMode] = useState<ReadingListMode | null>(null)
   useEffect(() => {
     let cancelled = false
     preferencesApi.get().then((prefs) => {
       const m = prefs?.default_reading_list_mode
       if (!cancelled && (m === 'strict' || m === 'loose' || m === 'unordered')) {
         setPreferredDefaultMode(m)
-        setMode((current) => (loadedListId === null && current === DEFAULT_MODE ? m : current))
       }
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [loadedListId])
+  }, [])
+  // A new, unsaved list preselects the preferred default; a loaded list keeps
+  // its own mode.
+  useEffect(() => {
+    if (preferredDefaultMode === null || loadedListId !== null) return
+    setMode((current) => (current === DEFAULT_MODE ? preferredDefaultMode : current))
+  }, [preferredDefaultMode, loadedListId])
   const savePreferredDefaultMode = (next: ReadingListMode) => {
     setPreferredDefaultMode(next)
     preferencesApi.patch({ default_reading_list_mode: next }).catch(() => {
@@ -322,7 +328,7 @@ export default function CustomCBLBuilder({
       setLoadedListId(null)
       setName('')
       setDescription('')
-      setMode(preferredDefaultMode)
+      setMode(preferredDefaultMode ?? DEFAULT_MODE)
       setEntries([])
       setMessage('Custom CBL deleted.')
     },
@@ -921,7 +927,7 @@ export default function CustomCBLBuilder({
             Default for new lists
             <select
               aria-label="Default for new lists"
-              value={preferredDefaultMode}
+              value={preferredDefaultMode ?? DEFAULT_MODE}
               onChange={(event) => {
                 const next = event.target.value
                 if (next === 'strict' || next === 'loose' || next === 'unordered') savePreferredDefaultMode(next)

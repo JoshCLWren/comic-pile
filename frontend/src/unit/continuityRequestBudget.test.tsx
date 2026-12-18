@@ -58,6 +58,9 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
   if (path === '/api/v2/threads') {
     return { threads: [], next_page_token: null, total: 0 }
   }
+  if (path === '/api/v2/users/me/preferences') {
+    return { user_id: 1, default_reading_list_mode: 'strict' }
+  }
   if (path === '/api/v2/readingOrderGroups') return []
   if (path === '/api/v2/releases/sources') return []
   if (path === '/api/v2/releases/sources/candidates') return { candidates: [] }
@@ -117,6 +120,8 @@ const GET = (path: string, params: Record<string, string | number> = {}) =>
   canonicalUrl('GET', path, canonicalQuery(params))
 
 const TAGS_CATALOG = GET('/api/v2/tags')
+// The editor reads the reader's preferred default list mode once per mount (#7229).
+const USER_PREFERENCES = GET('/api/v2/users/me/preferences')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_ABANDONMENTS = GET('/api/v2/reading-lists/7/abandonments')
