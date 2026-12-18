@@ -20200,6 +20200,9 @@
           "404": {
             "description": "Thread not found"
           },
+          "409": {
+            "description": "Conversion would introduce a reading cycle; nothing changed"
+          },
           "422": {
             "description": "Request validation failed"
           },
