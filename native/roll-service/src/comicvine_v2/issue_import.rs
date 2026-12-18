@@ -460,7 +460,7 @@ pub async fn import_issue(
 /// Record a confirmed ComicVine series mapping for a newly imported issue
 /// thread, mirroring series import, so the next issue of the same volume joins
 /// it instead of creating another near-duplicate series.
-async fn record_series_mapping(
+pub(crate) async fn record_series_mapping(
     tx: &Transaction<'_>,
     thread_id: i32,
     volume_id: i32,

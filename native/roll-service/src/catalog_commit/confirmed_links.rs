@@ -2,6 +2,7 @@
 //! Never replace another reader's evidence or infer a run from a title.
 
 use super::{db, ApiError, USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE};
+use crate::comicvine_global_identity;
 use tokio_postgres::Transaction;
 
 pub(super) async fn persist(
@@ -33,19 +34,35 @@ pub(super) async fn persist(
     if provider != "comicvine" || thread_ids.is_empty() {
         return Ok(());
     }
+    let publisher_key = tx
+        .query_opt(
+            "SELECT metadata_json #>> '{publisher,name}' FROM external_identities
+             WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'series'",
+            &[&series_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .and_then(|row| row.get::<_, Option<String>>(0))
+        .unwrap_or_default();
+    let publisher_key = comicvine_global_identity::publisher_key(Some(&publisher_key));
+
     // Separate statements let ON CONFLICT losers see the winning row at READ COMMITTED.
     tx.execute(
         "INSERT INTO global_comicvine_series_mappings
              (identity_key, external_identity_id, edition_key, publisher_key, volume_key, status, provenance_source)
          SELECT 'identity:comicvine:series:' || external_id, id,
-                'series-edition:comicvine:' || external_id, '', external_id, 'confirmed', 'user_series_confirmation'
+                'series-edition:comicvine:' || external_id, $4, external_id, 'confirmed', 'user_series_confirmation'
          FROM external_identities
          WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'series'
            AND EXISTS (SELECT 1 FROM thread_external_series_mappings m JOIN threads t ON t.id = m.thread_id
                        WHERE t.user_id = $2 AND t.id = ANY($3::int[]) AND m.status = 'confirmed'
                          AND m.external_identity_id = $1)
-         ON CONFLICT (external_identity_id) DO NOTHING",
-        &[&series_id, &user_id, &thread_ids],
+         ON CONFLICT (external_identity_id) DO UPDATE SET
+           status = 'confirmed',
+           provenance_source = EXCLUDED.provenance_source,
+           updated_at = NOW()
+         WHERE global_comicvine_series_mappings.status IS DISTINCT FROM 'confirmed'",
+        &[&series_id, &user_id, &thread_ids, &publisher_key],
     )
     .await
     .map_err(db::query_error)?;
@@ -79,7 +96,12 @@ pub(super) async fn persist(
                        WHERE i.id = ANY($3::int[]) AND t.user_id = $4 AND t.global_series_mapping_id = p.id
                          AND m.status = 'confirmed' AND m.external_identity_id = e.id)
          ORDER BY e.id
-         ON CONFLICT (external_identity_id) DO NOTHING",
+         ON CONFLICT (external_identity_id) DO UPDATE SET
+           status = 'confirmed',
+           provenance_source = EXCLUDED.provenance_source,
+           updated_at = NOW()
+         WHERE global_comicvine_issue_mappings.status IS DISTINCT FROM 'confirmed'
+           AND global_comicvine_issue_mappings.series_mapping_id = EXCLUDED.series_mapping_id",
         &[&series_id, &identity_ids, &issue_ids, &user_id],
     )
     .await
@@ -95,7 +117,7 @@ pub(super) async fn persist(
          WHERE i.id = a.issue_id AND i.thread_id = t.id AND t.user_id = $3
            AND i.global_issue_mapping_id IS NULL AND i.merged_into_issue_id IS NULL
            AND e.metadata_json #>> '{volume,id}' = v.external_id
-           AND public.normalize_comicvine_issue_label(e.metadata_json->>'issue_number') = g.issue_number_key
+           AND public.normalize_comicvine_issue_label(e.metadata_json->>'issue_number') = public.normalize_comicvine_issue_label(g.issue_number_key)
            AND p.external_identity_id = $4 AND p.status = 'confirmed' AND g.status = 'confirmed'
            AND EXISTS (SELECT 1 FROM issue_external_identity_mappings m
                        WHERE m.issue_id = i.id AND m.status = 'confirmed' AND m.external_identity_id = a.identity_id)
@@ -311,6 +333,118 @@ mod tests {
             mapping_103.get::<_, String>("issue_number_key"),
             "2b",
             "issue 103 with provider issue_number '2B' should link to a mapping with issue_number_key '2b', not '2'"
+        );
+    }
+
+    /// #7294 / AGENTS.md: new writer must have a concurrent DB regression test
+    /// against a real sibling writer covering its actual writes. Races
+    /// `confirmed_links::persist` against the comicvine issue-import sibling
+    /// writer that also owns `thread_external_series_mappings`.
+    #[tokio::test]
+    async fn concurrent_persist_races_issue_import_series_mapping_sibling() {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _db = crate::test_support::reset_for_test(&state).await;
+        let mut first = state.pool.get().await.expect("first connection");
+        let mut second = state.pool.get().await.expect("second connection");
+        first
+            .batch_execute(
+                r#"INSERT INTO users (id, username, created_at, is_admin)
+                 VALUES (1, 'concurrent-confirmed-links', now(), false);
+                 INSERT INTO threads
+                     (id, user_id, title, issues_remaining, queue_position, status,
+                      total_issues, created_at, is_blocked, is_test, manual_creator_credits,
+                      queue_position_is_manual)
+                 VALUES (10, 1, 'Concurrent Series', 1, 1, 'active', 1, now(), false, false,
+                         '[]', false);
+                 INSERT INTO issues
+                     (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (100, 10, '1', 'unread', now(), 1);
+                 INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json,
+                      created_at, updated_at)
+                 VALUES (10, 'comicvine', 'series', '10',
+                         'https://comicvine.example/volume/4050-10',
+                         '{"name":"Concurrent Series","publisher":{"id":9,"name":"Pub"}}'::jsonb,
+                         now(), now());
+                 INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json,
+                      created_at, updated_at)
+                 VALUES (100, 'comicvine', 'issue', 'issue-100',
+                         'https://comicvine.example/issue-100',
+                         '{"name":"Concurrent Issue","volume":{"id":10,"name":"Concurrent Series"},"issue_number":"1"}'::jsonb,
+                         now(), now());
+                 INSERT INTO issue_external_identity_mappings
+                     (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
+                 VALUES (100, 100, 'confirmed', 'test', 1.0, now(), now(), '{}'::jsonb);"#,
+            )
+            .await
+            .expect("seed concurrent confirmed_links fixture");
+
+        let (persist_result, sibling_result) = tokio::join!(
+            async {
+                let tx = first.transaction().await.expect("persist transaction");
+                let result = persist(&tx, 1, "comicvine", 10, &[10], &[100], &[100]).await;
+                if result.is_ok() {
+                    tx.commit().await.expect("persist commit");
+                }
+                result
+            },
+            async {
+                let tx = second.transaction().await.expect("sibling transaction");
+                let result =
+                    crate::comicvine_v2::issue_import::record_series_mapping(&tx, 10, 10).await;
+                if result.is_ok() {
+                    tx.commit().await.expect("sibling commit");
+                }
+                result
+            }
+        );
+
+        persist_result.expect("confirmed_links::persist under sibling race");
+        sibling_result.expect("issue_import sibling under confirmed_links race");
+
+        // Persist's actual writes must have taken effect: canonical series/issue
+        // mappings and thread/issue pointers linked to the exact confirmed identity.
+        let row = first
+            .query_one(
+                "SELECT t.global_series_mapping_id, i.global_issue_mapping_id,
+                        g.external_identity_id AS issue_identity_id,
+                        s.external_identity_id AS series_identity_id,
+                        g.issue_number_key, g.status
+                 FROM threads t
+                 JOIN issues i ON i.thread_id = t.id
+                 JOIN global_comicvine_issue_mappings g ON g.id = i.global_issue_mapping_id
+                 JOIN global_comicvine_series_mappings s ON s.id = t.global_series_mapping_id
+                 WHERE t.id = 10 AND i.id = 100",
+                &[],
+            )
+            .await
+            .expect("canonical links persisted");
+        assert!(
+            row.get::<_, Option<i32>>(0).is_some(),
+            "thread global series pointer"
+        );
+        assert!(
+            row.get::<_, Option<i32>>(1).is_some(),
+            "issue global issue pointer"
+        );
+        assert_eq!(row.get::<_, i32>(2), 100, "issue identity");
+        assert_eq!(row.get::<_, i32>(3), 10, "series identity");
+        assert_eq!(row.get::<_, String>(4), "1", "normalized issue key");
+        assert_eq!(row.get::<_, String>(5), "confirmed");
+
+        let mapping_count: i64 = first
+            .query_one(
+                "SELECT count(*) FROM thread_external_series_mappings
+                 WHERE thread_id = 10 AND external_identity_id = 10 AND status = 'confirmed'",
+                &[],
+            )
+            .await
+            .expect("thread mapping count")
+            .get(0);
+        assert_eq!(
+            mapping_count, 1,
+            "sibling + persist converge on one confirmed mapping"
         );
     }
 }
