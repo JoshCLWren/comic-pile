@@ -251,26 +251,27 @@ export function createCblSourcesApi(client: HttpClient) {
       return typedOperation(client, 'get', CBL_SOURCES_PATH, { query })
     },
     /** Read one shared source list and its ordered occurrences (read-only). */
-    detail: (listId: number, options?: { offset?: number; limit?: number }) =>
-      typedOperation(client, 'get', '/api/v2/cblSources/{source_id}', {
+    detail: (listId: number, options?: { offset?: number; limit?: number }) => {
+      const query: { offset?: string; limit?: string } = {}
+      if (options?.offset !== undefined) query.offset = String(options.offset)
+      if (options?.limit !== undefined) query.limit = String(options.limit)
+      return typedOperation(client, 'get', '/api/v2/cblSources/{source_id}', {
         path: { source_id: listId },
-        query: {
-          ...(options?.offset !== undefined ? { offset: String(options.offset) } : {}),
-          ...(options?.limit !== undefined ? { limit: String(options.limit) } : {}),
-        },
-      }),
+        query,
+      })
+    },
     /** Find every shared source occurrence that holds one exact Comic Vine issue ID. */
     findByComicvineIssue: (
       comicvineIssueId: string,
       options?: { offset?: number; limit?: number },
-    ) =>
-      typedOperation(client, 'get', CBL_OCCURRENCES_PATH, {
-        query: {
-          filter: `comicvine_issue_id:${comicvineIssueId}`,
-          ...(options?.offset !== undefined ? { offset: String(options.offset) } : {}),
-          ...(options?.limit !== undefined ? { limit: String(options.limit) } : {}),
-        },
-      }),
+    ) => {
+      const query: { filter: string; offset?: string; limit?: string } = {
+        filter: `comicvine_issue_id:${comicvineIssueId}`,
+      }
+      if (options?.offset !== undefined) query.offset = String(options.offset)
+      if (options?.limit !== undefined) query.limit = String(options.limit)
+      return typedOperation(client, 'get', CBL_OCCURRENCES_PATH, { query })
+    },
     /** Rank shared sources by distinct coverage and relative order. */
     compare: async (comicvineIssueIds: string[], limit = 50) => {
       const response = await typedOperation(client, 'post', '/api/v2/cblSources:compare', {

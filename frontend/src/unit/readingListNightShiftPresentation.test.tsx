@@ -309,6 +309,7 @@ it('distinguishes an unavailable summary from an actual zero-read list', async (
       updated_at: '2026-12-03T00:00:00Z',
     },
     // A response without summary fields must not claim zero reads.
+    // SAFETY: The API omits summary fields on older responses; this fixture models that shape deliberately.
     {
       id: 8,
       name: 'Unavailable progress',
