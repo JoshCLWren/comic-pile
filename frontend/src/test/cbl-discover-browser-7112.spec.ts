@@ -110,6 +110,17 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
       await expect(firstRow.getByText('vol 996001010')).toBeVisible()
 
       const addButton = page.getByRole('button', { name: 'Add to my reading lists', exact: true })
+      // #7112 A3: the reader-facing Add action must precede the ordered-issues
+      // detail panel and its first position in DOM and reading order.
+      const addBeforeOrderedIssues = await addButton.evaluate((add) => {
+        const orderedDetail = document.querySelector('[data-testid="cbl-source-detail"]')
+        const firstOrderedPosition = document.querySelector('[data-testid="cbl-source-entry-1"]')
+        if (!orderedDetail || !firstOrderedPosition) return false
+        return [orderedDetail, firstOrderedPosition].every((target) =>
+          (add.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        )
+      })
+      expect(addBeforeOrderedIssues).toBe(true)
       const addBox = await addButton.boundingBox()
       expect(addBox).not.toBeNull()
       expect(addBox!.height).toBeGreaterThanOrEqual(44)
