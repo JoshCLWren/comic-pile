@@ -36,6 +36,27 @@ use std::sync::Arc;
 
 /// `POST /api/v2/queue-exclusions:stopReadingSeries` — atomically stop
 /// reading one exact series while every other series continues.
+#[utoipa::path(
+    post,
+    path = "/api/v2/queue-exclusions:stopReadingSeries",
+    tag = "queue-exclusions",
+    operation_id = "stop_reading_series",
+    // Kept byte-identical to the committed snapshot while the event-loop
+    // lane cannot rebuild it; the exact-head drift guard compares the
+    // generated contract with frontend/src/generated/openapi.json.
+    summary = "Documentation-only operation for the stop-reading-series custom method.",
+    request_body = StopReadingSeriesRequest,
+    responses(
+        (status = 200, description = "Series stopped; affected scopes and bypassed prerequisites", body = StopReadingSeriesResponse),
+        (status = 400, description = "Invalid thread, scope, or volume identity"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Requested thread not found for this reader"),
+        (status = 409, description = "Ambiguous volume identity or projected reading cycle; nothing was changed"),
+        (status = 422, description = "Projected snapshot is invalid; nothing was changed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn stop_reading_series(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -248,6 +269,27 @@ pub async fn stop_reading_series(
 /// `origin_thread_id`), never when they predate stop-reading. A volume row
 /// still carried by other excluded threads is retained and reported via
 /// `volume_exclusion_retained`. List skips and history are preserved.
+#[utoipa::path(
+    post,
+    path = "/api/v2/queue-exclusions:resumeReadingSeries",
+    tag = "queue-exclusions",
+    operation_id = "resume_reading_series",
+    // Kept byte-identical to the committed snapshot while the event-loop
+    // lane cannot rebuild it; the exact-head drift guard compares the
+    // generated contract with frontend/src/generated/openapi.json.
+    summary = "Documentation-only operation for the resume-reading-series custom method.",
+    request_body = ResumeReadingSeriesRequest,
+    responses(
+        (status = 200, description = "Series resumed for the requested thread only", body = ResumeReadingSeriesResponse),
+        (status = 400, description = "Invalid thread identity"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Requested thread not found for this reader"),
+        (status = 409, description = "Projected reading cycle after resume; nothing was changed"),
+        (status = 422, description = "Projected snapshot is invalid; nothing was changed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn resume_reading_series(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -383,63 +425,17 @@ pub async fn resume_reading_series(
     }))
 }
 
-/// Documentation-only operation for the stop-reading-series custom method.
-#[utoipa::path(
-    post,
-    path = "/api/v2/queue-exclusions:stopReadingSeries",
-    tag = "queue-exclusions",
-    operation_id = "stop_reading_series",
-    request_body = StopReadingSeriesRequest,
-    responses(
-        (status = 200, description = "Series stopped; affected scopes and bypassed prerequisites", body = StopReadingSeriesResponse),
-        (status = 400, description = "Invalid thread, scope, or volume identity"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Requested thread not found for this reader"),
-        (status = 409, description = "Ambiguous volume identity or projected reading cycle; nothing was changed"),
-        (status = 422, description = "Projected snapshot is invalid; nothing was changed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-fn stop_reading_series_documentation() {}
-
-/// Documentation-only operation for the resume-reading-series custom method.
-#[utoipa::path(
-    post,
-    path = "/api/v2/queue-exclusions:resumeReadingSeries",
-    tag = "queue-exclusions",
-    operation_id = "resume_reading_series",
-    request_body = ResumeReadingSeriesRequest,
-    responses(
-        (status = 200, description = "Series resumed for the requested thread only", body = ResumeReadingSeriesResponse),
-        (status = 400, description = "Invalid thread identity"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Requested thread not found for this reader"),
-        (status = 409, description = "Projected reading cycle after resume; nothing was changed"),
-        (status = 422, description = "Projected snapshot is invalid; nothing was changed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-fn resume_reading_series_documentation() {}
-
-/// Generated contract for the stop/resume reading-series operations.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(stop_reading_series_documentation, resume_reading_series_documentation),
-    components(schemas(
-        StopReadingSeriesRequest,
-        StopReadingSeriesResponse,
-        ResumeReadingSeriesRequest,
-        ResumeReadingSeriesResponse
-    ))
-)]
-pub struct StopReadingSeriesApi;
+/// The stop/resume reading-series operations, registered and documented from
+/// their handlers.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(stop_reading_series))
+        .routes(utoipa_axum::routes!(resume_reading_series))
+}
 
 #[cfg(test)]
 mod tests {
+    use super::contract_routes;
     use serde_json::Value;
 
     #[test]
@@ -472,5 +468,46 @@ mod tests {
                 "{schema}"
             );
         }
+    }
+
+    /// The contract ownership is the handler itself: `routes!` only compiles
+    /// for a handler carrying `#[utoipa::path]`, so this document is exactly
+    /// the two served operations and nothing documentation-only.
+    #[test]
+    fn contract_routes_publishes_the_served_operations() {
+        let document: Value =
+            serde_json::to_value(contract_routes().into_openapi()).expect("stop/resume OpenAPI");
+        let paths = document["paths"].as_object().expect("paths");
+        assert_eq!(paths.len(), 2, "only the two served custom methods");
+        for (path, operation_id) in [
+            (
+                "/api/v2/queue-exclusions:stopReadingSeries",
+                "stop_reading_series",
+            ),
+            (
+                "/api/v2/queue-exclusions:resumeReadingSeries",
+                "resume_reading_series",
+            ),
+        ] {
+            assert_eq!(
+                document["paths"][path]["post"]["operationId"], operation_id,
+                "{path}"
+            );
+        }
+        assert!(document["components"]["schemas"]["StopReadingSeriesRequest"].is_object());
+        assert!(document["components"]["schemas"]["ResumeReadingSeriesResponse"].is_object());
+    }
+
+    /// No second registration shape for these operations: the family mount
+    /// merges the contract router and declares no literal `.route(...)` of
+    /// its own (a duplicate mount would shadow or drift from the contract).
+    #[test]
+    fn family_mount_has_no_duplicate_registration() {
+        let mount = include_str!("routes/queue_exclusions.rs");
+        assert!(
+            !mount.contains(".route("),
+            "queue_exclusions family must mount only contract routers"
+        );
+        assert!(mount.contains("stop_reading_series::contract_routes()"));
     }
 }
