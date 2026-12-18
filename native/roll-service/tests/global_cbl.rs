@@ -283,6 +283,7 @@ async fn template_edits_do_not_rewrite_existing_participation() {
     )
     .await
     .unwrap();
+    drop(conn);
 
     let b_path = format!("/api/v2/reading-lists/{b_list_id}");
     let (status, b_loose) = authed(&state, "GET", &b_path, &reader_b, None).await;
@@ -329,6 +330,7 @@ async fn template_edits_do_not_rewrite_existing_participation() {
     assert_eq!(b_before["mode"], "strict");
     assert_eq!(a_before["mode"], "loose");
 
+    let conn = state.pool.get().await.unwrap();
     let old_revision =
         metadata::rename_metadata_then_edit_entries(&state, &authority, &conn, b_list_id).await;
 
