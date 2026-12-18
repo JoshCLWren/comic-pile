@@ -1046,6 +1046,7 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
       store_date: null,
       creators: [],
       story_arcs: [],
+      metadata_status: 'complete',
       ...overrides,
     }
   }
