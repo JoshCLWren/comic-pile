@@ -1438,6 +1438,30 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         ))
 }
 
+/// Emit the handler-registered issue read-state contract with the stable
+/// domain metadata this artifact is checked in under.
+pub fn issue_read_state_openapi() -> utoipa::openapi::OpenApi {
+    let mut doc = contract_routes().into_openapi();
+    doc.info.title = "ComicPile native issue read-state v2 API".to_string();
+    doc.info.description = Some(
+        "Generated contract for the native issue read-state, position and reader-context resources."
+            .to_string(),
+    );
+    doc.info.version = "2.0.0".to_string();
+    doc.info.contact = None;
+    doc.info.license = Some(utoipa::openapi::license::License::new(""));
+    let components = doc.components.get_or_insert_with(Default::default);
+    components.add_security_scheme(
+        "HTTPBearer",
+        utoipa::openapi::security::SecurityScheme::Http(
+            utoipa::openapi::security::Http::new(
+                utoipa::openapi::security::HttpAuthScheme::Bearer,
+            ),
+        ),
+    );
+    doc
+}
+
 #[cfg(test)]
 mod contract_tests;
 
@@ -1523,8 +1547,8 @@ mod tests {
     }
 
     #[test]
-    fn contract_documents_every_operation_and_stays_current() {
-        let document = serde_json::to_value(contract_routes().into_openapi()).unwrap();
+    fn checked_in_issue_read_state_contract_is_current() {
+        let document = serde_json::to_value(issue_read_state_openapi()).unwrap();
         for path in [
             "/api/v2/issues/{issue_id}/read-markers",
             "/api/v2/issues/{issue_id}/position",
@@ -1536,14 +1560,15 @@ mod tests {
         ] {
             assert!(document["paths"].get(path).is_some(), "{path}");
         }
-        use std::io::Write;
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("contracts")
-            .join("issue-read-state-v2.openapi.json");
-        let generated = contract_routes().into_openapi().to_pretty_json().unwrap();
-        std::fs::File::create(&path)
-            .and_then(|mut f| f.write_all(generated.as_bytes()))
-            .expect("write contract");
+        let generated = issue_read_state_openapi()
+            .to_pretty_json()
+            .expect("serializable OpenAPI document");
+        let checked_in = include_str!("../../../native/contracts/issue-read-state-v2.openapi.json");
+        assert_eq!(
+            checked_in.trim_end(),
+            generated.trim_end(),
+            "Regenerate native/contracts/issue-read-state-v2.openapi.json from \
+             native/roll-service/src/issue_read_state.rs (issue_read_state_openapi)"
+        );
     }
 }

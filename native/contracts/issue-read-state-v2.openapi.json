@@ -1,17 +1,12 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "utoipa-axum",
-    "description": "Utoipa's axum bindings for seamless integration for the two",
-    "contact": {
-      "name": "Juha Kukkonen",
-      "email": "juha7kukkonen@gmail.com"
-    },
+    "title": "ComicPile native issue read-state v2 API",
+    "description": "Generated contract for the native issue read-state, position and reader-context resources.",
     "license": {
-      "name": "MIT OR Apache-2.0",
-      "identifier": "MIT OR Apache-2.0"
+      "name": ""
     },
-    "version": "0.3.0"
+    "version": "2.0.0"
   },
   "paths": {
     "/api/v2/issue-read-marker-removals": {
@@ -977,6 +972,12 @@
             ]
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   }
