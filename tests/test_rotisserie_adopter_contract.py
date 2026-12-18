@@ -1,9 +1,4 @@
-"""Comic Pile's side of the Rotisserie factory contract.
-
-The factory code and its tests live in JoshCLWren/rotisserie. These checks cover
-what stays in this repository: app workflows the factory relies on, the
-installed factory workflows, and the adopter configuration.
-"""
+"""Comic Pile side of the Rotisserie factory contract (app/adopter checks only)."""
 
 from __future__ import annotations
 
@@ -21,9 +16,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 RUNTIME_STEP = "rotisserie-factory-runtime"
 REUSABLE = re.compile(r"^JoshCLWren/rotisserie/\.github/workflows/(?P<name>[a-z0-9-]+\.yml)@main$")
 
-# Callers Rotisserie's installer has retired (factory/install/install.py RETIRED).
-# The installer deletes them from adopters, and a caller whose reusable workflow is
-# gone fails on dispatch, so a surviving copy is stale scaffolding.
+# Callers retired by Rotisserie's installer (a surviving copy would dispatch a missing reusable).
 RETIRED_CALLERS: Final = frozenset({"free-model-factory-run.yml", "factory-completion-drain.yml"})
 
 
