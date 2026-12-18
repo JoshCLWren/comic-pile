@@ -903,6 +903,21 @@ async fn local_edges(
 }
 
 /// `GET /api/v2/issues/{issue_id}/reader-context`
+#[utoipa::path(
+    get,
+    path = "/api/v2/issues/{issue_id}/reader-context",
+    tag = "issues",
+    operation_id = "issue_read_state_reader_context",
+    params(("issue_id" = i32, Path, description = "Owned Issue identifier")),
+    responses(
+        (status = 200, description = "Bounded reader context", body = ReaderContextResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Issue not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_issue_reader_context(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,

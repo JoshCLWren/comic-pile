@@ -3924,6 +3924,152 @@ async fn import_series_orders_numbered_issues_naturally_and_marks_all_read() {
 }
 
 #[tokio::test]
+async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-series-cycle").await;
+    set_key(true);
+    let (_, issue_ten, issue_two) = {
+        let conn = state.pool.get().await.unwrap();
+        let thread_id: i32 = conn
+            .query_one(
+                "INSERT INTO threads (title, issues_remaining, total_issues, queue_position, \
+                 status, user_id) VALUES ('Reused', 2, 2, 1, 'active', $1) RETURNING id",
+                &[&user_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let issue_ten: i32 = conn
+            .query_one(
+                "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
+                 VALUES ($1, '10', 1, 'unread', NOW()) RETURNING id",
+                &[&thread_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let issue_two: i32 = conn
+            .query_one(
+                "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
+                 VALUES ($1, '2', 2, 'unread', NOW()) RETURNING id",
+                &[&thread_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        let identity: i32 = conn
+            .query_one(
+                "INSERT INTO external_identities \
+                    (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+                 VALUES ('comicvine', 'series', '71', '{}'::json, NOW(), NOW()) RETURNING id",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        conn.execute(
+            "INSERT INTO thread_external_series_mappings \
+                (thread_id, external_identity_id, status, evidence_source, confidence, \
+                 created_at, updated_at) \
+             VALUES ($1, $2, 'confirmed', 'test', 1.0, NOW(), NOW())",
+            &[&thread_id, &identity],
+        )
+        .await
+        .unwrap();
+        (thread_id, issue_ten, issue_two)
+    };
+    // The current series order is 10 -> 2, matching this strict list.
+    let (status, list) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/reading-lists",
+            &token,
+            &csrf,
+            Some(json!({
+                "name": "Cycle order", "mode": "strict",
+                "issue_ids": [issue_ten, issue_two],
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{list:?}");
+    let list_id = list["id"].as_i64().unwrap() as i32;
+
+    let snapshot = "SELECT jsonb_build_array(
+        (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM threads t),
+        (SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM issues i),
+        (SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM external_identities e),
+        (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM thread_external_series_mappings m),
+        (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM issue_external_identity_mappings m),
+        (SELECT jsonb_agg(to_jsonb(l) ORDER BY id) FROM custom_cbl_lists l),
+        (SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM custom_cbl_entries e)
+    )::text";
+    let before: String = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(snapshot, &[])
+        .await
+        .unwrap()
+        .get(0);
+
+    // Natural re-seating moves "10" after "2" and inserts "1" first; the
+    // strict list still orders 10 before 2, so the final graph would cycle.
+    provider_ok(&state, json!({"results": {"id": 71, "name": "Collision"}}));
+    provider_ok(
+        &state,
+        json!({"number_of_total_results": 3, "results": [
+            roster_row(7101, "10", 71),
+            roster_row(7102, "2", 71),
+            roster_row(7103, "1", 71),
+        ]}),
+    );
+    let (status, refused) = send(
+        &state,
+        call(
+            "POST",
+            "/api/v2/comicvine/series:import",
+            &token,
+            &csrf,
+            Some(json!({"comicvine_volume_id": 71})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused:?}");
+    let detail = refused["detail"].as_str().unwrap();
+    assert!(detail.contains("Cycle order"), "{detail}");
+    assert!(detail.contains("Nothing was changed"), "{detail}");
+
+    let after: String = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(snapshot, &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(after, before, "a refused import must roll back as one unit");
+    let (status, graph) = send(&state, get("/api/v2/reading-graph", &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{graph:?}");
+    assert_eq!(graph["status"], "ok", "{graph:?}");
+    let entries: i64 = state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one(
+            "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1 AND issue_id = ANY($2)",
+            &[&list_id, &vec![issue_ten, issue_two]],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(entries, 2);
+}
+
+#[tokio::test]
 async fn series_import_retry_into_a_reading_order_does_not_overcount_items() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-retrycount").await;
     set_key(true);

@@ -32,6 +32,8 @@ function entry(issueId: number | null, position: number): CBLAdoptionPreviewEntr
     read_at: null,
     resolution_status: issueId === null ? 'unresolved' : 'resolved',
     is_duplicate_identity: false,
+    collection_excluded: false,
+    collection_exclusion_ids: [],
   }
 }
 

@@ -2,6 +2,9 @@ import { Link } from 'react-router-dom'
 import type { CBLSourceComparisonMatch } from '../services/api-cbl-sources'
 import { displayCblSourceTitle } from '../utils/cblSourceDisplay'
 
+/** Plain reader-facing label when a source has no readable title or path. */
+const FALLBACK_SOURCE_TITLE = 'CBL source'
+
 interface CblComparisonListProps {
   /** Ranked source comparisons, best match first. */
   candidates: CBLSourceComparisonMatch[]
@@ -56,7 +59,7 @@ export function CblComparisonList({
           candidate.matched_occurrence_count - candidate.matched_input_count
         const title =
           displayCblSourceTitle(candidate.list_name, candidate.source_path) ??
-          candidate.list_name
+          FALLBACK_SOURCE_TITLE
         return (
           <li
             key={candidate.list_id}
