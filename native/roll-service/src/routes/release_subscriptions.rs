@@ -41,12 +41,13 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
 
 #[cfg(test)]
 mod tests {
-    use crate::release_subscriptions::contract_routes;
+    use crate::release_subscriptions;
     use serde_json::json;
 
     #[test]
     fn reader_sync_contract_only_mounts_the_authenticated_manual_operations() {
-        let doc = serde_json::to_value(contract_routes().into_openapi()).unwrap();
+        let contract = release_subscriptions::contract_routes().into_openapi();
+        let doc = serde_json::to_value(contract).unwrap();
         let paths = doc["paths"].as_object().unwrap();
         assert_eq!(paths.len(), 2);
 
