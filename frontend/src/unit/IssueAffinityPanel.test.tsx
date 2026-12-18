@@ -45,6 +45,18 @@ function affinityResponse(overrides: Partial<IssueAffinityResponse> = {}): Issue
         effect: 0.1136,
         coefficient: 1,
         contribution: 0.1136,
+        sample_size: 3,
+        shrinkage: 8,
+      },
+    ],
+    feature_groups: [
+      {
+        namespace: 'creator:writer',
+        display_label: 'Creator Writer',
+        sources: ['creator_credits'],
+        known_features: 1,
+        total_features: 1,
+        coverage: 1,
       },
     ],
     backtest: {
@@ -188,6 +200,25 @@ describe('IssueAffinityPanel (#7023)', () => {
     renderPanel()
     expect(await screen.findByText('4.5 / 5')).toBeVisible()
     expect(screen.getByText('Based on your rating average · 4 rated comics')).toBeVisible()
+  })
+
+  it('renders a tag-only unmapped issue through the exact-issue operation', async () => {
+    affinityHandler = () => ({ data: affinityResponse({
+      model: 'tag_mean_ridge',
+      contributions: [{
+        namespace: 'custom', stable_id: 'tag:moody', display_label: 'moody',
+        effect: 0.5, coefficient: 1, contribution: 0.5, sample_size: 3, shrinkage: 8,
+      }],
+      feature_groups: [{
+        namespace: 'custom', display_label: 'Custom', sources: ['tag:9'],
+        known_features: 1, total_features: 1, coverage: 1,
+      }],
+    }) })
+    renderPanel()
+    expect(await screen.findByText('4.5 / 5')).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent('3 matching rated comics · custom')
+    expect(screen.queryByText(/writer/)).toBeNull()
+    expect(affinityRequests()).toBe(1)
   })
 
   it.each(['tag', 'future'])('uses the contributing namespace: %s', async (namespace) => {

@@ -15,6 +15,7 @@
 
 #![forbid(unsafe_code)]
 
+mod affinity_feature_group;
 pub mod affinity_handler;
 mod affinity_identity;
 pub mod affinity_loading;

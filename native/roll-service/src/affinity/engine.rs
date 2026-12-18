@@ -1,5 +1,6 @@
 //! Fitting and prediction engine for the affinity core (#7023 slice 1).
 
+use super::groups::feature_groups;
 use super::interactions::{interaction_pairs, with_interactions, with_target_interactions};
 use super::selection::{backtest_prepared, fit_nonnegative_ridge};
 use super::Pooling;
@@ -365,6 +366,7 @@ pub fn predict_affinity(
         matched_display_labels: Vec::new(),
         coefficients: Vec::new(),
         contributions: Vec::new(),
+        feature_groups: Vec::new(),
         selected_model,
         selected_family: family,
         backtest,
@@ -374,6 +376,7 @@ pub fn predict_affinity(
         // has a numeric estimate; with no usable history the only legal
         // default is 3.5/5.
         base.estimate = Some(DEFAULT_ESTIMATE);
+        base.feature_groups = feature_groups(&all_target, |_| false);
         return base;
     }
 
@@ -398,6 +401,7 @@ pub fn predict_affinity(
         base.coverage = known.len() as f64 / all_target.len() as f64;
     }
     let known_keys: BTreeSet<&FeatureKey> = known.iter().map(|(k, _)| *k).collect();
+    base.feature_groups = feature_groups(&all_target, |key| known_keys.contains(key));
     base.matching_evidence_issues = rows
         .iter()
         .filter(|row| row.features.keys().any(|k| known_keys.contains(&k)))
@@ -443,6 +447,8 @@ pub fn predict_affinity(
             effect,
             coefficient,
             contribution,
+            sample_size: fit.effects[*key].1,
+            shrinkage: cfg.shrinkage,
         });
     }
     let bounded = estimate.clamp(cfg.min_rating, cfg.max_rating);
