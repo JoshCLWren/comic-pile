@@ -298,11 +298,10 @@ async fn insert_item_inner(
 
 /// The reading-orders operations, registered from their handlers (#6759).
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(
-            list_reading_orders,
-            insert_reading_order_item
-        ))
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(
+        list_reading_orders,
+        insert_reading_order_item
+    ))
 }
 
 #[cfg(test)]
