@@ -211,7 +211,10 @@ export function sampleThrowSpatialLanding(
     + plan.waves.x * Math.sin(Math.PI * 2 * progress) * window
   const y = plan.start.y * baseScale + plan.initialDelta.y * h10 + plan.initialAcceleration.y * h20
     + plan.bounce * bounceLift(progress)
-  const z = plan.start.z * baseScale + plan.initialDelta.z * h10 + plan.initialAcceleration.z * h20
+  // Ease incoming depth momentum out over the first quarter so it cannot mask
+  // either lobe of the seeded depth wave. The envelope preserves launch derivatives.
+  const depthCarry = Math.max(0, 1 - 16 * s2) ** 3
+  const z = plan.start.z * baseScale + depthCarry * (plan.initialDelta.z * h10 + plan.initialAcceleration.z * h20)
     + plan.waves.z * Math.sin(Math.PI * 2 * progress) * window
   return {
     x: Math.max(-plan.bounds.x, Math.min(plan.bounds.x, x)),
