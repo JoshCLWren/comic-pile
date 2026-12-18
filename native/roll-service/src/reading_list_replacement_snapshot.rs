@@ -96,29 +96,8 @@ pub async fn get_latest_replacement_snapshot(
     }))
 }
 
-/// OpenAPI document for this resource family.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    info(title = "Reading List replacement snapshot", version = "1.0.0"),
-    paths(get_latest_replacement_snapshot),
-    components(schemas(ReplacementSnapshotLatestResponse)),
-    modifiers(&ReplacementSnapshotSecurityAddon)
-)]
-pub(crate) struct ReadingListReplacementSnapshotApi;
-
-struct ReplacementSnapshotSecurityAddon;
-
-impl utoipa::Modify for ReplacementSnapshotSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
+/// The replacement-snapshot operations, registered from their handlers (#6759).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(get_latest_replacement_snapshot))
 }
