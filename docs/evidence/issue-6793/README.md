@@ -1,6 +1,6 @@
 # Issue #6793 Roll landing-sequence evidence (post-#6860)
 
-**Status:** Local fix verified at `99bad96b` (2026-12-18), awaiting CI pass. Production acceptance remains open.
+**Status:** Prior local fix observed at `99bad96b` (2026-12-18); this branch awaits CI. Production acceptance remains open.
 
 This note records what was verified locally at the merged head (`bbc5875c4df702c07691309043c4597206ad4347`, which includes PR #6860, the first slice of this issue) and what remains outstanding. It is not a claim of deployed production acceptance.
 
@@ -49,7 +49,7 @@ The ROLL-022 selection is present in the `p1-p2` regression selection (`node fro
 
 ## Real-backend authenticated Roll Again (added after #7050)
 
-`frontend/src/test/issue-6793-authenticated-roll-again.spec.ts` (ROLL-022) now drives the same behavior against the real native API and a disposable PostgreSQL test database instead of Playwright-intercepted fixtures: a fresh authenticated user with two series on a d6 receives the typed plan `comic, comic, deep_cut, roll_again x3`, rolls through the real die until an offer commands a Roll Again landing, and asserts the lower-third announcement was painted for that exact face, the die stayed guarded, the activation issued exactly one `POST /api/v2/roll/offer` and no other Roll write, and Rate revealed the exact comic the offer named (settled-face identity matches the payload). Verified at `99bad96b` (exact head, 2026-12-18), after fixing the caption dedupe bug in `recordRollAgainCaptions` to capture all Roll Again announcements without deduplication, enabling accurate verification of the commanded face being announced on the lower third during the guarded animation.
+`frontend/src/test/issue-6793-authenticated-roll-again.spec.ts` (ROLL-022) now drives the same behavior against the real native API and a disposable PostgreSQL test database instead of Playwright-intercepted fixtures: a fresh authenticated user with two series on a d6 receives the typed plan `comic, comic, deep_cut, roll_again x3`, rolls through the real die until an offer commands a Roll Again landing, and asserts the lower-third announcement was painted for that exact face, the die stayed guarded, the activation issued exactly one `POST /api/v2/roll/offer` and no other Roll write, and Rate revealed the exact comic the offer named (settled-face identity matches the payload). The spec was previously observed passing at `99bad96b` (2026-12-18) after the caption-dedupe fix; this docs-only follow-up was not locally test-run (CI is the gate).
 
 ## Not recorded — remains outstanding
 
