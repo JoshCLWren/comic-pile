@@ -19166,7 +19166,8 @@
                   "$ref": "#/components/schemas/CBLCatalogBrowseResponse"
                 }
               }
-            }
+            },
+            "description": "Browsed or searched CBL catalog page"
           },
           "400": {
             "content": {
@@ -19175,7 +19176,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Invalid folder path"
           },
           "404": {
             "content": {
@@ -19184,7 +19186,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Folder not found"
           },
           "422": {
             "content": {
@@ -19193,7 +19196,8 @@
                   "$ref": "#/components/schemas/ValidationErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Query failed validation"
           },
           "503": {
             "content": {
@@ -19202,9 +19206,15 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "CBL catalog temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "`GET /api/v1/issue-identity/cbl-sources/browse`",
         "tags": [
           "issue-identity"
@@ -19305,7 +19315,8 @@
                   "$ref": "#/components/schemas/CBLFolderListingResponse"
                 }
               }
-            }
+            },
+            "description": "Folder listing with breadcrumbs and list counts"
           },
           "400": {
             "content": {
@@ -19314,7 +19325,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Invalid folder path"
           },
           "404": {
             "content": {
@@ -19323,7 +19335,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Folder not found"
           },
           "422": {
             "content": {
@@ -19332,7 +19345,8 @@
                   "$ref": "#/components/schemas/ValidationErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Query failed validation"
           },
           "503": {
             "content": {
@@ -19341,9 +19355,15 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "CBL catalog temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "`GET /api/v1/issue-identity/cbl-sources/folders`",
         "tags": [
           "issue-identity"
