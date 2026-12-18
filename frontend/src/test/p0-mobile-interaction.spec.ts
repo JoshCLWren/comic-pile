@@ -212,6 +212,9 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
         && url.searchParams.get('collection') === null
         && response.request().method() === 'GET'
     })
+    // The create guard below ends this test before the waiter is consumed, so
+    // its own timeout must not surface later as an unhandled rejection.
+    void refreshResponsePromise.catch(() => undefined)
     await page.getByRole('button', { name: /create series/i }).click()
 
     const createResponse = await createResponsePromise
