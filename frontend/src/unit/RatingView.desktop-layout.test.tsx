@@ -260,6 +260,7 @@ describe('RatingView desktop layout respects state instead of reserving fixed co
       store_date: null,
       creators: [],
       story_arcs: [],
+      metadata_status: 'complete',
     }
     const { container } = render(ratingView())
     const comicRegion = container.querySelector('[data-testid="rating-region-comic"]')

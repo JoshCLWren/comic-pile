@@ -76,6 +76,7 @@ function intelligence(imageUrl: string | null = 'https://example.test/saga-5.jpg
     store_date: null,
     creators: [],
     story_arcs: [],
+    metadata_status: 'complete',
   }
 }
 

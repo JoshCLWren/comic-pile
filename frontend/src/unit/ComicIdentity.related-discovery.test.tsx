@@ -50,6 +50,7 @@ function storedIntelligence(): ComicVineIssueIntelligence {
     store_date: null,
     creators: [{ name: 'Cached Writer', roles: ['writer'] }],
     story_arcs: [],
+    metadata_status: 'complete',
   }
 }
 

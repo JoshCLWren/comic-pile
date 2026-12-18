@@ -55,6 +55,7 @@ function intelligenceMetadata(
     store_date: STORE_DATE,
     creators: [],
     story_arcs: [],
+    metadata_status: 'complete',
     ...overrides,
   }
 }

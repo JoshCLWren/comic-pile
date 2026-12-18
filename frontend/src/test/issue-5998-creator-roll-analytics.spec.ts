@@ -44,6 +44,7 @@ function baseIntelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): 
     store_date: null,
     creators: [{ creator_id: 700, name: CREATOR_NAME, roles: ['writer'] }],
     story_arcs: [],
+    metadata_status: 'complete',
     ...overrides,
   }
 }

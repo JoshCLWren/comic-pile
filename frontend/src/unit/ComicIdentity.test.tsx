@@ -1405,6 +1405,7 @@ describe('cached non-2:3 cover ratio on image URL change', () => {
         store_date: null,
         creators: [],
         story_arcs: [],
+        metadata_status: 'complete',
       })
     queueIntelligenceOnce({
         comicvine_issue_id: '9002',
@@ -1419,6 +1420,7 @@ describe('cached non-2:3 cover ratio on image URL change', () => {
         store_date: null,
         creators: [],
         story_arcs: [],
+        metadata_status: 'complete',
       })
 
     const { rerender } = renderWithToast(<ComicIdentity issueId={1} />)
@@ -1472,6 +1474,7 @@ describe('ComicIdentity related comic discovery (#5961)', () => {
       store_date: null,
       creators: [],
       story_arcs: [],
+      metadata_status: 'complete',
       related_characters: [{
         kind: 'character',
         entity_id: 10,
@@ -1570,6 +1573,7 @@ describe('ComicIdentity related comic discovery (#5961)', () => {
       store_date: null,
       creators: [],
       story_arcs: [],
+      metadata_status: 'complete',
       // missing related_* fields entirely
     })
 
