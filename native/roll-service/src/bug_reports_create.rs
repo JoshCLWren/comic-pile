@@ -34,7 +34,6 @@ use axum::{
 };
 use serde::Serialize;
 use std::sync::Arc;
-use utoipa::OpenApi;
 
 /// AIP-133 Create response for `POST /api/v2/bugReports` (#5718).
 ///
@@ -133,16 +132,6 @@ pub(crate) async fn create_v2_with_issuer(
 }
 
 /// Mounted handler for `POST /api/v2/bugReports`.
-pub async fn create_v2(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    body: Bytes,
-) -> Result<Response, BugReportError> {
-    let issuer = production_issuer(&state);
-    create_v2_with_issuer(&state, user.id(), body, &issuer).await
-}
-
-/// Documentation-only operation for the canonical AIP-133 Create (#5718).
 #[utoipa::path(
     post,
     path = "/api/v2/bugReports",
@@ -159,13 +148,22 @@ pub async fn create_v2(
     ),
     security(("HTTPBearer" = []))
 )]
-#[allow(dead_code)]
-pub fn create_v2_documentation() {}
+pub async fn create_v2(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    body: Bytes,
+) -> Result<Response, BugReportError> {
+    let issuer = production_issuer(&state);
+    create_v2_with_issuer(&state, user.id(), body, &issuer).await
+}
 
-/// OpenAPI document for the canonical v2 bug-report collection.
+/// Mounts the bug report create endpoint from its annotated handler (#6765).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(create_v2))
+}
+
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(create_v2_documentation),
     components(schemas(
         ReportType,
         DiagnosticScreen,
@@ -179,11 +177,13 @@ pub fn create_v2_documentation() {}
     )),
     modifiers(&BugReportsSecurityAddon)
 )]
-pub struct BugReportsV2Api;
+struct BugReportsV2Doc;
 
 /// Mergeable v2 contract consumed by the canonical native OpenAPI aggregate.
 pub fn bug_reports_v2_openapi() -> utoipa::openapi::OpenApi {
-    BugReportsV2Api::openapi()
+    let mut doc = contract_routes().into_openapi();
+    doc = doc.merge_from(<BugReportsV2Doc as utoipa::OpenApi>::openapi());
+    doc
 }
 
 struct BugReportsSecurityAddon;
@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn v2_openapi_declares_standard_create_only() {
-        let document = serde_json::to_value(BugReportsV2Api::openapi()).expect("v2 openapi");
+        let document = serde_json::to_value(bug_reports_v2_openapi()).expect("v2 openapi");
         let paths = document["paths"].as_object().expect("paths");
         assert_eq!(paths.len(), 1, "v2 contract must not republish v1 aliases");
         let operation = &document["paths"]["/api/v2/bugReports"]["post"];

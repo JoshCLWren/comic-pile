@@ -102,7 +102,19 @@ fn unprocessable(detail: impl Into<String>) -> ApiError {
     ApiError::Unprocessable(detail.into())
 }
 
-/// Serve `GET /api/v2/reading-orders/`.
+/// List the caller's reading orders.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-orders/",
+    tag = "reading-orders",
+    operation_id = "reading_orders_list",
+    responses(
+        (status = 200, description = "Reading orders owned by the caller, ordered by name", body = ReadingOrderListResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn list_reading_orders(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -161,7 +173,23 @@ fn apply_insert(items: &mut [ItemRow], thread_id: i32, target_pos: i32) {
     }
 }
 
-/// Serve `POST /api/v2/reading-orders/{reading_order_id}/items`.
+/// Seat a thread at a position in an owned reading order.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-orders/{reading_order_id}/items",
+    tag = "reading-orders",
+    operation_id = "reading_orders_insert_item",
+    request_body = InsertReadingOrderItemRequest,
+    params(("reading_order_id" = i32, Path)),
+    responses(
+        (status = 201, description = "Thread seated at the requested position", body = InsertReadingOrderItemResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading order or thread not found"),
+        (status = 422, description = "Request payload failed validation"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn insert_reading_order_item(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
