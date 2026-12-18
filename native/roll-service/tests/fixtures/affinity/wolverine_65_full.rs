@@ -18,6 +18,15 @@ use serde_json::Value;
 
 const FIXTURE: &str = include_str!("wolverine_65_full_affinity.json");
 
+/// Frozen reference values declared by the #7185 fixture README and
+/// oracle. These are the pinned regression bounds (#7174), not values
+/// re-read from the model under test.
+const PINNED_SELECTED: f64 = 2.980164798304940;
+const PINNED_COMBINED_MEAN: f64 = 3.076991949381549;
+const PINNED_COMBINED_EXTREMA: f64 = 3.027448221871172;
+const PINNED_CREATOR_MEAN: f64 = 3.0751290434075753;
+const PINNED_MEAN: f64 = 3.4107248960190137;
+
 fn field<'a>(root: &'a Value, key: &str) -> &'a Value {
     root.get(key)
         .unwrap_or_else(|| panic!("fixture missing {key}"))
@@ -80,6 +89,8 @@ struct Oracle {
 #[derive(Deserialize)]
 struct OracleComparison {
     name: String,
+    val: OracleMetrics,
+    test: OracleMetrics,
     raw: f64,
 }
 
@@ -199,6 +210,40 @@ fn assert_oracle_invariants(oracle: &Oracle, loaded: &Loaded) {
     assert_eq!(oracle.split, vec![2173, 520, 673], "chronological split");
     assert_eq!(loaded.history.len(), oracle.history, "loaded history rows");
     assert_eq!(loaded.target_features.len(), oracle.target_count);
+    assert_eq!(
+        loaded
+            .target_features
+            .iter()
+            .filter(|feature| feature.namespace.starts_with("creator:"))
+            .count(),
+        6,
+        "target creator-role features"
+    );
+    assert_eq!(
+        loaded
+            .target_features
+            .iter()
+            .filter(|feature| feature.namespace == "character")
+            .count(),
+        9,
+        "target character features"
+    );
+    assert_eq!(
+        loaded
+            .target_features
+            .iter()
+            .filter(|feature| feature.namespace == "team")
+            .count(),
+        2,
+        "target team features"
+    );
+    let custom: Vec<_> = loaded
+        .target_features
+        .iter()
+        .filter(|feature| feature.namespace == "custom")
+        .collect();
+    assert_eq!(custom.len(), 1, "target custom tag features");
+    assert_eq!(custom[0].display_label, "x-men");
     let mean: f64 =
         loaded.history.iter().map(|row| row.rating).sum::<f64>() / loaded.history.len() as f64;
     assert!(
@@ -252,6 +297,66 @@ fn assert_oracle_invariants(oracle: &Oracle, loaded: &Loaded) {
         "winner raw vs score"
     );
     assert_eq!(oracle.display, 3, "display half step");
+
+    // Pin every frozen candidate prediction and the fixture mean to the
+    // independent reference values (#7174). Reading them only from the
+    // fixture could let an edited oracle pass silently.
+    for (name, expected) in [
+        ("semantic_mean_equal", PINNED_SELECTED),
+        ("combined_mean_ridge", PINNED_COMBINED_MEAN),
+        ("combined_extrema_ridge", PINNED_COMBINED_EXTREMA),
+        ("creator_mean_ridge", PINNED_CREATOR_MEAN),
+        ("personal_mean", PINNED_MEAN),
+    ] {
+        let entry = required(
+            oracle.comparison.iter().find(|entry| entry.name == name),
+            &format!("{name} comparison"),
+        );
+        assert!(
+            (entry.raw - expected).abs() < 1e-8,
+            "{name} raw {} vs pinned {expected}",
+            entry.raw
+        );
+    }
+    assert!(
+        (oracle.mean - PINNED_MEAN).abs() < 1e-8,
+        "mean {} vs pinned {PINNED_MEAN}",
+        oracle.mean
+    );
+    // Selection used validation only: the winner has the lowest
+    // validation MAE, while another candidate has a lower test MAE.
+    // A test-fold picker would have chosen differently.
+    let combined = required(
+        oracle
+            .comparison
+            .iter()
+            .find(|entry| entry.name == "combined_mean_ridge"),
+        "combined mean comparison",
+    );
+    let extrema = required(
+        oracle
+            .comparison
+            .iter()
+            .find(|entry| entry.name == "combined_extrema_ridge"),
+        "combined extrema comparison",
+    );
+    assert!(
+        winner.val.mae < combined.val.mae && winner.val.mae < extrema.val.mae,
+        "winner validation MAE {} must beat combined candidates",
+        winner.val.mae
+    );
+    assert!(
+        extrema.test.mae < winner.test.mae,
+        "frozen fixture must have a better test MAE on a non-winner to prove validation-only selection"
+    );
+    assert!(
+        (oracle.validation.mae - winner.val.mae).abs() < 1e-12,
+        "oracle validation MAE must equal the winner validation MAE"
+    );
+    assert!(
+        (oracle.test.mae - winner.test.mae).abs() < 1e-12,
+        "oracle test MAE must equal the winner test MAE"
+    );
 }
 
 #[test]
@@ -319,6 +424,14 @@ fn full_history_target_prediction_reports_frozen_evidence() {
         "predictor estimate {estimate} vs oracle score {}",
         oracle.score
     );
+    assert!(
+        (estimate - PINNED_SELECTED).abs() < 1e-8,
+        "predictor estimate {estimate} vs pinned {PINNED_SELECTED}"
+    );
+    assert!(
+        (estimate - DEFAULT_ESTIMATE).abs() > 0.1,
+        "frozen oracle must not be the default fallback: {estimate}"
+    );
     // Its displayed half-step value, via the production rounding helper
     // (no duplicated rounding logic here): oracle display 3 is 3.0/5.
     assert_eq!(
@@ -326,6 +439,7 @@ fn full_history_target_prediction_reports_frozen_evidence() {
         oracle.display as f64,
         "half-step display for estimate {estimate}"
     );
+    assert_eq!(round_half_step(estimate), 3.0);
 }
 
 #[test]
