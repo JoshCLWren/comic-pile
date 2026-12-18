@@ -258,6 +258,49 @@ mod tests {
         }
     }
 
+    /// #6756: the retired v1 thread lifecycle and ordering operations must not
+    /// be published. The inner router proves every one of them answers the
+    /// native JSON 404 (`retired_unowned_legacy_routes_return_404_in_inner_router`
+    /// plus the tombstones in `routes/retired_aliases.rs`), so documenting them
+    /// would keep a wire authority no deployment serves. The still-mounted
+    /// dependency order check, the #5707 migration actions and the unversioned
+    /// thread detail alias keep their contract.
+    #[test]
+    fn same_path_contract_drops_retired_v1_thread_operations() {
+        let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
+        let paths = document["paths"].as_object().expect("paths");
+        for path in [
+            "/api/v1/threads/",
+            "/api/v1/threads/check-duplicates",
+            "/api/v1/threads/excluded/threads",
+            "/api/v1/threads/reactivate",
+            "/api/v1/threads/stale",
+            "/api/v1/threads/{thread_id}",
+            "/api/v1/threads/{thread_id}/exclude",
+            "/api/v1/threads/{thread_id}/restore",
+            "/api/v1/threads/{thread_id}/test-backdate",
+            "/api/v1/threads/{thread_id}/issues:validateOrder",
+            "/api/v1/threads/{thread_id}/reading-orders",
+        ] {
+            assert!(
+                !paths.contains_key(path),
+                "retired v1 thread operation {path} must not be published"
+            );
+        }
+        for (path, method) in [
+            ("/api/v1/threads/{thread_id}/dependency-order-check", "get"),
+            ("/api/v1/threads/{thread_id}:migrateToIssues", "post"),
+            ("/api/threads/{thread_id}", "get"),
+            ("/api/v2/threads", "get"),
+            ("/api/v2/threads/{thread_id}", "get"),
+        ] {
+            assert!(
+                paths[path][method].is_object(),
+                "live {method} {path} must stay published"
+            );
+        }
+    }
+
     #[test]
     fn same_path_contract_claims_release_sync_status() {
         let document = same_path_openapi();

@@ -52,11 +52,11 @@ export function CblAdoptionActions({
               Open existing Reading List
             </Link>
             <p className="max-w-xs text-xs text-[var(--theme-text-muted)]">
-              Exact match for “
               {exactRelationship.reading_list_name
-                || `Reading List #${exactRelationship.reading_list_id}`}
-              ” (#{exactRelationship.reading_list_id}). Your saved customization and reading
-              history stay in that list, so no new list is created.
+                ? `Exact match for “${exactRelationship.reading_list_name}”.`
+                : 'Exact match for your existing Reading List.'}{' '}
+              Your saved customization and reading history stay in that list, so no new list is
+              created.
             </p>
           </>
         ) : (
@@ -66,6 +66,7 @@ export function CblAdoptionActions({
               onClick={onOpenConfirm}
               disabled={commitBlocked}
               aria-disabled={commitBlocked}
+              aria-busy={isCommitting}
               title={commitBlockedReason ?? undefined}
               className={`min-h-11 rounded-xl px-4 text-sm font-black text-[var(--theme-primary-action-text)] transition-all duration-200 ${
                 commitBlocked
@@ -77,7 +78,7 @@ export function CblAdoptionActions({
                 ? 'Saving Reading List…'
                 : ownedListId !== null
                   ? 'Update this Reading List'
-                  : 'Add this reading order'}
+                  : 'Add to my reading lists'}
             </button>
             {commitBlockedReason && (
               <p className="max-w-xs text-xs text-[var(--theme-text-muted)] flex items-center gap-1">

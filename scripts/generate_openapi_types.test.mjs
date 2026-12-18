@@ -168,7 +168,7 @@ test('reactivate 200 keeps the typed ThreadResponse schema through the collision
   );
   assert.deepEqual(
     client.components.schemas.NativeThreadResponse.properties.manual_creator_credits,
-    {type: 'array', items: {type: 'object'}},
+    {type: 'array', items: {$ref: '#/components/schemas/ManualCreatorCredit'}},
   );
   for (const [p, schema] of [
     ['/api/v2/threads/{thread_id}/connections', 'ThreadConnectedResponse'],
