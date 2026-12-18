@@ -3927,7 +3927,7 @@ async fn import_series_orders_numbered_issues_naturally_and_marks_all_read() {
 async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-series-cycle").await;
     set_key(true);
-    let (_, issue_ten, issue_two) = {
+    let (issue_one, issue_ten) = {
         let conn = state.pool.get().await.unwrap();
         let thread_id: i32 = conn
             .query_one(
@@ -3938,19 +3938,19 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
             .await
             .unwrap()
             .get(0);
-        let issue_ten: i32 = conn
+        let issue_one: i32 = conn
             .query_one(
                 "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
-                 VALUES ($1, '10', 1, 'unread', NOW()) RETURNING id",
+                 VALUES ($1, '1', 1, 'unread', NOW()) RETURNING id",
                 &[&thread_id],
             )
             .await
             .unwrap()
             .get(0);
-        let issue_two: i32 = conn
+        let issue_ten: i32 = conn
             .query_one(
                 "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
-                 VALUES ($1, '2', 2, 'unread', NOW()) RETURNING id",
+                 VALUES ($1, '10', 2, 'unread', NOW()) RETURNING id",
                 &[&thread_id],
             )
             .await
@@ -3975,25 +3975,17 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         )
         .await
         .unwrap();
-        (thread_id, issue_ten, issue_two)
+        // A historical reader prerequisite the API would refuse to author
+        // today: it already closes 1 -> 10 -> 1 with the stored series order.
+        conn.execute(
+            "INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) \
+             VALUES ($1, $2, 'reader', NOW())",
+            &[&issue_ten, &issue_one],
+        )
+        .await
+        .unwrap();
+        (issue_one, issue_ten)
     };
-    // Strict list preserves 10 -> 2; natural reseat gives 1,2,10 and would cycle.
-    let (status, list) = send(
-        &state,
-        call(
-            "POST",
-            "/api/v2/reading-lists",
-            &token,
-            &csrf,
-            Some(json!({
-                "name": "Cycle order", "mode": "strict",
-                "issue_ids": [issue_ten, issue_two],
-            })),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{list:?}");
-    let list_id = list["id"].as_i64().unwrap() as i32;
 
     let snapshot = "SELECT jsonb_build_array(
         (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM threads t),
@@ -4001,6 +3993,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         (SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM external_identities e),
         (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM thread_external_series_mappings m),
         (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM issue_external_identity_mappings m),
+        (SELECT jsonb_agg(to_jsonb(d) ORDER BY id) FROM dependencies d),
         (SELECT jsonb_agg(to_jsonb(l) ORDER BY id) FROM custom_cbl_lists l),
         (SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM custom_cbl_entries e)
     )::text";
@@ -4014,7 +4007,8 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         .unwrap()
         .get(0);
 
-    // Natural reseat moves 10 after 2 and inserts 1 first; strict order conflicts.
+    // Reseating inserts "2" between "1" and "10"; the historical prerequisite
+    // then closes the new cycle 1 -> 2 -> 10 -> 1 instead of 1 -> 10 -> 1.
     provider_ok(&state, json!({"results": {"id": 71, "name": "Collision"}}));
     provider_ok(
         &state,
@@ -4037,7 +4031,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused:?}");
     let detail = refused["detail"].as_str().unwrap();
-    assert!(detail.contains("Cycle order"), "{detail}");
+    assert!(detail.contains("prerequisite"), "{detail}");
     assert!(detail.contains("Nothing was changed"), "{detail}");
 
     let after: String = state
@@ -4052,20 +4046,8 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
     assert_eq!(after, before, "a refused import must roll back as one unit");
     let (status, graph) = send(&state, get("/api/v2/reading-graph", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{graph:?}");
-    assert_eq!(graph["status"], "ok", "{graph:?}");
-    let entries: i64 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1 AND issue_id = ANY($2)",
-            &[&list_id, &vec![issue_ten, issue_two]],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(entries, 2);
+    // The seeded historical cycle is still there; the refused import added none.
+    assert_eq!(graph["status"], "cycle", "{graph:?}");
 }
 
 #[tokio::test]
