@@ -27600,15 +27600,43 @@
             "description": "Range membership result"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group or thread not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27617,7 +27645,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for adding an issue-position range (v2).",
+        "summary": "`POST /api/v2/reading-order-groups/{group_id}/issue-ranges`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27661,18 +27689,53 @@
             "description": "Created membership"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group, thread, or issue not found"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "This member is already in the group"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27681,7 +27744,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for adding a group member (v2).",
+        "summary": "`POST /api/v2/reading-order-groups/{group_id}/members`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27718,15 +27781,43 @@
             "description": "Membership removed"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group or member not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27735,7 +27826,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for removing a group member (v2).",
+        "summary": "`DELETE /api/v2/reading-order-groups/{group_id}/members/{member_id}`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27909,9 +28000,23 @@
             "description": "Owned groups with memberships"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27920,7 +28025,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for listing v2 reading-order groups.",
+        "summary": "`GET /api/v2/readingOrderGroups`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27950,15 +28055,43 @@
             "description": "Created group"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "A group with this name already exists"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -27967,7 +28100,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for creating a v2 reading-order group.",
+        "summary": "`POST /api/v2/readingOrderGroups`",
         "tags": [
           "reading-order-groups"
         ],
@@ -27994,15 +28127,43 @@
             "description": "Group deleted"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28011,14 +28172,14 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for deleting a v2 reading-order group.",
+        "summary": "`DELETE /api/v2/readingOrderGroups/{group_id}`",
         "tags": [
           "reading-order-groups"
         ],
         "x-comicpile-native-v2": true
       },
       "get": {
-        "description": "The enriched detail view is folded into this resource read; v2 publishes no\nseparate `/detail` action path (#5710).",
+        "description": "The enriched detail view is the canonical Get representation.",
         "operationId": "reading_order_groups_get",
         "parameters": [
           {
@@ -28044,15 +28205,43 @@
             "description": "Owned group detail"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28061,7 +28250,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical v2 group Get.",
+        "summary": "`GET /api/v2/readingOrderGroups/{group_id}`",
         "tags": [
           "reading-order-groups"
         ],
@@ -28103,18 +28292,53 @@
             "description": "Renamed group"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Group not found"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "A group with this name already exists"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -28123,7 +28347,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for renaming a v2 reading-order group.",
+        "summary": "`PATCH /api/v2/readingOrderGroups/{group_id}`",
         "tags": [
           "reading-order-groups"
         ],
@@ -30969,15 +31193,43 @@
             "description": "Blocked status and reasons"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -30986,7 +31238,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical v2 thread eligibility read.",
+        "summary": "Serve `GET /api/v2/threads/{thread_id}/eligibility`.",
         "tags": [
           "dependencies"
         ],
@@ -31448,15 +31700,43 @@
             "description": "Groups containing the thread or its issues"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Thread not found"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31465,7 +31745,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for listing a thread's group memberships (v2).",
+        "summary": "`GET /api/v2/threads/{thread_id}/reading-order-group-memberships`",
         "tags": [
           "reading-order-groups"
         ],
@@ -31769,12 +32049,33 @@
             "description": "Blocking explanations keyed by thread id"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Not authenticated"
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Request validation failed"
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
             "description": "Database temporarily unavailable"
           }
         },
@@ -31783,7 +32084,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical v2 batch eligibility explanation.",
+        "summary": "Serve `POST /api/v2/threads:explainEligibility`.",
         "tags": [
           "dependencies"
         ],
