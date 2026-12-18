@@ -25,7 +25,7 @@ describe('Reopening a source after End (#7240)', () => {
     await searchFor(user)
     await selectSource(user)
     await waitFor(() => expect(readOwnedCblList(7)).toBeNull())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeEnabled())
     expect(ownedListRequestIds()).toEqual([900])
     expect(commitCalls()).toHaveLength(0)
   })

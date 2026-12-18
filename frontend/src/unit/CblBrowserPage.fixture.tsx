@@ -1,5 +1,5 @@
 import { LocationProbe, HistoryBackProbe } from './CblBrowserPage.fixture-components'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -407,8 +407,10 @@ export async function selectSource(user: ReturnType<typeof userEvent.setup>, p =
 }
 
 export async function confirmAdd(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
   await user.click(screen.getByRole('button', { name: 'Add to my reading lists' }))
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Add to my reading lists' }),
+  )
 }
 
 export async function openChecklist(user: ReturnType<typeof userEvent.setup>) {
