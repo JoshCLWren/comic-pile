@@ -33,9 +33,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::{
-    auth::AuthenticatedUser, db, issue_mutation, issue_service, reader_context, ApiError, AppState,
-};
+use crate::{auth::AuthenticatedUser, db, issue_mutation, issue_service, ApiError, AppState};
 use axum::{
     body::Bytes,
     extract::{rejection::PathRejection, Path, State},
@@ -1449,15 +1447,13 @@ pub fn issue_read_state_openapi() -> utoipa::openapi::OpenApi {
     );
     doc.info.version = "2.0.0".to_string();
     doc.info.contact = None;
-    doc.info.license = Some(utoipa::openapi::license::License::new(""));
+    doc.info.license = Some(utoipa::openapi::License::new(""));
     let components = doc.components.get_or_insert_with(Default::default);
     components.add_security_scheme(
         "HTTPBearer",
-        utoipa::openapi::security::SecurityScheme::Http(
-            utoipa::openapi::security::Http::new(
-                utoipa::openapi::security::HttpAuthScheme::Bearer,
-            ),
-        ),
+        utoipa::openapi::security::SecurityScheme::Http(utoipa::openapi::security::Http::new(
+            utoipa::openapi::security::HttpAuthScheme::Bearer,
+        )),
     );
     doc
 }
