@@ -258,7 +258,7 @@ impl Snapshot {
         }
         let mut referenced = self.excluded_issue_ids.clone();
         for l in &self.lists {
-            if !matches!(l.mode.as_str(), "strict" | "loose") {
+            if !matches!(l.mode.as_str(), "strict" | "loose" | "unordered") {
                 return Err(invalid(format!("Unknown list mode: {}", l.mode)));
             }
             if l.entries
@@ -339,8 +339,15 @@ fn label(name: &str, id: i32) -> String {
 pub(crate) fn constraint_edges(
     snapshot: &Snapshot,
 ) -> Result<BTreeSet<ConstraintEdge>, ValidationError> {
+    constraint_edges_for_order(snapshot, None)
+}
+
+fn constraint_edges_for_order(
+    snapshot: &Snapshot,
+    requested_order: Option<i32>,
+) -> Result<BTreeSet<ConstraintEdge>, ValidationError> {
     let mut budget = recovery_bounds::GraphMaterializationBudget::default();
-    constraint_edges_bounded(snapshot, &mut budget).map_err(|error| match error {
+    constraint_edges_bounded(snapshot, requested_order, &mut budget).map_err(|error| match error {
         EdgeBuildError::Budget(_) => invalid(GRAPH_BUDGET_EXCEEDED_MESSAGE),
         EdgeBuildError::Invalid(error) => error,
     })
@@ -553,6 +560,10 @@ pub struct GraphProblem {
     pub cyclic_issue_ids: BTreeSet<i32>,
     pub affected_thread_ids: BTreeSet<i32>,
     pub affected_list_ids: BTreeSet<i32>,
+    /// All cyclic endpoint pairs visited within the SCC work budget. Writes
+    /// compare these, not the capped display evidence, when removing an edge.
+    #[serde(skip)]
+    pub(crate) cyclic_edge_pairs: BTreeSet<(i32, i32)>,
     /// Upstream recovery-analysis work counters (never wire data): nodes
     /// and edges the bounded analyzer examined before stopping. The full
     /// eligibility exclusion set lives on `ValidatedReadingInputs`, not
@@ -655,6 +666,16 @@ impl ValidatedReadingInputs {
         inputs: OptionInputs,
         names: &BTreeMap<i32, String>,
     ) -> Result<Self, ValidationError> {
+        Self::new_for_order(inputs, names, None)
+    }
+
+    // Only a reader-requested reorder is an explicit series constraint;
+    // persisted positions in ordinary snapshots remain inferred fallback.
+    pub(crate) fn new_for_order(
+        inputs: OptionInputs,
+        names: &BTreeMap<i32, String>,
+        requested_order: Option<i32>,
+    ) -> Result<Self, ValidationError> {
         if inputs_exceed_graph_budget(&inputs) {
             return Err(invalid(GRAPH_BUDGET_EXCEEDED_MESSAGE));
         }
@@ -666,7 +687,7 @@ impl ValidatedReadingInputs {
             invalid("Unresolved reading reference")
         })?;
         let snapshot = Snapshot::from_inputs(&inputs, names);
-        let edges = constraint_edges(&snapshot)?;
+        let edges = constraint_edges_for_order(&snapshot, requested_order)?;
         let topological_order = validate_with_edges(&snapshot, &edges)?;
         Ok(Self {
             inputs,
@@ -686,6 +707,16 @@ impl ValidatedReadingInputs {
     pub fn contained(
         inputs: OptionInputs,
         names: &BTreeMap<i32, String>,
+    ) -> Result<Self, ValidationError> {
+        Self::contained_for_order(inputs, names, None)
+    }
+
+    // Only a reader-requested reorder is an explicit series constraint;
+    // persisted positions in ordinary snapshots remain inferred fallback.
+    pub(crate) fn contained_for_order(
+        inputs: OptionInputs,
+        names: &BTreeMap<i32, String>,
+        requested_order: Option<i32>,
     ) -> Result<Self, ValidationError> {
         if inputs_exceed_graph_budget(&inputs) {
             let problem = GraphProblem {
@@ -716,7 +747,7 @@ impl ValidatedReadingInputs {
         // while strict `new` above rejects the same condition as a contract
         // error via `constraint_edges`.
         let mut graph_budget = recovery_bounds::GraphMaterializationBudget::default();
-        let edges = match constraint_edges_bounded(&snapshot, &mut graph_budget) {
+        let edges = match constraint_edges_bounded(&snapshot, requested_order, &mut graph_budget) {
             Ok(edges) => edges,
             Err(EdgeBuildError::Budget(budget)) => {
                 let problem = GraphProblem {
@@ -814,6 +845,101 @@ impl ValidatedReadingInputs {
     pub(crate) fn affected_thread_ids(&self) -> &BTreeSet<i32> {
         &self.affected_thread_ids
     }
+
+    /// One frontier selector for graph blockers, the evaluator, and Roll/audit
+    /// projection. An authored member takes precedence over unrelated natural
+    /// fallback. A real same-Thread prerequisite remains actionable first.
+    pub(crate) fn next_unread_by_thread(&self) -> BTreeMap<i32, i32> {
+        if self.graph_analysis_truncated {
+            return BTreeMap::new();
+        }
+        let by_id: HashMap<_, _> = self
+            .inputs
+            .core
+            .issues
+            .iter()
+            .map(|issue| (issue.id, issue))
+            .collect();
+        let unread = |id: i32| {
+            by_id.get(&id).is_some_and(|issue| issue.status == "unread")
+                && !self.inputs.excluded_issue_ids.contains(&id)
+                && !self.cyclic_issue_ids.contains(&id)
+        };
+        let mut fallback: BTreeMap<i32, (i32, i32)> = BTreeMap::new();
+        for issue in &self.inputs.core.issues {
+            if unread(issue.id) {
+                let key = (issue.position, issue.id);
+                let first = fallback.entry(issue.thread_id).or_insert(key);
+                *first = (*first).min(key);
+            }
+        }
+        let strict_members: HashSet<i32> = self
+            .inputs
+            .lists
+            .iter()
+            .filter(|list| list.mode == "strict")
+            .flat_map(|list| list.entries.iter())
+            .filter(|entry| !entry.skipped)
+            .map(|entry| entry.issue_id)
+            .collect();
+        let mut next: BTreeMap<i32, i32> = fallback
+            .into_iter()
+            .map(|(thread, (_, id))| (thread, id))
+            .collect();
+        if strict_members.is_empty() {
+            return next;
+        }
+
+        let mut incoming: HashMap<i32, Vec<i32>> = HashMap::new();
+        for edge in &self.edges {
+            let source = edge.source_issue_id;
+            let target = edge.target_issue_id;
+            if by_id
+                .get(&source)
+                .zip(by_id.get(&target))
+                .is_some_and(|(left, right)| left.thread_id == right.thread_id)
+            {
+                incoming.entry(target).or_default().push(source);
+            }
+        }
+        // The stable graph is already topologically ordered. Propagate the
+        // first unread same-Thread ancestor once per edge (including across
+        // read intermediates); do not repeatedly traverse a Thread per target.
+        let mut first_ancestor: HashMap<i32, (usize, i32)> = HashMap::new();
+        let mut anchored = HashSet::new();
+        for (rank, &id) in self.topological_order().iter().enumerate() {
+            let mut first = unread(id).then_some((rank, id));
+            if let Some(sources) = incoming.get(&id) {
+                for source in sources {
+                    if let Some(&candidate) = first_ancestor.get(source) {
+                        first = Some(first.map_or(candidate, |current| current.min(candidate)));
+                    }
+                }
+            }
+            if let Some(candidate) = first {
+                first_ancestor.insert(id, candidate);
+                if unread(id) && strict_members.contains(&id) {
+                    let thread = by_id[&id].thread_id;
+                    if anchored.insert(thread) {
+                        next.insert(thread, candidate.1);
+                    }
+                }
+            }
+        }
+        // A completed strict list can still leave unlisted comics with an
+        // explicit prerequisite opposite to the inferred series order.
+        // Honor that prerequisite even without an unread authored anchor.
+        for (thread, id) in &mut next {
+            if anchored.contains(thread) {
+                continue;
+            }
+            if let Some(&(_, ancestor)) = first_ancestor.get(id) {
+                *id = ancestor;
+            }
+        }
+        next
+    }
+
     /// Return all currently unsatisfied incoming edges, including for a
     /// pending thread held behind prerequisites. Preserve original provenance.
     /// Edges touching a cyclic component are excluded so one corrupt subgraph
@@ -858,18 +984,7 @@ impl ValidatedReadingInputs {
         //
         // This matches Python reading_list_evaluator._list_blockers, including
         // list skips, collection exclusions, approved volume overlaps, and holds.
-        let mut first_unread: HashMap<i32, (i32, i32)> = HashMap::new();
-        for issue in &self.inputs.core.issues {
-            if !incomplete.contains(&issue.id) {
-                continue;
-            }
-            let key = (issue.position, issue.id);
-            let first = first_unread.entry(issue.thread_id).or_insert(key);
-            if key < *first {
-                *first = key;
-            }
-        }
-        let frontiers: HashSet<i32> = first_unread.values().map(|&(_, id)| id).collect();
+        let frontiers: HashSet<i32> = self.next_unread_by_thread().into_values().collect();
         let volumes: HashMap<i32, &str> = self
             .inputs
             .core
@@ -983,6 +1098,11 @@ impl ValidatedReadingInputs {
     fn eligible_frontiers_unfiltered_by_tags(
         &self,
     ) -> Result<Vec<EligibleFrontier>, ValidationError> {
+        // One frontier authority: the same next-unread selector, blocker set and
+        // release gate the evaluator projects to Queue and Thread Detail. A
+        // Thread's frontier is eligible only when that exact issue has no
+        // unsatisfied edge and no future on-sale date; an issue later in the
+        // Thread never leapfrogs the canonical frontier.
         Ok(self
             .frontier_blockers()?
             .into_iter()
@@ -1016,7 +1136,6 @@ impl ValidatedReadingInputs {
                 .or_default()
                 .push(edge);
         }
-        let excluded = &self.inputs.excluded_issue_ids;
         let as_of_date = self.inputs.as_of_date;
         let on_sale_by_issue: HashMap<i32, Option<String>> = self
             .inputs
@@ -1025,20 +1144,7 @@ impl ValidatedReadingInputs {
             .iter()
             .map(|issue| (issue.id, issue.on_sale_date.clone()))
             .collect();
-        let mut next_unread: BTreeMap<i32, (i32, i32)> = BTreeMap::new();
-        for issue in &self.inputs.core.issues {
-            if issue.status != "unread"
-                || excluded.contains(&issue.id)
-                || self.cyclic_issue_ids.contains(&issue.id)
-            {
-                continue;
-            }
-            let key = (issue.position, issue.id);
-            let first = next_unread.entry(issue.thread_id).or_insert(key);
-            if key < *first {
-                *first = key;
-            }
-        }
+        let next_unread = self.next_unread_by_thread();
         let active: HashSet<i32> = self
             .inputs
             .core
@@ -1056,7 +1162,7 @@ impl ValidatedReadingInputs {
             .filter(|stored| active.contains(&stored.thread_id) && stored.queue_position >= 1)
             .filter(|stored| !self.affected_thread_ids.contains(&stored.thread_id))
             .filter_map(|stored| {
-                let (_, issue_id) = next_unread.get(&stored.thread_id)?;
+                let issue_id = next_unread.get(&stored.thread_id)?;
                 let unsatisfied = edges_by_target.get(issue_id).cloned().unwrap_or_default();
                 let on_sale = on_sale_by_issue
                     .get(issue_id)
@@ -1228,6 +1334,13 @@ mod tests {
                 },
             ],
             overlap_decisions: vec![],
+        });
+        cyclic.prerequisites.push(OptionPrerequisite {
+            prerequisite_id: 79,
+            source_issue_id: 12,
+            target_issue_id: 13,
+            origin: "reader".into(),
+            provenance: vec![],
         });
         let error = ValidatedReadingInputs::new(cyclic, &BTreeMap::from([(9, "Curated".into())]))
             .err()
@@ -1567,7 +1680,19 @@ mod tests {
                 ],
                 overlap_decisions: vec![],
             }],
-            prerequisites: vec![],
+            prerequisites: [(11, 12), (12, 13), (13, 14)]
+                .into_iter()
+                .enumerate()
+                .map(
+                    |(index, (source_issue_id, target_issue_id))| OptionPrerequisite {
+                        prerequisite_id: 200 + index as i32,
+                        source_issue_id,
+                        target_issue_id,
+                        origin: "reader".into(),
+                        provenance: vec![],
+                    },
+                )
+                .collect(),
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
             roll_tag_filter: None,
@@ -1698,7 +1823,19 @@ mod tests {
                     overlap_decisions: vec![],
                 },
             ],
-            prerequisites: vec![],
+            prerequisites: [(101, 102), (201, 202)]
+                .into_iter()
+                .enumerate()
+                .map(
+                    |(index, (source_issue_id, target_issue_id))| OptionPrerequisite {
+                        prerequisite_id: 200 + index as i32,
+                        source_issue_id,
+                        target_issue_id,
+                        origin: "reader".into(),
+                        provenance: vec![],
+                    },
+                )
+                .collect(),
             excluded_issue_ids: BTreeSet::new(),
             unresolved: vec![],
             roll_tag_filter: None,
@@ -1763,7 +1900,7 @@ mod tests {
         }
     }
 
-    fn skip_inputs(read: &[i32], list_entries: &[i32]) -> OptionInputs {
+    pub(super) fn skip_inputs(read: &[i32], list_entries: &[i32]) -> OptionInputs {
         OptionInputs {
             core: CoreReadingInputs {
                 threads: vec![ReadingThread {
@@ -1847,6 +1984,341 @@ mod tests {
         );
     }
 
+    fn three_mode_inputs(mode: &str) -> OptionInputs {
+        use crate::option_inputs::{OptionInputs as OI, ReadingEntry as RE, ReadingList as RL};
+        use crate::reading_inputs::{ReadingIssue, ReadingThread};
+        let mut inputs = OI::default();
+        inputs.core.threads.push(ReadingThread {
+            id: 1,
+            status: "active".into(),
+            title: "A".into(),
+        });
+        inputs.core.threads.push(ReadingThread {
+            id: 2,
+            status: "active".into(),
+            title: "B".into(),
+        });
+        // Nonsequential issue numbers: A has #1 and #3, B has #1.
+        for (id, thread_id, position, number) in [(11, 1, 1, "1"), (13, 1, 2, "3"), (21, 2, 1, "1")]
+        {
+            inputs.core.issues.push(ReadingIssue {
+                id,
+                thread_id,
+                position,
+                issue_number: number.into(),
+                status: "unread".into(),
+                on_sale_date: None,
+            });
+        }
+        inputs.lists.push(RL {
+            list_id: 99,
+            mode: mode.into(),
+            name: "Mixed".into(),
+            entries: vec![
+                RE {
+                    issue_id: 13,
+                    gate: "none".into(),
+                    skipped: false,
+                }, // A#3
+                RE {
+                    issue_id: 21,
+                    gate: "none".into(),
+                    skipped: false,
+                }, // B#1
+                RE {
+                    issue_id: 11,
+                    gate: "none".into(),
+                    skipped: false,
+                }, // A#1
+            ],
+            overlap_decisions: vec![],
+        });
+        inputs
+    }
+
+    #[test]
+    fn three_modes_define_strict_loose_and_unordered_semantics() {
+        // strict A#3,B#1,A#1: exact authored sequence.
+        let strict =
+            ValidatedReadingInputs::contained(three_mode_inputs("strict"), &BTreeMap::new())
+                .unwrap();
+        let strict_eval = crate::reading_eligibility::evaluate(&strict).unwrap();
+        assert!(strict_eval[&1].eligible); // A#3 is first in strict authored order
+        assert!(!strict_eval[&2].eligible); // B#1 blocked until A#3 is read
+
+        // loose: each series progresses in natural order; series independent.
+        let loose = ValidatedReadingInputs::contained(three_mode_inputs("loose"), &BTreeMap::new())
+            .unwrap();
+        let loose_next = loose.next_unread_by_thread();
+        assert_eq!(loose_next.get(&1).copied(), Some(11)); // natural A#1 first
+        assert_eq!(loose_next.get(&2).copied(), Some(21)); // B#1 independent
+        let loose_eval = crate::reading_eligibility::evaluate(&loose).unwrap();
+        assert!(loose_eval[&1].eligible);
+        assert!(loose_eval[&2].eligible);
+        // A#3 becomes next only after A#1 is read.
+        let mut loose_after = three_mode_inputs("loose");
+        loose_after.core.issues[0].status = "read".into();
+        let loose_after = ValidatedReadingInputs::contained(loose_after, &BTreeMap::new()).unwrap();
+        assert_eq!(
+            loose_after.next_unread_by_thread().get(&1).copied(),
+            Some(13)
+        );
+
+        // unordered: collection, no positional/natural-series ordering among members.
+        let unordered =
+            ValidatedReadingInputs::contained(three_mode_inputs("unordered"), &BTreeMap::new())
+                .unwrap();
+        let unordered_eval = crate::reading_eligibility::evaluate(&unordered).unwrap();
+        assert!(unordered_eval[&1].eligible); // A#3 independently eligible
+        assert!(unordered_eval[&2].eligible); // B#1 independently eligible
+                                              // Both A issues are eligible candidates in unordered mode (frontier picks one, but neither blocked).
+                                              // After reading A#3, A#1 remains eligible.
+        let mut unordered_after = three_mode_inputs("unordered");
+        unordered_after.core.issues[1].status = "read".into(); // A#3 read
+        let unordered_after =
+            ValidatedReadingInputs::contained(unordered_after, &BTreeMap::new()).unwrap();
+        let unordered_after_eval = crate::reading_eligibility::evaluate(&unordered_after).unwrap();
+        assert_eq!(
+            unordered_after.next_unread_by_thread().get(&1).copied(),
+            Some(11)
+        );
+        assert!(unordered_after_eval[&1].eligible);
+    }
+
+    #[test]
+    fn unordered_member_is_independent_but_non_members_keep_natural_order() {
+        use crate::option_inputs::{OptionInputs as OI, ReadingEntry as RE, ReadingList as RL};
+        use crate::reading_inputs::{ReadingIssue, ReadingThread};
+        // Series A has 1,2,3 in natural order. Only #2 is in an unordered list.
+        // #2 must be independently eligible (no natural-order wait). #3 is a
+        // non-member so it still defaults to natural series order (waits for #2).
+        let mut inputs = OI::default();
+        inputs.core.threads.push(ReadingThread {
+            id: 1,
+            status: "active".into(),
+            title: "A".into(),
+        });
+        for (id, pos, n) in [(11, 1, "1"), (12, 2, "2"), (13, 3, "3")] {
+            inputs.core.issues.push(ReadingIssue {
+                id,
+                thread_id: 1,
+                position: pos,
+                issue_number: n.into(),
+                status: "unread".into(),
+                on_sale_date: None,
+            });
+        }
+        inputs.lists.push(RL {
+            list_id: 1,
+            mode: "unordered".into(),
+            name: "U".into(),
+            entries: vec![RE {
+                issue_id: 12,
+                gate: "none".into(),
+                skipped: false,
+            }],
+            overlap_decisions: vec![],
+        });
+        let v = ValidatedReadingInputs::contained(inputs.clone(), &BTreeMap::new()).unwrap();
+        let eval = crate::reading_eligibility::evaluate(&v).unwrap();
+        assert_eq!(v.next_unread_by_thread().get(&1).copied(), Some(11));
+        assert!(eval[&1].eligible);
+        // The graph must not keep a natural-order edge targeting the unordered
+        // member (#2), and must keep the member-to-non-member edge, so the
+        // non-member (#3) keeps natural series order behind #2.
+        let edges = v.unsatisfied_edges().unwrap();
+        assert!(
+            !edges.iter().any(|edge| edge.target_issue_id == 12),
+            "unordered member must not gain a natural-order predecessor edge"
+        );
+        assert!(
+            edges
+                .iter()
+                .any(|edge| edge.source_issue_id == 12 && edge.target_issue_id == 13),
+            "non-member must keep natural series order"
+        );
+        // Read #1: the frontier advances to the unordered member #2. If the
+        // natural-order edge still targeted the member, #2 would be blocked by
+        // #1 here; the unordered list keeps #2 independently eligible.
+        let mut after_first = inputs;
+        after_first.core.issues[0].status = "read".into();
+        let v2 = ValidatedReadingInputs::contained(after_first, &BTreeMap::new()).unwrap();
+        let eval2 = crate::reading_eligibility::evaluate(&v2).unwrap();
+        assert_eq!(v2.next_unread_by_thread().get(&1).copied(), Some(12));
+        assert!(
+            eval2[&1].eligible,
+            "unordered member must not wait for natural predecessor"
+        );
+    }
+
+    #[test]
+    fn unordered_mode_respects_explicit_gates_and_strict_precedence() {
+        use crate::option_inputs::{OptionInputs as OI, ReadingEntry as RE, ReadingList as RL};
+        use crate::reading_inputs::{ReadingIssue, ReadingThread};
+        // Unordered list with an explicit hold gate: gate still applies.
+        let mut inputs = OI::default();
+        inputs.core.threads.push(ReadingThread {
+            id: 1,
+            status: "active".into(),
+            title: "A".into(),
+        });
+        for (id, pos, n) in [(11, 1, "1"), (12, 2, "2")] {
+            inputs.core.issues.push(ReadingIssue {
+                id,
+                thread_id: 1,
+                position: pos,
+                issue_number: n.into(),
+                status: "unread".into(),
+                on_sale_date: None,
+            });
+        }
+        inputs.lists.push(RL {
+            list_id: 1,
+            mode: "unordered".into(),
+            name: "U".into(),
+            entries: vec![
+                RE {
+                    issue_id: 11,
+                    gate: "hold".into(),
+                    skipped: false,
+                },
+                RE {
+                    issue_id: 12,
+                    gate: "none".into(),
+                    skipped: false,
+                },
+            ],
+            overlap_decisions: vec![],
+        });
+        let v = ValidatedReadingInputs::contained(inputs, &BTreeMap::new()).unwrap();
+        let eval = crate::reading_eligibility::evaluate(&v).unwrap();
+        assert!(eval[&1].eligible); // issue 11 is frontier and not blocked by its own hold
+                                    // After reading 11, hold blocks 12 until hold source is satisfied? hold means earlier unread hold blocks later.
+                                    // Simpler: after_previous gate blocks.
+        let mut inputs2 = OI::default();
+        inputs2.core.threads.push(ReadingThread {
+            id: 1,
+            status: "active".into(),
+            title: "A".into(),
+        });
+        inputs2.core.threads.push(ReadingThread {
+            id: 2,
+            status: "active".into(),
+            title: "B".into(),
+        });
+        inputs2.core.issues.push(ReadingIssue {
+            id: 11,
+            thread_id: 1,
+            position: 1,
+            issue_number: "1".into(),
+            status: "unread".into(),
+            on_sale_date: None,
+        });
+        inputs2.core.issues.push(ReadingIssue {
+            id: 21,
+            thread_id: 2,
+            position: 1,
+            issue_number: "1".into(),
+            status: "unread".into(),
+            on_sale_date: None,
+        });
+        inputs2.lists.push(RL {
+            list_id: 2,
+            mode: "unordered".into(),
+            name: "U2".into(),
+            entries: vec![
+                RE {
+                    issue_id: 11,
+                    gate: "none".into(),
+                    skipped: false,
+                },
+                RE {
+                    issue_id: 21,
+                    gate: "after_previous".into(),
+                    skipped: false,
+                },
+            ],
+            overlap_decisions: vec![],
+        });
+        let v2 = ValidatedReadingInputs::contained(inputs2, &BTreeMap::new()).unwrap();
+        let eval2 = crate::reading_eligibility::evaluate(&v2).unwrap();
+        assert!(eval2[&1].eligible);
+        assert!(!eval2[&2].eligible); // after_previous gate still applies in unordered
+
+        // Strict precedence over unordered: issue in unordered and also in strict list remains blocked by strict.
+        let mut inputs3 = OI::default();
+        inputs3.core.threads.push(ReadingThread {
+            id: 1,
+            status: "active".into(),
+            title: "A".into(),
+        });
+        inputs3.core.threads.push(ReadingThread {
+            id: 2,
+            status: "active".into(),
+            title: "B".into(),
+        });
+        for (id, thread_id, pos, n) in [(11, 1, 1, "1"), (12, 1, 2, "2"), (21, 2, 1, "1")] {
+            inputs3.core.issues.push(ReadingIssue {
+                id,
+                thread_id,
+                position: pos,
+                issue_number: n.into(),
+                status: "unread".into(),
+                on_sale_date: None,
+            });
+        }
+        // strict list requires 11 before 12
+        inputs3.lists.push(RL {
+            list_id: 10,
+            mode: "strict".into(),
+            name: "Strict".into(),
+            entries: vec![
+                RE {
+                    issue_id: 11,
+                    gate: "none".into(),
+                    skipped: false,
+                },
+                RE {
+                    issue_id: 12,
+                    gate: "none".into(),
+                    skipped: false,
+                },
+            ],
+            overlap_decisions: vec![],
+        });
+        // unordered list includes 12 and 21 (would suggest independent) but must not override strict
+        inputs3.lists.push(RL {
+            list_id: 11,
+            mode: "unordered".into(),
+            name: "Unordered".into(),
+            entries: vec![
+                RE {
+                    issue_id: 12,
+                    gate: "none".into(),
+                    skipped: false,
+                },
+                RE {
+                    issue_id: 21,
+                    gate: "none".into(),
+                    skipped: false,
+                },
+            ],
+            overlap_decisions: vec![],
+        });
+        let v3 = ValidatedReadingInputs::contained(inputs3.clone(), &BTreeMap::new()).unwrap();
+        let eval3 = crate::reading_eligibility::evaluate(&v3).unwrap();
+        assert_eq!(v3.next_unread_by_thread().get(&1).copied(), Some(11));
+        assert!(eval3[&1].eligible);
+        assert!(eval3[&2].eligible); // B is independent
+                                     // A#2 is not frontier until A#1 read, and strict still governs.
+        let mut inputs3b = inputs3.clone();
+        inputs3b.core.issues[0].status = "read".into(); // A#1 read
+        let v3b = ValidatedReadingInputs::contained(inputs3b, &BTreeMap::new()).unwrap();
+        let eval3b = crate::reading_eligibility::evaluate(&v3b).unwrap();
+        assert_eq!(v3b.next_unread_by_thread().get(&1).copied(), Some(12));
+        assert!(eval3b[&1].eligible);
+    }
+
     #[test]
     fn prerequisite_from_a_cyclic_source_still_blocks_a_healthy_target() {
         let mut source = graph_inputs();
@@ -1872,6 +2344,7 @@ mod tests {
     fn healthy_graph_has_no_problem_and_is_not_filtered() {
         let mut source = graph_inputs();
         // Keep the strict order and the series order consistent.
+        source.prerequisites.clear();
         source.lists[0].entries = vec![
             ReadingEntry {
                 issue_id: 11,
@@ -1964,3 +2437,6 @@ mod tests {
 mod after_previous_tests;
 #[cfg(test)]
 mod release_gate_tests;
+
+#[cfg(test)]
+mod authored_frontier_tests;

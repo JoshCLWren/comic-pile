@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { getUVForNumber, type DiceTextureAtlasInfo } from './diceComicAtlas'
+import { getUVForNumber, type DiceAtlasLayout } from './diceUv'
 import type { Vector3Tuple } from './diceGeometryPrimitives'
 
 /**
@@ -8,7 +8,7 @@ import type { Vector3Tuple } from './diceGeometryPrimitives'
  * its triangle-fan normals point outward and the art layer derives an
  * unmirrored frame from the same winding (#6046).
  */
-export function createD12Geometry(atlasInfo: DiceTextureAtlasInfo): THREE.BufferGeometry {
+export function createD12Geometry(atlasInfo: DiceAtlasLayout): THREE.BufferGeometry {
   const { cols, rows, uvInset, d12UvRadius } = atlasInfo;
   const verts: number[] = []
   const uvs: number[] = []

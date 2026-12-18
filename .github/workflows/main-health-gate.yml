@@ -1,6 +1,10 @@
-# Observe completed product CI without creating or modifying GitHub issues.
-# CI itself is the authoritative failure signal. This follow-up makes a
-# failed main run visible without injecting new work into the Rust cutover.
+# Observe completed product CI and periodically re-check a sustained red main
+# without creating or modifying GitHub issues. CI itself is the authoritative
+# failure signal. The completion event reports each failed main run immediately,
+# while the scheduled re-check surfaces a main that has stayed red for a
+# threshold with a factory:ready fix already waiting. It only reports through
+# annotations and the job summary; main failures remain check/run failures and
+# never produce new backlog tickets.
 name: Main Health Gate
 
 on:
@@ -8,19 +12,25 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
+  schedule:
+    - cron: '*/15 * * * *'
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 # Pure reporting: a newer completion for the same head supersedes an older
-# one, while distinct heads stay independent so no main failure is hidden.
+# one, while distinct heads stay independent so no main failure is hidden. A
+# scheduled run has no workflow_run head_sha, so it uses the distinct
+# `main-health-gate-scheduled` group and never supersedes a per-head report.
 concurrency:
-  group: main-health-gate-${{ github.event.workflow_run.head_sha }}
+  group: main-health-gate-${{ github.event.workflow_run.head_sha || 'scheduled' }}
   cancel-in-progress: true
 
 jobs:
   report:
-    if: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' }}
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' }}
     runs-on: ubuntu-latest
     steps:
       - name: Report completed main CI
@@ -47,3 +57,229 @@ jobs:
               echo "::warning title=Main CI unknown::${HEAD_SHA} ${CONCLUSION}; see ${CI_URL}"
               ;;
           esac
+
+  sustained-red:
+    name: Sustained red main with waiting fix
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Re-check sustained red main and waiting ready PRs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Optional repository variable override; defaults to 30 minutes.
+          MAIN_HEALTH_SUSTAINED_RED_MINUTES: ${{ vars.MAIN_HEALTH_SUSTAINED_RED_MINUTES || '30' }}
+        run: |
+          set -Eeuo pipefail
+          workdir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/main-health-gate.XXXXXX")"
+          trap 'rm -rf "$workdir"' EXIT
+          repo="${GITHUB_REPOSITORY}"
+          main_sha="$(gh api "repos/${repo}/commits/main" --jq '.sha')"
+          gh api --paginate --slurp \
+            "repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${main_sha}&event=push&per_page=100" \
+            > "$workdir/runs.json"
+          gh api --paginate --slurp \
+            "repos/${repo}/pulls?state=open&per_page=100" \
+            > "$workdir/pulls.json"
+          python3 - "$workdir" "$main_sha" <<'PY'
+          import json
+          import os
+          import sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          workdir = Path(sys.argv[1])
+          failure_conclusions = {"failure", "timed_out", "startup_failure", "action_required"}
+          epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+          def load_json(path):
+              return json.loads(path.read_text(encoding="utf-8"))
+
+
+          def parse_ts(value):
+              if not value:
+                  return None
+              return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+
+          def format_duration(seconds):
+              total_minutes = int(max(0, seconds) // 60)
+              hours, minutes = divmod(total_minutes, 60)
+              if hours:
+                  return f"{hours}h{minutes:02d}m"
+              return f"{total_minutes}m"
+
+
+          def flatten_items(data, key=None):
+              pages = data if isinstance(data, list) else [data]
+              items = []
+              for page in pages:
+                  if key is not None and isinstance(page, dict):
+                      items.extend(page.get(key) or [])
+                  elif isinstance(page, list):
+                      items.extend(page)
+                  elif isinstance(page, dict):
+                      items.append(page)
+              return items
+
+
+          def write_summary(lines):
+              text = "\n".join(lines)
+              print(text)
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as handle:
+                      handle.write(text + "\n")
+
+
+          raw_threshold = os.environ.get("MAIN_HEALTH_SUSTAINED_RED_MINUTES", "30").strip()
+          try:
+              threshold_minutes = int(raw_threshold)
+              if threshold_minutes < 0:
+                  raise ValueError
+          except ValueError:
+              print(
+                  "::warning title=Invalid sustained-red threshold::"
+                  f"MAIN_HEALTH_SUSTAINED_RED_MINUTES={raw_threshold!r}; using 30"
+              )
+              threshold_minutes = 30
+
+          main_sha = sys.argv[2]
+          runs = flatten_items(load_json(workdir / "runs.json"), key="workflow_runs")
+          main_runs = [run for run in runs if run.get("head_sha") == main_sha]
+          main_runs.sort(
+              key=lambda run: (
+                  parse_ts(run.get("created_at")) or epoch,
+                  int(run.get("id") or 0),
+              )
+          )
+
+          if not main_runs:
+              write_summary(
+                  [
+                      "## Main Health Gate sustained-red check",
+                      f"- Main `{main_sha}`: no CI run recorded yet (pending). No alert.",
+                  ]
+              )
+              sys.exit(0)
+
+          newest = main_runs[-1]
+          status = newest.get("status")
+          conclusion = newest.get("conclusion")
+          run_url = newest.get("html_url") or "unavailable"
+          if status != "completed":
+              write_summary(
+                  [
+                      "## Main Health Gate sustained-red check",
+                      f"- Main `{main_sha}`: CI is `{status}` (pending); no alert.",
+                      f"- Run: {run_url}",
+                  ]
+              )
+              sys.exit(0)
+
+          if conclusion not in failure_conclusions:
+              if conclusion == "success":
+                  detail = "CI is green"
+              else:
+                  detail = f"CI conclusion `{conclusion}` is inconclusive"
+              write_summary(
+                  [
+                      "## Main Health Gate sustained-red check",
+                      f"- Main `{main_sha}`: {detail}; no alert.",
+                      f"- Run: {run_url}",
+                  ]
+              )
+              sys.exit(0)
+
+          open_prs = flatten_items(load_json(workdir / "pulls.json"))
+          blocking_labels = {
+              "factory:blocked",
+              "factory:changes-requested",
+              "factory:merge-conflict",
+              "do-not-merge",
+          }
+          ready_prs = set()
+          breakage_prs = set()
+          for pr in open_prs:
+              number = pr.get("number")
+              if not isinstance(number, int):
+                  continue
+              labels = {
+                  label.get("name")
+                  for label in (pr.get("labels") or [])
+                  if isinstance(label, dict) and label.get("name")
+              }
+              base = pr.get("base")
+              base_ref = base.get("ref") if isinstance(base, dict) else None
+              if (
+                  "factory:ready" in labels
+                  and not pr.get("draft")
+                  and base_ref == "main"
+                  and not (labels & blocking_labels)
+              ):
+                  ready_prs.add(number)
+              if "main-breakage" in labels:
+                  breakage_prs.add(number)
+          ready_prs = sorted(ready_prs)
+          breakage_prs = sorted(breakage_prs)
+          ready_text = ", ".join(f"#{number}" for number in ready_prs) or "none"
+          breakage_text = ", ".join(f"#{number}" for number in breakage_prs) or "none"
+          breakage_label = "open main-breakage labelled PR(s)"
+
+          # Sustained red is measured from when the current head's CI completed
+          # (updated_at), falling back to created_at only when that time is absent.
+          red_since = parse_ts(newest.get("updated_at")) or parse_ts(newest.get("created_at"))
+          if red_since is None:
+              red_since = epoch
+          red_seconds = max(
+              0.0, (datetime.now(timezone.utc) - red_since).total_seconds()
+          )
+          red_duration = format_duration(red_seconds)
+          red_since_text = red_since.strftime("%Y-%m-%dT%H:%M:%SZ")
+          threshold_text = f"{threshold_minutes}m"
+
+          if not ready_prs:
+              write_summary(
+                  [
+                      "## Main Health Gate sustained-red check",
+                      f"- Main `{main_sha}`: red for {red_duration} since current head CI completed at {red_since_text}; no open non-draft merge-candidate `factory:ready` PR targeting `main` waiting.",
+                      f"- {breakage_label}: {breakage_text}",
+                      f"- Failing run: {run_url}",
+                  ]
+              )
+              sys.exit(0)
+
+          if red_seconds < threshold_minutes * 60:
+              write_summary(
+                  [
+                      "## Main Health Gate sustained-red check",
+                      f"- Main `{main_sha}`: red for {red_duration} since current head CI completed at {red_since_text} (< {threshold_text} threshold); ready PR(s): {ready_text}. No alert yet.",
+                      f"- {breakage_label}: {breakage_text}",
+                      f"- Failing run: {run_url}",
+                  ]
+              )
+              sys.exit(0)
+
+          message = (
+              f"main {main_sha} has been red for {red_duration} "
+              f"since current head CI completed at {red_since_text} "
+              f"(>= {threshold_text} threshold); "
+              f"ready PR(s) waiting: {ready_text}; "
+              f"{breakage_label}: {breakage_text}; "
+              f"failing run: {run_url}"
+          )
+          write_summary(
+              [
+                  "## Main Health Gate sustained-red check",
+                  f"- **Sustained red main with ready fix waiting**",
+                  f"- Main `{main_sha}`: red for {red_duration} since current head CI completed at {red_since_text} (>= {threshold_text} threshold).",
+                  f"- Ready PR(s) waiting: {ready_text}",
+                  f"- {breakage_label}: {breakage_text}",
+                  f"- Failing run: {run_url}",
+              ]
+          )
+          print(f"::error title=Sustained red main with ready fix waiting::{message}")
+          sys.exit(1)
+          PY

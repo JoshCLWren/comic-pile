@@ -25,7 +25,7 @@ import {
   mergeSeriesResults,
   paginationFromResponse,
   seriesMetaText,
-  stripParenthesizedYears,
+  seriesSearchSeed,
   type SeriesPagination,
 } from '../utils/comicVineSeriesSearch'
 
@@ -74,7 +74,7 @@ export default function ComicVineSearchDialog({
   onSiblingsMapped,
 }: ComicVineSearchDialogProps) {
   const [step, setStep] = useState<DialogStep>('search')
-  const [query, setQuery] = useState(threadTitle)
+  const [query, setQuery] = useState(() => seriesSearchSeed(threadTitle))
   const [seriesResults, setSeriesResults] = useState<ComicVineSeriesResult[]>([])
   const [selectedSeries, setSelectedSeries] = useState<ComicVineSeriesResult | null>(null)
   const [issueCandidates, setIssueCandidates] = useState<ComicVineIssueCandidate[]>([])
@@ -124,7 +124,7 @@ export default function ComicVineSearchDialog({
       debounceRef.current = null
     }
     if (isOpen && threadTitle) {
-      setQuery(stripParenthesizedYears(threadTitle))
+      setQuery(seriesSearchSeed(threadTitle))
     }
     if (isOpen) {
       // Resetting the dialog context abandons whatever request is in flight, so its late
@@ -335,7 +335,7 @@ export default function ComicVineSearchDialog({
   useEffect(() => {
     if (isOpen && threadTitle.trim() && !hasAutoSearchedRef.current) {
       hasAutoSearchedRef.current = true
-      void handleSearch(stripParenthesizedYears(threadTitle))
+      void handleSearch(seriesSearchSeed(threadTitle))
     }
     if (!isOpen) {
       hasAutoSearchedRef.current = false

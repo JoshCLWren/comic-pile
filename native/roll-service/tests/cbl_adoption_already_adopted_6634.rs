@@ -192,6 +192,18 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
     .await;
     assert_eq!(status, StatusCode::CREATED, "{status} {first}");
     let list_id = first["custom_cbl_list_id"].as_i64().unwrap() as i32;
+    let list_mode: String = conn
+        .query_one(
+            "SELECT mode FROM custom_cbl_lists WHERE id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        list_mode, "strict",
+        "a newly adopted CBL source must default to strict order"
+    );
     assert_eq!(
         legacy_snapshot(&conn).await,
         legacy_seeded,
@@ -240,6 +252,13 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
 
     // A versioned update of the list the reader already has still works: the
     // guard only refuses a fresh add that would silently reuse the old list.
+    // An explicit loose override is the reader's choice and must survive it.
+    conn.execute(
+        "UPDATE custom_cbl_lists SET mode = 'loose' WHERE id = $1",
+        &[&list_id],
+    )
+    .await
+    .unwrap();
     let mut update = first_body;
     update["idempotency_key"] = json!("update");
     update["list_version"] = json!(1);
@@ -258,6 +277,18 @@ async fn second_adoption_of_the_same_source_conflicts_and_changes_nothing_6634()
     );
     assert_eq!(updated["custom_cbl_list_id"], list_id, "{updated}");
     assert_eq!(updated["list_version"], 2, "{updated}");
+    let preserved_mode: String = conn
+        .query_one(
+            "SELECT mode FROM custom_cbl_lists WHERE id = $1",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        preserved_mode, "loose",
+        "an explicit loose override must survive a later adoption update"
+    );
     assert_eq!(
         legacy_snapshot(&conn).await,
         legacy_seeded,

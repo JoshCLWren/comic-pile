@@ -1,8 +1,7 @@
-import type * as THREE from 'three'
 import { coverUrlForDisplay, coverUrlForHeroFallback, isSafeCoverUrl, rememberLoadedCoverImage } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
-import { getNumberFromUv } from './diceComicAtlas'
-import { buildFaceFrames, faceFacing, getFaceBox, multiplyMatrices, orientFaceArtFrame, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
+export { buildFaceFramesForDie } from './diceGeometry'
+import { faceFacing, getFaceBox, multiplyMatrices, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
 
 /**
  * Firefox can rasterize clipped art before applying matrix3d. A 128px basis
@@ -222,27 +221,4 @@ export class DiceArtLayer {
     this.clear()
     this.root.remove()
   }
-}
-
-/** Reduce a built die geometry to per-face plane frames for the art layer. */
-export function buildFaceFramesForDie(
-  geometry: THREE.BufferGeometry,
-  cols: number,
-  rows: number,
-  sides: number,
-): Map<number, FaceFrame> {
-  const index = geometry.getIndex()
-  const position = geometry.getAttribute('position')
-  const frames = buildFaceFrames(
-    {
-      position,
-      uv: geometry.getAttribute('uv'),
-      index,
-      triangleCount: (index ? index.count : position.count) / 3,
-    },
-    (u, v) => getNumberFromUv(u, v, cols, rows),
-    // Curved quad-sphere faces need a looser planar match than flat facets.
-    sides >= 30 ? 0.5 : 0.9,
-  )
-  return new Map([...frames].map(([face, frame]) => [face, orientFaceArtFrame(frame)]))
 }

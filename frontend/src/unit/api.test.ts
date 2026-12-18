@@ -76,9 +76,9 @@ it('calls thread endpoints with expected paths', async () => {
   await threadsApi.list({ search: 'bat' })
   await threadsApi.get(9)
 
-  expect(get).toHaveBeenCalledWith('/v2/threads', { params: undefined })
+  expect(get).toHaveBeenCalledWith('/v2/threads', {})
   expect(get).toHaveBeenCalledWith('/v2/threads', { params: { search: 'bat' } })
-  expect(get).toHaveBeenCalledWith('/v2/threads/9')
+  expect(get).toHaveBeenCalledWith('/v2/threads/9', {})
 })
 
 it('calls the finished-series endpoint with expected paths', async () => {
@@ -144,7 +144,7 @@ it('calls dependency endpoints with expected paths', async () => {
 
   expect(get).toHaveBeenCalledWith('/v2/dependencies/blocked', {})
   expect(get).toHaveBeenCalledWith('/v2/threads/11/dependencies', {})
-  expect(get).toHaveBeenCalledWith('/v2/threads/12/eligibility')
+  expect(get).toHaveBeenCalledWith('/v2/threads/12/eligibility', {})
   expect(post).toHaveBeenCalledWith('/v2/dependencies/', {
     source_type: 'thread',
     source_id: 1,

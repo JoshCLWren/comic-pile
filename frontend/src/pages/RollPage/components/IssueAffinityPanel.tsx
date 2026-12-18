@@ -16,8 +16,19 @@ function provenance(data: IssueAffinityResponse): string {
 }
 
 export function IssueAffinityPanel({ issueId }: { issueId: number }) {
-  const { data, isPending, isError } = useIssueAffinity(issueId)
+  const { data: result, isPending, isError } = useIssueAffinity(issueId)
+  // The server resolves an owned suppressed duplicate to its canonical ID.
+  // Match this result to the selection that requested it, not to the returned ID.
+  const data = result?.requestedIssueId === issueId ? result.prediction : undefined
+  // The response always carries a numeric estimate for an owned target;
+  // insufficient evidence is the explicit 3.5 default.
   const estimate = data?.status === 'ready' ? data.estimate : null
+  const dataSupported = estimate != null
+  const summary = dataSupported && data ? provenance(data) : 'Default estimate'
+  const averageHint =
+    dataSupported && data && data.model !== 'personal_mean' && data.personal_mean != null
+      ? ` · your average ${stars(data.personal_mean)}`
+      : ''
   return (
     <div
       role="status"
@@ -25,15 +36,14 @@ export function IssueAffinityPanel({ issueId }: { issueId: number }) {
       className="min-w-0 text-sm text-[var(--theme-text-muted)] [overflow-wrap:anywhere]"
     >
       Predicted rating:{' '}
-      {isPending ? 'Loading…' : isError || !data || data.issue_id !== issueId ? 'Unavailable' : (
+      {isPending ? 'Loading…' : isError || !data ? 'Unavailable' : (
         <>
           <strong className="whitespace-nowrap text-[var(--theme-personal-accent)]">
             {estimate != null ? stars(estimate) : '3.5'} / 5
           </strong>
           <span className="block text-xs">
-            {estimate != null ? provenance(data) : 'Default estimate'}
-            {estimate != null && data.model !== 'personal_mean' && data.personal_mean != null &&
-              ` · your average ${stars(data.personal_mean)}`}
+            {summary}
+            {averageHint}
           </span>
         </>
       )}

@@ -33,7 +33,17 @@ describe('storyArcsApi', () => {
 
     await expect(storyArcsApi.listGroups({ page_size: 1, page_token: null })).resolves.toEqual(page)
     expect(client.get).toHaveBeenCalledWith('/v2/storyArcGroups', {
-      params: { page_size: 1, page_token: null },
+      params: { page_size: 1 },
+    })
+  })
+
+  it('passes the opaque next page token without a page size when none was supplied', async () => {
+    const page = { groups: [], next_page_token: null }
+    client.get.mockResolvedValueOnce(page)
+
+    await expect(storyArcsApi.listGroups({ page_token: 'MQ' })).resolves.toEqual(page)
+    expect(client.get).toHaveBeenCalledWith('/v2/storyArcGroups', {
+      params: { page_token: 'MQ' },
     })
   })
 

@@ -5,10 +5,12 @@
 
 pub(crate) mod approval_validation;
 mod approved_row_guard;
+mod confirmed_links;
 mod cover_persist;
 mod issue_label;
 mod metadata_merge;
 mod mismatch_evidence;
+mod reading_graph_guard;
 mod sibling_rows;
 mod volume_identity;
 
@@ -37,6 +39,7 @@ use std::{
 };
 
 use mismatch_evidence::{bootstrap_basis, with_explicit_selection};
+use reading_graph_guard::before_overlap_volume_change;
 use volume_identity::volume_identity_matches;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -302,7 +305,7 @@ pub(crate) fn contract_routes(
     responses(
         (status = 200, description = "Commit result", body = CommitResponse),
         (status = 401, description = "Authentication required"),
-        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, or idempotency_conflict"),
+        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, idempotency_conflict, or a projected reading graph cycle"),
         (status = 422, description = "invalid_approved_row"),
     ),
     tag = "catalog",
@@ -1751,6 +1754,10 @@ async fn persist_commit_series_mapping_handler(
     correlation_id: &str,
 ) -> Result<CommitResponse, ApiError> {
     let tx = conn.transaction().await.map_err(db::query_error)?;
+    // The owner advisory is always acquired before the ordered shared
+    // identity row locks, matching individual mapping and list writes.
+    crate::queue::lock_queue(&tx, user_id).await?;
+    let user = AuthenticatedUser::from_id(user_id);
     // Re-read the approved rows' current issue identity and confirmed mapping
     // inside the transaction. Rows that changed since preview are refused
     // individually; the remaining valid approvals still persist.
@@ -1769,10 +1776,14 @@ async fn persist_commit_series_mapping_handler(
         return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
     }
     let approved_rows = &guard.applicable;
+    let before =
+        before_overlap_volume_change(&tx, user, approved_rows, provider, series_external_id)
+            .await?;
     let mut all_refused = refused_rows.to_vec();
     all_refused.extend(guard.refused);
     let refused_rows = all_refused.as_slice();
     let mut confirmed_issue_ids: Vec<i32> = Vec::new();
+    let mut confirmed_identity_ids = Vec::new();
     let mut cover_outcomes: Vec<CoverOutcome> = Vec::new();
     let mut thread_ids: Vec<i32> = Vec::new();
     let mut providers = vec![provider.to_owned()];
@@ -1826,7 +1837,6 @@ async fn persist_commit_series_mapping_handler(
         ));
         let metadata_known = previous.is_some();
         let issue_meta_json = fill_missing_metadata(previous, row.get("_provider_metadata"));
-        // upsert external identity
         let identity = tx
             .query_one(
                 "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
@@ -1866,7 +1876,6 @@ async fn persist_commit_series_mapping_handler(
                 enriched = Some(merged);
             }
         }
-        // link issue mapping
         tx.execute(
             "INSERT INTO issue_external_identity_mappings
              (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
@@ -1888,6 +1897,7 @@ async fn persist_commit_series_mapping_handler(
             enriched,
         );
         confirmed_issue_ids.push(issue_id);
+        confirmed_identity_ids.push(identity_id);
         if let Some(tid) = row
             .get("thread_id")
             .and_then(|v| v.as_i64())
@@ -1935,20 +1945,16 @@ async fn persist_commit_series_mapping_handler(
             .map_err(db::query_error)?;
         }
     }
-    thread_ids.sort_unstable();
-    thread_ids.dedup();
-    for tid in &thread_ids {
-        tx.execute(
-            "INSERT INTO thread_external_series_mappings
-             (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
-             VALUES ($1, $2, 'confirmed', $3, 1.0, NOW(), NOW())
-             ON CONFLICT (thread_id, external_identity_id) DO UPDATE SET
-               status='confirmed', evidence_source=$3, confidence=1.0, updated_at=NOW()",
-            &[tid, &series_identity_id, &USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE],
-        )
-        .await
-        .map_err(db::query_error)?;
-    }
+    confirmed_links::persist(
+        &tx,
+        user_id,
+        provider,
+        series_identity_id,
+        &thread_ids,
+        &confirmed_issue_ids,
+        &confirmed_identity_ids,
+    )
+    .await?;
 
     let already_confirmed: Vec<i32> = all_rows
         .iter()
@@ -1980,6 +1986,8 @@ async fn persist_commit_series_mapping_handler(
                 .and_then(|v| i32::try_from(v).ok())
         })
         .collect();
+
+    crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
 
     let response = CommitResponse {
         idempotency_key: idempotency_key.to_string(),
@@ -2026,6 +2034,10 @@ async fn persist_commit_series_mapping_handler(
     tx.commit().await.map_err(db::query_error)?;
     Ok(response)
 }
+
+#[cfg(test)]
+#[path = "catalog_commit/graph_guard_tests.rs"]
+mod graph_guard_tests;
 
 #[cfg(test)]
 mod tests {
@@ -2140,7 +2152,7 @@ mod tests {
                  INSERT INTO external_identities
                      (provider, entity_type, external_id, external_url, metadata_json,
                       created_at, updated_at)
-                 VALUES ('comicvine', 'series', 'series-10',
+                 VALUES ('comicvine', 'series', '10',
                          'https://comicvine.example/series-10',
                          '{"name":"Trusted Series","publisher":{"id":9,"name":""}}'::jsonb,
                          now(), now());"#,
@@ -2170,7 +2182,7 @@ mod tests {
             1,
             &approved_rows,
             "comicvine",
-            "series-10",
+            "10",
             "catalog-commit-test-key",
             "catalog-commit-test-fingerprint",
             &approved_rows,
@@ -2183,6 +2195,7 @@ mod tests {
         .expect("persist catalog commit");
 
         assert_eq!(response.confirmed_issue_ids, vec![100]);
+        super::confirmed_links::assert_exact_links(&connection).await;
         let mapping = connection
             .query_one(
                 "SELECT e.provider, e.external_id, m.status
@@ -2220,7 +2233,7 @@ mod tests {
         let series_metadata: Value = connection
             .query_one(
                 "SELECT metadata_json FROM external_identities
-             WHERE entity_type = 'series' AND external_id = 'series-10'",
+             WHERE entity_type = 'series' AND external_id = '10'",
                 &[],
             )
             .await
@@ -2251,7 +2264,7 @@ mod tests {
             1,
             100,
             "comicvine",
-            "series-10",
+            "10",
             "confirmed_origin",
         )
         .await
@@ -2282,7 +2295,7 @@ mod tests {
             1,
             &approved_rows,
             "comicvine",
-            "series-10",
+            "10",
             "catalog-commit-test-key",
             "catalog-commit-test-fingerprint",
             &approved_rows,
@@ -2304,7 +2317,7 @@ mod tests {
             1,
             &approved_rows,
             "comicvine",
-            "series-10",
+            "10",
             "catalog-commit-test-key",
             "different-request-fingerprint",
             &approved_rows,

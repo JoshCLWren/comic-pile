@@ -1,3 +1,4 @@
+import { planCreatorExhibit } from '../components/ambientCoverPlan'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import AmbientCoverCanvas, {
@@ -234,5 +235,82 @@ describe('AmbientCoverCanvas', () => {
     expect(new Set(srcs)).toEqual(
       new Set(['https://example.com/covers/dup.jpg', 'https://example.com/covers/other.jpg']),
     )
+  })
+})
+
+function creatorCovers(count: number, creator = 'a') {
+  return Array.from({ length: count }, (_, id) => ({
+    id,
+    coverUrl: 'https://comicvine.gamespot.com/a/uploads/original/' + creator + '/' + id + '.jpg',
+  }))
+}
+
+describe('planCreatorExhibit', () => {
+  it.each([0, 1, 5])('rejects %i usable covers even with extra IDs', (count) => {
+    const art = creatorCovers(count)
+    expect(planCreatorExhibit(1536, 784, [
+      ...art,
+      ...art.map(({ id, coverUrl }) => ({
+        id: id + 100,
+        coverUrl: coverUrl.replace('original', 'scale_small'),
+      })),
+      { id: 80, coverUrl: 'javascript:void(0)' },
+      { id: 81, coverUrl: null },
+      { id: 82, coverUrl: '  ' },
+    ])).toEqual({ state: 'unavailable' })
+  })
+
+  it.each([6, 7, 15, 32, 64])('tiles %i covers evenly without adjacent repeats', (count) => {
+    const art = creatorCovers(count)
+    for (const [width, height] of [
+      [1536, 784], [390, 844], [1920, 1080], [1920, 900], [1169, 499], [54, 900], [8000, 4000],
+    ]) {
+      const plan = planCreatorExhibit(width, height, art)
+      expect(plan).toEqual(planCreatorExhibit(width, height, art))
+      if (plan.state !== 'ready') throw new Error('Expected an eligible exhibit')
+      const { columns, rows, tileWidth, tileHeight, gap, offsetY, tileCount } = plan.grid
+      expect(columns * tileWidth + (columns - 1) * gap).toBeCloseTo(width)
+      expect(tileHeight).toBeCloseTo(tileWidth * 1.5)
+      expect(rows * tileHeight + (rows - 1) * gap + offsetY * 2).toBeCloseTo(height)
+      expect(offsetY).toBeLessThanOrEqual(0)
+      expect(tileCount).toBeLessThanOrEqual(64)
+      expect(plan.tiles).toHaveLength(rows * columns)
+      const urls = plan.tiles.map(tile => tile.src)
+      expect(new Set(urls.slice(0, count)).size).toBe(Math.min(tileCount, count))
+      const counts = art.map(({ coverUrl }) =>
+        urls.filter(url => url === coverUrl.replace('original', 'scale_small')).length)
+      expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1)
+      urls.forEach((url, index) => {
+        if (index % columns) expect(url).not.toBe(urls[index - 1])
+        if (index >= columns) expect(url).not.toBe(urls[index - columns])
+      })
+    }
+  })
+
+  it.each([[2000, 24, false], [6000, 64, true]])(
+    'fits a full tile at 54 × %i whenever the hard cap permits',
+    (height, rows, overflow) => {
+      const art = creatorCovers(6)
+      const plan = planCreatorExhibit(54, height, art)
+      if (plan.state !== 'ready') throw new Error('Expected eligible exhibit')
+      expect(plan.grid).toMatchObject({ columns: 1, rows, tileCount: rows })
+      expect(plan.grid.tileWidth > 54).toBe(overflow)
+      const coverage = plan.grid.rows * plan.grid.tileHeight + (plan.grid.rows - 1) * plan.grid.gap
+      expect(coverage).toBeGreaterThanOrEqual(height)
+      expect(new Set(plan.tiles.map(tile => tile.src)).size).toBe(6)
+    },
+  )
+
+  it('enlarges sparse scenes, maximizes rich scenes and isolates creators on resize', () => {
+    const sparse = planCreatorExhibit(1920, 1080, creatorCovers(6))
+    const full = planCreatorExhibit(1920, 1080, creatorCovers(64))
+    const resized = planCreatorExhibit(390, 844, creatorCovers(7, 'b'))
+    if (sparse.state !== 'ready' || full.state !== 'ready' || resized.state !== 'ready') {
+      throw new Error('Expected eligible exhibits')
+    }
+    expect(sparse.grid.tileWidth).toBeGreaterThan(full.grid.tileWidth)
+    expect(full.grid).toEqual(planAmbientGrid(1920, 1080))
+    expect(resized.tiles.every(tile => tile.src.includes('/scale_small/b/'))).toBe(true)
+    expect(planCreatorExhibit(0, 844, creatorCovers(6))).toEqual({ state: 'unavailable' })
   })
 })

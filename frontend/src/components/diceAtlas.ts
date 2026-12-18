@@ -1,3 +1,5 @@
+import { buildDieSurface } from './diceGeometry'
+import { paintFaceText } from './diceFaceLayout'
 import * as THREE from 'three'
 import type { DiceRenderGlobalConfig } from './diceTypes'
 
@@ -13,15 +15,11 @@ export function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDice
     tileSize,
     uvInset,
     fontScale,
-    textOffsetX,
-    textOffsetY,
     borderWidth,
     textColor,
     borderColor,
     backgroundColor,
     edgeColor,
-    fontFamily,
-    fontWeight,
     triangleUvRadius,
     d12UvRadius,
     d10UvPadding,
@@ -40,6 +38,7 @@ export function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDice
   // margin even if a custom render config asks for no UV inset.
   const faceInset = Math.max(uvInset, 0.01)
 
+  const surface = buildDieSurface(maxNumber, { ...renderConfig, cols, rows, uvInset: faceInset })
   canvas.width = tileSize * cols;
   canvas.height = tileSize * rows;
   const ctx = canvas.getContext('2d')
@@ -72,16 +71,10 @@ export function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDice
     );
 
     ctx.fillStyle = textColor;
-    ctx.font = `${fontWeight} ${tileSize * fontScale}px ${fontFamily}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
 
-    const text = i.toString();
-    ctx.fillText(
-      text,
-      x + tileSize * (0.5 + textOffsetX),
-      y + tileSize * (0.5 + textOffsetY),
-    );
+    const frame = surface.frames.get(i)
+    if (!frame) continue
+    paintFaceText(ctx, frame, String(i), tileSize * fontScale, renderConfig, canvas.width, canvas.height)
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -93,6 +86,7 @@ export function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDice
   texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.needsUpdate = true;
   return {
+    ...surface,
     texture,
     cols,
     rows,

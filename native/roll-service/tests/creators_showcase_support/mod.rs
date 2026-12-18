@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Shared harness for the PostgreSQL-backed creator-showcase HTTP suites
-//! (#6513, extended to 4x8/32 by #6687): `creators_showcase_http.rs`
-//! (authentication, the 4x8/32 bound, top-eight selection, summary parity,
+//! (#6513, extended to 2x64/128 by #7224): `creators_showcase_http.rs`
+//! (authentication, the two-scene bound, ranked membership, summary parity,
 //! reader isolation) and `creators_showcase_scenes_http.rs`
 //! (cover dedupe, all-unrated fallback, partial coverage, insufficient
 //! sample, ties).
@@ -185,6 +185,25 @@ pub async fn rate(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, rati
     .unwrap();
 }
 
+/// A rating already undone by a snapshot (#7223 acceptance): the event
+/// carries `undone_by_snapshot_id` in its context, so no effective rating
+/// survives for the issue and a stale rate can never re-enter a population.
+pub async fn rate_undone(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, rating: f64) {
+    conn.execute(
+        "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id, context) \
+         VALUES ('rate', NOW(), $1, $2, $3, $4, $5::text::json)",
+        &[
+            &thread_id,
+            &issue_id,
+            &rating,
+            &user_id,
+            &json!({"undone_by_snapshot_id": 1}).to_string(),
+        ],
+    )
+    .await
+    .unwrap();
+}
+
 pub fn get(path: &str, token: &str, csrf: &str) -> Request<Body> {
     authed("GET", path, token, csrf, None)
 }
@@ -268,10 +287,53 @@ pub async fn seed_cover_series(
     }
 }
 
+/// One issue of a seeded thread: its number, credit payload, optional stored
+/// cover and optional personal rating (#7223 fixture seeding).
+pub struct SeedIssue {
+    pub number: String,
+    pub credits: Value,
+    pub cover: Option<String>,
+    pub rating: Option<f64>,
+}
+
+/// Seed one thread with per-issue credits, optional stored covers and
+/// optional personal ratings. Returns the issue ids in insertion order.
+pub async fn seed_thread_issues(
+    conn: &Conn,
+    user_id: i32,
+    title: &str,
+    issues: &[SeedIssue],
+) -> Vec<i64> {
+    let thread_id = thread(conn, user_id, title, None).await;
+    let mut ids: Vec<i64> = Vec::new();
+    for (index, seed) in issues.iter().enumerate() {
+        let issue_id = issue(conn, thread_id, &seed.number, index as i32 + 1, "read").await;
+        let external_id = format!("cv-{title}-{}", index + 1);
+        match seed.cover.as_deref() {
+            Some(cover) => {
+                credit_identity_with_cover(
+                    conn,
+                    issue_id,
+                    &external_id,
+                    seed.credits.clone(),
+                    cover,
+                )
+                .await;
+            }
+            None => credit_identity(conn, issue_id, &external_id, seed.credits.clone()).await,
+        }
+        if let Some(rating) = seed.rating {
+            rate(conn, user_id, thread_id, issue_id, rating).await;
+        }
+        ids.push(i64::from(issue_id));
+    }
+    ids
+}
+
 /// Parity library: creator 100 has six headline ratings averaging 4.5, creator
-/// 200 has five at 4.5 (an average tie broken deterministically by creator
-/// key), and creator 300 has a single unrated issue that only the unranked
-/// mixed fallback may carry.
+/// 200 has six at 4.5, and creator 300 has a single unrated issue that only
+/// the unranked mixed fallback may carry. Both ranked creators meet the
+/// six-rated-issue exhibition floor (#7223).
 pub async fn seed_showcase(conn: &Conn, user_id: i32) {
     seed_rated_series(
         conn,
@@ -288,7 +350,7 @@ pub async fn seed_showcase(conn: &Conn, user_id: i32) {
         "Series B",
         200,
         "Writer Two",
-        &[4.5, 4.5, 4.5, 4.5, 4.5],
+        &[4.5, 4.5, 4.5, 4.5, 4.5, 4.5],
     )
     .await;
     let thread_c = thread(conn, user_id, "Series C", None).await;
@@ -313,6 +375,16 @@ pub fn sorted_scene_keys(body: &Value) -> Vec<String> {
     let mut keys = scene_keys(body);
     keys.sort();
     keys
+}
+
+/// Issue ids of one scene, in wire order.
+pub fn issue_ids(scene: &Value) -> Vec<i64> {
+    scene["issues"]
+        .as_array()
+        .expect("issues array")
+        .iter()
+        .map(|issue| issue["issue_id"].as_i64().unwrap())
+        .collect()
 }
 
 /// The scene for `key`; panics when that creator has no scene on this page.

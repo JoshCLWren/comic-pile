@@ -2274,7 +2274,7 @@ fn adoption_unexpected() -> (StatusCode, Json<JsonValue>) {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(
-            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. The Reading List was not changed."}}),
+            serde_json::json!({"detail": {"code": "adoption_unexpected_error", "message": "Adoption failed unexpectedly. Check your Reading Lists before trying again."}}),
         ),
     )
 }
@@ -2289,7 +2289,7 @@ pub async fn cbl_adoption_commit(
     if let Some(err) = validate_commit_request(&request) {
         return Err(err);
     }
-    match do_cbl_adoption_commit(&state, auth.id(), list_id, request).await {
+    match do_cbl_adoption_commit(&state, auth, list_id, request).await {
         Ok((status, resp)) => Ok((status, Json(resp))),
         Err(e) => Err(map_commit_error(e)),
     }
@@ -2301,6 +2301,7 @@ enum CommitErr {
     /// The reader already owns this source (#6634). A second "add" must stop
     /// instead of silently reusing or re-pointing the existing list.
     AlreadyAdopted(String),
+    GraphCycle(String),
     #[allow(dead_code)]
     NotFound(String),
     #[allow(dead_code)]
@@ -2369,6 +2370,20 @@ fn validate_commit_request(
     }
 }
 
+// Only COMMIT needs this distinction: without a server rejection, the write
+// may already be durable. SQLSTATE 40003 means statement completion unknown.
+// Return the existing retryable response so the reader replays the frozen
+// request, not a second adoption. Keep confirmed server rejections separate.
+fn adoption_commit_failure(sqlstate: Option<&str>) -> CommitErr {
+    if matches!(sqlstate, None | Some("40003"))
+        || crate::db::failure_status(sqlstate, false) == StatusCode::SERVICE_UNAVAILABLE
+    {
+        CommitErr::Db(ApiError::database_unavailable())
+    } else {
+        CommitErr::Unexpected("adoption commit rejected".into())
+    }
+}
+
 fn map_commit_error(e: CommitErr) -> (StatusCode, Json<JsonValue>) {
     match e {
         CommitErr::Stale(msg) => adoption_conflict("stale_preview", &msg),
@@ -2379,6 +2394,7 @@ fn map_commit_error(e: CommitErr) -> (StatusCode, Json<JsonValue>) {
             Json(serde_json::json!({"detail": msg})),
         ),
         CommitErr::Unexpected(_) => adoption_unexpected(),
+        CommitErr::GraphCycle(message) => adoption_conflict("reading_constraint_cycle", &message),
         CommitErr::Db(api) => {
             if api.is_database_unavailable() {
                 (
@@ -2568,10 +2584,11 @@ async fn store_cbl_adoption_receipt(
 
 async fn do_cbl_adoption_commit(
     state: &Arc<AppState>,
-    user_id: i32,
+    auth: AuthenticatedUser,
     list_id: i32,
     request: CblAdoptionCommitRequest,
 ) -> Result<(StatusCode, CblAdoptionCommitResponseWire), CommitErr> {
+    let user_id = auth.id();
     let mut client = checkout(state).await.map_err(CommitErr::Db)?;
     let tx = client.build_transaction().start().await.map_err(|e| {
         if crate::db::is_transport_failure(&e) {
@@ -2602,11 +2619,6 @@ async fn do_cbl_adoption_commit(
     ).await.map_err(|e| if crate::db::is_transport_failure(&e) { CommitErr::Db(ApiError::database_unavailable()) } else { CommitErr::Unexpected(format!("list lookup: {e}")) })?
         .ok_or_else(|| CommitErr::Adoption("CBL source list not found".to_string()))?;
     let active: bool = list_row.get(6);
-    if !active {
-        return Err(CommitErr::Adoption(
-            "CBL source list is not active".to_string(),
-        ));
-    }
     let source_repository: String = list_row.get(1);
     let source_path: String = list_row.get(2);
     let content_hash: String = list_row.get(3);
@@ -2614,25 +2626,21 @@ async fn do_cbl_adoption_commit(
     let list_name: String = list_row.get(5);
 
     // #7110: an exact replay of a request that already committed must return
-    // its durable receipt even when the shared source advanced after the
-    // commit. The fingerprint binds the frozen content hash, revision,
-    // choices, list version and idempotency key, so only the identical
-    // request replays; every fresh or changed payload still falls through
-    // to the stale-fingerprint and already-adopted refusals below without
-    // writing. Checking the receipt before the stale refusal is what lets a
-    // lost response, recovered after the catalog syncs, navigate to the one
-    // canonical list instead of reporting a false stale preview.
+    // its durable receipt even when the shared source advanced or was
+    // deactivated after the commit. The fingerprint binds the frozen content
+    // hash, revision, choices, list version and idempotency key, so only the
+    // identical request replays; every fresh or changed payload still falls
+    // through to the active, stale-fingerprint and already-adopted refusals
+    // below without writing. Checking the receipt before those refusals is
+    // what lets a lost response, recovered after the catalog syncs, navigate
+    // to the one canonical list instead of reporting a false stale preview.
     let request_fingerprint = cbl_adoption_request_fingerprint(list_id, &request);
     if let Some(replayed) =
         replay_cbl_adoption_receipt(&tx, user_id, list_id, &request_fingerprint).await?
     {
-        tx.commit().await.map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("commit replay tx: {e}"))
-            }
-        })?;
+        // Only locks and reads preceded this branch. The receipt is already
+        // durable; closing this read transaction cannot invalidate it.
+        drop(tx);
         let status = if request.list_version.is_some() {
             StatusCode::OK
         } else {
@@ -2641,6 +2649,11 @@ async fn do_cbl_adoption_commit(
         return Ok((status, replayed));
     }
 
+    if !active {
+        return Err(CommitErr::Adoption(
+            "CBL source list is not active".to_string(),
+        ));
+    }
     if content_hash != request.content_hash {
         return Err(CommitErr::Stale(format!(
             "Source fingerprint mismatch: expected {content_hash}, got {}",
@@ -2719,10 +2732,14 @@ async fn do_cbl_adoption_commit(
     // identity. `custom_cbl_source_links` owns that identity, so neither a
     // display name nor any legacy Plan decides which list is updated:
     // same-name sources and other readers can never collide.
-    let (canonical_list_id, current_version, previous_selections, canonical_name) = {
+    let mut overlap_decisions = request
+        .overlap_decisions
+        .clone()
+        .unwrap_or_else(|| serde_json::json!([]));
+    let (canonical_list_id, current_version, previous_selections, canonical_name, created) = {
         let link = tx
             .run_query_opt(
-                "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json, l.name
+                "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json, l.name, sl.overlap_decisions_json
                  FROM custom_cbl_source_links sl
                  JOIN custom_cbl_lists l ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
                  WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2
@@ -2751,7 +2768,21 @@ async fn do_cbl_adoption_commit(
                     )));
                 }
             }
-            (linked_list_id, version, selections, name)
+            // Source answers are opaque preview IDs, not executable volume
+            // mappings. Preserve the prior receipt choices; never claim to
+            // install new answers over a reader's explicit personal rules.
+            let saved: Option<JsonValue> = row.get(4);
+            if overlap_decisions != serde_json::json!([])
+                && saved.as_ref() != Some(&overlap_decisions)
+            {
+                return Err(CommitErr::Adoption(
+                    "Review overlapping series on your saved Reading List before updating this source.".into(),
+                ));
+            }
+            if let Some(saved) = saved {
+                overlap_decisions = saved;
+            }
+            (linked_list_id, version, selections, name, false)
         } else {
             // Display name is not identity. A collision with another list (or
             // another reader's list of the same name) is harmless here.
@@ -2760,10 +2791,14 @@ async fn do_cbl_adoption_commit(
             } else {
                 list_name.clone()
             };
+            // A newly adopted CBL source starts strict so a continuity guide
+            // never spoils later issues. The reader can explicitly override the
+            // saved list to loose order later in the Reading List editor; a
+            // repeat commit must preserve that choice instead of resetting it.
             let row = tx
                 .run_query_one(
                     "INSERT INTO custom_cbl_lists (user_id, name, description, mode, created_at, updated_at)
-                     VALUES ($1, $2, NULL, 'loose', NOW(), NOW())
+                     VALUES ($1, $2, NULL, 'strict', NOW(), NOW())
                      RETURNING id",
                     &[&user_id, &display_name],
                 )
@@ -2775,24 +2810,28 @@ async fn do_cbl_adoption_commit(
                         CommitErr::Unexpected(format!("create reading list: {e}"))
                     }
                 })?;
-            (row.get::<_, i32>(0), 0, None, display_name)
+            (row.get::<_, i32>(0), 0, None, display_name, true)
         }
     };
     let list_version = current_version.checked_add(1).ok_or_else(|| {
         CommitErr::Unexpected("canonical Reading List version overflow".to_string())
     })?;
-    tx.run_execute(
-        "UPDATE custom_cbl_lists SET updated_at = NOW() WHERE id = $1 AND user_id = $2",
-        &[&canonical_list_id, &user_id],
-    )
-    .await
-    .map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(format!("update reading list: {e}"))
-        }
-    })?;
+    // A new list's INSERT already set this transaction's NOW(). Refresh
+    // the optimistic token only for an existing list.
+    if !created {
+        tx.run_execute(
+            "UPDATE custom_cbl_lists SET updated_at = NOW() WHERE id = $1 AND user_id = $2",
+            &[&canonical_list_id, &user_id],
+        )
+        .await
+        .map_err(|e| {
+            if crate::db::is_transport_failure(&e) {
+                CommitErr::Db(ApiError::database_unavailable())
+            } else {
+                CommitErr::Unexpected(format!("update reading list: {e}"))
+            }
+        })?;
+    }
 
     // The source link is the durable identity and carries the last adopted
     // issue set, so exclusions reconcile against this source's own history
@@ -2840,65 +2879,73 @@ async fn do_cbl_adoption_commit(
     // excluded now must not survive in the list or its reader/Queue projections.
     // Removal is scoped to issues this source previously adopted, so manually
     // added entries or entries from other sources remain.
+    let mut membership_changed = false;
     if !previous_source_issue_ids.is_empty() {
-        tx.run_execute(
-            "DELETE FROM custom_cbl_entries e
+        membership_changed =
+            tx.run_execute(
+                "DELETE FROM custom_cbl_entries e
              USING custom_cbl_lists l
              WHERE e.list_id = l.id
                AND l.user_id = $1 AND e.list_id = $2
                AND e.issue_id = ANY($3::int[])
                AND e.issue_id <> ALL($4::int[])",
-            &[
-                &user_id,
-                &canonical_list_id,
-                &previous_source_issue_ids,
-                &adopted_issue_ids,
-            ],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("reconcile reading list entries: {e}"))
-            }
-        })?;
+                &[
+                    &user_id,
+                    &canonical_list_id,
+                    &previous_source_issue_ids,
+                    &adopted_issue_ids,
+                ],
+            )
+            .await
+            .map_err(|e| {
+                if crate::db::is_transport_failure(&e) {
+                    CommitErr::Db(ApiError::database_unavailable())
+                } else {
+                    CommitErr::Unexpected(format!("reconcile reading list entries: {e}"))
+                }
+            })? != 0;
     }
 
     // Insert the missing entries with one set-based statement rather than one
     // round trip per issue (the Alpha Flight source has 228 entries). Positions
     // are derived in SQL from the list's current maximum, with an explicit -1
-    // floor for an empty list, so there is no unchecked i32 + 1 in Rust. The
-    // NOT EXISTS guard keeps repeated commits idempotent (#5523).
+    // floor for an empty list, so there is no unchecked i32 + 1 in Rust. Rank
+    // only the missing rows so retained entries do not leave gaps. The NOT
+    // EXISTS guard keeps repeated commits idempotent (#5523).
     if !adopted_issue_ids.is_empty() {
-        tx.run_execute(
-            r#"
+        membership_changed |=
+            tx.run_execute(
+                r#"
             INSERT INTO custom_cbl_entries
               (list_id, issue_id, position, created_at, is_checkpoint,
                checkpoint_target_issue_ids, gate, skipped)
-            SELECT $1, ids.issue_id,
-                   (COALESCE(base.max_position, -1) + ids.ord)::int,
+            SELECT $1, missing.issue_id,
+                   (COALESCE(base.max_position, -1) + missing.ord)::int,
                    NOW(), false, '[]'::json, 'none', false
-            FROM unnest($2::int[]) WITH ORDINALITY AS ids(issue_id, ord)
+            FROM (
+                SELECT ids.issue_id,
+                       ROW_NUMBER() OVER (ORDER BY ids.ord) AS ord
+                FROM unnest($2::int[]) WITH ORDINALITY AS ids(issue_id, ord)
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM custom_cbl_entries existing
+                    WHERE existing.list_id = $1 AND existing.issue_id = ids.issue_id
+                )
+            ) AS missing
             CROSS JOIN (
                 SELECT MAX(position) AS max_position
                 FROM custom_cbl_entries WHERE list_id = $1
             ) AS base
-            WHERE NOT EXISTS (
-                SELECT 1 FROM custom_cbl_entries existing
-                WHERE existing.list_id = $1 AND existing.issue_id = ids.issue_id
-            )
             "#,
-            &[&canonical_list_id, &adopted_issue_ids],
-        )
-        .await
-        .map_err(|e| {
-            if crate::db::is_transport_failure(&e) {
-                CommitErr::Db(ApiError::database_unavailable())
-            } else {
-                CommitErr::Unexpected(format!("insert reading list entries: {e}"))
-            }
-        })?;
+                &[&canonical_list_id, &adopted_issue_ids],
+            )
+            .await
+            .map_err(|e| {
+                if crate::db::is_transport_failure(&e) {
+                    CommitErr::Db(ApiError::database_unavailable())
+                } else {
+                    CommitErr::Unexpected(format!("insert reading list entries: {e}"))
+                }
+            })? != 0;
     }
 
     // Persist the committed source identity, checkbox decisions and approved
@@ -2911,10 +2958,6 @@ async fn do_cbl_adoption_commit(
         "series_overrides": series_overrides_raw,
         "adopted_issue_ids": adopted_issue_ids,
     });
-    let overlap_decisions = request
-        .overlap_decisions
-        .clone()
-        .unwrap_or_else(|| serde_json::json!([]));
     // The link's list ID is immutable on conflict: a concurrent or stale write
     // can never silently re-point this source at another Reading List. The
     // reader-row lock above serializes adoption writers, so the returned ID
@@ -2982,6 +3025,19 @@ async fn do_cbl_adoption_commit(
         }
     })?;
 
+    // One bounded owner snapshot, only if the entry set changed. The reader
+    // lock is held and a refusal rolls back the source link and membership
+    // before there is any receipt. Exact replays return before this point.
+    if membership_changed {
+        crate::reading_list::graph_preflight(&tx, auth)
+            .await
+            .map_err(|error| match error {
+                ApiError::Conflict(message) => CommitErr::GraphCycle(message),
+                ApiError::Unprocessable(message) => CommitErr::Adoption(message),
+                error => CommitErr::Db(error),
+            })?;
+    }
+
     let status = if request.list_version.is_some() {
         StatusCode::OK
     } else {
@@ -3007,13 +3063,9 @@ async fn do_cbl_adoption_commit(
         &resp,
     )
     .await?;
-    tx.commit().await.map_err(|e| {
-        if crate::db::is_transport_failure(&e) {
-            CommitErr::Db(ApiError::database_unavailable())
-        } else {
-            CommitErr::Unexpected(e.to_string())
-        }
-    })?;
+    tx.commit()
+        .await
+        .map_err(|e| adoption_commit_failure(e.as_db_error().map(|db| db.code().code())))?;
     Ok((status, resp))
 }
 
@@ -3065,17 +3117,20 @@ pub struct ConfirmedOwnedIssue {
 /// the whole list, so preview and commit share a statement count that does not
 /// grow with the number of positions.
 /// Measured round-trip budget for reconciling one whole CBL source list
-/// (#7109): one statement for the source entries, one for the owned-issue
-/// fallback index, up to three for the confirmed-series candidate expansion,
-/// up to four for the identity index, and up to nine for collection-guard
-/// state (an entitled reader with no exclusions short-circuits after the
-/// first guard query). The budget is a constant, not a function of the entry
-/// count: the DB-backed counting test asserts the same bound at 234 and 2000
-/// entries, so adding entries can never silently reintroduce per-entry SQL.
+/// (#7109): one statement for the source entries, up to two for the scoped
+/// owned-issue fallback index (title/number scope plus confirmed-series
+/// scope; either may be empty and skipped), up to three for the
+/// confirmed-series candidate expansion, up to four for the identity index,
+/// and up to nine for collection-guard state (an entitled reader with no
+/// exclusions short-circuits after the first guard query). The budget is a
+/// constant, not a function of the entry count or the reader's library size:
+/// the DB-backed counting tests assert the same bound at 234 and 2000
+/// entries, so adding entries or library rows can never silently reintroduce
+/// per-entry SQL or a whole-library transfer.
 // Enforced by the DB-backed counting tests; production code never reads the
 // budgets back, so they are dead in non-test builds by design.
 #[allow(dead_code)]
-pub(crate) const ADOPTION_RECONCILE_MAX_STATEMENTS: usize = 24;
+pub(crate) const ADOPTION_RECONCILE_MAX_STATEMENTS: usize = 25;
 
 /// Measured round-trip budget for materializing one adoption (#7109),
 /// asserted by the existing counting test at 234–2000 entries.
@@ -3089,11 +3144,12 @@ pub(crate) const ADOPTION_MATERIALIZE_MAX_STATEMENTS: usize = 9;
 /// tests at 234–2000 entries for fresh and warm readers, with a populated
 /// owned library and with a collection-volume exclusion present, so the
 /// guard-expansion statements cannot silently grow the transaction. The
-/// count is a constant, not a function of the entry count. Raising it
-/// requires re-measuring in those tests; the budget exists so a future
-/// per-entry round trip fails a test instead of a production deadline.
+/// count is a constant, not a function of the entry count or the reader's
+/// library size. Raising it requires re-measuring in those tests; the budget
+/// exists so a future per-entry round trip fails a test instead of a
+/// production deadline.
 #[allow(dead_code)]
-pub const ADOPTION_COMMIT_MAX_STATEMENTS: usize = 48;
+pub const ADOPTION_COMMIT_MAX_STATEMENTS: usize = 49;
 
 #[derive(Default)]
 pub struct AdoptionIdentityIndex {
@@ -3598,116 +3654,58 @@ async fn reconcile_entries_impl<E: DbExec>(
             .await
             .map_err(|e| tx_db_error(e, ""))?,
     };
-    let fallback_index = load_owned_issue_fallback_index(tx, user_id).await?;
-
-    // Gather every lookup key once, then issue one bounded query per index.
-    // A long list no longer produces a query per source entry.
-    let mut cvids: Vec<String> = Vec::new();
-    let mut candidate_issue_ids: Vec<i32> = Vec::new();
-    let mut candidate_thread_ids: Vec<i32> = Vec::new();
-    let mut series_ids: Vec<String> = Vec::new();
+    // Normalize the exact requested tuples once. Do not form the Cartesian
+    // product of independent title/number or volume/number sets.
+    let mut title_keys = Vec::new();
+    let mut volume_keys = Vec::new();
+    let mut cvids = Vec::new();
     for row in &rows {
-        let comicvine_issue_id: Option<String> = row.get(4);
-        if let Some(cvid) = comicvine_issue_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            cvids.push(cvid.to_string());
-        }
-        let series_provider: Option<String> = row.get(7);
-        let series_external_id: Option<String> = row.get(8);
-        if series_provider
-            .as_deref()
-            .map(|p| p.eq_ignore_ascii_case("comicvine"))
-            .unwrap_or(false)
-        {
-            if let Some(sid) = series_external_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                series_ids.push(sid.to_string());
-            }
-        }
         let series_name: String = row.get(2);
         let issue_number: String = row.get(3);
-        let want_series = normalize_series_title_for_match(&series_name);
-        let want_issue = normalize_title_number(&issue_number);
-        let matches: Vec<(i32, Option<String>, Option<String>, i32)> =
-            if want_series.is_empty() || want_issue.is_empty() {
-                Vec::new()
-            } else {
-                fallback_index
-                    .matches_for(&want_series, &want_issue)
-                    .map(|owned| {
-                        (
-                            owned.id,
-                            owned.status.clone(),
-                            owned.read_at.clone(),
-                            owned.thread_id,
-                        )
-                    })
-                    .collect()
-            };
-        for m in &matches {
-            candidate_issue_ids.push(m.0);
-            candidate_thread_ids.push(m.3);
+        let Some(cvid) = row.get::<_, Option<String>>(4) else {
+            continue;
+        };
+        let cvid = cvid.trim();
+        if cvid.is_empty() {
+            continue;
+        }
+        cvids.push(cvid.to_string());
+        let title = normalize_series_title_for_match(&series_name);
+        let number = normalize_title_number(&issue_number);
+        if number.is_empty() {
+            continue;
+        }
+        if !title.is_empty() {
+            title_keys.push((title, number.clone()));
+        }
+        if row
+            .get::<_, Option<String>>(7)
+            .as_deref()
+            .is_some_and(|p| p.eq_ignore_ascii_case("comicvine"))
+        {
+            if let Some(volume) = row.get::<_, Option<String>>(8) {
+                let volume = volume.trim();
+                if !volume.is_empty() {
+                    volume_keys.push((volume.to_string(), number));
+                }
+            }
         }
     }
+    sort_dedup(&mut title_keys);
+    sort_dedup(&mut volume_keys);
     sort_dedup(&mut cvids);
-    sort_dedup(&mut series_ids);
+    let fallback_index =
+        load_owned_issue_fallback_index(tx, user_id, &title_keys, &volume_keys).await?;
+    // Only rows that actually passed Rust's matching need issue/series
+    // mapping guards. Do not reload every issue in a confirmed volume.
+    let mut candidate_issue_ids: Vec<_> = fallback_index.rows.iter().map(|row| row.id).collect();
+    let mut candidate_thread_ids: Vec<_> = fallback_index
+        .rows
+        .iter()
+        .map(|row| row.thread_id)
+        .collect();
     sort_dedup(&mut candidate_issue_ids);
     sort_dedup(&mut candidate_thread_ids);
-
-    // Expand the candidate set with threads (and their issues) that are confirmed
-    // to any of the entries' ComicVine series ids. This is required for the
-    // confirmed-series fallback to resolve entries whose owned thread title
-    // differs from the CBL series name.
-    if !series_ids.is_empty() {
-        let id_rows = tx
-            .run_query(
-                "SELECT id FROM external_identities WHERE provider='comicvine' AND entity_type='series' AND external_id = ANY($1)",
-                &[&series_ids],
-            )
-            .await
-            .map_err(|e| tx_db_error(e, ""))?;
-        let series_identity_ids: Vec<i32> = id_rows.into_iter().map(|r| r.get(0)).collect();
-        if !series_identity_ids.is_empty() {
-            let thread_rows = tx
-                .run_query(
-                    r#"
-            SELECT tesm.thread_id
-            FROM thread_external_series_mappings tesm
-            JOIN threads t ON t.id = tesm.thread_id
-            WHERE tesm.external_identity_id = ANY($1)
-              AND tesm.status = 'confirmed'
-              AND t.user_id = $2
-            "#,
-                    &[&series_identity_ids, &user_id],
-                )
-                .await
-                .map_err(|e| tx_db_error(e, ""))?;
-            let extra_thread_ids: Vec<i32> = thread_rows.into_iter().map(|r| r.get(0)).collect();
-            for tid in &extra_thread_ids {
-                candidate_thread_ids.push(*tid);
-            }
-            sort_dedup(&mut candidate_thread_ids);
-            if !extra_thread_ids.is_empty() {
-                let issue_rows = tx
-                    .run_query(
-                        "SELECT id FROM issues WHERE thread_id = ANY($1)",
-                        &[&extra_thread_ids],
-                    )
-                    .await
-                    .map_err(|e| tx_db_error(e, ""))?;
-                for r in issue_rows {
-                    candidate_issue_ids.push(r.get(0));
-                }
-                sort_dedup(&mut candidate_issue_ids);
-            }
-        }
-    }
 
     let identity_index = load_adoption_identity_index(
         tx,
@@ -3922,35 +3920,135 @@ impl OwnedIssueFallbackIndex {
     }
 }
 
+/// Fetch coupled source keys, not whole confirmed volumes. For a non-ASCII
+/// field, keep a conservative superset for that field only: the other field
+/// still narrows candidates. Rust remains the exact Unicode matcher. Thus
+/// transferred rows are scoped for ASCII keys, not a strict bound for every
+/// possible Unicode library or for genuine duplicate candidates.
 async fn load_owned_issue_fallback_index<E: DbExec>(
     tx: &E,
     user_id: i32,
+    title_keys: &[(String, String)],
+    volume_keys: &[(String, String)],
 ) -> Result<OwnedIssueFallbackIndex, ApiError> {
-    let rows = tx
-        .run_query(
-            r#"
+    let ascii_fold = |column: &str| {
+        format!(
+            "translate(btrim(regexp_replace({column} COLLATE \"C\", \
+             '[[:space:]]+', ' ', 'g')), \
+             'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
+        )
+    };
+    let title_sql = format!(
+        "regexp_replace({}, ' \\([0-9][0-9][0-9][0-9]\\)$', '')",
+        ascii_fold("t.title")
+    );
+    let issue_sql = ascii_fold("i.issue_number");
+    // Compute each ASCII title once per owned thread and use independent
+    // hashed membership lookups. A correlated OR over every requested key
+    // would repeat title/number normalization for every issue/key pair.
+    let title_rows = if title_keys.is_empty() {
+        Vec::new()
+    } else {
+        let (titles, numbers): (Vec<_>, Vec<_>) = title_keys.iter().cloned().unzip();
+        tx.run_query(
+            &format!(
+                r#"
+        WITH wanted AS MATERIALIZED (
+            SELECT * FROM unnest($2::text[], $3::text[]) AS keys(title, number)
+        ), owned_threads AS MATERIALIZED (
+            SELECT t.id, t.title,
+                   CASE WHEN length(t.title) = octet_length(t.title) THEN {title_sql} END AS title_key
+            FROM threads t WHERE t.user_id = $1
+        )
         SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title, i.issue_number
-        FROM issues i
-        JOIN threads t ON t.id = i.thread_id
-        WHERE t.user_id = $1
-        "#,
-            &[&user_id],
+        FROM issues i JOIN owned_threads t ON t.id = i.thread_id
+        WHERE CASE
+          WHEN t.title_key IS NULL AND length(i.issue_number) <> octet_length(i.issue_number)
+              THEN EXISTS (SELECT 1 FROM wanted)
+          WHEN t.title_key IS NULL THEN {issue_sql} IN (SELECT number FROM wanted)
+          WHEN length(i.issue_number) <> octet_length(i.issue_number) THEN t.title_key IN (SELECT title FROM wanted)
+          ELSE (t.title_key, {issue_sql}) IN (SELECT title, number FROM wanted)
+        END
+        "#
+            ),
+            &[&user_id, &titles, &numbers],
         )
         .await
-        .map_err(|e| tx_db_error(e, ""))?;
-    let mut out = Vec::with_capacity(rows.len());
-    for row in &rows {
-        let ttitle: String = row.get(4);
-        let inum: String = row.get(5);
-        out.push(OwnedIssueFallbackRow {
-            id: row.get(0),
-            status: row.get(1),
-            read_at: row.get(2),
-            thread_id: row.get(3),
-            series_norm: normalize_series_title_for_match(&ttitle),
-            issue_norm: normalize_title_number(&inum),
-        });
+        .map_err(|e| tx_db_error(e, ""))?
+    };
+    let volume_rows = if volume_keys.is_empty() {
+        Vec::new()
+    } else {
+        let (volumes, numbers): (Vec<_>, Vec<_>) = volume_keys.iter().cloned().unzip();
+        tx.run_query(
+            &format!(
+                r#"
+        WITH wanted AS MATERIALIZED (
+            SELECT * FROM unnest($2::text[], $3::text[]) AS keys(volume, number)
+        )
+        SELECT i.id, i.status::text, i.read_at::text, i.thread_id, t.title,
+               i.issue_number, e.external_id
+        FROM issues i
+        JOIN threads t ON t.id = i.thread_id
+        JOIN thread_external_series_mappings m
+          ON m.thread_id = t.id AND m.status = 'confirmed'
+        JOIN external_identities e ON e.id = m.external_identity_id
+        WHERE t.user_id = $1
+          AND e.provider = 'comicvine' AND e.entity_type = 'series'
+          AND e.external_id IN (SELECT volume FROM wanted)
+          AND CASE
+              WHEN length(i.issue_number) <> octet_length(i.issue_number) THEN TRUE
+              ELSE (e.external_id, {issue_sql}) IN (SELECT volume, number FROM wanted)
+          END
+        "#
+            ),
+            &[&user_id, &volumes, &numbers],
+        )
+        .await
+        .map_err(|e| tx_db_error(e, ""))?
+    };
+    // Observe transfer before Rust filtering or deduplication. No row content
+    // or owner identifiers are logged.
+    tracing::debug!(
+        target: "comicpile::adoption_fallback_rows",
+        title_rows = title_rows.len(),
+        volume_rows = volume_rows.len(),
+        "adoption fallback query results before filtering"
+    );
+    let mut out = Vec::new();
+    for (raw, by_volume) in title_rows
+        .iter()
+        .map(|row| (row, false))
+        .chain(volume_rows.iter().map(|row| (row, true)))
+    {
+        let title: String = raw.get(4);
+        let number: String = raw.get(5);
+        let series_norm = normalize_series_title_for_match(&title);
+        let issue_norm = normalize_title_number(&number);
+        let matched = if by_volume {
+            let volume: String = raw.get(6);
+            volume_keys
+                .binary_search(&(volume, issue_norm.clone()))
+                .is_ok()
+        } else {
+            title_keys
+                .binary_search(&(series_norm.clone(), issue_norm.clone()))
+                .is_ok()
+        };
+        if matched {
+            out.push(OwnedIssueFallbackRow {
+                id: raw.get(0),
+                status: raw.get(1),
+                read_at: raw.get(2),
+                thread_id: raw.get(3),
+                series_norm,
+                issue_norm,
+            });
+        }
     }
+    // Keep unique vs. ambiguous resolution semantics when both scopes match.
+    out.sort_unstable_by_key(|row| row.id);
+    out.dedup_by_key(|row| row.id);
     Ok(OwnedIssueFallbackIndex::from_rows(out))
 }
 
@@ -4005,38 +4103,6 @@ fn guard_fact_for_thread(
     fact
 }
 
-/// Same-path native contract document for the issue-identity / CBL adoption family.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    info(
-        title = "ComicPile native Issue Identity API",
-        version = "1.0.0",
-        description = "Generated contract for issue-identity operations served by the native Rust router at their original URLs."
-    ),
-    components(schemas(
-        CblSourceListDiscoveryItem,
-        CblSourceEntryDetail,
-        CblSourceListDetail,
-        CblComicvineOccurrence,
-        CblComicvineOccurrencePage,
-        CblSourceComparisonRequest,
-        CblSourceComparisonMatch,
-        CblSourceComparisonResponse,
-        CblReadingListInputEntry,
-        CblAdoptionPlanRequest,
-        CblSourceFingerprintResponse,
-        CblAdoptionEntryResponse,
-        CblAdoptionSummaryResponse,
-        CblAdoptionPreviewResponse,
-        CommitSeriesDecision,
-        CommitEntryOverride,
-        CblAdoptionCommitRequest,
-        CblAdoptionCommitResponseWire,
-    )),
-    modifiers(&IssueIdentitySecurityAddon)
-)]
-pub(crate) struct IssueIdentityApi;
-
 /// Mounts the three CBL source reads from their annotated handlers, so the
 /// served route and the published same-path contract are one declaration
 /// (#6761). The v2 adoption commit registers from its handler in
@@ -4048,27 +4114,23 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(find_cbl_sources_by_comicvine_issue))
 }
 
-struct IssueIdentitySecurityAddon;
-
-impl utoipa::Modify for IssueIdentitySecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
-}
-
 #[cfg(test)]
 mod contract_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn uncertain_adoption_commit_uses_frozen_recovery_not_confirmed_failure() {
+        for state in [None, Some("40003"), Some("08007"), Some("57P01")] {
+            let (status, Json(body)) = map_commit_error(adoption_commit_failure(state));
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{state:?}");
+            assert_eq!(body["error"]["code"], "database_unavailable");
+        }
+        let (status, Json(body)) = map_commit_error(adoption_commit_failure(Some("23505")));
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["detail"]["code"], "adoption_unexpected_error");
+        assert!(!body.to_string().contains("was not changed"));
+    }
 
     #[test]
     fn cbl_source_reads_are_registered_from_their_handlers() {

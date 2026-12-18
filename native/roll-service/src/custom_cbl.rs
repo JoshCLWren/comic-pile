@@ -172,17 +172,6 @@ fn validate_name(name: &str) -> Result<String, ApiError> {
 }
 
 #[allow(dead_code)]
-fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
-    match mode.unwrap_or("loose") {
-        "strict" => Ok("strict".to_string()),
-        "loose" => Ok("loose".to_string()),
-        _ => Err(ApiError::BadRequest(
-            "mode must be strict or loose".to_string(),
-        )),
-    }
-}
-
-#[allow(dead_code)]
 async fn owned_issue_ids(
     tx: &Transaction<'_>,
     user_id: i32,
@@ -1768,14 +1757,6 @@ mod tests {
         assert_eq!(normalized_volume_key("comicvine:"), None);
         assert_eq!(normalized_volume_key("comicvine: bad"), None);
         assert_eq!(normalized_volume_key(""), None);
-    }
-
-    #[test]
-    fn validate_mode_accepts_valid_modes() {
-        assert_eq!(validate_mode(Some("strict")).unwrap(), "strict");
-        assert_eq!(validate_mode(Some("loose")).unwrap(), "loose");
-        assert_eq!(validate_mode(None).unwrap(), "loose");
-        assert!(validate_mode(Some("invalid")).is_err());
     }
 
     #[test]

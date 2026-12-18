@@ -12,6 +12,7 @@ pub enum Pooling {
 }
 
 impl Pooling {
+    #[cfg(test)]
     pub(super) const ALL: [Self; 5] = [
         Self::Mean,
         Self::TopPositive,

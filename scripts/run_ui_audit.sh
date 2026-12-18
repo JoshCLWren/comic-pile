@@ -10,6 +10,9 @@ AUDIT_READY_TIMEOUT_SECONDS="${AUDIT_READY_TIMEOUT_SECONDS:-120}"
 AUDIT_EVIDENCE_DIR="$ROOT_DIR/frontend/test-results/ui-audit"
 AUDIT_RUNNER_LOG="$AUDIT_EVIDENCE_DIR/runner.log"
 AUDIT_INGRESS_CONF="$AUDIT_EVIDENCE_DIR/ingress.conf"
+rendered_pid=
+regression_pid=
+rendered_output_dir=
 
 export E2E_API_PORT="$AUDIT_API_PORT"
 # The browser needs only the API on the host. Publishing just the container
@@ -24,11 +27,30 @@ compose() {
 cleanup() {
   local exit_code=$?
   trap - EXIT INT TERM
+  local pid
+  for pid in "$rendered_pid" "$regression_pid"; do
+    if [[ -n "$pid" ]]; then
+      kill -TERM -- "-$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    fi
+  done
+  if [[ -n "$rendered_output_dir" ]]; then
+    mkdir -p "$AUDIT_EVIDENCE_DIR/playwright"
+    if ! cp -a "$rendered_output_dir/." "$AUDIT_EVIDENCE_DIR/playwright/" >>"$AUDIT_RUNNER_LOG" 2>&1; then
+      echo "Warning: failed to copy rendered audit evidence from $rendered_output_dir" | tee -a "$AUDIT_RUNNER_LOG"
+      if (( exit_code == 0 )); then exit_code=1; fi
+      # Do not remove rendered_output_dir if copy failed, so artifacts remain inspectable.
+      rendered_output_dir=
+    fi
+  fi
   echo "Stopping UI audit test stack ($AUDIT_PROJECT_NAME)..." | tee -a "$AUDIT_RUNNER_LOG"
   compose down --volumes --remove-orphans >>"$AUDIT_RUNNER_LOG" 2>&1 || true
+  if [[ -n "$rendered_output_dir" ]]; then rm -rf -- "$rendered_output_dir"; fi
   exit "$exit_code"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 command -v docker >/dev/null 2>&1 || {
   echo "UI audit requires Docker with Compose support." >&2
@@ -53,28 +75,39 @@ node scripts/generate_ui_audit_ingress.mjs vercel.json "$AUDIT_INGRESS_CONF"
 : > "$AUDIT_RUNNER_LOG"
 exec > >(tee -a "$AUDIT_RUNNER_LOG") 2>&1
 
-echo "Starting isolated UI audit backend at $AUDIT_BASE_URL..."
-# CI can point the image build at a warm BuildKit cache via
-# UI_AUDIT_BAKE_CACHE_FROM / UI_AUDIT_BAKE_CACHE_TO (the ui-audit job sets
-# both from the same GHA scope the cache-warm step uses). The warm step's
-# layers are only imported into that step's builder, and its image is
-# never loaded into the daemon, so a plain `compose up --build` starts
-# from an empty local cache and recompiles the Rust service. Building
-# the two buildable services through Bake with the cache first loads the
-# images (and builder cache) locally; the compose build below then hits
-# them. Without the env vars (local runs) nothing changes.
-if [ -n "${UI_AUDIT_BAKE_CACHE_FROM:-}" ]; then
-  bake_cache_args=(--set "*.cache-from=${UI_AUDIT_BAKE_CACHE_FROM}")
-  if [ -n "${UI_AUDIT_BAKE_CACHE_TO:-}" ]; then
-    bake_cache_args+=(--set "*.cache-to=${UI_AUDIT_BAKE_CACHE_TO}")
-  fi
-  COMPOSE_PROJECT_NAME="$AUDIT_PROJECT_NAME" docker buildx bake \
-    -f "$COMPOSE_FILE" \
-    --set '*.output=type=docker' \
-    "${bake_cache_args[@]}" \
-    migrate native-roll-test
+checkout_sha="$(git rev-parse HEAD)"
+if [ -n "${UI_AUDIT_IMAGE:-}" ]; then
+  : "${UI_AUDIT_IMAGE_ID:?Prepared UI audit images must provide the original image ID}"
+  echo "Using prepared UI audit backend image (no build in audit startup)."
+else
+  UI_AUDIT_IMAGE="comicpile-ui-audit:local-${checkout_sha}-$$"
+  build_started=$SECONDS
+  docker build --file native/roll-service/Dockerfile.audit --tag "$UI_AUDIT_IMAGE" \
+    --label "org.opencontainers.image.revision=$checkout_sha" .
+  echo "Local UI audit backend build completed in $((SECONDS - build_started))s."
 fi
-compose up -d --build
+export UI_AUDIT_IMAGE
+image_id="$(docker image inspect --format '{{.Id}}' "$UI_AUDIT_IMAGE")"
+image_sha="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$UI_AUDIT_IMAGE")"
+if [[ "$image_sha" != "$checkout_sha" || "$image_id" != "${UI_AUDIT_IMAGE_ID:-$image_id}" ]]; then
+  echo "UI audit image identity mismatch: checkout=$checkout_sha revision=$image_sha id=$image_id." >&2
+  exit 1
+fi
+echo "UI audit backend image: tag=$UI_AUDIT_IMAGE revision=$image_sha id=$image_id"
+
+echo "Starting isolated UI audit backend at $AUDIT_BASE_URL..."
+compose_started=$SECONDS
+compose up -d --no-build
+echo "Compose startup completed in $((SECONDS - compose_started))s."
+for service in migrate native-roll-test; do
+  container_id="$(compose ps --all --quiet "$service")"
+  container_image_id="$(docker container inspect --format '{{.Image}}' "$container_id")"
+  if [[ "$container_image_id" != "$image_id" ]]; then
+    echo "UI audit service $service used $container_image_id, expected $image_id." >&2
+    exit 1
+  fi
+  echo "UI audit service $service started image id=$container_image_id"
+done
 
 echo "Waiting for UI audit backend readiness..."
 deadline=$((SECONDS + AUDIT_READY_TIMEOUT_SECONDS))
@@ -108,13 +141,6 @@ echo "Building frontend..."
 # Production builds never set BUILD_DICE_PLAYGROUND and never ship it.
 BUILD_DICE_PLAYGROUND=1 pnpm --filter frontend run build
 
-echo "Running rendered Chromium UI audit..."
-BASE_URL="$AUDIT_BASE_URL" \
-  pnpm --filter frontend exec playwright test \
-    --config=playwright.audit.config.ts \
-    --workers=1
-
-echo "Running inventory P0 regression specs against the audit stack..."
 # One selector drives both this PR lane and the scheduled regression lane:
 # scripts/e2e-regression.mjs resolves the P0 scope through
 # scripts/e2e_regression_select.py (the same selector the nightly lane uses)
@@ -136,9 +162,44 @@ case "$SELECTOR_PYTHON" in
   /*) ;;
   *) SELECTOR_PYTHON="$ROOT_DIR/$SELECTOR_PYTHON" ;;
 esac
-BASE_URL="$AUDIT_BASE_URL" \
-E2E_SELECTOR_PYTHON="$SELECTOR_PYTHON" \
-  node "$ROOT_DIR/frontend/scripts/e2e-regression.mjs" --scope p0 --skip-build
+# Keep the current four-worker ceiling. The rendered group stays serial;
+# these suites use separate browser contexts and fresh fixture accounts.
+# Code that writes shared admin/catalog state does not belong in this overlap.
+rendered_output_dir="$(mktemp -d "${TMPDIR:-/tmp}/comicpile-rendered-audit.XXXXXX")"
+rendered_command=(env BASE_URL="$AUDIT_BASE_URL" "UI_AUDIT_PLAYWRIGHT_OUTPUT_DIR=$rendered_output_dir"
+  pnpm --filter frontend exec playwright test
+  --config=playwright.audit.config.ts --workers=1)
+regression_command=(env BASE_URL="$AUDIT_BASE_URL" "E2E_SELECTOR_PYTHON=$SELECTOR_PYTHON"
+  node "$ROOT_DIR/frontend/scripts/e2e-regression.mjs" --scope p0 --skip-build)
 
-echo "Rendered UI audit completed. Evidence: frontend/test-results/ui-audit/"
+browser_started=$SECONDS
+rendered_status=0
+regression_status=0
+if [[ "${GITHUB_ACTIONS:-}" == "true" && "${REGRESSION_WORKERS:-}" == "4" ]] \
+  && command -v setsid >/dev/null 2>&1; then
+  echo "Running rendered and inventory P0 Chromium suites together (1+3 of 4 workers)."
+  setsid "${rendered_command[@]}" &
+  rendered_pid=$!
+  setsid "${regression_command[@]}" --workers 3 &
+  regression_pid=$!
+  wait "$rendered_pid" || rendered_status=$?
+  rendered_pid=
+  wait "$regression_pid" || regression_status=$?
+  regression_pid=
+else
+  echo "Running rendered Chromium UI audit..."
+  "${rendered_command[@]}" || rendered_status=$?
+  echo "Running inventory P0 regression specs against the audit stack..."
+  "${regression_command[@]}" || regression_status=$?
+fi
+
+echo "Chromium browser phase completed in $((SECONDS - browser_started))s (rendered=$rendered_status, P0=$regression_status)."
+echo "Rendered UI audit evidence: frontend/test-results/ui-audit/"
 echo "P0 regression evidence: frontend/test-results/regression/"
+if (( rendered_status != 0 && regression_status != 0 )); then
+  exit 1
+elif (( rendered_status != 0 )); then
+  exit "$rendered_status"
+else
+  exit "$regression_status"
+fi

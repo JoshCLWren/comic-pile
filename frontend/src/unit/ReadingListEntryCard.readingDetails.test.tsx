@@ -4,13 +4,13 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReadingListEntryCard from '../components/ReadingListEntryCard'
-import { comicVineApi, type ComicVineIssueIntelligence } from '../services/api-comicvine'
+import { comicVineApi } from '../services/api-comicvine'
 import { tagsApi, type EffectiveTagsResponse, type Tag } from '../services/api-tags'
 
 const intelligence = vi.spyOn(comicVineApi, 'getIssueIntelligence')
 const effectiveTags = vi.spyOn(tagsApi, 'effectiveForIssue')
 
-const metadata: ComicVineIssueIntelligence = {
+const metadata = {
   comicvine_issue_id: '555',
   comicvine_url: null,
   series_name: 'Saga',

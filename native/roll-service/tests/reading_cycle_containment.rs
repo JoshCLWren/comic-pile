@@ -49,6 +49,19 @@ async fn database() -> Option<(Arc<AppState>, tokio::sync::MutexGuard<'static, (
     Some((state, guard))
 }
 
+// Explicit contradictions are fixture data, not inferred series order.
+async fn seed_reader_prerequisites(state: &Arc<AppState>, pairs: &[(i32, i32)]) {
+    let conn = state.pool.get().await.unwrap();
+    let (sources, targets): (Vec<i32>, Vec<i32>) = pairs.iter().copied().unzip();
+    conn.execute(
+        "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin) \
+         SELECT NOW(), src, dst, 'reader' FROM unnest($1::int[], $2::int[]) AS p(src, dst)",
+        &[&sources, &targets],
+    )
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn confirmed_repair_revalidates_after_waiting_for_a_graph_writer() {
     let Some((state, _db)) = database().await else {
@@ -56,7 +69,8 @@ async fn confirmed_repair_revalidates_after_waiting_for_a_graph_writer() {
     };
     let (token, csrf, owner) = register(&state, "repair-race").await;
     let (_, issues) = seed_thread(&state, owner, "Race Series", 1, &["1", "2", "3"]).await;
-    // A strict backwards edge (3 -> 1) conflicts with series order (1 -> 2 -> 3).
+    // A strict backwards edge (3 -> 1) conflicts with an explicit prerequisite.
+    seed_reader_prerequisites(&state, &[(issues["1"], issues["3"])]).await;
     let list = seed_list(
         &state,
         owner,
@@ -393,7 +407,7 @@ async fn bprd_normal_add_preserves_reader_order_and_return_master_history() {
 }
 
 #[tokio::test]
-async fn bprd_legacy_numeric_reorder_reproduces_exact_cycle_but_reads_survive() {
+async fn bprd_explicit_cycle_preserves_historical_repair_and_read_coverage() {
     let Some((state, _db)) = database().await else {
         return;
     };
@@ -424,9 +438,16 @@ async fn bprd_legacy_numeric_reorder_reproduces_exact_cycle_but_reads_survive() 
     )
     .await;
 
-    // Strict authoring preflight sees the exact historical loop and refuses to
-    // add another issue. This is the same validator the former read path used,
-    // which is why every read returned 500.
+    // Preserve the historical witness as explicit reader constraints for
+    // this containment/repair regression. Numeric order alone is now fallback.
+    let forward: Vec<_> = fixture::BPRD_CYCLE_PATH
+        .iter()
+        .skip(1)
+        .map(|number| ids[&number.to_string()])
+        .collect();
+    let reader_edges: Vec<_> = forward.windows(2).map(|pair| (pair[0], pair[1])).collect();
+    seed_reader_prerequisites(&state, &reader_edges).await;
+    // Strict authoring preflight still rejects the true authored cycle atomically.
     let (status, rejected) = send(
         &state,
         auth,
@@ -928,6 +949,8 @@ async fn reading_list_resources_contain_cycles_and_reject_cyclic_creation() {
     )
     .await;
 
+    seed_reader_prerequisites(&state, &[(ids["130"], ids["142"])]).await;
+
     let (status, lists) = send(&state, auth, "GET", "/api/v2/reading-lists", None).await;
     assert_eq!(status, StatusCode::OK, "{lists}");
     assert!(lists
@@ -977,11 +1000,15 @@ async fn reading_list_resources_contain_cycles_and_reject_cyclic_creation() {
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{rejected}");
-    assert!(rejected["detail"]
-        .as_str()
-        .unwrap()
-        .contains("Nothing was changed"));
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
+    assert_eq!(
+        rejected["detail"]["code"], "reading_list_cycle",
+        "{rejected}"
+    );
+    assert!(
+        !rejected["detail"]["path"].as_array().unwrap().is_empty(),
+        "{rejected}"
+    );
     let conn = state.pool.get().await.unwrap();
     let count: i64 = conn
         .query_one(
@@ -1066,12 +1093,18 @@ async fn converted_legacy_cycle_does_not_block_creation_but_reader_cycle_does() 
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{rejected}");
-    let detail = rejected["detail"].as_str().unwrap();
-    assert!(detail.contains("Reading constraint cycle"), "{detail}");
-    assert!(detail.contains("X-Force #1"), "{detail}");
-    assert!(detail.contains("prerequisite"), "{detail}");
-    assert!(detail.contains("Nothing was changed"), "{detail}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
+    assert_eq!(rejected["detail"]["code"], "reading_list_cycle");
+    assert!(
+        rejected["detail"]["path"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|edge| {
+                edge["target_issue_name"] == "X-Force #1" && edge["prerequisite_origin"] == "reader"
+            }),
+        "{rejected}"
+    );
 
     let list_count: i64 = conn
         .query_one(
@@ -1405,6 +1438,7 @@ async fn reading_graph_repair_confirm_is_idempotent_after_success() {
     let (_thread, ids) =
         seed_thread(&state, owner, "B.P.R.D.: Hell on Earth", 1, &["130", "142"]).await;
     let list = seed_list(&state, owner, "Julix", "strict", &[ids["142"], ids["130"]]).await;
+    seed_reader_prerequisites(&state, &[(ids["130"], ids["142"])]).await;
     let (_unrelated, unrelated_ids) = seed_thread(
         &state,
         owner,

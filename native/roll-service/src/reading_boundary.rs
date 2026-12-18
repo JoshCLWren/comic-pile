@@ -39,6 +39,7 @@ pub fn validate_thread_ids(thread_ids: &[i32]) -> Result<(), ApiError> {
 pub enum BoundaryListMode {
     Strict,
     Loose,
+    Unordered,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -211,6 +212,7 @@ const KIND_TEXT: &[(&str, &str)] = &[
 fn list_mode_from_str(mode: &str) -> BoundaryListMode {
     match mode {
         "loose" => BoundaryListMode::Loose,
+        "unordered" => BoundaryListMode::Unordered,
         _ => BoundaryListMode::Strict,
     }
 }
@@ -509,14 +511,12 @@ async fn load_boundary_labels(
         );
     }
 
-    // Load active lists. #6292: authored name/mode come from the one shared
-    // definition, with the reader's participation row supplying owner scope;
-    // a legacy list without an adoption keeps its local values. The adoption
-    // join is one-to-one, so this stays set-based and adds no per-row queries.
+    // The shared display name may change. Execution mode always comes from
+    // the reader's participation, even when an adoption links a template.
     let list_rows = db
         .query(
             "SELECT l.id, COALESCE(d.name, l.name) AS name, \
-                    COALESCE(d.mode, l.mode) AS mode \
+                    l.mode AS mode \
              FROM custom_cbl_lists l \
              LEFT JOIN global_cbl_definition_adoptions a \
                     ON a.custom_cbl_list_id = l.id AND a.user_id = l.user_id \

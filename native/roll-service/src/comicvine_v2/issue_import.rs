@@ -1,15 +1,10 @@
 //! Single-issue ComicVine import (chunk D) and its volume-qualified join.
 //!
-//! `POST /api/v2/comicvine/issues:import` creates a thread for one provider
-//! issue. When the request also names the ComicVine series (`4050-<id>` or a
-//! bare id) and exactly one owned thread already has a confirmed
-//! `thread_external_series_mappings` row for that volume, the issue joins that
-//! thread instead of creating a second, near-duplicate series: it is seated in
-//! natural issue order, the thread's tracking counters and next unread issue
-//! are re-derived, and the Queue slot stays valid. An occupied issue number
-//! answers a structured 409 instead of a bare constraint failure, and a
-//! newly created thread records the confirmed series mapping so the next issue
-//! of the same volume joins it (mirroring series import).
+//! `POST /api/v2/comicvine/issues:import` joins the sole owned thread with a
+//! confirmed mapping for the supplied ComicVine volume (`4050-<id>` or bare).
+//! It inserts in natural order, refreshing counters, the next unread issue,
+//! and Queue position. An occupied issue number returns a structured 409.
+//! A newly created thread records the volume mapping for later imports.
 
 use super::{
     confirmed_series_threads, de_lax_i32, de_lax_opt_i32, hydrate_confirmed_identity_if_configured,
@@ -130,7 +125,7 @@ where
         (status = 401, description = "Invalid or revoked access token"),
         (status = 403, description = "CSRF validation failed"),
         (status = 404, description = "Reading order not found"),
-        (status = 409, description = "ComicVine issue already exists for this reader"),
+        (status = 409, description = "An issue already exists or the import would introduce a reading cycle"),
         (status = 422, description = "Validation failed"),
     ),
     security(("HTTPBearer" = []))
@@ -257,6 +252,11 @@ pub async fn import_issue(
         None => None,
     };
 
+    let before = if joined_thread_id.is_some() {
+        Some(crate::option_inputs::load_inputs_in_transaction(&tx, user).await?)
+    } else {
+        None
+    };
     let (thread_id, issue_id, external_identity_id, expected) = if let Some(thread_id) =
         joined_thread_id
     {
@@ -438,6 +438,7 @@ pub async fn import_issue(
         response.position = Some(target);
         response.total_items = Some(total as i32);
     }
+    crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
     // One bounded, awaited provider fetch for this exact issue only. It runs
     // after the commit, outside any transaction or lock, and a failure never
@@ -460,7 +461,7 @@ pub async fn import_issue(
 /// Record a confirmed ComicVine series mapping for a newly imported issue
 /// thread, mirroring series import, so the next issue of the same volume joins
 /// it instead of creating another near-duplicate series.
-async fn record_series_mapping(
+pub(crate) async fn record_series_mapping(
     tx: &Transaction<'_>,
     thread_id: i32,
     volume_id: i32,

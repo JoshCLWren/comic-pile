@@ -452,3 +452,125 @@ async fn canonical_list_reads_preserve_progress_ratings_history_and_subscription
         .map(|row| row.get(0));
     assert_eq!(subscription, Some(false), "subscription state is preserved");
 }
+
+/// Regression for #7298: a Thread that has both a strict authored list and an
+/// unordered list must expose ONE frontier across Roll, Queue and Thread
+/// Detail. The strict list defines the authored order B#1 -> A#3 -> A#1; the
+/// unordered list adds A#2 and A#3. An unordered-only issue never leapfrogs an
+/// unread strict anchor, and once the anchors are read it is offered instead of
+/// staying blocked behind natural series order.
+#[tokio::test]
+async fn mixed_strict_thread_keeps_one_frontier_across_roll_offer_and_thread_projection() {
+    let (state, _db) = database().await;
+    let (token, csrf, owner) = register(&state, "cpi-unordered-strict-mix").await;
+
+    // Thread A: issues #1 (id 11), #2 (id 12), #3 (id 13) in natural order.
+    // Thread B: issue #1 (id 21).
+    let (thread_a, issues_a) = seed_series(&state, owner, "Series A", 1, &["1", "2", "3"]).await;
+    let (thread_b, issues_b) = seed_series(&state, owner, "Series B", 2, &["1"]).await;
+    let a1 = issues_a[0]; // A#1
+    let a2 = issues_a[1]; // A#2 (unordered-only)
+    let a3 = issues_a[2]; // A#3 (in both strict and unordered)
+    let b1 = issues_b[0]; // B#1
+
+    // Strict list: authored order B#1 -> A#3 -> A#1
+    let _strict = seed_list(
+        &state,
+        owner,
+        "Strict",
+        "strict",
+        &[(b1, "none"), (a3, "none"), (a1, "none")],
+    )
+    .await;
+
+    // Unordered list: A#2 and A#3 (no positional ordering among members)
+    let _unordered = seed_list(
+        &state,
+        owner,
+        "Unordered",
+        "unordered",
+        &[(a2, "none"), (a3, "none")],
+    )
+    .await;
+
+    async fn thread_projection(
+        state: &Arc<AppState>,
+        token: &str,
+        csrf: &str,
+        thread: i32,
+    ) -> Value {
+        let (status, detail) = get(state, token, csrf, &format!("/api/v2/threads/{thread}")).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        detail
+    }
+
+    async fn roll_offer(
+        state: &Arc<AppState>,
+        token: &str,
+        csrf: &str,
+        snoozed: i32,
+        key: &str,
+    ) -> (StatusCode, Value) {
+        let builder = Request::builder()
+            .method("POST")
+            .uri("/api/v2/roll/offer?deterministic=true")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header("x-csrf-token", csrf)
+            .header(header::COOKIE, format!("csrf_token={csrf}"))
+            .header(header::CONTENT_TYPE, "application/json");
+        let body = json!({"idempotency_key": key, "snoozed_thread_ids": [snoozed]});
+        let (status, value, _) =
+            send(state, builder.body(Body::from(body.to_string())).unwrap()).await;
+        (status, value)
+    }
+
+    async fn read_issue(state: &Arc<AppState>, issue: i32) {
+        let conn = state.pool.get().await.unwrap();
+        conn.execute(
+            "UPDATE issues SET status='read', read_at=NOW() WHERE id=$1",
+            &[&issue],
+        )
+        .await
+        .unwrap();
+    }
+
+    // 1. The canonical frontier is A#3, blocked by strict B#1. Thread Detail
+    //    says blocked, and Roll (with B snoozed) refuses to bypass it.
+    let detail = thread_projection(&state, &token, &csrf, thread_a).await;
+    assert_eq!(detail["next_unread_issue_id"].as_i64(), Some(a3 as i64));
+    assert_eq!(detail["is_blocked"].as_bool(), Some(true));
+    let (status, roll) = roll_offer(&state, &token, &csrf, thread_b, "det-offer-0").await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a strict-blocked frontier must not be bypassed: {roll}"
+    );
+
+    // 2. Reading B#1 unlocks A#3; A#2 must not leapfrog it.
+    read_issue(&state, b1).await;
+    let detail = thread_projection(&state, &token, &csrf, thread_a).await;
+    assert_eq!(detail["next_unread_issue_id"].as_i64(), Some(a3 as i64));
+    assert_eq!(detail["is_blocked"].as_bool(), Some(false));
+    let (status, roll) = roll_offer(&state, &token, &csrf, thread_b, "det-offer-1").await;
+    assert_eq!(status, StatusCode::OK, "{roll}");
+    assert_eq!(roll["issue_id"].as_i64(), Some(a3 as i64));
+
+    // 3. Reading A#3 moves the strict anchor to A#1.
+    read_issue(&state, a3).await;
+    let detail = thread_projection(&state, &token, &csrf, thread_a).await;
+    assert_eq!(detail["next_unread_issue_id"].as_i64(), Some(a1 as i64));
+    assert_eq!(detail["is_blocked"].as_bool(), Some(false));
+    let (status, roll) = roll_offer(&state, &token, &csrf, thread_b, "det-offer-2").await;
+    assert_eq!(status, StatusCode::OK, "{roll}");
+    assert_eq!(roll["issue_id"].as_i64(), Some(a1 as i64));
+
+    // 4. Reading A#1 leaves the unordered-only A#2; it is the frontier and is
+    //    offered (unordered membership does not leave it permanently gated).
+    read_issue(&state, a1).await;
+    let detail = thread_projection(&state, &token, &csrf, thread_a).await;
+    assert_eq!(detail["next_unread_issue_id"].as_i64(), Some(a2 as i64));
+    assert_eq!(detail["is_blocked"].as_bool(), Some(false));
+    let (status, roll) = roll_offer(&state, &token, &csrf, thread_b, "det-offer-3").await;
+    assert_eq!(status, StatusCode::OK, "{roll}");
+    assert_eq!(roll["issue_id"].as_i64(), Some(a2 as i64));
+}

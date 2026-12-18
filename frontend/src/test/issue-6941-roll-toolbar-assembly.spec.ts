@@ -29,6 +29,7 @@ async function settledToolbar(page: Page) {
   await expect(die).toHaveAttribute('aria-busy', 'false')
   // The Filters control mounts after its async read settles; measure only the
   // settled layout, never the transient one.
+  await expect(page.getByTestId('roll-tag-filters')).toHaveCount(1)
   await expect(page.getByTestId('roll-tag-filters')).toBeVisible()
   await expect(page.getByTestId('roll-status-line')).toBeVisible()
   await expect(page.getByTestId('roll-die-size-trigger')).toBeVisible()
@@ -128,15 +129,19 @@ test('an active filter chip keeps the desktop toolbar on one compact row (#6941)
   await installFixtures(page, selectedDie)
   // A saved physical-format filter: the chip renders beside the trigger while
   // the toolbar must stay inside the desktop budget without overflowing.
+  const writes: unknown[] = []
+  let saved = {
+    active: true,
+    include_mode: 'any',
+    include_tags: [{ id: 99, name: 'physical', normalized_name: 'physical' }],
+    exclude_tags: [],
+  }
   await page.context().route('**/api/v2/roll/tagFilters', async (route) => {
-    await route.fulfill({
-      json: {
-        active: true,
-        include_mode: 'any',
-        include_tags: [{ id: 99, name: 'physical', normalized_name: 'physical' }],
-        exclude_tags: [],
-      },
-    })
+    if (route.request().method() === 'PUT') {
+      writes.push(route.request().postDataJSON())
+      saved = { ...saved, active: false, include_tags: [] }
+    }
+    await route.fulfill({ json: saved })
   })
   await page.context().route('**/api/v2/tags**', async (route) => {
     await route.fulfill({
@@ -151,7 +156,8 @@ test('an active filter chip keeps the desktop toolbar on one compact row (#6941)
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await settledToolbar(page)
 
-  await expect(page.getByRole('list', { name: 'Active Roll filters' })).toBeVisible()
+  const chips = page.getByRole('list', { name: 'Active Roll filters' })
+  await expect(chips).toBeVisible()
   const { header, stage } = await measureChrome(page)
   const chrome = stage.y - header.y
   expect(chrome, 'active-filter desktop chrome').toBeLessThanOrEqual(110)
@@ -160,6 +166,20 @@ test('an active filter chip keeps the desktop toolbar on one compact row (#6941)
     clientWidth: document.documentElement.clientWidth,
   }))
   expect(overflowX.scrollWidth).toBeLessThanOrEqual(overflowX.clientWidth)
+
+  // Activate the shortcut using the browser's real keyboard path. Retain
+  // focus before its only chip unmounts; do not open the Filters dialog.
+  const remove = chips.getByRole('button', { name: /^Remove .* filter$/ })
+  await remove.focus()
+  await expect(remove).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(chips).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeFocused()
+  await expect(page.getByTestId('roll-filters-panel')).toBeHidden()
+  expect(writes).toEqual([{ include_tag_ids: [], exclude_tag_ids: [], include_mode: 'any' }])
+  const after = await measureChrome(page)
+  expect(after.stage.y - after.header.y).toBeLessThanOrEqual(110)
+  await expect(page.getByTestId('main-die-3d')).toBeEnabled()
 })
 
 for (const viewport of VIEWPORTS) {

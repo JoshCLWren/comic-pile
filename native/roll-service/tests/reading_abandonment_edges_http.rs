@@ -304,3 +304,164 @@ async fn another_reader_cannot_preview_commit_or_restore() {
     assert_eq!(status, StatusCode::OK, "{restored:?}");
     assert_eq!(restored["status"], "restored");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn restore_abandonment_rejects_opposing_personal_order_atomically() {
+    let ctx = setup("restore-cycle").await;
+    let fx = seed_small(&ctx).await;
+    let path = format!("/api/v2/reading-lists/{}/abandonments", fx.list_id);
+    let (status, abandoned) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            &path,
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"mode": "whole_list"})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{abandoned}");
+    let operation_id = abandoned["id"].as_i64().unwrap() as i32;
+    assert!(entry_skipped(&ctx, fx.entry_a).await);
+    assert!(entry_skipped(&ctx, fx.entry_b).await);
+
+    // While the first order is inactive, saving the reverse order is valid.
+    let (status, opposite) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/reading-lists",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({
+                "name":"Opposing order", "mode":"strict", "issue_ids":[fx.issue_b, fx.issue_a],
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{opposite}");
+    let opposite_id = opposite["id"].as_i64().unwrap() as i32;
+
+    async fn stored_state(ctx: &Ctx) -> String {
+        ctx.state.pool.get().await.unwrap().query_one(
+            "SELECT jsonb_build_array(
+                 (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM threads t),
+                 (SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM custom_cbl_entries e),
+                 (SELECT jsonb_agg(to_jsonb(x) ORDER BY id) FROM collection_exclusions x),
+                 (SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM reading_abandonment_operations o),
+                 (SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM reading_abandonment_targets a),
+                 (SELECT jsonb_agg(to_jsonb(e) ORDER BY operation_id, entry_id) FROM reading_abandonment_entries e),
+                 (SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM issues i)
+             )::text",
+            &[],
+        ).await.unwrap().get(0)
+    }
+
+    let restore_path = format!("{path}/{operation_id}");
+    let before = stored_state(&ctx).await;
+    let (status, rejected) = send(
+        &ctx.state,
+        authed("DELETE", &restore_path, &ctx.token, &ctx.csrf, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{rejected}");
+    let detail = rejected["detail"].as_str().unwrap();
+    for label in [
+        "Small list",
+        "Opposing order",
+        "Small A #1",
+        "Small B #1",
+        "Nothing was changed",
+    ] {
+        assert!(detail.contains(label), "{detail}");
+    }
+    assert_eq!(
+        stored_state(&ctx).await,
+        before,
+        "rejected restore changed persisted state"
+    );
+
+    // Explicitly removing the competing order allows the same restore.
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "DELETE",
+            &format!("/api/v2/reading-lists/{opposite_id}"),
+            &ctx.token,
+            &ctx.csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, restored) = send(
+        &ctx.state,
+        authed("DELETE", &restore_path, &ctx.token, &ctx.csrf, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    assert_eq!(restored["status"], "restored");
+    assert!(!entry_skipped(&ctx, fx.entry_a).await);
+    assert!(!entry_skipped(&ctx, fx.entry_b).await);
+}
+
+#[path = "reading_abandonment_support/graph_note_guard.rs"]
+mod graph_note_guard;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn concurrent_individually_valid_orders_cannot_both_commit() {
+    let ctx = setup("graph-lock").await;
+    let fx = seed_small(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
+    // Remove the seed order; neither request is contradictory on its own.
+    conn.execute("DELETE FROM custom_cbl_lists WHERE id=$1", &[&fx.list_id])
+        .await
+        .unwrap();
+    drop(conn);
+    let write = |name, issue_ids| {
+        authed(
+            "POST",
+            "/api/v2/reading-lists",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"name":name,"mode":"strict","issue_ids":issue_ids})),
+        )
+    };
+    let (first, second) = tokio::join!(
+        send(&ctx.state, write("Forward", [fx.issue_a, fx.issue_b])),
+        send(&ctx.state, write("Reverse", [fx.issue_b, fx.issue_a])),
+    );
+    let (winner, refused) = if first.0 == StatusCode::CREATED {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    assert_eq!(winner.0, StatusCode::CREATED, "{:?}", winner.1);
+    assert_eq!(
+        refused.0,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{:?}",
+        refused.1
+    );
+    assert_eq!(refused.1["detail"]["code"], "reading_list_cycle");
+    assert_eq!(
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM custom_cbl_lists WHERE user_id=$1",
+            &[&ctx.user_id]
+        )
+        .await,
+        1
+    );
+    let (status, graph) = send(
+        &ctx.state,
+        authed("GET", "/api/v2/reading-graph", &ctx.token, &ctx.csrf, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{graph}");
+    assert_eq!(graph["status"], "ok", "{graph}");
+}
+
+#[path = "reading_abandonment_support/authoring_contract.rs"]
+mod authoring_contract;

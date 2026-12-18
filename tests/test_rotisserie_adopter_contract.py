@@ -94,14 +94,14 @@ def test_recovery_workflow_uses_trusted_main_and_heartbeat() -> None:
 def test_main_health_reporting_does_not_create_tickets() -> None:
     """Main health stays an observable CI signal, never a backlog producer."""
     gate = (WORKFLOWS / "main-health-gate.yml").read_text(encoding="utf-8")
-    assert "workflow_run:" in gate
-    assert "types: [completed]" in gate
-    assert "github.event.workflow_run.conclusion" in gate
-    assert "issues: write" not in gate
-    assert "gh issue create" not in gate
-    assert "gh issue close" not in gate
-    assert "Open or refresh main-breakage" not in gate
-    assert "Auto-close main-breakage" not in gate
+    workflow = yaml.safe_load(gate)
+    for fragment in ("workflow_run:", "types: [completed]", "github.event.workflow_run.conclusion", "if: ${{ github.event_name == 'workflow_run'", "if: ${{ github.event_name == 'schedule' }}", "github.event.workflow_run.head_sha || 'scheduled'", "factory:ready", "Sustained red main with ready fix waiting", "gh api"):
+        assert fragment in gate, fragment
+    for forbidden in ("issues: write", "gh issue create", "gh issue close", "Open or refresh main-breakage", "Auto-close main-breakage"):
+        assert forbidden not in gate, forbidden
+    triggers = workflow[True] if True in workflow else workflow["on"]
+    assert triggers["schedule"] == [{"cron": "*/15 * * * *"}]
+    assert workflow["permissions"] == {"contents": "read", "actions": "read", "pull-requests": "read"}
 
 
 def test_pr_and_main_ci_cancel_superseded_heads_per_ref() -> None:
@@ -380,7 +380,7 @@ class _GithubExpression:
             if token == ("operator", "."):
                 self._take(".")
                 _, attribute = self._take()
-                resolved = getattr(resolved, str(attribute))
+                resolved = getattr(resolved, str(attribute), None)
             elif token == ("operator", "["):
                 self._take("[")
                 _, index = self._take()
@@ -418,8 +418,7 @@ def test_check_completion_wakeup_coalesces_superseded_runs() -> None:
     The concurrency expressions are evaluated for concrete events, so flipping
     either the cancelling boolean or a group suffix fails here.
     """
-    projection = yaml.safe_load((WORKFLOWS / "factory-check-projection.yml").read_text(encoding="utf-8"))
-    concurrency = projection["concurrency"]
+    concurrency = yaml.safe_load((WORKFLOWS / "factory-check-projection.yml").read_text(encoding="utf-8"))["concurrency"]
     assert concurrency["queue"] == "single"
 
     # (workflow_run name, conclusion, PR, expected group, expected cancel).
@@ -438,18 +437,14 @@ def test_check_completion_wakeup_coalesces_superseded_runs() -> None:
     for name, conclusion, pr_number, group, cancel in cases:
         context = _workflow_run_context(name=name, conclusion=conclusion, pr_number=pr_number)
         assert _render_concurrency(concurrency["group"], context) == group, (name, conclusion)
-        assert _render_concurrency(concurrency["cancel-in-progress"], context) is cancel, (
-            name,
-            conclusion,
-        )
+        assert _render_concurrency(concurrency["cancel-in-progress"], context) is cancel, (name, conclusion)
 
     health = yaml.safe_load((WORKFLOWS / "main-health-gate.yml").read_text(encoding="utf-8"))
     assert health["concurrency"]["cancel-in-progress"] is True
     for head_sha in ("aaa", "bbb"):
         assert _render_concurrency(health["concurrency"]["group"], _workflow_run_context(head_sha=head_sha)) == f"main-health-gate-{head_sha}"
 
-    dependabot = yaml.safe_load((WORKFLOWS / "dependabot-auto-merge.yml").read_text(encoding="utf-8"))
-    dependabot_concurrency = dependabot["concurrency"]
+    dependabot_concurrency = yaml.safe_load((WORKFLOWS / "dependabot-auto-merge.yml").read_text(encoding="utf-8"))["concurrency"]
     assert dependabot_concurrency["queue"] == "single"
     # It can merge and dispatch a deploy, so an in-flight run is never cancelled.
     assert dependabot_concurrency["cancel-in-progress"] is False
@@ -489,12 +484,17 @@ def test_no_tracked_workflow_requests_coderabbit_reviews() -> None:
 
 def test_agent_instructions_drop_stale_coderabbit_waiting() -> None:
     """Stale monitoring instructions are gone; the narrow legacy advisory note remains."""
-    orchestrator = (ROOT / ".claude" / "skills" / "orchestrator" / "SKILL.md").read_text(
-        encoding="utf-8"
-    )
+    orchestrator = (ROOT / ".claude" / "skills" / "orchestrator" / "SKILL.md").read_text(encoding="utf-8")
     visibility = (ROOT / "docs" / "FACTORY_GITHUB_VISIBILITY.md").read_text(encoding="utf-8")
     for text in (orchestrator, visibility):
         lowered = text.lower()
         assert "waiting for coderabbit" not in lowered
         assert "asks jev to request coderabbit" not in lowered
     assert "Historical CodeRabbit review bodies and inline comments stay advisory" in visibility
+
+
+def test_main_health_gate_scheduled_concurrency_uses_fallback() -> None:
+    """Schedule runs have no workflow_run payload and use the scheduled group."""
+    health = yaml.safe_load((WORKFLOWS / "main-health-gate.yml").read_text(encoding="utf-8"))
+    context = {"github": SimpleNamespace(event=SimpleNamespace())}
+    assert _render_concurrency(health["concurrency"]["group"], context) == "main-health-gate-scheduled"

@@ -1,6 +1,10 @@
-//! Native session resolution for bridged readers. Session creation
-//! (`initialize`/`bootstrap`) was retired with its last callers (#4350);
-//! live rows are resolved read-only via `current_session_id`.
+//! Native session resolution retained for the disposable parity runner
+//! (`examples/session_bootstrap.rs`) and its tests. Session creation
+//! (`initialize`/`bootstrap`) was retired with its last callers (#4350),
+//! and the last runtime reader of live rows — the reading-mode row fallback
+//! — was migrated onto `reading_mode` event identity (#3230,
+//! U1797453837 backfill), so no mounted route resolves or writes `sessions`
+//! any more; #5886 retires the remaining surfaces and drops the table.
 //! All writes share Python's per-user advisory transaction lock. Pure
 //! resolution never changes durable state. Initialization writes no
 //! session_start snapshot (#3230): undo evidence is per-action, event-keyed
@@ -63,26 +67,6 @@ pub struct ReadingSession {
 }
 fn corrupt() -> ApiError {
     ApiError::Internal("Invalid reading session state".to_string())
-}
-
-/// Decode one SQLAlchemy `JSON` thread-id column that was selected as `::text`.
-///
-/// `sessions.snoozed_thread_ids` is a `json`
-/// column, not PostgreSQL `integer[]`, so tokio-postgres cannot read it
-/// straight into `Vec<i32>`; a direct `try_get` is a client-side type mismatch
-/// that fails every reader. SQL `NULL` stays `None`, a stored JSON `null`
-/// decodes to `None`, and a JSON array decodes to its ids.
-pub(crate) fn decode_thread_ids(raw: Option<String>) -> Result<Option<Vec<i32>>, ApiError> {
-    match raw {
-        None => Ok(None),
-        Some(text) => serde_json::from_str::<Option<Vec<i32>>>(&text).map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            corrupt()
-        }),
-    }
 }
 
 fn decode_session(row: &tokio_postgres::Row) -> Result<ReadingSession, ApiError> {
@@ -257,43 +241,10 @@ fn session_error(error: tokio_postgres::Error) -> ApiError {
     }
 }
 
-/// Return the authoritative current session id without creating a session or
-/// writing a checkpoint. Uses the same window and ordering as the Roll/Python
-/// resolver so Reset clears the session the rest of the app reads.
-pub(crate) async fn current_session_id(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-    now: f64,
-    policy: SessionPolicy,
-) -> Result<Option<i32>, ApiError> {
-    let sql = format!("SELECT s.id {}", session_resolution_body("$1", "$2", "$3"));
-    let row = tx
-        .query_opt(&sql, &[&user.id(), &now, &policy.gap_hours])
-        .await
-        .map_err(session_error)?;
-    Ok(row.map(|row| row.get(0)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn thread_id_json_columns_decode_text_null_and_arrays() {
-        // SQL NULL stays absent, stored JSON `null` stays absent, and an array
-        // decodes to its ids. These columns are `json`, so they are always read
-        // as text (#4850).
-        assert_eq!(decode_thread_ids(None).unwrap(), None);
-        assert_eq!(decode_thread_ids(Some("null".into())).unwrap(), None);
-        assert_eq!(decode_thread_ids(Some("[]".into())).unwrap(), Some(vec![]));
-        assert_eq!(
-            decode_thread_ids(Some("[5,6]".into())).unwrap(),
-            Some(vec![5, 6])
-        );
-        // A non-JSON payload fails closed instead of fabricating a session.
-        assert!(decode_thread_ids(Some("not-json".into())).is_err());
-    }
 
     #[test]
     fn timezone_validation_and_manual_ladder() {

@@ -142,7 +142,7 @@ async fn check_source(size: usize, concurrent: bool) {
         };
         tokio::join!(request, sibling).0
     } else {
-        transaction_budget::check(request).await
+        transaction_budget::check(transaction_budget::FRESH_MAX_COMMANDS, request).await
     };
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let list_id = i32::try_from(body["custom_cbl_list_id"].as_i64().unwrap()).unwrap();
@@ -161,7 +161,8 @@ async fn check_source(size: usize, concurrent: bool) {
                         "content_hash": "h-7109", "revision_sha": "rev-7109"}),
             ),
         );
-        let (warm_status, warm_body) = transaction_budget::check(warm_request).await;
+        let (warm_status, warm_body) =
+            transaction_budget::check(transaction_budget::WARM_MAX_COMMANDS, warm_request).await;
         assert_eq!(warm_status, StatusCode::CREATED, "{warm_body}");
         let warm_id = i32::try_from(warm_body["custom_cbl_list_id"].as_i64().unwrap()).unwrap();
         assert_ne!(warm_id, list_id);
@@ -304,7 +305,16 @@ mod transaction_budget {
         Committed(usize),
     }
 
-    const MAX_COMMANDS: usize = 36;
+    // Per-scenario measured ceilings, kept separate from the 49-command
+    // product budget used by the populated-library suites. This fixture's
+    // recorder logged 36 commands on the source-231 empty-library shape
+    // (#7121); the scoped fallback load (#7109 remainder) issues one extra
+    // statement because source entries carry confirmed series identities,
+    // and logged 37 on that same shape. A 38-command regression in either
+    // the fresh or the warm commit must fail here, so these ceilings are the
+    // recorded values, not the product-wide upper bound.
+    pub(super) const FRESH_MAX_COMMANDS: usize = 37;
+    pub(super) const WARM_MAX_COMMANDS: usize = 37;
 
     thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
     struct Recorder;
@@ -352,7 +362,7 @@ mod transaction_budget {
         fn flush(&self) {}
     }
 
-    pub async fn check<F: Future>(request: F) -> F::Output {
+    pub async fn check<F: Future>(max_commands: usize, request: F) -> F::Output {
         static INIT: Once = Once::new();
         INIT.call_once(|| {
             log::set_logger(&Recorder).expect("install test command recorder");
@@ -371,8 +381,8 @@ mod transaction_budget {
             "driver recorder observed only {commands} commands"
         );
         assert!(
-            commands <= MAX_COMMANDS,
-            "adoption sent {commands} SQL commands; expected at most {MAX_COMMANDS}"
+            commands <= max_commands,
+            "adoption sent {commands} SQL commands; expected at most {max_commands}"
         );
         response
     }

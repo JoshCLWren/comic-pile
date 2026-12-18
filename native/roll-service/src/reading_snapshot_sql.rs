@@ -10,6 +10,17 @@ use crate::reading_constraints::{
 };
 use serde::Deserialize;
 
+const LEGACY_CBL_NOTE_PREFIX: &str = "cbl-order:";
+const LEGACY_CANONICAL_NOTE_PREFIX: &str = "canonical:rule:";
+
+/// For dependencies with no declared origin, the snapshot uses these exact
+/// historical prefixes to keep inferred rows out of the executable graph.
+pub(crate) fn inert_legacy_note(note: Option<&str>) -> bool {
+    note.is_some_and(|note| {
+        note.starts_with(LEGACY_CBL_NOTE_PREFIX) || note.starts_with(LEGACY_CANONICAL_NOTE_PREFIX)
+    })
+}
+
 /// Raw `store_date` of the issue (aliased `i`) from its highest-confidence
 /// confirmed ComicVine exact-issue mapping (#6660), mirroring the identity
 /// precedence of `comicvine_issue`'s mapped CTE (`confidence DESC NULLS LAST,
@@ -74,11 +85,10 @@ owned_issues AS MATERIALIZED (
     WHERE i.merged_into_issue_id IS NULL
     LIMIT {issues_probe}
 ),
--- #6292: authored fields come from the shared definition. The owned row is
--- only this reader's participation projection, and a never-adopted legacy
--- list keeps its local values through COALESCE.
+-- The owned list supplies the executable mode and entries. The shared name
+-- is only a display label, never an input to order evaluation.
 owned_lists AS (
-    SELECT l.id, COALESCE(d.mode, l.mode) AS mode, COALESCE(d.name, l.name) AS name
+    SELECT l.id, l.mode AS mode, COALESCE(d.name, l.name) AS name
     FROM custom_cbl_lists l
     LEFT JOIN global_cbl_definition_adoptions a
            ON a.custom_cbl_list_id = l.id AND a.user_id = (SELECT user_id FROM me)
@@ -99,8 +109,8 @@ enforced_prerequisites AS (
     WHERE (d.origin = 'reader'
            OR (d.origin IS NULL
                AND (d.note IS NULL
-                    OR (d.note NOT LIKE 'cbl-order:%'
-                        AND d.note NOT LIKE 'canonical:rule:%'))))
+                    OR (d.note NOT LIKE '{LEGACY_CBL_NOTE_PREFIX}%'
+                        AND d.note NOT LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%'))))
       AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
         OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
     LIMIT {prerequisites_probe}

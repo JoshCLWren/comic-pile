@@ -8,8 +8,10 @@ are Reading Lists under the current runtime.
 
 `POST /api/v2/reading-lists` and `PUT /api/v2/reading-lists/{list_id}` accept:
 
-- `mode`: `strict` or `loose`; omission preserves the existing mode (new lists
-  default to loose).
+- `mode`: `strict` or `loose`; omission preserves the existing mode on update
+  and defaults to `strict` on new lists, including CBL source adoption and
+  story-arc lists. `loose` is an explicit override; changing stored waits
+  requires the predecessor-change confirmation below.
 - `entry_intents`: a map from member Issue ID to `{gate, skipped}`. `gate` is
   required and must be `none`, `hold`, or `after_previous`; `skipped` defaults to
   `false`. Omitted members retain their intent; new members default to
@@ -103,12 +105,13 @@ moves focus to the first result without adding an issue or resubmitting. Added
 entries remain unsaved until Save; changing the query hides stale results.
 
 For an adopted shared CBL definition, the editor separates shared authored state
-from personal state. The authority edits the shared definition (name, mode,
+from personal state. The authority edits the shared template (name, default mode,
 description, entry order/gates/checkpoints) and may preview/apply a reviewed
 replacement from a linked source CBL; saves require the latest revision and a
 conflict shows an exact before/after issue-ID diff for fresh consent. Non-
-authority adopters see the shared order read-only. Personal skips and overlap
-choices are saved per reader and do not mutate the shared definition. The reader
+authority adopters see the template read-only. Existing lists never inherit
+subsequent template changes. Each reader, including the author, saves their own
+mode, order, gates, skips and overlap choices to the personal list. The reader
 can export the shared order plus their own mapping.
 
 CI regenerates the gitignored schema/client in `rust-ingress` and typechecks against them. The generator does not read `ENVIRONMENT`; do not claim a test-only
