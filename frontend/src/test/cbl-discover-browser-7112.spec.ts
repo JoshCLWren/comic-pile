@@ -92,7 +92,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
 
       const detail = page.getByTestId('cbl-source-detail')
       await expect(detail.getByRole('heading', { name: SOURCE_NAME })).toBeVisible()
-      await expect(detail.getByRole('button', { name: 'Add this reading order' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Add to my reading lists', exact: true })).toBeVisible()
 
       const backLink = detail.getByRole('link', { name: 'Back to results' })
       const backHref = await backLink.getAttribute('href')
@@ -109,7 +109,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
       await expect(firstRow.getByText('ComicVine issue 99600101')).toBeVisible()
       await expect(firstRow.getByText('vol 996001010')).toBeVisible()
 
-      const addButton = detail.getByRole('button', { name: 'Add this reading order' })
+      const addButton = page.getByRole('button', { name: 'Add to my reading lists', exact: true })
       const addBox = await addButton.boundingBox()
       expect(addBox).not.toBeNull()
       expect(addBox!.height).toBeGreaterThanOrEqual(44)
@@ -303,9 +303,10 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     await expect(detail.getByTestId('cbl-source-relationships')).toContainText('partial overlap')
     const firstRow = detail.getByTestId('cbl-source-entry-1')
     await expect(firstRow.getByText('ComicVine issue 99600101')).not.toBeVisible()
-    await expect(detail.getByRole('button', { name: 'Add this reading order' })).toBeEnabled()
+    const addButton = page.getByRole('button', { name: 'Add to my reading lists', exact: true })
+    await expect(addButton).toBeEnabled()
 
-    await detail.getByRole('button', { name: 'Add this reading order' }).click()
+    await addButton.click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText(`Add ${SOURCE_NAME} to a new Reading List you own?`)
     await expect(dialog).not.toContainText('Reading List #')
