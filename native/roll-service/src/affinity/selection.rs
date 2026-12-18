@@ -14,7 +14,7 @@ mod splits;
 pub(super) use policy::semantic_coefficients;
 use policy::{candidates, Candidate};
 use ridge_design::RidgeDesign;
-use splits::{chronological_split, series_grouped_split};
+pub(super) use splits::{chronological_split, series_grouped_split};
 use std::collections::BTreeMap;
 
 /// Solve `A x = b` by Gauss-Jordan with partial pivoting. Columns without
