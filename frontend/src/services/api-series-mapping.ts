@@ -128,7 +128,7 @@ export function selectedSeriesMappingRowIds(
 }
 
 /** Explain why no approval can be offered without confusing an outage with a mismatch. */
-export function seriesMappingScopeMessage(basis: string | null): string {
+export function seriesMappingScopeMessage(basis: string | null | undefined): string {
   switch (basis) {
     case 'provider_roster_unavailable':
       return 'ComicVine did not return the issue list for this volume. Try again to check it. Nothing was changed.'

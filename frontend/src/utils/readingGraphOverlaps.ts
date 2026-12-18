@@ -197,6 +197,8 @@ export function readingGraphSeriesStatus(node: ReadingGraphSeriesNode): string {
       return 'Waits'
     case 'mixed':
       return 'Partly waits'
+    default:
+      return 'Waits'
   }
 }
 

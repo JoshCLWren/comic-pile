@@ -147,7 +147,7 @@ export interface CBLAdoptionPlanChoices {
 /** One reader-approved series overlap decision carried into the commit. */
 export interface CBLOverlapDecision {
   overlap_id: string
-  choice: 'protect_order' | 'continue_series'
+  choice: string
 }
 
 /**

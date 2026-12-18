@@ -54,20 +54,18 @@ export type CustomCBLEntry = components['schemas']['ReadingListEntry'] & {
 
 export type CustomCBLListItem = components['schemas']['ReadingListSummary']
 
-export type CustomCBL = components['schemas']['ReadingList'] & {
+export type CustomCBL = Omit<components['schemas']['ReadingList'], 'entries'> & {
+  entries: CustomCBLEntry[]
   predecessor_changes?: ReadingListPredecessorChange[]
 }
 
 export type CustomCBLIssueSearchResult = components['schemas']['CustomCBLIssueSearchResult']
 
 /** Abandonment scope selector for `POST /api/v2/reading-lists/{list_id}/abandonment-previews` and `/abandonments` (#6746). */
-export type AbandonmentMode = 'whole_list' | 'branch'
+export type AbandonmentMode = components['schemas']['AbandonmentRequest']['mode']
 
 /** Request body for previewing or committing an abandonment of one Reading List. */
-export type AbandonmentRequest = Omit<components['schemas']['AbandonmentRequest'], 'mode'> & {
-  /** `whole_list` abandons every unread series in the list; `branch` starts at the selected anchor issue. */
-  mode: AbandonmentMode
-}
+export type AbandonmentRequest = components['schemas']['AbandonmentRequest']
 
 /** One shared commitment whose unread issues stay readable during an abandonment. */
 export type AbandonmentSharedCommitment = components['schemas']['SharedCommitment']
@@ -217,7 +215,7 @@ export function createCustomCBLApi(client: HttpClient) {
       typedOperation(client, 'get', '/api/v2/reading-lists/{list_id}/reader', {
         path: { list_id: listId },
       }),
-    list: () => typedOperation(client, 'get', '/api/v2/reading-lists'),
+    list: () => typedOperation(client, 'get', '/api/v2/reading-lists', {}),
     get: (listId: number) =>
       typedOperation(client, 'get', '/api/v2/reading-lists/{list_id}', {
         path: { list_id: listId },

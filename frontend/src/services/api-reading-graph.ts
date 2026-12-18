@@ -95,7 +95,7 @@ export function createReadingGraphProblemApi(client: HttpClient) {
      *
      * @returns The graph status, cycle paths, and safe repair options.
      */
-    getGraph: () => typedOperation(client, 'get', '/api/v2/reading-graph'),
+    getGraph: () => typedOperation(client, 'get', '/api/v2/reading-graph', {}),
     /**
      * Preview (default) or apply one constraint repair.
      *

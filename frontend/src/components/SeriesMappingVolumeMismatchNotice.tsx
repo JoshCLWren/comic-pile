@@ -5,7 +5,7 @@ import { SERIES_MAPPING_VOLUME_IDENTITY_MISMATCH_BASIS } from '../services/api-s
  * verified rows, but never pre-selects them (#6344). Say so, or the reader
  * meets an unexplained disabled approval (#6563).
  */
-export default function SeriesMappingVolumeMismatchNotice({ basis }: { basis: string | null }) {
+export default function SeriesMappingVolumeMismatchNotice({ basis }: { basis: string | null | undefined }) {
   if (basis !== SERIES_MAPPING_VOLUME_IDENTITY_MISMATCH_BASIS) {
     return null
   }
