@@ -5746,6 +5746,144 @@
         ],
         "type": "object"
       },
+      "DefinitionConflict": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "definition_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "losing_custom_cbl_list_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "winning_custom_cbl_list_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "definition_id",
+          "losing_custom_cbl_list_id",
+          "winning_custom_cbl_list_id",
+          "reason",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "DefinitionReconciliationReport": {
+        "properties": {
+          "adoption_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "authority_custom_cbl_list_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "authority_user_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/DefinitionConflict"
+            },
+            "type": "array"
+          },
+          "definition_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "definition_key": {
+            "type": "string"
+          },
+          "identity_sequence_changed": {
+            "type": "boolean"
+          },
+          "live_ordered_identity_sequence": {
+            "items": {
+              "$ref": "#/components/schemas/IdentitySequenceEntry"
+            },
+            "type": "array"
+          },
+          "migrated_ordered_identity_sequence": {
+            "items": {
+              "$ref": "#/components/schemas/IdentitySequenceEntry"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "personal_state": {
+            "$ref": "#/components/schemas/PersonalStateReport"
+          },
+          "source_cbl_source_list_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source_content_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_revision_sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unresolved_adopter_entries": {
+            "items": {
+              "$ref": "#/components/schemas/GlobalCblUnresolvedReference"
+            },
+            "type": "array"
+          },
+          "unresolved_definition_entries": {
+            "items": {
+              "$ref": "#/components/schemas/GlobalCblUnresolvedReference"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "definition_id",
+          "definition_key",
+          "name",
+          "mode",
+          "authority_user_id",
+          "migrated_ordered_identity_sequence",
+          "live_ordered_identity_sequence",
+          "identity_sequence_changed",
+          "conflicts",
+          "adoption_count",
+          "unresolved_definition_entries",
+          "unresolved_adopter_entries",
+          "personal_state"
+        ],
+        "type": "object"
+      },
       "DemoRoll": {
         "description": "The product-owned deterministic guest Roll fixture.",
         "properties": {
@@ -7654,6 +7792,52 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "IdentitySequenceEntry": {
+        "properties": {
+          "checkpoint_target_issue_ids": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "external_issue_identity_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "gate": {
+            "type": "string"
+          },
+          "identity_key": {
+            "type": "string"
+          },
+          "is_checkpoint": {
+            "type": "boolean"
+          },
+          "issue_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "position": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "identity_key",
+          "is_checkpoint",
+          "checkpoint_target_issue_ids",
+          "gate"
+        ],
         "type": "object"
       },
       "ImportIssueRequest": {
@@ -10627,6 +10811,121 @@
         },
         "required": [
           "message"
+        ],
+        "type": "object"
+      },
+      "PersonalStateDelta": {
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "identity_key": {
+            "type": "string"
+          },
+          "live": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonalStateEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshot": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonalStateEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "identity_key",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "PersonalStateEntry": {
+        "properties": {
+          "dependencies": {},
+          "effective_eligibility": {
+            "type": "string"
+          },
+          "exclusion": {},
+          "external_issue_identity_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "identity_key": {
+            "type": "string"
+          },
+          "mapped_issue_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "queue": {},
+          "rating": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "read_marker": {}
+        },
+        "required": [
+          "identity_key",
+          "read_marker",
+          "queue",
+          "dependencies",
+          "exclusion",
+          "effective_eligibility"
+        ],
+        "type": "object"
+      },
+      "PersonalStateReport": {
+        "properties": {
+          "captured_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deltas": {
+            "items": {
+              "$ref": "#/components/schemas/PersonalStateDelta"
+            },
+            "type": "array"
+          },
+          "difference_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "has_snapshot": {
+            "type": "boolean"
+          },
+          "snapshot_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "has_snapshot",
+          "difference_count",
+          "deltas"
         ],
         "type": "object"
       },
@@ -20942,7 +21241,7 @@
     },
     "/api/v2/cblOccurrences": {
       "get": {
-        "operationId": "list_cbl_occurrences_documentation",
+        "operationId": "list_cbl_occurrences",
         "parameters": [
           {
             "description": "comicvine_issue_id=<id> or a bare Comic Vine issue id",
@@ -21019,7 +21318,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only occurrence List operation.",
+        "summary": "`GET /api/v2/cblOccurrences` — bounded exact Comic Vine issue lookup.",
         "tags": [
           "cbl-sources"
         ],
@@ -21028,7 +21327,7 @@
     },
     "/api/v2/cblSources": {
       "get": {
-        "operationId": "list_cbl_sources_documentation",
+        "operationId": "list_cbl_sources",
         "parameters": [
           {
             "description": "folder=<path> browse, q=<term>/bare term search, or all for the whole catalog",
@@ -21096,7 +21395,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only List operation for the canonical source collection.",
+        "summary": "`GET /api/v2/cblSources` — AIP-132 List over discovery and folder browse.",
         "tags": [
           "cbl-sources"
         ],
@@ -21105,7 +21404,7 @@
     },
     "/api/v2/cblSources/{source_id}": {
       "get": {
-        "operationId": "get_cbl_source_documentation",
+        "operationId": "get_cbl_source",
         "parameters": [
           {
             "description": "Shared catalog source list id",
@@ -21165,7 +21464,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only standard Get operation.",
+        "summary": "`GET /api/v2/cblSources/{source_id}` — AIP-121 standard Get.",
         "tags": [
           "cbl-sources"
         ],
@@ -21276,7 +21575,7 @@
     },
     "/api/v2/cblSources/{source_id}:planAdoption": {
       "post": {
-        "operationId": "plan_cbl_source_adoption_documentation",
+        "operationId": "plan_cbl_source_adoption",
         "parameters": [
           {
             "description": "Shared catalog source list id",
@@ -21328,7 +21627,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only adoption-plan custom method.",
+        "summary": "Read-only adoption plan for one shared CBL source.",
         "tags": [
           "cbl-sources"
         ],
@@ -21337,7 +21636,7 @@
     },
     "/api/v2/cblSources/{source_id}:previewReadingGraph": {
       "post": {
-        "operationId": "preview_cbl_source_reading_graph_documentation",
+        "operationId": "preview_cbl_source_reading_graph",
         "parameters": [
           {
             "description": "Shared catalog source list id",
@@ -21389,7 +21688,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only prospective reading-graph custom method.",
+        "summary": "Read-only prospective reading graph for one shared CBL source selection.",
         "tags": [
           "cbl-sources"
         ],
@@ -21398,7 +21697,7 @@
     },
     "/api/v2/cblSources:compare": {
       "post": {
-        "operationId": "compare_cbl_sources_v2_documentation",
+        "operationId": "compare_cbl_sources",
         "parameters": [
           {
             "description": "Maximum ranked candidates, 1-100 (default 50)",
@@ -21446,7 +21745,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only compare custom method.",
+        "summary": "`POST /api/v2/cblSources:compare` — AIP-136 stateless collection custom\nmethod. Reuses the shared v1 comparison implementation so the ranking,\nvalidation and wire response stay identical.",
         "tags": [
           "cbl-sources"
         ],
@@ -23659,6 +23958,55 @@
           }
         ],
         "summary": "Remove only the caller's adoption.",
+        "tags": [
+          "globalCblDefinitions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/globalCblDefinitions/{definition_id}/reconciliation": {
+      "get": {
+        "description": "Read the reconciliation report for one shared definition: migrated versus live ordered identity sequence, conflicts, unresolved entries, and personal-state deltas for the caller.",
+        "operationId": "get_global_cbl_definition_reconciliation",
+        "parameters": [
+          {
+            "description": "Shared definition identifier",
+            "in": "path",
+            "name": "definition_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionReconciliationReport"
+                }
+              }
+            },
+            "description": "Definition reconciliation report"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "Definition not found"
+          },
+          "503": {
+            "description": "Database temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read the reconciliation report for one shared definition and the caller's\npersonal state.",
         "tags": [
           "globalCblDefinitions"
         ],
