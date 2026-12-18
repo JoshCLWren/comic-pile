@@ -271,7 +271,6 @@ describe('DependencyBuilder', () => {
     expect(screen.getByText(/Target series must be migrated/)).toBeInTheDocument()
   })
 
-
   it('builds issue graph nodes, handles duplicate dependencies, and reports graph failures', async () => {
     const issueDependency = {
       ...dependency,
@@ -345,7 +344,6 @@ describe('DependencyBuilder', () => {
     await user.click(screen.getByRole('button', { name: 'Migrate' }))
     await waitFor(() => expect(screen.getByText('migration failed')).toBeInTheDocument())
   })
-
   it('handles flowchart loading failures and unread-issue loading failures', async () => {
     api.dependenciesApi.listThreadDependencies.mockResolvedValue({ blocking: [dependency], blocked_by: [] })
     api.dependenciesApi.listBlockedThreadIds.mockResolvedValue([])
@@ -540,7 +538,6 @@ describe('DependencyBuilder', () => {
     renderBuilder(<DependencyBuilder thread={null} isOpen onClose={vi.fn()} />)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
-
   it('renders issue-node fallback labels and tolerates a tablist event without focus', async () => {
     const issueDependency = {
       ...dependency,
