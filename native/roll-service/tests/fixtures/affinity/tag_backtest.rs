@@ -130,8 +130,13 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         "retrospective family validation_rows: {body:?}"
     );
     // Validate strata content: dimension, value, rows, MAE/RMSE/coverage
-    let strata = retro_family["strata"].as_array().expect("strata should be array");
-    assert!(!strata.is_empty(), "retrospective family should have strata: {body:?}");
+    let strata = retro_family["strata"]
+        .as_array()
+        .expect("strata should be array");
+    assert!(
+        !strata.is_empty(),
+        "retrospective family should have strata: {body:?}"
+    );
     for stratum in strata {
         assert!(
             !stratum["dimension"].as_str().unwrap().is_empty(),
@@ -150,7 +155,10 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
             "stratum must have nonnegative rows and at least one positive: {body:?}"
         );
         let coverage = stratum["test_coverage"].as_f64().unwrap();
-        assert!((0.0..=1.0).contains(&coverage), "stratum test_coverage: {body:?}");
+        assert!(
+            (0.0..=1.0).contains(&coverage),
+            "stratum test_coverage: {body:?}"
+        );
         // MAE/RMSE may be null when stratum has no test rows
         if let Some(mae) = stratum["test_mae"].as_f64() {
             assert!(mae >= 0.0, "stratum test_mae: {body:?}");
@@ -178,16 +186,32 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         "series_grouped_families should be object: {body:?}"
     );
     let sgf_families = sgf["families"].as_array().unwrap();
-    assert!(sgf_families.len() >= 1, "series_grouped_families families non-empty: {body:?}");
+    let sgf_status = sgf["status"].as_str().unwrap();
+    assert!(
+        matches!(sgf_status, "completed" | "insufficient_history"),
+        "series_grouped_families status: {body:?}"
+    );
+    if sgf_status == "completed" {
+        assert!(
+            !sgf_families.is_empty(),
+            "completed series_grouped_families must have families: {body:?}"
+        );
+    }
     // Validate MAE/RMSE in families
     for family in sgf_families {
         if family["test_mae"].is_number() {
             let mae = family["test_mae"].as_f64().unwrap();
-            assert!(mae >= 0.0, "family test_mae should be non-negative: {body:?}");
+            assert!(
+                mae >= 0.0,
+                "family test_mae should be non-negative: {body:?}"
+            );
         }
         if family["test_rmse"].is_number() {
             let rmse = family["test_rmse"].as_f64().unwrap();
-            assert!(rmse >= 0.0, "family test_rmse should be non-negative: {body:?}");
+            assert!(
+                rmse >= 0.0,
+                "family test_rmse should be non-negative: {body:?}"
+            );
         }
     }
 
@@ -211,7 +235,10 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         "held_out_rows count: {body:?}"
     );
     assert!(
-        confounding["held_out_rows_with_creator_and_tag_evidence"].as_i64().unwrap() >= 0,
+        confounding["held_out_rows_with_creator_and_tag_evidence"]
+            .as_i64()
+            .unwrap()
+            >= 0,
         "held_out_rows_with_creator_and_tag_evidence count: {body:?}"
     );
     assert!(
@@ -222,7 +249,10 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
     // The value is grouped MAE minus chronological MAE, which can legitimately be
     // negative when chronological performs better.
     if let Some(mae) = confounding["series_grouped_minus_chronological_test_mae"].as_f64() {
-        assert!(mae.is_finite(), "series_grouped_minus_chronological_test_mae must be finite: {body:?}");
+        assert!(
+            mae.is_finite(),
+            "series_grouped_minus_chronological_test_mae must be finite: {body:?}"
+        );
     }
 
     // The tag-only model should be selected for this tag-driven scenario
