@@ -30,8 +30,6 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn reading_graph_operations_are_registered_from_their_handlers() {
         let doc = serde_json::to_value(crate::reading_graph::contract_routes().into_openapi())
