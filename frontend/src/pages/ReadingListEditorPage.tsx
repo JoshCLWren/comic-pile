@@ -60,24 +60,9 @@ export default function ReadingListEditorPage() {
     return Array.from(byId.values())
   }, [listQuery.data])
 
-  const listEntries = useMemo(() => listQuery.data?.entries ?? [], [listQuery.data])
-  const hasUnreadEntries = listEntries.some(
+  const hasUnreadEntries = listQuery.data?.entries.some(
     (entry) => entry.status === 'unread' && !entry.skipped,
   )
-  const activeEntries = useMemo(
-    () => listEntries.filter((entry) => !entry.skipped),
-    [listEntries],
-  )
-  const readCount = activeEntries.filter((entry) => entry.status === 'read').length
-  const nextUnread = listEntries.find((entry) => !entry.skipped && entry.status !== 'read')
-  const readActionLabel =
-    activeEntries.length === 0
-      ? null
-      : nextUnread === undefined
-        ? 'Open reading list'
-        : readCount > 0
-          ? 'Continue reading'
-          : 'Start reading'
 
   const handleAbandoned = async () => {
     await queryClient.refetchQueries({ queryKey: queryKeys.customCBLs.detail(listId) })
@@ -112,34 +97,6 @@ export default function ReadingListEditorPage() {
     <div className="space-y-4 p-3 md:p-4">
       <Link to="/reading-lists" className="text-sm font-bold text-[var(--theme-text-primary)] underline">All Reading Lists</Link>
       <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Edit Reading List</h1>
-      {listQuery.data && readActionLabel && (
-        <section
-          aria-label="Reading progress for this Reading List"
-          data-testid="reading-list-start-reading"
-          className="surface-panel flex flex-col gap-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-4 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-[var(--theme-text-primary)]">
-              {readCount} of {activeEntries.length} read
-            </p>
-            {nextUnread ? (
-              <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-                Next unread: {nextUnread.series_name} #{nextUnread.issue_number}
-              </p>
-            ) : (
-              <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-                Every active issue in this list is read.
-              </p>
-            )}
-          </div>
-          <Link
-            to={`/reading-lists/${listId}?view=reader`}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-          >
-            {readActionLabel}
-          </Link>
-        </section>
-      )}
       {listQuery.data && (
         <>
           <ContainerQueueActions

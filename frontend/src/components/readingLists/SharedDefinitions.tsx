@@ -53,14 +53,7 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
         )}
         <p className="text-sm">Template default: {item.mode} · {item.entry_count} entries · {item.my_adoption_id == null ? 'Not adopted' : `Adopted · ${item.my_resolved_entry_count} mapped · ${item.my_unresolved_reference_count} unresolved`}</p>
       </div>
-      {item.my_custom_cbl_list_id != null && (
-        <Link
-          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-          to={`/reading-lists/${item.my_custom_cbl_list_id}`}
-        >
-          Open my list
-        </Link>
-      )}
+      {item.my_custom_cbl_list_id != null && <Link className="underline" to={`/reading-lists/${item.my_custom_cbl_list_id}`}>Open my list</Link>}
       <button className={action} disabled={change.isPending} onClick={() => change.mutate(item)}>{item.my_adoption_id == null ? 'Adopt' : 'Remove my adoption'}</button>
     </article>)}
     {open && catalog.hasNextPage && <button className={action} disabled={catalog.isFetching} onClick={() => void catalog.fetchNextPage()}>More shared lists</button>}
