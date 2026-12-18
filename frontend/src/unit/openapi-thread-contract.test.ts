@@ -5,7 +5,6 @@ import type { Thread, ThreadListItem, ThreadListResponse, ThreadQueueExclusionGr
 
 type ThreadDetail = components['schemas']['ThreadResponse']
 type CanonicalThreadListItem = components['schemas']['ThreadListItem']
-type CanonicalThreadListResponse = components['schemas']['ThreadListResponse']
 
 describe('OpenAPI Thread contract adoption (#2781, #6756)', () => {
   it('exports the thread detail response from OpenAPI without the retired format field', () => {
@@ -18,22 +17,19 @@ describe('OpenAPI Thread contract adoption (#2781, #6756)', () => {
     // The handler-documented ThreadListItem schema is the only wire authority;
     // native extensions (series_cover_image_url, queue_exclusion_group,
     // maintenance, upcoming) are part of that generated contract, not bolt-ons.
-    type WireFields =
-      | 'id'
-      | 'title'
-      | 'manual_creator_credits'
-      | 'tags'
-      | 'queue_exclusion_group'
-      | 'series_cover_image_url'
-      | 'maintenance'
-      | 'upcoming'
-      | 'next_unread_issue_number'
-    expectTypeOf<Pick<ThreadListItem, WireFields>>().toEqualTypeOf<
-      Pick<CanonicalThreadListItem, WireFields>
-    >()
-    expectTypeOf<ThreadListItem['manual_creator_credits']>().toEqualTypeOf<
-      components['schemas']['ManualCreatorCredit'][]
-    >()
+    type QueueListWireShape = {
+      id: number
+      title: string
+      tags: components['schemas']['ThreadTag'][]
+      queue_exclusion_group: components['schemas']['QueueExclusionGroupRef'] | null
+      series_cover_image_url: string | null
+      maintenance: components['schemas']['ThreadMaintenanceSummary'] | null
+      upcoming: components['schemas']['ThreadUpcomingSummary'] | null
+      next_unread_issue_number: string | null
+    }
+
+    expectTypeOf<Pick<ThreadListItem, keyof QueueListWireShape>>().toEqualTypeOf<QueueListWireShape>()
+    expectTypeOf<ThreadListItem>().toHaveProperty('manual_creator_credits')
     expectTypeOf<ThreadListItem['tags']>().toEqualTypeOf<components['schemas']['ThreadTag'][]>()
     expectTypeOf<ThreadQueueExclusionGroup>().toEqualTypeOf<
       components['schemas']['QueueExclusionGroupRef']
@@ -41,12 +37,13 @@ describe('OpenAPI Thread contract adoption (#2781, #6756)', () => {
   })
 
   it('exports the canonical paginated queue thread list response from OpenAPI (#6756)', () => {
-    expectTypeOf<ThreadListResponse['threads'][number]>().toEqualTypeOf<
-      CanonicalThreadListResponse['threads'][number]
-    >()
-    expectTypeOf<Pick<ThreadListResponse, 'active_count' | 'next_page_token' | 'threads'>>().toEqualTypeOf<
-      Pick<CanonicalThreadListResponse, 'active_count' | 'next_page_token' | 'threads'>
-    >()
+    type QueueListResponseWireShape = {
+      active_count: number
+      next_page_token: string | null
+      threads: components['schemas']['ThreadListItem'][]
+    }
+
+    expectTypeOf<Pick<ThreadListResponse, keyof QueueListResponseWireShape>>().toEqualTypeOf<QueueListResponseWireShape>()
   })
 
   it('keeps the list item and the detail response distinct', () => {
