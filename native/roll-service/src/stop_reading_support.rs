@@ -365,6 +365,18 @@ pub(crate) async fn refresh_blocked_containing_cycles(
     refresh_blocked_from(tx, user, &validated).await
 }
 
+/// Reject new cycles without requiring unrelated historical cycles to be repaired.
+/// Used by reading plan sync after creating issues from roster data.
+pub(crate) async fn validate_transition_and_refresh_blocked(
+    tx: &deadpool_postgres::Transaction<'_>,
+    user: AuthenticatedUser,
+    before: &ValidatedReadingInputs,
+) -> Result<(), ApiError> {
+    let after = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
+    crate::reading_graph::write_guard::reject_new_cycles(before, &after)?;
+    refresh_blocked_from(tx, user, &after).await
+}
+
 async fn refresh_blocked_from(
     tx: &deadpool_postgres::Transaction<'_>,
     user: AuthenticatedUser,
