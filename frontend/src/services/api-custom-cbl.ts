@@ -76,7 +76,7 @@ export interface CustomCBLEntry {
   /** Provider issue number from a confirmed identity when the list projection provides it (#4657). */
   provider_issue_number?: string | null
   is_checkpoint?: boolean
-  checkpoint_target_issue_ids?: number[]
+  checkpoint_target_issue_ids: number[]
   gate: ReadingListGate
   skipped: boolean
 }
