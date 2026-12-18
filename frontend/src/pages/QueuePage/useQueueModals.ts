@@ -49,7 +49,7 @@ interface UseQueueModalsResult {
   issueParseBreakdown: ParsedIssueRangeDetail['breakdown']
   editingThread: Thread | ThreadListItem | null
   repositioningThread: ThreadListItem | null
-  dependencyThread: ThreadListItem | null
+  dependencyThread: Thread | ThreadListItem | null
   threadToMigrate: Thread | ThreadListItem | null
   showMigrationDialog: boolean
   reactivateThreadId: string
@@ -67,7 +67,7 @@ interface UseQueueModalsResult {
   closeReactivateModal: () => void
   openRepositionModal: (thread: ThreadListItem) => void
   closeRepositionModal: () => void
-  openDependenciesModal: (thread: ThreadListItem) => void
+  openDependenciesModal: (thread: Thread | ThreadListItem) => void
   closeDependenciesModal: () => void
   openMigrationDialog: (thread: Thread | ThreadListItem) => void
   closeMigrationDialog: () => void
@@ -134,7 +134,7 @@ export function useQueueModals(params: QueueModalsParams, deps: UseQueueModalsDe
   const [reactivateThreadId, setReactivateThreadId] = useState('')
   const [issuesToAdd, setIssuesToAdd] = useState(1)
   const [repositioningThread, setRepositioningThread] = useState<ThreadListItem | null>(null)
-  const [dependencyThread, setDependencyThread] = useState<ThreadListItem | null>(null)
+  const [dependencyThread, setDependencyThread] = useState<Thread | ThreadListItem | null>(null)
   const [threadToMigrate, setThreadToMigrate] = useState<Thread | ThreadListItem | null>(null)
   const [showMigrationDialog, setShowMigrationDialog] = useState(false)
   const [issuePreview, setIssuePreview] = useState<number | null>(null)
@@ -240,7 +240,7 @@ export function useQueueModals(params: QueueModalsParams, deps: UseQueueModalsDe
     setOpenModal(null)
   }, [])
 
-  const openDependenciesModal = useCallback((thread: ThreadListItem) => {
+  const openDependenciesModal = useCallback((thread: Thread | ThreadListItem) => {
     setDependencyThread(thread)
     setOpenModal('dependency')
   }, [])
