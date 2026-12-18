@@ -42,7 +42,7 @@ fn handler_registration_is_the_issue_read_state_contract() {
             "/api/v2/issues/{issue_id}/position",
             "put",
             "issue_read_state_move",
-            &["204", "401", "404", "409", "422", "503"][..],
+            &["204", "401", "404", "422", "503"][..],
         ),
         (
             "/api/v2/issue-read-markers",

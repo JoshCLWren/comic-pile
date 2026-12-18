@@ -101,7 +101,7 @@ fn names(inputs: &option_inputs::OptionInputs) -> BTreeMap<i32, String> {
         .collect()
 }
 
-pub(crate) async fn graph_preflight(
+async fn graph_preflight(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     requested_order: Option<i32>,

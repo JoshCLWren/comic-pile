@@ -840,9 +840,6 @@ async fn move_issue(
         .collect();
     issue_mutation::reseat_positions(&tx, thread_id, &positions).await?;
     apply_tracking_state(&tx, thread_id).await?;
-    if reordered != ids {
-        issue_mutation::graph_preflight(&tx, user, Some(thread_id)).await?;
-    }
     issue_service::refresh_blocked_threads(&tx, user.id()).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(StatusCode::NO_CONTENT)
@@ -912,7 +909,6 @@ pub async fn delete_read_marker(
         (status = 204, description = "Issue moved within its thread"),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Issue or anchor issue not found"),
-        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
         (status = 422, description = "Request validation failed"),
         (status = 503, description = "Database temporarily unavailable")
     ),

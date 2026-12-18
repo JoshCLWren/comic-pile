@@ -11,8 +11,6 @@
 mod cutover;
 #[allow(dead_code)]
 mod global_cbl_common;
-#[path = "global_cbl/metadata.rs"]
-mod metadata;
 
 use axum::{body::Body, http::Request, http::StatusCode};
 use comicpile_roll_service::{config::Config, test_support, AppState};
@@ -283,7 +281,6 @@ async fn template_edits_do_not_rewrite_existing_participation() {
     )
     .await
     .unwrap();
-    drop(conn);
 
     let b_path = format!("/api/v2/reading-lists/{b_list_id}");
     let (status, b_loose) = authed(&state, "GET", &b_path, &reader_b, None).await;
@@ -330,9 +327,45 @@ async fn template_edits_do_not_rewrite_existing_participation() {
     assert_eq!(b_before["mode"], "strict");
     assert_eq!(a_before["mode"], "loose");
 
-    let conn = state.pool.get().await.unwrap();
-    let old_revision =
-        metadata::rename_metadata_then_edit_entries(&state, &authority, &conn, b_list_id).await;
+    let (status, detail) = authed(
+        &state,
+        "GET",
+        &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}"),
+        &authority,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let old_revision = detail["revision"].as_str().unwrap().to_owned();
+
+    // The edited mode, order, and checkpoint now affect only future adopts.
+    let (status, edited) = authed(
+        &state,
+        "PATCH",
+        &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}"),
+        &authority,
+        Some(json!({
+            "expected_revision": old_revision,
+            "name": "Shared Source Event II",
+            "mode": "strict",
+            "entries": [
+                { "external_issue_identity_id": 8103, "issue_id": 7103,
+                  "is_checkpoint": true, "checkpoint_target_issue_ids": [7101], "gate": "none" },
+                { "external_issue_identity_id": 8101, "issue_id": 7101, "gate": "none" },
+                { "external_issue_identity_id": 8102, "issue_id": 7102, "gate": "none" }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["propagated_adoption_count"], 0);
+    assert_eq!(edited["definition"]["mode"], "strict");
+    assert_eq!(edited["definition"]["name"], "Shared Source Event II");
+    assert_ne!(
+        edited["definition"]["revision"].as_str().unwrap(),
+        old_revision,
+        "a successful edit must advance the revision"
+    );
 
     let (status, b_after) = authed(&state, "GET", &b_path, &reader_b, None).await;
     assert_eq!(status, StatusCode::OK, "{b_after}");

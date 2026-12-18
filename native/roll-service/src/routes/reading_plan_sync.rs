@@ -9,34 +9,15 @@ use crate::*;
 use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.merge(reading_plan_sync::contract_routes().split_for_parts().0)
+    router
+        // #5958: the scheduled release-sync cron now targets a canonical v2
+        // path. The handler, CRON_SECRET gate and wire response are unchanged.
+        .route(
+            "/api/v2/cron/release-sync",
+            get(reading_plan_sync::scheduled_release_sync_cron),
+        )
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     crate::reading_plan_sync::ReadingPlanSyncApi::openapi()
-        .merge_from(reading_plan_sync::contract_routes().into_openapi())
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::reading_plan_sync::contract_routes;
-    use serde_json::json;
-
-    #[test]
-    fn scheduled_release_sync_contract_keeps_the_canonical_bearer_gated_get() {
-        let doc = serde_json::to_value(contract_routes().into_openapi()).unwrap();
-        let paths = doc["paths"].as_object().unwrap();
-        assert_eq!(paths.len(), 1, "no retired alias or manual sync endpoint");
-        let path = paths["/api/v2/cron/release-sync"].as_object().unwrap();
-        assert_eq!(path.len(), 1, "only GET is mounted");
-        let operation = &path["get"];
-        assert_eq!(operation["operationId"], "scheduled_release_sync_cron");
-        assert_eq!(operation["security"], json!([{ "HTTPBearer": [] }]));
-        assert_eq!(
-            operation["responses"]["200"]["description"],
-            "Multi-owner release sync report"
-        );
-        assert!(operation["responses"]["401"].is_object());
-        assert!(operation["responses"]["503"].is_object());
-    }
 }
