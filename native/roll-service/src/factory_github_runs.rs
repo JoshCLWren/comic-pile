@@ -271,8 +271,13 @@ pub async fn run(
 }
 
 /// Mounts the factory run read from its annotated handler (#6765).
+/// OPTIONS preflight stays mounted for CORS but is not a public API operation.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(run))
+    use utoipa_axum::router::UtoipaMethodRouterExt;
+
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(run).map(
+        |method_router| method_router.options(crate::factory_github_oauth::options),
+    ))
 }
 
 #[cfg(test)]

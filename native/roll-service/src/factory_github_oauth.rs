@@ -743,11 +743,15 @@ async fn dispatch_inner(
 }
 
 /// Handler-owned contract routes for the factory GitHub OAuth/dispatch family (#6765).
-/// OPTIONS preflight is mounted explicitly by the route module as a non-OpenAPI route.
+/// OPTIONS preflight stays mounted for CORS but is not a public API operation.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    use utoipa_axum::router::UtoipaMethodRouterExt;
+
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(start))
         .routes(utoipa_axum::routes!(callback))
-        .routes(utoipa_axum::routes!(session))
-        .routes(utoipa_axum::routes!(dispatch))
+        .routes(utoipa_axum::routes!(session).map(|method_router| method_router.options(options)))
+        .routes(
+            utoipa_axum::routes!(dispatch).map(|method_router| method_router.options(options)),
+        )
 }

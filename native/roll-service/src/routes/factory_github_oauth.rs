@@ -9,17 +9,7 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     let (contract, _) = factory_github_oauth::contract_routes().split_for_parts();
-    router
-        .merge(contract)
-        // Explicit non-OpenAPI OPTIONS preflight on the same documented paths.
-        .route(
-            "/api/v2/factory/github/session",
-            get(factory_github_oauth::session).options(factory_github_oauth::options),
-        )
-        .route(
-            "/api/v2/factory/github/dispatch",
-            post(factory_github_oauth::dispatch).options(factory_github_oauth::options),
-        )
+    router.merge(contract)
 }
 
 #[derive(utoipa::OpenApi)]
