@@ -18,6 +18,7 @@ import { applyCommittedCblAdoption, refreshOwnedReadingListDetail } from '../que
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
 import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
+import { IncludeMineToggle } from '../components/readingLists/IncludeMineToggle'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -917,18 +918,7 @@ export default function CblBrowserPage() {
           Search
         </button>
       </form>
-      {discover && (
-        <label className="flex min-h-11 items-center gap-2 text-sm font-bold text-[var(--theme-text-primary)]">
-          <input
-            type="checkbox"
-            checked={includeMine}
-            disabled={isCommitting}
-            onChange={(event) => toggleIncludeMine(event.target.checked)}
-            className="h-4 w-4 accent-[var(--theme-continuity-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-          />
-          Include my lists
-        </label>
-      )}
+      {discover && <IncludeMineToggle checked={includeMine} disabled={isCommitting} onChange={toggleIncludeMine} />}
       {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} embedded />}
 
       {deepLinkedListId !== null ? (

@@ -102,6 +102,11 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{before}");
+    // The authority's personal list id is private to its owner.
+    assert!(
+        before["authority_custom_cbl_list_id"].is_null(),
+        "reader B must not see the authority's personal list id: {before}"
+    );
     assert_eq!(before["identity_sequence_changed"], false);
     assert_eq!(before["personal_state"]["has_snapshot"], false);
     assert_eq!(before["personal_state"]["difference_count"], 0);
@@ -170,6 +175,26 @@ async fn clean_rollout_reports_no_differences_and_other_reader_cannot_see_person
             "reader C must not see reader B snapshot: {delta}"
         );
     }
+    assert!(
+        c_report["authority_custom_cbl_list_id"].is_null(),
+        "reader C must not see the authority's personal list id: {c_report}"
+    );
+
+    // The authority still sees their own personal list id.
+    let (status, authority_report) = authed(
+        &state,
+        "GET",
+        &format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}/reconciliation"),
+        &authority,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{authority_report}");
+    assert_eq!(
+        authority_report["authority_custom_cbl_list_id"].as_i64(),
+        Some(9501),
+        "the authority keeps their own personal list id: {authority_report}"
+    );
 
     // Unauthenticated is rejected.
     let (status, _, _) = send(

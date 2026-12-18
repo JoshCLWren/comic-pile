@@ -1,4 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(dead_code)]
 //! #6288: global CBL definition discovery and trusted authored edits.
 //!
 //! DB-backed HTTP tests over the canonical migration schema: two synthetic
@@ -11,7 +12,7 @@ use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
-use comicpile_roll_service::{router, AppState};
+use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::Value;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -204,4 +205,71 @@ pub fn entry_issue_ids(list: &Value) -> Vec<i64> {
         .iter()
         .map(|entry| entry["issue_id"].as_i64().unwrap())
         .collect()
+}
+
+/// App state for the shared-definition HTTP suites, with fixture-only budgets.
+pub async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+    let url = test_support::database_url().await;
+    let state = Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
+            _ => None,
+        })
+        .unwrap(),
+    ));
+    let guard = test_support::reset_for_test(&state).await;
+    (state, guard)
+}
+
+pub async fn insert_definition(
+    state: &Arc<AppState>,
+    id: i32,
+    definition_key: &str,
+    name: &str,
+    description: &str,
+    authority_user_id: i32,
+    source_cbl_source_list_id: Option<i32>,
+) {
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_definitions \
+           (id, definition_key, name, description, mode, authority_user_id, \
+            source_cbl_source_list_id, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, 'loose', $5, $6, NOW(), NOW())",
+        &[
+            &id,
+            &definition_key,
+            &name,
+            &description,
+            &authority_user_id,
+            &source_cbl_source_list_id,
+        ],
+    )
+    .await
+    .unwrap();
+}
+
+pub fn definition_ids(body: &Value) -> Vec<i32> {
+    body["definitions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|definition| definition["id"].as_i64().unwrap() as i32)
+        .collect()
+}
+
+pub fn definition_by_id(body: &Value, id: i32) -> &Value {
+    body["definitions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|definition| definition["id"].as_i64() == Some(i64::from(id)))
+        .unwrap_or_else(|| panic!("definition {id} missing from {body}"))
 }
