@@ -9,10 +9,10 @@
 
 #[path = "global_cbl/cutover.rs"]
 mod cutover;
-#[path = "global_cbl/metadata.rs"]
-mod metadata;
 #[allow(dead_code)]
 mod global_cbl_common;
+#[path = "global_cbl/metadata.rs"]
+mod metadata;
 
 use axum::{body::Body, http::Request, http::StatusCode};
 use comicpile_roll_service::{config::Config, test_support, AppState};
@@ -329,10 +329,8 @@ async fn template_edits_do_not_rewrite_existing_participation() {
     assert_eq!(b_before["mode"], "strict");
     assert_eq!(a_before["mode"], "loose");
 
-    let old_revision = metadata::rename_metadata_then_edit_entries(
-        &state, &authority, &conn, b_list_id,
-    )
-    .await;
+    let old_revision =
+        metadata::rename_metadata_then_edit_entries(&state, &authority, &conn, b_list_id).await;
 
     let (status, b_after) = authed(&state, "GET", &b_path, &reader_b, None).await;
     assert_eq!(status, StatusCode::OK, "{b_after}");
