@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { customCBLApi } from '../../services/api-custom-cbl'
 import { queryKeys } from '../../query/queryKeys'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
@@ -28,8 +28,10 @@ const COVERS_PER_LIST = 5
  * page. Search and pagination always operate on the whole owned collection.
  */
 export function ReadingListIndexGallery() {
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(0)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const search = searchParams.get('q') ?? ''
+  const requestedPage = Number.parseInt(searchParams.get('page') ?? '', 10)
+  const page = Number.isInteger(requestedPage) && requestedPage > 1 ? requestedPage - 1 : 0
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
     queryFn: () => customCBLApi.list(),
@@ -82,7 +84,7 @@ export function ReadingListIndexGallery() {
   if (allLists.length === 0) {
     return (
       <p className="surface-panel rounded-xl p-4 text-sm text-[var(--theme-text-muted)]">
-        No saved Reading Lists yet. Create one with the builder below; lists are standalone.
+        No saved Reading Lists yet. Add a catalog list or create a custom list.
       </p>
     )
   }
@@ -92,10 +94,23 @@ export function ReadingListIndexGallery() {
   const resultCountLabel = normalizedSearch
     ? `${filteredLists.length} of ${allLists.length} ${allLists.length === 1 ? 'list' : 'lists'} match “${search.trim()}”`
     : `${allLists.length} saved ${allLists.length === 1 ? 'list' : 'lists'}`
-  const changeSearch = (next: string) => {
-    setSearch(next)
-    setPage(0)
+  const setFollowingQuery = (nextSearch: string, nextPage: number) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      if (nextSearch) next.set('q', nextSearch)
+      else next.delete('q')
+      if (nextPage > 0) next.set('page', String(nextPage + 1))
+      else next.delete('page')
+      return next
+    }, { replace: true })
   }
+  const changeSearch = (next: string) => {
+    setFollowingQuery(next, 0)
+  }
+  const changePage = (next: number) => {
+    setFollowingQuery(search, Math.max(0, Math.min(pageCount - 1, next)))
+  }
+  const discoverParams = new URLSearchParams({ view: 'discover', q: search.trim() })
 
   return (
     <section aria-labelledby="reading-list-gallery-heading" data-testid="reading-list-index-gallery">
@@ -114,13 +129,13 @@ export function ReadingListIndexGallery() {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label htmlFor="reading-list-search" className="sr-only">Search saved Reading Lists by name</label>
+        <label htmlFor="reading-list-search" className="sr-only">Search lists I follow</label>
         <input
           id="reading-list-search"
           type="search"
           value={search}
           onChange={(event) => changeSearch(event.target.value)}
-          placeholder="Search saved Reading Lists by name"
+          placeholder="Search lists I follow"
           autoComplete="off"
           className="min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-sm text-[var(--theme-text-primary)] placeholder:text-[var(--theme-text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:w-auto md:min-w-72 md:flex-1"
         />
@@ -136,9 +151,17 @@ export function ReadingListIndexGallery() {
       </div>
 
       {filteredLists.length === 0 ? (
-        <p className="surface-panel mt-3 rounded-xl p-4 text-sm text-[var(--theme-text-muted)]">
-          No saved Reading Lists match “{search.trim()}”. Clear the search to browse every saved list.
-        </p>
+        <div className="surface-panel mt-3 rounded-xl p-4">
+          <p className="text-sm text-[var(--theme-text-muted)]">
+            No saved Reading Lists match “{search.trim()}”. Clear the search to browse every saved list.
+          </p>
+          <Link
+            to={`/reading-lists?${discoverParams.toString()}`}
+            className="action-quiet mt-3 inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-bold"
+          >
+            Search Discover for ‘{search.trim()}’
+          </Link>
+        </div>
       ) : (
         <>
           <ul id="reading-list-results" className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -206,7 +229,7 @@ export function ReadingListIndexGallery() {
           >
             <button
               type="button"
-              onClick={() => setPage((value) => Math.max(0, value - 1))}
+              onClick={() => changePage(currentPage - 1)}
               disabled={currentPage === 0}
               className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-40"
             >
@@ -217,7 +240,7 @@ export function ReadingListIndexGallery() {
             </p>
             <button
               type="button"
-              onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
+              onClick={() => changePage(currentPage + 1)}
               disabled={currentPage >= pageCount - 1}
               className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-40"
             >
