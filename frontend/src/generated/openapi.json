@@ -6879,6 +6879,29 @@
         ],
         "type": "object"
       },
+      "FacetsResponse": {
+        "description": "Response for `GET /api/v2/library/facets`.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/FacetGroup"
+            },
+            "type": "array"
+          },
+          "query": {
+            "description": "Echo of the applied suggestion filter, trimmed; `null` without one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "groups",
+          "query"
+        ],
+        "type": "object"
+      },
       "FactoryGithubCommandRequest": {
         "additionalProperties": {},
         "properties": {
@@ -6981,29 +7004,6 @@
           "status",
           "conclusion",
           "result"
-        ],
-        "type": "object"
-      },
-      "FacetsResponse": {
-        "description": "Response for `GET /api/v2/library/facets`.",
-        "properties": {
-          "groups": {
-            "items": {
-              "$ref": "#/components/schemas/FacetGroup"
-            },
-            "type": "array"
-          },
-          "query": {
-            "description": "Echo of the applied suggestion filter, trimmed; `null` without one.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "groups",
-          "query"
         ],
         "type": "object"
       },

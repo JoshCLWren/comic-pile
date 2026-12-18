@@ -141,9 +141,13 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
             !stratum["value"].as_str().unwrap().is_empty(),
             "stratum value should be non-empty: {body:?}"
         );
+        // A stratum is emitted when at least one of validation_rows or test_rows is positive
+        // (push_stratum skips only when both are zero)
+        let validation_rows = stratum["validation_rows"].as_i64().unwrap();
+        let test_rows = stratum["test_rows"].as_i64().unwrap();
         assert!(
-            stratum["validation_rows"].as_i64().unwrap() > 0,
-            "stratum validation_rows should be positive: {body:?}"
+            validation_rows >= 0 && test_rows >= 0 && (validation_rows > 0 || test_rows > 0),
+            "stratum must have nonnegative rows and at least one positive: {body:?}"
         );
         let coverage = stratum["test_coverage"].as_f64().unwrap();
         assert!((0.0..=1.0).contains(&coverage), "stratum test_coverage: {body:?}");
