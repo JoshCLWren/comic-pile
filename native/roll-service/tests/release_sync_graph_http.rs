@@ -232,7 +232,7 @@ async fn release_sync_rejects_new_cycle_and_rolls_back_source() {
     assert!(failure.contains("Release sync #1"), "{body}");
     assert!(failure.contains("Release sync #2"), "{body}");
     assert!(
-        failure.contains("Release sync #2 --[reader]--> Release sync #1"),
+        failure.contains("Release sync #2 --[Thread Release sync series order]--> Release sync #1"),
         "{body}"
     );
     assert!(failure.contains("Nothing was changed."), "{body}");
