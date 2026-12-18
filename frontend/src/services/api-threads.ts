@@ -1,6 +1,7 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 import { setThreadCurrentIssue } from './api-issues'
+import type { operations } from '../generated/openapi'
 import type {
   BulkQueueExclusionRequest,
   CheckPotentialDuplicatesRequest,
@@ -58,14 +59,8 @@ export interface ResumeReadingSeriesResponse {
   list_skips_preserved: boolean
 }
 
-/** Named query contract for completed/excluded collection list bindings. */
-interface CollectionListQueryParams {
-  collection: 'completed' | 'excluded'
-  search?: string
-  sort?: ThreadQueryParams['sort']
-  page_size?: number
-  page_token?: string
-}
+/** Documented query contract of `GET /api/v2/threads`, inferred from its handler (#6756). */
+type ListThreadsQuery = NonNullable<operations['list_threads']['parameters']['query']>
 
 /**
  * Build the thread service bound to an HTTP client.
@@ -75,41 +70,43 @@ interface CollectionListQueryParams {
  */
 export function createThreadsApi(client: HttpClient) {
   return {
-    list: async (params?: ThreadQueryParams, pageToken?: string | null): Promise<ThreadListResponse> => {
-      const queryParams = { ...(params ?? {}) } satisfies ThreadQueryParams;
+    list: (params?: ThreadQueryParams, pageToken?: string | null): Promise<ThreadListResponse> => {
+      const query = { ...(params ?? {}) } satisfies ThreadQueryParams
       if (pageToken) {
-        queryParams.page_token = pageToken;
+        query.page_token = pageToken
       }
-      const response = await client.get<ThreadListResponse>('/v2/threads', {
-        params: Object.keys(queryParams).length ? queryParams : undefined,
+      return typedOperation(client, 'get', '/api/v2/threads', {
+        query: Object.keys(query).length ? query : undefined,
       })
-      return response
     },
-    listCompleted: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: CollectionListQueryParams = { collection: 'completed' };
-      if (search) queryParams.search = search;
-      if (sort) queryParams.sort = sort;
-      if (pageSize) queryParams.page_size = pageSize;
-      if (pageToken) queryParams.page_token = pageToken;
-
-      const response = await client.get<ThreadListResponse>('/v2/threads', {
-        params: queryParams,
-      })
-      return response
+    listCompleted: (
+      search?: string,
+      sort?: ThreadQueryParams['sort'],
+      pageToken?: string | null,
+      pageSize?: number,
+    ): Promise<ThreadListResponse> => {
+      const query: ListThreadsQuery = { collection: 'completed' }
+      if (search) query.search = search
+      if (sort) query.sort = sort
+      if (pageSize) query.page_size = pageSize
+      if (pageToken) query.page_token = pageToken
+      return typedOperation(client, 'get', '/api/v2/threads', { query })
     },
-    listExcluded: async (search?: string, sort?: ThreadQueryParams['sort'], pageToken?: string | null, pageSize?: number): Promise<ThreadListResponse> => {
-      const queryParams: CollectionListQueryParams = { collection: 'excluded' };
-      if (search) queryParams.search = search;
-      if (sort) queryParams.sort = sort;
-      if (pageSize) queryParams.page_size = pageSize;
-      if (pageToken) queryParams.page_token = pageToken;
-
-      const response = await client.get<ThreadListResponse>('/v2/threads', {
-        params: queryParams,
-      })
-      return response
+    listExcluded: (
+      search?: string,
+      sort?: ThreadQueryParams['sort'],
+      pageToken?: string | null,
+      pageSize?: number,
+    ): Promise<ThreadListResponse> => {
+      const query: ListThreadsQuery = { collection: 'excluded' }
+      if (search) query.search = search
+      if (sort) query.sort = sort
+      if (pageSize) query.page_size = pageSize
+      if (pageToken) query.page_token = pageToken
+      return typedOperation(client, 'get', '/api/v2/threads', { query })
     },
-    get: (id: number) => client.get<ThreadDetail>(`/v2/threads/${id}`),
+    get: (id: number): Promise<ThreadDetail> =>
+      typedOperation(client, 'get', '/api/v2/threads/{thread_id}', { path: { thread_id: id } }),
     /**
      * Resolve owner-scoped thread summaries (id, title and representative
      * cover) for an exact set of thread IDs in one bounded batch read
@@ -120,13 +117,14 @@ export function createThreadsApi(client: HttpClient) {
       typedOperation(client, 'post', '/api/v2/threads:batchGet', {
         body: { thread_ids: threadIds },
       }),
-    create: (data: ThreadCreatePayload) => client.post<Thread, ThreadCreatePayload>('/v2/threads', data),
+    create: (data: ThreadCreatePayload): Promise<Thread> =>
+      typedOperation(client, 'post', '/api/v2/threads', { body: data }),
     /**
      * AIP-134 partial update on the canonical v2 Thread resource. The field mask
      * is derived from the keys the caller actually supplied, so an omitted field
      * can never be cleared by a stale client snapshot (issue #5703).
      */
-    update: async (id: number, data: ThreadPatchPayload): Promise<Thread> => {
+    update: (id: number, data: ThreadPatchPayload): Promise<Thread> => {
       const { expected, update_mask: suppliedMask, ...fields } = data
       const mask =
         suppliedMask ??
@@ -140,7 +138,10 @@ export function createThreadsApi(client: HttpClient) {
       if (expected) {
         body.expected = expected
       }
-      return client.patch<Thread, ThreadPatchPayload>(`/v2/threads/${id}`, body)
+      return typedOperation(client, 'patch', '/api/v2/threads/{thread_id}', {
+        path: { thread_id: id },
+        body,
+      })
     },
     /**
      * Removes one series from the active queue through the canonical v2 manual
@@ -212,12 +213,10 @@ export function createThreadsApi(client: HttpClient) {
         path: { thread_id: data.thread_id },
         body: { issues_to_add: data.issues_to_add },
       }),
-    listStale: async (days = 30): Promise<ThreadListResponse> => {
-      const response = await client.get<ThreadListResponse>('/v2/threads', {
-        params: { collection: 'stale', days },
-      })
-      return response
-    },
+    listStale: (days = 30): Promise<ThreadListResponse> =>
+      typedOperation(client, 'get', '/api/v2/threads', {
+        query: { collection: 'stale', days },
+      }),
     setCurrentIssue: (id: number, issueNumber: string): Promise<SetCurrentIssueResponse> =>
       setThreadCurrentIssue(client, id, issueNumber),
     /**
@@ -226,11 +225,8 @@ export function createThreadsApi(client: HttpClient) {
      * renames. The canonical v2 surface is a scoped AIP-136 collection custom
      * method, so it never competes with `GET /v2/threads`'s filter/search.
      */
-    checkPotentialDuplicates: (data: CheckPotentialDuplicatesRequest) =>
-      client.post<CheckPotentialDuplicatesResponse, CheckPotentialDuplicatesRequest>(
-        '/v2/threads:checkDuplicates',
-        data,
-      ),
+    checkPotentialDuplicates: (data: CheckPotentialDuplicatesRequest): Promise<CheckPotentialDuplicatesResponse> =>
+      typedOperation(client, 'post', '/api/v2/threads:checkDuplicates', { body: data }),
   }
 }
 

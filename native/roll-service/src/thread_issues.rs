@@ -135,8 +135,11 @@ pub struct ThreadResponse {
     pub issues_remaining: i32,
     pub queue_position: i32,
     pub status: String,
+    #[schema(required)]
     pub last_rating: Option<f64>,
+    #[schema(required)]
     pub last_activity_at: Option<String>,
+    #[schema(required)]
     pub notes: Option<String>,
     pub is_test: bool,
     pub is_blocked: bool,
@@ -146,7 +149,7 @@ pub struct ThreadResponse {
     pub reading_progress: Option<String>,
     pub next_unread_issue_id: Option<i32>,
     pub next_unread_issue_number: Option<String>,
-    #[schema(value_type = Vec<Object>)]
+    #[schema(value_type = Vec<crate::thread_lifecycle::ManualCreatorCredit>)]
     pub manual_creator_credits: Value,
 }
 

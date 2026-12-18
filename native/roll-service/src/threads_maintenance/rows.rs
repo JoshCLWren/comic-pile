@@ -12,6 +12,9 @@ pub struct ThreadMaintenanceIssue {
     pub issue_number: String,
     pub status: String,
     pub has_confirmed_identity: bool,
+    // Serialized as `null` when the issue has no cover; the Queue's
+    // maintenance projection pins the key present (#6756).
+    #[schema(required)]
     pub cover_image_url: Option<String>,
 }
 
