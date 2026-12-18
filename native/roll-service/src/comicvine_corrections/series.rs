@@ -1,9 +1,10 @@
 //! Series identity reuse and canonical thread links for #6518.
 
+use tokio_postgres::Transaction;
+
 use super::{is_editor, lock_corrections, may_override, ApiError};
 use crate::comicvine_global_identity as gid;
 use crate::db;
-use tokio_postgres::Transaction;
 
 fn lower_authority_denied() -> ApiError {
     ApiError::Forbidden(

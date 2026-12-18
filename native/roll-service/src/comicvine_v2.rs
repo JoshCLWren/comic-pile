@@ -2520,79 +2520,44 @@ pub async fn import_series(
         }
     }
 
-    let mut identity_ids: HashMap<String, i32> = HashMap::new();
     if !identity_specs.is_empty() {
         let ext_ids: Vec<String> = identity_specs.iter().map(|s| s.0.clone()).collect();
         let urls: Vec<Option<String>> = identity_specs.iter().map(|s| s.1.clone()).collect();
         let metadata: Vec<String> = identity_specs.iter().map(|s| s.2.clone()).collect();
-        for row in tx
-            .query(
-                "INSERT INTO external_identities \
-                    (provider, entity_type, external_id, external_url, metadata_json, \
-                     created_at, updated_at) \
-                 SELECT 'comicvine', 'issue', v.eid, v.url, v.meta::json, now(), now() \
-                 FROM unnest($1::text[], $2::text[], $3::text[]) AS v(eid, url, meta) \
-                 ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
-                 DO UPDATE SET external_url = COALESCE(EXCLUDED.external_url, \
-                                                       external_identities.external_url) \
-                 RETURNING external_id, id",
-                &[&ext_ids, &urls, &metadata],
-            )
-            .await
-            .map_err(db::query_error)?
-        {
-            identity_ids.insert(row.get(0), row.get(1));
-        }
-    }
-    if !links.is_empty() {
-        let mut link_issue_ids = Vec::with_capacity(links.len());
-        let mut link_identity_ids = Vec::with_capacity(links.len());
-        for (sim, cv_text) in &links {
-            if let (Some(issue_id), Some(identity_id)) = (all[*sim].id, identity_ids.get(cv_text)) {
-                link_issue_ids.push(issue_id);
-                link_identity_ids.push(*identity_id);
-            }
-        }
         tx.execute(
-            "INSERT INTO issue_external_identity_mappings \
-                (issue_id, external_identity_id, status, evidence_source, evidence_json, \
-                 confidence, rejection_reason, created_at, updated_at) \
-             SELECT v.issue_id, v.identity_id, 'confirmed', 'comicvine_issue_adoption', \
-                    '{}'::json, 1.0, NULL, now(), now() \
-             FROM unnest($1::int[], $2::int[]) AS v(issue_id, identity_id) \
-             ON CONFLICT ON CONSTRAINT uq_issue_external_identity_mapping \
-             DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, \
-                           confidence = 1.0, rejection_reason = NULL, updated_at = now()",
-            &[&link_issue_ids, &link_identity_ids],
+            "INSERT INTO external_identities \
+                (provider, entity_type, external_id, external_url, metadata_json, \
+                 created_at, updated_at) \
+             SELECT 'comicvine', 'issue', v.eid, v.url, v.meta::json, now(), now() \
+             FROM unnest($1::text[], $2::text[], $3::text[]) AS v(eid, url, meta) \
+             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
+             DO UPDATE SET external_url = COALESCE(EXCLUDED.external_url, \
+                                                   external_identities.external_url)",
+            &[&ext_ids, &urls, &metadata],
         )
         .await
         .map_err(db::query_error)?;
-        crate::comicvine_corrections::link_reused_issue_mappings(&tx, &link_issue_ids).await?;
-        if crate::comicvine_corrections::is_editor(&tx, user_id).await? {
-            tx.execute(
-                "INSERT INTO global_comicvine_issue_mappings \
-                    (identity_key, external_identity_id, edition_key, series_mapping_id, \
-                     publisher_key, volume_key, issue_number_key, status, provenance_source, \
-                     confidence, evidence_json, decided_by_user_id, decided_at, created_at, updated_at) \
-                 SELECT DISTINCT 'identity:comicvine:issue:' || e.external_id, e.id, \
-                        'issue-edition:comicvine:' || e.external_id, NULL, \
-                        '', e.external_id, \
-                        public.normalize_comicvine_issue_label(COALESCE(e.metadata_json->>'issue_number', '')), \
-                        'confirmed', 'comicvine_issue_adoption', 1.0, '{}'::jsonb, $2, now(), now(), now() \
-                 FROM issue_external_identity_mappings m \
-                 JOIN external_identities e ON e.id = m.external_identity_id \
-                   AND e.provider = 'comicvine' AND e.entity_type = 'issue' \
-                 WHERE m.issue_id = ANY($1::int[]) AND m.status = 'confirmed' \
-                   AND NOT EXISTS (SELECT 1 FROM global_comicvine_issue_mappings g \
-                                   WHERE g.identity_key = 'identity:comicvine:issue:' || e.external_id) \
-                 ON CONFLICT (identity_key) DO NOTHING",
-                &[&link_issue_ids, &user_id],
+    }
+    if !links.is_empty() {
+        let mut link_issue_ids = Vec::with_capacity(links.len());
+        for (sim, cv_text) in &links {
+            let Some(issue_id) = all[*sim].id else {
+                continue;
+            };
+            let comicvine_issue_id: i32 = cv_text.parse().map_err(|_| {
+                ApiError::BadRequest(format!("invalid comicvine issue id: {cv_text}"))
+            })?;
+            crate::comicvine_corrections::attach_issue_identity(
+                &tx,
+                user_id,
+                issue_id,
+                comicvine_issue_id,
+                "comicvine_issue_adoption",
             )
-            .await
-            .map_err(db::query_error)?;
-            crate::comicvine_corrections::link_reused_issue_mappings(&tx, &link_issue_ids)
-                .await?;
+            .await?;
+            link_issue_ids.push(issue_id);
         }
+        crate::comicvine_corrections::link_reused_issue_mappings(&tx, &link_issue_ids).await?;
     }
 
     // Results, in roster order.

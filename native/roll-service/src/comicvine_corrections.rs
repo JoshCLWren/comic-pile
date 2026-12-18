@@ -16,10 +16,11 @@ mod series;
 
 pub use series::{attach_series_identity, global_series_thread, link_reused_issue_mappings};
 
+use tokio_postgres::Transaction;
+
 use crate::comicvine_global_identity as gid;
 use crate::comicvine_matching::normalize_issue_label;
 use crate::{db, ApiError};
-use tokio_postgres::Transaction;
 
 const CORRECTION_LOCK_CLASS: i32 = 699001;
 const CORRECTION_LOCK_ID: i32 = 2;
@@ -301,9 +302,10 @@ pub async fn replace_issue_identity(
     lock_corrections(tx).await?;
     for existing in tx
         .query(
-            "SELECT g.decided_by_user_id FROM issue_external_identity_mappings m \
+            "SELECT g.decided_by_user_id \
+             FROM issue_external_identity_mappings m \
              JOIN external_identities e ON e.id = m.external_identity_id \
-             JOIN global_comicvine_issue_mappings g \
+             LEFT JOIN global_comicvine_issue_mappings g \
                ON g.identity_key = 'identity:comicvine:issue:' || e.external_id \
              WHERE m.issue_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'",
             &[&issue_id],
@@ -311,7 +313,8 @@ pub async fn replace_issue_identity(
         .await
         .map_err(db::query_error)?
     {
-        if !may_override(existing.get(0), actor) {
+        let decided_by: Option<i32> = existing.get(0);
+        if !may_override(decided_by, actor) {
             return Err(lower_authority_denied());
         }
     }
@@ -365,18 +368,21 @@ pub async fn unlink_issue_identity(
     };
     let external_id: String = row.get(1);
     let identity_key = gid::comicvine_issue_identity_key(&external_id);
-    if let Some(global) = tx
+    let global = tx
         .query_opt(
             "SELECT id, decided_by_user_id FROM global_comicvine_issue_mappings \
              WHERE identity_key = $1 FOR UPDATE",
             &[&identity_key],
         )
         .await
-        .map_err(db::query_error)?
-    {
-        if !may_override(global.get(1), actor) {
-            return Err(lower_authority_denied());
-        }
+        .map_err(db::query_error)?;
+    let decided_by = global
+        .as_ref()
+        .and_then(|row| row.get::<_, Option<i32>>(1));
+    if !may_override(decided_by, actor) {
+        return Err(lower_authority_denied());
+    }
+    if let Some(global) = global {
         let mapping_id: i32 = global.get(0);
         tx.execute(
             "UPDATE global_comicvine_issue_mappings \
@@ -389,6 +395,30 @@ pub async fn unlink_issue_identity(
             "UPDATE issues SET global_issue_mapping_id = NULL \
              WHERE global_issue_mapping_id = $1",
             &[&mapping_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    } else {
+        // Legacy personal-only mapping: persist an unresolved global decision so a
+        // lower-authority reimport cannot silently restore it.
+        let identity_id: i32 = row.get(0);
+        let parts = issue_parts(tx, identity_id, &external_id).await?;
+        tx.execute(
+            "INSERT INTO global_comicvine_issue_mappings \
+                (identity_key, external_identity_id, edition_key, series_mapping_id, \
+                 publisher_key, volume_key, issue_number_key, status, provenance_source, \
+                 confidence, evidence_json, decided_by_user_id, decided_at, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 'unresolved', 'manual_unlink', 1.0, '{}'::jsonb, $8, now(), now(), now())",
+            &[
+                &identity_key,
+                &identity_id,
+                &parts.edition_key,
+                &parts.series_mapping_id,
+                &parts.publisher_key,
+                &parts.volume_key,
+                &parts.issue_number_key,
+                &actor,
+            ],
         )
         .await
         .map_err(db::query_error)?;
@@ -441,41 +471,34 @@ pub async fn attach_issue_identity(
                 reused_global: true,
             });
         }
-        if is_editor(tx, actor).await? {
-            if !may_override(row.get(2), actor) {
-                return Err(lower_authority_denied());
-            }
-            let mapping_id = upsert_global_issue_confirmed(
-                tx,
-                actor,
-                identity_id,
-                &external_id,
-                evidence_source,
-            )
-            .await?;
-            finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, evidence_source)
-                .await?;
-            return Ok(AttachedIssue {
-                identity_id,
-                external_id,
-                reused_global: false,
-            });
+        if !is_editor(tx, actor).await? {
+            return Err(permission_denied());
         }
-        attach_personal_issue(tx, issue_id, identity_id, evidence_source).await?;
+        if !may_override(row.get(2), actor) {
+            return Err(lower_authority_denied());
+        }
+        let mapping_id = upsert_global_issue_confirmed(
+            tx,
+            actor,
+            identity_id,
+            &external_id,
+            evidence_source,
+        )
+        .await?;
+        finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, evidence_source).await?;
         return Ok(AttachedIssue {
             identity_id,
             external_id,
             reused_global: false,
         });
     }
-    if is_editor(tx, actor).await? {
-        let mapping_id =
-            upsert_global_issue_confirmed(tx, actor, identity_id, &external_id, evidence_source)
-                .await?;
-        finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, evidence_source).await?;
-    } else {
-        attach_personal_issue(tx, issue_id, identity_id, evidence_source).await?;
+    if !is_editor(tx, actor).await? {
+        return Err(permission_denied());
     }
+    let mapping_id =
+        upsert_global_issue_confirmed(tx, actor, identity_id, &external_id, evidence_source)
+            .await?;
+    finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, evidence_source).await?;
     Ok(AttachedIssue {
         identity_id,
         external_id,
