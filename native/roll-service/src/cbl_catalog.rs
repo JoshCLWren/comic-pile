@@ -100,19 +100,6 @@ pub struct CBLErrorResponse {
     pub detail: CBLErrorDetail,
 }
 
-/// Global dependency-acquisition outage shape.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CBLDatabaseUnavailableDetail {
-    pub code: String,
-    pub message: String,
-    pub status: String,
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CBLDatabaseUnavailableResponse {
-    pub error: CBLDatabaseUnavailableDetail,
-}
-
 /// FastAPI/Pydantic validation error item shape (422).
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ValidationErrorItem {
