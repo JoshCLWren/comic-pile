@@ -14,6 +14,11 @@ import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
 import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
+import {
+  cblEntryYear,
+  cblSourceParticipation,
+  cblSourceScope,
+} from '../utils/cblSourceCatalog'
 import { isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
 
 /** One bounded page of source occurrences. */
@@ -176,6 +181,15 @@ export function CblSourceDetailPanel({
 
   const title = displayCblSourceTitle(detail?.name, detail?.source_path ?? '') ?? 'CBL source'
   const shown = entries.length
+  const previewData = previewQuery.data ?? null
+  const scope = previewData ? cblSourceScope(previewData) : null
+  const participation = previewData ? cblSourceParticipation(previewData) : null
+  const meta = [
+    displayCblRepository(detail?.source_repository ?? '') ?? 'Shared CBL source',
+    `${detail?.entries_total ?? 0} positions`,
+    scope && scope.seriesCount > 0 ? `${scope.seriesCount} series` : null,
+    scope?.years ?? null,
+  ].filter(Boolean)
 
   return (
     <section
@@ -187,9 +201,22 @@ export function CblSourceDetailPanel({
         <div className="space-y-1">
           <h2 className="text-base font-black text-[var(--theme-text-primary)]">{title}</h2>
           <p className="text-xs text-[var(--theme-text-muted)]">
-            {displayCblRepository(detail?.source_repository ?? '') ?? 'Shared CBL source'} ·{' '}
-            {detail?.entries_total ?? 0} positions
+            {meta.join(' · ')}
           </p>
+          {participation && participation.ownedCount > 0 && (
+            <p
+              data-testid="cbl-detail-progress"
+              className="text-xs text-[var(--theme-text-muted)]"
+            >
+              <span className="font-bold tabular-nums text-[var(--theme-text-primary)]">
+                {participation.ownedCount}
+              </span>{' '}
+              of {participation.totalPositions}{' '}
+              {participation.totalPositions === 1 ? 'position' : 'positions'} already in
+              ComicPile
+              {participation.readCount > 0 ? ` · ${participation.readCount} read` : ''}
+            </p>
+          )}
           {/*
            * Provenance stays out of the default view (#4171): the raw `.cbl`
            * path and revision are reader-noise until the reader opens
@@ -244,6 +271,7 @@ export function CblSourceDetailPanel({
             : null
           const providerOnlyId = entry.comicvine_issue_id?.trim() || null
           const isSourceOnly = ownedIssueId == null && providerOnlyId != null
+          const year = cblEntryYear(entry)
           return (
             <li
               key={`${entry.position}-${entry.comicvine_issue_id}`}
@@ -253,8 +281,13 @@ export function CblSourceDetailPanel({
               <span className="w-8 shrink-0 text-right tabular-nums text-[var(--theme-text-dim)]">
                 {entry.position}
               </span>
-              <span className="font-semibold text-[var(--theme-text-primary)]">
+              <span className="min-w-0 font-semibold text-[var(--theme-text-primary)]">
                 {entry.series_name} #{entry.issue_number}
+                {year != null && (
+                  <span className="ml-1.5 text-[11px] font-normal tabular-nums text-[var(--theme-text-dim)]">
+                    {year}
+                  </span>
+                )}
               </span>
               <details className="min-w-0">
                 <summary className="cursor-pointer text-xs font-bold text-[var(--theme-text-muted)]">
