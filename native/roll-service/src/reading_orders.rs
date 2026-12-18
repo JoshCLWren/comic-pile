@@ -102,7 +102,19 @@ fn unprocessable(detail: impl Into<String>) -> ApiError {
     ApiError::Unprocessable(detail.into())
 }
 
-/// Serve `GET /api/v2/reading-orders/`.
+/// List the caller's reading orders.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-orders/",
+    tag = "reading-orders",
+    operation_id = "reading_orders_list",
+    responses(
+        (status = 200, description = "Reading orders owned by the caller, ordered by name", body = ReadingOrderListResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn list_reading_orders(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -161,7 +173,23 @@ fn apply_insert(items: &mut [ItemRow], thread_id: i32, target_pos: i32) {
     }
 }
 
-/// Serve `POST /api/v2/reading-orders/{reading_order_id}/items`.
+/// Seat a thread at a position in an owned reading order.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-orders/{reading_order_id}/items",
+    tag = "reading-orders",
+    operation_id = "reading_orders_insert_item",
+    request_body = InsertReadingOrderItemRequest,
+    params(("reading_order_id" = i32, Path)),
+    responses(
+        (status = 201, description = "Thread seated at the requested position", body = InsertReadingOrderItemResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading order or thread not found"),
+        (status = 422, description = "Request payload failed validation"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn insert_reading_order_item(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -268,73 +296,11 @@ async fn insert_item_inner(
     })
 }
 
-/// Documentation-only operation for the list handler.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-orders/",
-    tag = "reading-orders",
-    operation_id = "reading_orders_list",
-    responses(
-        (status = 200, description = "Reading orders owned by the caller, ordered by name", body = ReadingOrderListResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_reading_orders_documentation() {}
-
-/// Documentation-only operation for the insert handler.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-orders/{reading_order_id}/items",
-    tag = "reading-orders",
-    operation_id = "reading_orders_insert_item",
-    request_body = InsertReadingOrderItemRequest,
-    params(("reading_order_id" = i32, Path)),
-    responses(
-        (status = 201, description = "Thread seated at the requested position", body = InsertReadingOrderItemResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading order or thread not found"),
-        (status = 422, description = "Request payload failed validation"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn insert_reading_order_item_documentation() {}
-
-/// OpenAPI document for the native same-path reading-orders surface.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        list_reading_orders_documentation,
-        insert_reading_order_item_documentation
-    ),
-    components(schemas(
-        ReadingOrderSummary,
-        ReadingOrderListResponse,
-        InsertReadingOrderItemRequest,
-        InsertReadingOrderItemResponse
-    )),
-    modifiers(&ReadingOrdersSecurityAddon)
-)]
-pub struct ReadingOrdersApi;
-
-struct ReadingOrdersSecurityAddon;
-impl utoipa::Modify for ReadingOrdersSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
+/// The reading-orders operations, registered from their handlers (#6759).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(list_reading_orders))
+        .routes(utoipa_axum::routes!(insert_reading_order_item))
 }
 
 #[cfg(test)]
@@ -531,5 +497,29 @@ mod tests {
             .map(|item| (item.thread_id, item.position))
             .collect();
         assert_eq!(positions, vec![(11, 1), (22, 2)]);
+    }
+
+    #[test]
+    fn reading_order_operations_are_registered_from_their_handlers() {
+        let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
+        let mut operations = Vec::new();
+        for (path, item) in doc["paths"].as_object().unwrap() {
+            for (method, operation) in item.as_object().unwrap() {
+                assert_eq!(operation["tags"][0], "reading-orders", "{method} {path}");
+                assert!(operation["security"][0].get("HTTPBearer").is_some());
+                operations.push(format!(
+                    "{method} {path} {}",
+                    operation["operationId"].as_str().unwrap()
+                ));
+            }
+        }
+        operations.sort();
+        assert_eq!(
+            operations,
+            [
+                "get /api/v2/reading-orders/ reading_orders_list",
+                "post /api/v2/reading-orders/{reading_order_id}/items reading_orders_insert_item",
+            ]
+        );
     }
 }

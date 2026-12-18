@@ -8,9 +8,7 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/reading-graph", get(reading_graph::reading_graph))
-        .route("/api/v2/reading-graph/repairs", post(reading_graph::repair))
+    router.merge(reading_graph::contract_routes().split_for_parts().0)
 }
 
 #[derive(utoipa::OpenApi)]
@@ -25,28 +23,35 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 )]
 struct FrontierAuditDoc;
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        crate::reading_graph::reading_graph_documentation,
-        crate::reading_graph::repair_documentation,
-    ),
-    components(schemas(
-        crate::reading_graph::ReadingGraphIssue,
-        crate::reading_graph::ReadingGraphEdge,
-        crate::reading_graph::ReadingGraphCycle,
-        crate::reading_graph::ReadingGraphList,
-        crate::reading_graph::ReadingGraphThread,
-        crate::reading_graph::ReadingGraphRepairOption,
-        crate::reading_graph::ReadingGraphResponse,
-        crate::reading_graph::ReadingGraphRepairRequest,
-        crate::reading_graph::ReadingGraphRepairResponse,
-    ))
-)]
-struct ReadingGraphDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = <FrontierAuditDoc as utoipa::OpenApi>::openapi();
-    doc = doc.merge_from(<ReadingGraphDoc as utoipa::OpenApi>::openapi());
-    doc
+    <FrontierAuditDoc as utoipa::OpenApi>::openapi()
+        .merge_from(crate::reading_graph::contract_routes().into_openapi())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reading_graph_operations_are_registered_from_their_handlers() {
+        let doc = serde_json::to_value(crate::reading_graph::contract_routes().into_openapi())
+            .unwrap();
+        let mut operations = Vec::new();
+        for (path, item) in doc["paths"].as_object().unwrap() {
+            for (method, operation) in item.as_object().unwrap() {
+                assert_eq!(operation["tags"][0], "reading-graph", "{method} {path}");
+                assert!(operation["security"][0].get("HTTPBearer").is_some());
+                operations.push(format!(
+                    "{method} {path} {}",
+                    operation["operationId"].as_str().unwrap()
+                ));
+            }
+        }
+        operations.sort();
+        assert_eq!(
+            operations,
+            [
+                "get /api/v2/reading-graph reading_graph",
+                "post /api/v2/reading-graph/repairs reading_graph_repair",
+            ]
+        );
+    }
 }
