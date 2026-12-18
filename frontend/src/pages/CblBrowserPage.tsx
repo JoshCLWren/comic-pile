@@ -17,8 +17,9 @@ import { exactReadingListMatch } from '../utils/cblSourceRelationships'
 import { applyCommittedCblAdoption, refreshOwnedReadingListDetail } from '../query/cacheEffects'
 import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
-import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
+import { SharedDefinitions, SharedDefinitionResults } from '../components/readingLists/SharedDefinitions'
 import { IncludeMineToggle } from '../components/readingLists/IncludeMineToggle'
+import { useCatalog } from '../components/readingLists/sharedDefinitionQueries'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
 import CompactIssueCardTrigger from '../components/CompactIssueCardTrigger'
 import { useIssueCards, indexIssueCards } from '../hooks/useIssueCards'
@@ -310,6 +311,9 @@ export default function CblBrowserPage() {
   })
   const browsePage = browseQuery.data ?? null
   const browseStale = isStaleBrowsePosition(browsePage, browseQuery.isFetching, folder, submittedQuery, page)
+  // Shared orders are first-class Discover results, read alongside the
+  // browseable catalog instead of an expanded panel above it (#7355).
+  const sharedCatalog = useCatalog(discover && deepLinkedListId === null, submittedQuery, includeMine)
 
   // The server clamps an out-of-range page to the last valid page (#5381).
   // Adopt the returned page in the URL so Previous/Next step from the page
@@ -919,7 +923,6 @@ export default function CblBrowserPage() {
         </button>
       </form>
       {discover && <IncludeMineToggle checked={includeMine} disabled={isCommitting} onChange={toggleIncludeMine} />}
-      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} embedded />}
 
       {deepLinkedListId !== null ? (
         <div className="space-y-4">
@@ -1321,8 +1324,8 @@ export default function CblBrowserPage() {
                 </ul>
               )}
 
-              {browsePage.items.length > 0 && (
-                <ul className="grid gap-2" aria-label="Source candidates">
+              {(browsePage.items.length > 0 || discover) && (
+                <ul className="grid gap-2" aria-label={discover ? 'Reading list results' : 'Source candidates'}>
                   {browsePage.items.map((source) => {
                     const publicRepo = displayCblRepository(source.source_repository)
                     const title =
@@ -1354,10 +1357,18 @@ export default function CblBrowserPage() {
                       </li>
                     )
                   })}
+                  {discover && (
+                    <SharedDefinitionResults
+                      catalog={sharedCatalog}
+                      discoveryQuery={submittedQuery}
+                      position={browseHref(folder, submittedQuery, page, true, includeMine)}
+                      sources={browsePage.items}
+                    />
+                  )}
                 </ul>
               )}
 
-              {browsePage.items.length === 0 && browsePage.folders.length === 0 && (
+              {browsePage.items.length === 0 && browsePage.folders.length === 0 && (!discover || sharedCatalog.items.length === 0) && (
                 <p className="text-sm text-[var(--theme-text-muted)]">
                   {browsePage.scope === 'search'
                     ? 'No matching source lists found.'
