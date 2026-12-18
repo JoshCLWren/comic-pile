@@ -715,7 +715,21 @@ fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
     }
 }
 
-/// `GET /api/v2/reading-graph`
+/// Read the owner-scoped Reading List graph with repair options.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-graph",
+    tag = "reading-graph",
+    operation_id = "reading_graph",
+    description = "Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).",
+    responses(
+        (status = 200, description = "Graph status, cycles and safe repair options", body = ReadingGraphResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 500, description = "Invalid reading snapshot"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn reading_graph(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -824,11 +838,27 @@ async fn delete_owned(
     Ok(removed)
 }
 
-/// `POST /api/v2/reading-graph/repairs`
-///
 /// Preview is the default. `confirm: true` applies exactly one action after the
 /// projected graph has been recomputed in memory from the same snapshot. Both
 /// modes return the remaining graph so the UI can show restored eligibility.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-graph/repairs",
+    tag = "reading-graph",
+    operation_id = "reading_graph_repair",
+    description = "Preview (default) or apply exactly one owner-scoped constraint repair. Deleting a list, list entry or reader prerequisite removes only that effective constraint and preserves Issues, reads, ratings and history.",
+    request_body = ReadingGraphRepairRequest,
+    responses(
+        (status = 200, description = "Repair preview or applied result with the remaining graph", body = ReadingGraphRepairResponse),
+        (status = 400, description = "Invalid repair request"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Constraint not found"),
+        (status = 409, description = "The requested repair would create a new reading cycle; nothing changed"),
+        (status = 500, description = "Invalid reading snapshot"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn repair(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -980,43 +1010,12 @@ pub async fn repair(
     }))
 }
 
-/// Documentation-only operation for the mounted reading-graph read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-graph",
-    tag = "reading-graph",
-    description = "Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).",
-    responses(
-        (status = 200, description = "Graph status, cycles and safe repair options", body = ReadingGraphResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 500, description = "Invalid reading snapshot"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn reading_graph_documentation() {}
-
-/// Documentation-only operation for the mounted graph repair action.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-graph/repairs",
-    tag = "reading-graph",
-    description = "Preview (default) or apply exactly one owner-scoped constraint repair. Deleting a list, list entry or reader prerequisite removes only that effective constraint and preserves Issues, reads, ratings and history.",
-    request_body = ReadingGraphRepairRequest,
-    responses(
-        (status = 200, description = "Repair preview or applied result with the remaining graph", body = ReadingGraphRepairResponse),
-        (status = 400, description = "Invalid repair request"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Constraint not found"),
-        (status = 409, description = "The requested repair would create a new reading cycle; nothing changed"),
-        (status = 500, description = "Invalid reading snapshot"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn repair_documentation() {}
+/// The reading-graph operations, registered from their handlers (#6759).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(reading_graph))
+        .routes(utoipa_axum::routes!(repair))
+}
 
 #[cfg(test)]
 mod cap_tests;
