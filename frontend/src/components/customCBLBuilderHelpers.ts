@@ -103,8 +103,8 @@ export function reconcileEntryTitles(
   return changed ? next : local
 }
 
-export function checkpointTargetsFor(entries: readonly CustomCBLEntry[]): Record<number, number[]> | null {
-  const targets: Record<number, number[]> = {}
+export function checkpointTargetsFor(entries: readonly CustomCBLEntry[]): Record<string, number[]> | null {
+  const targets: Record<string, number[]> = {}
   for (const entry of entries) {
     const values = entry.checkpoint_target_issue_ids
     if (entry.is_checkpoint && values && values.length > 0) {
@@ -120,12 +120,12 @@ export function buildWritePayload(
   mode: ReadingListMode,
   entries: CustomCBLEntry[],
   confirmed: ReadingListPredecessorChange[] | null,
-  checkpointTargets: Record<number, number[]> | null = null,
+  checkpointTargets: Record<string, number[]> | null = null,
   expectedUpdatedAt: string | null = null,
 ): CustomCBLWrite {
   const issueIds: number[] = []
   const checkpointIds: number[] = []
-  const entryIntents: Record<number, ReadingListEntryIntent> = {}
+  const entryIntents: Record<string, ReadingListEntryIntent> = {}
   for (const entry of entries) {
     issueIds.push(entry.issue_id)
     if (entry.is_checkpoint) checkpointIds.push(entry.issue_id)
