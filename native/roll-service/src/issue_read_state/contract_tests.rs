@@ -76,6 +76,7 @@ fn handler_registration_is_the_issue_read_state_contract() {
         ),
     ];
     assert_eq!(paths.len(), expected.len(), "one read-state entry per path");
+    let mut count = 0;
     for (path, method, operation_id, codes) in expected {
         let operation = operation_by_method(&document, path, method);
         assert!(
@@ -89,7 +90,9 @@ fn handler_registration_is_the_issue_read_state_contract() {
             json!([{"HTTPBearer": []}]),
             "{method} {path} requires a reader"
         );
+        count += 1;
     }
+    assert_eq!(count, expected.len(), "every expected operation found");
 }
 
 #[test]
@@ -101,7 +104,8 @@ fn response_bodies_are_the_serialized_dtos() {
         json!({
             "minItems": 1,
             "maxItems": 100,
-            "type": "array"
+            "type": "array",
+            "items": { "type": "integer", "format": "int32" }
         })
     );
     assert_eq!(
