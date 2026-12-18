@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
+import type { CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import { issueCardsApi } from '../services/issueCardsApi'
 import { existingList } from './fixtures/customCblFixture'
 import { previewResponse, serverReplacementPreview } from './fixtures/customCblReplacementSources'
@@ -23,7 +24,7 @@ function renderBuilder() {
   )
 }
 
-async function openSourceCandidates(items: Record<string, unknown>[]) {
+async function openSourceCandidates(items: CBLSourceListDiscoveryItem[]) {
   transport.handlers['GET /api/v2/cblSources'] = () => ({ data: { items } })
   renderBuilder()
   fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
@@ -68,7 +69,7 @@ describe('CustomCBLBuilder source candidate titles', () => {
     transport.handlers[`GET /api/v2/cblSources/${source.id}/adoptionPreview`] = () => ({ data: previewResponse([]) })
     await openSourceCandidates([source])
 
-    const candidates = screen.getByLabelText('Global CBL source candidates')
+    const candidates = await screen.findByLabelText('Global CBL source candidates')
     const button = await within(candidates).findByRole('button', { name: /Omega run/ })
     expect(button).toHaveTextContent('Omega run')
     expect(candidates).not.toHaveTextContent('Marvel/Events')
@@ -95,7 +96,7 @@ describe('CustomCBLBuilder source candidate titles', () => {
     transport.handlers[`GET /api/v2/cblSources/${source.id}/adoptionPreview`] = () => ({ data: previewResponse([]) })
     await openSourceCandidates([source])
 
-    const candidates = screen.getByLabelText('Global CBL source candidates')
+    const candidates = await screen.findByLabelText('Global CBL source candidates')
     const button = await within(candidates).findByRole('button', { name: /Reading list source/ })
     expect(candidates).not.toHaveTextContent('/mnt/bigdata')
     expect(candidates).not.toHaveTextContent('CBL-ReadingLists')
