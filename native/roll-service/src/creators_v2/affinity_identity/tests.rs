@@ -1,5 +1,6 @@
 use super::*;
 use crate::creators_v2::normalize_manual_role;
+use chrono::TimeZone;
 
 fn tag(id: i32, name: &str) -> AffinityTag {
     AffinityTag {
@@ -221,4 +222,59 @@ fn unprefixed_custom_tag_participates_without_mapping() {
             "tag:4"
         )]
     );
+}
+
+#[test]
+fn tag_features_carry_their_assignment_time() {
+    let source = crate::creators_v2::tag_features::AffinityTagSource {
+        target_type: "issue".to_string(),
+        target_id: 1,
+        assigned_at: chrono::Utc
+            .timestamp_opt(1234, 0)
+            .expect("valid timestamp"),
+    };
+    let tagged = AffinityTag {
+        id: 7,
+        normalized_name: "moody".to_string(),
+        scope: "global".to_string(),
+        sources: BTreeSet::from([source]),
+    };
+    let out = tag_features_for_issue(
+        &[tagged],
+        &[],
+        &ProviderIdentityIndex::default(),
+        normalize_manual_role,
+    );
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].assigned_at, Some(1234));
+}
+
+#[test]
+fn merged_tag_keeps_the_earliest_assignment_time() {
+    let local = vec![provider("character", "9001", "Wolverine")];
+    let index = ProviderIdentityIndex::build(local.iter());
+    let source = crate::creators_v2::tag_features::AffinityTagSource {
+        target_type: "issue".to_string(),
+        target_id: 1,
+        assigned_at: chrono::Utc
+            .timestamp_opt(1234, 0)
+            .expect("valid timestamp"),
+    };
+    let tagged = AffinityTag {
+        id: 7,
+        normalized_name: "character:wolverine".to_string(),
+        scope: "global".to_string(),
+        sources: BTreeSet::from([source]),
+    };
+    let merged = merge_tag_features(
+        local,
+        tag_features_for_issue(
+            &[tagged],
+            &[],
+            &index,
+            normalize_manual_role,
+        ),
+    );
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0].assigned_at, Some(1234));
 }
