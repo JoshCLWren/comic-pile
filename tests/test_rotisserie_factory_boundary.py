@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # belongs to Rotisserie's main branch and arrives through the run-time overlay.
 ADOPTER_OWNED_IN_FACTORY_DIRS: Final = (
     ".github/scripts/dispatch-production-deploy.sh",
+    ".github/scripts/install-vercel-cli.sh",
     ".github/scripts/verify_vercel_production.py",
     ".github/actions/fork-ci-toolchain/",
 )
