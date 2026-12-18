@@ -140,7 +140,10 @@ impl From<&FamilyBacktest> for FamilyBacktestDto {
             status: backtest_status_str(value.status).to_string(),
             pooling: match value.pooling {
                 Pooling::Mean => "mean",
+                Pooling::TopPositive => "top_positive",
+                Pooling::TopNegative => "top_negative",
                 Pooling::SignedExtrema => "signed_extrema",
+                Pooling::EvidenceWeighted => "evidence_weighted",
             }
             .to_string(),
             model: model_fields(&value.selected_model).0.to_string(),
