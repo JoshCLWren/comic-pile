@@ -8,7 +8,11 @@ import { execFileSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { authHeaders, createThread, startRequestLedger } from './helpers'
-import { createReadingList } from './cbl-replace-review.fixtures'
+import {
+  confirmComicVineIssue,
+  createReadingList,
+  getFirstIssueId,
+} from './cbl-replace-review.fixtures'
 
 const SOURCE_NAME = 'E2E Replace Review Basic'
 const LAYOUTS = [
@@ -327,5 +331,136 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
 
     await expect(ledger.count('POST', `/api/v2/reading-lists/${sourceId}/adoption-commits`)).toBe(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
+  test('reader-facing source labels fall back safely while source targets and finder links stay correct', async ({
+    authenticatedPage,
+  }) => {
+    const page = authenticatedPage
+    const suffix = globalThis.crypto.randomUUID().slice(0, 8)
+    const friendlySearch = `e2e-fallback-${suffix}`
+    const friendlyLabel = `Fallback Run ${suffix}`
+    const friendlyName = '[Marvel] [2024]'
+    const friendlyPath = `Marvel/Events/${friendlySearch}/[Marvel] [2024] ${friendlyLabel}.cbl`
+    const fallbackSearch = `e2e-mirror-${suffix}`
+    const fallbackName = '[DC] [2025]'
+    const fallbackPath = `/mnt/bigdata/${fallbackSearch}/CBL-ReadingLists`
+    const revision = `rev-${suffix}`
+    const repository = `cbl-e2e-${suffix}`
+
+    // The shared catalog has no public create operation: seed one active source
+    // with only metadata-tag names and one with a raw mirror path so both the
+    // friendly filename fallback and the plain "CBL source" fallback render.
+    const [friendlyId, fallbackId] = fixtureSql(`
+      INSERT INTO cbl_sources(repository, revision_sha, synced_at, created_at, updated_at)
+      VALUES ('${repository}', '${revision}', now(), now(), now());
+      INSERT INTO cbl_source_lists(source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
+      SELECT id, '${friendlyPath}', '${friendlyName}', 1, 'hash-friendly-${suffix}', '${revision}', true, now(), now()
+      FROM cbl_sources WHERE repository = '${repository}'
+      RETURNING id;
+      INSERT INTO cbl_source_lists(source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at)
+      SELECT id, '${fallbackPath}', '${fallbackName}', 0, 'hash-fallback-${suffix}', '${revision}', true, now(), now()
+      FROM cbl_sources WHERE repository = '${repository}'
+      RETURNING id;
+    `).split('\n').map(Number)
+    expect(friendlyId).toBeGreaterThan(0)
+    expect(fallbackId).toBeGreaterThan(0)
+    fixtureSql(`
+      INSERT INTO cbl_source_entries(list_id, position, series_name, issue_number, external_issue_identity_id, created_at)
+      SELECT ${friendlyId}, 0, 'E2E Basic First', '1', id, now()
+      FROM external_identities
+      WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = '99600101'
+      LIMIT 1;
+    `)
+
+    const ledger = startRequestLedger(page)
+    await openDiscover(page)
+    const search = page.getByLabel('Search shared lists and sources')
+
+    // Friendly title fallback from the source filename; raw directory, metadata
+    // tags and the .cbl extension stay out of the results.
+    await search.fill(friendlySearch)
+    await search.press('Enter')
+    await expectSearchParam(page, 'q', friendlySearch)
+    const friendlyResults = page.getByTestId('cbl-browse-results')
+    await expect(friendlyResults).toBeVisible()
+    const friendlyButton = friendlyResults.getByRole('button', { name: new RegExp(friendlyLabel) })
+    await expect(friendlyButton).toBeVisible()
+    for (const leaked of ['Marvel/Events', friendlySearch, '.cbl', '[Marvel]', '[2024]']) {
+      await expect(friendlyResults).not.toContainText(leaked)
+    }
+    await friendlyButton.click()
+    await expectSearchParam(page, 'list', String(friendlyId))
+    const friendlyDetail = page.getByTestId('cbl-source-detail')
+    await expect(friendlyDetail.getByRole('heading', { name: friendlyLabel })).toBeVisible()
+    await expect(friendlyDetail.getByText('Marvel/Events', { exact: false })).not.toBeVisible()
+    const friendlyBack = friendlyDetail.getByRole('link', { name: 'Back to results' })
+    const friendlyBackHref = await friendlyBack.getAttribute('href')
+    expect(friendlyBackHref).not.toBeNull()
+    const friendlyBackParams = new URL(friendlyBackHref ?? '', 'http://localhost').searchParams
+    expect(friendlyBackParams.get('view')).toBe('discover')
+    expect(friendlyBackParams.get('q')).toBe(friendlySearch)
+    expect(friendlyBackParams.get('list')).toBeNull()
+    await friendlyBack.click()
+    await expectSearchParam(page, 'list', null)
+    await expectSearchParam(page, 'q', friendlySearch)
+
+    // Plain "CBL source" fallback when the declared name has only metadata tags
+    // and the stored path is the mirror directory alone.
+    await expect(friendlyResults).toBeVisible()
+    await search.fill(fallbackSearch)
+    await search.press('Enter')
+    await expectSearchParam(page, 'q', fallbackSearch)
+    const fallbackResults = page.getByTestId('cbl-browse-results')
+    await expect(fallbackResults).toBeVisible()
+    const fallbackButton = fallbackResults.getByRole('button', { name: /CBL source/ })
+    await expect(fallbackButton).toBeVisible()
+    await expect(fallbackButton).toContainText('CBL source')
+    for (const leaked of ['/mnt/bigdata', fallbackSearch, 'CBL-ReadingLists', '[DC]', '[2025]', '.cbl']) {
+      await expect(fallbackResults).not.toContainText(leaked)
+    }
+    await fallbackButton.click()
+    await expectSearchParam(page, 'list', String(fallbackId))
+    const fallbackDetail = page.getByTestId('cbl-source-detail')
+    await expect(fallbackDetail.getByRole('heading', { name: 'CBL source', exact: true })).toBeVisible()
+    for (const leaked of ['/mnt/bigdata', fallbackSearch, 'CBL-ReadingLists', '[DC]', '[2025]', '.cbl']) {
+      await expect(fallbackDetail).not.toContainText(leaked)
+    }
+    const fallbackBack = fallbackDetail.getByRole('link', { name: 'Back to results' })
+    const fallbackBackHref = await fallbackBack.getAttribute('href')
+    expect(fallbackBackHref).not.toBeNull()
+    const fallbackBackParams = new URL(fallbackBackHref ?? '', 'http://localhost').searchParams
+    expect(fallbackBackParams.get('view')).toBe('discover')
+    expect(fallbackBackParams.get('q')).toBe(fallbackSearch)
+    expect(fallbackBackParams.get('list')).toBeNull()
+
+    // The Reading List finder uses the same reader-facing fallback label and
+    // keeps its link pointed at the seeded source list ID.
+    const thread = await createThread(page, {
+      title: `Fallback Finder ${suffix}`,
+      issues_remaining: 1,
+      total_issues: 1,
+    })
+    const issueId = await getFirstIssueId(page, thread.id)
+    await confirmComicVineIssue(page, issueId, 99600101)
+    const listName = `Fallback Finder List ${suffix}`
+    const listId = await createReadingList(page, listName, 'source fallback browser check', [issueId])
+    await page.goto(`/reading-lists/${listId}?view=reader`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('region', { name: `Read ${listName}` })).toBeVisible()
+    await page.getByTestId('cbl-reading-list-open').click()
+    const finderResults = page.getByTestId('cbl-reading-list-results')
+    await expect(finderResults).toBeVisible()
+    const finderRow = finderResults.getByTestId(`cbl-reading-list-${friendlyId}`)
+    await expect(finderRow).toBeVisible()
+    await expect(finderRow.getByRole('heading', { name: friendlyLabel })).toBeVisible()
+    await expect(finderRow.getByRole('link', { name: `View source list: ${friendlyLabel}` }))
+      .toHaveAttribute('href', `/cbl-sources?list=${friendlyId}`)
+    for (const leaked of ['Marvel/Events', friendlySearch, '.cbl', '[Marvel]', '[2024]']) {
+      await expect(finderRow).not.toContainText(leaked)
+    }
+
+    await expect.poll(() => ledger.count('GET', `/api/v2/cblSources/${friendlyId}`)).toBeGreaterThanOrEqual(1)
+    await expect.poll(() => ledger.count('GET', `/api/v2/cblSources/${fallbackId}`)).toBeGreaterThanOrEqual(1)
+    await expect.poll(() => ledger.count('GET', `/api/v2/reading-lists/${listId}/cblCandidates`)).toBeGreaterThanOrEqual(1)
   })
 })
