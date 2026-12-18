@@ -2110,17 +2110,35 @@ mod tests {
             }],
             overlap_decisions: vec![],
         });
-        let v = ValidatedReadingInputs::contained(inputs, &BTreeMap::new()).unwrap();
+        let v = ValidatedReadingInputs::contained(inputs.clone(), &BTreeMap::new()).unwrap();
         let eval = crate::reading_eligibility::evaluate(&v).unwrap();
         assert_eq!(v.next_unread_by_thread().get(&1).copied(), Some(11));
         assert!(eval[&1].eligible);
+        // The graph must not keep a natural-order edge targeting the unordered
+        // member (#2), and must keep the member-to-non-member edge, so the
+        // non-member (#3) keeps natural series order behind #2.
+        let edges = v.unsatisfied_edges().unwrap();
         assert!(
-            eval[&2].eligible,
-            "unordered member must not wait for natural predecessor"
+            !edges.iter().any(|edge| edge.target_issue_id == 12),
+            "unordered member must not gain a natural-order predecessor edge"
         );
         assert!(
-            !eval[&3].eligible,
+            edges
+                .iter()
+                .any(|edge| edge.source_issue_id == 12 && edge.target_issue_id == 13),
             "non-member must keep natural series order"
+        );
+        // Read #1: the frontier advances to the unordered member #2. If the
+        // natural-order edge still targeted the member, #2 would be blocked by
+        // #1 here; the unordered list keeps #2 independently eligible.
+        let mut after_first = inputs;
+        after_first.core.issues[0].status = "read".into();
+        let v2 = ValidatedReadingInputs::contained(after_first, &BTreeMap::new()).unwrap();
+        let eval2 = crate::reading_eligibility::evaluate(&v2).unwrap();
+        assert_eq!(v2.next_unread_by_thread().get(&1).copied(), Some(12));
+        assert!(
+            eval2[&1].eligible,
+            "unordered member must not wait for natural predecessor"
         );
     }
 
