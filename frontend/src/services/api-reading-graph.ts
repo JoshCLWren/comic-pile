@@ -15,7 +15,6 @@
 
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import { typedOperation } from './typedOperation'
 
 /** Exact Comic Vine series/volume identity plus its reader-facing label parts. */
 export interface ReadingGraphSeriesReference {
@@ -161,7 +160,7 @@ export function createReadingGraphProblemApi(client: HttpClient) {
      *
      * @returns The graph status, cycle paths, and safe repair options.
      */
-    getGraph: () => typedOperation(client, 'get', '/api/v2/reading-graph', {}),
+    getGraph: () => client.get<ReadingGraphResponse>('/v2/reading-graph'),
     /**
      * Preview (default) or apply one constraint repair.
      *
@@ -169,7 +168,7 @@ export function createReadingGraphProblemApi(client: HttpClient) {
      * @returns The remaining graph and whether the repair was applied.
      */
     repair: (request: ReadingGraphRepairRequest) =>
-      typedOperation(client, 'post', '/api/v2/reading-graph/repairs', { body: request }),
+      client.post<ReadingGraphRepairResponse>('/v2/reading-graph/repairs', request),
   }
 }
 

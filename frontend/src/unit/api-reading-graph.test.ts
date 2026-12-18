@@ -1,19 +1,14 @@
-import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
   createReadingGraphApi,
-  createReadingGraphProblemApi,
   type ReadingGraphPreview,
   type ReadingGraphPreviewRequest,
-  type ReadingGraphRepairRequest,
-  type ReadingGraphRepairResponse,
-  type ReadingGraphResponse,
 } from '../services/api-reading-graph'
 import { createHttpClientStub } from './httpClientStub'
 
 const client = createHttpClientStub()
 const readingGraphApi = createReadingGraphApi(client)
-const readingGraphProblemApi = createReadingGraphProblemApi(client)
 
 /**
  * #6505: the prospective graph rides the registered v2 AIP-136 custom method
@@ -99,49 +94,5 @@ describe('readingGraphApi prospective graph preview (#6504)', () => {
     expect(result.source_list_id).toBe(42)
     expect(result.overlaps[0].choices[0].rollable_issue_ids).toEqual([103])
     expect(result.issues[0].issue_id).toBe(103)
-  })
-})
-
-describe('readingGraphProblemApi handler-derived operations', () => {
-  beforeEach(() => {
-    client.get.mockReset()
-    client.post.mockReset()
-  })
-
-  it('reads and repairs the owned reading graph through typed operations', async () => {
-    const graph: ReadingGraphResponse = {
-      status: 'ok',
-      cycles: [],
-      cyclic_issue_ids: [],
-      affected_lists: [],
-      affected_threads: [],
-      repairs: [],
-      unresolved_reference_count: 0,
-      frontier_audit: null,
-    }
-    const request: ReadingGraphRepairRequest = {
-      action: 'delete_list',
-      list_id: 7,
-      issue_id: null,
-      prerequisite_id: null,
-      confirm: false,
-    }
-    const repaired: ReadingGraphRepairResponse = {
-      applied: false,
-      status_before: 'cycle',
-      status_after: 'cycle',
-      removed: 'Delete Reading List “Julix”',
-      graph,
-    }
-    client.get.mockResolvedValueOnce(graph)
-    client.post.mockResolvedValueOnce(repaired)
-
-    await expect(readingGraphProblemApi.getGraph()).resolves.toBe(graph)
-    await expect(readingGraphProblemApi.repair(request)).resolves.toBe(repaired)
-
-    expect(client.get).toHaveBeenCalledWith('/v2/reading-graph', {})
-    expect(client.post).toHaveBeenCalledWith('/v2/reading-graph/repairs', request)
-    expectTypeOf(readingGraphProblemApi.getGraph).returns.toEqualTypeOf<Promise<ReadingGraphResponse>>()
-    expectTypeOf(readingGraphProblemApi.repair).returns.toEqualTypeOf<Promise<ReadingGraphRepairResponse>>()
   })
 })

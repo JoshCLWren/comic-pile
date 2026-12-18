@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ReadingOrder } from '../../../services/api-reading-orders'
-import type { ConnectedThreadInfo, ReaderContextEdge, ReaderContextResponse } from '../../../types'
+import type { ConnectedThreadInfo, ReaderContextResponse } from '../../../types'
 import type { RatingThread } from '../types'
 import { ReadingOrderGroups } from './ReadingOrderGroups'
 import { ReadingRouteExplanation } from './ReadingRouteExplanation'
@@ -24,14 +24,14 @@ interface ReadingContextPillarProps {
   readerContextError: string | null
 }
 
-function ratingToStars(rating: number | null | undefined): string {
-  if (rating == null) return ''
+function ratingToStars(rating: number | null): string {
+  if (rating === null) return ''
   const fullStars = Math.floor(rating)
   const hasHalf = rating % 1 >= 0.5
   return '★'.repeat(fullStars) + (hasHalf ? '½' : '')
 }
 
-function relationLabel(relation: string, seriesName: string | null): string {
+function relationLabel(relation: 'previous' | 'current' | 'next' | 'future', seriesName: string | null): string {
   switch (relation) {
     case 'previous':
       return seriesName ? `Earlier in ${seriesName}` : 'Earlier in this series'
@@ -40,8 +40,6 @@ function relationLabel(relation: string, seriesName: string | null): string {
     case 'next':
       return 'Next up'
     case 'future':
-      return seriesName ? `Later in ${seriesName}` : 'Later in this series'
-    default:
       return seriesName ? `Later in ${seriesName}` : 'Later in this series'
   }
 }
@@ -52,13 +50,13 @@ function EdgeEndpoint({
   threadId,
   onOpen,
 }: {
-  label: string | null | undefined
+  label: string | null
   fallbackLabel: string
-  threadId: number | null | undefined
+  threadId: number | null
   onOpen: (threadId: number) => void
 }) {
   const endpointStyle = readingContextType('primaryValue')
-  if (threadId == null) {
+  if (threadId === null) {
     return (
       <span className="min-w-0 break-words text-sm font-semibold text-[var(--theme-text-primary)]" style={endpointStyle}>
         {label ?? fallbackLabel}
@@ -132,7 +130,7 @@ export function ReadingContextPillar({
   }
   const openThread = (threadId: number) => navigate(`/thread/${threadId}`)
 
-  const renderEdgeExplanation = (edge: Pick<ReaderContextEdge, 'explanation' | 'note'>) => {
+  const renderEdgeExplanation = (edge: { explanation: string | null; note: string | null }) => {
     const copy = edge.explanation ?? (edge.note ? edge.note : null)
     if (!copy) return null
     return (
@@ -255,7 +253,7 @@ export function ReadingContextPillar({
                         >
                           {issue.issue_number}
                         </span>
-                        {isPrevious && issue.rating != null && (
+                        {isPrevious && issue.rating !== null && (
                           <span
                             className="whitespace-nowrap text-[var(--theme-personal-accent)]"
                             style={readingContextType('metaLabel')}
@@ -283,7 +281,7 @@ export function ReadingContextPillar({
                     threadTitle={seriesName ?? threadTitle}
                     issueNumber={issue.issue_number}
                     status={issue.status === 'read' ? 'read' : 'unread'}
-                    rating={issue.rating ?? null}
+                    rating={issue.rating}
                   />
                   )}
                   {isExpanded && (
@@ -301,7 +299,7 @@ export function ReadingContextPillar({
                       </p>
                       <p className="text-[10px] text-[var(--theme-text-muted)]">
                         Issue {issue.issue_number} · {issue.status === 'read' ? 'Already read' : 'Not read yet'}
-                        {isPrevious && issue.rating != null ? ` · Your rating: ${ratingToStars(issue.rating)}` : ''}
+                        {isPrevious && issue.rating !== null ? ` · Your rating: ${ratingToStars(issue.rating)}` : ''}
                       </p>
                       {isCurrent && activeRatingThread && (
                         <button

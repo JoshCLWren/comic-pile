@@ -10,7 +10,7 @@ export function hasReadingContextInformation(readerContext: ReaderContextRespons
   if (!readerContext) return false
   if (readerContext.local_chain.edges.length > 0) return true
   if (readerContext.local_chain.issues.some((issue) => issue.relation !== 'current')) return true
-  return readerContext.series.series_name != null
+  return readerContext.series.series_name !== null
 }
 
 /**

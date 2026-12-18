@@ -79,7 +79,7 @@ function makeStep(edge: ReaderContextEdge, position: 'source' | 'target'): PathS
   return {
     issueId: position === 'source' ? edge.source_issue_id : edge.target_issue_id,
     label: stepLabel(edge, position),
-    threadId: (position === 'source' ? edge.source_thread_id : edge.target_thread_id) ?? null,
+    threadId: position === 'source' ? edge.source_thread_id : edge.target_thread_id,
     status: position === 'source' ? (edge.source_status ?? null) : (edge.target_status ?? null),
     explanations: [],
   }

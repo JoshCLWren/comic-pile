@@ -12,7 +12,6 @@ on:
   schedule:
     - cron: '31 * * * *'
 permissions:
-  actions: write
   contents: read
   issues: write
   pull-requests: write

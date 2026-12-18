@@ -512,22 +512,128 @@ export interface SetCurrentIssueResponse {
 
 
 /**
- * Reader-context response types come from the handler-coupled OpenAPI contract
- * (#6759). Re-exported here for existing type imports.
+ * Reader-context response from GET /v2/issues/{issue_id}/reader-context
+ * As defined in issue #1401
  */
-export type {
-  ReaderContextCrossover,
-  ReaderContextCrossoverMembership,
-  ReaderContextCrossoverNextMember,
-  ReaderContextEdge,
-  ReaderContextLocalChain,
-  ReaderContextLocalIssue,
-  ReaderContextNextMember,
-  ReaderContextPreviousIssue,
-  ReaderContextRecentRating,
-  ReaderContextResponse,
-  ReaderContextSeries,
-} from '../services/api-reader-context'
+export interface ReaderContextResponse {
+  issue_id: number
+  series: ReaderContextSeries
+  crossovers: ReaderContextCrossover[]
+  local_chain: ReaderContextLocalChain
+}
+
+/**
+ * Series information in reader-context response
+ */
+export interface ReaderContextSeries {
+  identity_source: 'comicvine' | 'unavailable'
+  canonical_series_id: string | null
+  series_name: string | null
+  average_rating: number | null
+  ratings_count: number
+  previous_issue: ReaderContextPreviousIssue | null
+  recent_ratings: ReaderContextRecentRating[]  // max 5
+  highest_rating: number | null
+  lowest_rating: number | null
+}
+
+/**
+ * Previous issue information in series
+ */
+export interface ReaderContextPreviousIssue {
+  issue_id: number
+  issue_number: string
+  rating: number | null
+  /** When the reader marked this issue read (RFC 3339), when recorded. */
+  read_at?: string | null
+  /** When the effective rating shown was recorded (RFC 3339). */
+  rated_at?: string | null
+}
+
+/**
+ * Recent rating information in series
+ */
+export interface ReaderContextRecentRating {
+  issue_id: number
+  issue_number: string
+  rating: number
+  /** When the reader marked this issue read (RFC 3339), when recorded. */
+  read_at?: string | null
+  /** When the effective rating shown was recorded (RFC 3339). */
+  rated_at?: string | null
+}
+
+/**
+ * Crossover information in reader-context response
+ */
+export interface ReaderContextNextMember {
+  issue_id: number
+  issue_number: string
+}
+
+export interface ReaderContextCrossover {
+  id: number
+  name: string
+  applies_to_current_issue: boolean
+  membership_kind: 'issue' | 'thread'
+  next_member: ReaderContextNextMember | null
+  average_rating: number | null
+  ratings_count: number
+  read_count: number
+}
+
+/**
+ * Local chain information in reader-context response
+ */
+export interface ReaderContextLocalChain {
+  issues: ReaderContextLocalIssue[]  // max 5
+  edges: ReaderContextEdge[]         // max 20
+}
+
+/**
+ * Local issue information in local_chain
+ */
+export interface ReaderContextLocalIssue {
+  issue_id: number
+  issue_number: string
+  position: number
+  status: string
+  relation: 'previous' | 'current' | 'next' | 'future'
+  rating: number | null
+  /** When the reader marked this issue read (RFC 3339), when recorded. */
+  read_at?: string | null
+  /** When the effective rating shown was recorded (RFC 3339). */
+  rated_at?: string | null
+  crossover_memberships: ReaderContextCrossoverMembership[]  // exact crossover memberships for this issue
+}
+
+/**
+ * Crossover membership for a local issue
+ */
+export interface ReaderContextCrossoverMembership {
+  id: number
+  name: string
+}
+
+/**
+ * Edge information in local_chain (one-hop dependency/continuity edges)
+ */
+export interface ReaderContextEdge {
+  id: number
+  kind: 'dependency' | 'continuity'
+  source_issue_id: number
+  target_issue_id: number
+  source_thread_id: number | null
+  target_thread_id: number | null
+  source_label: string | null
+  target_label: string | null
+  /** Owned read status of the source endpoint ("read"/"unread"), when resolvable */
+  source_status?: string | null
+  /** Owned read status of the target endpoint ("read"/"unread"), when resolvable */
+  target_status?: string | null
+  note: string | null
+  explanation: string | null
+}
 
 /**
  * Creator comparison types (issue #3091)

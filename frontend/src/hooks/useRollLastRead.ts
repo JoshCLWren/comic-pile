@@ -89,7 +89,7 @@ export function useRollLastRead(
     coverUrl: metadata?.image_url ?? lastRead.cover_url ?? null,
     seriesStats: identityResolved
       ? {
-          averageRating: series.average_rating ?? null,
+          averageRating: series.average_rating,
           ratingCount: series.ratings_count,
           // The reader-context payload carries canonical averages but no
           // canonical run length, and an owned-issue count is not a substitute.

@@ -12,7 +12,23 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // #5958: the test-only backdate route is retired; no product v2
         // successor exists and no shipped caller uses it.
         .merge(reading_list::contract_routes().split_for_parts().0)
-        .merge(reading_abandonment::contract_routes().split_for_parts().0)
+        .route(
+            "/api/v2/reading-lists/{list_id}/sharedDefinition",
+            get(crate::global_cbl::api::get_reading_list_shared_definition),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonment-previews",
+            post(reading_abandonment::preview_abandonment),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments",
+            get(reading_abandonment::list_abandonments)
+                .post(reading_abandonment::commit_abandonment),
+        )
+        .route(
+            "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
+            delete(reading_abandonment::restore_abandonment),
+        )
 }
 
 #[cfg(test)]
@@ -52,6 +68,26 @@ mod tests {
     }
 }
 
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::reading_abandonment::preview_reading_list_abandonment_documentation,
+        crate::reading_abandonment::commit_reading_list_abandonment_documentation,
+        crate::reading_abandonment::list_reading_list_abandonments_documentation,
+        crate::reading_abandonment::restore_reading_list_abandonment_documentation,
+    ),
+    components(schemas(
+        crate::reading_abandonment::AbandonmentRequest,
+        crate::reading_abandonment::SharedCommitment,
+        crate::reading_abandonment::AffectedList,
+        crate::reading_abandonment::AbandonmentSeriesPreview,
+        crate::reading_abandonment::AbandonmentPreview,
+        crate::reading_abandonment::AbandonmentOperation,
+        crate::reading_abandonment::AbandonmentOperationList,
+    ))
+)]
+struct ReadingListAbandonmentDoc;
+
 /// Wire DTO serialized inside predecessor-confirmation error values; no
 /// handler annotation references it directly, so the schema is registered
 /// explicitly (as the former central list did) for the frontend types that
@@ -61,11 +97,12 @@ mod tests {
 struct ReadingListPredecessorChangeDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    // Handler-derived contract (#6759): the Reading List and abandonment
-    // handlers own their documentation, so this family registers the same
-    // contract it mounts.
+    // Handler-derived contract (#6759, landed on main as #6989): the Reading
+    // List handlers own their documentation, including the memberships
+    // check, so this family registers the same contract it mounts. The
+    // abandonment operations keep their documentation operations.
     let mut doc = crate::reading_list::contract_routes().into_openapi();
-    doc = doc.merge_from(crate::reading_abandonment::contract_routes().into_openapi());
+    doc = doc.merge_from(<ReadingListAbandonmentDoc as utoipa::OpenApi>::openapi());
     doc = doc.merge_from(<ReadingListPredecessorChangeDoc as utoipa::OpenApi>::openapi());
     doc
 }

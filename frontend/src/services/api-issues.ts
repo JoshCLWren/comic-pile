@@ -6,6 +6,7 @@ import type {
   Issue,
   IssueListResponse,
   ManualCreatorCredit,
+  ReaderContextResponse,
   SetCurrentIssueResponse,
   Thread,
 } from '../types'
@@ -477,11 +478,9 @@ export function createIssuesApi(client: HttpClient) {
      * @param issueId - The issue ID to get reader-context for
      * @returns Reader-context response with series, crossovers, and local_chain data
      */
-    getReaderContext: (issueId: number, config?: { signal?: AbortSignal }) =>
-      typedOperation(client, 'get', '/api/v2/issues/{issue_id}/reader-context', {
-        path: { issue_id: issueId },
-        config,
-      }),
+    getReaderContext: async (issueId: number, config?: { signal?: AbortSignal }): Promise<ReaderContextResponse> => {
+      return client.get(`/v2/issues/${issueId}/reader-context`, config)
+    },
 
     /**
      * Get the personalized affinity estimate for one exact owned issue (#7023).

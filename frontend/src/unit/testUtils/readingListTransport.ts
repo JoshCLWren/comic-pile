@@ -71,7 +71,7 @@ export function jsonBody<T>(request: RecordedRequest): T {
 export function listSummary(list: {
   id: number
   name: string
-  description?: string | null
+  description: string | null
   mode: string
   issue_count: number
   updated_at: string
@@ -79,7 +79,7 @@ export function listSummary(list: {
   return {
     id: list.id,
     name: list.name,
-    description: list.description ?? null,
+    description: list.description,
     mode: list.mode,
     issue_count: list.issue_count,
     updated_at: list.updated_at,
