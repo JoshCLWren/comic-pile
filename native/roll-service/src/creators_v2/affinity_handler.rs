@@ -27,7 +27,7 @@ use crate::{
     affinity::{
         AffinityConfig, AffinityPrediction, AffinityStatus, BacktestReport, BacktestStatus,
         ConfoundingReport, FamilyBacktest, FamilyComparison, FamilyStratum, FeatureContribution,
-        FeatureFamily, NamespaceCoefficient, Pooling, SelectedModel, StratumDimension, TagTiming,
+        NamespaceCoefficient, Pooling, SelectedModel, StratumDimension,
     },
     auth::VerifiedAccessClaims,
     ApiError, AppState,
@@ -91,13 +91,13 @@ pub struct FamilyStratumDto {
     pub test_coverage: f64,
 }
 
-impl From<&crate::affinity::FamilyStratum> for FamilyStratumDto {
-    fn from(value: &crate::affinity::FamilyStratum) -> Self {
+impl From<&FamilyStratum> for FamilyStratumDto {
+    fn from(value: &FamilyStratum) -> Self {
         Self {
             dimension: match value.dimension {
-                crate::affinity::StratumDimension::EvidenceAvailability => "evidence",
-                crate::affinity::StratumDimension::Namespace => "namespace",
-                crate::affinity::StratumDimension::ReadStatus => "read_status",
+                StratumDimension::EvidenceAvailability => "evidence",
+                StratumDimension::Namespace => "namespace",
+                StratumDimension::ReadStatus => "read_status",
             }
             .to_string(),
             value: value.value.clone(),
@@ -133,14 +133,14 @@ pub struct FamilyBacktestDto {
     pub strata: Vec<FamilyStratumDto>,
 }
 
-impl From<&crate::affinity::FamilyBacktest> for FamilyBacktestDto {
-    fn from(value: &crate::affinity::FamilyBacktest) -> Self {
+impl From<&FamilyBacktest> for FamilyBacktestDto {
+    fn from(value: &FamilyBacktest) -> Self {
         Self {
             family: value.family.label().to_string(),
             status: backtest_status_str(value.status).to_string(),
             pooling: match value.pooling {
-                crate::affinity::Pooling::Mean => "mean",
-                crate::affinity::Pooling::SignedExtrema => "signed_extrema",
+                Pooling::Mean => "mean",
+                Pooling::SignedExtrema => "signed_extrema",
             }
             .to_string(),
             model: model_fields(&value.selected_model).0.to_string(),
@@ -170,8 +170,8 @@ pub struct FamilyComparisonDto {
     pub families: Vec<FamilyBacktestDto>,
 }
 
-impl From<&crate::affinity::FamilyComparison> for FamilyComparisonDto {
-    fn from(value: &crate::affinity::FamilyComparison) -> Self {
+impl From<&FamilyComparison> for FamilyComparisonDto {
+    fn from(value: &FamilyComparison) -> Self {
         Self {
             timing: value.timing.label().to_string(),
             status: backtest_status_str(value.status).to_string(),
@@ -191,8 +191,8 @@ pub struct ConfoundingReportDto {
     pub series_grouped_minus_chronological_test_mae: Option<f64>,
 }
 
-impl From<&crate::affinity::ConfoundingReport> for ConfoundingReportDto {
-    fn from(value: &crate::affinity::ConfoundingReport) -> Self {
+impl From<&ConfoundingReport> for ConfoundingReportDto {
+    fn from(value: &ConfoundingReport) -> Self {
         Self {
             straddling_series: count(value.straddling_series),
             straddling_rows: count(value.straddling_rows),

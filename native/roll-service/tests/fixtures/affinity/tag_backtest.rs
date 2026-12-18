@@ -99,4 +99,25 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         !body["model"].as_str().unwrap().starts_with("creator"),
         "{body:?}"
     );
+    // Verify the new per-family DTO fields are present and correctly structured
+    // (#7171: paired family comparison metrics)
+    assert!(body["backtest"]["retrospective"].is_object(), "{body:?}");
+    assert!(body["backtest"]["as_of_rating"].is_object(), "{body:?}");
+    assert!(
+        body["backtest"]["series_grouped_families"].is_object(),
+        "{body:?}"
+    );
+    assert!(body["backtest"]["confounding"].is_object(), "{body:?}");
+    // The tag-only model should be selected for this tag-driven scenario
+    let model_str = body["model"].as_str().unwrap();
+    assert!(
+        model_str.contains("tag"),
+        "tag-driven scenario should select a tag-only model, got {model_str}"
+    );
+    // The backtest model should also be tag-related
+    let backtest_model = body["backtest"]["model"].as_str().unwrap();
+    assert!(
+        backtest_model.contains("tag"),
+        "tag-driven backtest should use tag model, got {backtest_model}"
+    );
 }
