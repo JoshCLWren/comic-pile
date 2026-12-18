@@ -50,7 +50,10 @@ describe('useRollViewport (issue #2286)', () => {
     scrollY.mockRestore()
   })
 
-  it('leaves the rating view by returning the viewport to the die', () => {
+  it('leaves the rating view by returning the viewport to the die instantly (issue #7301)', () => {
+    // Saving from a non-zero Rate scroll offset must land the die in position on
+    // the first visible Roll frame; a smooth scroll would show a clipped stage
+    // first (a corrective scroll). Reduced motion is not required for this.
     const { getByRole, getByTestId } = render(<Harness />)
     fireEvent.click(getByRole('button', { name: 'toggle rating' }))
     scrollIntoView.mockClear()
@@ -58,7 +61,7 @@ describe('useRollViewport (issue #2286)', () => {
     fireEvent.click(getByRole('button', { name: 'toggle rating' }))
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     expect(scrollIntoView.mock.instances[0]).toBe(getByTestId('die-anchor'))
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
   })
 
   it('re-anchors to the result start on every fresh entry, including re-entry after cancelling', () => {
@@ -71,6 +74,40 @@ describe('useRollViewport (issue #2286)', () => {
       (instance: Element) => instance === getByTestId('rating-top-anchor'),
     )
     expect(ratingTopCalls).toHaveLength(2)
+  })
+
+  it('does not issue a second corrective scroll when the Roll view re-renders after save (issue #7301)', () => {
+    // A delayed post-save pool update re-renders Roll after the rating view has
+    // already closed. The die was anchored on the exit frame; later renders must
+    // not scroll again.
+    const { getByRole, getByTestId } = render(<Harness />)
+    fireEvent.click(getByRole('button', { name: 'toggle rating' }))
+    scrollIntoView.mockClear()
+
+    fireEvent.click(getByRole('button', { name: 'toggle rating' }))
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView.mock.instances[0]).toBe(getByTestId('die-anchor'))
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
+
+    scrollIntoView.mockClear()
+    fireEvent.click(getByRole('button', { name: 'pulse' }))
+    fireEvent.click(getByRole('button', { name: 'pulse' }))
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('keeps the exit anchor instant under reduced motion (issue #7301)', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => cast<MediaQueryList>({ matches: true })),
+    )
+    const { getByRole, getByTestId } = render(<Harness />)
+    fireEvent.click(getByRole('button', { name: 'toggle rating' }))
+    scrollIntoView.mockClear()
+
+    fireEvent.click(getByRole('button', { name: 'toggle rating' }))
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView.mock.instances[0]).toBe(getByTestId('die-anchor'))
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
   })
 
   it('is inert on mount so route-level scroll restoration is never overridden', () => {
