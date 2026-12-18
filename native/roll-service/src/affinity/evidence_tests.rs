@@ -28,20 +28,30 @@ fn test_cfg() -> AffinityConfig {
 
 #[test]
 fn namespace_labels_are_neutral_and_readable() {
-    assert_eq!(super::groups::namespace_display_label("creator:writer"), "Creator Writer");
+    assert_eq!(
+        super::groups::namespace_display_label("creator:writer"),
+        "Creator Writer"
+    );
     assert_eq!(super::groups::namespace_display_label("custom"), "Custom");
-    assert_eq!(super::groups::namespace_display_label("story_arc"), "Story Arc");
-    assert_eq!(super::groups::namespace_display_label("character"), "Character");
+    assert_eq!(
+        super::groups::namespace_display_label("story_arc"),
+        "Story Arc"
+    );
+    assert_eq!(
+        super::groups::namespace_display_label("character"),
+        "Character"
+    );
 }
 
 #[test]
 fn creator_only_issue_reports_one_group_and_evidence() {
     let writer = feat("creator:writer", "person:a");
-    let history: Vec<_> = [5.0, 5.0, 4.0]
+    let mut history: Vec<_> = [5.0, 5.0, 4.0]
         .into_iter()
         .enumerate()
         .map(|(i, rating)| row(&format!("i{i}"), rating, i as i64, vec![writer.clone()]))
         .collect();
+    history.push(row("unrelated", 2.0, 30, vec![]));
     let pred = predict_affinity(&history, "target", &[writer], test_cfg());
     assert_eq!(pred.status, AffinityStatus::Ready);
     assert_eq!(pred.feature_groups.len(), 1);
@@ -61,11 +71,12 @@ fn creator_only_issue_reports_one_group_and_evidence() {
 #[test]
 fn tag_only_unmapped_issue_reports_neutral_group_and_evidence() {
     let tag = AffinityFeature::from_tag("custom", "tag:moody", "moody", "tag:9", 10);
-    let history: Vec<_> = [5.0, 5.0, 4.0]
+    let mut history: Vec<_> = [5.0, 5.0, 4.0]
         .into_iter()
         .enumerate()
         .map(|(i, rating)| row(&format!("t{i}"), rating, i as i64 + 20, vec![tag.clone()]))
         .collect();
+    history.push(row("unrelated", 2.0, 30, vec![]));
     let pred = predict_affinity(&history, "target", &[tag], test_cfg());
     assert_eq!(pred.status, AffinityStatus::Ready);
     assert_eq!(pred.feature_groups.len(), 1);
@@ -89,7 +100,7 @@ fn mixed_issue_groups_each_namespace_and_counts_coverage() {
     let writer = feat("creator:writer", "person:a");
     let tag = AffinityFeature::from_tag("custom", "tag:moody", "moody", "tag:9", 10);
     let unknown = feat("character", "char:unknown");
-    let history: Vec<_> = [5.0, 5.0, 4.0, 4.0]
+    let mut history: Vec<_> = [5.0, 5.0, 4.0, 4.0]
         .into_iter()
         .enumerate()
         .map(|(i, rating)| {
@@ -101,6 +112,7 @@ fn mixed_issue_groups_each_namespace_and_counts_coverage() {
             )
         })
         .collect();
+    history.push(row("unrelated", 2.0, 30, vec![]));
     let target = vec![writer, tag, unknown];
     let pred = predict_affinity(&history, "target", &target, test_cfg());
     assert_eq!(pred.status, AffinityStatus::Ready);

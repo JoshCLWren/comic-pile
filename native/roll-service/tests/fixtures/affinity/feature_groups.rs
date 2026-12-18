@@ -33,7 +33,11 @@ async fn get_path(state: &Arc<AppState>, token: &str, csrf: &str, path: &str) ->
         .header(header::COOKIE, format!("csrf_token={csrf}"))
         .body(Body::empty())
         .unwrap();
-    router(state.clone()).oneshot(request).await.unwrap().status()
+    router(state.clone())
+        .oneshot(request)
+        .await
+        .unwrap()
+        .status()
 }
 
 #[tokio::test]
@@ -52,6 +56,8 @@ async fn creator_only_issue_reports_feature_group_and_evidence() {
         .await;
         rate(&conn, user_id, thread_id, id, rating).await;
     }
+    let unrelated = issue(&conn, thread_id, "4", 4, "read").await;
+    rate(&conn, user_id, thread_id, unrelated, 2.0).await;
     let target = issue(&conn, thread_id, "99", 99, "unread").await;
     credit_identity(
         &conn,
@@ -94,6 +100,8 @@ async fn tag_only_unmapped_issue_uses_exact_issue_operation_without_creator_keys
         assign_tag(&conn, moody, id).await;
         rate(&conn, user_id, thread_id, id, rating).await;
     }
+    let unrelated = issue(&conn, thread_id, "4", 4, "read").await;
+    rate(&conn, user_id, thread_id, unrelated, 2.0).await;
     let target = issue(&conn, thread_id, "99", 99, "unread").await;
     assign_tag(&conn, moody, target).await;
     drop(conn);
@@ -153,6 +161,8 @@ async fn mixed_issue_groups_each_present_namespace() {
         assign_tag(&conn, moody, id).await;
         rate(&conn, user_id, thread_id, id, rating).await;
     }
+    let unrelated = issue(&conn, thread_id, "4", 4, "read").await;
+    rate(&conn, user_id, thread_id, unrelated, 2.0).await;
     let target = issue(&conn, thread_id, "99", 99, "unread").await;
     credit_identity(
         &conn,

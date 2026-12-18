@@ -683,7 +683,6 @@ describe('targeted cache effects', () => {
   it('cancels and refreshes the affinity cache after tag mutations (#7172)', async () => {
     const { client, cancelQueries, invalidateQueries } = createSpiedClient()
     await invalidateAfterTagMutation(client)
-    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.tags.all })
