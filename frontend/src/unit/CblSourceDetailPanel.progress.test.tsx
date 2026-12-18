@@ -67,6 +67,8 @@ function previewEntry(
     read_at: null,
     resolution_status: 'resolved',
     is_duplicate_identity: false,
+    collection_excluded: false,
+    collection_exclusion_ids: [],
     ...overrides,
   }
 }

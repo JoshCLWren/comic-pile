@@ -161,7 +161,7 @@ export function describePredecessorChange(change: ReadingListPredecessorChange):
  *
  * @param edges - Structured cycle edges returned with the 422.
  * @param nameFor - Resolves a persisted Issue ID to its display name.
- * @param context - Create reports a pre-existing cycle; save reports a rejected order.
+ * @param context - Create or save reports a rejected order.
  * @returns Actionable sentence readers can act on.
  */
 export function describeCyclePath(
@@ -170,11 +170,11 @@ export function describeCyclePath(
   context: 'create' | 'save' = 'save',
 ): string {
   const prefix = context === 'create'
-    ? 'An existing reading cycle prevents creating this list'
+    ? 'A reading cycle prevents creating this list'
     : 'This order would create a reading cycle'
   const remediation = context === 'create'
     ? 'Review the affected reading requirements, then try again. No new list was saved.'
-    : 'Change the sequence and try again.'
+    : 'Revise this order and try again, or discard the draft to keep the saved order.'
   const first = edges[0]
   if (!first) {
     return `${prefix}. ${remediation}`
@@ -182,7 +182,9 @@ export function describeCyclePath(
   const resolve = (issueId: number, provided?: string) => provided ?? nameFor(issueId)
   const nodes = [resolve(first.source_issue_id, first.source_issue_name)]
   for (const edge of edges) nodes.push(resolve(edge.target_issue_id, edge.target_issue_name))
-  return `${prefix}: ${nodes.join(' → ')}. ${remediation}`
+  const origins = [...new Set(edges.flatMap(edge => edge.origin ? [edge.origin] : []))]
+  const trace = origins.length > 0 ? ` Conflicting requirements: ${origins.join('; ')}.` : ''
+  return `${prefix}: ${nodes.join(' → ')}.${trace} ${remediation}`
 }
 
 /**

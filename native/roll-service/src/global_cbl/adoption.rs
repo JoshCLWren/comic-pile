@@ -240,12 +240,9 @@ pub(crate) async fn remove_adoption(
         return Err(ApiError::NotFound("Adoption not found".to_string()));
     };
     let list_id: i32 = adoption.get(0);
-    tx.execute(
-        "DELETE FROM custom_cbl_lists WHERE id = $1 AND user_id = $2",
-        &[&list_id, &user.id()],
-    )
-    .await
-    .map_err(db::query_error)?;
+    if crate::reading_graph::write_guard::delete_list(&tx, user, list_id).await? == 0 {
+        return Err(ApiError::NotFound("Adoption not found".into()));
+    }
     tx.commit().await.map_err(db::query_error)?;
     Ok(())
 }

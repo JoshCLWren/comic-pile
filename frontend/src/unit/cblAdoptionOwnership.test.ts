@@ -47,6 +47,8 @@ const preview = {
       read_at: null,
       resolution_status: 'resolved',
       is_duplicate_identity: false,
+      collection_excluded: false,
+      collection_exclusion_ids: [],
     },
     {
       cbl_position: 2,
@@ -69,6 +71,8 @@ const preview = {
       read_at: '2026-11-20T00:00:00Z',
       resolution_status: 'resolved',
       is_duplicate_identity: false,
+      collection_excluded: false,
+      collection_exclusion_ids: [],
     },
     {
       cbl_position: 3,
@@ -91,6 +95,8 @@ const preview = {
       read_at: null,
       resolution_status: 'resolved',
       is_duplicate_identity: false,
+      collection_excluded: false,
+      collection_exclusion_ids: [],
     },
   ],
   summary: {

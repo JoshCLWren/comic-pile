@@ -49,8 +49,8 @@ export function buildReplacementModel(
   let unresolvedCount = 0
   for (const entry of preview.entries) {
     const issueId = entry.resolved_issue_id
-    if (issueId === null || entry.adoption_class !== 'existing' || sourceIssueIds.has(issueId)) {
-      if (entry.adoption_class !== 'existing' || issueId === null) unresolvedCount += 1
+    if (issueId == null || entry.adoption_class !== 'existing' || sourceIssueIds.has(issueId)) {
+      if (entry.adoption_class !== 'existing' || issueId == null) unresolvedCount += 1
       continue
     }
     const saved = savedByIssue.get(issueId)
