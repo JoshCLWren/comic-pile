@@ -3,7 +3,8 @@
 fn main() {
     println!(
         "{}",
-        comicpile_roll_service::issue_read_state::issue_read_state_openapi()
+        crate::issue_read_state::contract_routes()
+            .into_openapi()
             .to_pretty_json()
             .expect("serializable native same-path issue read-state contract")
     );
