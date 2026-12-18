@@ -578,11 +578,23 @@
       },
       "BacktestDto": {
         "properties": {
+          "as_of_rating": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
+          },
+          "confounding": {
+            "$ref": "#/components/schemas/ConfoundingReportDto"
+          },
           "model": {
             "type": "string"
           },
+          "retrospective": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
+          },
           "series_grouped": {
             "$ref": "#/components/schemas/SeriesGroupedBacktestDto"
+          },
+          "series_grouped_families": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
           },
           "single_namespace": {
             "type": [
@@ -664,18 +676,6 @@
           "validation_rows": {
             "format": "int64",
             "type": "integer"
-          },
-          "retrospective": {
-            "$ref": "#/components/schemas/FamilyComparisonDto"
-          },
-          "as_of_rating": {
-            "$ref": "#/components/schemas/FamilyComparisonDto"
-          },
-          "series_grouped_families": {
-            "$ref": "#/components/schemas/FamilyComparisonDto"
-          },
-          "confounding": {
-            "$ref": "#/components/schemas/ConfoundingReportDto"
           }
         },
         "required": [
@@ -699,241 +699,6 @@
           "as_of_rating",
           "series_grouped_families",
           "confounding"
-        ],
-        "type": "object"
-      },
-      "FamilyStratumDto": {
-        "properties": {
-          "dimension": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string"
-          },
-          "validation_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "validation_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "test_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_rmse": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_coverage": {
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "dimension",
-          "value",
-          "validation_rows",
-          "test_rows",
-          "test_coverage"
-        ],
-        "type": "object"
-      },
-      "FamilyBacktestDto": {
-        "properties": {
-          "family": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "pooling": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "validation_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "validation_rmse": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "validation_half_step_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_rmse": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_half_step_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "validation_coverage": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_coverage": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "train_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "validation_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "test_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "train_feature_identities": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "interaction_pairs": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "strata": {
-            "items": {
-              "$ref": "#/components/schemas/FamilyStratumDto"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "family",
-          "status",
-          "pooling",
-          "model",
-          "validation_mae",
-          "validation_rmse",
-          "validation_half_step_mae",
-          "test_mae",
-          "test_rmse",
-          "test_half_step_mae",
-          "validation_coverage",
-          "test_coverage",
-          "train_rows",
-          "validation_rows",
-          "test_rows",
-          "train_feature_identities",
-          "interaction_pairs",
-          "strata"
-        ],
-        "type": "object"
-      },
-      "FamilyComparisonDto": {
-        "properties": {
-          "timing": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "selected_family": {
-            "type": "string"
-          },
-          "families": {
-            "items": {
-              "$ref": "#/components/schemas/FamilyBacktestDto"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "timing",
-          "status",
-          "selected_family",
-          "families"
-        ],
-        "type": "object"
-      },
-      "ConfoundingReportDto": {
-        "properties": {
-          "straddling_series": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "straddling_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "held_out_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "held_out_rows_with_creator_and_tag_evidence": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "merged_identity_features": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "series_grouped_minus_chronological_test_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "straddling_series",
-          "straddling_rows",
-          "held_out_rows",
-          "held_out_rows_with_creator_and_tag_evidence",
-          "merged_identity_features"
         ],
         "type": "object"
       },
@@ -3467,6 +3232,45 @@
         },
         "required": [
           "comicvine_issue_id"
+        ],
+        "type": "object"
+      },
+      "ConfoundingReportDto": {
+        "properties": {
+          "held_out_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "held_out_rows_with_creator_and_tag_evidence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "merged_identity_features": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "series_grouped_minus_chronological_test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "straddling_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "straddling_series": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "straddling_series",
+          "straddling_rows",
+          "held_out_rows",
+          "held_out_rows_with_creator_and_tag_evidence",
+          "merged_identity_features"
         ],
         "type": "object"
       },
@@ -7076,7 +6880,7 @@
             "type": "string"
           },
           "value": {
-            "description": "Provider external id (or tag id as text) — the stable identity.",
+            "description": "Provider external id (or tag id as text) \u2014 the stable identity.",
             "type": "string"
           }
         },
@@ -7108,6 +6912,194 @@
         "required": [
           "groups",
           "query"
+        ],
+        "type": "object"
+      },
+      "FamilyBacktestDto": {
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "interaction_pairs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "pooling": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "strata": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyStratumDto"
+            },
+            "type": "array"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_feature_identities": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family",
+          "status",
+          "pooling",
+          "model",
+          "train_rows",
+          "validation_rows",
+          "test_rows",
+          "train_feature_identities",
+          "interaction_pairs",
+          "strata"
+        ],
+        "type": "object"
+      },
+      "FamilyComparisonDto": {
+        "properties": {
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyBacktestDto"
+            },
+            "type": "array"
+          },
+          "selected_family": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "timing": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "timing",
+          "status",
+          "selected_family",
+          "families"
+        ],
+        "type": "object"
+      },
+      "FamilyStratumDto": {
+        "properties": {
+          "dimension": {
+            "type": "string"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": "number"
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dimension",
+          "value",
+          "validation_rows",
+          "test_rows",
+          "test_coverage"
         ],
         "type": "object"
       },
@@ -19725,7 +19717,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/issues/{issue_id}/dependencies` — bounded incoming/outgoing edges.",
+        "summary": "`GET /api/v2/issues/{issue_id}/dependencies` \u2014 bounded incoming/outgoing edges.",
         "tags": [
           "issues"
         ]
@@ -20168,7 +20160,7 @@
     },
     "/api/v1/threads/excluded/threads": {
       "get": {
-        "description": "List excluded threads with deterministic cursor-based pagination.\n\nArgs:\n    request: FastAPI request object for rate limiting.\n    search: Optional case-insensitive title search filter.\n    sort: Sort order – ``title`` or ``created``.\n    page_size: Threads per page (default 50, max 200).\n    page_token: Opaque cursor token for pagination continuation.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    Paginated excluded threads plus ``next_page_token`` when more pages exist.\n\nRaises:\n    HTTPException: If the sort value is unsupported or the page token is stale/malformed.",
+        "description": "List excluded threads with deterministic cursor-based pagination.\n\nArgs:\n    request: FastAPI request object for rate limiting.\n    search: Optional case-insensitive title search filter.\n    sort: Sort order \u2013 ``title`` or ``created``.\n    page_size: Threads per page (default 50, max 200).\n    page_token: Opaque cursor token for pagination continuation.\n    current_user: The authenticated user making the request.\n    db: SQLAlchemy session for database operations.\n\nReturns:\n    Paginated excluded threads plus ``next_page_token`` when more pages exist.\n\nRaises:\n    HTTPException: If the sort value is unsupported or the page token is stale/malformed.",
         "operationId": "list_excluded_threads_api_v1_threads_excluded_threads_get",
         "parameters": [
           {
@@ -24723,7 +24715,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/issues/{issue_id}` — one owner-scoped issue row.",
+        "summary": "`GET /api/v2/issues/{issue_id}` \u2014 one owner-scoped issue row.",
         "tags": [
           "issues"
         ],
@@ -24957,7 +24949,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/issues/{issue_id}/dependencies` — bounded incoming/outgoing edges.",
+        "summary": "`GET /api/v2/issues/{issue_id}/dependencies` \u2014 bounded incoming/outgoing edges.",
         "tags": [
           "issues"
         ],
@@ -25288,7 +25280,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/library/facets` — owner-scoped metadata and tag vocabulary.",
+        "summary": "`GET /api/v2/library/facets` \u2014 owner-scoped metadata and tag vocabulary.",
         "tags": [
           "library"
         ],
@@ -25423,7 +25415,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/library/issueMatches` — bounded, owner-scoped library/Queue search.",
+        "summary": "`GET /api/v2/library/issueMatches` \u2014 bounded, owner-scoped library/Queue search.",
         "tags": [
           "library"
         ],
@@ -25658,7 +25650,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`POST /api/v2/queue-exclusion-groups/{group_id}/restore` — restore a whole group.",
+        "summary": "`POST /api/v2/queue-exclusion-groups/{group_id}/restore` \u2014 restore a whole group.",
         "tags": [
           "queue-exclusions"
         ],
@@ -25815,7 +25807,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`POST /api/v2/queue-exclusions/restore` — restore an explicit set of threads.",
+        "summary": "`POST /api/v2/queue-exclusions/restore` \u2014 restore an explicit set of threads.",
         "tags": [
           "queue-exclusions"
         ],
@@ -25889,7 +25881,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`POST /api/v2/queue-exclusions/status:check` — scoped excluded-status lookup.",
+        "summary": "`POST /api/v2/queue-exclusions/status:check` \u2014 scoped excluded-status lookup.",
         "tags": [
           "queue-exclusions"
         ],
@@ -26123,7 +26115,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/readerManifest` — complete owner-scoped reader snapshot.",
+        "summary": "`GET /api/v2/readerManifest` \u2014 complete owner-scoped reader snapshot.",
         "tags": [
           "readerManifest"
         ],
@@ -26213,7 +26205,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/readerStats` — bounded, owner-scoped reader reflections.",
+        "summary": "`GET /api/v2/readerStats` \u2014 bounded, owner-scoped reader reflections.",
         "tags": [
           "reader-stats"
         ],
@@ -28432,7 +28424,7 @@
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "`GET /api/v2/releases` — public, newest-first published release notes.",
+        "summary": "`GET /api/v2/releases` \u2014 public, newest-first published release notes.",
         "tags": [
           "releases"
         ],
@@ -30861,7 +30853,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`POST /api/v2/threads` — AIP-133 standard Create for the reader threads\ncollection (#5702).",
+        "summary": "`POST /api/v2/threads` \u2014 AIP-133 standard Create for the reader threads\ncollection (#5702).",
         "tags": [
           "threads"
         ],
@@ -31361,7 +31353,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/threads/{thread_id}/issueDependencies` — bounded issue-edge batch.",
+        "summary": "`GET /api/v2/threads/{thread_id}/issueDependencies` \u2014 bounded issue-edge batch.",
         "tags": [
           "dependencies"
         ],
@@ -31472,7 +31464,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/threads/{thread_id}/issues` — owner-scoped, paginated issues.",
+        "summary": "`GET /api/v2/threads/{thread_id}/issues` \u2014 owner-scoped, paginated issues.",
         "tags": [
           "issues"
         ],
@@ -31944,7 +31936,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`POST /api/v2/threads:batchGet` — bounded exact-ID thread summaries.",
+        "summary": "`POST /api/v2/threads:batchGet` \u2014 bounded exact-ID thread summaries.",
         "tags": [
           "threads"
         ],
