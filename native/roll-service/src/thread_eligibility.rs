@@ -19,8 +19,8 @@ use crate::{
     db,
     thread_ordering::{
         blocking_details, parse_batch_thread_ids, parse_thread_id, require_owned_thread,
-        BatchBlockingExplanationRequest, BatchBlockingExplanationResponse, BlockingDependency,
-        BlockingExplanation, OrderedExplanations,
+        BatchBlockingExplanationRequest, BatchBlockingExplanationResponse, BlockingExplanation,
+        OrderedExplanations,
     },
     ApiError, AppState,
 };
@@ -32,6 +32,21 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 /// Serve `GET /api/v2/threads/{thread_id}/eligibility`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/threads/{thread_id}/eligibility",
+    tag = "dependencies",
+    operation_id = "thread_eligibility_v2",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    responses(
+        (status = 200, description = "Blocked status and reasons", body = BlockingExplanation),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 404, description = "Thread not found", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_thread_eligibility_v2(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -50,6 +65,20 @@ pub async fn get_thread_eligibility_v2(
 }
 
 /// Serve `POST /api/v2/threads:explainEligibility`.
+#[utoipa::path(
+    post,
+    path = "/api/v2/threads:explainEligibility",
+    tag = "dependencies",
+    operation_id = "threads_explain_eligibility_v2",
+    request_body = BatchBlockingExplanationRequest,
+    responses(
+        (status = 200, description = "Blocking explanations keyed by thread id", body = BatchBlockingExplanationResponse),
+        (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Request validation failed", body = crate::ErrorBody<'static>),
+        (status = 503, description = "Database temporarily unavailable", body = crate::ErrorBody<'static>)
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn explain_eligibility_v2(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -84,63 +113,13 @@ pub async fn explain_eligibility_v2(
     }))
 }
 
-// ---------------------------------------------------------------------------
-// OpenAPI documentation
-// ---------------------------------------------------------------------------
-
-/// Documentation-only operation for the canonical v2 thread eligibility read.
-#[utoipa::path(
-    get,
-    path = "/api/v2/threads/{thread_id}/eligibility",
-    tag = "dependencies",
-    operation_id = "thread_eligibility_v2",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Blocked status and reasons", body = BlockingExplanation),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn thread_eligibility_v2_documentation() {}
-
-/// Documentation-only operation for the canonical v2 batch eligibility explanation.
-#[utoipa::path(
-    post,
-    path = "/api/v2/threads:explainEligibility",
-    tag = "dependencies",
-    operation_id = "threads_explain_eligibility_v2",
-    request_body = BatchBlockingExplanationRequest,
-    responses(
-        (status = 200, description = "Blocking explanations keyed by thread id", body = BatchBlockingExplanationResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn explain_eligibility_v2_documentation() {}
-
-/// Canonical v2 contract fragment for the thread reading-eligibility surface.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        thread_eligibility_v2_documentation,
-        explain_eligibility_v2_documentation
-    ),
-    components(schemas(
-        BlockingDependency,
-        BlockingExplanation,
-        OrderedExplanations,
-        BatchBlockingExplanationRequest,
-        BatchBlockingExplanationResponse
-    ))
-)]
-pub struct ThreadEligibilityV2Api;
+/// The two v2 thread reading-eligibility operations, registered and documented
+/// from their handlers (#6762).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(get_thread_eligibility_v2))
+        .routes(utoipa_axum::routes!(explain_eligibility_v2))
+}
 
 #[cfg(test)]
 mod tests {
