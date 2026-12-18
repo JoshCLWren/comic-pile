@@ -55,6 +55,18 @@ function createSpiedClient() {
   return { client, setQueryData, cancelQueries, invalidateQueries, removeQueries, resetQueries }
 }
 
+function createPendingAffinityClient() {
+  const spies = createSpiedClient()
+  spies.invalidateQueries.mockImplementation((filters) => {
+    const queryKey = (filters as { queryKey?: readonly unknown[] } | undefined)?.queryKey
+    if (queryKey?.[0] === 'affinity') {
+      return new Promise<void>(() => {})
+    }
+    return Promise.resolve()
+  })
+  return spies
+}
+
 describe('canonical query keys', () => {
   it('represents every retained resource dimension without a Collections family', () => {
     expect(queryKeys).not.toHaveProperty('collections')
@@ -260,7 +272,7 @@ describe('targeted cache effects', () => {
 
     // Exact-count guard: every invalidation below is intentional; an
     // accidental extra key (or a dropped one) must fail this test.
-    expect(invalidateQueries).toHaveBeenCalledTimes(18)
+    expect(invalidateQueries).toHaveBeenCalledTimes(17)
     // Reader-progress reconciliation refreshes the Finished Series shelf for
     // direct reads that complete a series; rating keeps its own conditional
     // reset when it marks a series completed.
@@ -275,8 +287,12 @@ describe('targeted cache effects', () => {
     // Rating marks the issue read, so canonical reading boundaries must
     // recompute instead of retaining the pre-rating blocker.
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
-    // Affinity estimates refit on the changed rating history (#7023).
+    // Affinity estimates refit exactly once on the changed rating history (#7023).
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+    const affinityCalls = invalidateQueries.mock.calls.filter(
+      (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey?.[0] === 'affinity',
+    )
+    expect(affinityCalls).toHaveLength(1)
     // Regression (#5264): open views must reconcile without a hard reload.
     // The paginated Queue is reset, never merely invalidated, so its loaded
     // pages cannot be refetched through stale cursors after a reorder (#933).
@@ -411,6 +427,56 @@ describe('targeted cache effects', () => {
     // Parent views that render the read label from their own query (rather than
     // from the shared card) must refresh too, or a saved read leaves CBL preview labels stale (#4445).
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.cblSources.previewAll() })
+
+    const affinityCalls = invalidateQueries.mock.calls.filter(
+      (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey?.[0] === 'affinity',
+    )
+    expect(affinityCalls).toHaveLength(1)
+  })
+
+  it('resolves rating, direct-read, and undo cache effects without awaiting a pending affinity refetch', async () => {
+    const directReadResponse = {
+      die_after: null,
+      final_rating: null,
+      issue: {
+        issue_id: 12,
+        thread_id: thread.id,
+        issue_number: '1',
+        status: 'read',
+        read_at: '2026-08-03T10:00:00Z',
+        rating: 4,
+        has_confirmed_identity: false,
+        mapping_state: 'none',
+        comicvine_issue_id: null,
+        cover_image_url: null,
+        thread_title: thread.title,
+      },
+      rating_event_created: true,
+      read_event_created: false,
+      replayed: false,
+      thread: {
+        thread_id: thread.id,
+        issues_remaining: thread.issues_remaining - 1,
+        status: 'active',
+        last_rating: 4,
+        reading_progress: '1/12',
+        next_unread_issue_id: null,
+      },
+    } satisfies Parameters<typeof applyIssueCardMutation>[1]
+
+    const cases: Array<[string, (client: QueryClient) => Promise<void>]> = [
+      ['rated thread', (client) => applyRatedThreadCache(client, { ...thread, last_rating: 4 })],
+      ['direct read', (client) => applyIssueCardMutation(client, directReadResponse)],
+      ['undo', (client) => invalidateAfterUndo(client)],
+    ]
+    for (const [label, run] of cases) {
+      const { client, invalidateQueries } = createPendingAffinityClient()
+      await run(client)
+      const affinityCalls = invalidateQueries.mock.calls.filter(
+        (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey?.[0] === 'affinity',
+      )
+      expect(affinityCalls, label).toHaveLength(1)
+    }
   })
 
   it('restarts an initial canonical blocker request that began before the read committed (#5537)', async () => {
@@ -738,8 +804,12 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
-    // Undo can revert a rating correction, so affinity history must refit.
+    // Undo can revert a rating correction, so affinity history must refit once.
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+    const affinityCalls = invalidateQueries.mock.calls.filter(
+      (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey?.[0] === 'affinity',
+    )
+    expect(affinityCalls).toHaveLength(1)
 
     // SAFETY: mock call args are typed as `unknown[]`; narrowing the first arg
     // to the optional queryKey shape the test then indexes is the checked invariant.
