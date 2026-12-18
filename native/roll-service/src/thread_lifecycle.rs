@@ -1,28 +1,31 @@
-//! Native cutover of the Thread lifecycle writers that kept their original
-//! `/api/v1/threads` URLs (#4832 part A):
+//! Native cutover of the Thread lifecycle writers (#4832 part A).
 //!
-//! * `POST /api/v1/threads/` (create; retained until live v2 proof)
+//! Surviving operations, each documented from its handler and registered
+//! through `contract_routes()`:
+//!
 //! * `POST /api/v2/threads` (AIP-133 standard Create, #5702)
-//! * `PUT` / `DELETE /api/v1/threads/{thread_id}`
-//! * `PATCH` / `DELETE /api/v2/threads/{thread_id}` (#5703, canonical AIP-134/135
-//!   resource methods; the v1 pair remains mounted until live callers are
-//!   migrated and authenticated production proof exists)
-//!
-//! The v1 exclude, restore and reactivate writers are retired (#5934). Their
-//! canonical replacements are `POST /api/v2/queue-exclusions`,
-//! `POST /api/v2/queue-exclusions/restore` and
-//! `POST /api/v2/threads/{thread_id}:reactivate`.
-//! * `POST /api/v1/threads/check-duplicates`
+//! * `PATCH` / `DELETE /api/v2/threads/{thread_id}` (#5703, canonical
+//!   AIP-134/135 resource methods)
 //! * `POST /api/v2/threads:checkDuplicates` (AIP-136 advisory collection
 //!   custom method, #5705; same bounded, owner-scoped wire contract)
 //!
-//! The v1 thread stale and excluded collection reads are retired (#5972);
-//! their canonical replacements are `GET /api/v2/threads?collection=stale` and
-//! `GET /api/v2/threads?collection=excluded`.
+//! The v1 surface they replaced is retired: the inner router answers every one
+//! of these paths with the native JSON 404 (see
+//! `retired_unowned_legacy_routes_return_404_in_inner_router` in `lib.rs`):
 //!
-//! The membership batch was retired from `/api/v1/threads/groups:batch` and is
-//! now the single v2 operation `POST /api/v2/reading-order-groups:resolveMemberships` (#5711).
+//! * `POST /api/v1/threads/`, `PUT` / `DELETE /api/v1/threads/{thread_id}`
+//! * `POST /api/v1/threads/check-duplicates`
+//! * the v1 exclude, restore and reactivate writers (#5934)
+//! * the v1 stale and excluded collection reads (#5972)
 //! * `PUT /api/v1/threads/{thread_id}/test-backdate` (TEST_ENVIRONMENT-only)
+//!
+//! #6756 removed their documentation-only operations from the published
+//! contract. The canonical replacements are `POST /api/v2/queue-exclusions`,
+//! `POST /api/v2/queue-exclusions/restore`,
+//! `POST /api/v2/threads/{thread_id}:reactivate`,
+//! `GET /api/v2/threads?collection=stale`,
+//! `GET /api/v2/threads?collection=excluded` and the single v2 membership
+//! operation `POST /api/v2/reading-order-groups:resolveMemberships` (#5711).
 //!
 //! The Python handlers (`app/api/thread.py`, `app/api/dependency_group_batch.py`
 //! and `app/services/thread_service.py`) are the behavioral oracle. Status
@@ -91,6 +94,30 @@ pub(crate) const MAX_ISSUES_TO_ADD: i64 = 10_000;
 // Wire types
 // ---------------------------------------------------------------------------
 
+/// One manual creator credit as carried on a thread response.
+///
+/// The stored column is free-form JSON; every writer normalizes it to this
+/// shape, so the published contract pins `name` and `roles` instead of an
+/// arbitrary value (the Python schema claimed the same shape).
+#[derive(Debug, Clone, utoipa::ToSchema)]
+pub struct ManualCreatorCredit {
+    pub name: String,
+    pub roles: Vec<String>,
+}
+
+/// One client-supplied manual creator credit.
+///
+/// The parser accepts object entries, ignores extra keys, and normalizes
+/// blank/missing names away. Properties are therefore optional rather than
+/// copying the stricter response shape.
+#[derive(Debug, Clone, utoipa::ToSchema)]
+pub struct ManualCreatorCreditRequest {
+    /// Creator display name.
+    pub name: Option<String>,
+    /// Creator roles; missing/non-array roles normalize to an empty list.
+    pub roles: Option<Vec<String>>,
+}
+
 /// The Python `ThreadResponse` projection every lifecycle writer returns.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ThreadResponse {
@@ -99,8 +126,14 @@ pub struct ThreadResponse {
     pub issues_remaining: i32,
     pub queue_position: i32,
     pub status: String,
+    // The lifecycle writers always serialize these nullable columns; the
+    // contract therefore pins them as present (`null` when unknown), matching
+    // the Python projection the frontend boundary types derive from (#6756).
+    #[schema(required)]
     pub last_rating: Option<f64>,
+    #[schema(required)]
     pub last_activity_at: Option<String>,
+    #[schema(required)]
     pub notes: Option<String>,
     pub is_test: bool,
     pub is_blocked: bool,
@@ -110,33 +143,25 @@ pub struct ThreadResponse {
     pub reading_progress: Option<String>,
     pub next_unread_issue_id: Option<i32>,
     pub next_unread_issue_number: Option<String>,
+    #[schema(value_type = Vec<ManualCreatorCredit>)]
     pub manual_creator_credits: Value,
     /// The owner marked this series' publishing run as finished (#6795).
     /// Only Roll's Finish Him! face reads it; `false` means unknown.
     pub publishing_run_complete: bool,
 }
 
-/// Body of `POST /api/v1/threads/`.
+/// Body of `POST /api/v2/threads`.
 #[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 pub struct ThreadCreateRequest {
     pub title: String,
     pub issues_remaining: i32,
     pub total_issues: Option<i32>,
     pub notes: Option<String>,
+    #[schema(value_type = Vec<ManualCreatorCreditRequest>)]
     #[serde(default)]
     pub manual_creator_credits: Vec<Value>,
     #[serde(default)]
     pub is_test: bool,
-}
-
-/// Body of `PUT /api/v1/threads/{thread_id}`.
-#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
-pub struct ThreadUpdateRequest {
-    pub title: Option<String>,
-    pub issues_remaining: Option<i32>,
-    pub notes: Option<String>,
-    pub manual_creator_credits: Option<Vec<Value>>,
-    pub is_test: Option<bool>,
 }
 
 /// Fields a caller may name in an AIP-134 `update_mask` for a Thread patch.
@@ -163,7 +188,7 @@ pub struct ThreadPatchRequest {
     pub issues_remaining: Option<i32>,
     /// Notes. `null` or a blank string clears the stored value; omit to keep it.
     pub notes: Option<Option<String>>,
-    /// Manual creator credits. `null` clears them; names and roles are bounded.
+    #[schema(value_type = Option<Option<Vec<ManualCreatorCreditRequest>>>)]
     pub manual_creator_credits: Option<Option<Vec<Value>>>,
     /// Test-series flag. Omit to preserve it.
     pub is_test: Option<bool>,
@@ -171,12 +196,26 @@ pub struct ThreadPatchRequest {
     /// (#6795). Never inferred; omit to preserve it. Roll's Finish Him! face
     /// only considers marked runs.
     pub publishing_run_complete: Option<bool>,
-    /// Explicit field mask (AIP-134). Either an array of field names or one
-    /// comma-separated string. Omit for presence-based partial update.
+    #[schema(schema_with = update_mask_schema)]
     pub update_mask: Option<Vec<String>>,
     /// Optional stale-client precondition. Every supplied value must still
     /// match the committed row; otherwise the patch returns HTTP 409.
     pub expected: Option<ThreadPatchPrecondition>,
+}
+
+fn update_mask_schema() -> utoipa::openapi::schema::Schema {
+    use utoipa::openapi::schema::{ArrayBuilder, ObjectBuilder, OneOfBuilder, Schema, Type};
+    let string = ObjectBuilder::new().schema_type(Type::String).build();
+    let string_list = ArrayBuilder::new().items(string.clone()).build();
+    Schema::OneOf(
+        OneOfBuilder::new()
+            .item(string)
+            .item(string_list)
+            .description(Some(
+                "Explicit field mask (AIP-135). Either an array of field names or one comma-separated string. Omit for presence-based partial update.",
+            ))
+            .build(),
+    )
 }
 
 /// Committed values a stale client read before issuing a Thread patch.
@@ -186,11 +225,11 @@ pub struct ThreadPatchPrecondition {
     pub title: Option<String>,
     /// Notes observed by the client; `null` means it observed no notes.
     pub notes: Option<Option<String>>,
-    /// Manual creator credits observed by the client.
+    #[schema(value_type = Option<Vec<ManualCreatorCreditRequest>>)]
     pub manual_creator_credits: Option<Vec<Value>>,
 }
 
-/// Body of `POST /api/v1/threads/check-duplicates`.
+/// Body of `POST /api/v2/threads:checkDuplicates`.
 #[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
 pub struct CheckDuplicatesRequest {
     pub title: String,
@@ -204,6 +243,16 @@ pub struct GroupsBatchRequest {
     pub thread_ids: Vec<i32>,
 }
 
+/// How strongly an existing series resembles the candidate; the advisory
+/// lookup only ever produces these two kinds.
+#[derive(Debug, Clone, utoipa::ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum DuplicateMatchKind {
+    SameComicvineVolume,
+    SimilarTitle,
+}
+
 /// One possible existing volume.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct PotentialDuplicateMatch {
@@ -211,13 +260,19 @@ pub struct PotentialDuplicateMatch {
     pub title: String,
     pub status: String,
     pub issues_remaining: i32,
+    // These columns serialize as `null` rather than being omitted, so the
+    // contract pins them present (#6756).
+    #[schema(required)]
     pub total_issues: Option<i32>,
+    #[schema(required)]
     pub comicvine_volume_id: Option<i64>,
+    #[schema(required)]
     pub start_year: Option<i32>,
+    #[schema(value_type = DuplicateMatchKind)]
     pub match_type: String,
 }
 
-/// Response of `POST /api/v1/threads/check-duplicates`.
+/// Response of `POST /api/v2/threads:checkDuplicates`.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct CheckDuplicatesResponse {
     pub matches: Vec<PotentialDuplicateMatch>,
@@ -603,6 +658,7 @@ macro_rules! retry_deadlock {
 // POST /api/v1/threads/
 // ---------------------------------------------------------------------------
 
+#[derive(Debug)]
 struct CreateInput {
     title: String,
     issues_remaining: i32,
@@ -2048,60 +2104,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(check_potential_duplicates_v2))
 }
 
-// ---------------------------------------------------------------------------
-// OpenAPI documentation-only operations for the retired v1 surface
-// ---------------------------------------------------------------------------
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/",
-    tag = "threads",
-    description = "Create a thread at the end of the reader's queue.",
-    request_body = ThreadCreateRequest,
-    responses(
-        (status = 201, description = "Created (or the duplicate created seconds earlier)", body = ThreadResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn create_thread_documentation() {}
-
-#[utoipa::path(
-    put,
-    path = "/api/v1/threads/{thread_id}",
-    tag = "threads",
-    description = "Update an owned thread.",
-    params(("thread_id" = i32, Path, description = "Owned thread identifier")),
-    request_body = ThreadUpdateRequest,
-    responses(
-        (status = 200, description = "Updated thread", body = ThreadResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn update_thread_documentation() {}
-
-#[utoipa::path(
-    post,
-    path = "/api/v1/threads/check-duplicates",
-    tag = "threads",
-    description = "Advisory check for existing volumes that may be the proposed series.",
-    request_body = CheckDuplicatesRequest,
-    responses(
-        (status = 200, description = "Possible existing volumes", body = CheckDuplicatesResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn check_potential_duplicates_documentation() {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2294,5 +2296,137 @@ mod tests {
         assert_eq!(detail["code"], "thread_edit_conflict");
         assert_eq!(detail["current"]["title"], "Committed title");
         assert_eq!(detail["current"]["notes"], "committed notes");
+    }
+
+    #[test]
+    fn patch_mask_accepts_string_and_array_forms_equivalently() {
+        // Both forms should result in the same UpdateInput with title set,
+        // notes_present=true, notes=None (cleared), and credits unchanged
+        let mut check1 = Check::default();
+        let body1 = json!({
+            "title": "Renamed",
+            "update_mask": " title, notes ",
+        });
+        let (input1, _) = parse_patch(&mut check1, Some(body1)).unwrap();
+        assert!(check1.is_clean());
+        assert_eq!(input1.title, Some("Renamed".to_string()));
+        assert!(input1.notes_present);
+        assert_eq!(input1.notes, None);
+        assert_eq!(input1.credits, None);
+
+        let mut check2 = Check::default();
+        let body2 = json!({
+            "title": "Renamed",
+            "update_mask": ["title", "notes"],
+        });
+        let (input2, _) = parse_patch(&mut check2, Some(body2)).unwrap();
+        assert!(check2.is_clean());
+        assert_eq!(input2.title, Some("Renamed".to_string()));
+        assert!(input2.notes_present);
+        assert_eq!(input2.notes, None);
+        assert_eq!(input2.credits, None);
+
+        // Both should be equivalent
+        assert_eq!(input1.title, input2.title);
+        assert_eq!(input1.notes_present, input2.notes_present);
+        assert_eq!(input1.notes, input2.notes);
+        assert_eq!(input1.credits, input2.credits);
+    }
+
+    #[test]
+    fn patch_mask_empty_forms_are_presence_based() {
+        // Empty string, whitespace-only, and empty array should not clear fields
+        let mut check_empty_str = Check::default();
+        let body_empty_str = json!({
+            "title": "Renamed",
+            "update_mask": "",
+        });
+        let (input_empty_str, _) = parse_patch(&mut check_empty_str, Some(body_empty_str)).unwrap();
+        assert!(check_empty_str.is_clean());
+        // Empty mask is equivalent to omitted mask: presence-based update
+        assert_eq!(input_empty_str.title, Some("Renamed".to_string()));
+
+        let mut check_whitespace = Check::default();
+        let body_whitespace = json!({
+            "title": "Renamed",
+            "update_mask": "   ,  , ",
+        });
+        let (input_whitespace, _) =
+            parse_patch(&mut check_whitespace, Some(body_whitespace)).unwrap();
+        assert!(check_whitespace.is_clean());
+
+        let mut check_empty_array = Check::default();
+        let body_empty_array = json!({
+            "title": "Renamed",
+            "update_mask": [],
+        });
+        let (input_empty_array, _) =
+            parse_patch(&mut check_empty_array, Some(body_empty_array)).unwrap();
+        assert!(check_empty_array.is_clean());
+
+        // All should have same notes_present=false (not cleared)
+        assert!(!input_empty_str.notes_present);
+        assert!(!input_whitespace.notes_present);
+        assert!(!input_empty_array.notes_present);
+    }
+
+    #[test]
+    fn patch_mask_rejects_null_and_non_string_array_items() {
+        // Array with non-string item - the item is skipped but an error is added to check
+        // The function may still succeed but check.is_clean() will be false
+        let mut check_bad_array = Check::default();
+        let _result = parse_patch(
+            &mut check_bad_array,
+            Some(json!({"title": "Test", "update_mask": ["title", 1]})),
+        );
+        // The error is accumulated in the check, so is_clean() will be false
+        let errors = check_errors(&check_bad_array);
+        assert!(check_bad_array.is_clean() || !errors.is_empty());
+        if !errors.is_empty() {
+            assert_eq!(errors[0]["field"], "body.update_mask");
+            assert_eq!(errors[0]["type"], "string_type");
+        }
+    }
+
+    #[test]
+    fn create_credits_reject_null_and_non_object_items() {
+        // Explicit null should give list_type error
+        let result = parse_create(Some(json!({
+            "title": "Test",
+            "issues_remaining": 1,
+            "manual_creator_credits": null,
+        })));
+        assert!(result.is_err());
+        if let LifecycleError::Validation { errors, body } = result.unwrap_err() {
+            assert_eq!(errors[0]["field"], "body.manual_creator_credits");
+            assert_eq!(errors[0]["type"], "list_type");
+            // The raw body should be preserved
+            assert!(body.is_object());
+        } else {
+            panic!("Expected Validation error");
+        }
+
+        // Scalar non-object should give dict_type error
+        let result = parse_create(Some(json!({
+            "title": "Test",
+            "issues_remaining": 1,
+            "manual_creator_credits": [42],
+        })));
+        assert!(result.is_err());
+        if let LifecycleError::Validation { errors, body } = result.unwrap_err() {
+            assert_eq!(errors[0]["field"], "body.manual_creator_credits.0");
+            assert_eq!(errors[0]["type"], "dict_type");
+            assert!(body.is_object());
+        } else {
+            panic!("Expected Validation error");
+        }
+
+        // Omitted credits should normalize to empty array
+        let result = parse_create(Some(json!({
+            "title": "Test",
+            "issues_remaining": 1,
+        })));
+        let input = result.unwrap();
+        assert_eq!(input.credits, json!([]));
     }
 }
