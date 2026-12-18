@@ -24,11 +24,10 @@ import {
 export type CBLSourceListDiscoveryItem = components['schemas']['CblSourceListDiscoveryItem']
 
 /**
- * One source list row inside the shared catalog. Structurally identical to the
- * Add-material discovery item, but produced by the folder/search catalog
- * endpoints so a browse page can be addressed by folder and page number.
+ * One source list row inside the shared catalog, as the v2 List collection
+ * returns it. Same fields as the discovery item, but owned by the v2 contract.
  */
-export type CBLCatalogListItem = CBLSourceListDiscoveryItem
+export type CBLCatalogListItem = components['schemas']['CBLCatalogListItem']
 
 /** One immediate child folder of a shared catalog folder. */
 export interface CBLSourceFolder {
