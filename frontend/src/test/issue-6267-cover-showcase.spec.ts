@@ -64,7 +64,7 @@ test.describe('Scoped More and Reading Stats artwork (#6514)', () => {
  * workspace.
  *
  * A bounded synthetic Roll page supplies the authenticated showcase
- * projection (six and fifteen distinct creator covers). The wall paints only
+ * projection (six, seven and fifteen distinct creator covers). The wall paints only
  * the active creator's rated covers and never requests the generic ambient
  * pool.
  */
@@ -72,7 +72,7 @@ function rollCoverUrl(issueId: number): string {
   return `https://cdn.example.test/covers/${issueId}.svg`
 }
 
-function makeRollShowcaseResponse() {
+function makeRollShowcaseResponse(mikeCoverCount = 6) {
   const scene = (
     creatorKey: string,
     displayName: string,
@@ -101,7 +101,7 @@ function makeRollShowcaseResponse() {
   })
   return {
     scenes: [
-      scene('creator:9', 'Mike Chiarello', 9.2, 14, 101, 'Daredevil', (index) => 9.5 - index * 0.2, 6, ['writer', 'artist']),
+      scene('creator:9', 'Mike Chiarello', 9.2, 14, 101, 'Daredevil', (index) => 9.5 - index * 0.2, mikeCoverCount, ['writer', 'artist']),
       scene('creator:2', 'Jeff Lemire', 7.1, 20, 201, 'Animal Man', (index) => 7.5 - index * 0.1, 15, ['writer']),
     ],
     fallback: { issues: [] },
@@ -371,10 +371,11 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     page,
     allowExpectedBrowserFailures,
   }) => {
+    // Seven covers leave six usable after one failure, at the exhibit floor.
     allowExpectedBrowserFailures.allow({ category: 'console', message: 'covers/101.svg' })
     const coverRequests = await installCoverRoutes(page, 101)
     await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
-      showcase: makeRollShowcaseResponse(),
+      showcase: makeRollShowcaseResponse(7),
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
@@ -384,9 +385,13 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
       (await readWallTiles(page)).some((tile) => tile.src.includes('/covers/101.svg')),
     ).toBe(false)
     const tiles = await readWallTiles(page)
-    expect(tiles.every((tile) => /\/covers\/10[2-6]\.svg$/.test(tile.src))).toBe(true)
+    expect(tiles.every((tile) => /\/covers\/10[2-7]\.svg$/.test(tile.src))).toBe(true)
+    expect(new Set(tiles.map((tile) => tile.src)).size).toBe(6)
     await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
-    await expect(wall.getByTestId('creator-showcase-issue-list')).toContainText('Daredevil #1, rated 9.5')
-    await expect(wall.getByTestId('creator-showcase-issue-list')).not.toContainText('Animal Man')
+    const issueList = wall.getByTestId('creator-showcase-issue-list')
+    await expect(issueList.locator('li')).toHaveCount(6)
+    await expect(issueList).toContainText('Daredevil #2, rated 9.3')
+    await expect(issueList).not.toContainText('Daredevil #1')
+    await expect(issueList).not.toContainText('Animal Man')
   })
 })
