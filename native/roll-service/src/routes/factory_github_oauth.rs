@@ -8,15 +8,10 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
+    let (contract, _) = factory_github_oauth::contract_routes().split_for_parts();
     router
-        .route(
-            "/api/v2/factory/github/start",
-            get(factory_github_oauth::start),
-        )
-        .route(
-            "/api/v2/factory/github/callback",
-            get(factory_github_oauth::callback),
-        )
+        .merge(contract)
+        // Explicit non-OpenAPI OPTIONS preflight on the same documented paths.
         .route(
             "/api/v2/factory/github/session",
             get(factory_github_oauth::session).options(factory_github_oauth::options),
@@ -35,19 +30,11 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 )))]
 struct FactoryGithubOauthDoc;
 
-fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(crate::factory_github_oauth::start))
-        .routes(utoipa_axum::routes!(crate::factory_github_oauth::callback))
-        .routes(utoipa_axum::routes!(crate::factory_github_oauth::session))
-        .routes(utoipa_axum::routes!(crate::factory_github_oauth::dispatch))
-}
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // Handler-derived contract (#6765): OAuth/dispatch operations are
     // registered from their served handlers. OPTIONS preflight routes remain
     // mounted but are not public API operations.
-    let mut doc = contract_routes().into_openapi();
+    let mut doc = factory_github_oauth::contract_routes().into_openapi();
     doc = doc.merge_from(<FactoryGithubOauthDoc as utoipa::OpenApi>::openapi());
     doc
 }

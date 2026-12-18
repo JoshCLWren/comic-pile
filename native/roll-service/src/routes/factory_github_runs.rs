@@ -8,7 +8,8 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
+    let (contract, _) = factory_github_runs::contract_routes().split_for_parts();
+    router.merge(contract).route(
         "/api/v2/factory/github/runs/{run_id}",
         get(factory_github_runs::run).options(factory_github_oauth::options),
     )
