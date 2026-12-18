@@ -66,6 +66,7 @@ describe('ComicIdentity', () => {
 
   it('reports truncated story arcs and links the arc on ComicVine', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '110',
       comicvine_url: null,
       series_name: 'Alpha',
@@ -109,6 +110,7 @@ describe('ComicIdentity', () => {
 
   it('renders large cover image and expanded metadata for full intelligence', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '100',
       comicvine_url: 'https://comicvine.example/100',
       series_name: 'Alpha',
@@ -176,6 +178,7 @@ describe('ComicIdentity', () => {
 
   it('renders placeholder when cover image is missing', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '200',
       comicvine_url: null,
       series_name: 'Test Series',
@@ -203,6 +206,7 @@ describe('ComicIdentity', () => {
 
   it('handles cover image load failure gracefully', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '300',
       comicvine_url: null,
       series_name: 'Fail Series',
@@ -239,6 +243,7 @@ describe('ComicIdentity', () => {
     }))
 
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '400',
       comicvine_url: null,
       series_name: 'Many Creators',      series_id: 11,
@@ -282,6 +287,7 @@ describe('ComicIdentity', () => {
     }))
 
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '401',
       comicvine_url: null,
       series_name: 'Many Creators',
@@ -311,6 +317,7 @@ describe('ComicIdentity', () => {
 
   it('expands creator and story-arc disclosures by default once metadata loads', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '402',
       comicvine_url: null,
       series_name: 'Expanded',
@@ -344,6 +351,7 @@ describe('ComicIdentity', () => {
 
   it('names the section via aria-label when the issue title is missing', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '403',
       comicvine_url: null,
       series_name: 'Untitled Series',
@@ -375,6 +383,7 @@ describe('ComicIdentity', () => {
     }))
 
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '500',
       comicvine_url: null,
       series_name: 'Many Arcs',
@@ -424,6 +433,7 @@ describe('ComicIdentity', () => {
     }))
 
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '600',
       comicvine_url: null,
       series_name: 'Many Issues',
@@ -515,6 +525,7 @@ describe('ComicIdentity', () => {
     const coverUrl = 'https://images.example/broken-card.jpg'
     const metadataCoverUrl = 'https://images.example/working-metadata.jpg'
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '902',
       comicvine_url: null,
       series_name: 'Saga',
@@ -552,6 +563,7 @@ describe('ComicIdentity', () => {
 
   it('opens Add to ComicPile dialog when clicking add button for a missing issue', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '300',
       comicvine_url: null,
       series_name: 'Batman',
@@ -589,6 +601,7 @@ describe('ComicIdentity', () => {
 
   it('closes Add to ComicPile dialog when onClose is called', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '400',
       comicvine_url: null,
       series_name: 'Spider-Man',
@@ -635,6 +648,7 @@ describe('ComicIdentity', () => {
       total_items: 1,
     })
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '500',
       comicvine_url: null,
       series_name: 'X-Men',
@@ -681,6 +695,7 @@ describe('ComicIdentity', () => {
 
   it('handles sparse metadata gracefully', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '700',
       comicvine_url: null,
       series_name: null,
@@ -752,6 +767,7 @@ describe('ComicIdentity', () => {
 
   it('description is in a collapsible details element', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '800',
       comicvine_url: null,
       series_name: 'Test',
@@ -780,6 +796,7 @@ describe('ComicIdentity', () => {
 
   it('story arcs section is collapsible via details/summary', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '900',
       comicvine_url: null,
       series_name: 'Test',
@@ -815,6 +832,7 @@ describe('ComicIdentity', () => {
 
   it('story arc issue list reflows with the page instead of a clipped nested scroller', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '1101',
       comicvine_url: null,
       series_name: 'Test',
@@ -854,6 +872,7 @@ describe('ComicIdentity', () => {
 
   it('creators section is collapsible via details/summary', async () => {
     servedIntelligence = ({
+      metadata_status: 'complete',
       comicvine_issue_id: '1000',
       comicvine_url: null,
       series_name: 'Test',
@@ -900,6 +919,7 @@ describe('ComicIdentity', () => {
 
     it('preserves portrait cover geometry data attributes on a narrow phone viewport', async () => {
       servedIntelligence = ({
+        metadata_status: 'complete',
         comicvine_issue_id: '9001',
         comicvine_url: null,
         series_name: 'Phone Test',
@@ -933,6 +953,7 @@ describe('ComicIdentity', () => {
 
     it('updates cover geometry to intrinsic aspect ratio after the image loads on a narrow phone viewport', async () => {
       servedIntelligence = ({
+        metadata_status: 'complete',
         comicvine_issue_id: '9002',
         comicvine_url: null,
         series_name: 'Phone Intrinsic',
