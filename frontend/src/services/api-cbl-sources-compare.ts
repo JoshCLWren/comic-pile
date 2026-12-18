@@ -7,7 +7,7 @@
  * rename has to be handled by the mapping below instead of leaking into the UI.
  */
 import type {
-  CompareCblSourcesV2Response,
+  CompareCblSourcesResponse as CompareCblSourcesV2Response,
   GetReadingListCblCandidatesResponse,
 } from '../generated/nativeV2Client'
 

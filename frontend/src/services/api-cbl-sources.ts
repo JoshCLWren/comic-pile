@@ -11,8 +11,8 @@ import {
 } from './cblSourcesQuery'
 
 import type {
-  CompareCblSourcesV2Request,
-  CompareCblSourcesV2Response,
+  CompareCblSourcesRequest as CompareCblSourcesV2Request,
+  CompareCblSourcesResponse as CompareCblSourcesV2Response,
   GetReadingListCblCandidatesResponse,
 } from '../generated/nativeV2Client'
 import {
