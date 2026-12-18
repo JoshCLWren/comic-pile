@@ -346,7 +346,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     const fallbackName = '[DC] [2025]'
     const fallbackPath = `/mnt/bigdata/${fallbackSearch}/CBL-ReadingLists`
     const revision = `rev-${suffix}`
-    const repository = `e2e-fallback-${suffix}`
+    const repository = `cbl-e2e-${suffix}`
 
     // The shared catalog has no public create operation: seed one active source
     // with only metadata-tag names and one with a raw mirror path so both the
