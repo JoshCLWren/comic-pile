@@ -584,12 +584,20 @@ mod tests {
                 operation["operationId"].as_str().is_some(),
                 "missing generated operationId for {method} {path}"
             );
-            assert!(
-                operation["responses"]
-                    .as_object()
-                    .is_some_and(|responses| responses.keys().any(|code| code.starts_with('2'))),
-                "missing 2xx response for {method} {path}"
-            );
+            let responses = operation["responses"]
+                .as_object()
+                .expect("documented operation responses");
+            if !responses.keys().any(|code| code.starts_with('2')) {
+                // Browser navigation operations (the GitHub OAuth start and
+                // callback) answer with a redirect instead of a JSON success
+                // body. Only a safe GET may publish that shape, and a
+                // redirect-only operation must document 303 See Other.
+                assert_eq!(method, "get", "missing 2xx response for {method} {path}");
+                assert!(
+                    responses.contains_key("303"),
+                    "redirect-only operation must document 303 See Other: {method} {path}"
+                );
+            }
         }
         assert!(document["components"]["securitySchemes"]["HTTPBearer"].is_object());
     }

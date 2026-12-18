@@ -8,20 +8,19 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
-        "/api/v2/factory/github/runs/{run_id}",
-        get(factory_github_runs::run).options(factory_github_oauth::options),
-    )
+    let (contract, _) = factory_github_runs::contract_routes().split_for_parts();
+    router.merge(contract)
 }
+
+#[derive(utoipa::OpenApi)]
+#[openapi(components(schemas(crate::factory_github_runs::FactoryRunResponse)))]
+struct FactoryGithubRunsDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    utoipa::openapi::OpenApi::default()
-}
-
-/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
-/// contract. Declared next to the handler so this slice changes only its own
-/// file; `build.rs` aggregates the declarations.
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &["/api/v2/factory/github/runs/{run_id}"]
+    // Handler-derived contract (#6765): the operator run read is registered
+    // from its served handler. OPTIONS stays mounted for CORS preflight but is
+    // not a public API operation.
+    let mut doc = crate::factory_github_runs::contract_routes().into_openapi();
+    doc = doc.merge_from(<FactoryGithubRunsDoc as utoipa::OpenApi>::openapi());
+    doc
 }
