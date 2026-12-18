@@ -36,10 +36,10 @@ export function ReadingListHero({ view, cardsByIssue, totalEntryCount, skippedUn
   const isEmpty = entries.length === 0
   const activeComplete = !isEmpty && active.length > 0 && readCount === active.length
   const isComplete = activeComplete && skippedUnread === 0
-  const modeLabel = view.mode === 'strict' ? 'Strict order' : 'Loose order'
+  const modeLabel = view.mode === 'strict' ? 'Strict order' : view.mode === 'unordered' ? 'Any order' : 'Loose order'
   const percent = active.length === 0 ? 0 : Math.round((readCount / active.length) * 100)
   const next = view.mode === 'strict' ? available[0] ?? null : null
-  const looseEligible = view.mode === 'loose' ? available : []
+  const eligibleNow = view.mode === 'strict' ? [] : available
   const firstBlockedReason = blocked?.explanation?.blocking_reasons?.[0]
 
   return (
@@ -132,13 +132,13 @@ export function ReadingListHero({ view, cardsByIssue, totalEntryCount, skippedUn
         </div>
       )}
 
-      {looseEligible.length > 0 && (
+      {eligibleNow.length > 0 && (
         <div className="mt-4" data-testid="reading-list-loose-eligible">
           <p className="text-[11px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]">
-            Eligible now ({looseEligible.length})
+            Eligible now ({eligibleNow.length})
           </p>
           <ul className="mt-2 flex flex-wrap gap-2">
-            {looseEligible.map((entry) => (
+            {eligibleNow.map((entry) => (
               <li key={entry.id}>
                 <Link
                   to={`/thread/${entry.thread_id}?issue=${entry.issue_id}#issue-${entry.issue_id}`}

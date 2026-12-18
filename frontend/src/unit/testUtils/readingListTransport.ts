@@ -35,8 +35,14 @@ export function installReadingListTransport(handlers: HandlerMap = {}): ReadingL
   const original = api.defaults.adapter
   // The axios request interceptor fetches a CSRF token before unsafe methods;
   // answer it so a missing test stub is the only unhandled request.
+  // The Custom CBL builder also reads the reader's preferred default list mode
+  // on mount (#7229); answer it with the unset-default shape for the same
+  // reason. Suites may override either entry through `handlers`.
   const served: HandlerMap = {
     'GET /api/v2/auth/csrf': () => ({ data: { csrf_token: 'reading-list-csrf' } }),
+    'GET /api/v2/users/me/preferences': () => ({
+      data: { user_id: 1, default_reading_list_mode: 'strict' },
+    }),
     ...handlers,
   }
   const ledger = installNetworkLedger(api, { handlers: served })

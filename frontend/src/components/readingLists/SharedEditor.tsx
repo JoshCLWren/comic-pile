@@ -132,13 +132,14 @@ function PersonalControls({ list }: { list: CustomCBL }) {
       <div className="flex flex-wrap items-end gap-2">
         <label>My reading order <select className={field} value={mode} onChange={e => {
           const next = e.target.value
-          if (next === 'strict' || next === 'loose') {
+          if (next === 'strict' || next === 'loose' || next === 'unordered') {
             setDraftMode(next)
             personal.reset()
           }
         }}>
           <option value="strict">Strict</option>
           <option value="loose">Loose</option>
+          <option value="unordered">Any order</option>
         </select></label>
         <button type="button" className={action} disabled={mode === list.mode || !list.updated_at}
           onClick={() => write('mode', mode, list.entries)}>Save my reading order</button>
@@ -271,7 +272,7 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
     <div className="flex flex-wrap gap-2">
       <label>Name <input className={field} aria-label="Name" maxLength={200} value={current.name} onChange={e => update({ name: e.target.value })} /></label>
       <label>Description <textarea className={field} aria-label="Description" value={current.description ?? ''} onChange={e => update({ description: e.target.value })} /></label>
-      <label>Default for new adoptions <select className={field} value={current.mode} onChange={e => update({ mode: e.target.value })}><option value="strict">Strict</option><option value="loose">Loose</option></select></label>
+      <label>Default for new adoptions <select className={field} value={current.mode} onChange={e => update({ mode: e.target.value })}><option value="strict">Strict</option><option value="loose">Loose</option><option value="unordered">Any order</option></select></label>
     </div>
     {current.entries.map((item, index) => <div key={item.id} className="flex flex-wrap items-center gap-2">
       {labels.get(item.id) ?? `Issue ${item.issue_id}`}

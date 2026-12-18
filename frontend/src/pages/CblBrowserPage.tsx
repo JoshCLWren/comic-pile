@@ -365,11 +365,13 @@ export default function CblBrowserPage() {
   })
 
   const finishCommit = async (committed: CBLAdoptionCommitResult, variables: Submission, stillOwner: () => boolean) => {
+    if (!stillOwner()) return
+    const stillViewingSource = () => stillOwner() && viewedSourceIdRef.current === variables.sourceId
     const listId = canonicalListId(committed)
     if (listId === null) {
       // A response without the canonical list identity is not a successful
       // adoption. Never navigate to the legacy compatibility plan.
-      if (viewedSourceIdRef.current === variables.sourceId) setCommitMissingListId(true)
+      if (stillViewingSource()) setCommitMissingListId(true)
       return
     }
     const link: OwnedCblListLink = {
@@ -380,13 +382,15 @@ export default function CblBrowserPage() {
       revisionSha: variables.preview.source.revision_sha,
     }
     saveOwnedCblList(link)
-    setOwnedLink(link)
-    restoredLinkRef.current = `${link.sourceId}:${link.listId}`
+    if (stillViewingSource()) {
+      setOwnedLink(link)
+      restoredLinkRef.current = `${link.sourceId}:${link.listId}`
+    }
     // The write is real no matter which source the view shows, so the caches
     // must learn the canonical list. Navigation still belongs to the view the
     // reader was on: Back during the awaits must not hijack it.
     await applyCommittedCblAdoption(queryClient, listId)
-    if (stillOwner() && viewedSourceIdRef.current === variables.sourceId) {
+    if (stillViewingSource()) {
       setCommitMissingListId(false)
       navigate(`/reading-lists/${listId}`)
     }
@@ -903,18 +907,6 @@ export default function CblBrowserPage() {
 
       {deepLinkedListId !== null ? (
         <div className="space-y-4">
-          <CblSourceDetailPanel
-            listId={deepLinkedListId}
-            {...(isObject(location.state) && isString(location.state.from)
-              ? {}
-              : {
-                  backHref: browseHref(folder, submittedQuery, page, discover),
-                  // `CblSourceDetailPanel` already prefixes "Back to", so the
-                  // label is the destination only — at the root too.
-                  backLabel: 'results',
-                })}
-          />
-
           {previewError && (
             <p role="alert" className="text-sm text-[var(--theme-danger)]">
               {previewError}
@@ -1179,6 +1171,18 @@ export default function CblBrowserPage() {
           )}
         </section>
       )}
+
+          <CblSourceDetailPanel
+            listId={deepLinkedListId}
+            {...(isObject(location.state) && isString(location.state.from)
+              ? {}
+              : {
+                  backHref: browseHref(folder, submittedQuery, page, discover),
+                  // `CblSourceDetailPanel` already prefixes "Back to", so the
+                  // label is the destination only — at the root too.
+                  backLabel: 'results',
+                })}
+          />
         </div>
       ) : (
         <>
@@ -1392,7 +1396,7 @@ export default function CblBrowserPage() {
         consequenceLine={overlapNotice ? [consequenceLine, overlapNotice].filter(Boolean).join(' ') : consequenceLine}
         beforeLine={
           ownedLink
-            ? `Reading List #${ownedLink.listId} · ${ownedListQuery.data?.issue_count ?? 'saved'} issues`
+            ? `${ownedListQuery.data?.name?.trim() || 'Your Reading List'} · ${ownedListQuery.data?.issue_count ?? 'saved'} ${ownedListQuery.data?.issue_count === 1 ? 'issue' : 'issues'}`
             : 'No Reading List has been created for this source yet.'
         }
         afterLine={

@@ -43,8 +43,8 @@ test.describe('CBL add/update into an owned Reading List', () => {
     ).toBeVisible()
 
     // Explicit confirmation boundary: cancel writes nothing.
-    await page.getByRole('button', { name: 'Add this reading order' }).click()
-    await expect(page.getByRole('heading', { name: 'Add this reading order?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Add to my reading lists' }).click()
+    await expect(page.getByRole('heading', { name: 'Add to my reading lists?' })).toBeVisible()
     await expect(
       page.getByText(/Add Ultimate Universe to a new Reading List you own/),
     ).toBeVisible()
@@ -58,8 +58,11 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await firstIssue.uncheck()
     await expect(firstIssue).not.toBeChecked()
 
-    await page.getByRole('button', { name: 'Add this reading order' }).click()
-    await page.getByRole('button', { name: 'Add reading order' }).click()
+    await page.getByRole('button', { name: 'Add to my reading lists' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Add to my reading lists' })
+      .click()
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
     // Let the Reading List page commit before reopening: a same-tick goBack
     // would keep the CBL page mounted and its local customization state alive.
@@ -73,7 +76,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     // Reopen the same CBL: the linked owned list ID and saved choice return.
     await reopenSource(page)
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
-      'Previously added. Linked to Reading List #900',
+      'Previously added. Linked to your Reading List.',
     )
     // Reopening can restore the customization panel already expanded.
     const customizeToggle = page.getByRole('button', { name: /^(Customize|Hide customization)$/ })
@@ -89,7 +92,8 @@ test.describe('CBL add/update into an owned Reading List', () => {
     // A second update targets the same canonical list with a version guard.
     await page.getByRole('button', { name: 'Update this Reading List' }).click()
     await expect(page.getByRole('heading', { name: 'Update this Reading List?' })).toBeVisible()
-    await expect(page.getByRole('dialog')).toContainText('Reading List #900')
+    await expect(page.getByRole('dialog')).toContainText('Update “Ultimate Universe”')
+    await expect(page.getByRole('dialog')).not.toContainText('Reading List #')
     await page.getByRole('button', { name: 'Cancel' }).click()
     expect(commits).toHaveLength(1)
 
@@ -281,12 +285,15 @@ test.describe('CBL add/update into an owned Reading List', () => {
       page.getByTestId('cbl-source-detail').getByRole('heading', { name: 'Ultimate Universe' }),
     ).toBeVisible()
 
-    await page.getByRole('button', { name: 'Add this reading order' }).click()
+    await page.getByRole('button', { name: 'Add to my reading lists' }).click()
     const graphDialog = page.getByTestId('reading-graph-overlap-dialog')
     await expect(graphDialog).toBeVisible()
     await graphDialog.getByRole('radio', { name: /Continue Ultimate Spider-Man/ }).click()
     await graphDialog.getByRole('button', { name: 'Use these choices' }).click()
-    await page.getByRole('button', { name: 'Add reading order' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Add to my reading lists' })
+      .click()
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
     // Let the Reading List page commit before reopening: a same-tick goBack
     // would keep the CBL page mounted and its local customization state alive.
@@ -302,7 +309,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     // Reopen with the same source fingerprint: the saved overlap decision is restored.
     await reopenSource(page)
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
-      'Previously added. Linked to Reading List #900',
+      'Previously added. Linked to your Reading List.',
     )
     await page.getByRole('button', { name: 'Review series decisions' }).click()
     const restoredDialog = page.getByTestId('reading-graph-overlap-dialog')
@@ -401,8 +408,11 @@ test.describe('CBL add/update into an owned Reading List', () => {
     const firstIssue = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
     await firstIssue.uncheck()
 
-    await page.getByRole('button', { name: 'Add this reading order' }).click()
-    await page.getByRole('button', { name: 'Add reading order' }).click()
+    await page.getByRole('button', { name: 'Add to my reading lists' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Add to my reading lists' })
+      .click()
     // Recovery replays the frozen request and lands on the one canonical list.
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
     await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
@@ -416,7 +426,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     // Reopening the source shows the single linked list, not a second add.
     await reopenSource(page)
     await expect(page.getByTestId('cbl-owned-list')).toContainText(
-      'Previously added. Linked to Reading List #900',
+      'Previously added. Linked to your Reading List.',
     )
   })
 })
@@ -451,14 +461,17 @@ test('a lost adoption response remains recoverable by explicit exact retry after
   await button('Show issues for Ultimate Spider-Man').click()
   const issue = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
   await issue.uncheck()
-  await button('Add this reading order').click()
-  await button('Add reading order').click()
+  await button('Add to my reading lists').click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Add to my reading lists', exact: true })
+    .click()
   await expect(button('Retry original save')).toBeVisible()
   await issue.check()
   await page.reload()
   await expect(button('Retry original save')).toBeVisible()
   expect(requests).toHaveLength(2)
-  await expect(button('Add this reading order')).toBeDisabled()
+  await expect(button('Add to my reading lists')).toBeDisabled()
   await button('Retry original save').click()
   await expect(page).toHaveURL(/\/reading-lists\/900$/)
   expect(requests).toHaveLength(3)

@@ -42,6 +42,8 @@ function saveReply(): LedgerResponse {
 function installTransport() {
   ledger = installNetworkLedger(api, {
     handlers: {
+      // The builder reads the reader's preferred default list mode on mount (#7229).
+      'GET /api/v2/users/me/preferences': () => ({ data: { user_id: 1, default_reading_list_mode: currentList.mode } }),
       [`GET ${LIST_PATH}`]: () => ({ data: [{
         id: currentList.id,
         name: currentList.name,

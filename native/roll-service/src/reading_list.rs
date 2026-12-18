@@ -163,8 +163,9 @@ pub(crate) fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
     match mode.unwrap_or("strict") {
         "strict" => Ok("strict".to_string()),
         "loose" => Ok("loose".to_string()),
+        "unordered" => Ok("unordered".to_string()),
         _ => Err(ApiError::BadRequest(
-            "mode must be strict or loose".to_string(),
+            "mode must be strict, loose, or unordered".to_string(),
         )),
     }
 }
@@ -377,8 +378,13 @@ pub async fn create_reading_list(
         ));
     }
     let name = validate_name(&request.name)?;
-    let mode = validate_mode(request.mode.as_deref())?;
     let mut conn = db::checkout(&state).await?;
+    let mode = if let Some(mode) = request.mode.as_deref() {
+        validate_mode(Some(mode))?
+    } else {
+        let pref = crate::preferences::default_reading_list_mode(&conn, user.id()).await?;
+        validate_mode(Some(&pref))?
+    };
     let tx = conn
         .build_transaction()
         .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
@@ -1291,6 +1297,7 @@ mod tests {
         assert_eq!(validate_mode(None).unwrap(), "strict");
         assert_eq!(validate_mode(Some("loose")).unwrap(), "loose");
         assert_eq!(validate_mode(Some("strict")).unwrap(), "strict");
+        assert_eq!(validate_mode(Some("unordered")).unwrap(), "unordered");
     }
 
     #[test]

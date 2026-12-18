@@ -24,6 +24,22 @@ fn batch_bounds_match_the_canonical_python_request() {
 }
 
 #[test]
+fn list_mode_projects_every_personal_mode_without_conflating_unordered() {
+    for mode in ["strict", "loose", "unordered"] {
+        assert_eq!(
+            serde_json::to_value(list_mode_from_str(mode)).expect("mode serializes"),
+            serde_json::json!(mode),
+            "{mode} must project as itself"
+        );
+    }
+    // Unknown legacy values keep the historical strict projection.
+    assert_eq!(
+        serde_json::to_value(list_mode_from_str("unknown")).expect("mode serializes"),
+        serde_json::json!("strict")
+    );
+}
+
+#[test]
 fn batch_response_exposes_the_deployment_evaluator() {
     for (evaluator, wire_value) in [
         (BoundaryEvaluator::Enabled, "enabled"),

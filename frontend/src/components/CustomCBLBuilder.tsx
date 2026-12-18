@@ -1,5 +1,6 @@
 import { ReadingListReader } from './ReadingListReader'
 import { useSharedListLookup } from './readingLists/sharedDefinitionQueries'
+import { PreferredDefaultListMode } from './readingLists/PreferredDefaultListMode'
 import { SharedEditor } from './readingLists/SharedEditor'
 import { SharedDefinitionCheck } from './readingLists/SharedDefinitionCheck'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -18,6 +19,7 @@ import {
   type ReadingListEntryIntent, type ReadingListGate, type ReadingListMode, type ReadingListPredecessorChange,
   type ReplacementUndoSnapshot,
 } from '../services/api-custom-cbl'
+import { preferencesApi } from '../services/api-preferences'
 import type { IssueReadRateResponse } from '../services/issueCardsApi'
 import { cblSourcesApi, type CBLSourceListDiscoveryItem } from '../services/api-cbl-sources'
 import CblReplaceReviewPanel from './CblReplaceReviewPanel'
@@ -121,6 +123,34 @@ export default function CustomCBLBuilder({
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [mode, setMode] = useState<ReadingListMode>(DEFAULT_MODE)
+  // #7229: the reader-owned preferred default for future new lists. The
+  // preference is account-level, so it is read once per mount; `null` means
+  // it has not loaded (or failed) and the strict default stands. Changing it
+  // here persists it through the same preferences endpoint the backend reads
+  // on creation and adoption.
+  const [preferredDefaultMode, setPreferredDefaultMode] = useState<ReadingListMode | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    preferencesApi.get().then((prefs) => {
+      const m = prefs?.default_reading_list_mode
+      if (!cancelled && (m === 'strict' || m === 'loose' || m === 'unordered')) {
+        setPreferredDefaultMode(m)
+      }
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  // A new, unsaved list preselects the preferred default; a loaded list keeps
+  // its own mode.
+  useEffect(() => {
+    if (preferredDefaultMode === null || loadedListId !== null) return
+    setMode((current) => (current === DEFAULT_MODE ? preferredDefaultMode : current))
+  }, [preferredDefaultMode, loadedListId])
+  const savePreferredDefaultMode = (next: ReadingListMode) => {
+    setPreferredDefaultMode(next)
+    preferencesApi.patch({ default_reading_list_mode: next }).catch(() => {
+      // Keep the local choice visible; a later reload reconciles with the server.
+    })
+  }
   const [entries, setEntries] = useState<CustomCBLEntry[]>([])
   const [entrySearch, setEntrySearch] = useState('')
   const [entryPage, setEntryPage] = useState(0)
@@ -299,7 +329,7 @@ export default function CustomCBLBuilder({
       setLoadedListId(null)
       setName('')
       setDescription('')
-      setMode(DEFAULT_MODE)
+      setMode(preferredDefaultMode ?? DEFAULT_MODE)
       setEntries([])
       setMessage('Custom CBL deleted.')
     },
@@ -880,7 +910,7 @@ export default function CustomCBLBuilder({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 id="custom-cbl-heading" ref={customCBLHeadingRef} tabIndex={-1} className="text-sm font-black text-[var(--theme-text-primary)]">Custom CBLs</h3>
-          <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Build one ordered list of real comics, choose a strict or loose reading order, and add optional waits.</p>
+          <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Build one personal list of real comics, choose strict, loose, or any-order reading, and add optional waits.</p>
         </div>
         <button type="button" onClick={() => setOpen((value) => !value)} disabled={disabled || isPending} className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50" aria-expanded={open}>
           {open ? 'Close custom CBLs' : 'Create or edit custom CBL'}
@@ -893,6 +923,8 @@ export default function CustomCBLBuilder({
             <input aria-label="New custom CBL name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="New custom CBL name" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
             <button type="submit" disabled={!newName.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">Create</button>
           </form>
+
+          <PreferredDefaultListMode value={preferredDefaultMode ?? DEFAULT_MODE} onChange={savePreferredDefaultMode} />
 
           {(listsQuery.data?.length ?? 0) > 0 && (
             <label className="block text-sm font-medium text-[var(--theme-text-primary)]">
@@ -933,7 +965,7 @@ export default function CustomCBLBuilder({
 
               <fieldset disabled={disabled || isPending} className="rounded-xl border border-[var(--theme-border)] p-3">
                 <legend className="px-1 text-sm font-medium text-[var(--theme-text-primary)]">List mode</legend>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <label className="flex items-start gap-2 text-sm text-[var(--theme-text-primary)]">
                     <input type="radio" name="custom-cbl-mode" value="strict" checked={mode === 'strict'} onChange={() => setMode('strict')} className="mt-1 h-4 w-4" />
                     <span>
@@ -945,14 +977,24 @@ export default function CustomCBLBuilder({
                     <input type="radio" name="custom-cbl-mode" value="loose" checked={mode === 'loose'} onChange={() => setMode('loose')} className="mt-1 h-4 w-4" />
                     <span>
                       <span className="font-bold">Loose</span>
-                      <span className="block text-xs text-[var(--theme-text-muted)]">Entries stand alone unless you add a wait. Placement never blocks progress in another series.</span>
+                      <span className="block text-xs text-[var(--theme-text-muted)]">Each series can move on its own in series order. Only the waits you add block an issue.</span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm text-[var(--theme-text-primary)]">
+                    <input type="radio" name="custom-cbl-mode" value="unordered" checked={mode === 'unordered'} onChange={() => setMode('unordered')} className="mt-1 h-4 w-4" />
+                    <span>
+                      <span className="font-bold">Any order</span>
+                      <span className="block text-xs text-[var(--theme-text-muted)]">A collection, not a sequence. Issues can be read in any order unless an explicit wait, prerequisite, exclusion, or release date applies.</span>
                     </span>
                   </label>
                 </div>
                 {mode === 'strict' && (
                   <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Strict lists warn when you leave out unread issues from a series you placed here; saving does not silently gate the omitted issues.</p>
                 )}
-                {mode === 'loose' && persisted && (persisted.mode ?? DEFAULT_MODE) === 'strict' && <p className="mt-2 text-xs font-bold text-[var(--theme-warning)]">Loose order removes the continuity waits that keep spoilers behind earlier issues. Saving asks you to confirm every removed wait.</p>}
+                {mode === 'unordered' && (
+                  <p className="mt-2 text-xs text-[var(--theme-text-muted)]">Any order does not add list position or series-order waits. Explicit waits and reader prerequisites still apply.</p>
+                )}
+                {(mode === 'loose' || mode === 'unordered') && persisted && (persisted.mode ?? DEFAULT_MODE) === 'strict' && <p className="mt-2 text-xs font-bold text-[var(--theme-warning)]">Changing away from strict order removes continuity waits that keep spoilers behind earlier issues. Saving asks you to confirm every removed wait.</p>}
               </fieldset>
 
               <ReadingListOrderCorrection
@@ -1270,11 +1312,9 @@ export default function CustomCBLBuilder({
                         }}
                         onCancel={closeReplaceReview}
                         onUndo={undoPayload || replacementUndo ? undoReplacement : undefined}
+                        busy={replaceMutation.isPending}
+                        error={replaceError}
                       />
-                    )}
-
-                    {replaceError && (
-                      <p role="alert" className="text-sm text-[var(--theme-danger)]">{replaceError}</p>
                     )}
                   </div>
                 )}
