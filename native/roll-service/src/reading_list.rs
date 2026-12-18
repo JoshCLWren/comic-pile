@@ -239,7 +239,6 @@ pub(crate) type ReadingListRow = (
     Option<String>,
     Option<String>,
     Option<String>,
-    Option<String>,
 );
 
 pub(crate) async fn load_list(
@@ -247,14 +246,7 @@ pub(crate) async fn load_list(
     list_id: i32,
     user_id: i32,
 ) -> Result<Option<ReadingListRow>, ApiError> {
-    let row = conn
-        .query_opt(
-            crate::reading_list_summary::LIST_METADATA_SQL,
-            &[&list_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(row.map(|row| {
+    Ok(query_list_row(conn, list_id, user_id).await?.map(|row| {
         (
             row.get(0),
             row.get(1),
@@ -268,9 +260,21 @@ pub(crate) async fn load_list(
             row.get(9),
             row.get(10),
             row.get(11),
-            row.get(12),
         )
     }))
+}
+
+async fn query_list_row(
+    conn: &impl deadpool_postgres::GenericClient,
+    list_id: i32,
+    user_id: i32,
+) -> Result<Option<tokio_postgres::Row>, ApiError> {
+    conn.query_opt(
+        crate::reading_list_summary::LIST_METADATA_SQL,
+        &[&list_id, &user_id],
+    )
+    .await
+    .map_err(db::query_error)
 }
 
 fn parse_json_or_none(value: Option<String>) -> Option<serde_json::Value> {
@@ -474,7 +478,6 @@ pub async fn create_reading_list(
             row.get(2),
             entries.len() as i32,
             0,
-            None,
             None,
             None,
             None,
@@ -1001,7 +1004,7 @@ pub async fn read_reading_list(
     Path(list_id): Path<i32>,
 ) -> Result<Json<ReadingListReader>, ApiError> {
     let conn = db::checkout(&state).await?;
-    let Some(row) = load_list(&conn, list_id, user.id()).await? else {
+    let Some(row) = query_list_row(&conn, list_id, user.id()).await? else {
         return Err(ApiError::NotFound("Reading List not found".to_string()));
     };
     let entries = load_entries_conn(&conn, list_id).await?;
@@ -1131,10 +1134,10 @@ pub async fn read_reading_list(
         });
     }
     Ok(Json(ReadingListReader {
-        catalog_name: row.12,
-        list_id: row.0,
-        name: row.1,
-        mode: row.3,
+        catalog_name: row.get(12),
+        list_id: row.get(0),
+        name: row.get(1),
+        mode: row.get(3),
         entries: projected,
     }))
 }
