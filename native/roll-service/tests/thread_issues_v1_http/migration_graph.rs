@@ -101,7 +101,13 @@ async fn conversion_of_existing_issues_cannot_restore_a_cycle_through_an_exclusi
     assert_eq!(graph["status"], "ok", "{graph}");
     let (status, roll) = send(
         &state,
-        authed("GET", "/api/v2/roll/eligible-issue-ids", &token, &csrf, None),
+        authed(
+            "GET",
+            "/api/v2/roll/eligible-issue-ids",
+            &token,
+            &csrf,
+            None,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{roll}");
