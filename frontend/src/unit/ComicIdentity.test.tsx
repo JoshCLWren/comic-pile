@@ -1009,6 +1009,7 @@ describe('ComicIdentity', () => {
 
       await act(async () => {
         heldRequest.resolve({
+          metadata_status: 'complete',
           comicvine_issue_id: '9003',
           comicvine_url: null,
           series_name: 'Transition Test',
