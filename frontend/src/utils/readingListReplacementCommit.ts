@@ -88,7 +88,7 @@ export function buildReplacementCommitPayload(
 ): ReplacementCommitPayload {
   const { list, preview, sourceListId, intent, reviewedEntries } = input
   const saved = new Map(list.entries.map((entry) => [entry.issue_id, entry]))
-  const entryIntents: Record<number, ReplacementEntryIntent> = {}
+  const entryIntents: Record<string, ReplacementEntryIntent> = {}
   for (const issueId of intent.selectedIssueIds) {
     const entry = saved.get(issueId)
     if (!entry) continue
