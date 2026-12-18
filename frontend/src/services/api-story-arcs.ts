@@ -1,4 +1,4 @@
-import type { components } from '../generated/openapi'
+import type { components, paths } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 
@@ -25,13 +25,14 @@ export interface StoryArcGroupPage {
  */
 export function createStoryArcsApi(client: HttpClient) {
   return {
-    listGroups: (page: StoryArcGroupPage = {}) =>
-      typedOperation(client, 'get', '/api/v2/storyArcGroups', {
-        query: {
-          ...(page.page_size === undefined ? {} : { page_size: page.page_size }),
-          ...(page.page_token == null ? {} : { page_token: page.page_token }),
-        },
-      }),
+    listGroups: (page: StoryArcGroupPage = {}) => {
+      const query: NonNullable<paths['/api/v2/storyArcGroups']['get']['parameters']['query']> = {}
+      if (page.page_size !== undefined) query.page_size = page.page_size
+      if (page.page_token !== undefined && page.page_token !== null) {
+        query.page_token = page.page_token
+      }
+      return typedOperation(client, 'get', '/api/v2/storyArcGroups', { query })
+    },
     createReadingList: (payload: StoryArcReadingListCreate) =>
       typedOperation(client, 'post', '/api/v2/storyArcGroups:createReadingList', { body: payload }),
   }
