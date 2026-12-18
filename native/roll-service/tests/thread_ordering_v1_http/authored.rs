@@ -94,7 +94,11 @@ async fn black_hammer_authored_order_beats_partially_covered_natural_positions()
     assert_eq!(status, StatusCode::OK, "{boundary:?}");
     let explanation = &boundary["threads"][&boundary_key];
     assert_eq!(explanation["state"], "available", "{boundary:?}");
-    assert_eq!(explanation["next"]["issue"]["issue_id"], json!(thirteen), "{boundary:?}");
+    assert_eq!(
+        explanation["next"]["issue"]["issue_id"],
+        json!(thirteen),
+        "{boundary:?}"
+    );
 
     // The authored reverse is valid, but an explicit contradiction is not.
     let (status, rejected) = send(
@@ -157,7 +161,10 @@ async fn black_hammer_authored_order_beats_partially_covered_natural_positions()
     .await;
     assert_eq!(status, StatusCode::OK, "{future_boundary:?}");
     let future_explanation = &future_boundary["threads"][&boundary_key];
-    assert_eq!(future_explanation["state"], "blocked", "{future_boundary:?}");
+    assert_eq!(
+        future_explanation["state"], "blocked",
+        "{future_boundary:?}"
+    );
     assert_eq!(
         future_explanation["next"]["issue"]["issue_id"],
         json!(thirteen),

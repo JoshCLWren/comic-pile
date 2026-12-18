@@ -38,7 +38,10 @@ fn thread_inputs(issues: &[(i32, i32, &str)]) -> OptionInputs {
 fn assert_frontier_sequence(mut source: OptionInputs, expected: &[i32]) {
     for &next in expected {
         let validated = ValidatedReadingInputs::new(source.clone(), &BTreeMap::new()).unwrap();
-        assert_eq!(validated.next_unread_by_thread().get(&1).copied(), Some(next));
+        assert_eq!(
+            validated.next_unread_by_thread().get(&1).copied(),
+            Some(next)
+        );
         let frontiers = validated.frontier_blockers().unwrap();
         let frontier = frontiers
             .iter()
@@ -107,11 +110,17 @@ fn reversed_strict_pair_keeps_the_authored_frontier_and_natural_fallback() {
     let has_fallback = edges
         .iter()
         .any(|edge| edge.source_issue_id == 112 && edge.target_issue_id == 113);
-    assert!(has_fallback, "the natural #12 -> #12.5 fallback must survive: {edges:?}");
+    assert!(
+        has_fallback,
+        "the natural #12 -> #12.5 fallback must survive: {edges:?}"
+    );
     let vetoes_authored = edges
         .iter()
         .any(|edge| edge.source_issue_id == 113 && edge.target_issue_id == 114);
-    assert!(!vetoes_authored, "the fallback must not veto the authored #13 frontier: {edges:?}");
+    assert!(
+        !vetoes_authored,
+        "the fallback must not veto the authored #13 frontier: {edges:?}"
+    );
     assert_frontier_sequence(source, &[114, 112, 113]);
 }
 
@@ -131,10 +140,10 @@ fn consistent_overlapping_strict_lists_share_one_authored_frontier() {
             entries: entries
                 .into_iter()
                 .map(|issue_id| ReadingEntry {
-                issue_id,
-                gate: "none".into(),
-                skipped: false,
-            })
+                    issue_id,
+                    gate: "none".into(),
+                    skipped: false,
+                })
                 .collect(),
             overlap_decisions: vec![],
         });
