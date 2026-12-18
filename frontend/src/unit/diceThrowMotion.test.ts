@@ -187,12 +187,27 @@ describe('seeded throw launch context (#7234)', () => {
         remaining, start, GOAL, velocity, 6, launch, acceleration,
       )
       expect(duration).toBeGreaterThanOrEqual(MIN_THROW_LANDING_MS)
-      expect(duration).toBeLessThanOrEqual(DURATION)
+      expect(duration).toBeLessThan(DURATION)
       expect(duration).toBeGreaterThan(remaining)
       const plan = createThrowLanding(start, GOAL, velocity, duration, 6, launch, acceleration)
       expect(quaternionAngleBetween(sampleThrowLandingQuaternion(plan, 0), start)).toBeLessThan(1e-6)
       expect(quaternionAngleBetween(sampleThrowLandingQuaternion(plan, duration), quaternionFromEuler(GOAL))).toBeLessThan(1e-6)
     }
+  })
+
+  it('never restarts a full envelope when a late landing cannot meet the peak-speed bound', () => {
+    const launch = createDiceLaunchContext(0.15, -0.35, 0.27)
+    const start = quaternionFromEuler(START)
+    const goal = quaternionFromEuler(GOAL)
+    const delta = quaternionLog(quaternionMultiply(goal, quaternionConjugate(start)))
+    const theta = magnitude(delta)
+    const axis = { x: delta.x / theta, y: delta.y / theta, z: delta.z / theta }
+    // A handoff velocity aligned with the landing axis drives the winding bound
+    // past the envelope, so the peak-speed bound cannot be met within 500 ms.
+    const velocity = { x: axis.x * 0.05, y: axis.y * 0.05, z: axis.z * 0.05 }
+    const duration = resolveThrowLandingDuration(-100, start, GOAL, velocity, 6, launch)
+    expect(duration).toBeGreaterThanOrEqual(MIN_THROW_LANDING_MS)
+    expect(duration).toBeLessThan(DURATION)
   })
 
   it('lands smoothly when the launch pose is already near the winning face', () => {

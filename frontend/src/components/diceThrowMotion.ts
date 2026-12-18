@@ -409,7 +409,9 @@ export function createThrowLanding(
  * Choose the landing duration from the launch clock's remaining budget.
  * A response with enough remaining time lands at the 500 ms launch deadline.
  * When the remaining budget is too small (or already spent), finish at the
- * earliest smooth bounded landing instead of restarting a full envelope.
+ * earliest smooth bounded landing instead of restarting a full envelope. If
+ * the peak-speed bound cannot be met inside the envelope, keep the shortest
+ * attempt found rather than clamping to a full-envelope landing.
  */
 export function resolveThrowLandingDuration(
   remainingMs: number,
@@ -429,7 +431,11 @@ export function resolveThrowLandingDuration(
     )
     const total = Math.hypot(plan.totalRotation.x, plan.totalRotation.y, plan.totalRotation.z)
     const smooth = (total * THROW_HERMITE_PEAK) / THROW_LANDING_PEAK_SPEED
-    const next = Math.min(SPIN_DURATION_MS, Math.max(MIN_THROW_LANDING_MS, requested, smooth))
+    const next = Math.max(MIN_THROW_LANDING_MS, requested, smooth)
+    // The envelope is a ceiling, never a target: once the bound needs more than
+    // the full envelope, stop at the shortest attempt instead of returning a
+    // full 500 ms restart that bypasses the peak-speed bound.
+    if (next >= SPIN_DURATION_MS) return duration
     if (next <= duration + 0.5) return next
     duration = next
   }
