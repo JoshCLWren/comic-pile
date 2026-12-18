@@ -218,12 +218,3 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-7129-firefox-webgl-viewport.spec.ts"]
-
-  # Saving a rating returns to the settled Roll position (#7301).
-  - id: ROLL-027
-    area: roll
-    behavior: "Saving a rating from a scrolled Rate view returns to the correct Roll position on the first visible frame, and delayed post-save pool data leaves the die, stage, mosaic and Candidates geometry unchanged on desktop, mobile and reduced-motion"
-    priority: P0
-    status: covered
-    specs: ["issue-7301-save-return-position.spec.ts"]
-    mobile: "At 390x844 and under reduced motion the die, stage, mosaic and Candidates control stay in the viewport with zero scroller offsets on the first frame and after delayed pool data arrives."

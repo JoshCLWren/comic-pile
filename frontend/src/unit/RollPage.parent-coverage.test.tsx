@@ -996,9 +996,7 @@ describe('RollPage parent handlers', () => {
     await waitRating()
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
-    // A committed save anchors instantly so the first visible Roll frame is
-    // already settled (#7301); dismissals below keep the smooth return.
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
     scrollIntoView.mockRestore()
   })
 

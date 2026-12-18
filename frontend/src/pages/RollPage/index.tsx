@@ -67,7 +67,6 @@ import { RollLoading, RollSessionError } from './components/RollPageFallbacks'
 import { CoverFlight } from './components/CoverFlight'
 import { RateCoverBackdrop } from './components/RateCoverBackdrop'
 import { readRateRect, resolveSettleSignal, withExitTransition } from './rateTransition'
-import type { RatingExitIntent } from './rateTransition'
 import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { RollDiceButton } from './components/RollDiceButton'
@@ -96,9 +95,6 @@ export default function RollPage() {
   // The candidates trigger is the stable Roll control a direct read is reached
   // from; the actual opener lives in an action-sheet Modal that unmounts.
   const candidatesTriggerRef = useDirectReadReturnFocus(manualReadOpen)
-  // Why the Rate workspace last closed; consumed by `useRollViewport` on the
-  // actual close so a failed save that keeps Rate open cannot spend it.
-  const ratingExitIntentRef = useRef<RatingExitIntent>('dismissed')
 
   const {
     data: scopedDieState,
@@ -242,9 +238,6 @@ export default function RollPage() {
       // Explicit Reset is one of only two unconditional clears (#6493); a
       // failed reset falls into the catch below and keeps the selection.
       pendingSelection.clear()
-      // Reset is a dismissal, never a committed save (#7301), even if a
-      // previous save attempt failed and left its intent behind.
-      ratingExitIntentRef.current = 'dismissed'
       state.setIsRolling(false)
       state.setIsRatingView(false)
       state.setRolledResult(null)
@@ -273,21 +266,8 @@ export default function RollPage() {
     issueId: ratingIssueId,
   })
 
-  // Only a committed save anchors the Roll stage instantly on exit (#7301):
-  // the Rate workspace records why it closed, and the viewport consumes that
-  // intent exactly once, when the workspace actually closes.
-  const takeRatingExitIntent = useCallback((): RatingExitIntent => {
-    const intent = ratingExitIntentRef.current
-    ratingExitIntentRef.current = 'dismissed'
-    return intent
-  }, [])
-  // A fresh Rate session never inherits the exit intent of an earlier one.
-  useEffect(() => {
-    if (rateWorkspaceOpen) ratingExitIntentRef.current = 'dismissed'
-  }, [rateWorkspaceOpen])
   const { mainDieRef, ratingViewTopRef } = useRollViewport({
     isRatingView: rateWorkspaceOpen,
-    takeExitIntent: takeRatingExitIntent,
   })
 
   const { reducedMotion, settleSignal: rollSettleSignal, settleDie, resetSettleSignal } =
@@ -388,8 +368,7 @@ export default function RollPage() {
     ratingViewTopRef,
   })
 
-  const transitionedRatingViewData = withExitTransition(ratingViewData, (intent) => {
-    ratingExitIntentRef.current = intent
+  const transitionedRatingViewData = withExitTransition(ratingViewData, () => {
     transition.noteRatingExit(effectiveSettleSignal ?? {
       face: Math.max(1, Math.min(state.rolledResult ?? 1, displayDie)),
       issueId: ratingIssueId,

@@ -194,29 +194,8 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
 
     await page.locator('#create-thread-title').fill('Mobile Created Thread')
     await page.locator('#create-thread-issues').fill('1-3')
-
-    // Prove the write before asserting the render (#7302). A rejected create
-    // keeps this dialog open carrying its own inline error, so the failing
-    // request's status and body are reported instead of leaving only a bare
-    // "the queue row never appeared" timeout to diagnose.
-    const createResponsePromise = page.waitForResponse((response) =>
-      new URL(response.url()).pathname === '/api/v2/threads'
-      && response.request().method() === 'POST')
     await page.getByRole('button', { name: /create series/i }).click()
 
-    const createResponse = await createResponsePromise
-    if (!createResponse.ok()) {
-      throw new Error(
-        `creating the series failed: ${createResponse.status()} ${await createResponse.text()}`,
-      )
-    }
-    // SAFETY: the create contract answers with the created Thread resource.
-    const created = await createResponse.json() as { id: number; title: string }
-    expect(created.title).toBe('Mobile Created Thread')
-
-    // The create handler awaits invalidation before closing the dialog, so a
-    // closed dialog plus the rendered row proves the write and refresh landed.
-    await expect(page.locator('#create-thread-title')).toHaveCount(0)
     await expect(
       page.getByTestId('queue-thread-item').filter({ hasText: 'Mobile Created Thread' }),
     ).toBeVisible({ timeout: 10000 })

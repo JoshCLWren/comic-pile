@@ -5,7 +5,6 @@
 
 pub(crate) mod approval_validation;
 mod approved_row_guard;
-mod confirmed_links;
 mod cover_persist;
 mod issue_label;
 mod metadata_merge;
@@ -1774,7 +1773,6 @@ async fn persist_commit_series_mapping_handler(
     all_refused.extend(guard.refused);
     let refused_rows = all_refused.as_slice();
     let mut confirmed_issue_ids: Vec<i32> = Vec::new();
-    let mut confirmed_identity_ids = Vec::new();
     let mut cover_outcomes: Vec<CoverOutcome> = Vec::new();
     let mut thread_ids: Vec<i32> = Vec::new();
     let mut providers = vec![provider.to_owned()];
@@ -1828,6 +1826,7 @@ async fn persist_commit_series_mapping_handler(
         ));
         let metadata_known = previous.is_some();
         let issue_meta_json = fill_missing_metadata(previous, row.get("_provider_metadata"));
+        // upsert external identity
         let identity = tx
             .query_one(
                 "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
@@ -1867,6 +1866,7 @@ async fn persist_commit_series_mapping_handler(
                 enriched = Some(merged);
             }
         }
+        // link issue mapping
         tx.execute(
             "INSERT INTO issue_external_identity_mappings
              (issue_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at, evidence_json)
@@ -1888,7 +1888,6 @@ async fn persist_commit_series_mapping_handler(
             enriched,
         );
         confirmed_issue_ids.push(issue_id);
-        confirmed_identity_ids.push(identity_id);
         if let Some(tid) = row
             .get("thread_id")
             .and_then(|v| v.as_i64())
@@ -1936,16 +1935,20 @@ async fn persist_commit_series_mapping_handler(
             .map_err(db::query_error)?;
         }
     }
-    confirmed_links::persist(
-        &tx,
-        user_id,
-        provider,
-        series_identity_id,
-        &thread_ids,
-        &confirmed_issue_ids,
-        &confirmed_identity_ids,
-    )
-    .await?;
+    thread_ids.sort_unstable();
+    thread_ids.dedup();
+    for tid in &thread_ids {
+        tx.execute(
+            "INSERT INTO thread_external_series_mappings
+             (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+             VALUES ($1, $2, 'confirmed', $3, 1.0, NOW(), NOW())
+             ON CONFLICT (thread_id, external_identity_id) DO UPDATE SET
+               status='confirmed', evidence_source=$3, confidence=1.0, updated_at=NOW()",
+            &[tid, &series_identity_id, &USER_SERIES_CONFIRMATION_EVIDENCE_SOURCE],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
 
     let already_confirmed: Vec<i32> = all_rows
         .iter()
@@ -2137,7 +2140,7 @@ mod tests {
                  INSERT INTO external_identities
                      (provider, entity_type, external_id, external_url, metadata_json,
                       created_at, updated_at)
-                 VALUES ('comicvine', 'series', '10',
+                 VALUES ('comicvine', 'series', 'series-10',
                          'https://comicvine.example/series-10',
                          '{"name":"Trusted Series","publisher":{"id":9,"name":""}}'::jsonb,
                          now(), now());"#,
@@ -2167,7 +2170,7 @@ mod tests {
             1,
             &approved_rows,
             "comicvine",
-            "10",
+            "series-10",
             "catalog-commit-test-key",
             "catalog-commit-test-fingerprint",
             &approved_rows,
@@ -2180,7 +2183,6 @@ mod tests {
         .expect("persist catalog commit");
 
         assert_eq!(response.confirmed_issue_ids, vec![100]);
-        super::confirmed_links::assert_exact_links(&connection).await;
         let mapping = connection
             .query_one(
                 "SELECT e.provider, e.external_id, m.status
@@ -2218,7 +2220,7 @@ mod tests {
         let series_metadata: Value = connection
             .query_one(
                 "SELECT metadata_json FROM external_identities
-             WHERE entity_type = 'series' AND external_id = '10'",
+             WHERE entity_type = 'series' AND external_id = 'series-10'",
                 &[],
             )
             .await
@@ -2249,7 +2251,7 @@ mod tests {
             1,
             100,
             "comicvine",
-            "10",
+            "series-10",
             "confirmed_origin",
         )
         .await
@@ -2280,7 +2282,7 @@ mod tests {
             1,
             &approved_rows,
             "comicvine",
-            "10",
+            "series-10",
             "catalog-commit-test-key",
             "catalog-commit-test-fingerprint",
             &approved_rows,
@@ -2302,7 +2304,7 @@ mod tests {
             1,
             &approved_rows,
             "comicvine",
-            "10",
+            "series-10",
             "catalog-commit-test-key",
             "different-request-fingerprint",
             &approved_rows,
