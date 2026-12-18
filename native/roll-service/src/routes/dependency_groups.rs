@@ -15,8 +15,5 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = crate::dependency_groups::contract_routes().into_openapi();
-    // `resolveMemberships` is documented by the #6756 thread/queue slice.
-    doc = doc.merge_from(crate::dependency_groups::dependency_groups_v2_openapi());
-    doc
+    crate::dependency_groups::contract_routes().into_openapi()
 }

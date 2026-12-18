@@ -79,6 +79,32 @@ function affinityResponse(overrides: Partial<IssueAffinityResponse> = {}): Issue
         validation_rows: 0,
         test_rows: 0,
       },
+      retrospective: {
+        timing: 'retrospective',
+        status: 'insufficient_history',
+        selected_family: 'combined',
+        families: [],
+      },
+      as_of_rating: {
+        timing: 'as_of_rating_tags_provider_metadata_retrospective',
+        status: 'insufficient_history',
+        selected_family: 'combined',
+        families: [],
+      },
+      series_grouped_families: {
+        timing: 'retrospective',
+        status: 'insufficient_history',
+        selected_family: 'combined',
+        families: [],
+      },
+      confounding: {
+        straddling_series: 0,
+        straddling_rows: 0,
+        held_out_rows: 0,
+        held_out_rows_with_creator_and_tag_evidence: 0,
+        merged_identity_features: 0,
+        series_grouped_minus_chronological_test_mae: null,
+      },
     },
     ...overrides,
   }
