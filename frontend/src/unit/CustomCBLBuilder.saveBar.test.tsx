@@ -52,6 +52,7 @@ function longList(count = 35) {
       issue_number: '1',
       status: 'unread',
       is_checkpoint: false,
+      checkpoint_target_issue_ids: [],
       gate: 'none',
       skipped: false,
     })),
