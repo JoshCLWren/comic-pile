@@ -6,22 +6,13 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        // #5960: story arcs are provider evidence, not a reading order. The
-        // create operation is an explicit, reviewed Reading List write.
-        .route(
-            "/api/v2/storyArcGroups",
-            get(story_arc_groups::list_story_arc_groups),
-        )
-        .route(
-            "/api/v2/storyArcGroups:createReadingList",
-            post(story_arc_groups::create_reading_list_from_story_arc),
-        )
+    // #5960: story arcs are provider evidence, not a reading order. The
+    // create operation is an explicit, reviewed Reading List write.
+    router.merge(story_arc_groups::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::story_arc_groups::StoryArcGroupsApi::openapi()
+    crate::story_arc_groups::contract_routes().into_openapi()
 }
