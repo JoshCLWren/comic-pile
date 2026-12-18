@@ -1,4 +1,5 @@
 use super::*;
+use crate::reading_graph::write_guard::shared_catalog::test_fixtures;
 use axum::http::StatusCode;
 
 #[tokio::test]
@@ -85,4 +86,105 @@ async fn series_link_cannot_remove_overlap_and_commit_a_cycle() {
         state_after, state_before,
         "the catalog mutation and receipt must roll back together"
     );
+}
+
+const SHARED_CATALOG_SNAPSHOT: &str = "SELECT jsonb_build_array(
+    (SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM external_identities e),
+    (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM issue_external_identity_mappings m),
+    (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM thread_external_series_mappings m),
+    (SELECT jsonb_agg(to_jsonb(l) ORDER BY id) FROM custom_cbl_lists l),
+    (SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM issues i),
+    (SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM catalog_commit_receipts r)
+)::text";
+
+#[tokio::test]
+async fn shared_volume_change_rejects_another_readers_new_cycle_then_commits_when_safe() {
+    let state = crate::test_support::test_state(2)
+        .await
+        .expect("disposable PostgreSQL");
+    let _guard = crate::test_support::reset_for_test(&state).await;
+    let mut conn = db::checkout(&state).await.expect("fixture connection");
+    test_fixtures::seed_cross_reader_volume_cycle(&conn).await;
+    let reader = AuthenticatedUser::from_id(1);
+    let probe = conn.transaction().await.expect("open graph probe");
+    let baseline = crate::option_inputs::load_validated_contained_in_transaction(&probe, reader)
+        .await
+        .expect("load baseline");
+    assert!(baseline.inputs().excluded_issue_ids.contains(&102));
+    assert!(
+        baseline.graph_problem().is_none(),
+        "{:?}",
+        baseline.graph_problem()
+    );
+    probe.rollback().await.expect("close graph probe");
+
+    let approved = [serde_json::json!({
+        "row_id": "issue:201", "issue_id": 201, "issue_number": "1", "thread_id": 21,
+        "provider": "comicvine", "external_id": "2021", "classification": "safe_exact_match",
+        "_provider_metadata": {"volume": {"id": 9002}, "issue_number": "1"}
+    })];
+    let prior: String = conn
+        .query_one(SHARED_CATALOG_SNAPSHOT, &[])
+        .await
+        .unwrap()
+        .get(0);
+    let result = persist_commit_series_mapping_handler(
+        &mut conn,
+        2,
+        &approved,
+        "comicvine",
+        "9002",
+        "shared-volume",
+        "shared-volume-fingerprint",
+        &approved,
+        None,
+        &[],
+        "shared-volume",
+    )
+    .await;
+    let Err(error) = result else {
+        panic!("the new volume exposed the other reader's opposing prerequisite");
+    };
+    assert_eq!(error.status(), StatusCode::CONFLICT, "{}", error.detail());
+    assert!(error.detail().contains("another reading graph"));
+    assert!(!error.detail().contains("Private reader order"));
+    let unchanged: String = conn
+        .query_one(SHARED_CATALOG_SNAPSHOT, &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        unchanged, prior,
+        "no shared, reader, or receipt writes may escape"
+    );
+
+    conn.execute(
+        "DELETE FROM dependencies WHERE source_issue_id = 102 AND target_issue_id = 101",
+        &[],
+    )
+    .await
+    .expect("remove the opposing prerequisite in the fixture");
+    let committed = persist_commit_series_mapping_handler(
+        &mut conn,
+        2,
+        &approved,
+        "comicvine",
+        "9002",
+        "shared-volume",
+        "shared-volume-fingerprint",
+        &approved,
+        None,
+        &[],
+        "shared-volume",
+    )
+    .await
+    .expect("same catalog write is safe once the conflict is removed");
+    assert_eq!(committed.confirmed_issue_ids, [201]);
+    let probe = conn.transaction().await.expect("open final graph probe");
+    let after = crate::option_inputs::load_validated_contained_in_transaction(&probe, reader)
+        .await
+        .expect("load committed graph");
+    assert!(!after.inputs().excluded_issue_ids.contains(&102));
+    assert!(after.graph_problem().is_none());
+    probe.rollback().await.expect("close graph probe");
 }
