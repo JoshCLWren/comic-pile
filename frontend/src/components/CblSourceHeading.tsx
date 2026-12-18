@@ -1,5 +1,6 @@
 import type { CBLAdoptionPreview } from '../services/api-cbl-sources'
 import { displayCblRepository, displayCblSourcePath } from '../utils/cblSourceDisplay'
+import { cblSourceScopeLabel } from '../utils/cblSourceCatalog'
 
 interface CblSourceHeadingProps {
   title: string
@@ -7,26 +8,6 @@ interface CblSourceHeadingProps {
   ownedListId: number | null
   ownedListName: string | null
   choicesRestored: boolean
-}
-
-/** Derive one compact scope line from the preview's real entries only. */
-function sourceScopeLabel(preview: CBLAdoptionPreview): string {
-  const seriesGroups = new Set(
-    preview.entries
-      .map((entry) => entry.series_group_id.trim() || entry.series_name.trim())
-      .filter((group) => group.length > 0),
-  )
-  const years = preview.entries
-    .map((entry) => entry.publication_year ?? entry.volume_year)
-    .filter((year): year is number => year != null && Number.isInteger(year) && year > 0)
-  const parts = [`${preview.total_positions} ${preview.total_positions === 1 ? 'comic' : 'comics'}`]
-  if (seriesGroups.size > 0) parts.push(`${seriesGroups.size} series`)
-  if (years.length > 0) {
-    const first = Math.min(...years)
-    const last = Math.max(...years)
-    parts.push(first === last ? String(first) : `${first}–${last}`)
-  }
-  return parts.join(' · ')
 }
 
 /** Source identity and the committed owned-list link shown above the preview. */
@@ -48,7 +29,7 @@ export function CblSourceHeading({
         </h2>
         {preview && (
           <p data-testid="cbl-source-meta" className="mt-1 text-xs text-[var(--theme-text-muted)]">
-            {sourceScopeLabel(preview)}
+            {cblSourceScopeLabel(preview)}
           </p>
         )}
         {preview && (
