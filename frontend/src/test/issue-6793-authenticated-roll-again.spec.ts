@@ -59,8 +59,9 @@ async function recordRollAgainCaptions(page: Page): Promise<void> {
     window.setInterval(() => {
       const text = document.querySelector('[data-testid="roll-dice-caption"]')?.textContent ?? ''
       if (!text.includes('Roll Again')) return
-      const seen = window.rollAgainCaptions ?? []
-      if (seen[seen.length - 1] !== text) seen.push(text)
+      const captions = window.rollAgainCaptions ?? []
+      captions.push(text)
+      window.rollAgainCaptions = captions
     }, 20)
   })
 }
@@ -108,7 +109,6 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
   expect(rollAgainFaces.size).toBe(3)
 
   const ledger = startRequestLedger(page)
-  await recordRollAgainCaptions(page)
   const die = page.getByTestId('main-die-3d')
   await expect(die).toBeEnabled()
 
@@ -116,7 +116,9 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
   let rollAgainLanding: number | null = null
   let rollPostsBefore = 0
   let offersBefore = 0
-  let captionsBefore = 0
+  let finalCaptionsBefore = 0
+  // Start recording captions before any die clicks
+  await recordRollAgainCaptions(page)
   for (let attempt = 0; attempt < MAX_ATTEMPTS && settled == null; attempt += 1) {
     const offerResponse = page.waitForResponse(
       (response) =>
@@ -125,7 +127,8 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
     )
     rollPostsBefore = ledger.count('POST', '/api/v2/roll')
     offersBefore = ledger.count('POST', '/api/v2/roll/offer')
-    captionsBefore = await page.evaluate(() => window.rollAgainCaptions?.length ?? 0)
+    // Record caption count before this die click to scope to the final activation
+    finalCaptionsBefore = await page.evaluate(() => window.rollAgainCaptions?.length ?? 0)
     await die.click()
     const response = await offerResponse
     expect(response.ok(), await response.text()).toBeTruthy()
@@ -138,15 +141,16 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
       // opened ahead of the resolving face.
       await expect(die).toBeDisabled()
       await expect(page.locator('#rating-input')).toHaveCount(0)
-    }
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
-    if (commanded == null) {
+      settled = payload
+      rollAgainLanding = commanded
+      // rollAgainLanding is now set, and finalCaptionsBefore has the count
+      // before this Roll Again sequence's die click
+    } else {
+      await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
       await page.getByTestId('cancel-roll').click()
       await expect(page.getByTestId('main-die-3d')).toBeVisible({ timeout: 15000 })
       continue
     }
-    settled = payload
-    rollAgainLanding = commanded
   }
 
   expect(settled, 'an offer commanding a Roll Again landing within the attempt cap').not.toBeNull()
@@ -165,9 +169,9 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
   expect(ledger.count('POST', '/api/v2/roll') - rollPostsBefore).toBe(1)
 
   // The commanded Roll Again face was announced on the lower third before the
-  // sequence settled.
+  // sequence settled. Check the captions recorded during the final activation.
   const announced = await page.evaluate(() => window.rollAgainCaptions ?? [])
-  const finalCaptions = announced.slice(captionsBefore)
+  const finalCaptions = announced.slice(finalCaptionsBefore)
   expect(finalCaptions.some((text) => text.includes(`Face ${rollAgainLanding} of 6`))).toBe(true)
 
   // The exact comic the offer named is the one revealed in Rate: its direct
