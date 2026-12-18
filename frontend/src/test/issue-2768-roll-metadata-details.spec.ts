@@ -41,7 +41,6 @@ function baseIntelligence(overrides: Partial<ComicVineIssueIntelligence> = {}): 
     store_date: null,
     creators: [],
     story_arcs: [],
-    metadata_status: 'complete',
     ...overrides,
   }
 }

@@ -54,7 +54,6 @@ export function registerComicIdentityUnsafeUrlCases() {
         image_url: 'file:///covers/local.jpg',
         cover_date: null,
         store_date: null,
-        metadata_status: 'complete',
         creators: [],
         story_arcs: [{
           comicvine_arc_id: 99,

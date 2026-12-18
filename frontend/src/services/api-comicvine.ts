@@ -42,8 +42,17 @@ export type ComicVineStoryArc = Schemas['StoryArc']
 /** Related discovery group. */
 export type ComicVineRelatedDiscoveryGroup = Schemas['RelatedDiscoveryGroup']
 
-/** Exact-issue intelligence projection. */
-export type ComicVineIssueIntelligence = Schemas['IssueIntelligence']
+/**
+ * UI view of the exact-issue intelligence projection. Hydration status is
+ * advisory to the UI (an absent value simply suppresses hydration), so it stays
+ * optional even though the wire contract always sends it.
+ */
+export type ComicVineIssueIntelligence = Omit<
+  Schemas['IssueIntelligence'],
+  'metadata_status'
+> & {
+  metadata_status?: Schemas['IssueIntelligence']['metadata_status']
+}
 
 export type ComicVineImportIssuePayload = Schemas['ImportIssueRequest']
 export type ComicVineImportIssueResult = Schemas['ImportIssueResponse']

@@ -318,7 +318,6 @@ describe('Roll correction controls move behind a quiet overflow menu (#3008)', (
       store_date: null,
       creators: [],
       story_arcs: [],
-      metadata_status: 'complete',
       related_characters: [],
       related_teams: [],
       related_creators: [],
