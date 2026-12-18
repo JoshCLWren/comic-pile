@@ -20435,6 +20435,9 @@
           "404": {
             "description": "Thread not found"
           },
+          "409": {
+            "description": "Conversion would introduce a reading cycle; nothing changed"
+          },
           "422": {
             "description": "Request validation failed"
           },
@@ -26591,7 +26594,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the abandonment preview.",
+        "summary": "Preview abandoning a Reading List or one selected downstream branch.",
         "tags": [
           "reading-lists"
         ],
@@ -26636,7 +26639,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for listing abandonments of one list.",
+        "summary": "List abandonment operations for one owned Reading List, newest first.",
         "tags": [
           "reading-lists"
         ],
@@ -26695,7 +26698,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for committing an abandonment.",
+        "summary": "Commit one atomic, reversible Reading List abandonment.",
         "tags": [
           "reading-lists"
         ],
@@ -26753,7 +26756,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for restoring one abandonment.",
+        "summary": "Restore an abandoned Reading List or branch for future reading.",
         "tags": [
           "reading-lists"
         ],
@@ -27391,7 +27394,7 @@
     "/api/v2/reading-lists/{list_id}/sharedDefinition": {
       "get": {
         "description": "Resolve the shared definition linked to one owned Reading List participation by exact list id. Returns an explicit null definition for an owned list with no adoption; another reader's list returns 404.",
-        "operationId": "get_reading_list_shared_definition_docs",
+        "operationId": "get_reading_list_shared_definition",
         "parameters": [
           {
             "description": "Owned Reading List (participation) identifier",
@@ -27430,6 +27433,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Resolve the shared definition linked to one owned Reading List participation.",
         "tags": [
           "reading-lists"
         ],
