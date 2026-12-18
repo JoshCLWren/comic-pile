@@ -11,8 +11,6 @@ export default defineConfig({
   workers: 1,
   timeout: 6 * 60 * 1000,
   reporter: [['list']],
-  // This config must never clean P0's sibling selection/evidence directory.
-  outputDir: process.env.UI_AUDIT_PLAYWRIGHT_OUTPUT_DIR ?? 'test-results/ui-audit-playwright',
   use: {
     ...devices['Desktop Chrome'],
     baseURL: process.env.BASE_URL || 'http://127.0.0.1:8002',

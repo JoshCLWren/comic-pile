@@ -640,7 +640,7 @@ export default function RollPage() {
                 <LastReadStrip
                   view={lastRead}
                   onDismiss={() => setDismissedLastReadKey(lastReadKey)}
-                  onRollAgain={() => actions.handleRoll()}
+                  onRollAgain={actions.handleRoll}
                   embedded
                 />
               </FloatingPanel>
@@ -704,7 +704,6 @@ export default function RollPage() {
                     dieRef={mainDieRef}
                     faceArt={dieFaceArt}
                     spin={actions.spin}
-                    launch={actions.launch}
                     onSettled={(token, face) => {
                       // Only the resolving step of the authoritative landing
                       // sequence opens the Rate presentation; intermediate
@@ -724,9 +723,9 @@ export default function RollPage() {
                     reducedMotion={reducedMotion}
                     presentationFace={transition.reverseTargetFace}
                     announcement={actions.landingAnnouncement}
-                    onRoll={(launch) => {
+                    onRoll={() => {
                       resetSettleSignal()
-                      actions.handleRoll(launch)
+                      actions.handleRoll()
                     }}
                   />
                 ),
