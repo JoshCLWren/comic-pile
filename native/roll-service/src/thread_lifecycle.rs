@@ -1970,11 +1970,29 @@ pub async fn check_potential_duplicates_v2(
 // POST /api/v2/reading-order-groups:resolveMemberships
 // ---------------------------------------------------------------------------
 
-/// `POST /api/v2/reading-order-groups:resolveMemberships`
-///
-/// Single bounded request that resolves group memberships for every owned
-/// thread named in the body. This is the only mounted membership batch route;
-/// the retired `/api/v1/threads/groups:batch` alias is gone.
+/// `POST /api/v2/reading-order-groups:resolveMemberships` resolves memberships.
+// Single bounded request over every owned thread named in the body. This is the
+// only mounted membership batch route; the retired `/api/v1/threads/groups:batch`
+// alias is gone. Keep this doc comment to one line and keep the summary and
+// description attributes pinned: utoipa derives the published operation text
+// from them, and the committed frontend/src/generated/openapi.json snapshot is
+// regenerated only by an allowed lane (#6756).
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-order-groups:resolveMemberships",
+    tag = "reading-order-groups",
+    description = "Resolve group memberships for several owned threads in one bounded response (AIP-136).",
+    summary = "Documentation-only operation for the bounded v2 membership batch action.",
+    operation_id = "dependency_groups_v2_resolve_memberships",
+    request_body = GroupsBatchRequest,
+    responses(
+        (status = 200, description = "Map of thread id to crossover groups", body = HashMap<String, Vec<DependencyGroupSummary>>),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "A requested thread is not owned by the reader"),
+        (status = 422, description = "Validation failed")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn resolve_memberships(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -2093,16 +2111,21 @@ pub async fn resolve_memberships(
     Ok(json_response(StatusCode::OK, payload))
 }
 
-/// Mounts the documented v2 Thread writes from their annotated handlers, so the
-/// served route and the published contract come from one declaration (#6756).
-/// `POST /api/v2/threads/{thread_id}` (the `:{action}` dispatcher) shares the
-/// PATCH path and stays a plain route in `routes/thread_lifecycle.rs`.
+/// Mounts the documented v2 Thread operations from their annotated handlers,
+/// so the served route and the published contract come from one declaration
+/// (#6756). `POST /api/v2/threads/{thread_id}` (the `:{action}` dispatcher)
+/// shares the PATCH path and stays a plain route in
+/// `routes/thread_lifecycle.rs`.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(create_thread_v2))
         .routes(utoipa_axum::routes!(patch_thread))
         .routes(utoipa_axum::routes!(check_potential_duplicates_v2))
+        .routes(utoipa_axum::routes!(resolve_memberships))
 }
+
+#[cfg(test)]
+mod contract_tests;
 
 #[cfg(test)]
 mod tests {
