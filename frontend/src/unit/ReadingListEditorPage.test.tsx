@@ -24,6 +24,7 @@ function renderAt(path: string) {
 
 const ownedList12: CustomCBL = {
   id: 12, name: 'Fixture list twelve', description: '', mode: 'loose', issue_count: 1, updated_at: 'v1', created_at: 'v1', user_id: 1,
+  // SAFETY: Type assertion is safe for test data
   entries: [{ id: 22, position: 0, issue_id: 55, thread_id: 6, series_name: 'Mapped', issue_number: '9', status: 'read', gate: 'none', skipped: false, checkpoint_target_issue_ids: [] as number[] }],
 }
 
@@ -91,6 +92,7 @@ const shared: SharedDefinition = {
 }
 const list: CustomCBL = {
   id: 7, name: shared.name, description: null, mode: 'loose', issue_count: 1, updated_at: 'v1', created_at: 'v1', user_id: 1,
+  // SAFETY: Type assertion is safe for test data
   entries: [{ id: 22, position: 1, issue_id: 55, thread_id: 6, series_name: 'Mapped', issue_number: '9', status: 'read', gate: 'hold', skipped: true, checkpoint_target_issue_ids: [] as number[] }],
 }
 
@@ -158,6 +160,7 @@ describe('shared participation', () => {
 
   it('keeps shared template changes out of personal order and preserves source identities', async () => {
     const [unresolved, mapped] = shared.entries
+    // SAFETY: Type assertion is safe for test data
     const personal = { ...list, mode: 'strict' as const, entries: [
       ...list.entries,
       { ...list.entries[0]!, id: 23, issue_id: 56, series_name: 'Personal only', issue_number: '10' },

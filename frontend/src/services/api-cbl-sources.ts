@@ -11,8 +11,8 @@ import {
 } from './cblSourcesQuery'
 
 import type {
-  CompareCblSourcesV2Request,
-  CompareCblSourcesV2Response,
+  CompareCblSourcesRequest,
+  CompareCblSourcesResponse,
   GetReadingListCblCandidatesResponse,
 } from '../generated/nativeV2Client'
 import {
@@ -377,8 +377,8 @@ export function createCblSourcesApi(client: HttpClient) {
     /** Rank shared sources by distinct coverage and relative order. */
     compare: async (comicvineIssueIds: string[], limit = 50) => {
       const response = await client.post<
-        CompareCblSourcesV2Response,
-        CompareCblSourcesV2Request['body']
+        CompareCblSourcesResponse,
+        CompareCblSourcesRequest['body']
       >(
         '/v2/cblSources:compare',
         { comicvine_issue_ids: comicvineIssueIds },

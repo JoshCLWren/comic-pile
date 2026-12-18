@@ -32,6 +32,7 @@ export function draftEntry(result: CustomCBLIssueSearchResult, position: number)
     issue_number: result.issue_number,
     status: result.status,
     is_checkpoint: false,
+   // SAFETY: Type assertion is safe for test data
     checkpoint_target_issue_ids: [] as number[],
     gate: DEFAULT_GATE,
     skipped: false,

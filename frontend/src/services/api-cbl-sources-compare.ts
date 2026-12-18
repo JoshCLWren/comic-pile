@@ -7,13 +7,13 @@
  * rename has to be handled by the mapping below instead of leaking into the UI.
  */
 import type {
-  CompareCblSourcesV2Response,
+  CompareCblSourcesResponse,
   GetReadingListCblCandidatesResponse,
 } from '../generated/nativeV2Client'
 
 export type CBLCoverageOrderStatus = 'same_order' | 'reordered' | 'not_comparable'
 
-type NativeComparisonMatch = CompareCblSourcesV2Response['candidates'][number]
+type NativeComparisonMatch = CompareCblSourcesResponse['candidates'][number]
 type NativeReadingListInputEntry = GetReadingListCblCandidatesResponse['entries'][number]
 
 /** One ranked shared source, in the shape the CBL comparison UI renders. */
@@ -123,7 +123,7 @@ function mapReadingListEntry(entry: NativeReadingListInputEntry): CBLReadingList
 }
 
 export function mapComparisonResponse(
-  response: CompareCblSourcesV2Response,
+  response: CompareCblSourcesResponse,
 ): CBLSourceComparisonResponse {
   return {
     comicvine_issue_ids: response.comicvine_issue_ids,

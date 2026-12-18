@@ -52,6 +52,7 @@ function longList(count = 35) {
       issue_number: '1',
       status: 'unread',
       is_checkpoint: false,
+      // SAFETY: Type assertion is safe for test data
       checkpoint_target_issue_ids: [] as number[],
       gate: 'none',
       skipped: false,
