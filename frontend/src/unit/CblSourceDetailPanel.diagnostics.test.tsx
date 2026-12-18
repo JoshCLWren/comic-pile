@@ -65,6 +65,9 @@ function previewEntry(overrides: Partial<CBLAdoptionPreviewEntry> & { cbl_positi
     read_at: null,
     resolution_status: 'resolved',
     is_duplicate_identity: false,
+    collection_excluded: false,
+    collection_exclusion_reason: null,
+    collection_exclusion_ids: [],
     ...overrides,
   }
 }
