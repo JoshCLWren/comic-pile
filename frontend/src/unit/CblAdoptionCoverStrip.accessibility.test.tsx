@@ -19,6 +19,8 @@ function entry(issueId: number | null, position: number): CBLAdoptionPreviewEntr
   return {
     cbl_position: position,
     cbl_entry_id: position,
+    collection_excluded: false,
+    collection_exclusion_ids: [],
     series_name: `Series ${position}`,
     issue_number: String(position),
     series_group_id: `group-${position}`,
