@@ -3,9 +3,17 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { customCBLApi, type DefinitionSummary } from '../../services/api-custom-cbl'
 import { invalidateAfterReaderProgress } from '../../query/cacheEffects'
-import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
+import { recoverAmbiguousAdoption } from '../../utils/cblAdoptionErrors'
 import { displayCblSourceTitle } from '../../utils/cblSourceDisplay'
 import { action, useCatalog } from './sharedDefinitionQueries'
+import { SharedDefinitionPreviewModal } from './SharedDefinitionPreviewModal'
+import {
+  livePersonalListId,
+  sharedDefinitionRelationship,
+  sharedOrderModeLabel,
+} from './sharedDefinitionDisplay'
+
+const primaryLink = 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
 
 /**
  * Discovery of shared Reading List definitions.
@@ -21,19 +29,26 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
   sources?: readonly { id: number; name: string | null; source_path?: string | null }[]
 }) {
   const [open, setOpen] = useState(discoveryQuery !== undefined)
+  const [previewItem, setPreviewItem] = useState<DefinitionSummary | null>(null)
+  const [addedLists, setAddedLists] = useState<Record<number, number>>({})
   const catalog = useCatalog(open, discoveryQuery)
   const client = useQueryClient()
-  const change = useMutation({
+  const adopt = useMutation({
     mutationFn: async (item: DefinitionSummary) => {
-      if (item.my_adoption_id == null) await customCBLApi.adopt(item.id)
-      else await customCBLApi.removeAdoption(item.id, item.my_adoption_id)
+      const result = await recoverAmbiguousAdoption(() => customCBLApi.adopt(item.id))
+      if (livePersonalListId(result.custom_cbl_list_id) === null) {
+        throw new Error('The server did not return the new Reading List ID.')
+      }
+      return result
     },
-    onSuccess: () => invalidateAfterReaderProgress(client),
+    onSuccess: async (result, item) => {
+      const listId = livePersonalListId(result.custom_cbl_list_id)
+      if (listId !== null) {
+        setAddedLists((current) => ({ ...current, [item.id]: listId }))
+      }
+      await invalidateAfterReaderProgress(client)
+    },
   })
-  const duplicateSourceMessage = 'This source is already in your Reading Lists.'
-  const duplicateSource = change.variables != null && change.variables.my_adoption_id == null &&
-    getApiErrorStatus(change.error) === 409 &&
-    getApiErrorDetail(change.error) === duplicateSourceMessage
   const items = catalog.items
   // Reader-facing source titles only: strip metadata tags, file extensions and
   // stored paths just like the catalog browser does.
@@ -48,34 +63,71 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
       ?? displayCblSourceTitle(null, item.source_path ?? '')
       ?? 'View original source'
   }
-  return <section aria-label="Shared Reading Lists" className="surface-panel space-y-2 rounded-xl p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-bold">Shared Reading Lists</h2>
-      <button className={action} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        {open ? 'Hide shared lists' : 'Show shared lists'}
-      </button>
-    </div>
-    <p className="text-sm text-[var(--theme-text-muted)]">Adopt a shared order with your own progress. Removing your adoption leaves the definition and other readers intact.</p>
-    {open && catalog.isError && <button className={action} onClick={() => void catalog.refetch()}>Retry shared lists</button>}
-    {open && catalog.isSuccess && !items.length && <p>{discoveryQuery ? 'No matching shared lists.' : 'No shared lists yet.'}</p>}
-    {open && change.isError && <p role="alert">{duplicateSource ? duplicateSourceMessage : 'Could not change your adoption. Try again.'}</p>}
-    {open && items.map(item => <article key={item.id} aria-label={item.name} className="flex flex-wrap items-center gap-3 border-t border-[var(--theme-border)] py-2">
-      <div className="min-w-0 flex-1 break-words"><h3 className="font-bold">{item.name}</h3>
-        {position && item.source_cbl_source_list_id != null && (
-          <p className="text-sm">Based on <Link className="underline" to={`${position}&list=${item.source_cbl_source_list_id}`}>{sourceLinkTitle(item)}</Link></p>
-        )}
-        <p className="text-sm">Template default: {item.mode} · {item.entry_count} entries · {item.my_adoption_id == null ? 'Not adopted' : `Adopted · ${item.my_resolved_entry_count} mapped · ${item.my_unresolved_reference_count} unresolved`}</p>
+  const openPreview = (item: DefinitionSummary) => {
+    if (adopt.isPending) return
+    adopt.reset()
+    setPreviewItem(item)
+  }
+  return <>
+    <section aria-label="Shared Reading Lists" className="surface-panel space-y-2 rounded-xl p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">Shared Reading Lists</h2>
+        <button className={action} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          {open ? 'Hide shared lists' : 'Show shared lists'}
+        </button>
       </div>
-      {item.my_custom_cbl_list_id != null && (
-        <Link
-          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-          to={`/reading-lists/${item.my_custom_cbl_list_id}`}
-        >
-          Open my list
-        </Link>
-      )}
-      <button className={action} disabled={change.isPending} onClick={() => change.mutate(item)}>{item.my_adoption_id == null ? 'Adopt' : 'Remove my adoption'}</button>
-    </article>)}
-    {open && catalog.hasNextPage && <button className={action} disabled={catalog.isFetching} onClick={() => void catalog.fetchNextPage()}>More shared lists</button>}
-  </section>
+      <p className="text-sm text-[var(--theme-text-muted)]">Preview a shared order before adding it to your Reading Lists. Manage or remove a list from its own page.</p>
+      {open && catalog.isError && <button className={action} onClick={() => void catalog.refetch()}>Retry shared lists</button>}
+      {open && catalog.isSuccess && !items.length && <p>{discoveryQuery ? 'No matching shared lists.' : 'No shared lists yet.'}</p>}
+      {open && items.map(item => {
+        const addedListId = addedLists[item.id] ?? null
+        const relationship = sharedDefinitionRelationship(item)
+        const personalListId = addedListId ?? relationship.personalListId
+        const issueCount = `${item.entry_count} ${item.entry_count === 1 ? 'issue' : 'issues'}`
+        return <article key={item.id} aria-label={item.name} className="flex flex-wrap items-center gap-3 border-t border-[var(--theme-border)] py-2">
+          <div className="min-w-0 flex-1 break-words">
+            <h3 className="font-bold">{item.name}</h3>
+            {position && item.source_cbl_source_list_id != null && (
+              <p className="text-sm">Based on <Link className="underline" to={`${position}&list=${item.source_cbl_source_list_id}`}>{sourceLinkTitle(item)}</Link></p>
+            )}
+            <p className="text-sm">{sharedOrderModeLabel(item.mode)} · {issueCount}</p>
+            {addedListId !== null && <p className="text-sm font-bold text-[var(--theme-success)]">Added to Following</p>}
+            {addedListId === null && relationship.kind === 'following' && <p className="text-sm font-bold">Following</p>}
+            {addedListId === null && relationship.kind === 'authored' && <p className="text-sm font-bold">Created by you</p>}
+          </div>
+          {personalListId !== null && (
+            <Link className={primaryLink} to={`/reading-lists/${personalListId}`}>
+              Open my list
+            </Link>
+          )}
+          {addedListId === null && relationship.kind === 'unfollowed' && (
+            <button type="button" className={action} disabled={adopt.isPending} onClick={() => openPreview(item)}>
+              Preview
+            </button>
+          )}
+          {addedListId === null && relationship.kind === 'authored' && (
+            <button type="button" className={action} disabled={adopt.isPending} onClick={() => openPreview(item)}>
+              View details
+            </button>
+          )}
+        </article>
+      })}
+      {open && catalog.hasNextPage && <button className={action} disabled={catalog.isFetching} onClick={() => void catalog.fetchNextPage()}>More shared lists</button>}
+    </section>
+    {previewItem && (
+      <SharedDefinitionPreviewModal
+        key={previewItem.id}
+        item={previewItem}
+        position={position}
+        addedListId={addedLists[previewItem.id] ?? null}
+        isAdopting={adopt.isPending}
+        adoptError={adopt.variables?.id === previewItem.id ? adopt.error : null}
+        onAdopt={(item) => adopt.mutate(item)}
+        onClose={() => {
+          if (!adopt.isPending) setPreviewItem(null)
+        }}
+        onRefresh={() => void catalog.refetch()}
+      />
+    )}
+  </>
 }
