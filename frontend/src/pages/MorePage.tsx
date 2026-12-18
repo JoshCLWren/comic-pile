@@ -24,12 +24,6 @@ const GROUPS: MoreGroup[] = [
     ],
   },
   {
-    title: 'Management',
-    items: [
-      { to: '/cbl-sources', label: 'CBL sources', description: 'Browse and adopt community reading orders.' },
-    ],
-  },
-  {
     title: 'Account & help',
     items: [
       { to: '/settings', label: 'Settings', description: 'Account, preferences and sign-out.' },
@@ -63,7 +57,7 @@ export default function MorePage() {
         )}
         <h1 className="text-2xl font-black text-[var(--theme-text-primary)]">More</h1>
         <p className="text-sm text-[var(--theme-text-muted)]">
-          Discovery, management, account and help destinations.
+          Discovery, account and help destinations.
         </p>
       </header>
 
