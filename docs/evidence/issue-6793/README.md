@@ -58,4 +58,4 @@ The ROLL-022 selection is present in the `p1-p2` regression selection (`node fro
 
 ## Scope note
 
-The changes in this branch are: this evidence record, the roll.yaml inventory entry for ROLL-022, the docs/README.md link entry, and the api.test.ts fix for the BugReportApi.create call.
+The changes in this branch are: this evidence record, the roll.yaml inventory entry for ROLL-022, the docs/README.md link entry, the api.test.ts fix for the BugReportApi.create call, and the new authenticated Roll Again Chromium spec `frontend/src/test/issue-6793-authenticated-roll-again.spec.ts`.
