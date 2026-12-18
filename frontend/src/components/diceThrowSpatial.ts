@@ -104,8 +104,6 @@ export function getThrowTumbleSpatialPosition(
   const tau = time / SPIN_DURATION_MS
   const lateralAmp = bounds.x * (coin ? vary(seed, 101, 0.35, 0.45) : vary(seed, 101, 0.45, 0.6))
   const verticalAmp = bounds.y * (coin ? vary(seed, 103, 0.55, 0.65) : vary(seed, 103, 0.45, 0.6))
-  const depthAmp = Math.min(bounds.zNear, bounds.zFar) * vary(seed, 105, 0.2, 0.26)
-
   const lateralOmega = ((Math.PI * 2) / SPIN_DURATION_MS) * vary(seed, 107, 0.6, 0.85)
   const lateralPhase = vary(seed, 109, 0, Math.PI * 2)
   const lateral = 0.5 * lateralAmp * (
@@ -147,7 +145,7 @@ export function getThrowTumbleSpatialVelocity(
   }
 }
 
-function bounceShape(progress: number): number {
+function bounceLift(progress: number): number {
   const s = Math.max(0, Math.min(1, progress))
   const window = Math.sin(Math.PI * s) ** 2
   const rebounds = Math.sin(Math.PI * 3 * s)
@@ -212,7 +210,7 @@ export function sampleThrowSpatialLanding(
   const x = plan.start.x * baseScale + plan.initialDelta.x * h10 + plan.initialAcceleration.x * h20
     + plan.waves.x * Math.sin(Math.PI * 2 * progress) * window
   const y = plan.start.y * baseScale + plan.initialDelta.y * h10 + plan.initialAcceleration.y * h20
-    + plan.bounce * bounceShape(progress)
+    + plan.bounce * bounceLift(progress)
   const z = plan.start.z * baseScale + plan.initialDelta.z * h10 + plan.initialAcceleration.z * h20
     + plan.waves.z * Math.sin(Math.PI * 2 * progress) * window
   return {

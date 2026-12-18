@@ -10,9 +10,11 @@ import { cast } from '../utils/cast'
 import { diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
 import { registerIdleClockRegression } from './testUtils/dice3dIdleClockRegression'
 import { registerDice3DThrowMotionRegression } from './testUtils/dice3dThrowMotionRegression'
+import { registerDice3DThrowSpatialRegression } from './testUtils/dice3dThrowSpatialRegression'
 vi.mock('three', async () => (await import('./testUtils/dice3dHarness')).createThreeMock())
 installDice3DHarness()
 registerDice3DThrowMotionRegression()
+registerDice3DThrowSpatialRegression()
 
 it('renders dice container', () => {
   render(<Dice3D sides={6} value={3} />)

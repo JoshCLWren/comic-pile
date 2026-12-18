@@ -21,7 +21,7 @@ const HERO_CAMERA: Record<(typeof SIDES)[number], number> = {
   2: 2.55, 4: 2.55, 6: 3.99, 8: 2.55, 10: 2.7, 12: 2.8, 20: 2.65,
 }
 const RADIUS: Record<(typeof SIDES)[number], number> = {
-  2: 0.96, 4: 1, 6: 1.56, 8: 1, 10: 1.3, 12: 1.4, 20: 1,
+  2: 0.96, 4: 1, 6: 1.56, 8: 1, 10: 1.01, 12: 1, 20: 1,
 }
 
 function boundsFor(sides: (typeof SIDES)[number], aspect = 1): ThrowSpatialBounds {
@@ -110,7 +110,9 @@ describe('denomination-aware spatial throw launch (#7364)', () => {
             z: samples[i].z - samples[i - 1].z,
           }))
         }
+        // SAFETY: the sampling loop always pushes at least two points (t = 0..500 by 2).
         const last = samples.at(-1) as RotationVector
+        // SAFETY: the sampling loop always pushes at least two points (t = 0..500 by 2).
         const before = samples.at(-2) as RotationVector
         expect(magnitude({
           x: last.x - before.x, y: last.y - before.y, z: last.z - before.z,

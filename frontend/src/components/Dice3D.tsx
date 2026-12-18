@@ -76,9 +76,9 @@ interface LandingState {
 
 function resolveGeometryRadius(geometry: THREE.BufferGeometry | undefined): number {
   if (!geometry) return 1
-  if (typeof geometry.computeBoundingSphere === 'function') geometry.computeBoundingSphere()
-  const radius = geometry.boundingSphere?.radius
-  return typeof radius === 'number' && Number.isFinite(radius) && radius > 0 ? radius : 1
+  geometry.computeBoundingSphere()
+  const radius = geometry.boundingSphere?.radius ?? 0
+  return Number.isFinite(radius) && radius > 0 ? radius : 1
 }
 
 function restPositionOf(mesh: THREE.Mesh | null): RotationVector {
