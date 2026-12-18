@@ -17,3 +17,36 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     utoipa::openapi::OpenApi::default()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_reads_publish_from_their_served_handlers() {
+        let doc = serde_json::to_value(cbl_catalog::contract_routes().into_openapi())
+            .expect("contract json");
+        let paths = doc["paths"].as_object().expect("paths");
+        let mut found: Vec<&str> = paths.keys().map(String::as_str).collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                "/api/v1/issue-identity/cbl-sources/browse",
+                "/api/v1/issue-identity/cbl-sources/folders",
+            ]
+        );
+        for (path, item) in paths {
+            let operation = &item["get"];
+            assert_eq!(
+                operation["security"],
+                serde_json::json!([{"HTTPBearer": []}]),
+                "{path} security"
+            );
+            assert!(
+                operation["responses"]["200"].is_object(),
+                "{path} has no 200 response"
+            );
+        }
+    }
+}
