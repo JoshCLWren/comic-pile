@@ -40,7 +40,11 @@ use super::{
     CreatorLibrary,
 };
 use crate::{
-    affinity::{predict_affinity, AffinityConfig, AffinityFeature, AffinityPrediction, RatedIssue},
+    affinity::{
+        affinity_backtest_retrospective, predict_affinity,
+        predict_affinity_retrospective, AffinityConfig, AffinityFeature, AffinityPrediction,
+        BacktestReport, RatedIssue,
+    },
     db::checkout,
     ApiError, AppState,
 };
@@ -80,6 +84,25 @@ impl CreatorAffinityInput {
             &self.target_features,
             config,
         )
+    }
+
+    /// Retrospective variant of `predict`: tag-derived features whose
+    /// tag was assigned after a row's rating timestamp stay visible,
+    /// so a later tag assignment leaks into that rating's fold. The
+    /// result is the separately labelled retrospective analysis.
+    pub fn predict_retrospective(&self, config: AffinityConfig) -> AffinityPrediction {
+        predict_affinity_retrospective(
+            &self.history,
+            &self.target_issue_id,
+            &self.target_features,
+            config,
+        )
+    }
+
+    /// Retrospective backtest over this loaded history; the report is
+    /// labelled `retrospective`.
+    pub fn backtest_retrospective(&self, config: AffinityConfig) -> BacktestReport {
+        affinity_backtest_retrospective(&self.history, config)
     }
 }
 
