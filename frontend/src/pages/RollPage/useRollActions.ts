@@ -11,8 +11,7 @@ import { useRollThreadActions, type RollMutations } from './useRollThreadActions
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 import type { ThreadMetadata } from './types'
-import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../components/diceTypes'
-import { createDiceLaunchContext } from '../../components/diceThrowMotion'
+import type { DiceFaceArt, DiceSpinCommand } from '../../components/diceTypes'
 import {
   diceSpecialFaceLabel,
   diceSpecialFaceTargetLabel,
@@ -130,10 +129,6 @@ export function useRollActions({
   // only after the commanded face is front-facing; the signal is reused by the
   // Rate handoff instead of inventing a second settle contract (#6046/#6031).
   const [spin, setSpin] = useState<DiceSpinCommand | null>(null)
-  // Stable launch context for the current draw (#7234): created once when an
-  // activation is accepted and reused across every commanded landing step.
-  const [launch, setLaunch] = useState<DiceLaunchContext | null>(null)
-  const launchRef = useRef<DiceLaunchContext | null>(null)
   const spinTokenRef = useRef(0)
   const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -183,8 +178,6 @@ export function useRollActions({
     if (seq != null && selectedThreadId != null && selectedThreadId !== seq.response.thread_id) {
       clearSequence()
       setIsRolling(false)
-      launchRef.current = null
-      setLaunch(null)
     }
   }, [selectedThreadId, setIsRolling, clearSequence])
 
@@ -197,8 +190,6 @@ export function useRollActions({
     // spin lets the remounted die return to its idle showcase instead of
     // replaying the last settle and freezing on that face (#6177 follow-up).
     setSpin(null)
-    launchRef.current = null
-    setLaunch(null)
   }, [isRatingView, setIsRolling, clearSequence])
 
   /** Whether `token` addresses the sequence's final (resolving) step. */
@@ -250,7 +241,6 @@ export function useRollActions({
       threadId: step.isResolving ? (seq.response.thread_id ?? identity.threadId) : identity.threadId,
       identityLabel: identity.identityLabel,
       token,
-      launch: launchRef.current,
     })
     if (reducedMotion) {
       // Reduced-motion readers reach the same authoritative sequence without
@@ -304,7 +294,7 @@ export function useRollActions({
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
-  function handleRoll(launchContext?: DiceLaunchContext) {
+  function handleRoll() {
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
     setErrorMessage('')
@@ -325,9 +315,6 @@ export function useRollActions({
     // Snapshot before the command: pool refreshes and recovered offers must not
     // retarget the spin to a face that was not mapped when the offer was made.
     const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
-    const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
-    launchRef.current = drawLaunch
-    setLaunch(drawLaunch)
     setSpin(null)
     setIsRolling(true)
     // Seeding the offer response below must not let the pending-session
@@ -346,8 +333,6 @@ export function useRollActions({
           rollGuardRef.current = false
           suppressPendingAutoOpenRef.current = false
           setIsRolling(false)
-          launchRef.current = null
-          setLaunch(null)
           setErrorMessage('The roll result could not be matched to a die face. Please roll again.')
           return
         }
@@ -382,8 +367,6 @@ export function useRollActions({
             )
           }
           setIsRolling(false)
-          launchRef.current = null
-          setLaunch(null)
           return
         }
         console.error('Roll failed:', error)
@@ -391,8 +374,6 @@ export function useRollActions({
         suppressPendingAutoOpenRef.current = false
         setErrorMessage(detail || 'Failed to roll')
         setIsRolling(false)
-        launchRef.current = null
-        setLaunch(null)
       }
     })()
   }
@@ -400,8 +381,7 @@ export function useRollActions({
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      if (isRolling || rollGuardRef.current) return
-      handleRoll(createDiceLaunchContext(0, 0))
+      handleRoll()
     }
   }
 
@@ -424,7 +404,6 @@ export function useRollActions({
     handleRoll,
     handleKeyDown,
     spin,
-    launch,
     handleSettled,
     isResolvingSettle,
     landingAnnouncement,
