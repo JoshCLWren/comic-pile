@@ -17,7 +17,7 @@ describe('OpenAPI Thread contract adoption (#2781, #6756)', () => {
     // The handler-documented ThreadListItem schema is the only wire authority;
     // native extensions (series_cover_image_url, queue_exclusion_group,
     // maintenance, upcoming) are part of that generated contract, not bolt-ons.
-    type QueueListWireShape = {
+    type QueueListWireContract = {
       id: number
       title: string
       tags: components['schemas']['ThreadTag'][]
@@ -28,7 +28,7 @@ describe('OpenAPI Thread contract adoption (#2781, #6756)', () => {
       next_unread_issue_number: string | null
     }
 
-    expectTypeOf<Pick<ThreadListItem, keyof QueueListWireShape>>().toEqualTypeOf<QueueListWireShape>()
+    expectTypeOf<Pick<ThreadListItem, keyof QueueListWireContract>>().toEqualTypeOf<QueueListWireContract>()
     expectTypeOf<ThreadListItem>().toHaveProperty('manual_creator_credits')
     expectTypeOf<ThreadListItem['tags']>().toEqualTypeOf<components['schemas']['ThreadTag'][]>()
     expectTypeOf<ThreadQueueExclusionGroup>().toEqualTypeOf<
@@ -37,13 +37,13 @@ describe('OpenAPI Thread contract adoption (#2781, #6756)', () => {
   })
 
   it('exports the canonical paginated queue thread list response from OpenAPI (#6756)', () => {
-    type QueueListResponseWireShape = {
+    type QueueListResponseWireContract = {
       active_count: number
       next_page_token: string | null
       threads: components['schemas']['ThreadListItem'][]
     }
 
-    expectTypeOf<Pick<ThreadListResponse, keyof QueueListResponseWireShape>>().toEqualTypeOf<QueueListResponseWireShape>()
+    expectTypeOf<Pick<ThreadListResponse, keyof QueueListResponseWireContract>>().toEqualTypeOf<QueueListResponseWireContract>()
   })
 
   it('keeps the list item and the detail response distinct', () => {
