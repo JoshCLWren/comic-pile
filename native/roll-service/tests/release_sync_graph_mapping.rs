@@ -8,7 +8,7 @@ use release_sync_graph_support::*;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn release_sync_mapping_only_change_refreshes_blocked() {
-    let ctx = setup();
+    let ctx = setup().await;
     seed_sync_fixture(&ctx.state, ctx.user_id, true).await;
     // Seed a confirmed-prerequisite blocker into SYNC_ISSUE_2 and a stale
     // blocked flag on its thread. The new ComicVine issue identity carries

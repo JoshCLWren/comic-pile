@@ -10,7 +10,7 @@ use release_sync_graph_support::*;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn release_sync_reloads_exclusions_under_reader_lock() {
-    let ctx = setup();
+    let ctx = setup().await;
     seed_sync_fixture(&ctx.state, ctx.user_id, false).await;
     let previous = set_roster(json!({
         "3876": [
@@ -115,7 +115,7 @@ async fn release_sync_reloads_exclusions_under_reader_lock() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn release_sync_allows_unrelated_historical_cycle_and_refreshes_canonical_blocked() {
-    let ctx = setup();
+    let ctx = setup().await;
     seed_sync_fixture(&ctx.state, ctx.user_id, false).await;
     seed_historical_cycle(&ctx.state, ctx.user_id).await;
     let previous = set_roster(json!({
@@ -193,7 +193,7 @@ async fn release_sync_allows_unrelated_historical_cycle_and_refreshes_canonical_
 
 #[tokio::test(flavor = "multi_thread")]
 async fn release_sync_rejects_new_cycle_and_rolls_back_source() {
-    let ctx = setup();
+    let ctx = setup().await;
     seed_sync_fixture(&ctx.state, ctx.user_id, true).await;
     // The append creates the strict authored edge #1 -> #2. Seed the explicit
     // reverse prerequisite #2 -> #1 so the projected graph has a hard cycle
