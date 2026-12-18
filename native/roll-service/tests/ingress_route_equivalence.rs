@@ -74,7 +74,8 @@ fn single_registry_has_no_duplicate_ingress_declarations() {
         .split("/// Vercel's stock layer")
         .next()
         .expect("ingress route table end");
-    let exceptions = parse_registered_routes(production);
+    let mut exceptions = parse_registered_routes(production);
+    exceptions.extend(contract_routes(production));
     let expected: RouteSet = [
         ("GET", "/api/v2/health"),
         ("GET", "/api/metrics"),
