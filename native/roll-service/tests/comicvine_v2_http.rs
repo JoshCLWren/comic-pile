@@ -3926,59 +3926,6 @@ async fn import_series_orders_numbered_issues_naturally_and_marks_all_read() {
 #[path = "comicvine_v2_http/series_import_graph.rs"]
 mod series_import_graph;
 
-#[tokio::test]
-async fn series_import_retry_into_a_reading_order_does_not_overcount_items() {
-    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-retrycount").await;
-    set_key(true);
-    let order: i32 = {
-        let conn = state.pool.get().await.unwrap();
-        let order: i32 = conn
-            .query_one(
-                "INSERT INTO reading_orders (user_id, name) VALUES ($1, 'O') RETURNING id",
-                &[&user_id],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        for n in 0..2 {
-            let t = thread(&conn, user_id, &format!("T{n}")).await;
-            conn.execute(
-                "INSERT INTO reading_order_items (reading_order_id, thread_id, position) VALUES ($1, $2, $3)",
-                &[&order, &t, &(n + 1)],
-            )
-            .await
-            .unwrap();
-        }
-        order
-    };
-    let mut totals = Vec::new();
-    // Initial import plus one retry: the retry must move the entry into the
-    // reading order, not add it again. The count is the scenario shape, not
-    // a wait bound.
-    const IMPORT_PLUS_RETRY: usize = 2;
-    for _ in 0..IMPORT_PLUS_RETRY {
-        provider_ok(&state, json!({"results": {"id": 1, "name": "Two"}}));
-        provider_ok(
-            &state,
-            json!({"number_of_total_results": 2, "results": [roster_row(11, "1", 1), roster_row(12, "2", 1)]}),
-        );
-        let (status, body) = send(
-            &state,
-            call(
-                "POST",
-                "/api/v2/comicvine/series:import",
-                &token,
-                &csrf,
-                Some(json!({"comicvine_volume_id": 1, "reading_order_id": order})),
-            ),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CREATED, "{body:?}");
-        totals.push(body["total_items"].as_i64().unwrap());
-    }
-    assert_eq!(totals, vec![3, 3], "retry moves the entry; it adds none");
-}
-
 /// Concurrent sibling writers: while one session holds the reader's queue
 /// lock, `identity:confirm`, `issues:import` (twice) and the native
 /// issue-order writer (issue delete was retired in #6742) all wait on that

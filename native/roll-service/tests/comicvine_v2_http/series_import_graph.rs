@@ -158,3 +158,59 @@ async fn series_import_rolls_back_when_marking_an_excluded_issue_read_would_rest
         .get(0);
     assert_eq!(entries, 2);
 }
+
+/// Series import retry into an existing reading order: the import must move the
+/// existing entry instead of adding a second one, keeping one row per thread
+/// and reporting the real count (not a duplicated entry that Python would add).
+#[tokio::test]
+async fn series_import_retry_into_a_reading_order_does_not_overcount_items() {
+    let (state, token, csrf, user_id, _guard) = setup_user("cvv2-retrycount").await;
+    set_key(true);
+    let order: i32 = {
+        let conn = state.pool.get().await.unwrap();
+        let order: i32 = conn
+            .query_one(
+                "INSERT INTO reading_orders (user_id, name) VALUES ($1, 'O') RETURNING id",
+                &[&user_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        for n in 0..2 {
+            let t = thread(&conn, user_id, &format!("T{n}")).await;
+            conn.execute(
+                "INSERT INTO reading_order_items (reading_order_id, thread_id, position) VALUES ($1, $2, $3)",
+                &[&order, &t, &(n + 1)],
+            )
+            .await
+            .unwrap();
+        }
+        order
+    };
+    let mut totals = Vec::new();
+    // Initial import plus one retry: the retry must move the entry into the
+    // reading order, not add it again. The count is the scenario shape, not
+    // a wait bound.
+    const IMPORT_PLUS_RETRY: usize = 2;
+    for _ in 0..IMPORT_PLUS_RETRY {
+        provider_ok(&state, json!({"results": {"id": 1, "name": "Two"}}));
+        provider_ok(
+            &state,
+            json!({"number_of_total_results": 2, "results": [roster_row(11, "1", 1), roster_row(12, "2", 1)]}),
+        );
+        let (status, body) = send(
+            &state,
+            call(
+                "POST",
+                "/api/v2/comicvine/series:import",
+                &token,
+                &csrf,
+                Some(json!({"comicvine_volume_id": 1, "reading_order_id": order})),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body:?}");
+        totals.push(body["total_items"].as_i64().unwrap());
+    }
+    assert_eq!(totals, vec![3, 3], "retry moves the entry; it adds none");
+}
