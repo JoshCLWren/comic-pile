@@ -90,6 +90,17 @@ pub(super) fn prepare(
     (rows, ignored)
 }
 
+/// Apply the as-of rule to prepared history rows (#7171): a tag-derived
+/// feature (one with `assigned_at` set) is visible in a row only when
+/// its assignment time is not after the row's rating timestamp. The
+/// retrospective run skips this filter.
+pub(super) fn apply_as_of(rows: &mut [PreparedRow]) {
+    for row in rows {
+        row.features
+            .retain(|_, feature| feature.assigned_at.map_or(true, |t| t <= row.rated_at));
+    }
+}
+
 pub(super) fn chronological(rows: &[PreparedRow]) -> Vec<PreparedRow> {
     let mut rows: Vec<PreparedRow> = rows.to_vec();
     rows.sort_by(|a, b| {
@@ -221,8 +232,32 @@ pub fn predict_affinity(
     target_features: &[AffinityFeature],
     config: AffinityConfig,
 ) -> AffinityPrediction {
+    predict_affinity_impl(history, target_issue_id, target_features, config, true)
+}
+
+/// Retrospective variant of `predict_affinity`: tag-derived features
+/// assigned after a row's rating timestamp stay visible (#7171).
+pub fn predict_affinity_retrospective(
+    history: &[RatedIssue],
+    target_issue_id: &str,
+    target_features: &[AffinityFeature],
+    config: AffinityConfig,
+) -> AffinityPrediction {
+    predict_affinity_impl(history, target_issue_id, target_features, config, false)
+}
+
+fn predict_affinity_impl(
+    history: &[RatedIssue],
+    target_issue_id: &str,
+    target_features: &[AffinityFeature],
+    config: AffinityConfig,
+    as_of: bool,
+) -> AffinityPrediction {
     let cfg = config.sanitized();
-    let (rows, ignored) = prepare(history, Some(target_issue_id), &cfg);
+    let (mut rows, ignored) = prepare(history, Some(target_issue_id), &cfg);
+    if as_of {
+        apply_as_of(&mut rows);
+    }
     let target = dedupe_features(target_features);
     let backtest = backtest_prepared(&rows, &cfg);
 

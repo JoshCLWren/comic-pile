@@ -219,6 +219,60 @@ pub enum SelectedModel {
     FallbackEqualNamespaces,
 }
 
+/// Feature-source family for the #7171 family comparison. Creator
+/// evidence is `creator:*` namespaces; every other namespace is tag or
+/// semantic content evidence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AffinityFamily {
+    CreatorOnly,
+    TagOnly,
+    Combined,
+    PersonalBaseline,
+}
+
+impl AffinityFamily {
+    /// Whether a feature namespace may contribute evidence to this
+    /// family. `PersonalBaseline` never contributes features.
+    pub fn allows_namespace(&self, namespace: &str) -> bool {
+        match self {
+            Self::CreatorOnly => namespace.starts_with("creator:"),
+            Self::TagOnly => !namespace.starts_with("creator:"),
+            Self::Combined => true,
+            Self::PersonalBaseline => false,
+        }
+    }
+}
+
+/// One feature family compared on identical chronological folds
+/// (#7171): the family-restricted row partition, the model selected on
+/// that family's validation only, and the untouched test metrics of
+/// that selection.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FamilyReport {
+    pub family: AffinityFamily,
+    pub status: BacktestStatus,
+    pub model: SelectedModel,
+    pub validation_mae: Option<f64>,
+    pub validation_rmse: Option<f64>,
+    pub validation_half_step_mae: Option<f64>,
+    pub test_mae: Option<f64>,
+    pub test_rmse: Option<f64>,
+    pub test_half_step_mae: Option<f64>,
+    pub validation_coverage: Option<f64>,
+    pub test_coverage: Option<f64>,
+    pub train_rows: usize,
+    pub validation_rows: usize,
+    pub test_rows: usize,
+}
+
+/// The four families in report order.
+pub const AFFINITY_FAMILIES: [AffinityFamily; 4] = [
+    AffinityFamily::CreatorOnly,
+    AffinityFamily::TagOnly,
+    AffinityFamily::Combined,
+    AffinityFamily::PersonalBaseline,
+];
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BacktestReport {
     pub pooling: Pooling,
@@ -241,6 +295,9 @@ pub struct BacktestReport {
     pub validation_rows: usize,
     pub test_rows: usize,
     pub usable_rows: usize,
+    /// Per-family comparison on identical chronological folds
+    /// (#7171): CreatorOnly, TagOnly, Combined and PersonalBaseline.
+    pub families: Vec<FamilyReport>,
     /// Series-grouped sensitivity check (#7023 slice 4): the same
     /// candidate selection on validation only, with wholly untouched
     /// test error, but folds are whole series (ordered by each series'
