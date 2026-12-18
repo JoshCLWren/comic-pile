@@ -324,7 +324,11 @@ mod tests {
             )
             .await
             .expect("preference row");
-        assert_eq!(row.get::<_, String>(0), "ink-gold", "legacy theme untouched");
+        assert_eq!(
+            row.get::<_, String>(0),
+            "ink-gold",
+            "legacy theme untouched"
+        );
         assert_eq!(
             row.get::<_, Option<String>>(1).as_deref(),
             Some("loose"),
