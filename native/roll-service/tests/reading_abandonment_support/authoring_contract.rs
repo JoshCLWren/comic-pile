@@ -82,3 +82,62 @@ async fn mounted_list_create_and_save_share_structured_cycle_rejection() {
         history
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn strict_non_numeric_reverse_order_saves_without_confirmation() {
+    let ctx = setup("nonnumeric-order").await;
+    let alpha = insert_thread(&ctx, ctx.user_id, "Alpha", "active", 1).await;
+    let beta = insert_thread(&ctx, ctx.user_id, "Beta", "active", 2).await;
+    let conn = ctx.state.pool.get().await.unwrap();
+    let special: i32 = conn
+        .query_one(
+            "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
+             VALUES ($1, 'Special', 1, 'unread', NOW()) RETURNING id",
+            &[&alpha],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let annual: i32 = conn
+        .query_one(
+            "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
+             VALUES ($1, 'Annual', 1, 'unread', NOW()) RETURNING id",
+            &[&beta],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    drop(conn);
+    // Reverse of the threads' queue order with non-numeric labels: ordinary
+    // valid authoring must not require cycle confirmation.
+    let (status, created) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/reading-lists",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({
+                "name": "Nonnumeric reverse",
+                "mode": "strict",
+                "issue_ids": [special, annual],
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let list_id = created["id"].as_i64().unwrap() as i32;
+    let order: Vec<i32> = source_entry_rows(&ctx, list_id)
+        .await
+        .into_iter()
+        .map(|(_, issue_id, _, _, _)| issue_id)
+        .collect();
+    assert_eq!(order, vec![special, annual]);
+    let (status, graph) = send(
+        &ctx.state,
+        authed("GET", "/api/v2/reading-graph", &ctx.token, &ctx.csrf, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{graph}");
+    assert_eq!(graph["status"], "ok", "{graph}");
+}

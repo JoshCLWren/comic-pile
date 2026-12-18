@@ -243,3 +243,62 @@ async fn comicvine_remap_and_remove_cannot_unhide_conflicting_orders() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn identity_removal_without_a_new_cycle_keeps_seeded_order() {
+    let ctx = setup("identity-exclusion-safe").await;
+    let fx = seed_small(&ctx).await;
+    let conn = ctx.state.pool.get().await.unwrap();
+    let identity: i32 = conn
+        .query_one(
+            "INSERT INTO external_identities (provider,entity_type,external_id,metadata_json,created_at,updated_at)
+             VALUES ('comicvine','issue','812361','{\"volume_id\":\"4050-81236\"}'::json,NOW(),NOW())
+             RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO issue_external_identity_mappings
+          (issue_id,external_identity_id,status,evidence_source,evidence_json,created_at,updated_at)
+         VALUES ($1,$2,'confirmed','test','{}'::json,NOW(),NOW())",
+        &[&fx.issue_b, &identity],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO collection_exclusions (user_id,provider,external_volume_id,created_at)
+         VALUES ($1,'comicvine','81236',NOW())",
+        &[&ctx.user_id],
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    let entries_before = source_entry_rows(&ctx, fx.list_id).await;
+    let history = issue_history_rows(&ctx, &[fx.issue_a, fx.issue_b]).await;
+    let (status, removed) = send(
+        &ctx.state,
+        authed(
+            "DELETE",
+            &format!("/api/v2/comicvine/issues/{}/identity", fx.issue_b),
+            &ctx.token,
+            &ctx.csrf,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    assert_eq!(
+        source_entry_rows(&ctx, fx.list_id).await,
+        entries_before,
+        "allowed identity removal must keep the strict list order"
+    );
+    assert_eq!(
+        issue_history_rows(&ctx, &[fx.issue_a, fx.issue_b]).await,
+        history
+    );
+    let graph = get_graph(&ctx).await;
+    assert_eq!(graph["status"], "ok", "{graph}");
+    assert_eq!(graph["cycles"], json!([]), "{graph}");
+}
