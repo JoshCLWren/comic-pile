@@ -161,14 +161,18 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
     let (preview_schemas, preview_paths, _preview_router) =
         utoipa_axum::routes!(preview_cbl_source_reading_graph);
     let mut router = utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(super::list_cbl_sources))
-        .routes(utoipa_axum::routes!(super::get_cbl_source))
+        .routes(utoipa_axum::routes!(crate::cbl_sources_v2::list_cbl_sources))
+        .routes(utoipa_axum::routes!(crate::cbl_sources_v2::get_cbl_source))
         .route(
             "/api/v2/cblSources/{source_id}",
             axum::routing::post(post_cbl_source_action),
         )
-        .routes(utoipa_axum::routes!(super::list_cbl_occurrences))
-        .routes(utoipa_axum::routes!(super::compare::compare_cbl_sources));
+        .routes(utoipa_axum::routes!(
+            crate::cbl_sources_v2::list_cbl_occurrences
+        ))
+        .routes(utoipa_axum::routes!(
+            crate::cbl_sources_v2::compare::compare_cbl_sources
+        ));
     {
         let openapi = router.get_openapi_mut();
         for (path, item) in plan_paths.paths.into_iter().chain(preview_paths.paths) {
