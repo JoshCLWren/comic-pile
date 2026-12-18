@@ -1434,23 +1434,6 @@ async fn sync_released_issues_for_user_with_rosters(
     Ok(report)
 }
 
-/// Documentation-only operation for the secret-gated scheduled cron moved to
-/// canonical v2 by #5958. The handler and `CRON_SECRET` gate are unchanged.
-#[utoipa::path(
-    get,
-    path = "/api/v2/cron/release-sync",
-    tag = "release-subscriptions",
-    operation_id = "scheduled_release_sync_cron",
-    responses(
-        (status = 200, description = "Multi-owner release sync report"),
-        (status = 401, description = "Missing or invalid CRON_SECRET bearer"),
-        (status = 503, description = "Cron secret not configured or database unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn scheduled_release_sync_documentation() {}
-
 #[utoipa::path(
     post,
     path = "/api/v2/releases/sync/runs",
@@ -1486,7 +1469,6 @@ pub fn get_sync_status_documentation() {}
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(
-        scheduled_release_sync_documentation,
         sync_released_issues_documentation,
         get_sync_status_documentation
     ),
@@ -1654,17 +1636,32 @@ fn scheduled_response(payload: ScheduledSyncResponse) -> Response {
     response
 }
 
-/// Multi-owner Rust path for the daily Vercel Cron release sync
-/// (`GET /api/v2/cron/release-sync`, #5958). Every owner with an enabled release
-/// source is synced through the same per-user core as the authenticated HTTP
-/// endpoint, with independent per-owner failure isolation, a transaction-scoped
-/// advisory lock against overlapping invocations, and a wall-clock budget.
+// Keep the published summary during the registration-only migration.
+/// Documentation-only operation for the secret-gated scheduled cron moved to
+/// canonical v2 by #5958. The handler and `CRON_SECRET` gate are unchanged.
+#[utoipa::path(
+    get,
+    path = "/api/v2/cron/release-sync",
+    tag = "release-subscriptions",
+    operation_id = "scheduled_release_sync_cron",
+    responses(
+        (status = 200, description = "Multi-owner release sync report"),
+        (status = 401, description = "Missing or invalid CRON_SECRET bearer"),
+        (status = 503, description = "Cron secret not configured or database unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn scheduled_release_sync_cron(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let secret = std::env::var("CRON_SECRET").ok();
     run_scheduled_release_sync(&state, &headers, secret.as_deref(), CRON_MAX_DURATION).await
+}
+
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(scheduled_release_sync_cron))
 }
 
 /// Scheduled run body with the secret and wall-clock budget injected, so tests

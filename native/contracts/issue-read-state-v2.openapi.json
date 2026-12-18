@@ -253,6 +253,9 @@
           "404": {
             "description": "Issue or anchor issue not found"
           },
+          "409": {
+            "description": "Projected reading graph would cycle; nothing was changed"
+          },
           "422": {
             "description": "Request validation failed"
           },
