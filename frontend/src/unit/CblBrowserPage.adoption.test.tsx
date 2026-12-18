@@ -26,7 +26,6 @@ import {
   withoutOverlap,
 } from './readingGraphFixture'
 import type { LedgerResponse } from '../test/network-budget/requestLedger'
-import { readOwnedCblList } from '../utils/cblAdoptionOwnership'
 import {
   browsePage,
   commitCalls,
