@@ -181,7 +181,8 @@ test.describe('CBL replacement review', () => {
     await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Same Name')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
     await page.getByRole('button', { name: /E2E Replace Review Same Name/ }).click()
-    await expect(review).toContainText(`Reading List #${firstListId}`)
+    await expect(review).toContainText(`Confirmation targets “${sharedName}”`)
+    await expect(review).not.toContainText('Reading List #')
     await expect(review.getByTestId(`before-${replacementIssueId}`)).toBeVisible()
     await page.getByTestId('cancel-replace').click()
     expect((await getReadingList(page, firstListId)).entries.map((entry) => entry.issue_id)).toEqual([

@@ -122,6 +122,7 @@ fn add_series_fallbacks(
     mut by_thread: BTreeMap<i32, Vec<(i32, i32)>>,
     threads: &HashMap<i32, &super::Thread>,
     strict_members: &HashSet<i32>,
+    unordered_members: &HashSet<i32>,
     requested_order: Option<i32>,
     edges: &mut BTreeSet<ConstraintEdge>,
     budget: &mut recovery_bounds::GraphMaterializationBudget,
@@ -139,14 +140,47 @@ fn add_series_fallbacks(
         for &(position, id) in issues.iter() {
             keys.insert(id, (thread, position, id));
         }
-        if requested_order != Some(thread)
-            && issues.iter().any(|&(_, id)| strict_members.contains(&id))
-        {
+        let has_strict = issues.iter().any(|&(_, id)| strict_members.contains(&id));
+        let has_unordered = issues
+            .iter()
+            .any(|&(_, id)| unordered_members.contains(&id));
+        if requested_order == Some(thread) {
             for pair in issues.windows(2) {
-                previous.insert(pair[1].1, pair[0].1);
-                following.insert(pair[0].1, pair[1].1);
+                insert_edge(
+                    edges,
+                    ConstraintEdge::new(pair[0].1, pair[1].1, &origin),
+                    budget,
+                )?;
+            }
+        } else if has_strict {
+            // When a thread has strict members, build curated fallbacks but
+            // exempt unordered-only members from natural-series predecessor/
+            // successor bookkeeping so they remain independently eligible.
+            for pair in issues.windows(2) {
+                let (source, target) = (pair[0].1, pair[1].1);
+                if unordered_members.contains(&target) {
+                    continue;
+                }
+                previous.insert(target, source);
+                following.insert(source, target);
             }
             curated.push((origin, issues.as_slice()));
+        } else if has_unordered {
+            // Unordered lists introduce no natural-series ordering for their
+            // members. Skip series edges whose target is an unordered member so
+            // members remain independently eligible; keep natural-order edges
+            // that constrain non-members (including non-members after a member).
+            for pair in issues.windows(2) {
+                let (_source, target) = (pair[0].1, pair[1].1);
+                if unordered_members.contains(&target) {
+                    continue;
+                }
+                insert_edge(
+                    edges,
+                    ConstraintEdge::new(pair[0].1, pair[1].1, &origin),
+                    budget,
+                )?;
+            }
         } else {
             for pair in issues.windows(2) {
                 insert_edge(
@@ -216,6 +250,11 @@ fn add_series_fallbacks(
     for (origin, issues) in curated {
         for pair in issues.windows(2) {
             let (source, target) = (pair[0].1, pair[1].1);
+            // Exempt unordered-only members from natural-series fallback edges
+            // so they remain independently eligible per A4.
+            if unordered_members.contains(&target) {
+                continue;
+            }
             if authored.contains(&(source, target))
                 || rank
                     .get(&source)
@@ -265,12 +304,16 @@ pub(super) fn constraint_edges_bounded(
         );
     }
     let mut strict_members = HashSet::new();
+    let mut unordered_members = HashSet::new();
     for l in &snapshot.lists {
         if !budget.visit_node() {
             return Err(budget_error(budget));
         }
         let entries: Vec<_> = l.entries.iter().filter(|e| !e.skipped).collect();
         let name = label(&l.name, l.list_id);
+        if l.mode == "unordered" {
+            unordered_members.extend(entries.iter().map(|entry| entry.issue_id));
+        }
         if l.mode == "strict" {
             strict_members.extend(entries.iter().map(|entry| entry.issue_id));
             let origin = format!("list {name} strict order");
@@ -394,6 +437,7 @@ pub(super) fn constraint_edges_bounded(
         by_thread,
         &threads,
         &strict_members,
+        &unordered_members,
         requested_order,
         &mut edges,
         budget,

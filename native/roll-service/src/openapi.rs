@@ -584,12 +584,20 @@ mod tests {
                 operation["operationId"].as_str().is_some(),
                 "missing generated operationId for {method} {path}"
             );
-            assert!(
-                operation["responses"]
-                    .as_object()
-                    .is_some_and(|responses| responses.keys().any(|code| code.starts_with('2'))),
-                "missing 2xx response for {method} {path}"
-            );
+            let responses = operation["responses"]
+                .as_object()
+                .expect("documented operation responses");
+            if !responses.keys().any(|code| code.starts_with('2')) {
+                // Browser navigation operations (the GitHub OAuth start and
+                // callback) answer with a redirect instead of a JSON success
+                // body. Only a safe GET may publish that shape, and a
+                // redirect-only operation must document 303 See Other.
+                assert_eq!(method, "get", "missing 2xx response for {method} {path}");
+                assert!(
+                    responses.contains_key("303"),
+                    "redirect-only operation must document 303 See Other: {method} {path}"
+                );
+            }
         }
         assert!(document["components"]["securitySchemes"]["HTTPBearer"].is_object());
     }
@@ -777,6 +785,118 @@ mod tests {
                 "pool_reason",
                 "graph_status",
             ],
+        );
+    }
+
+    #[test]
+    fn thread_request_contract_types_mask_union_and_credit_objects() {
+        let doc = document();
+
+        // ThreadCreateRequest.manual_creator_credits should be an array with
+        // items.$ref pointing to ManualCreatorCreditRequest
+        let create = &doc["paths"]["/api/v2/threads"]["post"];
+        let create_body = &create["requestBody"]["content"]["application/json"]["schema"];
+        let create_ref = create_body["$ref"].as_str().unwrap();
+        let create_schema = &doc["components"]["schemas"]
+            [create_ref.strip_prefix("#/components/schemas/").unwrap()];
+        let credits_prop = &create_schema["properties"]["manual_creator_credits"];
+        assert_eq!(
+            credits_prop["type"], "array",
+            "create manual_creator_credits type"
+        );
+        assert_eq!(
+            credits_prop["items"]["$ref"].as_str().unwrap(),
+            "#/components/schemas/ManualCreatorCreditRequest",
+            "create manual_creator_credits items ref"
+        );
+
+        // ManualCreatorCreditRequest component should exist with optional name/roles
+        let req_credit = &doc["components"]["schemas"]["ManualCreatorCreditRequest"];
+        assert!(req_credit.is_object(), "ManualCreatorCreditRequest exists");
+        assert!(
+            req_credit["properties"]["name"].is_object(),
+            "name is property"
+        );
+        assert!(
+            req_credit["properties"]["roles"].is_object(),
+            "roles is property"
+        );
+        let required = req_credit.get("required");
+        if let Some(arr) = required.and_then(|r| r.as_array()) {
+            assert!(
+                !arr.iter()
+                    .any(|r| r.as_str() == Some("name") || r.as_str() == Some("roles")),
+                "name and roles are not required"
+            );
+        }
+
+        // ThreadPatchRequest.manual_creator_credits should be nullable array
+        // with items.$ref to ManualCreatorCreditRequest
+        let patch = &doc["paths"]["/api/v2/threads/{thread_id}"]["patch"];
+        let patch_body = &patch["requestBody"]["content"]["application/json"]["schema"];
+        let patch_ref = patch_body["$ref"].as_str().unwrap();
+        let patch_schema =
+            &doc["components"]["schemas"][patch_ref.strip_prefix("#/components/schemas/").unwrap()];
+        let patch_credits_prop = &patch_schema["properties"]["manual_creator_credits"];
+        assert!(
+            patch_credits_prop["type"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|t| t.as_str() == Some("array")),
+            "patch manual_creator_credits allows array"
+        );
+        assert_eq!(
+            patch_credits_prop["items"]["$ref"].as_str().unwrap(),
+            "#/components/schemas/ManualCreatorCreditRequest",
+            "patch manual_creator_credits items ref"
+        );
+
+        // ThreadPatchRequest.update_mask should have oneOf (string or array of strings)
+        // with no null branch
+        let mask_prop = &patch_schema["properties"]["update_mask"];
+        assert!(mask_prop.get("oneOf").is_some(), "update_mask has oneOf");
+        let one_of = mask_prop["oneOf"].as_array().unwrap();
+        assert_eq!(one_of.len(), 2, "update_mask oneOf has 2 options");
+        // The oneOf should contain exactly a string type and an array of strings
+        let has_string = one_of
+            .iter()
+            .any(|item| item.get("type").and_then(|t| t.as_str()) == Some("string"));
+        let has_string_array = one_of.iter().any(|item| {
+            item.get("type").and_then(|t| t.as_str()) == Some("array")
+                && item.get("items").is_some()
+        });
+        assert!(has_string, "update_mask oneOf contains string type");
+        assert!(
+            has_string_array,
+            "update_mask oneOf contains array of strings"
+        );
+        // Check that update_mask is not in required (it's optional)
+        if let Some(required) = patch_schema.get("required").and_then(|r| r.as_array()) {
+            assert!(
+                !required.iter().any(|r| r.as_str() == Some("update_mask")),
+                "update_mask is not required"
+            );
+        }
+
+        // ThreadPatchPrecondition.manual_creator_credits.items.$ref should point to request DTO
+        let precond = &doc["components"]["schemas"]["ThreadPatchPrecondition"];
+        assert_eq!(
+            precond["properties"]["manual_creator_credits"]["items"]["$ref"]
+                .as_str()
+                .unwrap(),
+            "#/components/schemas/ManualCreatorCreditRequest",
+            "precondition manual_creator_credits items ref"
+        );
+
+        // ThreadResponse.manual_creator_credits.items.$ref should remain ManualCreatorCredit (response DTO)
+        let response = &doc["components"]["schemas"]["ThreadResponse"];
+        assert_eq!(
+            response["properties"]["manual_creator_credits"]["items"]["$ref"]
+                .as_str()
+                .unwrap(),
+            "#/components/schemas/ManualCreatorCredit",
+            "response manual_creator_credits items ref stays response DTO"
         );
     }
 }

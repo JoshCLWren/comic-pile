@@ -172,7 +172,7 @@ export function ReadingListIndexGallery() {
                     <div className="mt-3 flex flex-wrap items-start justify-between gap-2">
                       <h3 className="min-w-0 text-base font-black text-[var(--theme-text-primary)]">{list.name}</h3>
                       <span className="rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
-                        {list.mode === 'strict' ? 'Strict order' : 'Loose order'}
+                        {list.mode === 'strict' ? 'Strict order' : list.mode === 'unordered' ? 'Any order' : 'Loose order'}
                       </span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-xs text-[var(--theme-text-muted)]">

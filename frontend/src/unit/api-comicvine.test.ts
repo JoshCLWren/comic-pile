@@ -54,6 +54,36 @@ afterEach(() => {
   api.defaults.adapter = originalAdapter
 })
 
+describe('comicVineApi metadata corrections (#6761)', () => {
+  it('lists corrections for the requested issue without a request body', async () => {
+    answer = { issue_id: 42, corrections: [] }
+
+    await expect(comicVineApi.listCorrections(42)).resolves.toEqual(answer)
+    expect(sent()).toMatchObject([
+      { route: 'GET /api/v2/comicvine/issues/42/metadata:corrections', query: {}, body: undefined },
+    ])
+  })
+
+  it('sends correction and revert bodies without inventing an optional reason', async () => {
+    answer = { issue_id: 42, corrections: [] }
+
+    await expect(comicVineApi.applyCorrection(42, 'title', 'Corrected title')).resolves.toEqual(answer)
+    await expect(comicVineApi.revertCorrection(42, 17)).resolves.toEqual(answer)
+    expect(sent()).toMatchObject([
+      {
+        route: 'POST /api/v2/comicvine/issues/42/metadata:correct',
+        query: {},
+        body: JSON.stringify({ field_name: 'title', canonical_value: 'Corrected title' }),
+      },
+      {
+        route: 'POST /api/v2/comicvine/issues/42/metadata:revert',
+        query: {},
+        body: JSON.stringify({ correction_id: 17 }),
+      },
+    ])
+  })
+})
+
 describe('comicVineApi series import (#3445)', () => {
   it('gives the series import its own request budget instead of the shared default', async () => {
     answer = { thread_id: 501 }

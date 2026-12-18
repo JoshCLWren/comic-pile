@@ -34,12 +34,12 @@ export function CblAdoptionConfirmModal({
   return (
     <Modal
       isOpen={isOpen}
-      title={updating ? 'Update this Reading List?' : 'Add this reading order?'}
+      title={updating ? 'Update this Reading List?' : 'Add to my reading lists?'}
       onClose={onClose}
     >
       <p className="text-sm text-[var(--theme-text-muted)]">
         {updating
-          ? `Update ${listName ? `${listName} · ` : ''}Reading List #${listId} with ${sourceTitle ?? 'this source'}? Only the checked entries are applied; Cancel leaves the list and your reading history unchanged.`
+          ? `Update ${listName?.trim() ? `“${listName.trim()}”` : 'your Reading List'} with ${sourceTitle ?? 'this source'}? Only the checked entries are applied; Cancel leaves the list and your reading history unchanged.`
           : sourceTitle
             ? `Add ${sourceTitle} to a new Reading List you own? Cancel creates nothing.`
             : 'Add this source to a new Reading List you own? Cancel creates nothing.'}
@@ -79,7 +79,7 @@ export function CblAdoptionConfirmModal({
           onClick={onConfirm}
           className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)]"
         >
-          {updating ? 'Update Reading List' : 'Add reading order'}
+          {updating ? 'Update Reading List' : 'Add to my reading lists'}
         </button>
         <button
           type="button"

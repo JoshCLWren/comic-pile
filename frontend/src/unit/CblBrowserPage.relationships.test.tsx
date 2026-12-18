@@ -61,7 +61,7 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
 
     const open = await screen.findByRole('link', { name: 'Open existing Reading List' })
     expect(open).toHaveAttribute('href', '/reading-lists/100')
-    expect(screen.queryByRole('button', { name: 'Add this reading order' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add to my reading lists' })).not.toBeInTheDocument()
     expect(commitCalls()).toHaveLength(0)
 
     await user.click(open)
@@ -86,8 +86,9 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     await selectSource(user)
 
     expect(await screen.findByTestId('cbl-owned-list')).toHaveTextContent(
-      'Previously added. Linked to Reading List #900',
+      'Previously added. Linked to your Reading List “My Ultimate List”.',
     )
+    expect(screen.getByTestId('cbl-owned-list')).not.toHaveTextContent('#900')
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Update this Reading List' })).toBeEnabled()
     })
@@ -103,8 +104,9 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     await searchFor(user)
     await selectSource(user)
     expect(await screen.findByText(/Overlap answers only change this preview/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
+    await user.click(screen.getByRole('button', { name: 'Add to my reading lists' }))
     const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAccessibleName('Add to my reading lists?')
     expect(dialog).toHaveTextContent('To change Roll, set your overlap choices on the saved Reading List.')
     expect(commitCalls()).toHaveLength(0)
   })
@@ -148,7 +150,7 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     )
     expect(screen.getByText(/This comparison is not an exact match/)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open existing Reading List' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeInTheDocument()
   })
 
   it('shows partial adaptation counts and links the explicit target for review', async () => {
@@ -178,11 +180,13 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     expect(notice).toHaveTextContent('29 list-only')
     expect(notice).toHaveTextContent('24 source-only')
     expect(notice).toHaveTextContent('Nothing is linked or replaced automatically')
+    expect(notice).not.toHaveTextContent('#101')
+    expect(notice).not.toHaveTextContent('Reading List #')
     expect(
-      screen.getByRole('link', { name: 'Review Reading List #101' }),
+      screen.getByRole('link', { name: 'Review “Absolute Universe”' }),
     ).toHaveAttribute('href', '/reading-lists/101')
     // A partial adaptation is not an exact match: the explicit Add stays.
-    expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeInTheDocument()
     expect(commitCalls()).toHaveLength(0)
   })
 
@@ -229,7 +233,7 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
 
     await waitFor(() => expect(relationshipsRequestIds()).toContain(7))
     expect(screen.queryByRole('link', { name: 'Open existing Reading List' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeInTheDocument()
   })
 
   it('keeps the normal explicit Add when the relationship check fails', async () => {
@@ -243,7 +247,7 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     await selectSource(user)
 
     await waitFor(() => expect(relationshipsRequestIds()).toContain(7))
-    expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open existing Reading List' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('cbl-adoption-relationships')).not.toBeInTheDocument()
   })
@@ -256,7 +260,7 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     await selectSource(user)
 
     await waitFor(() => expect(relationshipsRequestIds()).toContain(7))
-    expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open existing Reading List' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('cbl-adoption-relationships')).not.toBeInTheDocument()
     expect(commitCalls()).toHaveLength(0)

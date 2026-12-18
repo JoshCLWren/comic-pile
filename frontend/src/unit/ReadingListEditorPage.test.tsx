@@ -6,7 +6,7 @@ import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
 import { useSharedList, useSharedListLookup } from '../components/readingLists/sharedDefinitionQueries'
 import { SharedDefinitionCheck } from '../components/readingLists/SharedDefinitionCheck'
 import { SharedEditor } from '../components/readingLists/SharedEditor'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ReadingListEditorPage from '../pages/ReadingListEditorPage'
 import { queryKeys } from '../query/queryKeys'
@@ -412,6 +412,51 @@ describe('Reading List discovery', () => {
     expect(catalog).toHaveBeenLastCalledWith(undefined, 'Omega')
     expect(adopt).not.toHaveBeenCalled()
     expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('preserves Discover deep links, search and back position through source detail', async () => {
+    const sources = await import('../services/api-cbl-sources')
+    const { readingGraphApi } = await import('../services/api-reading-graph')
+    const { browsePage, preview, source, sourceDetail } = await import('./CblBrowserPage.fixture-data')
+    const { withoutOverlap } = await import('./readingGraphFixture')
+    const browse = vi.spyOn(sources.cblSourcesApi, 'browse').mockResolvedValue(browsePage({
+      scope: 'search', query: 'Omega', page: 2, items: [{ ...source, id: 7 }], total: 1,
+    }))
+    const detail = vi.spyOn(sources.cblSourcesApi, 'detail').mockResolvedValue(sourceDetail(7))
+    vi.spyOn(sources.cblSourcesApi, 'preview').mockResolvedValue(preview({ source: { source_list_id: 7 } }))
+    vi.spyOn(sources.cblSourcesApi, 'readingListRelationships').mockResolvedValue({
+      source_id: 7, source_revision_sha: 'abcdef1234567890', source_occurrence_count: 2, relationships: [],
+    })
+    vi.spyOn(readingGraphApi, 'preview').mockResolvedValue(withoutOverlap())
+    vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [] })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    function LocationProbe() {
+      const location = useLocation()
+      return <output data-testid="discover-location">{location.pathname}{location.search}</output>
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/reading-lists?view=discover&q=Omega&page=2&list=7']}>
+          <LocationProbe />
+          <ReadingListEditorPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const back = await screen.findByRole('link', { name: 'Back to results' })
+    expect(back).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&page=2')
+    expect(await screen.findByTestId('cbl-source-detail')).toHaveTextContent('Ultimate Reading Order')
+    expect(screen.getByTestId('discover-location')).toHaveTextContent('/reading-lists?view=discover&q=Omega&page=2&list=7')
+    await waitFor(() => {
+      expect(browse).toHaveBeenCalledWith({ folder: '', query: 'Omega', page: 2, pageSize: 50 })
+    })
+    expect(detail).toHaveBeenCalledWith(7, { offset: 0, limit: 200 })
+
+    fireEvent.click(back)
+    await waitFor(() => expect(screen.queryByTestId('cbl-source-detail')).not.toBeInTheDocument())
+    const location = screen.getByTestId('discover-location').textContent ?? ''
+    expect(location).toBe('/reading-lists?view=discover&q=Omega&page=2')
+    expect(screen.getByLabelText('Search shared lists and sources')).toHaveValue('Omega')
   })
 })
 

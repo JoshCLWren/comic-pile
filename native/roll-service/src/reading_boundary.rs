@@ -39,6 +39,7 @@ pub fn validate_thread_ids(thread_ids: &[i32]) -> Result<(), ApiError> {
 pub enum BoundaryListMode {
     Strict,
     Loose,
+    Unordered,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -211,6 +212,7 @@ const KIND_TEXT: &[(&str, &str)] = &[
 fn list_mode_from_str(mode: &str) -> BoundaryListMode {
     match mode {
         "loose" => BoundaryListMode::Loose,
+        "unordered" => BoundaryListMode::Unordered,
         _ => BoundaryListMode::Strict,
     }
 }

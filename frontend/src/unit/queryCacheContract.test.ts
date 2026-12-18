@@ -55,6 +55,12 @@ function createSpiedClient() {
   return { client, setQueryData, cancelQueries, invalidateQueries, removeQueries, resetQueries }
 }
 
+function queryKeyOf(value: unknown): readonly unknown[] | undefined {
+  if (value === null || value === undefined || !(value instanceof Object) || !('queryKey' in value)) return undefined
+  const key = value.queryKey
+  return Array.isArray(key) ? key : undefined
+}
+
 describe('canonical query keys', () => {
   it('represents every retained resource dimension without a Collections family', () => {
     expect(queryKeys).not.toHaveProperty('collections')
@@ -275,8 +281,12 @@ describe('targeted cache effects', () => {
     // Rating marks the issue read, so canonical reading boundaries must
     // recompute instead of retaining the pre-rating blocker.
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
-    // Affinity estimates refit on the changed rating history (#7023).
+    // Affinity estimates refit exactly once on the changed rating history (#7023).
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+    const affinityCalls = invalidateQueries.mock.calls.filter(
+      (call) => queryKeyOf(call[0])?.[0] === 'affinity',
+    )
+    expect(affinityCalls).toHaveLength(1)
     // Regression (#5264): open views must reconcile without a hard reload.
     // The paginated Queue is reset, never merely invalidated, so its loaded
     // pages cannot be refetched through stale cursors after a reorder (#933).
@@ -411,6 +421,11 @@ describe('targeted cache effects', () => {
     // Parent views that render the read label from their own query (rather than
     // from the shared card) must refresh too, or a saved read leaves CBL preview labels stale (#4445).
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.cblSources.previewAll() })
+
+    const affinityCalls = invalidateQueries.mock.calls.filter(
+      (call) => queryKeyOf(call[0])?.[0] === 'affinity',
+    )
+    expect(affinityCalls).toHaveLength(1)
   })
 
   it('restarts an initial canonical blocker request that began before the read committed (#5537)', async () => {
@@ -705,7 +720,7 @@ describe('targeted cache effects', () => {
     // Exact-count guards restored: two queue-movement resets and the full
     // invalidation set below. No extra key may creep into either pass.
     expect(resetQueries).toHaveBeenCalledTimes(2)
-    expect(invalidateQueries).toHaveBeenCalledTimes(13)
+    expect(invalidateQueries).toHaveBeenCalledTimes(14)
     // The queue half is composed from the queue-movement effect, not re-implemented.
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
     expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.excluded.pages() })
@@ -738,12 +753,14 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.dependencies.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
-
-    // SAFETY: mock call args are typed as `unknown[]`; narrowing the first arg
-    // to the optional queryKey shape the test then indexes is the checked invariant.
-    const invalidatedKeys = invalidateQueries.mock.calls.map(
-      (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey,
+    // Undo can revert a rating correction, so affinity history must refit once.
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+    const affinityCalls = invalidateQueries.mock.calls.filter(
+      (call) => queryKeyOf(call[0])?.[0] === 'affinity',
     )
+    expect(affinityCalls).toHaveLength(1)
+
+    const invalidatedKeys = invalidateQueries.mock.calls.map((call) => queryKeyOf(call[0]))
     expect(invalidatedKeys.some((key) => key?.[0] === 'session' && key?.[1] === 'detail')).toBe(false)
     expect(invalidatedKeys.some((key) => key?.[0] === 'session' && key?.[1] === 'snapshots')).toBe(true)
     expect(invalidatedKeys).not.toContainEqual([...queryKeys.session.all])

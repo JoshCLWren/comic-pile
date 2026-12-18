@@ -113,9 +113,16 @@ pub(crate) async fn adopt_definition(
     let header = header.ok_or_else(not_found)?;
     let name: String = header.get(1);
     let description: Option<String> = header.get(2);
-    let mode: String = header.get(3);
+    let definition_mode: String = header.get(3);
 
     lock_reader(&tx, user.id()).await?;
+    // #7229: the reader's explicit preferred default governs future adoptions;
+    // an unset preference keeps the #7227 contract that the definition's
+    // authored mode seeds the adoption default and never overrides an existing
+    // personal list.
+    let mode = crate::preferences::preferred_reading_list_mode(&tx, user.id())
+        .await?
+        .unwrap_or(definition_mode);
 
     let existing = tx
         .query_opt(

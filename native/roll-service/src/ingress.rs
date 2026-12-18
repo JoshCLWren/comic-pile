@@ -41,25 +41,7 @@ pub struct BuildInfo {
 }
 
 fn health_response(build_info: BuildInfo) -> Response {
-    let mut response = Json(serde_json::json!({
-        "status": "ok",
-        "runtime": "rust",
-        "service": "roll",
-        "build": {
-            "revision": build_info.revision,
-            "compiler": build_info.compiler,
-            "lock_sha256": build_info.lock_sha256,
-            "package": build_info.package,
-            "version": build_info.version
-        },
-        "process": {
-            "executable": std::env::current_exe().ok()
-                .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned())),
-            "os": std::env::consts::OS,
-            "arch": std::env::consts::ARCH
-        }
-    }))
-    .into_response();
+    let mut response = Json(crate::health::health_payload(build_info)).into_response();
     response
         .headers_mut()
         .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
@@ -209,6 +191,7 @@ where
     D: axum::handler::Handler<T, ()> + Clone + Send + Sync + 'static,
     T: 'static,
 {
+    crate::health::set_build_info(build_info);
     Router::new()
         .route(
             "/api/v2/health",
