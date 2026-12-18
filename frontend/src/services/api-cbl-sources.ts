@@ -1,5 +1,5 @@
 import { getCredentialGeneration } from './api'
-import type { components } from '../generated/openapi'
+import type { components, paths } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 import {
@@ -18,6 +18,13 @@ import {
 } from './api-cbl-sources-compare'
 
 export type CBLSourceListDiscoveryItem = components['schemas']['CblSourceListDiscoveryItem']
+
+type CblSourceDetailQuery = NonNullable<
+  paths['/api/v2/cblSources/{source_id}']['get']['parameters']['query']
+>
+type CblOccurrencesQuery = NonNullable<
+  paths['/api/v2/cblOccurrences']['get']['parameters']['query']
+>
 
 /**
  * One source list row inside the shared catalog. Structurally identical to the
@@ -252,7 +259,7 @@ export function createCblSourcesApi(client: HttpClient) {
     },
     /** Read one shared source list and its ordered occurrences (read-only). */
     detail: (listId: number, options?: { offset?: number; limit?: number }) => {
-      const query: { offset?: string; limit?: string } = {}
+      const query: CblSourceDetailQuery = {}
       if (options?.offset !== undefined) query.offset = String(options.offset)
       if (options?.limit !== undefined) query.limit = String(options.limit)
       return typedOperation(client, 'get', '/api/v2/cblSources/{source_id}', {
@@ -265,7 +272,7 @@ export function createCblSourcesApi(client: HttpClient) {
       comicvineIssueId: string,
       options?: { offset?: number; limit?: number },
     ) => {
-      const query: { filter: string; offset?: string; limit?: string } = {
+      const query: CblOccurrencesQuery = {
         filter: `comicvine_issue_id:${comicvineIssueId}`,
       }
       if (options?.offset !== undefined) query.offset = String(options.offset)
