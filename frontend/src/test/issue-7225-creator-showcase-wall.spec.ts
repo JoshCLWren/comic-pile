@@ -104,7 +104,7 @@ async function readCommitted(page: Page): Promise<{ tiles: Tile[]; columns: numb
     const canvas = document.querySelector(
       '[data-testid="creator-showcase-wall"] [data-testid="ambient-cover-canvas"]',
     )
-    const grid = canvas?.querySelector('.ambient-cover-canvas__grid') as HTMLElement | null
+    const grid = canvas?.querySelector<HTMLElement>('.ambient-cover-canvas__grid')
     const columns = Number(grid?.style.gridTemplateColumns.match(/repeat\((\d+)/)?.[1] ?? 0)
     const tiles = Array.from(canvas?.querySelectorAll('[data-testid="ambient-cover-tile"]') ?? [])
     return {
@@ -198,17 +198,18 @@ test.describe('Creator showcase wall (#7225)', () => {
         },
       ],
     }
-    const fallback = [
+    const fallbackEntries: Array<[string, number]> = [
       ['X-Men', 950],
       ['BPRD', 951],
       ['Thanos', 952],
-    ].map(([title, id]) => ({
-      issue_id: id as number,
+    ]
+    const fallback = fallbackEntries.map(([title, id]) => ({
+      issue_id: id,
       issue_number: '1',
-      thread_id: id as number,
-      thread_title: title as string,
+      thread_id: id,
+      thread_title: title,
       effective_rating: 5,
-      cover_url: coverUrl(id as number),
+      cover_url: coverUrl(id),
     }))
     await openRollPage(page, { width: 1920, height: 927 }, { value: 20 }, {
       showcase: { scenes: [scot], fallback: { issues: fallback } },

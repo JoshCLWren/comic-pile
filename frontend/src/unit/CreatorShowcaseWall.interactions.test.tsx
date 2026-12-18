@@ -126,13 +126,12 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     ledger = installNetworkLedger(api)
     mockMatchMedia((query) => query === '(min-width: 768px)')
     setVisibility('visible')
-    class DeliveringResizeObserver {
+    class DeliveringResizeObserver implements ResizeObserver {
       constructor(private callback: ResizeObserverCallback) {}
       observe(): void {
-        this.callback(
-          [{ contentRect: { width: 1200, height: 700 } }] as unknown as ResizeObserverEntry[],
-          this as unknown as ResizeObserver,
-        )
+        // SAFETY: the exhibit canvas reads only contentRect; this stub entry carries that field.
+        const entries = [{ contentRect: { width: 1200, height: 700 } } as ResizeObserverEntry]
+        this.callback(entries, this)
       }
       unobserve(): void {}
       disconnect(): void {}

@@ -178,7 +178,20 @@ it('calls every remaining API resource endpoint', async () => {
     next_page_token: null,
   })
   await migrationApi.migrateThread(1, { last_issue_read: 2, total_issues: 3 })
-  await bugReportsApi.create({ title: 'Bug', description: 'Description', diagnostics: {} })
+  await bugReportsApi.create({
+    title: 'Bug',
+    description: 'Description',
+    diagnostics: {
+      timestamp: '2026-12-18T00:00:00.000Z',
+      url: 'http://localhost/roll',
+      userAgent: 'test',
+      screen: { width: 1280, height: 720, pixelRatio: 1 },
+      viewport: { width: 1280, height: 720 },
+      scroll: { x: 0, y: 0 },
+      performance: { domContentLoaded: null, loadComplete: null },
+      errors: [],
+    },
+  })
   await preferencesApi.get()
   await preferencesApi.patch({})
   await authApi.forgotPassword({ email: 'reader@example.com' })
@@ -188,7 +201,20 @@ it('calls every remaining API resource endpoint', async () => {
     params: { page_size: 100, page_token: undefined },
   })
   expect(post).toHaveBeenCalledWith('/v2/issue-read-markers', { issue_ids: [11] })
-  expect(post).toHaveBeenCalledWith('/v2/bugReports', { title: 'Bug', description: 'Description', diagnostics: {} })
+  expect(post).toHaveBeenCalledWith('/v2/bugReports', {
+    title: 'Bug',
+    description: 'Description',
+    diagnostics: {
+      timestamp: '2026-12-18T00:00:00.000Z',
+      url: 'http://localhost/roll',
+      userAgent: 'test',
+      screen: { width: 1280, height: 720, pixelRatio: 1 },
+      viewport: { width: 1280, height: 720 },
+      scroll: { x: 0, y: 0 },
+      performance: { domContentLoaded: null, loadComplete: null },
+      errors: [],
+    },
+  })
   expect(get).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(patch).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(post).toHaveBeenCalledWith('/v2/auth/forgot-password', { email: 'reader@example.com' })

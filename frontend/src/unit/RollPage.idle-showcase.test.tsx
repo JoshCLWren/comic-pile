@@ -153,13 +153,12 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => stageWidth)
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => stageHeight)
     mockMatchMedia((query) => query === '(min-width: 768px)')
-    class DeliveringResizeObserver {
+    class DeliveringResizeObserver implements ResizeObserver {
       constructor(private callback: ResizeObserverCallback) {}
       observe(): void {
-        this.callback(
-          [{ contentRect: { width: 1200, height: 700 } }] as unknown as ResizeObserverEntry[],
-          this as unknown as ResizeObserver,
-        )
+        // SAFETY: the exhibit canvas reads only contentRect; this stub entry carries that field.
+        const entries = [{ contentRect: { width: 1200, height: 700 } } as ResizeObserverEntry]
+        this.callback(entries, this)
       }
       unobserve(): void {}
       disconnect(): void {}

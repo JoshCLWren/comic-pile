@@ -131,7 +131,7 @@ function committedSources(): string[] {
 }
 
 function gridColumns(): number {
-  const grid = document.querySelector('.ambient-cover-canvas__grid') as HTMLElement | null
+  const grid = document.querySelector<HTMLElement>('.ambient-cover-canvas__grid')
   const match = grid?.style.gridTemplateColumns.match(/repeat\((\d+)/)
   return Number(match?.[1] ?? 0)
 }
@@ -153,13 +153,12 @@ describe('CreatorShowcaseWall (#7225)', () => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     ledger = installNetworkLedger(api)
     mockMatchMedia((query) => query === '(min-width: 768px)')
-    class DeliveringResizeObserver {
+    class DeliveringResizeObserver implements ResizeObserver {
       constructor(private callback: ResizeObserverCallback) {}
       observe(): void {
-        this.callback(
-          [{ contentRect: { width: 1200, height: 700 } }] as unknown as ResizeObserverEntry[],
-          this as unknown as ResizeObserver,
-        )
+        // SAFETY: the exhibit canvas reads only contentRect; this stub entry carries that field.
+        const entries = [{ contentRect: { width: 1200, height: 700 } } as ResizeObserverEntry]
+        this.callback(entries, this)
       }
       unobserve(): void {}
       disconnect(): void {}

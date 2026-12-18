@@ -228,12 +228,14 @@ function CreatorShowcaseWallInner({
     ) : null
 
   const onFocus = (event: FocusEvent<HTMLElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+    const related = event.relatedTarget
+    if (!(related instanceof Node) || !event.currentTarget.contains(related)) {
       activeSlideshow.onInteractionStart()
     }
   }
   const onBlur = (event: FocusEvent<HTMLElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+    const related = event.relatedTarget
+    if (!(related instanceof Node) || !event.currentTarget.contains(related)) {
       activeSlideshow.onInteractionEnd()
     }
   }

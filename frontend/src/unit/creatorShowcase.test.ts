@@ -6,7 +6,7 @@ import {
   formatCreatorRoles,
   isExhibitEligible,
 } from '../components/creatorShowcase'
-import type { CreatorShowcaseResponse, CreatorShowcaseScene } from '../services/api-creators'
+import type { CreatorShowcaseIssue, CreatorShowcaseResponse, CreatorShowcaseScene } from '../services/api-creators'
 
 const COVERAGE = {
   rated_issues_total: 12,
@@ -44,7 +44,10 @@ function scene(overrides: Partial<CreatorShowcaseScene> = {}): CreatorShowcaseSc
   }
 }
 
-function response(scenes: CreatorShowcaseScene[], fallbackIssues = []): CreatorShowcaseResponse {
+function response(
+  scenes: CreatorShowcaseScene[],
+  fallbackIssues: CreatorShowcaseIssue[] = [],
+): CreatorShowcaseResponse {
   return { scenes, fallback: { issues: fallbackIssues } }
 }
 

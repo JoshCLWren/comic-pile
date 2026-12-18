@@ -23,17 +23,17 @@ export interface CreatorExhibit {
 
 const ROLE_ORDER = ['writer', 'artist', 'penciler', 'inker', 'colorist', 'letterer', 'cover'] as const
 
-const ROLE_LABELS: Record<string, string> = {
-  writer: 'Writer',
-  artist: 'Artist',
-  penciler: 'Penciler',
-  penciller: 'Penciler',
-  inker: 'Inker',
-  colorist: 'Colorist',
-  letterer: 'Letterer',
-  cover: 'Cover artist',
-  'cover artist': 'Cover artist',
-}
+const ROLE_LABELS = new Map([
+  ['writer', 'Writer'],
+  ['artist', 'Artist'],
+  ['penciler', 'Penciler'],
+  ['penciller', 'Penciler'],
+  ['inker', 'Inker'],
+  ['colorist', 'Colorist'],
+  ['letterer', 'Letterer'],
+  ['cover', 'Cover artist'],
+  ['cover artist', 'Cover artist'],
+])
 
 function normalizeRole(role: string): string {
   const normalized = role.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -59,10 +59,10 @@ export function formatCreatorRoles(roles: readonly string[]): string {
   }
   const ordered: string[] = []
   for (const role of ROLE_ORDER) {
-    if (unique.delete(role)) ordered.push(ROLE_LABELS[role] ?? humanizeRole(role))
+    if (unique.delete(role)) ordered.push(ROLE_LABELS.get(role) ?? humanizeRole(role))
   }
   for (const role of Array.from(unique).sort()) {
-    ordered.push(ROLE_LABELS[role] ?? humanizeRole(role))
+    ordered.push(ROLE_LABELS.get(role) ?? humanizeRole(role))
   }
   return ordered.join(' / ')
 }
