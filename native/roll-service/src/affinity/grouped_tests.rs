@@ -25,6 +25,7 @@ fn srow(
         rated_at: t,
         batch_id: None,
         series_id: series.map(str::to_string),
+        read_status: IssueReadStatus::Unknown,
         features,
     }
 }
@@ -239,4 +240,40 @@ fn validation_selects_signed_extrema_for_large_cast_without_test_leakage() {
     let tied = affinity_backtest(&history, cfg);
     assert_eq!(tied.pooling, Pooling::Mean);
     assert_eq!(tied.selected_model, SelectedModel::PersonalMean);
+}
+
+#[test]
+fn grouped_family_comparison_reports_confounding() {
+    let report = affinity_backtest(&straddle_history(), test_cfg());
+    assert_eq!(
+        report.series_grouped_families.status,
+        BacktestStatus::Completed
+    );
+    assert_eq!(report.series_grouped_families.families.len(), 4);
+    let grouped_rows = report.series_grouped_train_rows
+        + report.series_grouped_validation_rows
+        + report.series_grouped_test_rows;
+    for family in &report.series_grouped_families.families {
+        assert_eq!(
+            family.train_rows + family.validation_rows + family.test_rows,
+            grouped_rows,
+            "grouped families must share identical folds"
+        );
+    }
+    let winner = report
+        .series_grouped_families
+        .families
+        .iter()
+        .find(|family| family.family == report.series_grouped_selected_family)
+        .expect("grouped winner reported");
+    assert_eq!(report.series_grouped_model, winner.selected_model);
+    assert_eq!(report.series_grouped_test_mae, winner.test_mae);
+    // Three interleaved series all straddle the chronological folds, so the
+    // report must expose the inflation rather than hide it.
+    assert_eq!(report.confounding.straddling_series, 3);
+    assert_eq!(report.confounding.straddling_rows, 30);
+    assert!(report
+        .confounding
+        .series_grouped_minus_chronological_test_mae
+        .is_some());
 }
