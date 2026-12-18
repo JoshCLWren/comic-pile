@@ -1,5 +1,5 @@
-use super::*;
 use super::comicvine_v2_support::{set_key, setup_user};
+use super::*;
 
 #[tokio::test]
 async fn series_import_rolls_back_when_marking_an_excluded_issue_read_would_restore_a_cycle() {
