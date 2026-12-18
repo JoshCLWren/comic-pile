@@ -25501,7 +25501,7 @@
     "/api/v2/reading-graph": {
       "get": {
         "description": "Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).",
-        "operationId": "reading_graph_documentation",
+        "operationId": "reading_graph",
         "responses": {
           "200": {
             "content": {
@@ -25528,7 +25528,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted reading-graph read.",
+        "summary": "Read the owner-scoped Reading List graph with repair options.",
         "tags": [
           "reading-graph"
         ],
@@ -25538,7 +25538,7 @@
     "/api/v2/reading-graph/repairs": {
       "post": {
         "description": "Preview (default) or apply exactly one owner-scoped constraint repair. Deleting a list, list entry or reader prerequisite removes only that effective constraint and preserves Issues, reads, ratings and history.",
-        "operationId": "repair_documentation",
+        "operationId": "reading_graph_repair",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25581,7 +25581,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted graph repair action.",
+        "summary": "Preview is the default. `confirm: true` applies exactly one action after the\nprojected graph has been recomputed in memory from the same snapshot. Both\nmodes return the remaining graph so the UI can show restored eligibility.",
         "tags": [
           "reading-graph"
         ],
