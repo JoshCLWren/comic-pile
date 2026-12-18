@@ -6,6 +6,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
+import { isNumber, isObject } from '../utils/runtimeChecks'
 import { expect, test } from './fixtures'
 import { authHeaders, createThread, startRequestLedger } from './helpers'
 import {
@@ -293,8 +294,12 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     await expect(card.getByRole('button', { name: /Adopt|Remove/ })).toHaveCount(0)
     const adoptionResponse = await page.request.post(`/api/v2/globalCblDefinitions/${definitionId}/adoptions`, { headers })
     expect(adoptionResponse.ok(), await adoptionResponse.text()).toBe(true)
-    const listId = Number((await adoptionResponse.json() as { custom_cbl_list_id: number }).custom_cbl_list_id)
-    expect(listId).toBeGreaterThan(0)
+    // The adopt response is decoded as JSON and narrowed with runtime checks:
+    // the list id is read only after it proves to be a positive safe integer.
+    const adoptionBody: unknown = await adoptionResponse.json()
+    const rawListId = isObject(adoptionBody) ? adoptionBody.custom_cbl_list_id : null
+    const listId = isNumber(rawListId) ? rawListId : Number.NaN
+    expect(Number.isSafeInteger(listId) && listId > 0).toBe(true)
     await page.reload({ waitUntil: 'domcontentloaded' })
     const followedCard = page.getByRole('article', { name: definitionName })
     await expect(followedCard).toContainText('Following')

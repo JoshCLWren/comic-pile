@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { test, expect, type Page } from '@playwright/test'
+import { isNumber, isObject } from '../utils/runtimeChecks'
 import { authHeaders, createThread, getAuthToken, gotoRollPage, loginUser, registerUser } from './helpers'
 import { adoptDefinition } from './sharedDefinitionAdoption.fixtures'
 
@@ -57,14 +58,19 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await expect(authorCard.getByRole('button', { name: /Adopt|Remove/ })).toHaveCount(0)
     const authorAdoption = await page.request.post(`/api/v2/globalCblDefinitions/${id}/adoptions`, { headers: await authHeaders(page) })
     expect(authorAdoption.ok(), await authorAdoption.text()).toBe(true)
-    const first = Number((await authorAdoption.json() as { custom_cbl_list_id: number }).custom_cbl_list_id)
+    // The adopt response is decoded as JSON and narrowed with runtime checks:
+    // the list id is read only after it proves to be a positive safe integer.
+    const adoptionBody: unknown = await authorAdoption.json()
+    const rawFirst = isObject(adoptionBody) ? adoptionBody.custom_cbl_list_id : null
+    const first = isNumber(rawFirst) ? rawFirst : Number.NaN
+    expect(Number.isSafeInteger(first) && first > 0).toBe(true)
     await page.goto('/reading-lists')
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
     const followedAuthorCard = page.getByRole('article', { name })
     await expect(followedAuthorCard).toContainText('Following')
     await followedAuthorCard.getByRole('link', { name: 'Open my list' }).click()
     await expect(page.getByRole('list', { name: 'Shared order' })).toBeVisible()
-    const second = await adopt(other)
+    const second = await adoptDefinition(other, name)
     expect(second).not.toBe(first)
     expect(Number.isSafeInteger(second)).toBe(true)
     await expect(other.getByText(/Only the author can edit/)).toBeVisible()
