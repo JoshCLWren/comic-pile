@@ -105,19 +105,21 @@ def test_main_health_reporting_does_not_create_tickets() -> None:
 
 
 def test_pr_and_main_ci_cancel_superseded_heads_per_ref() -> None:
-    """#7194: five non-cancelling PR buckets; per-ref push/dispatch; queued supersession only."""
+    """PR CI is per-PR (cancel stale same-PR run); push/dispatch is per-ref (no cancel).
+
+    Replaces the broken five-bucket run_number scheme that cross-replaced pending
+    PR runs and left PRs without a terminal required CI Summary.
+    """
     c = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["concurrency"]
-    assert c["cancel-in-progress"] is False
     group = str(c["group"])
-    assert "github.event_name == 'pull_request'" in group and "github.run_number" in group
-    assert "github.ref" in group and "github.event.pull_request.number" not in group
-    assert "format('{0}-pr-bucket-{1}', github.workflow, case(" in group
+    assert c["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+    assert "github.event_name == 'pull_request'" in group
+    assert "github.event.pull_request.number" in group
+    assert "github.ref" in group
+    assert "format('{0}-pr-{1}', github.workflow, github.event.pull_request.number)" in group
     assert "format('{0}-ref-{1}', github.workflow, github.ref)" in group
-    pairs = re.findall(
-        r"endsWith\(github\.run_number, '(\d)'\) \|\| endsWith\(github\.run_number, '(\d)'\), '(\d)'", group
-    )
-    assert len(pairs) == 5 and sorted(x for a, b, _ in pairs for x in (a, b)) == list("0123456789")
-    assert all(int(a) % 5 == int(b) % 5 == int(k) for a, b, k in pairs)
+    assert "pr-bucket-" not in group
+    assert "run_number" not in group
 
 
 def test_ci_summary_keeps_workflow_and_shell_gates_without_factory_tests() -> None:
