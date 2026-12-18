@@ -2,18 +2,7 @@ import { getCredentialGeneration } from './api'
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
-import {
-  CBL_SOURCES_PATH,
-  encodeSourcePageToken,
-  sourceFilter,
-  type SourceBrowseParams,
-} from './cblSourcesQuery'
-
-import type {
-  CompareCblSourcesV2Request,
-  CompareCblSourcesV2Response,
-  GetReadingListCblCandidatesResponse,
-} from '../generated/nativeV2Client'
+import { encodeSourcePageToken, sourceFilter } from './cblSourcesQuery'
 import {
   mapCandidatesResponse,
   mapComparisonResponse,
@@ -286,15 +275,16 @@ export function createCblSourcesApi(client: HttpClient) {
       const page = options.page ?? 1
       const pageSize = options.pageSize ?? 50
       const filter = sourceFilter(options)
-      const params: SourceBrowseParams = {
-        filter,
-        order_by: 'name',
-        page_size: pageSize,
-      }
-      if (page > 1) {
-        params.page_token = encodeSourcePageToken(page, filter, 'name', pageSize)
-      }
-      return client.get<CBLCatalogBrowsePage>(CBL_SOURCES_PATH, { params })
+      const pageToken =
+        page > 1 ? encodeSourcePageToken(page, filter, 'name', pageSize) : undefined
+      return typedOperation(client, 'get', '/api/v2/cblSources', {
+        query: {
+          filter,
+          order_by: 'name',
+          page_size: String(pageSize),
+          ...(pageToken ? { page_token: pageToken } : {}),
+        },
+      })
     },
     /** Read one shared source list and its ordered occurrences (read-only). */
     detail: (listId: number, options?: { offset?: number; limit?: number }) =>
@@ -319,21 +309,22 @@ export function createCblSourcesApi(client: HttpClient) {
       }),
     /** Rank shared sources by distinct coverage and relative order. */
     compare: async (comicvineIssueIds: string[], limit = 50) => {
-      const response = await client.post<
-        CompareCblSourcesV2Response,
-        CompareCblSourcesV2Request['body']
-      >(
-        '/v2/cblSources:compare',
-        { comicvine_issue_ids: comicvineIssueIds },
-        { params: { limit: String(limit) } },
-      )
+      const response = await typedOperation(client, 'post', '/api/v2/cblSources:compare', {
+        query: { limit: String(limit) },
+        body: { comicvine_issue_ids: comicvineIssueIds },
+      })
       return mapComparisonResponse(response)
     },
     /** Compare one owned Reading List's confirmed identities to shared sources. */
     readingListCandidates: async (listId: number, pageSize = 50) => {
-      const response = await client.get<GetReadingListCblCandidatesResponse>(
-        `/v2/reading-lists/${listId}/cblCandidates`,
-        { params: { page_size: String(pageSize) } },
+      const response = await typedOperation(
+        client,
+        'get',
+        '/api/v2/reading-lists/{list_id}/cblCandidates',
+        {
+          path: { list_id: listId },
+          query: { page_size: String(pageSize) },
+        },
       )
       return mapCandidatesResponse(response)
     },
@@ -343,7 +334,9 @@ export function createCblSourcesApi(client: HttpClient) {
      * the kebab path the v1 route served is no longer served.
      */
     preview: (listId: number) =>
-      client.get<CBLAdoptionPreview>(`${CBL_SOURCES_PATH}/${listId}/adoptionPreview`),
+      typedOperation(client, 'get', '/api/v2/cblSources/{source_id}/adoptionPreview', {
+        path: { source_id: listId },
+      }),
     /**
      * Read the reader's own adopted definitions that match, overlap or are
      * explicitly linked to one shared CBL source (#6946). Read-only: the
@@ -360,7 +353,10 @@ export function createCblSourcesApi(client: HttpClient) {
      * method rides the `{source_id}` segment, so the path is not kebab.
      */
     plan: (listId: number, choices: CBLAdoptionPlanChoices) =>
-      client.post<CBLAdoptionPreview>(`${CBL_SOURCES_PATH}/${listId}:planAdoption`, choices),
+      typedOperation(client, 'post', '/api/v2/cblSources/{source_id}:planAdoption', {
+        path: { source_id: listId },
+        body: choices,
+      }),
     /**
      * Source-linked, owner-scoped upsert into the reader's canonical Reading
      * List (#4022). The first add creates the owned list; an exact repeat or a
