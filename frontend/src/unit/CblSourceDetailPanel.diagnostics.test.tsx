@@ -114,6 +114,7 @@ function renderPanel() {
 
 /** Text in the row outside nested disclosures. */
 function defaultRowText(row: HTMLElement): string {
+  // SAFETY: row is an HTMLElement from the rendered test list, so its deep clone is the same node type.
   const clone = row.cloneNode(true) as HTMLElement
   clone.querySelectorAll('details').forEach((details) => details.remove())
   return clone.textContent ?? ''
