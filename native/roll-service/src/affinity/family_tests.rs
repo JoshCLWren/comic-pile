@@ -316,6 +316,76 @@ fn interaction_columns_are_gated_by_distinct_historical_support() {
 }
 
 #[test]
+fn probe_interaction_pooling_carry() {
+    let cast: Vec<AffinityFeature> = (0..30)
+        .map(|i| feat("cast", &format!("c{i}")))
+        .collect();
+    let hero = || feat("cast", "hero");
+    let villain = || feat("cast", "villain");
+    let t1 = || tag_feat("t1", 0);
+    let mut history = Vec::new();
+    let mut t = 0i64;
+    let mut push = |history: &mut Vec<RatedIssue>, rating: f64, features: Vec<AffinityFeature>| {
+        history.push(row(&format!("issue-{t}"), rating, t, features));
+        t += 1;
+    };
+    // 10 boost rows: hero + tag together + full cast, rated 5.0.
+    for _ in 0..10 {
+        let mut features = cast.clone();
+        features.push(hero());
+        features.push(t1());
+        push(&mut history, 5.0, features);
+    }
+    // 6 plain-hero rows + full cast, rated 3.4.
+    for _ in 0..6 {
+        let mut features = cast.clone();
+        features.push(hero());
+        push(&mut history, 3.4, features);
+    }
+    // 6 tag-only rows + full cast, rated 3.4.
+    for _ in 0..6 {
+        let mut features = cast.clone();
+        features.push(t1());
+        push(&mut history, 3.4, features);
+    }
+    // 8 villain rows + full cast, rated 1.0.
+    for _ in 0..8 {
+        let mut features = cast.clone();
+        features.push(villain());
+        push(&mut history, 1.0, features);
+    }
+    // 10 neutral rows, rated 3.0.
+    for _ in 0..10 {
+        push(&mut history, 3.0, cast.clone());
+    }
+    let report = affinity_backtest(&history, test_cfg());
+    let combined = family_of(&report.retrospective, FeatureFamily::Combined);
+    eprintln!(
+        "combined: pooling={:?} model={:?} pairs={} val_mae={:?} test_mae={:?} train={}",
+        combined.pooling,
+        combined.selected_model,
+        combined.interaction_pairs,
+        combined.validation_mae,
+        combined.test_mae,
+        combined.train_rows
+    );
+    let tag_only = family_of(&report.retrospective, FeatureFamily::TagOnly);
+    eprintln!(
+        "tag_only: pooling={:?} model={:?} val_mae={:?}",
+        tag_only.pooling, tag_only.selected_model, tag_only.validation_mae
+    );
+    let creator_only = family_of(&report.retrospective, FeatureFamily::CreatorOnly);
+    eprintln!(
+        "creator_only: pooling={:?} model={:?} val_mae={:?}",
+        creator_only.pooling, creator_only.selected_model, creator_only.validation_mae
+    );
+    eprintln!(
+        "selected_family={:?} selected_model={:?} pooling={:?}",
+        report.selected_family, report.selected_model, report.pooling
+    );
+}
+
+#[test]
 fn two_readers_with_different_signals_select_different_families() {
     let creator_reader = affinity_backtest(&creator_signal_history(), test_cfg());
     let tag_reader = affinity_backtest(&tag_signal_history(), test_cfg());
