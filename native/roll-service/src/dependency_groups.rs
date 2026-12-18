@@ -12,13 +12,17 @@
 //! The retained same-path order operation stays on its established path:
 //! * `PUT /api/v1/reading-order-groups/{group_id}/order`
 //!
-//! The six membership operations moved to their v2-only resources in #5711:
+//! The membership operations moved to their v2-only resources in #5711:
 //!
 //! * `GET /api/v2/threads/{thread_id}/reading-order-group-memberships`
-//! * `POST /api/v2/reading-order-groups:resolveMemberships`
 //! * `POST /api/v2/reading-order-groups/{group_id}/members`
 //! * `POST /api/v2/reading-order-groups/{group_id}/issue-ranges`
 //! * `DELETE /api/v2/reading-order-groups/{group_id}/members/{member_id}`
+//!
+//! `POST /api/v2/reading-order-groups:resolveMemberships` is the remaining
+//! membership operation; it is served and documented by
+//! [`crate::thread_lifecycle`] because its handler belongs to the #6756
+//! thread/queue slice.
 //!
 //! Wire parity with Python (`app/api/dependency_group.py` +
 //! `app/services/dependency_group_service.py` + `app/repositories/dependency_group_repository.py`):
@@ -1837,25 +1841,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 #[allow(dead_code)]
 pub fn set_group_order_documentation() {}
 
-/// Documentation-only operation for the bounded v2 membership batch action.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-order-groups:resolveMemberships",
-    tag = "reading-order-groups",
-    description = "Resolve group memberships for several owned threads in one bounded response (AIP-136).",
-    operation_id = "dependency_groups_v2_resolve_memberships",
-    request_body = crate::thread_lifecycle::GroupsBatchRequest,
-    responses(
-        (status = 200, description = "Map of thread id to crossover groups", body = HashMap<String, Vec<DependencyGroupSummary>>),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "A requested thread is not owned by the reader"),
-        (status = 422, description = "Validation failed")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn resolve_memberships_documentation() {}
-
 /// OpenAPI document for the native same-path reading-order-group surface.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -1903,35 +1888,6 @@ impl utoipa::Modify for DependencyGroupsSecurityAddon {
 pub fn dependency_groups_openapi() -> utoipa::openapi::OpenApi {
     use utoipa::OpenApi;
     DependencyGroupsApi::openapi()
-}
-
-/// OpenAPI document for the one v2 membership batch operation still stated
-/// here.
-///
-/// `POST /api/v2/reading-order-groups:resolveMemberships` is served by
-/// `thread_lifecycle::resolve_memberships`, whose file belongs to the live
-/// #6756 thread/queue slice. The rest of the v2 membership surface is
-/// registered and documented from its handlers in `contract_routes()`.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    info(
-        title = "ComicPile native v2 reading-order-group memberships API",
-        version = "2.0.0",
-        description = "Generated contract for the native v2 crossover membership batch lookup."
-    ),
-    paths(resolve_memberships_documentation),
-    components(schemas(
-        crate::thread_lifecycle::GroupsBatchRequest,
-        DependencyGroupSummary
-    )),
-    modifiers(&DependencyGroupsSecurityAddon)
-)]
-pub struct DependencyGroupsV2Api;
-
-/// Emit the native v2 reading-order-group membership contract.
-pub fn dependency_groups_v2_openapi() -> utoipa::openapi::OpenApi {
-    use utoipa::OpenApi;
-    DependencyGroupsV2Api::openapi()
 }
 
 #[cfg(test)]
@@ -2441,12 +2397,6 @@ mod tests {
                 "{method} {path}"
             );
         }
-        // resolveMemberships is documented by the #6756 thread/queue slice.
-        let batch = serde_json::to_value(dependency_groups_v2_openapi()).unwrap();
-        assert_eq!(
-            batch["paths"]["/api/v2/reading-order-groups:resolveMemberships"]["post"]
-                ["operationId"],
-            "dependency_groups_v2_resolve_memberships"
-        );
+        // resolveMemberships is served and documented by thread_lifecycle.
     }
 }
