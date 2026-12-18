@@ -157,8 +157,9 @@ async fn plan_adoption(
 /// their exact `{source_id}:action` paths while axum mounts the shared
 /// `{source_id}` dispatcher because matchit rejects a capture with a suffix.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    let (action_schemas, action_paths, _action_router) =
-        utoipa_axum::routes!(plan_cbl_source_adoption, preview_cbl_source_reading_graph);
+    let (plan_schemas, plan_paths, _plan_router) = utoipa_axum::routes!(plan_cbl_source_adoption);
+    let (preview_schemas, preview_paths, _preview_router) =
+        utoipa_axum::routes!(preview_cbl_source_reading_graph);
     let mut router = utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(super::list_cbl_sources))
         .routes(utoipa_axum::routes!(super::get_cbl_source))
@@ -170,7 +171,7 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(super::compare::compare_cbl_sources));
     {
         let openapi = router.get_openapi_mut();
-        for (path, item) in action_paths.paths {
+        for (path, item) in plan_paths.paths.into_iter().chain(preview_paths.paths) {
             if let Some(existing) = openapi.paths.paths.get_mut(&path) {
                 existing.merge_operations(item);
             } else {
@@ -180,7 +181,8 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         let components = openapi
             .components
             .get_or_insert_with(utoipa::openapi::Components::new);
-        components.schemas.extend(action_schemas);
+        components.schemas.extend(plan_schemas);
+        components.schemas.extend(preview_schemas);
     }
     router
 }
