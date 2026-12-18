@@ -99,7 +99,7 @@ jobs:
           fi
 
       - name: Install pinned Vercel CLI
-        run: bash .github/scripts/install-vercel-cli.sh 58.1.0
+        run: npm install --global vercel@58.1.0
 
       - name: Check for an existing production deployment
         id: deployment
@@ -250,7 +250,7 @@ jobs:
 
       - name: Install pinned Vercel CLI
         # Match the native Rust builder version observed in production.
-        run: bash .github/scripts/install-vercel-cli.sh 66.6.0
+        run: npm install --global vercel@66.6.0
 
       - name: Link production project
         env:
