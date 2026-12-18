@@ -29,18 +29,46 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/releases/sources/{source_id}",
             delete(release_subscriptions::delete_release_source),
         )
-        .route(
-            "/api/v2/releases/sync/status",
-            get(reading_plan_sync::get_sync_status),
-        )
-        .route(
-            "/api/v2/releases/sync/runs",
-            post(reading_plan_sync::sync_released_issues_endpoint),
-        )
+        .merge(release_subscriptions::contract_routes().split_for_parts().0)
 }
 
 /// Documented operations owned by this family. The domain module owns the
 /// `utoipa` declarations; the family only decides that they are published.
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     <release_subscriptions::ReleaseSubscriptionsApi as utoipa::OpenApi>::openapi()
+        .merge_from(release_subscriptions::contract_routes().into_openapi())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::release_subscriptions::contract_routes;
+    use serde_json::json;
+
+    #[test]
+    fn reader_sync_contract_only_mounts_the_authenticated_manual_operations() {
+        let doc = serde_json::to_value(contract_routes().into_openapi()).unwrap();
+        let paths = doc["paths"].as_object().unwrap();
+        assert_eq!(paths.len(), 2);
+
+        let run = &paths["/api/v2/releases/sync/runs"]["post"];
+        let status = &paths["/api/v2/releases/sync/status"]["get"];
+        assert_eq!(run["operationId"], "release_sync");
+        assert_eq!(status["operationId"], "release_sync_status");
+        assert_eq!(
+            run["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/SyncRequest"
+        );
+        assert_eq!(
+            run["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/SyncResponse"
+        );
+        assert_eq!(
+            status["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/SyncStatusResponse"
+        );
+        for operation in [run, status] {
+            assert_eq!(operation["security"], json!([{ "HTTPBearer": [] }]));
+            assert!(operation["responses"]["401"].is_object());
+        }
+    }
 }
