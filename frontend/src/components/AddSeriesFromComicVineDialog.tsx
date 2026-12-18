@@ -92,7 +92,7 @@ function paginationFromResponse(response: {
   offset: number
   limit: number
   has_more: boolean
-  next_offset: number | null
+  next_offset?: number | null
 }): SeriesPagination {
   return {
     offset: response.offset || 0,
@@ -449,7 +449,7 @@ export default function AddSeriesFromComicVineDialog({
             {
               threadId: committed.thread_id,
               seriesName: committed.series_name ?? seriesName,
-              issuesAdopted: committed.issue_count,
+              issuesAdopted: committed.issue_count ?? null,
               threadCreated: true,
             },
             undefined,

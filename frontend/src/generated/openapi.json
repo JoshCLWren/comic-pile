@@ -1304,37 +1304,6 @@
         ],
         "type": "object"
       },
-      "CBLDatabaseUnavailableDetail": {
-        "description": "Global dependency-acquisition outage shape.",
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "status"
-        ],
-        "type": "object"
-      },
-      "CBLDatabaseUnavailableResponse": {
-        "properties": {
-          "error": {
-            "$ref": "#/components/schemas/CBLDatabaseUnavailableDetail"
-          }
-        },
-        "required": [
-          "error"
-        ],
-        "type": "object"
-      },
       "CBLErrorDetail": {
         "description": "Error detail for catalog-originated failures (400/404/503).",
         "properties": {
@@ -6878,6 +6847,111 @@
         ],
         "type": "object"
       },
+      "FactoryGithubCommandRequest": {
+        "additionalProperties": {},
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "type": "object"
+      },
+      "FactoryGithubDispatchResponse": {
+        "properties": {
+          "exit_code": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "type": "string"
+          },
+          "run_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "run_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scheduler_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "exit_code",
+          "scheduler_url"
+        ],
+        "type": "object"
+      },
+      "FactoryGithubSessionResponse": {
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "github_id": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "authenticated",
+          "login",
+          "github_id",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "FactoryRunResponse": {
+        "properties": {
+          "conclusion": {},
+          "result": {},
+          "run_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "run_url": {
+            "type": "string"
+          },
+          "status": {}
+        },
+        "required": [
+          "run_id",
+          "run_url",
+          "status",
+          "conclusion",
+          "result"
+        ],
+        "type": "object"
+      },
       "FeatureContributionDto": {
         "properties": {
           "coefficient": {
@@ -7700,6 +7774,81 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthBuild": {
+        "properties": {
+          "compiler": {
+            "type": "string"
+          },
+          "lock_sha256": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "compiler",
+          "lock_sha256",
+          "package",
+          "version"
+        ],
+        "type": "object"
+      },
+      "HealthProcess": {
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "executable": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "os",
+          "arch"
+        ],
+        "type": "object"
+      },
+      "HealthResponse": {
+        "properties": {
+          "build": {
+            "$ref": "#/components/schemas/HealthBuild"
+          },
+          "process": {
+            "$ref": "#/components/schemas/HealthProcess"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "runtime",
+          "service",
+          "build",
+          "process"
+        ],
         "type": "object"
       },
       "ImportIssueRequest": {
@@ -19191,7 +19340,8 @@
                   "$ref": "#/components/schemas/CBLCatalogBrowseResponse"
                 }
               }
-            }
+            },
+            "description": "Browsed or searched CBL catalog page"
           },
           "400": {
             "content": {
@@ -19200,7 +19350,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Invalid folder path"
           },
           "404": {
             "content": {
@@ -19209,7 +19360,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Folder not found"
           },
           "422": {
             "content": {
@@ -19218,7 +19370,8 @@
                   "$ref": "#/components/schemas/ValidationErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Query failed validation"
           },
           "503": {
             "content": {
@@ -19227,9 +19380,15 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "CBL catalog temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "`GET /api/v1/issue-identity/cbl-sources/browse`",
         "tags": [
           "issue-identity"
@@ -19330,7 +19489,8 @@
                   "$ref": "#/components/schemas/CBLFolderListingResponse"
                 }
               }
-            }
+            },
+            "description": "Folder listing with breadcrumbs and list counts"
           },
           "400": {
             "content": {
@@ -19339,7 +19499,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Invalid folder path"
           },
           "404": {
             "content": {
@@ -19348,7 +19509,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Folder not found"
           },
           "422": {
             "content": {
@@ -19357,7 +19519,8 @@
                   "$ref": "#/components/schemas/ValidationErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Query failed validation"
           },
           "503": {
             "content": {
@@ -19366,9 +19529,15 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "CBL catalog temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "`GET /api/v1/issue-identity/cbl-sources/folders`",
         "tags": [
           "issue-identity"
@@ -19445,66 +19614,6 @@
         ],
         "summary": "Read one CBL source list with a bounded page of its entries.",
         "tags": [
-          "issue-identity"
-        ]
-      }
-    },
-    "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview": {
-      "post": {
-        "description": "Preview the prospective reading graph for a CBL selection (read-only).\n\nThe graph comes from the same Option E evaluator and cycle validator that\nexecute the reader's saved lists. It never writes list membership, issue\nstatus, or an overlap decision.\n\nArgs:\n    list_id: Shared CBL source list being adopted or updated.\n    payload: Included source positions, prior answers, and optional list\n        to preview as updated instead of newly added.\n    current_user: Authenticated reader whose existing lists are included.\n    db: Async database session for the request.\n\nReturns:\n    Prospective series nodes, overlap questions with both choice effects,\n    the issue directory with active blockers, and any cycle rejection.",
-        "operationId": "preview_cbl_reading_graph_api_v1_issue_identity_cbl__list_id__reading_graph_preview_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "list_id",
-            "required": true,
-            "schema": {
-              "title": "List Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReadingGraphPreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingGraphPreview"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Preview Cbl Reading Graph",
-        "tags": [
-          "dependencies",
-          "dependencies",
           "issue-identity"
         ]
       }
@@ -20864,7 +20973,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical AIP-133 Create (#5718).",
+        "summary": "Mounted handler for `POST /api/v2/bugReports`.",
         "tags": [
           "bug-reports"
         ],
@@ -21422,6 +21531,9 @@
           "404": {
             "description": "Issue not owned"
           },
+          "409": {
+            "description": "Identity change would introduce a reading cycle; nothing changed"
+          },
           "422": {
             "description": "Validation failed"
           }
@@ -21532,6 +21644,9 @@
           "404": {
             "description": "Issue not owned"
           },
+          "409": {
+            "description": "Identity change would introduce a reading cycle; nothing changed"
+          },
           "422": {
             "description": "Validation failed"
           }
@@ -21595,6 +21710,9 @@
           },
           "404": {
             "description": "Issue not owned"
+          },
+          "409": {
+            "description": "Identity change would introduce a reading cycle; nothing changed"
           },
           "422": {
             "description": "Validation failed"
@@ -21876,7 +21994,7 @@
             "description": "Reading order not found"
           },
           "409": {
-            "description": "ComicVine issue already exists for this reader"
+            "description": "An issue already exists or the import would introduce a reading cycle"
           },
           "422": {
             "description": "Validation failed"
@@ -21965,6 +22083,16 @@
             "description": "Zero-based offset",
             "in": "query",
             "name": "offset",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Owned issue whose confirmed ComicVine context ranks the provider rows",
+            "in": "query",
+            "name": "issue_id",
             "required": false,
             "schema": {
               "format": "int32",
@@ -22136,6 +22264,9 @@
           },
           "404": {
             "description": "Reading order not found"
+          },
+          "409": {
+            "description": "Import would introduce a reading cycle; nothing changed"
           },
           "422": {
             "description": "Validation failed"
@@ -23271,6 +23402,16 @@
             },
             "description": "Dependency not found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The note would change a historical prerequisite's execution; nothing changed"
+          },
           "415": {
             "description": "Body is not application/json (plain text)"
           },
@@ -23296,6 +23437,203 @@
         "summary": "`PATCH /api/v2/dependencies/{dependency_id}`.",
         "tags": [
           "dependencies"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/factory/github/callback": {
+      "get": {
+        "operationId": "callback",
+        "parameters": [
+          {
+            "description": "OAuth authorization code from GitHub.",
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque OAuth state nonce echoed by GitHub.",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "OAuth provider error code.",
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirect back to the hosted control room with session or error fragment"
+          }
+        },
+        "summary": "The server exchanges the code, verifies /user and returns only a short-lived\nRotisserie session to the public site. The GitHub token is discarded.",
+        "tags": [
+          "factory-github"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/factory/github/dispatch": {
+      "post": {
+        "operationId": "dispatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactoryGithubCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryGithubDispatchResponse"
+                }
+              }
+            },
+            "description": "Command accepted for workflow dispatch"
+          },
+          "400": {
+            "description": "Invalid or unsupported command"
+          },
+          "401": {
+            "description": "Missing or invalid GitHub sign-in"
+          },
+          "403": {
+            "description": "Invalid dashboard origin or not an administrator"
+          },
+          "503": {
+            "description": "GitHub dispatch unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Only send allowlisted command shapes to the existing Rotisserie workflow.\nThat workflow remains responsible for interpreting operations and leases.",
+        "tags": [
+          "factory-github"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/factory/github/runs/{run_id}": {
+      "get": {
+        "operationId": "run",
+        "parameters": [
+          {
+            "description": "GitHub Actions run id",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryRunResponse"
+                }
+              }
+            },
+            "description": "Operator workflow run status and optional result"
+          },
+          "401": {
+            "description": "Missing or invalid GitHub sign-in"
+          },
+          "403": {
+            "description": "Invalid dashboard origin or not an administrator"
+          },
+          "404": {
+            "description": "Run not found or not an operator workflow"
+          },
+          "503": {
+            "description": "GitHub lookup unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Same Origin and session checks as dispatch; GitHub failures never answer\n401 or 403.",
+        "tags": [
+          "factory-github"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/factory/github/session": {
+      "get": {
+        "operationId": "session",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryGithubSessionResponse"
+                }
+              }
+            },
+            "description": "Authenticated administrator session"
+          },
+          "401": {
+            "description": "Missing or invalid GitHub sign-in"
+          },
+          "403": {
+            "description": "Invalid dashboard origin or not an administrator"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recheck signed identity and server-side allowlist on every read.",
+        "tags": [
+          "factory-github"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/factory/github/start": {
+      "get": {
+        "operationId": "start",
+        "responses": {
+          "303": {
+            "description": "Redirect to GitHub OAuth authorization"
+          },
+          "500": {
+            "description": "Sign-in unavailable"
+          },
+          "503": {
+            "description": "GitHub sign-in is not configured"
+          }
+        },
+        "summary": "Navigating here starts an OAuth authorization-code + PKCE redirect.\nThe random verifier and nonce remain in an HTTP-only signed cookie.",
+        "tags": [
+          "factory-github"
         ],
         "x-comicpile-native-v2": true
       }
@@ -23576,6 +23914,9 @@
           "404": {
             "description": "Definition or caller's adoption not found"
           },
+          "409": {
+            "description": "Removing the adoption would introduce a reading cycle; nothing changed"
+          },
           "503": {
             "description": "Database temporarily unavailable"
           }
@@ -23587,6 +23928,28 @@
         ],
         "tags": [
           "globalCblDefinitions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/health": {
+      "get": {
+        "operationId": "read_health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Service liveness and build identity"
+          }
+        },
+        "summary": "Public liveness and build identity probe.",
+        "tags": [
+          "health"
         ],
         "x-comicpile-native-v2": true
       }
@@ -25549,6 +25912,9 @@
           "404": {
             "description": "Constraint not found"
           },
+          "409": {
+            "description": "The requested repair would create a new reading cycle; nothing changed"
+          },
           "500": {
             "description": "Invalid reading snapshot"
           },
@@ -25633,8 +25999,8 @@
           "401": {
             "description": "Not authenticated"
           },
-          "409": {
-            "description": "Projected reading graph would cycle; nothing was changed"
+          "422": {
+            "description": "Invalid projected graph, including a structured reading_list_cycle path; nothing changed"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -25791,6 +26157,9 @@
           "404": {
             "description": "Reading List not found"
           },
+          "409": {
+            "description": "Deleting the list would introduce a reading cycle; nothing changed"
+          },
           "503": {
             "description": "Database temporarily unavailable"
           }
@@ -25895,10 +26264,10 @@
             "description": "Reading List not found"
           },
           "409": {
-            "description": "Predecessor changes must be acknowledged"
+            "description": "Stale version or unacknowledged predecessor changes"
           },
           "422": {
-            "description": "Invalid Issue or checkpoint"
+            "description": "Invalid Issue, checkpoint or projected graph, including a structured reading_list_cycle path"
           }
         },
         "security": [
@@ -26116,6 +26485,9 @@
           },
           "404": {
             "description": "Abandonment not found for this reader"
+          },
+          "409": {
+            "description": "Restored participation conflicts with current reading order; nothing changed"
           }
         },
         "security": [
@@ -28859,7 +29231,7 @@
             "description": "Authentication required"
           },
           "409": {
-            "description": "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, or idempotency_conflict"
+            "description": "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, idempotency_conflict, or a projected reading graph cycle"
           },
           "422": {
             "description": "invalid_approved_row"

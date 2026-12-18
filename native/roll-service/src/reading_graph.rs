@@ -23,6 +23,7 @@ use std::sync::Arc;
 use tokio_postgres::Transaction;
 
 mod status;
+pub(crate) mod write_guard;
 pub use status::ReadingGraphStatus;
 
 // The one canonical set of recovery/reporting budgets lives in
@@ -953,6 +954,9 @@ pub async fn repair(
     let removed = remove_from_inputs(&mut projected, &action)
         .map_err(|detail| crate::ApiError::NotFound(detail.to_string()))?;
 
+    let after = option_inputs::validated_contained(projected)?;
+    write_guard::reject_new_cycles(&validated, &after)?;
+
     if let Some(tx) = transaction {
         let deleted = delete_owned(&tx, user.id(), &action).await?;
         if deleted == 0 {
@@ -961,6 +965,8 @@ pub async fn repair(
                 "Constraint not found".to_string(),
             ));
         }
+        let stored = option_inputs::load_validated_contained_in_transaction(&tx, user).await?;
+        write_guard::reject_new_cycles(&validated, &stored)?;
         record_repair_receipt(&tx, user.id(), &action).await?;
         tx.commit().await.map_err(db::query_error)?;
         tracing::info!(
@@ -992,7 +998,6 @@ pub async fn repair(
             graph: project(after.inputs(), &after, None),
         }));
     }
-    let after = option_inputs::validated_contained(projected)?;
     Ok(Json(ReadingGraphRepairResponse {
         applied: false,
         status_before: status_before.to_string(),
