@@ -22,7 +22,7 @@ use crate::{
     issue_identity::{
         load_active_cbl_list_meta, reconcile_entries_for_adoption_positions, sha256_hex,
     },
-    option_inputs::{self, normalize_volume, OptionInputs, ReadingEntry},
+    option_inputs::{self, normalize_volume, OptionInputs},
     preview_validation::{parse_body_object, parse_path_int, validation_failed},
     reading_blocker_projection::{describe_blocker_gates, DescribedBlockerGate},
     reading_constraints::{self, Blocker, ThreadEligibility, ValidationError},
@@ -693,8 +693,8 @@ fn choice_effect(
     decisions: &[Decision],
     continuing: &ReadingGraphSeriesReference,
     waiting: &ReadingGraphSeriesReference,
-) -> ReadingGraphChoiceEffect {
-    let eligibility = evaluate(&context.input, decisions);
+) -> Result<ReadingGraphChoiceEffect, ApiError> {
+    let eligibility = evaluate(&context.input, decisions)?;
     let (label, detail) = if choice == CHOICE_CONTINUE {
         (
             format!(
@@ -716,14 +716,14 @@ fn choice_effect(
             ),
         )
     };
-    ReadingGraphChoiceEffect {
+    Ok(ReadingGraphChoiceEffect {
         choice: choice.to_string(),
         label,
         detail,
         rollable_issue_ids: wire_ids(rollable_ids(context, &eligibility)),
         waiting_issue_ids: wire_ids(waiting_ids(context, &eligibility)),
         series: series_nodes(context, &eligibility),
-    }
+    })
 }
 
 /// The validator's explanation of an invalid proposed graph (empty when valid).
@@ -731,70 +731,13 @@ fn cycle_errors(
     context: &Context<'_>,
     decisions: &[Decision],
 ) -> Result<Vec<ReadingGraphCycleError>, ApiError> {
-    let inputs = context.input.inputs;
-    let proposed = context.input.proposed;
-    let lists = context
-        .input
-        .owned_lists
+    let inputs = context.input.project(decisions);
+    let names = inputs
+        .lists
         .iter()
-        .map(|list| reading_constraints::List {
-            list_id: list.list_id,
-            mode: list.mode.clone(),
-            name: list.name.clone(),
-            entries: list.entries.iter().map(constraint_entry).collect(),
-            overlap_decisions: Vec::new(),
-        })
-        .chain(std::iter::once(reading_constraints::List {
-            list_id: proposed.id,
-            mode: proposed.mode.clone(),
-            name: proposed.name.clone(),
-            entries: proposed.entries.iter().map(constraint_entry).collect(),
-            overlap_decisions: decisions
-                .iter()
-                .map(|(continuing, waiting)| reading_constraints::Overlap {
-                    continuing_volume_id: continuing.clone(),
-                    waiting_volume_id: waiting.clone(),
-                })
-                .collect(),
-        }))
+        .map(|list| (list.list_id, list.name.clone()))
         .collect();
-    let snapshot = reading_constraints::Snapshot {
-        threads: inputs
-            .core
-            .threads
-            .iter()
-            .map(|thread| reading_constraints::Thread {
-                thread_id: thread.id,
-                name: thread.title.clone(),
-                comicvine_volume_id: inputs.thread_volumes.get(&thread.id).cloned(),
-            })
-            .collect(),
-        issues: inputs
-            .core
-            .issues
-            .iter()
-            .map(|issue| reading_constraints::Issue {
-                issue_id: issue.id,
-                thread_id: issue.thread_id,
-                position: issue.position,
-                status: issue.status.clone(),
-            })
-            .collect(),
-        lists,
-        prerequisites: context
-            .input
-            .prerequisites
-            .iter()
-            .map(|p| reading_constraints::Prerequisite {
-                prerequisite_id: p.prerequisite_id,
-                source_issue_id: p.source_issue_id,
-                target_issue_id: p.target_issue_id,
-                origin: p.origin.clone(),
-                provenance: p.provenance.clone(),
-            })
-            .collect(),
-        excluded_issue_ids: inputs.excluded_issue_ids.clone(),
-    };
+    let snapshot = reading_constraints::Snapshot::from_inputs(&inputs, &names);
     match reading_constraints::validate(&snapshot) {
         Ok(_) => Ok(Vec::new()),
         Err(ValidationError::Cycle { edges, .. }) => {
@@ -822,13 +765,8 @@ fn cycle_errors(
     }
 }
 
-fn constraint_entry(entry: &ReadingEntry) -> reading_constraints::Entry {
-    reading_constraints::Entry {
-        issue_id: entry.issue_id,
-        gate: entry.gate.clone(),
-        skipped: entry.skipped,
-    }
-}
+mod source_update;
+use source_update::SourceUpdate;
 
 /// Everything read from the database for one preview, from one snapshot.
 struct Loaded {
@@ -838,6 +776,7 @@ struct Loaded {
     entries: Vec<serde_json::Map<String, Value>>,
     inputs: OptionInputs,
     volume_years: HashMap<String, i32>,
+    source_update: Option<SourceUpdate>,
 }
 
 async fn load(
@@ -875,6 +814,7 @@ async fn load(
     let entries =
         reconcile_entries_for_adoption_positions(&tx, user.id(), &meta, included_positions).await?;
     let inputs = option_inputs::load_inputs_in_transaction(&tx, user).await?;
+    let source_update = SourceUpdate::load(&tx, user.id(), list_key).await?;
     let keys: BTreeSet<String> = inputs.thread_volumes.values().cloned().collect();
     let volume_years = load_volume_years(&tx, &keys).await?;
     tx.rollback().await.map_err(db::query_error)?;
@@ -885,6 +825,7 @@ async fn load(
         entries,
         inputs,
         volume_years,
+        source_update,
     })
 }
 
@@ -1013,7 +954,13 @@ fn build_preview(
 
     let mut owned_lists: Vec<&option_inputs::ReadingList> = inputs.lists.iter().collect();
     owned_lists.sort_by_key(|list| list.list_id);
-    let target = match request.target_list_id {
+    let target_id = request.target_list_id.or_else(|| {
+        loaded
+            .source_update
+            .as_ref()
+            .map(|source| i64::from(source.list_id))
+    });
+    let target = match target_id {
         None => None,
         Some(target_id) => Some(
             owned_lists
@@ -1040,31 +987,15 @@ fn build_preview(
         },
         |list| list.list_id,
     );
-    let target_entries: HashMap<i32, &ReadingEntry> = target
-        .map(|list| {
-            list.entries
-                .iter()
-                .map(|entry| (entry.issue_id, entry))
-                .collect()
-        })
-        .unwrap_or_default();
     let proposed = ProposedList {
         id: proposed_id,
         mode: target.map_or_else(|| "strict".to_string(), |list| list.mode.clone()),
         name: target.map_or_else(|| loaded.list_name.clone(), |list| list.name.clone()),
-        entries: selected_issue_ids
-            .iter()
-            .map(|issue_id| {
-                target_entries.get(issue_id).map_or_else(
-                    || ReadingEntry {
-                        issue_id: *issue_id,
-                        gate: "none".to_string(),
-                        skipped: false,
-                    },
-                    |entry| (*entry).clone(),
-                )
-            })
-            .collect(),
+        entries: source_update::preview_entries(
+            target,
+            loaded.source_update.as_ref(),
+            &selected_issue_ids,
+        ),
     };
     owned_lists.retain(|list| list.list_id != proposed_id);
 
@@ -1112,7 +1043,7 @@ fn build_preview(
         owned_lists,
         proposed: &proposed,
     };
-    let baseline = evaluate(&input, &[]);
+    let baseline = evaluate(&input, &[])?;
     let graph_thread_ids = expand_graph_threads(
         &issue_meta,
         &baseline,
@@ -1210,7 +1141,7 @@ fn build_preview(
     }
 
     let top_decisions = decisions_for(&requested);
-    let top = evaluate(&context.input, &top_decisions);
+    let top = evaluate(&context.input, &top_decisions)?;
 
     let mut overlaps = Vec::with_capacity(blocked_by_pair.len());
     for (pair, blocked) in &blocked_by_pair {
@@ -1224,7 +1155,7 @@ fn build_preview(
             &decisions_for(&without_pair),
             continuing,
             waiting,
-        );
+        )?;
         let mut with_continue = without_pair;
         with_continue.insert(pair.clone(), CHOICE_CONTINUE.to_string());
         let proceed = choice_effect(
@@ -1233,7 +1164,7 @@ fn build_preview(
             &decisions_for(&with_continue),
             continuing,
             waiting,
-        );
+        )?;
         overlaps.push(ReadingGraphOverlap {
             overlap_id: overlap_identity(&pair.0, &pair.1),
             continuing_series: continuing.clone(),
