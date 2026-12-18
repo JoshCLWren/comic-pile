@@ -53,6 +53,11 @@ it('ties the verb, parameters, body, and response to a generated operation', () 
     typedOperation(api, 'post', batch, { body: { thread_ids: [1] }, header: { x: 'x' } })
     // @ts-expect-error a body is not accepted by the search operation
     typedOperation(api, 'get', search, { body: { thread_ids: [1] } })
+    const exported = typedOperation(api, 'get', '/api/v2/reading-lists/{list_id}/export', {
+      path: { list_id: 9 },
+      config: { responseType: 'text' },
+    })
+    expectTypeOf(exported).toEqualTypeOf<Promise<string>>()
   }
   expectTypeOf(compileOnly).returns.toBeVoid()
 })
