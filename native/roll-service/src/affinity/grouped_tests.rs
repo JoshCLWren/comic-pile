@@ -395,3 +395,19 @@ fn as_of_run_excludes_later_tag_assignments() {
     let as_of_tag_only = &as_of.families[1];
     assert!(as_of_tag_only.validation_coverage.unwrap() < 1.0);
 }
+
+#[test]
+fn family_reports_keep_the_chronological_folds_under_series_dominance() {
+    // One series dominates the fold structure (see
+    // `straddle_history`): the family comparison must still use the
+    // identical chronological folds, while the series-grouped
+    // sensitivity check reports the confounding.
+    let report = affinity_backtest(&straddle_history(), test_cfg());
+    assert_eq!(report.status, BacktestStatus::Completed);
+    assert_eq!(report.series_grouped_status, BacktestStatus::Completed);
+    for family in &report.families {
+        assert_eq!(family.train_rows, report.train_rows);
+        assert_eq!(family.validation_rows, report.validation_rows);
+        assert_eq!(family.test_rows, report.test_rows);
+    }
+}
