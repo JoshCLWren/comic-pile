@@ -578,11 +578,23 @@
       },
       "BacktestDto": {
         "properties": {
+          "as_of_rating": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
+          },
+          "confounding": {
+            "$ref": "#/components/schemas/ConfoundingReportDto"
+          },
           "model": {
             "type": "string"
           },
+          "retrospective": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
+          },
           "series_grouped": {
             "$ref": "#/components/schemas/SeriesGroupedBacktestDto"
+          },
+          "series_grouped_families": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
           },
           "single_namespace": {
             "type": [
@@ -682,7 +694,11 @@
           "validation_rows",
           "test_rows",
           "usable_rows",
-          "series_grouped"
+          "series_grouped",
+          "retrospective",
+          "as_of_rating",
+          "series_grouped_families",
+          "confounding"
         ],
         "type": "object"
       },
@@ -3186,6 +3202,45 @@
         },
         "required": [
           "comicvine_issue_id"
+        ],
+        "type": "object"
+      },
+      "ConfoundingReportDto": {
+        "properties": {
+          "held_out_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "held_out_rows_with_creator_and_tag_evidence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "merged_identity_features": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "series_grouped_minus_chronological_test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "straddling_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "straddling_series": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "straddling_series",
+          "straddling_rows",
+          "held_out_rows",
+          "held_out_rows_with_creator_and_tag_evidence",
+          "merged_identity_features"
         ],
         "type": "object"
       },
@@ -6949,6 +7004,194 @@
           "status",
           "conclusion",
           "result"
+        ],
+        "type": "object"
+      },
+      "FamilyBacktestDto": {
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "interaction_pairs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "pooling": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "strata": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyStratumDto"
+            },
+            "type": "array"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_feature_identities": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family",
+          "status",
+          "pooling",
+          "model",
+          "train_rows",
+          "validation_rows",
+          "test_rows",
+          "train_feature_identities",
+          "interaction_pairs",
+          "strata"
+        ],
+        "type": "object"
+      },
+      "FamilyComparisonDto": {
+        "properties": {
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyBacktestDto"
+            },
+            "type": "array"
+          },
+          "selected_family": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "timing": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "timing",
+          "status",
+          "selected_family",
+          "families"
+        ],
+        "type": "object"
+      },
+      "FamilyStratumDto": {
+        "properties": {
+          "dimension": {
+            "type": "string"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": "number"
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dimension",
+          "value",
+          "validation_rows",
+          "test_rows",
+          "test_coverage"
         ],
         "type": "object"
       },

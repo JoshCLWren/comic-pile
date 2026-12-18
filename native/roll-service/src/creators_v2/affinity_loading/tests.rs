@@ -83,6 +83,10 @@ fn rated_history_keeps_rated_only_and_marks_missing_metadata() {
     assert_eq!(history[0].rated_at, 1_700_000_100);
     assert_eq!(history[0].series_id.as_deref(), Some("10"));
     assert_eq!(
+        history[0].read_status,
+        crate::affinity::IssueReadStatus::Read
+    );
+    assert_eq!(
         history[0].features,
         vec![AffinityFeature::new(
             "creator:writer",
@@ -294,4 +298,14 @@ fn approx_coverage(prediction: &AffinityPrediction) {
     // One of two target features (writer) is known from history.
     assert_eq!(prediction.known_feature_count, 1);
     assert!((prediction.coverage - 0.5).abs() < 1e-9);
+}
+
+#[test]
+fn read_status_maps_only_known_states() {
+    use crate::affinity::IssueReadStatus;
+    assert_eq!(read_status("read"), IssueReadStatus::Read);
+    assert_eq!(read_status(" READ "), IssueReadStatus::Read);
+    assert_eq!(read_status("unread"), IssueReadStatus::Unread);
+    // Unknown statuses stay unknown instead of being assumed read.
+    assert_eq!(read_status("shelved"), IssueReadStatus::Unknown);
 }
