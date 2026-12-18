@@ -122,6 +122,11 @@ pub struct AffinityFeature {
     pub stable_id: String,
     pub display_label: String,
     pub source: String,
+    /// Unix seconds of the earliest tag assignment that supplied this
+    /// feature, or `None` for provider and metadata features. The
+    /// as-of run hides a tag-derived feature in a row whose rating
+    /// timestamp predates its assignment (#7171).
+    pub assigned_at: Option<i64>,
 }
 
 impl AffinityFeature {
@@ -136,6 +141,24 @@ impl AffinityFeature {
             stable_id: stable_id.into().trim().to_string(),
             display_label: display_label.into(),
             source: source.into(),
+            assigned_at: None,
+        }
+    }
+
+    /// Tag-derived feature with its earliest assignment time.
+    pub fn new_tag(
+        namespace: impl Into<String>,
+        stable_id: impl Into<String>,
+        display_label: impl Into<String>,
+        source: impl Into<String>,
+        assigned_at: Option<i64>,
+    ) -> Self {
+        Self {
+            namespace: namespace.into().trim().to_string(),
+            stable_id: stable_id.into().trim().to_string(),
+            display_label: display_label.into(),
+            source: source.into(),
+            assigned_at,
         }
     }
 
