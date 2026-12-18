@@ -8,9 +8,7 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route("/api/v2/reading-graph", get(reading_graph::reading_graph))
-        .route("/api/v2/reading-graph/repairs", post(reading_graph::repair))
+    router.merge(reading_graph::contract_routes().split_for_parts().0)
 }
 
 #[derive(utoipa::OpenApi)]
@@ -25,28 +23,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 )]
 struct FrontierAuditDoc;
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        crate::reading_graph::reading_graph_documentation,
-        crate::reading_graph::repair_documentation,
-    ),
-    components(schemas(
-        crate::reading_graph::ReadingGraphIssue,
-        crate::reading_graph::ReadingGraphEdge,
-        crate::reading_graph::ReadingGraphCycle,
-        crate::reading_graph::ReadingGraphList,
-        crate::reading_graph::ReadingGraphThread,
-        crate::reading_graph::ReadingGraphRepairOption,
-        crate::reading_graph::ReadingGraphResponse,
-        crate::reading_graph::ReadingGraphRepairRequest,
-        crate::reading_graph::ReadingGraphRepairResponse,
-    ))
-)]
-struct ReadingGraphDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = <FrontierAuditDoc as utoipa::OpenApi>::openapi();
-    doc = doc.merge_from(<ReadingGraphDoc as utoipa::OpenApi>::openapi());
-    doc
+    <FrontierAuditDoc as utoipa::OpenApi>::openapi()
+        .merge_from(crate::reading_graph::contract_routes().into_openapi())
 }
