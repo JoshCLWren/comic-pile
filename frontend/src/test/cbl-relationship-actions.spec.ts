@@ -78,7 +78,7 @@ test.describe('CBL source relationship actions', () => {
     const open = page.getByRole('link', { name: 'Open existing Reading List' })
     await expect(open).toBeVisible()
     await expect(open).toHaveAttribute('href', `/reading-lists/${LIST_ID}`)
-    await expect(page.getByRole('button', { name: 'Add this reading order' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add to my reading lists' })).toHaveCount(0)
     expect(commits).toHaveLength(0)
 
     // Opening the existing participation is a read, not an adoption write.
@@ -132,7 +132,7 @@ test.describe('CBL source relationship actions', () => {
     await firstIssue.uncheck()
 
     // Cancellation leaves the list, history and saved choices untouched.
-    await page.getByRole('button', { name: 'Add this reading order' }).click()
+    await page.getByRole('button', { name: 'Add to my reading lists' }).click()
     await expect(page.getByRole('heading', { name: 'Add this reading order?' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByText('Already in ComicPile · read')).toBeVisible()

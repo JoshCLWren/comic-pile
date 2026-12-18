@@ -43,7 +43,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     ).toBeVisible()
 
     // Explicit confirmation boundary: cancel writes nothing.
-    await page.getByRole('button', { name: 'Add this reading order' }).click()
+    await page.getByRole('button', { name: 'Add to my reading lists' }).click()
     await expect(page.getByRole('heading', { name: 'Add this reading order?' })).toBeVisible()
     await expect(
       page.getByText(/Add Ultimate Universe to a new Reading List you own/),
@@ -58,7 +58,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     await firstIssue.uncheck()
     await expect(firstIssue).not.toBeChecked()
 
-    await page.getByRole('button', { name: 'Add this reading order' }).click()
+    await page.getByRole('button', { name: 'Add to my reading lists' }).click()
     await page.getByRole('button', { name: 'Add reading order' }).click()
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
     // Let the Reading List page commit before reopening: a same-tick goBack
@@ -281,7 +281,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
       page.getByTestId('cbl-source-detail').getByRole('heading', { name: 'Ultimate Universe' }),
     ).toBeVisible()
 
-    await page.getByRole('button', { name: 'Add this reading order' }).click()
+    await page.getByRole('button', { name: 'Add to my reading lists' }).click()
     const graphDialog = page.getByTestId('reading-graph-overlap-dialog')
     await expect(graphDialog).toBeVisible()
     await graphDialog.getByRole('radio', { name: /Continue Ultimate Spider-Man/ }).click()
@@ -401,7 +401,7 @@ test.describe('CBL add/update into an owned Reading List', () => {
     const firstIssue = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
     await firstIssue.uncheck()
 
-    await page.getByRole('button', { name: 'Add this reading order' }).click()
+    await page.getByRole('button', { name: 'Add to my reading lists' }).click()
     await page.getByRole('button', { name: 'Add reading order' }).click()
     // Recovery replays the frozen request and lands on the one canonical list.
     await expect(page).toHaveURL(/\/reading-lists\/900$/)
@@ -451,14 +451,14 @@ test('a lost adoption response remains recoverable by explicit exact retry after
   await button('Show issues for Ultimate Spider-Man').click()
   const issue = page.getByRole('checkbox', { name: 'Include Ultimate Spider-Man #1' })
   await issue.uncheck()
-  await button('Add this reading order').click()
+  await button('Add to my reading lists').click()
   await button('Add reading order').click()
   await expect(button('Retry original save')).toBeVisible()
   await issue.check()
   await page.reload()
   await expect(button('Retry original save')).toBeVisible()
   expect(requests).toHaveLength(2)
-  await expect(button('Add this reading order')).toBeDisabled()
+  await expect(button('Add to my reading lists')).toBeDisabled()
   await button('Retry original save').click()
   await expect(page).toHaveURL(/\/reading-lists\/900$/)
   expect(requests).toHaveLength(3)

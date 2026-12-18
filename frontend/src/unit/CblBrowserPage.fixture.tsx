@@ -407,7 +407,7 @@ export async function selectSource(user: ReturnType<typeof userEvent.setup>, p =
 }
 
 export async function confirmAdd(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
+  await user.click(screen.getByRole('button', { name: 'Add to my reading lists' }))
   await user.click(screen.getByRole('button', { name: 'Add reading order' }))
 }
 

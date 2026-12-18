@@ -193,7 +193,7 @@ describe('CblBrowserPage adoption', () => {
     renderPage()
     await searchFor(user)
     await selectSource(user)
-    await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
+    await user.click(screen.getByRole('button', { name: 'Add to my reading lists' }))
     expect(commitCalls()).toHaveLength(0)
     expect(screen.getByRole('heading', { name: 'Add this reading order?' })).toBeInTheDocument()
     expect(screen.getByText(/Add Ultimate Universe to a new Reading List you own/)).toBeInTheDocument()
@@ -234,7 +234,7 @@ describe('CblBrowserPage adoption', () => {
 
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
     expect(screen.queryByText(/Choose an existing Reading Plan/)).not.toBeInTheDocument()
-    const add = screen.getByRole('button', { name: 'Add this reading order' })
+    const add = screen.getByRole('button', { name: 'Add to my reading lists' })
     expect(add).toBeEnabled()
     await user.click(add)
     await user.click(screen.getByRole('button', { name: 'Add reading order' }))
@@ -406,7 +406,7 @@ describe('CblBrowserPage adoption', () => {
     renderPage()
     await searchFor(user)
     await selectSource(user)
-    await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
+    await user.click(screen.getByRole('button', { name: 'Add to my reading lists' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(commitCalls()).toHaveLength(0)
     expect(screen.queryByRole('heading', { name: 'Add this reading order?' })).not.toBeInTheDocument()
@@ -445,7 +445,7 @@ describe('CblBrowserPage adoption', () => {
         },
       }),
     )
-    const addButton = screen.getByRole('button', { name: 'Add this reading order' })
+    const addButton = screen.getByRole('button', { name: 'Add to my reading lists' })
     expect(addButton).toBeDisabled()
     expect(
       screen.getByText(/Some entries need resolution before this source can be added/),
@@ -735,7 +735,7 @@ describe('CblBrowserPage adoption', () => {
     await searchFor(user)
     await selectSource(user, initialPreview)
     expect(
-      screen.getByRole('button', { name: 'Add this reading order' }),
+      screen.getByRole('button', { name: 'Add to my reading lists' }),
     ).toBeDisabled()
     expect(
       screen.getByText(/You can skip individual entries under Customize/),
@@ -747,7 +747,7 @@ describe('CblBrowserPage adoption', () => {
     await waitFor(() => {
       expect(screen.getByText('Skipped')).toBeInTheDocument()
       expect(
-        screen.getByRole('button', { name: 'Add this reading order' }),
+        screen.getByRole('button', { name: 'Add to my reading lists' }),
       ).not.toBeDisabled()
     })
     expect(screen.getByText('Need attention').nextElementSibling).toHaveTextContent('0')
@@ -792,7 +792,7 @@ describe('CblBrowserPage adoption', () => {
     renderPage()
     await searchFor(user)
     await selectSource(user, initialPreview)
-    expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeDisabled()
 
     await openChecklist(user)
     await expandVolume(user, 'X-Men (1963)')
@@ -801,7 +801,7 @@ describe('CblBrowserPage adoption', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Need attention').nextElementSibling).toHaveTextContent('0')
-      expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeEnabled()
     })
     expect(screen.getByRole('button', { name: 'Unskip' })).toBeInTheDocument()
     expect(planCallCount()).toBe(0)
@@ -809,7 +809,7 @@ describe('CblBrowserPage adoption', () => {
     await user.click(screen.getByRole('button', { name: 'Unskip' }))
     await waitFor(() => {
       expect(screen.getByText('Need attention').nextElementSibling).toHaveTextContent('1')
-      expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeDisabled()
     })
   })
 
@@ -862,7 +862,7 @@ describe('CblBrowserPage adoption', () => {
     // A collection exclusion is not an attention entry: only the unresolved
     // entry should count, so the reader sees 1 rather than 0.
     expect(screen.getByText('Need attention').nextElementSibling).toHaveTextContent('1')
-    expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeDisabled()
 
     await openChecklist(user)
     await expandVolume(user, 'Ultimate Spider-Man')
@@ -870,7 +870,7 @@ describe('CblBrowserPage adoption', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Need attention').nextElementSibling).toHaveTextContent('0')
-      expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeEnabled()
     })
   })
 
@@ -909,7 +909,7 @@ describe('CblBrowserPage adoption', () => {
     renderPage()
     await searchFor(user)
     await selectSource(user, initialPreview)
-    expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeDisabled()
     expect(
       screen.getByText('1 entry still needs attention before this source can be added.'),
     ).toBeInTheDocument()
@@ -923,7 +923,7 @@ describe('CblBrowserPage adoption', () => {
     await waitFor(() => {
       expect(screen.getByText('Skipped')).toBeInTheDocument()
       expect(
-        screen.getByRole('button', { name: 'Add this reading order' }),
+        screen.getByRole('button', { name: 'Add to my reading lists' }),
       ).not.toBeDisabled()
     })
     expect(screen.queryByText(/still needs attention/)).not.toBeInTheDocument()
@@ -934,7 +934,7 @@ describe('CblBrowserPage adoption', () => {
       expect(
         screen.getByText('Needs resolution before commit'),
       ).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Add this reading order' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeDisabled()
     })
   })
 
@@ -950,7 +950,7 @@ describe('CblBrowserPage adoption', () => {
     })
     expect(screen.queryByTestId('reading-graph-summary')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
+    await user.click(screen.getByRole('button', { name: 'Add to my reading lists' }))
     expect(
       screen.getByRole('heading', { name: 'Add this reading order?' }),
     ).toBeInTheDocument()
@@ -995,7 +995,7 @@ describe('CblBrowserPage adoption', () => {
     expect(summary).toHaveTextContent('Waits for Fourth World #2')
     expect(summary).toHaveTextContent('Needs a decision before saving')
 
-    await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
+    await user.click(screen.getByRole('button', { name: 'Add to my reading lists' }))
     expect(
       screen.getByRole('heading', { name: 'Resolve overlapping series' }),
     ).toBeInTheDocument()
@@ -1055,7 +1055,7 @@ describe('CblBrowserPage adoption', () => {
       screen.getByRole('button', { name: 'Review series decisions' }),
     ).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Add this reading order' }))
+    await user.click(screen.getByRole('button', { name: 'Add to my reading lists' }))
     expect(
       screen.getByRole('heading', { name: 'Add this reading order?' }),
     ).toBeInTheDocument()
@@ -1127,7 +1127,7 @@ describe('CblBrowserPage adoption', () => {
         screen.getByText(/ComicPile could not load the reading graph/),
       ).toBeInTheDocument()
     })
-    const addButton = screen.getByRole('button', { name: 'Add this reading order' })
+    const addButton = screen.getByRole('button', { name: 'Add to my reading lists' })
     expect(addButton).not.toBeDisabled()
     await user.click(addButton)
     expect(
@@ -1161,7 +1161,7 @@ describe('CblBrowserPage adoption', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('button', { name: 'Add this reading order' }),
+        screen.getByRole('button', { name: 'Add to my reading lists' }),
       ).toBeDisabled()
     })
     expect(
@@ -1225,7 +1225,7 @@ describe('CblBrowserPage adoption', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('button', { name: 'Add this reading order' }),
+        screen.getByRole('button', { name: 'Add to my reading lists' }),
       ).toBeDisabled()
     })
     // The loop itself must be visible, not just the disabled-button tooltip.
@@ -1256,7 +1256,7 @@ describe('CblBrowserPage adoption', () => {
     })
     await waitFor(() => {
       expect(
-        screen.getByRole('button', { name: 'Add this reading order' }),
+        screen.getByRole('button', { name: 'Add to my reading lists' }),
       ).toBeEnabled()
     })
   })
