@@ -14,12 +14,12 @@ export interface ActiveSpin {
 }
 
 /**
- * B3 motion budget. Timestamps come from the renderer's own clock, never from
- * a selection timer: the authoritative offer is already committed when a spin
- * begins. The envelope is short enough to stay responsive, but long enough to
- * show acceleration, actual comic faces and a natural deceleration.
+ * Single normal throw envelope, in milliseconds, measured from launch (not
+ * from the authoritative response). The tumble starts at launch; when the
+ * face arrives, the landing uses the remaining budget from this same clock.
+ * Timestamps come from the renderer's own clock, never from a selection timer.
  */
-export const SPIN_DURATION_MS = 1080
+export const SPIN_DURATION_MS = 500
 
 /**
  * Idle face tour (#6964/#7233). Continuous, clock-driven rigid rotation with

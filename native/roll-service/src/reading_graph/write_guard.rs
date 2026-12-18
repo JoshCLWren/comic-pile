@@ -7,6 +7,8 @@ use crate::{
 };
 use tokio_postgres::Transaction;
 
+pub(crate) mod shared_catalog;
+
 pub(crate) fn reject_new_cycles(
     before: &ValidatedReadingInputs,
     after: &ValidatedReadingInputs,
