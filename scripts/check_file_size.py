@@ -95,7 +95,7 @@ def base_line_counts(root: Path, ref: str, paths: Iterable[str]) -> dict[str, in
 
     A PR must merge the base branch, so growth that already landed there is not
     attributable to the PR. The reference is resolved once; an unavailable
-    reference yields no allowances and the recorded caps apply unchanged.
+    reference fails closed because skipping it would silently drop the ratchet.
     """
     if not (root / ".git").exists():
         return {}
@@ -105,7 +105,10 @@ def base_line_counts(root: Path, ref: str, paths: Iterable[str]) -> dict[str, in
         check=False,
     )
     if resolved.returncode != 0:
-        return {}
+        raise SystemExit(
+            f"file-size ratchet: cannot resolve ref {ref!r}; fetch the ref or "
+            "set FILE_SIZE_BASE_REF/FILE_SIZE_MAIN_REF to a valid commit"
+        )
     counts: dict[str, int] = {}
     for path in paths:
         shown = subprocess.run(

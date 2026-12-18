@@ -153,6 +153,30 @@ class FileSizeRatchetTest(unittest.TestCase):
             {"src/big.py": 901},
         )
 
+    def test_base_line_counts_missing_ref_fails_closed(self) -> None:
+        """An unresolvable ref fails closed instead of silently skipping the cap."""
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write("src/big.py", 901)
+        subprocess.run(["git", "-C", str(self.root), "add", "src/big.py"], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.root),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-qm",
+                "base",
+            ],
+            check=True,
+        )
+        with self.assertRaises(SystemExit) as ctx:
+            check.base_line_counts(self.root, "origin/main", ["src/big.py"])
+        self.assertIn("origin/main", str(ctx.exception))
+
     def test_shrinking_without_lowering_baseline_passes(self) -> None:
         """A file under its cap never fails; the stale cap is only a note."""
         self.baseline("src/big.py", 900)
