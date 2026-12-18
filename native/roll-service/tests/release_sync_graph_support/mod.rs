@@ -91,7 +91,11 @@ pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode,
     (status, body)
 }
 
-pub async fn sync_request(state: Arc<AppState>, token: String, csrf: String) -> (StatusCode, Value) {
+pub async fn sync_request(
+    state: Arc<AppState>,
+    token: String,
+    csrf: String,
+) -> (StatusCode, Value) {
     send(
         &state,
         authed_post(
@@ -190,9 +194,6 @@ pub fn exclusion_id() -> i32 {
 pub fn volume_id() -> i32 {
     VOLUME_ID
 }
-
-// Re-export the reader advisory lock constant used by the test fixture
-pub use READER_LOCK as reader_lock;
 
 /// One strict Reading List, a read #1, its release subscription and the
 /// confirmed ComicVine series/issue mappings. `issue_two` optionally seeds a

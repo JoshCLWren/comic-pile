@@ -3,8 +3,8 @@
 
 mod release_sync_graph_support;
 use axum::http::StatusCode;
-use serde_json::json;
 use release_sync_graph_support::*;
+use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn release_sync_mapping_only_change_refreshes_blocked() {
@@ -34,6 +34,7 @@ async fn release_sync_mapping_only_change_refreshes_blocked() {
             ctx.user_id,
             hist_issue_a(),
             hist_a_thread(),
+            hist_issue_a(),
             sync_issue_2(),
             excluded_volume_issue_identity(),
             exclusion_id(),
@@ -49,8 +50,7 @@ async fn release_sync_mapping_only_change_refreshes_blocked() {
             {"id": "9103", "issue_number": "2", "store_date": "2025-01-01"}
         ]
     }));
-    let (status, body) =
-        sync_request(ctx.state.clone(), ctx.token.clone(), ctx.csrf.clone()).await;
+    let (status, body) = sync_request(ctx.state.clone(), ctx.token.clone(), ctx.csrf.clone()).await;
     restore_roster(previous);
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["result"]["created_issues"], 0, "{body}");

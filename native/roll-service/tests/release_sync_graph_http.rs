@@ -5,8 +5,8 @@
 
 mod release_sync_graph_support;
 use axum::http::StatusCode;
-use serde_json::json;
 use release_sync_graph_support::*;
+use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn release_sync_reloads_exclusions_under_reader_lock() {
@@ -25,7 +25,7 @@ async fn release_sync_reloads_exclusions_under_reader_lock() {
     let tx = holder.transaction().await.unwrap();
     tx.execute(
         "SELECT pg_advisory_xact_lock($1, $2)",
-        &[&reader_lock, &ctx.user_id],
+        &[&READER_LOCK, &ctx.user_id],
     )
     .await
     .unwrap();
@@ -43,7 +43,7 @@ async fn release_sync_reloads_exclusions_under_reader_lock() {
                 "SELECT count(*) FROM pg_locks \
                  WHERE locktype = 'advisory' AND NOT granted \
                    AND classid::int = $1 AND objid::int = $2",
-                &[&reader_lock, &ctx.user_id],
+                &[&READER_LOCK, &ctx.user_id],
             )
             .await
             .unwrap()
@@ -85,7 +85,10 @@ async fn release_sync_reloads_exclusions_under_reader_lock() {
     assert_eq!(
         texts(
             &ctx.state,
-            &format!("SELECT count(*)::text FROM issues WHERE thread_id = {}", sync_thread())
+            &format!(
+                "SELECT count(*)::text FROM issues WHERE thread_id = {}",
+                sync_thread()
+            )
         )
         .await,
         vec!["1".to_string()],
@@ -94,7 +97,10 @@ async fn release_sync_reloads_exclusions_under_reader_lock() {
     assert_eq!(
         texts(
             &ctx.state,
-            &format!("SELECT count(*)::text FROM custom_cbl_entries WHERE list_id = {}", sync_list())
+            &format!(
+                "SELECT count(*)::text FROM custom_cbl_entries WHERE list_id = {}",
+                sync_list()
+            )
         )
         .await,
         vec!["1".to_string()],
@@ -124,8 +130,7 @@ async fn release_sync_allows_unrelated_historical_cycle_and_refreshes_canonical_
         ]
     }));
 
-    let (status, body) =
-        sync_request(ctx.state.clone(), ctx.token.clone(), ctx.csrf.clone()).await;
+    let (status, body) = sync_request(ctx.state.clone(), ctx.token.clone(), ctx.csrf.clone()).await;
     restore_roster(previous);
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -215,8 +220,7 @@ async fn release_sync_rejects_new_cycle_and_rolls_back_source() {
         ]
     }));
 
-    let (status, body) =
-        sync_request(ctx.state.clone(), ctx.token.clone(), ctx.csrf.clone()).await;
+    let (status, body) = sync_request(ctx.state.clone(), ctx.token.clone(), ctx.csrf.clone()).await;
     restore_roster(previous);
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -227,7 +231,10 @@ async fn release_sync_rejects_new_cycle_and_rolls_back_source() {
     assert!(failure.contains("cycle validation failed"), "{body}");
     assert!(failure.contains("Release sync #1"), "{body}");
     assert!(failure.contains("Release sync #2"), "{body}");
-    assert!(failure.contains("Release sync #2 --[reader]--> Release sync #1"), "{body}");
+    assert!(
+        failure.contains("Release sync #2 --[reader]--> Release sync #1"),
+        "{body}"
+    );
     assert!(failure.contains("Nothing was changed."), "{body}");
 
     assert_eq!(
