@@ -1153,9 +1153,11 @@ async fn sync_released_issues_for_user_with_rosters(
                     return Ok((0, 0, 0, 0, 0, 0, 0, 0, true, false)); // skipped
                 }
 
-                // Re-read exclusions under the per-reader lock. A stop/manual
-                // exclusion committed after the pre-lock fast check above must
-                // never let this source create issues or extend its lists.
+                // Re-read durable collection exclusions under the per-reader
+                // lock. A stop-reading or explicit collection exclusion committed
+                // after the pre-lock fast check above must never let this source
+                // create issues or extend its lists. Manual Queue shelving writes
+                // no collection_exclusions row and is not covered by this guard.
                 let tx_exclusions = load_release_exclusions(&tx, user_id).await?;
                 if tx_exclusions.excludes_source(source.thread_id, volume_id) {
                     return Ok((0, 0, 0, 0, 0, 0, 0, 0, true, true));
@@ -1175,6 +1177,7 @@ async fn sync_released_issues_for_user_with_rosters(
                 let mut source_reused: i64 = 0;
                 let mut source_conflicts: i64 = 0;
                 let mut created_any = false;
+                let mut mapping_changed = false;
 
                 #[derive(Clone)]
                 struct ReleasableIssue {
@@ -1242,6 +1245,7 @@ async fn sync_released_issues_for_user_with_rosters(
                             let ext_url = external_url_from_row(row, &issue_id_str);
                             let metadata = issue_metadata_from_row(row);
                             let identity_id = upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
+                            mapping_changed = true;
                             if existing_by_identity.is_none() {
                                 ensure_confirmed_issue_mapping(&tx, eid, identity_id).await?;
                             }
@@ -1256,8 +1260,7 @@ async fn sync_released_issues_for_user_with_rosters(
                                 }
                                 Some(_) => {}
                             }
-                            let excluded = tx_exclusions.issue_ids.contains(&eid)
-                                || tx_exclusions.thread_ids.contains(&source.thread_id);
+                            let excluded = tx_exclusions.excludes_issue(eid, source.thread_id);
                             if excluded {
                                 source_excluded_issues += 1;
                             } else {
@@ -1307,6 +1310,7 @@ async fn sync_released_issues_for_user_with_rosters(
                             let metadata = issue_metadata_from_row(&item.row);
                             let identity_id = upsert_external_issue_identity(&tx, &item.cv_issue_id, ext_url.as_deref(), &metadata).await?;
                             ensure_confirmed_issue_mapping(&tx, *issue_id, identity_id).await?;
+                            mapping_changed = true;
                             adopted_for_extension.push(*issue_id);
                         }
                     }
@@ -1327,10 +1331,12 @@ async fn sync_released_issues_for_user_with_rosters(
                     false
                 };
 
-                if created_any || appended_any {
+                if created_any || appended_any || mapping_changed {
                     // Validate the actual before/after graph: a newly introduced
                     // cycle rejects and rolls back this source, while an unrelated
                     // historical cycle already present does not veto the sync.
+                    // Identity-mapping updates can change volume-exclusion
+                    // evidence even when no issue is created or appended.
                     if let Err(error) = crate::reading_graph::write_guard::validate_transition(
                         &tx,
                         AuthenticatedUser::from_id(user_id),

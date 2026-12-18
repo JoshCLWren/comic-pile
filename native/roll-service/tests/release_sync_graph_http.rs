@@ -274,8 +274,10 @@ async fn release_sync_reloads_exclusions_under_reader_lock() {
         "release sync must wait for the per-reader advisory lock before its source writes"
     );
 
-    // Commit a durable volume exclusion while the sync is waiting. The sync's
-    // pre-lock exclusion snapshot is now stale.
+    // Commit a durable volume exclusion (`collection_exclusions`, as written by
+    // stop-reading or an explicit collection exclusion; manual Queue shelving
+    // writes no such row) while the sync is waiting. The sync's pre-lock
+    // exclusion snapshot is now stale.
     let volume_external_id = format!("4050-{VOLUME_ID}");
     tx.execute(
         "INSERT INTO collection_exclusions \
@@ -302,7 +304,7 @@ async fn release_sync_reloads_exclusions_under_reader_lock() {
         )
         .await,
         vec!["1".to_string()],
-        "the concurrently stopped volume must import no issue"
+        "the concurrently excluded volume must import no issue"
     );
     assert_eq!(
         texts(
@@ -311,7 +313,7 @@ async fn release_sync_reloads_exclusions_under_reader_lock() {
         )
         .await,
         vec!["1".to_string()],
-        "the concurrently stopped volume must append no list entry"
+        "the concurrently excluded volume must append no list entry"
     );
     assert_eq!(
         texts(
@@ -372,6 +374,22 @@ async fn release_sync_allows_unrelated_historical_cycle_and_refreshes_canonical_
         texts(
             &fixture.state,
             &format!(
+                "SELECT id::text || ':' || is_blocked::text FROM threads \
+                 WHERE id IN ({SYNC_THREAD}, {HIST_A_THREAD}, {HIST_B_THREAD}) ORDER BY id"
+            )
+        )
+        .await,
+        vec![
+            format!("{SYNC_THREAD}:false"),
+            format!("{HIST_A_THREAD}:true"),
+            format!("{HIST_B_THREAD}:true"),
+        ],
+        "canonical containment blocks the historical cycle threads and leaves the healthy synced thread eligible"
+    );
+    assert_eq!(
+        texts(
+            &fixture.state,
+            &format!(
                 "SELECT (last_synced_at IS NOT NULL)::text FROM reading_plan_release_sources WHERE id = {SYNC_SOURCE}"
             )
         )
@@ -384,6 +402,17 @@ async fn release_sync_allows_unrelated_historical_cycle_and_refreshes_canonical_
 async fn release_sync_rejects_new_cycle_and_rolls_back_source() {
     let fixture = setup().await;
     seed_sync_fixture(&fixture.state, fixture.user_id, true).await;
+    // The append creates the strict authored edge #1 -> #2. Seed the explicit
+    // reverse prerequisite #2 -> #1 so the projected graph has a hard cycle
+    // that the strict authored edge cannot outrank.
+    exec(
+        &fixture.state,
+        &format!(
+            "INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) \
+             VALUES ({SYNC_ISSUE_2}, {SYNC_ISSUE_1}, 'reader', NOW());"
+        ),
+    )
+    .await;
     let previous = set_roster(json!({
         "3876": [
             {"id": "9101", "issue_number": "1", "store_date": "2024-01-01"},

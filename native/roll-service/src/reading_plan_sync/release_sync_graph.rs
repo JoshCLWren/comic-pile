@@ -13,6 +13,10 @@ impl Exclusions {
     pub(super) fn excludes_source(&self, thread_id: i32, volume_id: i32) -> bool {
         self.thread_ids.contains(&thread_id) || self.volume_ids.contains(&volume_id)
     }
+
+    pub(super) fn excludes_issue(&self, issue_id: i32, thread_id: i32) -> bool {
+        self.issue_ids.contains(&issue_id) || self.thread_ids.contains(&thread_id)
+    }
 }
 
 pub(super) async fn load_release_exclusions(
