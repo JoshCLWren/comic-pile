@@ -316,10 +316,16 @@ fn interaction_columns_are_gated_by_distinct_historical_support() {
 }
 
 #[test]
-fn probe_interaction_pooling_carry() {
-    let cast: Vec<AffinityFeature> = (0..30)
-        .map(|i| feat("cast", &format!("c{i}")))
-        .collect();
+fn interaction_candidate_inherits_the_validation_selected_pooling() {
+    // A large neutral cast dilutes Mean pooling, so the combined family's
+    // base winner selects SignedExtrema. The interleaved hero+tag rows
+    // carry a super-additive joint signal with distinct historical
+    // support, so the bounded interaction candidate wins validation —
+    // but only when evaluated under the same pooling the base winner
+    // selected. A hardcoded Mean on the augmented side makes the gate
+    // compare interaction-plus-Mean against base-plus-SignedExtrema and
+    // rejects a genuinely justified interaction here.
+    let cast: Vec<AffinityFeature> = (0..30).map(|i| feat("cast", &format!("c{i}"))).collect();
     let hero = || feat("cast", "hero");
     let villain = || feat("cast", "villain");
     let t1 = || tag_feat("t1", 0);
@@ -332,7 +338,7 @@ fn probe_interaction_pooling_carry() {
     // Interleaved patterns so every fold carries every pattern: A = hero
     // and tag together (5.0), B = hero alone (4.0), C = tag alone (4.0),
     // D = villain (1.0), E = neutral cast (3.0). The joint A rating is
-    // super-additive: neither marginal column can separate A from B/C.
+    // super-additive: neither marginal column separates A from B/C.
     for _ in 0..10 {
         for pattern in 0..5 {
             let mut features = cast.clone();
@@ -360,29 +366,29 @@ fn probe_interaction_pooling_carry() {
     }
     let report = affinity_backtest(&history, test_cfg());
     let combined = family_of(&report.retrospective, FeatureFamily::Combined);
-    eprintln!(
-        "combined: pooling={:?} model={:?} pairs={} val_mae={:?} test_mae={:?} train={}",
+    assert!(
+        combined.interaction_pairs >= 1,
+        "the support gate must admit the creator-by-tag pair: {combined:?}"
+    );
+    assert_eq!(
         combined.pooling,
+        Pooling::SignedExtrema,
+        "the interaction outcome must carry the validation-selected \
+         pooling instead of a hardcoded Mean"
+    );
+    assert_eq!(
         combined.selected_model,
-        combined.interaction_pairs,
-        combined.validation_mae,
-        combined.test_mae,
-        combined.train_rows
+        SelectedModel::CombinedInteractionRidge,
+        "a validation-justified interaction must replace the base \
+         candidate when both are pooled identically"
     );
-    let tag_only = family_of(&report.retrospective, FeatureFamily::TagOnly);
-    eprintln!(
-        "tag_only: pooling={:?} model={:?} val_mae={:?}",
-        tag_only.pooling, tag_only.selected_model, tag_only.validation_mae
+    // The winning family's outcome flows into the primary report fields.
+    assert_eq!(report.selected_family, FeatureFamily::Combined);
+    assert_eq!(
+        report.selected_model,
+        SelectedModel::CombinedInteractionRidge
     );
-    let creator_only = family_of(&report.retrospective, FeatureFamily::CreatorOnly);
-    eprintln!(
-        "creator_only: pooling={:?} model={:?} val_mae={:?}",
-        creator_only.pooling, creator_only.selected_model, creator_only.validation_mae
-    );
-    eprintln!(
-        "selected_family={:?} selected_model={:?} pooling={:?}",
-        report.selected_family, report.selected_model, report.pooling
-    );
+    assert_eq!(report.pooling, Pooling::SignedExtrema);
 }
 
 #[test]

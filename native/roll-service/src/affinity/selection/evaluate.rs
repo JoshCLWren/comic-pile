@@ -284,7 +284,7 @@ pub(super) fn evaluate_family(
             let validation_augmented = with_interactions(&validation, &pairs);
             let test_augmented = with_interactions(&test, &pairs);
             let mut augmented_fit = fit(&train_augmented, cfg);
-            augmented_fit.pooling = Pooling::Mean;
+            augmented_fit.pooling = pooling;
             let design =
                 RidgeDesign::new(&train_augmented, &augmented_fit, &augmented_fit.namespaces);
             let coefs = fit_design(
@@ -315,7 +315,7 @@ pub(super) fn evaluate_family(
                 );
                 outcome = FamilyOutcome {
                     family,
-                    pooling: Pooling::Mean,
+                    pooling,
                     model: SelectedModel::CombinedInteractionRidge,
                     validation: augmented_validation,
                     test: augmented_test,
