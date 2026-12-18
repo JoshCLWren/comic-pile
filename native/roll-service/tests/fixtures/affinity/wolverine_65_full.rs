@@ -21,7 +21,7 @@ const FIXTURE: &str = include_str!("wolverine_65_full_affinity.json");
 /// Frozen reference values declared by the #7185 fixture README and
 /// oracle. These are the pinned regression bounds (#7174), not values
 /// re-read from the model under test.
-const PINNED_SELECTED: f64 = 2.980164798304940;
+const PINNED_SELECTED: f64 = 2.980_164_798_304_94;
 const PINNED_COMBINED_MEAN: f64 = 3.076991949381549;
 const PINNED_COMBINED_EXTREMA: f64 = 3.027448221871172;
 const PINNED_CREATOR_MEAN: f64 = 3.0751290434075753;
