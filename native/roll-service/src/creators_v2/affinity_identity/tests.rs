@@ -1,13 +1,30 @@
 use super::*;
+use crate::affinity::FeatureOrigin;
 use crate::creators_v2::normalize_manual_role;
+use crate::creators_v2::tag_features::AffinityTagSource;
 
 fn tag(id: i32, name: &str) -> AffinityTag {
+    let assigned_at = chrono::DateTime::from_timestamp(1_700_000_000 + i64::from(id), 0).unwrap();
     AffinityTag {
         id,
         normalized_name: normalize_name(name),
         scope: "global".to_string(),
-        sources: BTreeSet::new(),
+        sources: BTreeSet::from([AffinityTagSource {
+            target_type: "Issue".to_string(),
+            target_id: id,
+            assigned_at,
+        }]),
     }
+}
+
+fn tag_feature(namespace: &str, stable_id: &str, label: &str, id: i32) -> AffinityFeature {
+    AffinityFeature::from_tag(
+        namespace,
+        stable_id,
+        label,
+        format!("tag:{id}"),
+        1_700_000_000 + i64::from(id),
+    )
 }
 
 fn provider(namespace: &str, stable_id: &str, label: &str) -> AffinityFeature {
@@ -109,15 +126,7 @@ fn local_unique_match_proves_identity() {
         &index,
         normalize_manual_role,
     );
-    assert_eq!(
-        out,
-        vec![AffinityFeature::new(
-            "character",
-            "9001",
-            "Wolverine",
-            "tag:7"
-        )]
-    );
+    assert_eq!(out, vec![tag_feature("character", "9001", "Wolverine", 7)]);
 }
 
 #[test]
@@ -187,6 +196,13 @@ fn creator_role_tag_dedupes_against_credit_feature() {
     );
     assert_eq!(merged.len(), 1);
     assert_eq!(merged[0].source, "provider-meta+tag:5");
+    // One identity, both origins; the provider path is always available so
+    // the merged feature carries no as-of tag gate.
+    assert_eq!(
+        merged[0].origin,
+        FeatureOrigin::PROVIDER.merged(FeatureOrigin::TAG)
+    );
+    assert_eq!(merged[0].assigned_at, None);
 }
 
 #[test]
@@ -212,13 +228,24 @@ fn unprefixed_custom_tag_participates_without_mapping() {
         &ProviderIdentityIndex::default(),
         normalize_manual_role,
     );
-    assert_eq!(
-        out,
-        vec![AffinityFeature::new(
-            "custom",
-            "tag:moody",
-            "moody",
-            "tag:4"
-        )]
+    assert_eq!(out, vec![tag_feature("custom", "tag:moody", "moody", 4)]);
+}
+
+#[test]
+fn earliest_effective_assignment_time_wins() {
+    let mut inherited = tag(6, "Moody");
+    inherited.sources.insert(AffinityTagSource {
+        target_type: "Thread".to_string(),
+        target_id: 1,
+        assigned_at: chrono::DateTime::from_timestamp(1_600_000_000, 0).unwrap(),
+    });
+    let out = tag_features_for_issue(
+        &[inherited],
+        &[],
+        &ProviderIdentityIndex::default(),
+        normalize_manual_role,
     );
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].assigned_at, Some(1_600_000_000));
+    assert_eq!(out[0].origin, FeatureOrigin::TAG);
 }

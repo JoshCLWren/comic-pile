@@ -578,11 +578,23 @@
       },
       "BacktestDto": {
         "properties": {
+          "as_of_rating": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
+          },
+          "confounding": {
+            "$ref": "#/components/schemas/ConfoundingReportDto"
+          },
           "model": {
             "type": "string"
           },
+          "retrospective": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
+          },
           "series_grouped": {
             "$ref": "#/components/schemas/SeriesGroupedBacktestDto"
+          },
+          "series_grouped_families": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
           },
           "single_namespace": {
             "type": [
@@ -682,7 +694,11 @@
           "validation_rows",
           "test_rows",
           "usable_rows",
-          "series_grouped"
+          "series_grouped",
+          "retrospective",
+          "as_of_rating",
+          "series_grouped_families",
+          "confounding"
         ],
         "type": "object"
       },
@@ -3186,6 +3202,45 @@
         },
         "required": [
           "comicvine_issue_id"
+        ],
+        "type": "object"
+      },
+      "ConfoundingReportDto": {
+        "properties": {
+          "held_out_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "held_out_rows_with_creator_and_tag_evidence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "merged_identity_features": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "series_grouped_minus_chronological_test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "straddling_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "straddling_series": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "straddling_series",
+          "straddling_rows",
+          "held_out_rows",
+          "held_out_rows_with_creator_and_tag_evidence",
+          "merged_identity_features"
         ],
         "type": "object"
       },
@@ -7087,6 +7142,194 @@
           "status",
           "conclusion",
           "result"
+        ],
+        "type": "object"
+      },
+      "FamilyBacktestDto": {
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "interaction_pairs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "pooling": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "strata": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyStratumDto"
+            },
+            "type": "array"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_feature_identities": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family",
+          "status",
+          "pooling",
+          "model",
+          "train_rows",
+          "validation_rows",
+          "test_rows",
+          "train_feature_identities",
+          "interaction_pairs",
+          "strata"
+        ],
+        "type": "object"
+      },
+      "FamilyComparisonDto": {
+        "properties": {
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyBacktestDto"
+            },
+            "type": "array"
+          },
+          "selected_family": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "timing": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "timing",
+          "status",
+          "selected_family",
+          "families"
+        ],
+        "type": "object"
+      },
+      "FamilyStratumDto": {
+        "properties": {
+          "dimension": {
+            "type": "string"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": "number"
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dimension",
+          "value",
+          "validation_rows",
+          "test_rows",
+          "test_coverage"
         ],
         "type": "object"
       },
@@ -16648,26 +16891,6 @@
         ],
         "type": "object"
       },
-      "StoryArcGroupListQuery": {
-        "properties": {
-          "page_size": {
-            "description": "Groups per page, 1..=50. Defaults to 20.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "page_token": {
-            "description": "Opaque offset token returned as `next_page_token`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "StoryArcGroupMember": {
         "description": "One provider issue reference inside a story arc.",
         "properties": {
@@ -24469,6 +24692,9 @@
           "404": {
             "description": "Issue or anchor issue not found"
           },
+          "409": {
+            "description": "Projected reading graph would cycle; nothing was changed"
+          },
           "422": {
             "description": "Request validation failed"
           },
@@ -25713,7 +25939,7 @@
     "/api/v2/reading-graph": {
       "get": {
         "description": "Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).",
-        "operationId": "reading_graph_documentation",
+        "operationId": "reading_graph",
         "responses": {
           "200": {
             "content": {
@@ -25740,7 +25966,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted reading-graph read.",
+        "summary": "Read the owner-scoped Reading List graph with repair options.",
         "tags": [
           "reading-graph"
         ],
@@ -25750,7 +25976,7 @@
     "/api/v2/reading-graph/repairs": {
       "post": {
         "description": "Preview (default) or apply exactly one owner-scoped constraint repair. Deleting a list, list entry or reader prerequisite removes only that effective constraint and preserves Issues, reads, ratings and history.",
-        "operationId": "repair_documentation",
+        "operationId": "reading_graph_repair",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25796,7 +26022,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted graph repair action.",
+        "summary": "Preview is the default. `confirm: true` applies exactly one action after the\nprojected graph has been recomputed in memory from the same snapshot. Both\nmodes return the remaining graph so the UI can show restored eligibility.",
         "tags": [
           "reading-graph"
         ],
@@ -27584,7 +27810,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the list handler.",
+        "summary": "List the caller's reading orders.",
         "tags": [
           "reading-orders"
         ],
@@ -27644,7 +27870,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the insert handler.",
+        "summary": "Seat a thread at a position in an owned reading order.",
         "tags": [
           "reading-orders"
         ],
@@ -29166,7 +29392,7 @@
     "/api/v2/storyArcGroups": {
       "get": {
         "description": "Owner-scoped ComicVine story arcs grouping confirmed owned issues, bounded and paginated.",
-        "operationId": "list_story_arc_groups_docs",
+        "operationId": "list_story_arc_groups",
         "parameters": [
           {
             "description": "Groups per page, 1..=50. Defaults to 20.",
@@ -29214,6 +29440,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List owner-scoped ComicVine story arc groups.",
         "tags": [
           "storyArcGroups"
         ],
@@ -29223,7 +29450,7 @@
     "/api/v2/storyArcGroups:createReadingList": {
       "post": {
         "description": "Explicitly reviewed creation of a canonical owned Reading List. No collection or history mutation.",
-        "operationId": "create_reading_list_from_story_arc_docs",
+        "operationId": "create_reading_list_from_story_arc",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29266,6 +29493,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Create a Reading List from one explicitly reviewed story arc.",
         "tags": [
           "storyArcGroups"
         ],

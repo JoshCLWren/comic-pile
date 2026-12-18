@@ -102,6 +102,11 @@ describe('AbandonmentDialog', () => {
   it('commits the whole list once and invalidates caches', async () => {
     const user = userEvent.setup()
     const { props, client } = renderDialog({ mode: 'whole_list' })
+    const following = queryKeys.customCBLs.list()
+    const searchResults = queryKeys.search.readingLists('authority')
+    const lists = [{ id: 9, name: 'The Authority' }]
+    client.setQueryData(following, lists)
+    client.setQueryData(searchResults, lists)
 
     await waitFor(() => expect(previewAbandonment).toHaveBeenCalled())
     await user.click(screen.getByRole('button', { name: 'Abandon' }))
@@ -118,6 +123,8 @@ describe('AbandonmentDialog', () => {
     await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
     expect(commitAbandonment).toHaveBeenCalledTimes(1)
     expect(client.getQueryState(queryKeys.customCBLs.detail(9))?.isInvalidated).toBe(true)
+    expect(client.getQueryState(following)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(searchResults)?.isInvalidated).toBe(true)
   })
 
   it('stays open with the error so a failed commit can be retried', async () => {
