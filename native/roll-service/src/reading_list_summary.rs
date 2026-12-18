@@ -10,10 +10,27 @@ use axum::{extract::State, Json};
 use serde::Serialize;
 use std::sync::Arc;
 
+pub(crate) const LIST_METADATA_SQL: &str = concat!(
+    "SELECT l.id, l.name, l.description, l.mode, l.created_at::text, l.updated_at::text,
+                    count(e.id)::int,
+                    COALESCE(sl.list_version, 0), sl.source_revision_sha, sl.source_content_hash,
+                    sl.selections_json::text, sl.overlap_decisions_json::text, ",
+    include_str!("reading_list_catalog_name.sql"),
+    "
+             FROM custom_cbl_lists l
+             LEFT JOIN custom_cbl_entries e ON e.list_id=l.id
+             LEFT JOIN custom_cbl_source_links sl
+                    ON sl.custom_cbl_list_id=l.id AND sl.user_id=l.user_id
+             WHERE l.id=$1 AND l.user_id=$2
+             GROUP BY l.id, sl.list_version, sl.source_revision_sha, sl.source_content_hash,
+                      sl.selections_json, sl.overlap_decisions_json"
+);
+
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ReadingListSummary {
     pub id: i32,
     pub name: String,
+    pub catalog_name: Option<String>,
     pub description: Option<String>,
     pub mode: String,
     pub issue_count: i32,
@@ -54,7 +71,8 @@ pub async fn list_reading_lists(
     // A branch stop or manually skipped entries are not an End marker.
     let rows = conn
         .query(
-            "WITH visible_lists AS (
+            concat!(
+                "WITH visible_lists AS (
                  SELECT l.id FROM custom_cbl_lists l
                  WHERE l.user_id=$1 AND NOT EXISTS (
                      SELECT 1 FROM reading_abandonment_operations op
@@ -78,12 +96,15 @@ pub async fn list_reading_lists(
                         array_agg(r.issue_id ORDER BY r.authored_rank)
                             FILTER (WHERE r.authored_rank <= 5),
                         '{}'::int[]
-                    )
+                    ), ",
+                include_str!("reading_list_catalog_name.sql"),
+                "
              FROM custom_cbl_lists l
              JOIN visible_lists v ON v.id=l.id
              LEFT JOIN ranked r ON r.list_id=l.id
              GROUP BY l.id
-             ORDER BY lower(l.name), l.id",
+             ORDER BY lower(l.name), l.id"
+            ),
             &[&user.id()],
         )
         .await
@@ -93,6 +114,7 @@ pub async fn list_reading_lists(
             .map(|row| ReadingListSummary {
                 id: row.get(0),
                 name: row.get(1),
+                catalog_name: row.get(9),
                 description: row.get(2),
                 mode: row.get(3),
                 updated_at: row.get(4),

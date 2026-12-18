@@ -110,6 +110,7 @@ pub struct ReadingListReaderEntry {
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ReadingListReader {
+    pub catalog_name: Option<String>,
     pub list_id: i32,
     pub name: String,
     pub mode: String,
@@ -238,6 +239,7 @@ pub(crate) type ReadingListRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<String>,
 );
 
 pub(crate) async fn load_list(
@@ -247,17 +249,7 @@ pub(crate) async fn load_list(
 ) -> Result<Option<ReadingListRow>, ApiError> {
     let row = conn
         .query_opt(
-            "SELECT l.id, l.name, l.description, l.mode, l.created_at::text, l.updated_at::text,
-                    count(e.id)::int,
-                    COALESCE(sl.list_version, 0), sl.source_revision_sha, sl.source_content_hash,
-                    sl.selections_json::text, sl.overlap_decisions_json::text
-             FROM custom_cbl_lists l
-             LEFT JOIN custom_cbl_entries e ON e.list_id=l.id
-             LEFT JOIN custom_cbl_source_links sl
-                    ON sl.custom_cbl_list_id=l.id AND sl.user_id=l.user_id
-             WHERE l.id=$1 AND l.user_id=$2
-             GROUP BY l.id, sl.list_version, sl.source_revision_sha, sl.source_content_hash,
-                      sl.selections_json, sl.overlap_decisions_json",
+            crate::reading_list_summary::LIST_METADATA_SQL,
             &[&list_id, &user_id],
         )
         .await
@@ -276,6 +268,7 @@ pub(crate) async fn load_list(
             row.get(9),
             row.get(10),
             row.get(11),
+            row.get(12),
         )
     }))
 }
@@ -481,6 +474,7 @@ pub async fn create_reading_list(
             row.get(2),
             entries.len() as i32,
             0,
+            None,
             None,
             None,
             None,
@@ -1137,6 +1131,7 @@ pub async fn read_reading_list(
         });
     }
     Ok(Json(ReadingListReader {
+        catalog_name: row.12,
         list_id: row.0,
         name: row.1,
         mode: row.3,

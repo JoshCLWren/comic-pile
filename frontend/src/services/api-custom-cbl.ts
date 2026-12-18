@@ -82,6 +82,7 @@ export interface CustomCBLEntry {
 }
 
 export interface CustomCBLListItem {
+  catalog_name?: string | null
   id: number
   name: string
   description: string | null
