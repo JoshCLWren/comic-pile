@@ -10,6 +10,7 @@ mod cover_persist;
 mod issue_label;
 mod metadata_merge;
 mod mismatch_evidence;
+mod reading_graph_guard;
 mod sibling_rows;
 mod volume_identity;
 
@@ -38,6 +39,7 @@ use std::{
 };
 
 use mismatch_evidence::{bootstrap_basis, with_explicit_selection};
+use reading_graph_guard::before_overlap_volume_change;
 use volume_identity::volume_identity_matches;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -303,7 +305,7 @@ pub(crate) fn contract_routes(
     responses(
         (status = 200, description = "Commit result", body = CommitResponse),
         (status = 401, description = "Authentication required"),
-        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, or idempotency_conflict"),
+        (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, idempotency_conflict, or a projected reading graph cycle"),
         (status = 422, description = "invalid_approved_row"),
     ),
     tag = "catalog",
@@ -1752,6 +1754,10 @@ async fn persist_commit_series_mapping_handler(
     correlation_id: &str,
 ) -> Result<CommitResponse, ApiError> {
     let tx = conn.transaction().await.map_err(db::query_error)?;
+    // The owner advisory is always acquired before the ordered shared
+    // identity row locks, matching individual mapping and list writes.
+    crate::queue::lock_queue(&tx, user_id).await?;
+    let user = AuthenticatedUser::from_id(user_id);
     // Re-read the approved rows' current issue identity and confirmed mapping
     // inside the transaction. Rows that changed since preview are refused
     // individually; the remaining valid approvals still persist.
@@ -1770,6 +1776,9 @@ async fn persist_commit_series_mapping_handler(
         return Err(conflict(ERROR_NO_APPLICABLE_ROWS));
     }
     let approved_rows = &guard.applicable;
+    let before =
+        before_overlap_volume_change(&tx, user, approved_rows, provider, series_external_id)
+            .await?;
     let mut all_refused = refused_rows.to_vec();
     all_refused.extend(guard.refused);
     let refused_rows = all_refused.as_slice();
@@ -1978,6 +1987,8 @@ async fn persist_commit_series_mapping_handler(
         })
         .collect();
 
+    crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
+
     let response = CommitResponse {
         idempotency_key: idempotency_key.to_string(),
         confirmed_issue_ids: confirmed_issue_ids.clone(),
@@ -2023,6 +2034,10 @@ async fn persist_commit_series_mapping_handler(
     tx.commit().await.map_err(db::query_error)?;
     Ok(response)
 }
+
+#[cfg(test)]
+#[path = "catalog_commit/graph_guard_tests.rs"]
+mod graph_guard_tests;
 
 #[cfg(test)]
 mod tests {

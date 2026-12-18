@@ -560,6 +560,10 @@ pub struct GraphProblem {
     pub cyclic_issue_ids: BTreeSet<i32>,
     pub affected_thread_ids: BTreeSet<i32>,
     pub affected_list_ids: BTreeSet<i32>,
+    /// All cyclic endpoint pairs visited within the SCC work budget. Writes
+    /// compare these, not the capped display evidence, when removing an edge.
+    #[serde(skip)]
+    pub(crate) cyclic_edge_pairs: BTreeSet<(i32, i32)>,
     /// Upstream recovery-analysis work counters (never wire data): nodes
     /// and edges the bounded analyzer examined before stopping. The full
     /// eligibility exclusion set lives on `ValidatedReadingInputs`, not
