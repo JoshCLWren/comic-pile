@@ -1,12 +1,5 @@
 //! Candidate families shared by chronological and grouped validation.
-//!
-//! Every family is scored on the same validation rows. The combined
-//! family's candidate set is the historical one, so adding the paired
-//! comparison cannot silently change which combined estimator wins.
-
-use super::ridge_design::RidgeDesign;
-use super::solve::fit_design;
-use super::{AffinityConfig, FeatureFamily, Fit, Pooling, PreparedRow, SelectedModel};
+use super::{fit_design, AffinityConfig, Fit, Pooling, PreparedRow, RidgeDesign, SelectedModel};
 use std::collections::BTreeMap;
 
 pub(super) struct Candidate {
@@ -28,25 +21,11 @@ pub(in crate::affinity) fn semantic_coefficients(namespaces: &[String]) -> BTree
         .collect()
 }
 
-/// Candidates for one family on one pooling strategy. `fit` already
-/// contains only the family's features, so "all namespaces" means all of
-/// that family's namespaces.
-pub(super) fn candidates(
-    train: &[PreparedRow],
-    fit: &Fit,
-    family: FeatureFamily,
-    cfg: &AffinityConfig,
-) -> Vec<Candidate> {
+/// Approved v1 policy: the five compared estimators use identical folds.
+pub(super) fn candidates(train: &[PreparedRow], fit: &Fit, cfg: &AffinityConfig) -> Vec<Candidate> {
     let mut out = Vec::new();
-    if family == FeatureFamily::PersonalBaseline {
-        out.push(Candidate {
-            model: SelectedModel::PersonalMean,
-            coefs: BTreeMap::new(),
-        });
-        return out;
-    }
     let design = RidgeDesign::new(train, fit, &fit.namespaces);
-    let all = fit_design(
+    let combined = fit_design(
         &design,
         &fit.namespaces,
         (0..fit.namespaces.len()).collect(),
@@ -76,21 +55,15 @@ pub(super) fn candidates(
                 coefs: fit_design(&design, &fit.namespaces, creators, cfg),
             });
         }
-        let model = match family {
-            FeatureFamily::CreatorOnly => SelectedModel::ProviderMeanRidge,
-            FeatureFamily::TagOnly => SelectedModel::TagMeanRidge,
-            FeatureFamily::Combined => SelectedModel::CombinedMeanRidge,
-            FeatureFamily::PersonalBaseline => unreachable!("handled above"),
-        };
-        out.push(Candidate { model, coefs: all });
+        out.push(Candidate {
+            model: SelectedModel::CombinedMeanRidge,
+            coefs: combined,
+        });
     } else {
-        let model = match family {
-            FeatureFamily::CreatorOnly => SelectedModel::CreatorExtremaRidge,
-            FeatureFamily::TagOnly => SelectedModel::TagExtremaRidge,
-            FeatureFamily::Combined => SelectedModel::CombinedExtremaRidge,
-            FeatureFamily::PersonalBaseline => unreachable!("handled above"),
-        };
-        out.push(Candidate { model, coefs: all });
+        out.push(Candidate {
+            model: SelectedModel::CombinedExtremaRidge,
+            coefs: combined,
+        });
     }
     out
 }

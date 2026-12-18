@@ -22,7 +22,6 @@ fn row(issue: &str, rating: f64, t: i64, features: Vec<AffinityFeature>) -> Rate
         rated_at: t,
         batch_id: None,
         series_id: None,
-        read_status: IssueReadStatus::Unknown,
         features,
     }
 }

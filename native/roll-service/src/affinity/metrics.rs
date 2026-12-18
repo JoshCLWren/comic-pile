@@ -71,7 +71,7 @@ mod tests {
     use super::*;
     use crate::affinity::engine::{fit, pool_fold, prepare};
     use crate::affinity::{
-        affinity_backtest, AffinityFeature, BacktestStatus, FeatureFamily, Pooling, RatedIssue,
+        affinity_backtest, AffinityFeature, BacktestStatus, Pooling, RatedIssue,
     };
 
     fn feat(namespace: &str, stable_id: &str) -> AffinityFeature {
@@ -85,7 +85,6 @@ mod tests {
             rated_at: t,
             batch_id: None,
             series_id: None,
-            read_status: crate::affinity::IssueReadStatus::Unknown,
             features,
         }
     }
@@ -118,10 +117,6 @@ mod tests {
         assert_eq!(report.train_rows, 9);
         assert_eq!(report.validation_rows, 3);
         assert_eq!(report.test_rows, 3);
-        // No held-out row carries a train-known feature on validation, so
-        // every family ties on validation MAE; the feature family that
-        // explains the test rows wins over the mean-only baseline.
-        assert_eq!(report.selected_family, FeatureFamily::CreatorOnly);
         assert_eq!(report.validation_coverage, Some(0.0));
         assert_eq!(report.test_coverage, Some(1.0));
         // Held-out half-step error is finite and within half a point of the

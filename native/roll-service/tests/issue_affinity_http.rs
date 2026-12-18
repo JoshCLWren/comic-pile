@@ -12,16 +12,17 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-#[path = "fixtures/affinity/effective_tags.rs"]
-mod effective_tags;
-#[path = "fixtures/affinity/semantic_provider_metadata.rs"]
-mod semantic_provider_metadata;
-#[path = "fixtures/affinity/tag_backtest.rs"]
-mod tag_backtest;
-#[path = "fixtures/affinity/tag_policy.rs"]
-mod tag_policy;
 #[path = "fixtures/affinity/wolverine_65.rs"]
 mod wolverine_65;
+
+#[path = "fixtures/affinity/semantic_provider_metadata.rs"]
+mod semantic_provider_metadata;
+
+#[path = "fixtures/affinity/effective_tags.rs"]
+mod effective_tags;
+
+#[path = "fixtures/affinity/tag_policy.rs"]
+mod tag_policy;
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()

@@ -1,75 +1,333 @@
-//! Ridge solving, candidate models and chronological backtest (#7023 slice 1),
-//! including the paired feature-family comparison (#7171).
+//! Ridge solving, candidate models and chronological backtest (#7023 slice 1).
 
-use super::engine::{chronological, fit, prepare, project_timing, Fit, PreparedRow};
+use super::engine::{chronological, fit, pool_fold, prepare, Fit, PreparedRow};
+use super::metrics::{fold_metrics, FoldMetrics};
 use super::Pooling;
 use super::{
-    AffinityConfig, BacktestReport, BacktestStatus, ConfoundingReport, FamilyBacktest,
-    FamilyComparison, FeatureFamily, RatedIssue, SelectedModel, TagTiming, MIN_BACKTEST_ROWS,
+    AffinityConfig, BacktestReport, BacktestStatus, RatedIssue, SelectedModel, MIN_BACKTEST_ROWS,
 };
-use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
 
-mod evaluate;
 mod policy;
 mod ridge_design;
-mod solve;
-mod splits;
-use evaluate::evaluate_family;
 pub(super) use policy::semantic_coefficients;
-pub(super) use solve::fit_nonnegative_ridge;
-use splits::series_group_key;
-pub(in crate::affinity) use splits::{chronological_split, series_grouped_split};
+use policy::{candidates, Candidate};
+use ridge_design::RidgeDesign;
+use std::collections::BTreeMap;
 
-/// Deterministic family order: validation MAE, then parsimony so a tag model
-/// must strictly beat the simpler alternatives.
-fn family_order(a: &FamilyBacktest, b: &FamilyBacktest) -> Ordering {
-    let left = a.validation_mae.unwrap_or(f64::INFINITY);
-    let right = b.validation_mae.unwrap_or(f64::INFINITY);
-    left.total_cmp(&right)
-        .then(a.family.parsimony_rank().cmp(&b.family.parsimony_rank()))
-}
-
-fn selected_entry(comparison: &FamilyComparison) -> Option<&FamilyBacktest> {
-    comparison
-        .families
+/// Solve `A x = b` by Gauss-Jordan with partial pivoting. Columns without
+/// a usable pivot stay 0 (singular directions get no coefficient).
+fn solve(a: &[Vec<f64>], b: &[f64]) -> Vec<f64> {
+    let n = b.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut m: Vec<Vec<f64>> = a
         .iter()
-        .find(|entry| entry.family == comparison.selected_family)
+        .zip(b)
+        .map(|(row, rhs)| {
+            let mut r = row.clone();
+            r.push(*rhs);
+            r
+        })
+        .collect();
+    let mut pivot_row_for_col: Vec<Option<usize>> = vec![None; n];
+    let mut next_row = 0usize;
+    for col in 0..n {
+        let mut best: Option<usize> = None;
+        let mut best_val = 1e-12f64;
+        for (r, row) in m.iter().enumerate().skip(next_row) {
+            if row[col].abs() > best_val {
+                best_val = row[col].abs();
+                best = Some(r);
+            }
+        }
+        let Some(pivot) = best else { continue };
+        m.swap(pivot, next_row);
+        let pivot_val = m[next_row][col];
+        for v in &mut m[next_row] {
+            *v /= pivot_val;
+        }
+        let pivot_row = m[next_row].clone();
+        for (r, row) in m.iter_mut().enumerate() {
+            if r != next_row && row[col] != 0.0 {
+                let factor = row[col];
+                for (dst, src) in row[col..].iter_mut().zip(&pivot_row[col..]) {
+                    *dst -= *src * factor;
+                }
+            }
+        }
+        pivot_row_for_col[col] = Some(next_row);
+        next_row += 1;
+        if next_row == n {
+            break;
+        }
+    }
+    (0..n)
+        .map(|col| {
+            pivot_row_for_col[col]
+                .map(|r| m[r][n])
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0)
+        })
+        .collect()
 }
 
-/// Compare every feature family on the same three folds. Timing projection
-/// never moves rows between folds: it only removes tag features a rating
-/// could not have seen.
-fn compare_families(
+/// Nonnegative ridge regression via an active set: solve, drop every
+/// negative coefficient to zero, resolve, repeat. Missing pooled values
+/// enter the design matrix as neutral 0 (no evidence contributes nothing
+/// to either side of the normal equations).
+pub(super) fn fit_nonnegative_ridge(
+    rows: &[PreparedRow],
+    fit: &Fit,
+    namespaces: &[String],
+    cfg: &AffinityConfig,
+) -> BTreeMap<String, f64> {
+    let design = RidgeDesign::new(rows, fit, namespaces);
+    fit_design(&design, namespaces, (0..namespaces.len()).collect(), cfg)
+}
+
+fn fit_design(
+    design: &RidgeDesign,
+    namespaces: &[String],
+    mut active: Vec<usize>,
+    cfg: &AffinityConfig,
+) -> BTreeMap<String, f64> {
+    let included = active.clone();
+    let mut coefs = vec![0.0; namespaces.len()];
+    while !active.is_empty() {
+        let k = active.len();
+        let mut a: Vec<Vec<_>> = active
+            .iter()
+            .map(|&i| active.iter().map(|&j| design.a[i][j]).collect())
+            .collect();
+        let b: Vec<_> = active.iter().map(|&i| design.b[i]).collect();
+        for (i, row) in a.iter_mut().enumerate() {
+            row[i] += cfg.ridge;
+        }
+        let solved = solve(&a, &b);
+        let mut next_active = Vec::with_capacity(k);
+        let mut dropped = false;
+        for (pos, &idx) in active.iter().enumerate() {
+            if solved[pos] < 0.0 {
+                coefs[idx] = 0.0;
+                dropped = true;
+            } else {
+                coefs[idx] = solved[pos];
+                next_active.push(idx);
+            }
+        }
+        active = next_active;
+        if !dropped {
+            break;
+        }
+    }
+    included
+        .into_iter()
+        .map(|i| {
+            (
+                namespaces[i].clone(),
+                if coefs[i] > 0.0 { coefs[i] } else { 0.0 },
+            )
+        })
+        .collect()
+}
+
+/// Assign whole groups (in order) to train/validation/test targeting
+/// 60/20/20 of the row total, always leaving at least one group for
+/// validation and one for test. Returns `(train_groups, val_groups)`
+/// group counts (validation ends at `val_groups`, test takes the rest),
+/// or `None` when fewer than three groups exist.
+fn assign_group_counts(sizes: &[usize]) -> Option<(usize, usize)> {
+    if sizes.len() < 3 {
+        return None;
+    }
+    let total: usize = sizes.iter().sum();
+    let total = total as f64;
+    let mut cum = 0usize;
+    let mut train_groups = sizes.len() - 2;
+    for (idx, count) in sizes.iter().enumerate() {
+        cum += count;
+        if cum as f64 >= 0.6 * total {
+            train_groups = (idx + 1).clamp(1, sizes.len() - 2);
+            break;
+        }
+    }
+    let mut cum = sizes[..train_groups].iter().sum::<usize>();
+    let mut val_groups = sizes.len() - 1;
+    for (idx, count) in sizes
+        .iter()
+        .enumerate()
+        .skip(train_groups)
+        .take(sizes.len() - 1 - train_groups)
+    {
+        cum += count;
+        if cum as f64 >= 0.8 * total {
+            val_groups = idx + 1;
+            break;
+        }
+    }
+    Some((train_groups, val_groups))
+}
+
+/// Chronological 60/20/20 split that never divides a `(rated_at, batch)`
+/// group. Returns `(train_end, validation_end)` row indexes into the
+/// chronologically sorted rows, or `None` when any section would be empty
+/// or the history is below `MIN_BACKTEST_ROWS`.
+pub(super) fn chronological_split(rows: &[PreparedRow]) -> Option<(usize, usize)> {
+    if rows.len() < MIN_BACKTEST_ROWS {
+        return None;
+    }
+    let mut groups: Vec<usize> = Vec::new();
+    let mut i = 0;
+    while i < rows.len() {
+        let key = (&rows[i].rated_at, &rows[i].batch_id);
+        let mut j = i + 1;
+        while j < rows.len() && (&rows[j].rated_at, &rows[j].batch_id) == key {
+            j += 1;
+        }
+        groups.push(j - i);
+        i = j;
+    }
+    let (train_groups, val_groups) = assign_group_counts(&groups)?;
+    let train_end: usize = groups[..train_groups].iter().sum();
+    let val_end: usize = groups[..val_groups].iter().sum();
+    if train_end == 0 || val_end <= train_end || val_end >= rows.len() {
+        return None;
+    }
+    Some((train_end, val_end))
+}
+
+/// Grouping key for the series-grouped sensitivity split: the series
+/// provenance when present, otherwise the single issue (singleton
+/// groups can never straddle either).
+fn series_group_key(row: &PreparedRow) -> String {
+    match &row.series_id {
+        Some(series) if !series.trim().is_empty() => format!("series:{series}"),
+        _ => format!("issue:{}", row.issue_id),
+    }
+}
+
+/// Series-grouped 60/20/20 split (#7023 slice 4): whole series are
+/// assigned to exactly one fold, ordered by each series' first rating
+/// (then key, deterministically), targeting the same row proportions
+/// as the chronological split. Rows inside each fold keep
+/// chronological order. `None` when the history is below
+/// `MIN_BACKTEST_ROWS` or fewer than three series groups exist.
+pub(super) fn series_grouped_split(
+    rows: &[PreparedRow],
+) -> Option<(Vec<PreparedRow>, Vec<PreparedRow>, Vec<PreparedRow>)> {
+    if rows.len() < MIN_BACKTEST_ROWS {
+        return None;
+    }
+    let ordered = chronological(rows);
+    let mut first_seen: Vec<(i64, String)> = Vec::new();
+    let mut sizes: BTreeMap<String, usize> = BTreeMap::new();
+    for row in &ordered {
+        let key = series_group_key(row);
+        if !sizes.contains_key(&key) {
+            first_seen.push((row.rated_at, key.clone()));
+        }
+        *sizes.entry(key).or_insert(0) += 1;
+    }
+    if sizes.len() < 3 {
+        return None;
+    }
+    first_seen.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    let ordered_sizes: Vec<usize> = first_seen.iter().map(|(_, k)| sizes[k]).collect();
+    let (train_groups, val_groups) = assign_group_counts(&ordered_sizes)?;
+    let fold_of: BTreeMap<String, usize> = first_seen
+        .iter()
+        .enumerate()
+        .map(|(i, (_, k))| {
+            let fold = if i < train_groups {
+                0
+            } else if i < val_groups {
+                1
+            } else {
+                2
+            };
+            (k.clone(), fold)
+        })
+        .collect();
+    let mut folds: Vec<Vec<PreparedRow>> = vec![Vec::new(), Vec::new(), Vec::new()];
+    for row in ordered {
+        folds[fold_of[&series_group_key(&row)]].push(row);
+    }
+    if folds.iter().any(Vec::is_empty) {
+        return None;
+    }
+    let mut iter = folds.into_iter();
+    Some((iter.next()?, iter.next()?, iter.next()?))
+}
+
+struct SplitOutcome {
+    pooling: Pooling,
+    model: SelectedModel,
+    validation: FoldMetrics,
+    test: FoldMetrics,
+    train_rows: usize,
+    validation_rows: usize,
+    test_rows: usize,
+}
+
+/// Fit effects on train, select the candidate on validation only
+/// (simpler model wins ties), and score that selection on the
+/// untouched test fold.
+fn evaluate_split(
     train: &[PreparedRow],
     validation: &[PreparedRow],
     test: &[PreparedRow],
-    timing: TagTiming,
     cfg: &AffinityConfig,
-) -> FamilyComparison {
-    let train = project_timing(train, timing);
-    let validation = project_timing(validation, timing);
-    let test = project_timing(test, timing);
-    let families: Vec<FamilyBacktest> = FeatureFamily::ALL
-        .iter()
-        .filter_map(|&family| evaluate_family(&train, &validation, &test, family, cfg))
-        .collect();
-    let Some(selected) = families.iter().min_by(|a, b| family_order(a, b)) else {
-        return FamilyComparison::insufficient(timing);
-    };
-    FamilyComparison {
-        timing,
-        status: BacktestStatus::Completed,
-        selected_family: selected.family,
-        families,
+) -> Option<SplitOutcome> {
+    let mut train_fit = fit(train, cfg);
+    let mut best: Option<(Candidate, Pooling, usize, FoldMetrics)> = None;
+    for pooling in [Pooling::Mean, Pooling::SignedExtrema] {
+        train_fit.pooling = pooling;
+        let pooled_validation = pool_fold(validation, &train_fit);
+        for candidate in candidates(train, &train_fit, cfg) {
+            let complexity = match candidate.model {
+                SelectedModel::PersonalMean => 0,
+                SelectedModel::SemanticMeanEqual
+                | SelectedModel::EqualNamespaces
+                | SelectedModel::FallbackEqualNamespaces => 1,
+                SelectedModel::SingleNamespace(_) => 2,
+                SelectedModel::CreatorMeanRidge
+                | SelectedModel::LearnedNamespaces
+                | SelectedModel::CombinedMeanRidge
+                | SelectedModel::CombinedExtremaRidge => 3,
+            };
+            let metrics = fold_metrics(&pooled_validation, train_fit.mean, &candidate.coefs, cfg);
+            if best.as_ref().is_none_or(|(_, _, rank, best)| {
+                metrics.mae < best.mae - 1e-12
+                    || ((metrics.mae - best.mae).abs() <= 1e-12 && complexity < *rank)
+            }) {
+                best = Some((candidate, pooling, complexity, metrics));
+            }
+        }
     }
+    let (selected, pooling, _, validation_metrics) = best?;
+    train_fit.pooling = pooling;
+    let test_metrics = fold_metrics(
+        &pool_fold(test, &train_fit),
+        train_fit.mean,
+        &selected.coefs,
+        cfg,
+    );
+    Some(SplitOutcome {
+        pooling,
+        model: selected.model,
+        validation: validation_metrics,
+        test: test_metrics,
+        train_rows: train.len(),
+        validation_rows: validation.len(),
+        test_rows: test.len(),
+    })
 }
 
 struct OutcomeFields {
     pooling: Pooling,
     status: BacktestStatus,
     model: SelectedModel,
-    family: FeatureFamily,
     validation_mae: Option<f64>,
     validation_rmse: Option<f64>,
     validation_half_step_mae: Option<f64>,
@@ -83,31 +341,29 @@ struct OutcomeFields {
     test_rows: usize,
 }
 
-impl OutcomeFields {
-    fn from_comparison(comparison: &FamilyComparison) -> Self {
-        match selected_entry(comparison) {
-            Some(outcome) => Self {
-                pooling: outcome.pooling,
+impl From<Option<SplitOutcome>> for OutcomeFields {
+    fn from(outcome: Option<SplitOutcome>) -> Self {
+        match outcome {
+            Some(o) => Self {
+                pooling: o.pooling,
                 status: BacktestStatus::Completed,
-                model: outcome.selected_model.clone(),
-                family: outcome.family,
-                validation_mae: outcome.validation_mae,
-                validation_rmse: outcome.validation_rmse,
-                validation_half_step_mae: outcome.validation_half_step_mae,
-                test_mae: outcome.test_mae,
-                test_rmse: outcome.test_rmse,
-                test_half_step_mae: outcome.test_half_step_mae,
-                validation_coverage: outcome.validation_coverage,
-                test_coverage: outcome.test_coverage,
-                train_rows: outcome.train_rows,
-                validation_rows: outcome.validation_rows,
-                test_rows: outcome.test_rows,
+                model: o.model,
+                validation_mae: Some(o.validation.mae),
+                validation_rmse: Some(o.validation.rmse),
+                validation_half_step_mae: Some(o.validation.half_step_mae),
+                test_mae: Some(o.test.mae),
+                test_rmse: Some(o.test.rmse),
+                test_half_step_mae: Some(o.test.half_step_mae),
+                validation_coverage: Some(o.validation.coverage),
+                test_coverage: Some(o.test.coverage),
+                train_rows: o.train_rows,
+                validation_rows: o.validation_rows,
+                test_rows: o.test_rows,
             },
             None => Self {
                 pooling: Pooling::Mean,
                 status: BacktestStatus::InsufficientHistory,
                 model: SelectedModel::FallbackEqualNamespaces,
-                family: FeatureFamily::Combined,
                 validation_mae: None,
                 validation_rmse: None,
                 validation_half_step_mae: None,
@@ -124,164 +380,34 @@ impl OutcomeFields {
     }
 }
 
-/// Where correlated runs or tag/creator overlap could confound the held-out
-/// numbers (#7171). Series that straddle chronological folds inflate the
-/// chronological error optimistically; identities shared by tags and
-/// creator metadata blur which source earned the signal.
-fn confounding_report(
-    ordered: &[PreparedRow],
-    train_end: usize,
-    val_end: usize,
-    cfg: &AffinityConfig,
-    chronological: &FamilyComparison,
-    grouped: &FamilyComparison,
-) -> ConfoundingReport {
-    let fold_of = |index: usize| {
-        if index < train_end {
-            0
-        } else if index < val_end {
-            1
-        } else {
-            2
-        }
-    };
-    let mut series_folds: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
-    let mut series_rows: BTreeMap<String, usize> = BTreeMap::new();
-    for (index, row) in ordered.iter().enumerate() {
-        let key = series_group_key(row);
-        series_folds
-            .entry(key.clone())
-            .or_default()
-            .insert(fold_of(index));
-        *series_rows.entry(key).or_insert(0) += 1;
-    }
-    let straddling: Vec<&String> = series_folds
-        .iter()
-        .filter(|(_, folds)| folds.len() > 1)
-        .map(|(key, _)| key)
-        .collect();
-    let straddling_rows = straddling.iter().map(|key| series_rows[*key]).sum();
-    let fit_all = fit(&ordered[..train_end], cfg);
-    let held_out = &ordered[train_end..];
-    let overlap = held_out
-        .iter()
-        .filter(|row| {
-            let mut creator = false;
-            let mut tag = false;
-            for key in row.features.keys() {
-                if !fit_all.effects.contains_key(key) {
-                    continue;
-                }
-                let origin = row.features[key].origin;
-                creator |= origin.is_provider();
-                tag |= origin.is_tag();
-            }
-            creator && tag
-        })
-        .count();
-    let merged_identity_features = ordered
-        .iter()
-        .flat_map(|row| row.features.values())
-        .filter(|feature| feature.origin.is_provider() && feature.origin.is_tag())
-        .map(|feature| feature.key())
-        .collect::<BTreeSet<_>>()
-        .len();
-    // Use the chronologically-selected family consistently across both
-    // comparisons so the gap isolates series-grouped sensitivity rather than
-    // conflating it with a different model choice on grouped folds.
-    let gap = selected_entry(chronological).and_then(|selected| {
-        let chronological_mae = selected.test_mae?;
-        let grouped_mae = grouped
-            .families
-            .iter()
-            .find(|entry| entry.family == selected.family)
-            .and_then(|entry| entry.test_mae)?;
-        Some(grouped_mae - chronological_mae)
-    });
-    ConfoundingReport {
-        straddling_series: straddling.len(),
-        straddling_rows,
-        held_out_rows: held_out.len(),
-        held_out_rows_with_creator_and_tag_evidence: overlap,
-        merged_identity_features,
-        series_grouped_minus_chronological_test_mae: gap,
-    }
-}
-
 pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> BacktestReport {
     let usable = rows.len();
-    let insufficient = || FamilyComparison::insufficient(TagTiming::Retrospective);
-    let mut confounding = ConfoundingReport {
-        straddling_series: 0,
-        straddling_rows: 0,
-        held_out_rows: 0,
-        held_out_rows_with_creator_and_tag_evidence: 0,
-        merged_identity_features: rows
-            .iter()
-            .flat_map(|row| row.features.values())
-            .filter(|feature| feature.origin.is_provider() && feature.origin.is_tag())
-            .map(|feature| feature.key())
-            .collect::<BTreeSet<_>>()
-            .len(),
-        series_grouped_minus_chronological_test_mae: None,
-    };
-    let grouped = if usable < MIN_BACKTEST_ROWS {
-        insufficient()
-    } else {
-        series_grouped_split(rows)
-            .map(|(train, validation, test)| {
-                compare_families(&train, &validation, &test, TagTiming::Retrospective, cfg)
-            })
-            .unwrap_or_else(insufficient)
-    };
-    let (retrospective, as_of_rating) = if usable < MIN_BACKTEST_ROWS {
-        (
-            insufficient(),
-            FamilyComparison::insufficient(TagTiming::AsOfRating),
-        )
+    let chronological_outcome = if usable < MIN_BACKTEST_ROWS {
+        None
     } else {
         let ordered = chronological(rows);
-        match chronological_split(&ordered) {
-            Some((train_end, val_end)) => {
-                let train = &ordered[..train_end];
-                let validation = &ordered[train_end..val_end];
-                let test = &ordered[val_end..];
-                let retrospective =
-                    compare_families(train, validation, test, TagTiming::Retrospective, cfg);
-                // Without a single tag timestamp the as-of projection is the
-                // identity, so reuse the paired result under its own label
-                // instead of paying for an identical second comparison.
-                let has_tag_timestamps = train
-                    .iter()
-                    .chain(validation)
-                    .chain(test)
-                    .any(|row| row.features.values().any(|f| f.assigned_at.is_some()));
-                let as_of_rating = if has_tag_timestamps {
-                    compare_families(train, validation, test, TagTiming::AsOfRating, cfg)
-                } else {
-                    FamilyComparison {
-                        timing: TagTiming::AsOfRating,
-                        ..retrospective.clone()
-                    }
-                };
-                confounding =
-                    confounding_report(&ordered, train_end, val_end, cfg, &retrospective, &grouped);
-                (retrospective, as_of_rating)
-            }
-            None => (
-                insufficient(),
-                FamilyComparison::insufficient(TagTiming::AsOfRating),
-            ),
-        }
+        chronological_split(&ordered).and_then(|(train_end, val_end)| {
+            evaluate_split(
+                &ordered[..train_end],
+                &ordered[train_end..val_end],
+                &ordered[val_end..],
+                cfg,
+            )
+        })
     };
-    let c = OutcomeFields::from_comparison(&retrospective);
-    let g = OutcomeFields::from_comparison(&grouped);
+    let grouped_outcome = if usable < MIN_BACKTEST_ROWS {
+        None
+    } else {
+        series_grouped_split(rows)
+            .and_then(|(train, validation, test)| evaluate_split(&train, &validation, &test, cfg))
+    };
+    let c = OutcomeFields::from(chronological_outcome);
+    let g = OutcomeFields::from(grouped_outcome);
     BacktestReport {
         pooling: c.pooling,
         series_grouped_pooling: g.pooling,
         status: c.status,
         selected_model: c.model,
-        selected_family: c.family,
         validation_mae: c.validation_mae,
         validation_rmse: c.validation_rmse,
         validation_half_step_mae: c.validation_half_step_mae,
@@ -294,11 +420,8 @@ pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> B
         validation_rows: c.validation_rows,
         test_rows: c.test_rows,
         usable_rows: usable,
-        retrospective,
-        as_of_rating,
         series_grouped_status: g.status,
         series_grouped_model: g.model,
-        series_grouped_selected_family: g.family,
         series_grouped_validation_mae: g.validation_mae,
         series_grouped_validation_rmse: g.validation_rmse,
         series_grouped_validation_half_step_mae: g.validation_half_step_mae,
@@ -310,8 +433,6 @@ pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> B
         series_grouped_train_rows: g.train_rows,
         series_grouped_validation_rows: g.validation_rows,
         series_grouped_test_rows: g.test_rows,
-        series_grouped_families: grouped,
-        confounding,
     }
 }
 

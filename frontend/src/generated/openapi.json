@@ -70,16 +70,16 @@
           }
         },
         "required": [
-          "created_at",
-          "excluded_issue_ids",
-          "excluded_thread_ids",
           "id",
-          "idempotent",
           "list_id",
           "mode",
+          "status",
           "scope_hash",
-          "skipped_entry_ids",
-          "status"
+          "created_at",
+          "idempotent",
+          "excluded_thread_ids",
+          "excluded_issue_ids",
+          "skipped_entry_ids"
         ],
         "type": "object"
       },
@@ -177,21 +177,21 @@
           }
         },
         "required": [
-          "affected_personal_lists",
-          "affected_series_count",
-          "issue_scoped_count",
           "list_id",
           "list_name",
           "mode",
-          "protected_issue_count",
+          "scope_hash",
+          "affected_series_count",
+          "unread_issue_count",
+          "whole_series_count",
+          "issue_scoped_count",
           "protected_series_count",
+          "protected_issue_count",
           "reachable_issue_count",
           "reachable_issue_ids",
-          "scope_hash",
-          "series",
+          "affected_personal_lists",
           "shared_commitments",
-          "unread_issue_count",
-          "whole_series_count"
+          "series"
         ],
         "type": "object"
       },
@@ -285,17 +285,17 @@
           }
         },
         "required": [
-          "excluded_issue_ids",
-          "issue_ids",
-          "list_entry_ids",
-          "off_list_issue_count",
-          "protected",
-          "protected_issue_ids",
-          "scope",
-          "series_title",
-          "shared_commitments",
           "thread_id",
-          "unread_issue_count"
+          "series_title",
+          "scope",
+          "unread_issue_count",
+          "off_list_issue_count",
+          "issue_ids",
+          "excluded_issue_ids",
+          "protected_issue_ids",
+          "list_entry_ids",
+          "shared_commitments",
+          "protected"
         ],
         "type": "object"
       },
@@ -360,16 +360,16 @@
           }
         },
         "required": [
-          "die_after",
-          "die_before",
           "event_id",
-          "issue_id",
-          "issue_number",
+          "type",
+          "timestamp",
+          "die_before",
+          "die_after",
           "rating",
+          "issue_id",
           "thread_id",
           "thread_title",
-          "timestamp",
-          "type"
+          "issue_number"
         ],
         "type": "object"
       },
@@ -410,8 +410,8 @@
           "activities",
           "events",
           "items",
-          "next_cursor",
-          "next_page_token"
+          "next_page_token",
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -452,8 +452,8 @@
         },
         "required": [
           "id",
-          "is_source",
           "name",
+          "is_source",
           "shared_issue_count"
         ],
         "type": "object"
@@ -469,8 +469,8 @@
           }
         },
         "required": [
-          "target_id",
-          "target_type"
+          "target_type",
+          "target_id"
         ],
         "type": "object"
       },
@@ -540,10 +540,10 @@
         },
         "required": [
           "dependency_id",
-          "evidence_class",
           "source_issue_id",
+          "target_issue_id",
           "source_owned",
-          "target_issue_id"
+          "evidence_class"
         ],
         "type": "object"
       },
@@ -568,33 +568,21 @@
           }
         },
         "required": [
-          "gate",
           "list_id",
           "list_name",
           "mode",
+          "gate",
           "skipped"
         ],
         "type": "object"
       },
       "BacktestDto": {
         "properties": {
-          "as_of_rating": {
-            "$ref": "#/components/schemas/FamilyComparisonDto"
-          },
-          "confounding": {
-            "$ref": "#/components/schemas/ConfoundingReportDto"
-          },
           "model": {
             "type": "string"
           },
-          "retrospective": {
-            "$ref": "#/components/schemas/FamilyComparisonDto"
-          },
           "series_grouped": {
             "$ref": "#/components/schemas/SeriesGroupedBacktestDto"
-          },
-          "series_grouped_families": {
-            "$ref": "#/components/schemas/FamilyComparisonDto"
           },
           "single_namespace": {
             "type": [
@@ -679,26 +667,22 @@
           }
         },
         "required": [
-          "as_of_rating",
-          "confounding",
-          "model",
-          "retrospective",
-          "series_grouped",
-          "series_grouped_families",
-          "single_namespace",
           "status",
-          "test_coverage",
-          "test_half_step_mae",
-          "test_mae",
-          "test_rmse",
-          "test_rows",
-          "train_rows",
-          "usable_rows",
-          "validation_coverage",
-          "validation_half_step_mae",
+          "model",
+          "single_namespace",
           "validation_mae",
           "validation_rmse",
-          "validation_rows"
+          "validation_half_step_mae",
+          "validation_coverage",
+          "test_mae",
+          "test_rmse",
+          "test_half_step_mae",
+          "test_coverage",
+          "train_rows",
+          "validation_rows",
+          "test_rows",
+          "usable_rows",
+          "series_grouped"
         ],
         "type": "object"
       },
@@ -776,10 +760,10 @@
           }
         },
         "required": [
-          "issue_number",
-          "label",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "issue_number",
+          "label"
         ],
         "type": "object"
       },
@@ -803,9 +787,9 @@
           }
         },
         "required": [
-          "blocking_dependencies",
+          "is_blocked",
           "blocking_reasons",
-          "is_blocked"
+          "blocking_dependencies"
         ],
         "type": "object"
       },
@@ -894,11 +878,11 @@
         },
         "required": [
           "issue_id",
+          "thread_id",
+          "thread_title",
           "issue_number",
           "label",
-          "reading_lists",
-          "thread_id",
-          "thread_title"
+          "reading_lists"
         ],
         "type": "object"
       },
@@ -925,8 +909,8 @@
         },
         "required": [
           "list_id",
-          "mode",
-          "name"
+          "name",
+          "mode"
         ],
         "type": "object"
       },
@@ -963,8 +947,8 @@
           }
         },
         "required": [
-          "description",
-          "title"
+          "title",
+          "description"
         ],
         "type": "object"
       },
@@ -1000,14 +984,14 @@
           }
         },
         "required": [
-          "errors",
-          "performance",
-          "screen",
-          "scroll",
           "timestamp",
           "url",
           "userAgent",
-          "viewport"
+          "screen",
+          "viewport",
+          "scroll",
+          "performance",
+          "errors"
         ],
         "type": "object"
       },
@@ -1028,9 +1012,9 @@
           }
         },
         "required": [
+          "name",
           "id",
-          "issue_url",
-          "name"
+          "issue_url"
         ],
         "type": "object"
       },
@@ -1048,8 +1032,8 @@
           }
         },
         "required": [
-          "target_ids",
-          "target_type"
+          "target_type",
+          "target_ids"
         ],
         "type": "object"
       },
@@ -1092,12 +1076,12 @@
           }
         },
         "required": [
+          "tag_id",
+          "target_type",
+          "requested_ids",
           "affected_ids",
           "already_ids",
-          "requested_ids",
-          "still_inherited_ids",
-          "tag_id",
-          "target_type"
+          "still_inherited_ids"
         ],
         "type": "object"
       },
@@ -1266,18 +1250,18 @@
           }
         },
         "required": [
-          "breadcrumbs",
-          "catalog_total",
+          "scope",
           "folder",
+          "breadcrumbs",
           "folders",
-          "has_next",
-          "has_previous",
           "items",
           "page",
           "page_size",
-          "scope",
           "total",
-          "total_pages"
+          "catalog_total",
+          "total_pages",
+          "has_next",
+          "has_previous"
         ],
         "type": "object"
       },
@@ -1311,12 +1295,12 @@
           }
         },
         "required": [
-          "content_hash",
           "id",
           "name",
-          "revision_sha",
           "source_path",
-          "source_repository"
+          "source_repository",
+          "content_hash",
+          "revision_sha"
         ],
         "type": "object"
       },
@@ -1374,10 +1358,10 @@
           }
         },
         "required": [
-          "breadcrumbs",
-          "direct_list_count",
           "folder",
+          "breadcrumbs",
           "folders",
+          "direct_list_count",
           "total_list_count"
         ],
         "type": "object"
@@ -1400,9 +1384,9 @@
           }
         },
         "required": [
-          "direct_list_count",
           "name",
           "path",
+          "direct_list_count",
           "total_list_count"
         ],
         "type": "object"
@@ -1425,8 +1409,8 @@
         },
         "required": [
           "date",
-          "reads",
-          "weekday"
+          "weekday",
+          "reads"
         ],
         "type": "object"
       },
@@ -1460,12 +1444,12 @@
           }
         },
         "required": [
-          "canonical_value",
-          "created_at",
-          "created_by",
-          "field_name",
           "id",
-          "provenance"
+          "field_name",
+          "canonical_value",
+          "provenance",
+          "created_by",
+          "created_at"
         ],
         "type": "object"
       },
@@ -1599,9 +1583,9 @@
           }
         },
         "required": [
+          "reused_positions",
           "created_positions",
           "excluded_positions",
-          "reused_positions",
           "unresolved_positions"
         ],
         "type": "object"
@@ -1722,18 +1706,18 @@
           }
         },
         "required": [
-          "adopted",
-          "adoption_class",
-          "adoption_decision",
-          "cbl_entry_id",
-          "cbl_position",
           "collection_excluded",
           "collection_exclusion_ids",
-          "is_duplicate_identity",
+          "cbl_position",
+          "cbl_entry_id",
+          "series_name",
           "issue_number",
-          "resolution_status",
           "series_group_id",
-          "series_name"
+          "adoption_class",
+          "adoption_decision",
+          "adopted",
+          "resolution_status",
+          "is_duplicate_identity"
         ],
         "type": "object"
       },
@@ -1780,10 +1764,10 @@
           }
         },
         "required": [
-          "entries",
           "source",
-          "summary",
-          "total_positions"
+          "total_positions",
+          "entries",
+          "summary"
         ],
         "type": "object"
       },
@@ -1857,18 +1841,18 @@
           }
         },
         "required": [
-          "awaiting_opt_in_count",
-          "awaiting_opt_in_positions",
+          "reused_existing_count",
+          "missing_would_create_count",
           "excluded_count",
-          "excluded_positions",
+          "unresolved_count",
+          "awaiting_opt_in_count",
           "final_adopted_count",
           "final_adopted_order",
-          "missing_would_create_count",
-          "missing_would_create_positions",
-          "reused_existing_count",
           "reused_existing_positions",
-          "unresolved_count",
-          "unresolved_positions"
+          "missing_would_create_positions",
+          "excluded_positions",
+          "unresolved_positions",
+          "awaiting_opt_in_positions"
         ],
         "type": "object"
       },
@@ -1929,16 +1913,16 @@
           }
         },
         "required": [
-          "comicvine_issue_id",
-          "issue_number",
           "list_id",
           "list_name",
-          "position",
-          "revision_sha",
-          "series_name",
           "source_path",
+          "source_repository",
           "source_ref",
-          "source_repository"
+          "revision_sha",
+          "position",
+          "series_name",
+          "issue_number",
+          "comicvine_issue_id"
         ],
         "type": "object"
       },
@@ -1973,11 +1957,11 @@
         },
         "required": [
           "comicvine_issue_id",
+          "occurrences_total",
           "lists_total",
-          "occurrences",
-          "occurrences_limit",
           "occurrences_offset",
-          "occurrences_total"
+          "occurrences_limit",
+          "occurrences"
         ],
         "type": "object"
       },
@@ -2014,12 +1998,12 @@
           }
         },
         "required": [
-          "comicvine_issue_ids",
-          "identity_status",
-          "issue_id",
-          "issue_number",
           "position",
-          "series_name"
+          "issue_id",
+          "series_name",
+          "issue_number",
+          "comicvine_issue_ids",
+          "identity_status"
         ],
         "type": "object"
       },
@@ -2169,40 +2153,40 @@
           }
         },
         "required": [
-          "classification",
-          "distinct_source_issues",
-          "duplicate_match_count",
-          "entries_total",
-          "input_coverage_percentage",
-          "input_total",
-          "list_conflict_occurrence_count",
           "list_id",
           "list_name",
-          "list_occurrence_count",
-          "list_only_occurrence_count",
-          "list_unresolved_occurrence_count",
+          "source_path",
+          "source_repository",
+          "source_ref",
+          "revision_sha",
+          "entries_total",
+          "distinct_source_issues",
           "matched_input_count",
-          "matched_input_ids",
+          "input_total",
           "matched_occurrence_count",
-          "missing_input_ids",
-          "occurrence_status",
-          "order_disagreement_count",
-          "order_pair_count",
+          "duplicate_match_count",
+          "source_only_issue_count",
+          "input_coverage_percentage",
+          "source_coverage_percentage",
           "order_status",
+          "order_pair_count",
+          "order_disagreement_count",
+          "classification",
+          "occurrence_status",
+          "list_occurrence_count",
+          "source_occurrence_count",
           "ordered_common_occurrence_count",
+          "list_only_occurrence_count",
+          "source_only_occurrence_count",
           "repeated_list_occurrence_count",
           "repeated_source_occurrence_count",
-          "revision_sha",
-          "score",
-          "source_coverage_percentage",
+          "list_unresolved_occurrence_count",
+          "list_conflict_occurrence_count",
+          "source_unresolved_occurrence_count",
           "source_link_status",
-          "source_occurrence_count",
-          "source_only_issue_count",
-          "source_only_occurrence_count",
-          "source_path",
-          "source_ref",
-          "source_repository",
-          "source_unresolved_occurrence_count"
+          "matched_input_ids",
+          "missing_input_ids",
+          "score"
         ],
         "type": "object"
       },
@@ -2244,10 +2228,10 @@
           }
         },
         "required": [
-          "candidates",
-          "candidates_total",
           "comicvine_issue_ids",
-          "input_total"
+          "input_total",
+          "candidates_total",
+          "candidates"
         ],
         "type": "object"
       },
@@ -2292,9 +2276,9 @@
           }
         },
         "required": [
-          "issue_number",
           "position",
-          "series_name"
+          "series_name",
+          "issue_number"
         ],
         "type": "object"
       },
@@ -2318,11 +2302,11 @@
           }
         },
         "required": [
-          "content_hash",
-          "revision_sha",
           "source_list_id",
+          "source_repository",
           "source_path",
-          "source_repository"
+          "content_hash",
+          "revision_sha"
         ],
         "type": "object"
       },
@@ -2378,17 +2362,17 @@
           }
         },
         "required": [
-          "content_hash",
-          "entries",
-          "entries_limit",
-          "entries_offset",
-          "entries_total",
           "id",
           "name",
-          "revision_sha",
           "source_path",
+          "source_repository",
           "source_ref",
-          "source_repository"
+          "content_hash",
+          "revision_sha",
+          "entries_total",
+          "entries_offset",
+          "entries_limit",
+          "entries"
         ],
         "type": "object"
       },
@@ -2424,12 +2408,12 @@
           }
         },
         "required": [
-          "content_hash",
           "id",
           "name",
-          "revision_sha",
           "source_path",
-          "source_repository"
+          "source_repository",
+          "content_hash",
+          "revision_sha"
         ],
         "type": "object"
       },
@@ -2505,21 +2489,21 @@
         },
         "required": [
           "definition_id",
-          "explicitly_linked",
-          "list_occurrence_count",
-          "list_only_occurrence_count",
-          "list_unresolved_occurrence_count",
-          "occurrence_status",
-          "ordered_common_occurrence_count",
           "reading_list_id",
           "reading_list_name",
           "relationship",
+          "occurrence_status",
+          "list_occurrence_count",
+          "source_occurrence_count",
+          "ordered_common_occurrence_count",
+          "list_only_occurrence_count",
+          "source_only_occurrence_count",
           "repeated_list_occurrence_count",
           "repeated_source_occurrence_count",
-          "source_link_status",
-          "source_occurrence_count",
-          "source_only_occurrence_count",
-          "source_unresolved_occurrence_count"
+          "list_unresolved_occurrence_count",
+          "source_unresolved_occurrence_count",
+          "explicitly_linked",
+          "source_link_status"
         ],
         "type": "object"
       },
@@ -2546,10 +2530,10 @@
           }
         },
         "required": [
-          "relationships",
           "source_id",
+          "source_revision_sha",
           "source_occurrence_count",
-          "source_revision_sha"
+          "relationships"
         ],
         "type": "object"
       },
@@ -2639,8 +2623,8 @@
           }
         },
         "required": [
-          "format",
-          "title"
+          "title",
+          "format"
         ],
         "title": "CheckPotentialDuplicatesRequest",
         "type": "object"
@@ -2682,10 +2666,10 @@
         },
         "required": [
           "issue_id",
-          "issue_number",
-          "status",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "issue_number",
+          "status"
         ],
         "type": "object"
       },
@@ -2776,11 +2760,11 @@
           }
         },
         "required": [
+          "status",
+          "tracked_issue_count",
           "confirmed_issue_count",
           "needs_mapping_count",
-          "needs_review_count",
-          "status",
-          "tracked_issue_count"
+          "needs_review_count"
         ],
         "title": "ComicVineMappingHealth",
         "type": "object"
@@ -2841,8 +2825,8 @@
         },
         "required": [
           "input",
-          "issues",
-          "kind"
+          "kind",
+          "issues"
         ],
         "type": "object"
       },
@@ -2925,8 +2909,8 @@
         },
         "required": [
           "comicvine_volume_id",
-          "issues",
-          "series_name"
+          "series_name",
+          "issues"
         ],
         "type": "object"
       },
@@ -3048,11 +3032,11 @@
           }
         },
         "required": [
-          "has_more",
-          "limit",
-          "offset",
           "query",
-          "results"
+          "results",
+          "offset",
+          "limit",
+          "has_more"
         ],
         "type": "object"
       },
@@ -3088,8 +3072,8 @@
           }
         },
         "required": [
-          "idempotency_key",
-          "preview_token"
+          "preview_token",
+          "idempotency_key"
         ],
         "type": "object"
       },
@@ -3145,11 +3129,11 @@
           }
         },
         "required": [
-          "already_confirmed_issue_ids",
-          "confirmed_issue_ids",
-          "hydration_queued_issue_ids",
           "idempotency_key",
+          "confirmed_issue_ids",
+          "already_confirmed_issue_ids",
           "needs_review_issue_ids",
+          "hydration_queued_issue_ids",
           "series_mapping"
         ],
         "type": "object"
@@ -3164,8 +3148,8 @@
           }
         },
         "required": [
-          "decision",
-          "series_name"
+          "series_name",
+          "decision"
         ],
         "type": "object"
       },
@@ -3185,10 +3169,10 @@
           }
         },
         "required": [
-          "evidence_source",
-          "external_id",
           "provider",
-          "status"
+          "external_id",
+          "status",
+          "evidence_source"
         ],
         "type": "object"
       },
@@ -3202,45 +3186,6 @@
         },
         "required": [
           "comicvine_issue_id"
-        ],
-        "type": "object"
-      },
-      "ConfoundingReportDto": {
-        "properties": {
-          "held_out_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "held_out_rows_with_creator_and_tag_evidence": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "merged_identity_features": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "series_grouped_minus_chronological_test_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "straddling_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "straddling_series": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "held_out_rows",
-          "held_out_rows_with_creator_and_tag_evidence",
-          "merged_identity_features",
-          "straddling_rows",
-          "straddling_series"
         ],
         "type": "object"
       },
@@ -3272,11 +3217,11 @@
           }
         },
         "required": [
+          "thread_id",
+          "title",
           "connection_type",
           "dependency_id",
-          "is_circular",
-          "thread_id",
-          "title"
+          "is_circular"
         ],
         "type": "object"
       },
@@ -3362,9 +3307,9 @@
           }
         },
         "required": [
-          "image_url",
           "issue_id",
-          "issue_number"
+          "issue_number",
+          "image_url"
         ],
         "type": "object"
       },
@@ -3458,9 +3403,9 @@
           }
         },
         "required": [
-          "near_matches",
+          "tag",
           "redirected_to_global",
-          "tag"
+          "near_matches"
         ],
         "type": "object"
       },
@@ -3530,9 +3475,9 @@
           "rated_issues_total",
           "rated_issues_with_creator_metadata",
           "ratings_complete",
-          "read_unrated_complete",
           "read_unrated_issues_total",
           "read_unrated_issues_with_creator_metadata",
+          "read_unrated_complete",
           "unread_issues_total",
           "unread_issues_with_creator_metadata",
           "upcoming_complete"
@@ -3561,10 +3506,10 @@
         },
         "required": [
           "issue_id",
-          "issue_number",
-          "status",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "issue_number",
+          "status"
         ],
         "type": "object"
       },
@@ -3664,18 +3609,18 @@
         "required": [
           "canonical_creator_key",
           "display_name",
-          "insufficient_data",
-          "max_issue_refs_per_group",
-          "min_rated_issues_per_series",
           "normalized_roles",
-          "rating_distribution",
           "ratings_count",
-          "read_unrated_count",
-          "read_unrated_issue_refs",
+          "rating_distribution",
           "role_stats",
           "strongest_series",
+          "min_rated_issues_per_series",
+          "unread_upcoming_count",
+          "read_unrated_count",
           "unread_issue_refs",
-          "unread_upcoming_count"
+          "read_unrated_issue_refs",
+          "max_issue_refs_per_group",
+          "insufficient_data"
         ],
         "type": "object"
       },
@@ -3729,9 +3674,9 @@
           }
         },
         "required": [
+          "role",
           "issue_count",
-          "rated_issue_count",
-          "role"
+          "rated_issue_count"
         ],
         "type": "object"
       },
@@ -3758,11 +3703,11 @@
           }
         },
         "required": [
-          "average_rating",
+          "thread_id",
+          "thread_title",
           "issue_count",
           "rated_issue_count",
-          "thread_id",
-          "thread_title"
+          "average_rating"
         ],
         "type": "object"
       },
@@ -3874,20 +3819,20 @@
           }
         },
         "required": [
+          "summary",
           "coverage",
-          "headline_roles",
-          "insights",
-          "next_cursor",
-          "rated_issues",
-          "rated_population_scope",
-          "rating_distribution",
-          "read_unrated_issues",
           "role_stats",
           "series_groups",
-          "series_groups_complete",
           "series_groups_total",
-          "summary",
-          "upcoming_issues"
+          "series_groups_complete",
+          "rated_issues",
+          "rated_population_scope",
+          "headline_roles",
+          "read_unrated_issues",
+          "upcoming_issues",
+          "next_cursor",
+          "rating_distribution",
+          "insights"
         ],
         "type": "object"
       },
@@ -4034,11 +3979,11 @@
           "display_name",
           "normalized_roles",
           "rated_issue_count",
-          "read_unrated_issue_count",
-          "reasons",
           "top_rating_count",
+          "unread_issue_count",
+          "read_unrated_issue_count",
           "trend_sample_count",
-          "unread_issue_count"
+          "reasons"
         ],
         "type": "object"
       },
@@ -4063,11 +4008,11 @@
           }
         },
         "required": [
-          "comparison",
-          "label",
           "metric",
+          "label",
+          "value",
           "threshold",
-          "value"
+          "comparison"
         ],
         "type": "object"
       },
@@ -4092,10 +4037,10 @@
           }
         },
         "required": [
+          "views",
           "coverage",
-          "max_entries_per_view",
           "minimum_reliable_sample",
-          "views"
+          "max_entries_per_view"
         ],
         "type": "object"
       },
@@ -4133,14 +4078,14 @@
           }
         },
         "required": [
-          "description",
-          "entries",
-          "max_entries",
-          "min_sample",
           "mode",
           "title",
+          "description",
+          "min_sample",
           "total",
-          "truncated"
+          "truncated",
+          "max_entries",
+          "entries"
         ],
         "type": "object"
       },
@@ -4214,17 +4159,17 @@
           }
         },
         "required": [
+          "min_series_sample",
+          "series_sample_met",
+          "series_message",
           "excluded_incomplete_series_count",
-          "highest_rated_issues",
           "individual_issue_limit",
           "individual_issues_combined",
-          "lowest_rated_issues",
-          "min_series_sample",
-          "most_rated_series",
-          "series_message",
-          "series_sample_met",
           "strongest_series",
-          "weakest_series"
+          "weakest_series",
+          "most_rated_series",
+          "highest_rated_issues",
+          "lowest_rated_issues"
         ],
         "type": "object"
       },
@@ -4259,13 +4204,13 @@
           }
         },
         "required": [
-          "effective_rating",
           "issue_id",
           "issue_number",
-          "roles",
-          "sort_key",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "effective_rating",
+          "roles",
+          "sort_key"
         ],
         "type": "object"
       },
@@ -4312,15 +4257,15 @@
           }
         },
         "required": [
-          "effective_rating",
           "issue_id",
           "issue_number",
-          "rating_timestamp",
-          "roles",
-          "sort_key",
-          "status",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "status",
+          "roles",
+          "effective_rating",
+          "rating_timestamp",
+          "sort_key"
         ],
         "type": "object"
       },
@@ -4351,10 +4296,10 @@
           }
         },
         "required": [
-          "average_rating",
           "canonical_creator_key",
           "display_name",
           "normalized_roles",
+          "average_rating",
           "ratings_count"
         ],
         "type": "object"
@@ -4384,11 +4329,11 @@
           }
         },
         "required": [
-          "coverage",
           "items",
+          "total",
           "limit",
           "offset",
-          "total"
+          "coverage"
         ],
         "type": "object"
       },
@@ -4532,13 +4477,13 @@
           }
         },
         "required": [
-          "calculation",
-          "creator_key",
-          "excluded_issues",
-          "included_issues",
           "metric_type",
-          "pagination",
-          "total_count"
+          "creator_key",
+          "calculation",
+          "total_count",
+          "included_issues",
+          "excluded_issues",
+          "pagination"
         ],
         "type": "object"
       },
@@ -4600,12 +4545,12 @@
           }
         },
         "required": [
-          "creator_roles",
           "issue_id",
+          "thread_id",
+          "thread_title",
           "issue_number",
           "status",
-          "thread_id",
-          "thread_title"
+          "creator_roles"
         ],
         "type": "object"
       },
@@ -4657,8 +4602,8 @@
           }
         },
         "required": [
-          "count",
-          "rating"
+          "rating",
+          "count"
         ],
         "type": "object"
       },
@@ -4693,11 +4638,11 @@
         },
         "required": [
           "buckets",
-          "max_rating",
+          "sample_count",
           "mean_rating",
           "median_rating",
           "min_rating",
-          "sample_count"
+          "max_rating"
         ],
         "type": "object"
       },
@@ -4723,10 +4668,10 @@
           }
         },
         "required": [
-          "average_rating",
+          "role",
           "issue_count",
           "rated_issue_count",
-          "role"
+          "average_rating"
         ],
         "type": "object"
       },
@@ -4792,19 +4737,19 @@
           }
         },
         "required": [
-          "average_rating",
-          "highest_rating",
-          "lowest_rating",
-          "metadata_complete",
-          "population_scope",
-          "rated_issue_count",
-          "read_unrated_issue_count",
-          "roles",
           "series_key",
-          "sort_key",
           "thread_id",
           "thread_title",
-          "unread_issue_count"
+          "rated_issue_count",
+          "average_rating",
+          "lowest_rating",
+          "highest_rating",
+          "roles",
+          "unread_issue_count",
+          "read_unrated_issue_count",
+          "metadata_complete",
+          "sort_key",
+          "population_scope"
         ],
         "type": "object"
       },
@@ -4850,16 +4795,16 @@
           }
         },
         "required": [
-          "average_rating",
-          "highest_rating",
-          "lowest_rating",
-          "metadata_complete",
-          "rated_issue_count",
-          "roles",
           "series_key",
-          "sort_key",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "rated_issue_count",
+          "average_rating",
+          "lowest_rating",
+          "highest_rating",
+          "roles",
+          "metadata_complete",
+          "sort_key"
         ],
         "type": "object"
       },
@@ -4938,21 +4883,21 @@
           }
         },
         "required": [
-          "average_rating",
-          "highest_rating",
-          "issues",
-          "limit",
-          "lowest_rating",
-          "metadata_complete",
-          "next_cursor",
-          "offset",
-          "population_scope",
-          "rated_issue_count",
-          "roles",
           "series_key",
           "thread_id",
           "thread_title",
-          "total"
+          "roles",
+          "rated_issue_count",
+          "average_rating",
+          "lowest_rating",
+          "highest_rating",
+          "metadata_complete",
+          "population_scope",
+          "issues",
+          "total",
+          "limit",
+          "offset",
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -5044,8 +4989,8 @@
           }
         },
         "required": [
-          "fallback",
           "scenes",
+          "fallback",
           "seed"
         ],
         "type": "object"
@@ -5090,13 +5035,13 @@
           }
         },
         "required": [
-          "average_rating",
           "canonical_creator_key",
-          "coverage",
-          "credited_roles",
           "display_name",
-          "issues",
-          "ratings_count"
+          "average_rating",
+          "ratings_count",
+          "credited_roles",
+          "coverage",
+          "issues"
         ],
         "type": "object"
       },
@@ -5116,8 +5061,8 @@
           }
         },
         "required": [
-          "coverage",
-          "summaries"
+          "summaries",
+          "coverage"
         ],
         "type": "object"
       },
@@ -5161,9 +5106,9 @@
           "rated_issues_total",
           "rated_issues_with_creator_metadata",
           "ratings_complete",
-          "read_unrated_complete",
           "read_unrated_issues_total",
           "read_unrated_issues_with_creator_metadata",
+          "read_unrated_complete",
           "unread_issues_total",
           "unread_issues_with_creator_metadata",
           "upcoming_complete"
@@ -5205,10 +5150,10 @@
           }
         },
         "required": [
-          "average_rating",
           "canonical_creator_key",
           "display_name",
           "normalized_roles",
+          "average_rating",
           "ratings_count",
           "read_unrated_count",
           "upcoming_count"
@@ -5240,11 +5185,11 @@
           }
         },
         "required": [
-          "coverage",
-          "max_ranked_pairs",
-          "min_shared_team_sample",
           "pairs",
-          "pairs_total"
+          "pairs_total",
+          "min_shared_team_sample",
+          "max_ranked_pairs",
+          "coverage"
         ],
         "type": "object"
       },
@@ -5298,10 +5243,10 @@
         },
         "required": [
           "issue_id",
-          "issue_number",
-          "status",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "issue_number",
+          "status"
         ],
         "type": "object"
       },
@@ -5339,10 +5284,10 @@
           }
         },
         "required": [
-          "baseline_rated_count",
           "canonical_creator_key",
           "display_name",
-          "roles"
+          "roles",
+          "baseline_rated_count"
         ],
         "type": "object"
       },
@@ -5403,13 +5348,13 @@
           }
         },
         "required": [
-          "creators",
-          "max_shared_issue_refs",
           "pair_key",
-          "shared_issue_refs",
+          "creators",
           "shared_rated_issue_count",
           "shared_rating_distribution",
-          "shared_series"
+          "shared_series",
+          "shared_issue_refs",
+          "max_shared_issue_refs"
         ],
         "type": "object"
       },
@@ -5428,9 +5373,9 @@
           }
         },
         "required": [
-          "shared_issue_count",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "shared_issue_count"
         ],
         "type": "object"
       },
@@ -5505,17 +5450,17 @@
           }
         },
         "required": [
-          "checkpoint_target_issue_ids",
-          "gate",
           "id",
-          "is_checkpoint",
-          "issue_id",
-          "issue_number",
           "position",
+          "issue_id",
+          "thread_id",
           "series_name",
-          "skipped",
+          "issue_number",
           "status",
-          "thread_id"
+          "is_checkpoint",
+          "gate",
+          "skipped",
+          "checkpoint_target_issue_ids"
         ],
         "type": "object"
       },
@@ -5548,10 +5493,10 @@
         },
         "required": [
           "issue_id",
-          "issue_number",
+          "thread_id",
           "series_name",
-          "status",
-          "thread_id"
+          "issue_number",
+          "status"
         ],
         "type": "object"
       },
@@ -5583,9 +5528,9 @@
         },
         "required": [
           "id",
-          "issue_count",
-          "mode",
           "name",
+          "mode",
+          "issue_count",
           "updated_at"
         ],
         "type": "object"
@@ -5627,12 +5572,12 @@
           }
         },
         "required": [
-          "after_issue_ids",
-          "after_issue_names",
+          "issue_id",
+          "issue_name",
           "before_issue_ids",
           "before_issue_names",
-          "issue_id",
-          "issue_name"
+          "after_issue_ids",
+          "after_issue_names"
         ],
         "type": "object"
       },
@@ -5688,14 +5633,14 @@
           }
         },
         "required": [
-          "created_at",
-          "entries",
           "id",
-          "issue_count",
-          "mode",
+          "user_id",
           "name",
+          "mode",
+          "issue_count",
+          "created_at",
           "updated_at",
-          "user_id"
+          "entries"
         ],
         "type": "object"
       },
@@ -5855,15 +5800,15 @@
           }
         },
         "required": [
-          "die_size",
+          "thread_id",
+          "title",
           "format",
           "issues_remaining",
-          "offset",
           "queue_position",
+          "die_size",
           "result",
-          "snoozed_count",
-          "thread_id",
-          "title"
+          "offset",
+          "snoozed_count"
         ],
         "type": "object"
       },
@@ -5887,10 +5832,10 @@
           }
         },
         "required": [
-          "source_id",
           "source_type",
-          "target_id",
-          "target_type"
+          "source_id",
+          "target_type",
+          "target_id"
         ],
         "type": "object"
       },
@@ -6008,10 +5953,10 @@
           }
         },
         "required": [
-          "created_at",
           "id",
-          "memberships",
-          "name"
+          "name",
+          "created_at",
+          "memberships"
         ],
         "title": "DependencyGroupDetailResponse",
         "type": "object"
@@ -6036,9 +5981,9 @@
           }
         },
         "required": [
-          "end_position",
+          "thread_id",
           "start_position",
-          "thread_id"
+          "end_position"
         ],
         "title": "DependencyGroupIssueRangeCreate",
         "type": "object"
@@ -6060,9 +6005,9 @@
           }
         },
         "required": [
-          "end_position",
+          "thread_id",
           "start_position",
-          "thread_id"
+          "end_position"
         ],
         "type": "object"
       },
@@ -6097,11 +6042,11 @@
           }
         },
         "required": [
-          "added_issue_ids",
-          "already_present_issue_ids",
-          "end_position",
+          "thread_id",
           "start_position",
-          "thread_id"
+          "end_position",
+          "added_issue_ids",
+          "already_present_issue_ids"
         ],
         "title": "DependencyGroupIssueRangeResponse",
         "type": "object"
@@ -6242,8 +6187,8 @@
         },
         "required": [
           "id",
-          "issue_id",
-          "thread_id"
+          "thread_id",
+          "issue_id"
         ],
         "title": "DependencyGroupMemberResponse",
         "type": "object"
@@ -6343,10 +6288,10 @@
           }
         },
         "required": [
-          "created_at",
           "id",
-          "memberships",
-          "name"
+          "name",
+          "created_at",
+          "memberships"
         ],
         "title": "DependencyGroupResponse",
         "type": "object"
@@ -6434,11 +6379,11 @@
           }
         },
         "required": [
-          "conflict",
-          "dependency_requires_before",
           "issue_id",
           "issue_number",
-          "position"
+          "position",
+          "dependency_requires_before",
+          "conflict"
         ],
         "type": "object"
       },
@@ -6547,8 +6492,8 @@
           }
         },
         "required": [
-          "created_at",
-          "id"
+          "id",
+          "created_at"
         ],
         "type": "object"
       },
@@ -6603,9 +6548,9 @@
           }
         },
         "required": [
+          "width",
           "height",
-          "pixelRatio",
-          "width"
+          "pixelRatio"
         ],
         "type": "object"
       },
@@ -6636,8 +6581,8 @@
           }
         },
         "required": [
-          "height",
-          "width"
+          "width",
+          "height"
         ],
         "type": "object"
       },
@@ -6660,9 +6605,9 @@
           }
         },
         "required": [
-          "die_after",
-          "die_before",
           "event_id",
+          "die_before",
+          "die_after",
           "replayed"
         ],
         "type": "object"
@@ -6695,9 +6640,9 @@
         },
         "required": [
           "issue_id",
-          "next_steps",
+          "series_name",
           "ranked",
-          "series_name"
+          "next_steps"
         ],
         "type": "object"
       },
@@ -6733,9 +6678,9 @@
           }
         },
         "required": [
+          "tag",
           "direct",
-          "sources",
-          "tag"
+          "sources"
         ],
         "type": "object"
       },
@@ -6762,10 +6707,10 @@
           }
         },
         "required": [
-          "direct_tags",
-          "effective_tags",
+          "target_type",
           "target_id",
-          "target_type"
+          "direct_tags",
+          "effective_tags"
         ],
         "type": "object"
       },
@@ -6817,8 +6762,8 @@
           }
         },
         "required": [
-          "active_thread_ids",
-          "excluded_thread_ids"
+          "excluded_thread_ids",
+          "active_thread_ids"
         ],
         "type": "object"
       },
@@ -6872,10 +6817,33 @@
           }
         },
         "required": [
-          "count",
           "kind",
+          "value",
           "name",
-          "value"
+          "count"
+        ],
+        "type": "object"
+      },
+      "FacetsResponse": {
+        "description": "Response for `GET /api/v2/library/facets`.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/FacetGroup"
+            },
+            "type": "array"
+          },
+          "query": {
+            "description": "Echo of the applied suggestion filter, trimmed; `null` without one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "groups",
+          "query"
         ],
         "type": "object"
       },
@@ -6984,217 +6952,6 @@
         ],
         "type": "object"
       },
-      "FacetsResponse": {
-        "description": "Response for `GET /api/v2/library/facets`.",
-        "properties": {
-          "groups": {
-            "items": {
-              "$ref": "#/components/schemas/FacetGroup"
-            },
-            "type": "array"
-          },
-          "query": {
-            "description": "Echo of the applied suggestion filter, trimmed; `null` without one.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "groups",
-          "query"
-        ],
-        "type": "object"
-      },
-      "FamilyBacktestDto": {
-        "properties": {
-          "family": {
-            "type": "string"
-          },
-          "interaction_pairs": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "model": {
-            "type": "string"
-          },
-          "pooling": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "strata": {
-            "items": {
-              "$ref": "#/components/schemas/FamilyStratumDto"
-            },
-            "type": "array"
-          },
-          "test_coverage": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_half_step_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_rmse": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "train_feature_identities": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "train_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "validation_coverage": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "validation_half_step_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "validation_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "validation_rmse": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "validation_rows": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "family",
-          "interaction_pairs",
-          "model",
-          "pooling",
-          "status",
-          "strata",
-          "test_rows",
-          "train_feature_identities",
-          "train_rows",
-          "validation_rows"
-        ],
-        "type": "object"
-      },
-      "FamilyComparisonDto": {
-        "properties": {
-          "families": {
-            "items": {
-              "$ref": "#/components/schemas/FamilyBacktestDto"
-            },
-            "type": "array"
-          },
-          "selected_family": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "timing": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "families",
-          "selected_family",
-          "status",
-          "timing"
-        ],
-        "type": "object"
-      },
-      "FamilyStratumDto": {
-        "properties": {
-          "dimension": {
-            "type": "string"
-          },
-          "test_coverage": {
-            "format": "double",
-            "type": "number"
-          },
-          "test_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_rmse": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "test_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "validation_mae": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "validation_rows": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "value": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "dimension",
-          "test_coverage",
-          "test_rows",
-          "validation_rows",
-          "value"
-        ],
-        "type": "object"
-      },
       "FeatureContributionDto": {
         "properties": {
           "coefficient": {
@@ -7220,12 +6977,12 @@
           }
         },
         "required": [
-          "coefficient",
-          "contribution",
+          "namespace",
+          "stable_id",
           "display_label",
           "effect",
-          "namespace",
-          "stable_id"
+          "coefficient",
+          "contribution"
         ],
         "type": "object"
       },
@@ -7280,14 +7037,14 @@
           }
         },
         "required": [
+          "thread_id",
+          "thread_title",
           "frontier_issue_id",
           "frontier_issue_number",
           "frontier_status",
-          "legacy_evidence",
           "list_memberships",
-          "recommendation",
-          "thread_id",
-          "thread_title"
+          "legacy_evidence",
+          "recommendation"
         ],
         "type": "object"
       },
@@ -7368,17 +7125,17 @@
           }
         },
         "required": [
-          "actionable_reader_prerequisites",
-          "findings",
-          "findings_omitted",
           "frontiers_examined",
           "frontiers_protected",
-          "inert_evidence_counts",
-          "inert_evidence_omitted",
+          "unprotected_frontiers",
+          "findings",
+          "findings_omitted",
+          "actionable_reader_prerequisites",
           "inert_evidence_rows",
           "inert_evidence_truncated",
-          "note",
-          "unprotected_frontiers"
+          "inert_evidence_omitted",
+          "inert_evidence_counts",
+          "note"
         ],
         "type": "object"
       },
@@ -7413,12 +7170,12 @@
           }
         },
         "required": [
-          "adoption_id",
-          "already_adopted",
-          "custom_cbl_list_id",
           "definition_id",
-          "my_unresolved_references",
-          "participation"
+          "adoption_id",
+          "custom_cbl_list_id",
+          "already_adopted",
+          "participation",
+          "my_unresolved_references"
         ],
         "type": "object"
       },
@@ -7566,24 +7323,24 @@
           }
         },
         "required": [
-          "adopter_count",
-          "authored_fields",
-          "authority_user_id",
-          "created_at",
-          "definition_key",
-          "entries",
-          "entry_count",
           "id",
-          "is_authority",
+          "definition_key",
+          "name",
           "mode",
+          "authority_user_id",
+          "is_authority",
+          "revision",
+          "created_at",
+          "updated_at",
+          "entry_count",
+          "adopter_count",
           "my_resolved_entry_count",
           "my_unresolved_reference_count",
-          "my_unresolved_references",
-          "name",
-          "personal_fields",
-          "revision",
+          "entries",
           "unresolved_references",
-          "updated_at"
+          "my_unresolved_references",
+          "authored_fields",
+          "personal_fields"
         ],
         "type": "object"
       },
@@ -7652,11 +7409,11 @@
           }
         },
         "required": [
-          "checkpoint_target_issue_ids",
-          "gate",
           "id",
+          "position",
           "is_checkpoint",
-          "position"
+          "checkpoint_target_issue_ids",
+          "gate"
         ],
         "type": "object"
       },
@@ -7822,19 +7579,19 @@
           }
         },
         "required": [
-          "adopter_count",
-          "authority_user_id",
-          "created_at",
-          "definition_key",
-          "entry_count",
           "id",
-          "is_authority",
-          "mode",
-          "my_resolved_entry_count",
-          "my_unresolved_reference_count",
+          "definition_key",
           "name",
+          "mode",
+          "authority_user_id",
+          "is_authority",
           "revision",
-          "updated_at"
+          "created_at",
+          "updated_at",
+          "entry_count",
+          "adopter_count",
+          "my_resolved_entry_count",
+          "my_unresolved_reference_count"
         ],
         "type": "object"
       },
@@ -7983,10 +7740,10 @@
           }
         },
         "required": [
-          "definition_id",
-          "evidence",
           "id",
-          "position"
+          "definition_id",
+          "position",
+          "evidence"
         ],
         "type": "object"
       },
@@ -8141,8 +7898,8 @@
           }
         },
         "required": [
-          "comicvine_issue_id",
-          "title"
+          "title",
+          "comicvine_issue_id"
         ],
         "type": "object"
       },
@@ -8194,9 +7951,9 @@
           }
         },
         "required": [
-          "external_identity_id",
+          "thread_id",
           "issue_id",
-          "thread_id"
+          "external_identity_id"
         ],
         "type": "object"
       },
@@ -8234,8 +7991,8 @@
         },
         "required": [
           "comicvine_issue_id",
-          "hydration",
-          "outcome"
+          "outcome",
+          "hydration"
         ],
         "type": "object"
       },
@@ -8337,15 +8094,15 @@
           }
         },
         "required": [
-          "comicvine_volume_id",
-          "issue_results",
-          "issues_adopted",
-          "issues_conflict",
-          "issues_skipped",
-          "series_name",
-          "thread_created",
           "thread_id",
-          "total_issues_in_series"
+          "series_name",
+          "comicvine_volume_id",
+          "total_issues_in_series",
+          "issues_adopted",
+          "issues_skipped",
+          "issues_conflict",
+          "issue_results",
+          "thread_created"
         ],
         "type": "object"
       },
@@ -8363,9 +8120,9 @@
           }
         },
         "required": [
-          "display_name",
+          "target_type",
           "target_id",
-          "target_type"
+          "display_name"
         ],
         "type": "object"
       },
@@ -8382,8 +8139,8 @@
           }
         },
         "required": [
-          "position",
-          "thread_id"
+          "thread_id",
+          "position"
         ],
         "type": "object"
       },
@@ -8408,9 +8165,9 @@
           }
         },
         "required": [
-          "position",
           "reading_order_id",
           "thread_id",
+          "position",
           "total_items"
         ],
         "type": "object"
@@ -8494,22 +8251,22 @@
           }
         },
         "required": [
-          "backtest",
-          "coefficients",
-          "contributions",
-          "coverage",
+          "issue_id",
+          "status",
           "estimate",
+          "personal_mean",
+          "model",
+          "single_namespace",
           "history_rows",
           "ignored_rows",
-          "issue_id",
-          "known_feature_count",
-          "matched_display_labels",
           "matching_evidence_issues",
-          "model",
-          "personal_mean",
-          "single_namespace",
-          "status",
-          "target_feature_count"
+          "known_feature_count",
+          "target_feature_count",
+          "coverage",
+          "matched_display_labels",
+          "coefficients",
+          "contributions",
+          "backtest"
         ],
         "type": "object"
       },
@@ -8612,13 +8369,13 @@
           }
         },
         "required": [
-          "has_confirmed_identity",
           "issue_id",
-          "issue_number",
-          "mapping_state",
-          "status",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "issue_number",
+          "status",
+          "has_confirmed_identity",
+          "mapping_state"
         ],
         "type": "object"
       },
@@ -8669,8 +8426,8 @@
           }
         },
         "required": [
-          "creators",
-          "issue_id"
+          "issue_id",
+          "creators"
         ],
         "type": "object"
       },
@@ -8695,8 +8452,8 @@
           }
         },
         "required": [
-          "incoming",
           "issue_id",
+          "incoming",
           "outgoing"
         ],
         "type": "object"
@@ -8778,14 +8535,14 @@
           }
         },
         "required": [
-          "created_at",
           "id",
+          "thread_id",
           "issue_number",
-          "on_sale_date",
           "position",
-          "read_at",
           "status",
-          "thread_id"
+          "read_at",
+          "created_at",
+          "on_sale_date"
         ],
         "type": "object"
       },
@@ -8814,11 +8571,11 @@
           }
         },
         "required": [
-          "evidence",
+          "requested_issue_number",
           "existing_issue_id",
           "existing_issue_number",
-          "requested_issue_number",
-          "series_title"
+          "series_title",
+          "evidence"
         ],
         "type": "object"
       },
@@ -8862,13 +8619,13 @@
           }
         },
         "required": [
-          "added_issue_numbers",
-          "after",
-          "before",
+          "strategy",
           "can_commit",
-          "graph",
           "preserves_existing_relative_order",
-          "strategy"
+          "before",
+          "after",
+          "added_issue_numbers",
+          "graph"
         ],
         "type": "object"
       },
@@ -8914,12 +8671,12 @@
           }
         },
         "required": [
-          "alias_offers",
-          "default_outcome",
-          "expected_issue_ids",
-          "requested_strategy",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "requested_strategy",
+          "default_outcome",
+          "alias_offers",
+          "expected_issue_ids"
         ],
         "type": "object"
       },
@@ -8959,9 +8716,9 @@
           }
         },
         "required": [
-          "comicvine_id",
           "external_identity_id",
           "provider",
+          "comicvine_id",
           "status"
         ],
         "type": "object"
@@ -9016,13 +8773,13 @@
           }
         },
         "required": [
-          "candidate_mappings",
-          "confirmed_mappings",
-          "has_confirmed_identity",
-          "has_unresolved",
           "issue_id",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "has_confirmed_identity",
+          "confirmed_mappings",
+          "candidate_mappings",
+          "has_unresolved"
         ],
         "type": "object"
       },
@@ -9138,8 +8895,8 @@
         "required": [
           "comicvine_issue_id",
           "creators",
-          "metadata_status",
-          "story_arcs"
+          "story_arcs",
+          "metadata_status"
         ],
         "type": "object"
       },
@@ -9176,8 +8933,8 @@
         },
         "required": [
           "issues",
-          "page_size",
-          "total_count"
+          "total_count",
+          "page_size"
         ],
         "type": "object"
       },
@@ -9218,9 +8975,9 @@
         },
         "required": [
           "id",
+          "thread_id",
           "issue_number",
-          "status",
-          "thread_id"
+          "status"
         ],
         "type": "object"
       },
@@ -9318,9 +9075,9 @@
         },
         "required": [
           "issue_id",
+          "thread_id",
           "issue_number",
-          "previous_status",
-          "thread_id"
+          "previous_status"
         ],
         "type": "object"
       },
@@ -9351,10 +9108,10 @@
           }
         },
         "required": [
-          "created_at",
           "id",
-          "items",
-          "operation_type"
+          "operation_type",
+          "created_at",
+          "items"
         ],
         "type": "object"
       },
@@ -9381,8 +9138,8 @@
         },
         "required": [
           "operation",
-          "skipped_issue_ids",
-          "undone_issue_ids"
+          "undone_issue_ids",
+          "skipped_issue_ids"
         ],
         "type": "object"
       },
@@ -9463,10 +9220,10 @@
         },
         "required": [
           "issue",
-          "rating_event_created",
+          "thread",
           "read_event_created",
-          "replayed",
-          "thread"
+          "rating_event_created",
+          "replayed"
         ],
         "type": "object"
       },
@@ -9512,13 +9269,13 @@
           }
         },
         "required": [
-          "created_at",
           "id",
+          "thread_id",
           "issue_number",
           "position",
-          "read_at",
           "status",
-          "thread_id"
+          "read_at",
+          "created_at"
         ],
         "title": "IssueResponse",
         "type": "object"
@@ -9591,14 +9348,14 @@
           }
         },
         "required": [
-          "effective_tags",
-          "facets",
           "issue_id",
-          "issue_number",
-          "position",
-          "status",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "issue_number",
+          "status",
+          "position",
+          "effective_tags",
+          "facets"
         ],
         "type": "object"
       },
@@ -9667,11 +9424,11 @@
         },
         "required": [
           "comicvine_issue_id",
+          "occurrences_total",
           "lists_total",
-          "occurrences",
-          "occurrences_limit",
           "occurrences_offset",
-          "occurrences_total"
+          "occurrences_limit",
+          "occurrences"
         ],
         "type": "object"
       },
@@ -9751,18 +9508,18 @@
           }
         },
         "required": [
-          "breadcrumbs",
-          "catalog_total",
+          "scope",
           "folder",
+          "breadcrumbs",
           "folders",
-          "has_next",
-          "has_previous",
           "items",
           "page",
           "page_size",
-          "scope",
           "total",
-          "total_pages"
+          "catalog_total",
+          "total_pages",
+          "has_next",
+          "has_previous"
         ],
         "type": "object"
       },
@@ -9777,8 +9534,8 @@
           }
         },
         "required": [
-          "password",
-          "username"
+          "username",
+          "password"
         ],
         "type": "object"
       },
@@ -9891,8 +9648,8 @@
           }
         },
         "required": [
-          "canonical_value",
-          "field_name"
+          "field_name",
+          "canonical_value"
         ],
         "type": "object"
       },
@@ -9923,8 +9680,8 @@
           }
         },
         "required": [
-          "corrections",
-          "issue_id"
+          "issue_id",
+          "corrections"
         ],
         "type": "object"
       },
@@ -9994,8 +9751,8 @@
         },
         "required": [
           "issue_id",
-          "outcome",
-          "refreshed"
+          "refreshed",
+          "outcome"
         ],
         "type": "object"
       },
@@ -10051,8 +9808,8 @@
           }
         },
         "required": [
-          "coefficient",
-          "namespace"
+          "namespace",
+          "coefficient"
         ],
         "type": "object"
       },
@@ -10084,12 +9841,12 @@
           }
         },
         "required": [
+          "status",
+          "tracked_issue_count",
           "confirmed_issue_count",
-          "metadata_missing_count",
           "needs_mapping_count",
           "needs_review_count",
-          "status",
-          "tracked_issue_count"
+          "metadata_missing_count"
         ],
         "type": "object"
       },
@@ -10160,11 +9917,11 @@
           }
         },
         "required": [
-          "created_at",
           "id",
-          "linked_lists",
+          "name",
+          "created_at",
           "memberships",
-          "name"
+          "linked_lists"
         ],
         "type": "object"
       },
@@ -10199,11 +9956,11 @@
           }
         },
         "required": [
-          "added_issue_ids",
-          "already_present_issue_ids",
-          "end_position",
+          "thread_id",
           "start_position",
-          "thread_id"
+          "end_position",
+          "added_issue_ids",
+          "already_present_issue_ids"
         ],
         "type": "object"
       },
@@ -10303,13 +10060,13 @@
           }
         },
         "required": [
-          "created_at",
           "id",
-          "memberships",
           "name",
+          "created_at",
+          "memberships",
           "read_issues",
-          "reading_progress",
-          "total_issues"
+          "total_issues",
+          "reading_progress"
         ],
         "type": "object"
       },
@@ -10403,11 +10160,14 @@
           }
         },
         "required": [
-          "issues_remaining",
-          "match_type",
-          "status",
           "thread_id",
-          "title"
+          "title",
+          "status",
+          "issues_remaining",
+          "total_issues",
+          "comicvine_volume_id",
+          "start_year",
+          "match_type"
         ],
         "type": "object"
       },
@@ -10474,9 +10234,9 @@
           }
         },
         "required": [
-          "explanation",
           "kind",
-          "waiting_on_issue_ids"
+          "waiting_on_issue_ids",
+          "explanation"
         ],
         "type": "object"
       },
@@ -10514,11 +10274,11 @@
         },
         "required": [
           "choice",
-          "detail",
           "label",
+          "detail",
           "rollable_issue_ids",
-          "series",
-          "waiting_issue_ids"
+          "waiting_issue_ids",
+          "series"
         ],
         "type": "object"
       },
@@ -10563,10 +10323,10 @@
           }
         },
         "required": [
-          "blockers",
           "issue_id",
+          "series_name",
           "issue_number",
-          "series_name"
+          "blockers"
         ],
         "type": "object"
       },
@@ -10605,12 +10365,12 @@
           }
         },
         "required": [
-          "blocked_issue_ids",
-          "choices",
-          "continuing_series",
           "overlap_id",
+          "continuing_series",
+          "waiting_series",
           "question",
-          "waiting_series"
+          "blocked_issue_ids",
+          "choices"
         ],
         "type": "object"
       },
@@ -10624,8 +10384,8 @@
           }
         },
         "required": [
-          "choice",
-          "overlap_id"
+          "overlap_id",
+          "choice"
         ],
         "type": "object"
       },
@@ -10681,15 +10441,15 @@
           }
         },
         "required": [
-          "content_hash",
-          "cycle_errors",
-          "issues",
-          "overlaps",
-          "revision_sha",
-          "rollable_issue_ids",
-          "series",
           "source_list_id",
-          "waiting_issue_ids"
+          "content_hash",
+          "revision_sha",
+          "series",
+          "overlaps",
+          "issues",
+          "rollable_issue_ids",
+          "waiting_issue_ids",
+          "cycle_errors"
         ],
         "type": "object"
       },
@@ -10758,10 +10518,10 @@
         },
         "required": [
           "comicvine_volume_id",
-          "rollable_count",
           "series_name",
           "state",
           "unread_count",
+          "rollable_count",
           "waiting_count",
           "waits_for_issue_ids"
         ],
@@ -10818,11 +10578,11 @@
         },
         "required": [
           "already_confirmed",
-          "excluded_special",
+          "safe_exact_match",
           "needs_review_ambiguous",
           "needs_review_conflict",
-          "safe_exact_match",
-          "unresolved"
+          "unresolved",
+          "excluded_special"
         ],
         "type": "object"
       },
@@ -10939,10 +10699,10 @@
           }
         },
         "required": [
+          "scope",
           "counts",
-          "issued_at",
           "rows",
-          "scope"
+          "issued_at"
         ],
         "type": "object"
       },
@@ -11016,13 +10776,13 @@
           }
         },
         "required": [
-          "classification",
-          "default_selected",
+          "row_id",
           "issue_id",
           "issue_number",
-          "metadata_refresh_required",
+          "classification",
           "proposed_mapping",
-          "row_id"
+          "default_selected",
+          "metadata_refresh_required"
         ],
         "type": "object"
       },
@@ -11055,8 +10815,8 @@
           }
         },
         "required": [
-          "origin_issue_id",
-          "status"
+          "status",
+          "origin_issue_id"
         ],
         "type": "object"
       },
@@ -11131,10 +10891,10 @@
           }
         },
         "required": [
-          "issues_remaining",
-          "queue_position",
           "thread_id",
-          "title"
+          "title",
+          "issues_remaining",
+          "queue_position"
         ],
         "type": "object"
       },
@@ -11227,16 +10987,19 @@
           }
         },
         "required": [
-          "blocking_reasons",
-          "created_at",
           "id",
-          "is_blocked",
-          "is_test",
+          "title",
           "issues_remaining",
-          "manual_creator_credits",
           "queue_position",
           "status",
-          "title"
+          "last_rating",
+          "last_activity_at",
+          "notes",
+          "is_test",
+          "is_blocked",
+          "blocking_reasons",
+          "created_at",
+          "manual_creator_credits"
         ],
         "type": "object"
       },
@@ -11260,9 +11023,9 @@
           }
         },
         "required": [
-          "color",
           "id",
           "name",
+          "color",
           "normalized_name",
           "scope"
         ],
@@ -11302,12 +11065,12 @@
           }
         },
         "required": [
-          "continuing_volume_id",
-          "created_at",
           "id",
           "list_id",
-          "updated_at",
-          "waiting_volume_id"
+          "continuing_volume_id",
+          "waiting_volume_id",
+          "created_at",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -11475,12 +11238,12 @@
           }
         },
         "required": [
-          "format",
-          "issues_remaining",
-          "match_type",
-          "status",
           "thread_id",
-          "title"
+          "title",
+          "format",
+          "status",
+          "issues_remaining",
+          "match_type"
         ],
         "title": "PotentialDuplicateMatch",
         "type": "object"
@@ -11554,16 +11317,16 @@
           }
         },
         "required": [
-          "effect",
-          "has_rating",
-          "is_duplicate",
-          "is_mapped",
-          "is_new",
-          "is_read",
           "issue_number",
           "position",
+          "is_new",
           "series_title",
-          "source_lists"
+          "source_lists",
+          "is_read",
+          "is_mapped",
+          "has_rating",
+          "effect",
+          "is_duplicate"
         ],
         "type": "object"
       },
@@ -11687,13 +11450,13 @@
           }
         },
         "required": [
-          "category",
-          "created_at",
           "id",
           "released_at",
-          "sort_order",
-          "summary",
+          "category",
           "title",
+          "summary",
+          "sort_order",
+          "created_at",
           "updated_at"
         ],
         "type": "object"
@@ -11733,9 +11496,9 @@
           }
         },
         "required": [
-          "ordering_version",
+          "thread_id",
           "position",
-          "thread_id"
+          "ordering_version"
         ],
         "type": "object"
       },
@@ -11761,11 +11524,11 @@
           }
         },
         "required": [
-          "created_at",
           "id",
-          "source_id",
           "source_kind",
-          "source_name"
+          "source_id",
+          "source_name",
+          "created_at"
         ],
         "type": "object"
       },
@@ -11789,8 +11552,8 @@
         },
         "required": [
           "id",
-          "source_id",
           "source_kind",
+          "source_id",
           "source_name"
         ],
         "type": "object"
@@ -11811,8 +11574,8 @@
           }
         },
         "required": [
-          "id",
           "kind",
+          "id",
           "name"
         ],
         "type": "object"
@@ -12043,14 +11806,14 @@
           }
         },
         "required": [
-          "created_at",
-          "format",
           "id",
+          "title",
+          "format",
           "issues_remaining",
-          "last_activity_at",
           "queue_position",
           "status",
-          "title"
+          "last_activity_at",
+          "created_at"
         ],
         "title": "QueueThreadListItem",
         "type": "object"
@@ -12103,8 +11866,8 @@
           }
         },
         "required": [
-          "issues_to_add",
-          "thread_id"
+          "thread_id",
+          "issues_to_add"
         ],
         "title": "ReactivateRequest",
         "type": "object"
@@ -12169,10 +11932,10 @@
           }
         },
         "required": [
-          "applies_to_current_issue",
           "id",
-          "membership_kind",
           "name",
+          "applies_to_current_issue",
+          "membership_kind",
           "ratings_count",
           "read_count"
         ],
@@ -12331,8 +12094,8 @@
           }
         },
         "required": [
-          "edges",
-          "issues"
+          "issues",
+          "edges"
         ],
         "type": "object"
       },
@@ -12386,12 +12149,12 @@
           }
         },
         "required": [
-          "crossover_memberships",
           "issue_id",
           "issue_number",
           "position",
+          "status",
           "relation",
-          "status"
+          "crossover_memberships"
         ],
         "type": "object"
       },
@@ -12462,8 +12225,8 @@
         "required": [
           "issue_id",
           "issue_number",
-          "rated_at",
-          "rating"
+          "rating",
+          "rated_at"
         ],
         "type": "object"
       },
@@ -12488,10 +12251,10 @@
           }
         },
         "required": [
-          "crossovers",
           "issue_id",
-          "local_chain",
-          "series"
+          "series",
+          "crossovers",
+          "local_chain"
         ],
         "type": "object"
       },
@@ -12587,10 +12350,10 @@
         },
         "required": [
           "id",
+          "thread_id",
           "issue_number",
           "position",
-          "status",
-          "thread_id"
+          "status"
         ],
         "type": "object"
       },
@@ -12608,8 +12371,8 @@
           }
         },
         "required": [
-          "threads",
-          "user"
+          "user",
+          "threads"
         ],
         "type": "object"
       },
@@ -12640,11 +12403,11 @@
           }
         },
         "required": [
-          "format",
           "id",
-          "issues",
+          "title",
+          "format",
           "status",
-          "title"
+          "issues"
         ],
         "type": "object"
       },
@@ -12743,18 +12506,18 @@
           }
         },
         "required": [
-          "calendar",
-          "current_streak",
-          "distinct_issues",
           "from",
-          "has_any_history",
-          "longest_streak",
-          "rated_issues",
-          "timezone",
           "to",
+          "timezone",
+          "has_any_history",
+          "current_streak",
+          "longest_streak",
           "today_read",
+          "total_reads",
+          "distinct_issues",
+          "calendar",
           "top_series",
-          "total_reads"
+          "rated_issues"
         ],
         "type": "object"
       },
@@ -12790,8 +12553,8 @@
           }
         },
         "required": [
-          "evaluator",
-          "threads"
+          "threads",
+          "evaluator"
         ],
         "type": "object"
       },
@@ -12868,10 +12631,10 @@
           }
         },
         "required": [
-          "blockers",
+          "thread_id",
           "state",
           "summary",
-          "thread_id"
+          "blockers"
         ],
         "type": "object"
       },
@@ -12944,8 +12707,8 @@
           }
         },
         "required": [
-          "explanation",
-          "kind"
+          "kind",
+          "explanation"
         ],
         "title": "ReadingGraphBlocker",
         "type": "object"
@@ -12993,8 +12756,8 @@
         },
         "required": [
           "choice",
-          "detail",
-          "label"
+          "label",
+          "detail"
         ],
         "title": "ReadingGraphChoiceEffect",
         "type": "object"
@@ -13013,8 +12776,8 @@
           }
         },
         "required": [
-          "edges",
-          "message"
+          "message",
+          "edges"
         ],
         "type": "object"
       },
@@ -13074,10 +12837,10 @@
           }
         },
         "required": [
-          "kind",
-          "origin",
           "source",
-          "target"
+          "target",
+          "origin",
+          "kind"
         ],
         "type": "object"
       },
@@ -13102,8 +12865,8 @@
         "required": [
           "issue_id",
           "issue_number",
-          "series_title",
-          "thread_id"
+          "thread_id",
+          "series_title"
         ],
         "type": "object"
       },
@@ -13143,8 +12906,8 @@
         },
         "required": [
           "issue_id",
-          "issue_number",
-          "series_name"
+          "series_name",
+          "issue_number"
         ],
         "title": "ReadingGraphIssueReference",
         "type": "object"
@@ -13165,8 +12928,8 @@
         },
         "required": [
           "list_id",
-          "mode",
-          "name"
+          "name",
+          "mode"
         ],
         "type": "object"
       },
@@ -13220,10 +12983,10 @@
           }
         },
         "required": [
-          "continuing_series",
           "overlap_id",
-          "question",
-          "waiting_series"
+          "continuing_series",
+          "waiting_series",
+          "question"
         ],
         "title": "ReadingGraphOverlap",
         "type": "object"
@@ -13247,8 +13010,8 @@
           }
         },
         "required": [
-          "choice",
-          "overlap_id"
+          "overlap_id",
+          "choice"
         ],
         "title": "ReadingGraphOverlapChoice",
         "type": "object"
@@ -13312,9 +13075,9 @@
           }
         },
         "required": [
+          "source_list_id",
           "content_hash",
-          "revision_sha",
-          "source_list_id"
+          "revision_sha"
         ],
         "title": "ReadingGraphPreview",
         "type": "object"
@@ -13391,8 +13154,8 @@
         },
         "required": [
           "action",
-          "detail",
-          "label"
+          "label",
+          "detail"
         ],
         "type": "object"
       },
@@ -13454,10 +13217,10 @@
         },
         "required": [
           "applied",
-          "graph",
-          "removed",
+          "status_before",
           "status_after",
-          "status_before"
+          "removed",
+          "graph"
         ],
         "type": "object"
       },
@@ -13516,12 +13279,12 @@
           }
         },
         "required": [
-          "affected_lists",
-          "affected_threads",
+          "status",
           "cycles",
           "cyclic_issue_ids",
+          "affected_lists",
+          "affected_threads",
           "repairs",
-          "status",
           "unresolved_reference_count"
         ],
         "type": "object"
@@ -13586,10 +13349,10 @@
         },
         "required": [
           "comicvine_volume_id",
-          "rollable_count",
           "series_name",
           "state",
           "unread_count",
+          "rollable_count",
           "waiting_count"
         ],
         "title": "ReadingGraphSeriesNode",
@@ -13724,14 +13487,14 @@
           }
         },
         "required": [
-          "created_at",
-          "entries",
           "id",
-          "issue_count",
-          "mode",
+          "user_id",
           "name",
+          "mode",
+          "issue_count",
+          "created_at",
           "updated_at",
-          "user_id"
+          "entries"
         ],
         "type": "object"
       },
@@ -13754,9 +13517,9 @@
           }
         },
         "required": [
-          "blocking_dependencies",
+          "is_blocked",
           "blocking_reasons",
-          "is_blocked"
+          "blocking_dependencies"
         ],
         "type": "object"
       },
@@ -13869,21 +13632,21 @@
           }
         },
         "required": [
-          "candidates",
-          "entries",
-          "has_next",
-          "has_previous",
-          "input_confirmed_total",
-          "input_conflict_count",
-          "input_entry_count",
-          "input_ids",
-          "input_missing_count",
           "list_id",
           "list_name",
+          "input_entry_count",
+          "input_confirmed_total",
+          "input_missing_count",
+          "input_conflict_count",
+          "input_ids",
+          "entries",
+          "candidates",
           "page",
           "page_size",
           "total",
-          "total_pages"
+          "total_pages",
+          "has_next",
+          "has_previous"
         ],
         "type": "object"
       },
@@ -13919,10 +13682,10 @@
           }
         },
         "required": [
-          "issue_number",
-          "label",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "issue_number",
+          "label"
         ],
         "type": "object"
       },
@@ -13971,17 +13734,17 @@
           }
         },
         "required": [
-          "checkpoint_target_issue_ids",
-          "gate",
           "id",
-          "is_checkpoint",
-          "issue_id",
-          "issue_number",
           "position",
+          "issue_id",
+          "thread_id",
           "series_name",
-          "skipped",
+          "issue_number",
           "status",
-          "thread_id"
+          "is_checkpoint",
+          "gate",
+          "skipped",
+          "checkpoint_target_issue_ids"
         ],
         "type": "object"
       },
@@ -14079,12 +13842,12 @@
           }
         },
         "required": [
-          "after_issue_ids",
-          "after_issue_names",
+          "issue_id",
+          "issue_name",
           "before_issue_ids",
           "before_issue_names",
-          "issue_id",
-          "issue_name"
+          "after_issue_ids",
+          "after_issue_names"
         ],
         "type": "object"
       },
@@ -14108,10 +13871,10 @@
           }
         },
         "required": [
-          "entries",
           "list_id",
+          "name",
           "mode",
-          "name"
+          "entries"
         ],
         "type": "object"
       },
@@ -14173,18 +13936,18 @@
           }
         },
         "required": [
-          "availability",
-          "checkpoint_target_issue_ids",
-          "gate",
           "id",
-          "is_checkpoint",
-          "issue_id",
-          "issue_number",
           "position",
+          "issue_id",
+          "thread_id",
           "series_name",
-          "skipped",
+          "issue_number",
           "status",
-          "thread_id"
+          "is_checkpoint",
+          "gate",
+          "skipped",
+          "checkpoint_target_issue_ids",
+          "availability"
         ],
         "type": "object"
       },
@@ -14235,11 +13998,11 @@
           }
         },
         "required": [
-          "enableable",
+          "thread_id",
+          "thread_title",
           "external_identity_id",
           "provider_volume_id",
-          "thread_id",
-          "thread_title"
+          "enableable"
         ],
         "type": "object"
       },
@@ -14315,12 +14078,12 @@
           }
         },
         "required": [
-          "enabled",
-          "external_identity_id",
-          "list_id",
-          "provider_volume_id",
           "source_id",
-          "thread_id"
+          "list_id",
+          "thread_id",
+          "external_identity_id",
+          "provider_volume_id",
+          "enabled"
         ],
         "type": "object"
       },
@@ -14385,14 +14148,14 @@
           }
         },
         "required": [
-          "active_count",
           "id",
-          "issue_count",
-          "mode",
           "name",
-          "preview_issue_ids",
+          "mode",
+          "issue_count",
+          "updated_at",
+          "active_count",
           "read_count",
-          "updated_at"
+          "preview_issue_ids"
         ],
         "type": "object"
       },
@@ -14473,8 +14236,8 @@
           }
         },
         "required": [
-          "issue_ids",
-          "name"
+          "name",
+          "issue_ids"
         ],
         "type": "object"
       },
@@ -14573,11 +14336,11 @@
           }
         },
         "required": [
-          "is_read",
-          "issue_number",
-          "position",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "position",
+          "issue_number",
+          "is_read"
         ],
         "type": "object"
       },
@@ -14681,10 +14444,10 @@
           }
         },
         "required": [
-          "position",
-          "source",
           "thread_id",
-          "thread_title"
+          "thread_title",
+          "position",
+          "source"
         ],
         "title": "ReadingOrderProjectionEntry",
         "type": "object"
@@ -14722,12 +14485,12 @@
           }
         },
         "required": [
-          "completed_items",
-          "description",
           "id",
-          "items",
           "name",
-          "total_items"
+          "description",
+          "total_items",
+          "completed_items",
+          "items"
         ],
         "type": "object"
       },
@@ -14799,9 +14562,9 @@
           }
         },
         "required": [
-          "correlation_id",
+          "row_id",
           "reason_code",
-          "row_id"
+          "correlation_id"
         ],
         "type": "object"
       },
@@ -14819,9 +14582,9 @@
           }
         },
         "required": [
+          "username",
           "email",
-          "password",
-          "username"
+          "password"
         ],
         "type": "object"
       },
@@ -14859,8 +14622,8 @@
           }
         },
         "required": [
-          "entity_id",
           "kind",
+          "entity_id",
           "name",
           "related_issues"
         ],
@@ -14910,8 +14673,8 @@
           }
         },
         "required": [
-          "comicpile_matches",
-          "comicvine_issue_id"
+          "comicvine_issue_id",
+          "comicpile_matches"
         ],
         "type": "object"
       },
@@ -14938,10 +14701,10 @@
           }
         },
         "required": [
-          "limit",
-          "offset",
           "releases",
-          "total"
+          "total",
+          "limit",
+          "offset"
         ],
         "type": "object"
       },
@@ -14961,9 +14724,9 @@
           }
         },
         "required": [
-          "external_identity_id",
           "list_id",
-          "thread_id"
+          "thread_id",
+          "external_identity_id"
         ],
         "type": "object"
       },
@@ -15078,11 +14841,11 @@
           }
         },
         "required": [
+          "source_list_id",
           "content_hash",
-          "expected_updated_at",
-          "issue_ids",
           "revision_sha",
-          "source_list_id"
+          "expected_updated_at",
+          "issue_ids"
         ],
         "type": "object"
       },
@@ -15119,11 +14882,11 @@
           }
         },
         "required": [
-          "applied_issue_ids",
-          "preserved_manual_issue_ids",
-          "snapshot_id",
           "target_list_id",
-          "updated_at"
+          "snapshot_id",
+          "updated_at",
+          "applied_issue_ids",
+          "preserved_manual_issue_ids"
         ],
         "type": "object"
       },
@@ -15199,12 +14962,12 @@
           }
         },
         "required": [
-          "gate",
-          "is_checkpoint",
           "issue_id",
-          "issue_number",
           "position",
           "series_name",
+          "issue_number",
+          "is_checkpoint",
+          "gate",
           "skipped"
         ],
         "type": "object"
@@ -15302,18 +15065,18 @@
           }
         },
         "required": [
-          "adoption_entries",
-          "after",
-          "before",
-          "content_hash",
-          "expected_updated_at",
-          "omitted_manual_issue_ids",
-          "overlap_decisions",
-          "revision_sha",
-          "source_list_id",
           "target_list_id",
           "target_list_name",
-          "unresolved_count"
+          "source_list_id",
+          "content_hash",
+          "revision_sha",
+          "expected_updated_at",
+          "before",
+          "after",
+          "omitted_manual_issue_ids",
+          "unresolved_count",
+          "adoption_entries",
+          "overlap_decisions"
         ],
         "type": "object"
       },
@@ -15333,8 +15096,8 @@
           }
         },
         "required": [
-          "expected_updated_at",
           "snapshot_id",
+          "expected_updated_at",
           "source_label"
         ],
         "type": "object"
@@ -15391,10 +15154,10 @@
           }
         },
         "required": [
-          "restored_issue_ids",
-          "snapshot_id",
           "target_list_id",
-          "updated_at"
+          "snapshot_id",
+          "updated_at",
+          "restored_issue_ids"
         ],
         "type": "object"
       },
@@ -15445,8 +15208,8 @@
           }
         },
         "required": [
-          "new_password",
-          "token"
+          "token",
+          "new_password"
         ],
         "type": "object"
       },
@@ -15506,11 +15269,11 @@
           }
         },
         "required": [
-          "list_skips_preserved",
-          "removed_scopes",
-          "restored_thread_ids",
           "thread_id",
-          "volume_exclusion_retained"
+          "removed_scopes",
+          "volume_exclusion_retained",
+          "restored_thread_ids",
+          "list_skips_preserved"
         ],
         "type": "object"
       },
@@ -15548,9 +15311,9 @@
           }
         },
         "required": [
-          "default_die",
           "die",
-          "ladder"
+          "ladder",
+          "default_die"
         ],
         "type": "object"
       },
@@ -15593,11 +15356,11 @@
         },
         "required": [
           "die",
-          "face_plan",
-          "graph_status",
           "issue_ids",
+          "thread_ids",
           "pool_reason",
-          "thread_ids"
+          "graph_status",
+          "face_plan"
         ],
         "type": "object"
       },
@@ -15638,8 +15401,8 @@
           }
         },
         "required": [
-          "kind",
-          "number"
+          "number",
+          "kind"
         ],
         "type": "object"
       },
@@ -15687,11 +15450,11 @@
           }
         },
         "required": [
-          "comic_count",
           "die",
-          "faces",
+          "comic_count",
           "requires_roll",
-          "resolving_faces"
+          "resolving_faces",
+          "faces"
         ],
         "type": "object"
       },
@@ -15896,26 +15659,26 @@
           }
         },
         "required": [
-          "die_size",
-          "direct_face",
-          "explanation",
-          "face_landings",
-          "issue_id",
-          "issue_number",
-          "issues_remaining",
-          "last_rolled_result",
-          "next_issue_id",
-          "next_issue_number",
-          "offset",
-          "queue_position",
-          "reading_progress",
-          "resolving_face",
-          "result",
-          "snoozed_count",
-          "snoozed_thread_id",
           "thread_id",
           "title",
-          "total_issues"
+          "issues_remaining",
+          "queue_position",
+          "die_size",
+          "result",
+          "face_landings",
+          "resolving_face",
+          "direct_face",
+          "offset",
+          "snoozed_count",
+          "issue_id",
+          "issue_number",
+          "next_issue_id",
+          "next_issue_number",
+          "total_issues",
+          "reading_progress",
+          "explanation",
+          "last_rolled_result",
+          "snoozed_thread_id"
         ],
         "type": "object"
       },
@@ -15934,8 +15697,8 @@
           }
         },
         "required": [
-          "node_id",
-          "node_type"
+          "node_type",
+          "node_id"
         ],
         "type": "object"
       },
@@ -15965,12 +15728,12 @@
           }
         },
         "required": [
-          "changed",
           "original_thread_id",
+          "target_thread_id",
+          "target_thread_title",
           "target_issue_id",
           "target_issue_number",
-          "target_thread_id",
-          "target_thread_title"
+          "changed"
         ],
         "type": "object"
       },
@@ -16001,10 +15764,10 @@
           }
         },
         "required": [
-          "active",
-          "exclude_tags",
           "include_mode",
-          "include_tags"
+          "include_tags",
+          "exclude_tags",
+          "active"
         ],
         "type": "object"
       },
@@ -16023,8 +15786,8 @@
         },
         "required": [
           "kind",
-          "name",
-          "value"
+          "value",
+          "name"
         ],
         "type": "object"
       },
@@ -16133,20 +15896,20 @@
           }
         },
         "required": [
+          "status",
           "model",
           "single_namespace",
-          "status",
-          "test_coverage",
-          "test_half_step_mae",
-          "test_mae",
-          "test_rmse",
-          "test_rows",
-          "train_rows",
-          "validation_coverage",
-          "validation_half_step_mae",
           "validation_mae",
           "validation_rmse",
-          "validation_rows"
+          "validation_half_step_mae",
+          "validation_coverage",
+          "test_mae",
+          "test_rmse",
+          "test_half_step_mae",
+          "test_coverage",
+          "train_rows",
+          "validation_rows",
+          "test_rows"
         ],
         "type": "object"
       },
@@ -16229,11 +15992,11 @@
         },
         "required": [
           "already_confirmed",
-          "excluded_special",
+          "safe_exact_match",
           "needs_review_ambiguous",
           "needs_review_conflict",
-          "safe_exact_match",
-          "unresolved"
+          "unresolved",
+          "excluded_special"
         ],
         "title": "SeriesMappingPreviewCounts",
         "type": "object"
@@ -16423,9 +16186,9 @@
           }
         },
         "required": [
+          "scope",
           "counts",
-          "issued_at",
-          "scope"
+          "issued_at"
         ],
         "title": "SeriesMappingPreviewResponse",
         "type": "object"
@@ -16555,12 +16318,12 @@
           }
         },
         "required": [
-          "classification",
-          "default_selected",
+          "row_id",
           "issue_id",
           "issue_number",
+          "classification",
           "proposed_mapping",
-          "row_id"
+          "default_selected"
         ],
         "title": "SeriesMappingPreviewRow",
         "type": "object"
@@ -16616,8 +16379,8 @@
           }
         },
         "required": [
-          "origin_issue_id",
-          "status"
+          "status",
+          "origin_issue_id"
         ],
         "title": "SeriesMappingPreviewScope",
         "type": "object"
@@ -16730,11 +16493,11 @@
           }
         },
         "required": [
+          "thread_id",
+          "title",
           "format",
           "issues_remaining",
-          "queue_position",
-          "thread_id",
-          "title"
+          "queue_position"
         ],
         "title": "SetCurrentIssueResponse",
         "type": "object"
@@ -16757,10 +16520,10 @@
           }
         },
         "required": [
-          "id",
-          "issue_count",
           "kind",
-          "name"
+          "id",
+          "name",
+          "issue_count"
         ],
         "type": "object"
       },
@@ -16790,10 +16553,10 @@
           }
         },
         "required": [
-          "error",
           "source_id",
           "thread_id",
-          "volume_id"
+          "volume_id",
+          "error"
         ],
         "type": "object"
       },
@@ -16920,16 +16683,16 @@
           }
         },
         "required": [
+          "thread_id",
+          "scope",
+          "collection_exclusion_id",
+          "already_stopped",
+          "affected_thread_ids",
+          "excluded_thread_ids",
           "abandoned_issue_ids",
           "affected_list_ids",
-          "affected_thread_ids",
-          "already_stopped",
-          "bypassed_prerequisite_ids",
-          "collection_exclusion_id",
-          "excluded_thread_ids",
           "newly_skipped_entry_count",
-          "scope",
-          "thread_id"
+          "bypassed_prerequisite_ids"
         ],
         "type": "object"
       },
@@ -17018,14 +16781,14 @@
         },
         "required": [
           "comicvine_arc_id",
-          "members",
           "name",
-          "order_known",
-          "owned_reference_count",
-          "reference_limit_reached",
-          "revision",
+          "members",
           "total_reference_count",
-          "unowned_reference_count"
+          "owned_reference_count",
+          "unowned_reference_count",
+          "reference_limit_reached",
+          "order_known",
+          "revision"
         ],
         "type": "object"
       },
@@ -17047,26 +16810,6 @@
         "required": [
           "groups"
         ],
-        "type": "object"
-      },
-      "StoryArcGroupListQuery": {
-        "properties": {
-          "page_size": {
-            "description": "Groups per page, 1..=50. Defaults to 20.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "page_token": {
-            "description": "Opaque offset token returned as `next_page_token`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
         "type": "object"
       },
       "StoryArcGroupMember": {
@@ -17272,19 +17015,19 @@
           }
         },
         "required": [
-          "checked_sources",
-          "conflicts",
-          "created_issues",
-          "enabled_sources",
-          "failed_sources",
-          "failures",
-          "future_skips",
-          "issue_failures",
-          "issues_checked",
-          "reused_issues",
-          "successful_sources",
           "total_sources",
-          "unknown_date_skips"
+          "enabled_sources",
+          "checked_sources",
+          "successful_sources",
+          "failed_sources",
+          "issues_checked",
+          "created_issues",
+          "reused_issues",
+          "future_skips",
+          "unknown_date_skips",
+          "conflicts",
+          "issue_failures",
+          "failures"
         ],
         "type": "object"
       },
@@ -17316,9 +17059,9 @@
           }
         },
         "required": [
+          "success",
           "message",
-          "result",
-          "success"
+          "result"
         ],
         "type": "object"
       },
@@ -17340,9 +17083,9 @@
           }
         },
         "required": [
+          "total_sources",
           "enabled_sources",
-          "sources",
-          "total_sources"
+          "sources"
         ],
         "type": "object"
       },
@@ -17381,11 +17124,11 @@
           }
         },
         "required": [
-          "enabled",
-          "external_identity_id",
           "id",
+          "thread_id",
+          "external_identity_id",
           "provider_volume_id",
-          "thread_id"
+          "enabled"
         ],
         "type": "object"
       },
@@ -17422,13 +17165,13 @@
           }
         },
         "required": [
-          "color",
-          "created_at",
           "id",
           "name",
           "normalized_name",
-          "owner_user_id",
           "scope",
+          "owner_user_id",
+          "color",
+          "created_at",
           "updated_at"
         ],
         "type": "object"
@@ -17455,11 +17198,11 @@
           }
         },
         "required": [
-          "created_at",
           "id",
           "tag_id",
+          "target_type",
           "target_id",
-          "target_type"
+          "created_at"
         ],
         "type": "object"
       },
@@ -17485,9 +17228,9 @@
           }
         },
         "required": [
+          "tag_id",
           "assignments_removed",
-          "references_removed_by_consumers",
-          "tag_id"
+          "references_removed_by_consumers"
         ],
         "type": "object"
       },
@@ -17551,13 +17294,13 @@
           }
         },
         "required": [
-          "color",
-          "created_at",
           "id",
           "name",
           "normalized_name",
-          "owner_user_id",
           "scope",
+          "owner_user_id",
+          "color",
+          "created_at",
           "updated_at"
         ],
         "title": "TagResponse",
@@ -17613,10 +17356,10 @@
           }
         },
         "required": [
-          "assignments_by_target_type",
-          "references_removed_by_consumers",
           "tag_id",
-          "total_assignments"
+          "total_assignments",
+          "assignments_by_target_type",
+          "references_removed_by_consumers"
         ],
         "type": "object"
       },
@@ -17635,8 +17378,8 @@
           }
         },
         "required": [
-          "connected_threads",
-          "thread_id"
+          "thread_id",
+          "connected_threads"
         ],
         "type": "object"
       },
@@ -17713,9 +17456,9 @@
           }
         },
         "required": [
+          "title",
           "format",
-          "issues_remaining",
-          "title"
+          "issues_remaining"
         ],
         "title": "ThreadCreate",
         "type": "object"
@@ -17754,8 +17497,8 @@
           }
         },
         "required": [
-          "issues_remaining",
-          "title"
+          "title",
+          "issues_remaining"
         ],
         "type": "object"
       },
@@ -17788,10 +17531,10 @@
           }
         },
         "required": [
-          "issues",
-          "page_size",
           "thread_id",
-          "total_count"
+          "issues",
+          "total_count",
+          "page_size"
         ],
         "type": "object"
       },
@@ -17811,8 +17554,8 @@
           }
         },
         "required": [
-          "blocked_by",
-          "blocking"
+          "blocking",
+          "blocked_by"
         ],
         "type": "object"
       },
@@ -17831,8 +17574,8 @@
           }
         },
         "required": [
-          "conflicts",
-          "thread_id"
+          "thread_id",
+          "conflicts"
         ],
         "type": "object"
       },
@@ -17929,17 +17672,20 @@
           }
         },
         "required": [
-          "blocking_reasons",
-          "created_at",
           "id",
-          "is_blocked",
-          "is_test",
+          "title",
           "issues_remaining",
-          "manual_creator_credits",
-          "publishing_run_complete",
           "queue_position",
           "status",
-          "title"
+          "last_rating",
+          "last_activity_at",
+          "notes",
+          "is_test",
+          "is_blocked",
+          "blocking_reasons",
+          "created_at",
+          "manual_creator_credits",
+          "publishing_run_complete"
         ],
         "type": "object"
       },
@@ -17958,8 +17704,8 @@
           }
         },
         "required": [
-          "issues",
-          "thread_id"
+          "thread_id",
+          "issues"
         ],
         "type": "object"
       },
@@ -17989,9 +17735,9 @@
         },
         "required": [
           "issues",
-          "next_page_token",
+          "total_count",
           "page_size",
-          "total_count"
+          "next_page_token"
         ],
         "type": "object"
       },
@@ -18009,8 +17755,8 @@
           }
         },
         "required": [
-          "issues",
-          "thread_id"
+          "thread_id",
+          "issues"
         ],
         "type": "object"
       },
@@ -18146,16 +17892,17 @@
           }
         },
         "required": [
-          "blocking_reasons",
-          "created_at",
           "id",
-          "is_blocked",
+          "title",
           "issues_remaining",
-          "manual_creator_credits",
           "queue_position",
           "status",
-          "tags",
-          "title"
+          "last_activity_at",
+          "is_blocked",
+          "blocking_reasons",
+          "created_at",
+          "manual_creator_credits",
+          "tags"
         ],
         "type": "object"
       },
@@ -18188,8 +17935,8 @@
           }
         },
         "required": [
-          "active_count",
-          "threads"
+          "threads",
+          "active_count"
         ],
         "type": "object"
       },
@@ -18217,10 +17964,11 @@
           }
         },
         "required": [
-          "has_confirmed_identity",
           "issue_id",
           "issue_number",
-          "status"
+          "status",
+          "has_confirmed_identity",
+          "cover_image_url"
         ],
         "type": "object"
       },
@@ -18254,12 +18002,12 @@
           }
         },
         "required": [
-          "affected_issue_count",
-          "affected_issue_limit_reached",
-          "affected_issues",
+          "unmapped_issue_count",
           "mapped_missing_cover_count",
           "missing_cover_issue_count",
-          "unmapped_issue_count"
+          "affected_issue_count",
+          "affected_issues",
+          "affected_issue_limit_reached"
         ],
         "type": "object"
       },
@@ -18403,9 +18151,9 @@
           }
         },
         "required": [
-          "issues_remaining",
+          "thread_id",
           "status",
-          "thread_id"
+          "issues_remaining"
         ],
         "type": "object"
       },
@@ -18577,17 +18325,17 @@
           }
         },
         "required": [
-          "created_at",
-          "format",
           "id",
-          "is_test",
+          "title",
+          "format",
           "issues_remaining",
-          "last_activity_at",
-          "last_rating",
-          "notes",
           "queue_position",
           "status",
-          "title"
+          "last_rating",
+          "last_activity_at",
+          "notes",
+          "is_test",
+          "created_at"
         ],
         "title": "ThreadResponse",
         "type": "object"
@@ -18612,8 +18360,8 @@
         },
         "required": [
           "id",
-          "series_cover_image_url",
-          "title"
+          "title",
+          "series_cover_image_url"
         ],
         "type": "object"
       },
@@ -18685,12 +18433,13 @@
           }
         },
         "required": [
-          "color",
-          "created_at",
           "id",
           "name",
           "normalized_name",
           "scope",
+          "owner_user_id",
+          "color",
+          "created_at",
           "updated_at"
         ],
         "type": "object"
@@ -18743,9 +18492,9 @@
         },
         "required": [
           "issue_count",
-          "issue_limit_reached",
+          "next_on_sale_date",
           "issues",
-          "next_on_sale_date"
+          "issue_limit_reached"
         ],
         "type": "object"
       },
@@ -18889,10 +18638,10 @@
           }
         },
         "required": [
-          "distinct_issues",
-          "read_count",
           "thread_id",
-          "title"
+          "title",
+          "read_count",
+          "distinct_issues"
         ],
         "type": "object"
       },
@@ -18922,11 +18671,11 @@
           }
         },
         "required": [
-          "origin",
           "prerequisite_id",
-          "provenance",
           "source_issue_id",
-          "target_issue_id"
+          "target_issue_id",
+          "origin",
+          "provenance"
         ],
         "type": "object"
       },
@@ -19040,23 +18789,23 @@
           }
         },
         "required": [
-          "die_size",
-          "explanation",
-          "issue_id",
-          "issue_number",
-          "issues_remaining",
-          "last_rolled_result",
-          "next_issue_id",
-          "next_issue_number",
-          "offset",
-          "queue_position",
-          "reading_progress",
-          "restored",
-          "result",
           "thread_id",
           "title",
+          "issues_remaining",
+          "queue_position",
+          "die_size",
+          "result",
+          "offset",
+          "issue_id",
+          "issue_number",
+          "next_issue_id",
+          "next_issue_number",
           "total_issues",
-          "unsnoozed_thread_id"
+          "reading_progress",
+          "explanation",
+          "last_rolled_result",
+          "unsnoozed_thread_id",
+          "restored"
         ],
         "type": "object"
       },
@@ -19155,8 +18904,8 @@
         },
         "required": [
           "id",
-          "is_admin",
-          "username"
+          "username",
+          "is_admin"
         ],
         "type": "object"
       },
@@ -19219,10 +18968,10 @@
           }
         },
         "required": [
-          "input",
+          "type",
           "loc",
           "msg",
-          "type"
+          "input"
         ],
         "type": "object"
       },
@@ -26095,7 +25844,7 @@
     "/api/v2/reading-graph": {
       "get": {
         "description": "Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).",
-        "operationId": "reading_graph_documentation",
+        "operationId": "reading_graph",
         "responses": {
           "200": {
             "content": {
@@ -26122,7 +25871,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted reading-graph read.",
+        "summary": "Read the owner-scoped Reading List graph with repair options.",
         "tags": [
           "reading-graph"
         ],
@@ -26132,7 +25881,7 @@
     "/api/v2/reading-graph/repairs": {
       "post": {
         "description": "Preview (default) or apply exactly one owner-scoped constraint repair. Deleting a list, list entry or reader prerequisite removes only that effective constraint and preserves Issues, reads, ratings and history.",
-        "operationId": "repair_documentation",
+        "operationId": "reading_graph_repair",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26178,7 +25927,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted graph repair action.",
+        "summary": "Preview is the default. `confirm: true` applies exactly one action after the\nprojected graph has been recomputed in memory from the same snapshot. Both\nmodes return the remaining graph so the UI can show restored eligibility.",
         "tags": [
           "reading-graph"
         ],
@@ -27965,7 +27714,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the list handler.",
+        "summary": "List the caller's reading orders.",
         "tags": [
           "reading-orders"
         ],
@@ -28025,7 +27774,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the insert handler.",
+        "summary": "Seat a thread at a position in an owned reading order.",
         "tags": [
           "reading-orders"
         ],
@@ -29546,7 +29295,7 @@
     "/api/v2/storyArcGroups": {
       "get": {
         "description": "Owner-scoped ComicVine story arcs grouping confirmed owned issues, bounded and paginated.",
-        "operationId": "list_story_arc_groups_docs",
+        "operationId": "list_story_arc_groups",
         "parameters": [
           {
             "description": "Groups per page, 1..=50. Defaults to 20.",
@@ -29594,6 +29343,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List owner-scoped ComicVine story arc groups.",
         "tags": [
           "storyArcGroups"
         ],
@@ -29603,7 +29353,7 @@
     "/api/v2/storyArcGroups:createReadingList": {
       "post": {
         "description": "Explicitly reviewed creation of a canonical owned Reading List. No collection or history mutation.",
-        "operationId": "create_reading_list_from_story_arc_docs",
+        "operationId": "create_reading_list_from_story_arc",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29646,6 +29396,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Create a Reading List from one explicitly reviewed story arc.",
         "tags": [
           "storyArcGroups"
         ],

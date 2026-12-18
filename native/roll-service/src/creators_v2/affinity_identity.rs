@@ -35,12 +35,6 @@
 //! provider feature's source); the loader's owner scoping already
 //! guarantees private tags are only ever resolved within the reader's
 //! own loaded population.
-//!
-//! Timing and origin (#7171): a tag feature carries its earliest effective
-//! assignment time and `FeatureOrigin::TAG`; provider metadata carries
-//! `PROVIDER` and no timestamp (stable backfill). A proven merge unions the
-//! origins into one identity and, because the provider path is always
-//! available, drops the tag timestamp; tag-only duplicates keep the earliest.
 
 use super::tag_features::AffinityTag;
 use crate::affinity::AffinityFeature;
@@ -237,9 +231,7 @@ fn resolve_proven(
 /// Features contributed by one issue's tags, given that issue's provider
 /// features and the population index. Administrative and unknown tags
 /// contribute nothing; proven tags carry the tag id as provenance
-/// (`tag:<id>`); unproven tags keep their own `tag:<name>` identity. The
-/// earliest assignment time of the tag's effective sources is preserved so
-/// the as-of-rating comparison can exclude tags assigned after the rating.
+/// (`tag:<id>`); unproven tags keep their own `tag:<name>` identity.
 pub(crate) fn tag_features_for_issue(
     tags: &[AffinityTag],
     local_provider_features: &[AffinityFeature],
@@ -254,12 +246,6 @@ pub(crate) fn tag_features_for_issue(
             continue;
         };
         let provenance = format!("tag:{}", tag.id);
-        let assigned_at = tag
-            .sources
-            .iter()
-            .map(|source| source.assigned_at.timestamp())
-            .min()
-            .unwrap_or(0);
         match resolve_proven(&namespace, &name, local_provider_features, index) {
             Some(stable_id) => {
                 let label = local_provider_features
@@ -271,20 +257,15 @@ pub(crate) fn tag_features_for_issue(
                     })
                     .map(|f| f.display_label.clone())
                     .unwrap_or_else(|| name.clone());
-                out.push(AffinityFeature::from_tag(
-                    namespace,
-                    stable_id,
-                    label,
-                    provenance,
-                    assigned_at,
+                out.push(AffinityFeature::new(
+                    namespace, stable_id, label, provenance,
                 ));
             }
-            None => out.push(AffinityFeature::from_tag(
+            None => out.push(AffinityFeature::new(
                 namespace,
                 format!("tag:{name}"),
                 name,
                 provenance,
-                assigned_at,
             )),
         }
     }
@@ -313,19 +294,6 @@ pub(crate) fn merge_tag_features(
                 if existing.source != feature.source {
                     existing.source = format!("{}+{}", existing.source, feature.source);
                 }
-                existing.origin = existing.origin.merged(feature.origin);
-                // A proven tag merged into a provider identity cannot leak
-                // an identity the metadata already provides; the provider
-                // path is always available, so the merged feature is too.
-                // Two tag-only copies keep the earliest assignment.
-                existing.assigned_at = if existing.origin.is_provider() {
-                    None
-                } else {
-                    match (existing.assigned_at, feature.assigned_at) {
-                        (Some(a), Some(b)) => Some(a.min(b)),
-                        (a, b) => a.or(b),
-                    }
-                };
             }
         }
     }

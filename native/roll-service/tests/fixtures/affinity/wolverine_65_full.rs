@@ -10,8 +10,7 @@
 
 use comicpile_roll_service::affinity::{
     affinity_backtest, predict_affinity, round_half_step, AffinityConfig, AffinityFeature,
-    AffinityStatus, BacktestStatus, IssueReadStatus, Pooling, RatedIssue, SelectedModel,
-    DEFAULT_ESTIMATE,
+    AffinityStatus, BacktestStatus, Pooling, RatedIssue, SelectedModel, DEFAULT_ESTIMATE,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -170,7 +169,6 @@ fn load() -> (Loaded, Oracle) {
             rated_at,
             batch_id: None,
             series_id: Some(format!("series-{series}")),
-            read_status: IssueReadStatus::Unknown,
             features,
         });
     }
