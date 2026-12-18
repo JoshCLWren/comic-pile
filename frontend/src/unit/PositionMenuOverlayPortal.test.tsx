@@ -18,6 +18,8 @@ const mockThread = {
   blocking_reasons: [],
   is_blocked: false,
   last_activity_at: null,
+  manual_creator_credits: [],
+  tags: [],
   created_at: '2024-01-01T00:00:00Z',
 }
 
