@@ -137,7 +137,10 @@ pub(super) async fn persist(
         }
     };
     if shared.validate(&tx, before).await.is_err() {
-        log_provider_failure("inline_identity_graph_guard", ProviderFailure::PersistFailed);
+        log_provider_failure(
+            "inline_identity_graph_guard",
+            ProviderFailure::PersistFailed,
+        );
         return MetadataHydration::of(Outcome::PersistFailed);
     }
     if let Err(err) = tx.commit().await {
@@ -185,7 +188,14 @@ mod tests {
             identity_id: 111,
             external_id: "2021".into(),
         };
-        let patch = || (serde_json::json!({"volume": {"id": 9002}}), false, None, None);
+        let patch = || {
+            (
+                serde_json::json!({"volume": {"id": 9002}}),
+                false,
+                None,
+                None,
+            )
+        };
         let stored_volume = "SELECT metadata_json #>> '{volume,id}' FROM external_identities
                              WHERE id = 111";
 
