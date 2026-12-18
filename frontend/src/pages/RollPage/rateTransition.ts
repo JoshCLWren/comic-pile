@@ -126,31 +126,35 @@ interface RatingExitActions {
   onReroll?: () => Promise<void> | void
 }
 
+export type RatingExitIntent = 'committed' | 'dismissed'
+
 /**
- * Records Rate artwork bounds on every exit intent while leaving the original
- * mutation callbacks untouched. The domain write still starts synchronously;
- * only the decorative reverse flight is deferred until after Rate closes.
+ * Records Rate artwork bounds and the exit intent on every exit action while
+ * leaving the original mutation callbacks untouched. The domain write still
+ * starts synchronously; only the decorative reverse flight is deferred until
+ * after Rate closes. The intent is advisory to the viewport: only a submitted
+ * save must anchor the Roll stage instantly (#7301); dismissals stay smooth.
  */
 export function withExitTransition<T extends RatingExitActions>(
   data: T,
-  noteExit: () => void,
+  noteExit: (intent: RatingExitIntent) => void,
 ): T {
   return {
     ...data,
     onCancel: () => {
-      noteExit()
+      noteExit('dismissed')
       data.onCancel()
     },
     onSubmitRating: (finishSession: boolean) => {
-      noteExit()
+      noteExit('committed')
       data.onSubmitRating(finishSession)
     },
     onSnooze: () => {
-      noteExit()
+      noteExit('dismissed')
       data.onSnooze?.()
     },
     onReroll: () => {
-      noteExit()
+      noteExit('dismissed')
       return data.onReroll?.()
     },
   }
