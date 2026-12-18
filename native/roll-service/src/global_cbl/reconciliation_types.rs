@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::api::GlobalCblUnresolvedReference;
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct IdentitySequenceEntry {
     pub position: i32,
     pub identity_key: String,
@@ -15,7 +15,7 @@ pub struct IdentitySequenceEntry {
     pub gate: String,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct DefinitionConflict {
     pub id: i32,
     pub definition_id: i32,
@@ -25,7 +25,7 @@ pub struct DefinitionConflict {
     pub created_at: String,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct PersonalStateEntry {
     pub identity_key: String,
     pub external_issue_identity_id: Option<i32>,
@@ -38,7 +38,7 @@ pub struct PersonalStateEntry {
     pub effective_eligibility: String,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct PersonalStateDelta {
     pub identity_key: String,
     pub changed: bool,
@@ -46,7 +46,7 @@ pub struct PersonalStateDelta {
     pub live: Option<PersonalStateEntry>,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct PersonalStateReport {
     pub has_snapshot: bool,
     pub snapshot_id: Option<i32>,
@@ -55,7 +55,7 @@ pub struct PersonalStateReport {
     pub deltas: Vec<PersonalStateDelta>,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct DefinitionReconciliationReport {
     pub definition_id: i32,
     pub definition_key: String,

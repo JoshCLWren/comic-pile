@@ -41,9 +41,9 @@ use utoipa_axum::router::OpenApiRouter;
 pub async fn api_cbl_adoption_preview_handler(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
-    list_id: Result<Path<String>, PathRejection>,
+    source_id: Result<Path<String>, PathRejection>,
 ) -> Result<Json<CblAdoptionPreviewResponse>, IdentityError> {
-    let list_id = parse_path_int(list_id)?;
+    let list_id = parse_path_int(source_id)?;
     // `cbl_source_lists.id` is an int4 column: an id outside that domain cannot
     // match a row, so it is the same 404 as a missing/inactive list.
     let list_id = i32::try_from(list_id).map_err(|_| {

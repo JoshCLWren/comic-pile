@@ -450,7 +450,22 @@ pub async fn remove_global_cbl_adoption(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /api/v2/globalCblDefinitions/{definition_id}/reconciliation`
+/// Read the reconciliation report for one shared definition and the caller's
+/// personal state.
+#[utoipa::path(
+    get,
+    path = "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
+    tag = "globalCblDefinitions",
+    description = "Read the reconciliation report for one shared definition: migrated versus live ordered identity sequence, conflicts, unresolved entries, and personal-state deltas for the caller.",
+    params(("definition_id" = i32, Path, description = "Shared definition identifier")),
+    responses(
+        (status = 200, description = "Definition reconciliation report", body = reconciliation::DefinitionReconciliationReport),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Definition not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_global_cbl_definition_reconciliation(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -462,9 +477,8 @@ pub async fn get_global_cbl_definition_reconciliation(
 }
 
 /// Contract router for the global CBL family (#6760). The handlers own their
-/// `#[utoipa::path]` documentation, so this family registers the same contract
-/// it mounts. The reconciliation read stays out of the canonical contract and
-/// is mounted directly in `routes/global_cbl.rs`.
+/// `#[utoipa::path]` documentation, so this family registers and mounts the
+/// same contract declaration.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(list_global_cbl_definitions))
@@ -475,4 +489,7 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         ))
         .routes(utoipa_axum::routes!(adopt_global_cbl_definition))
         .routes(utoipa_axum::routes!(remove_global_cbl_adoption))
+        .routes(utoipa_axum::routes!(
+            get_global_cbl_definition_reconciliation
+        ))
 }

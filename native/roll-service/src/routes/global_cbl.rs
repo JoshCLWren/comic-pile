@@ -8,35 +8,18 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .merge(
-            crate::global_cbl::api::contract_routes()
-                .split_for_parts()
-                .0,
-        )
-        // #6293: the reconciliation read is intentionally left out of the
-        // canonical v2 contract, so it is mounted directly next to its handler
-        // instead of through `contract_routes`.
-        .route(
-            "/api/v2/globalCblDefinitions/{definition_id}/reconciliation",
-            get(crate::global_cbl::api::get_global_cbl_definition_reconciliation),
-        )
+    router.merge(
+        crate::global_cbl::api::contract_routes()
+            .split_for_parts()
+            .0,
+    )
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // Handler-derived contract (#6760): the handlers own their documentation,
-    // so this family registers the same contract it mounts. The reconciliation
-    // read stays out of the canonical contract; the `HTTPBearer` scheme is
-    // declared by the canonical runtime contract this merges into.
+    // so this family registers the same contract it mounts. The `HTTPBearer`
+    // scheme is declared by the canonical runtime contract this merges into.
     crate::global_cbl::api::contract_routes().into_openapi()
-}
-
-/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
-/// contract. Declared next to the handler so this slice changes only its own
-/// file; `build.rs` aggregates the declarations.
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &["/api/v2/globalCblDefinitions/{definition_id}/reconciliation"]
 }
 
 #[cfg(test)]
