@@ -1,14 +1,8 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 import type { components } from '../generated/openapi'
 
-export type IssueCard = components['schemas']['IssueCard'] & {
-  /** Alternate overall/story number for the same physical comic (#4652). */
-  issue_number_alias?: string | null
-  /** Authored number with alias when distinct, e.g. "23 (#2)". */
-  display_issue_number?: string
-  /** Provider's issue number from the confirmed identity, when known. */
-  provider_issue_number?: string | null
-}
+export type IssueCard = components['schemas']['IssueCard']
 export type IssueReadRateResponse = components['schemas']['IssueReadRateResponse']
 
 /**
@@ -72,11 +66,9 @@ export function createIssueCardsApi(client: HttpClient) {
       const cards: IssueCard[] = []
       for (let offset = 0; offset < unique.length; offset += MAX_CARD_ISSUES) {
         const chunk = unique.slice(offset, offset + MAX_CARD_ISSUES)
-        const body: components['schemas']['IssueCardsRequest'] = { issue_ids: chunk }
-        const response = await client.post<components['schemas']['IssueCardsResponse'], typeof body>(
-          '/v2/issues/cards',
-          body,
-        )
+        const response = await typedOperation(client, 'post', '/api/v2/issues/cards', {
+          body: { issue_ids: chunk },
+        })
         cards.push(...response.items)
       }
       return cards
@@ -88,17 +80,17 @@ export function createIssueCardsApi(client: HttpClient) {
      * out-of-Roll issues remain writable by their owner.
      */
     patchIssue: async (issueId: number, mutation: DirectIssueMutation): Promise<IssueReadRateResponse> => {
-      const body: components['schemas']['IssueReadRateRequest'] & { issue_number_alias?: string | null } = {
+      const body: components['schemas']['IssueReadRateRequest'] = {
         idempotency_key: mutation.idempotencyKey,
         source: 'direct',
       }
       if (mutation.status != null) body.status = mutation.status
       if (mutation.rating != null) body.rating = mutation.rating
       if (mutation.issueNumberAliasProvided) body.issue_number_alias = mutation.issueNumberAlias ?? null
-      return client.patch<IssueReadRateResponse, typeof body>(
-        `/v2/issues/${encodeURIComponent(String(issueId))}`,
+      return typedOperation(client, 'patch', '/api/v2/issues/{issue_id}', {
+        path: { issue_id: issueId },
         body,
-      )
+      })
     },
   }
 }
