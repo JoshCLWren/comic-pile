@@ -1,8 +1,147 @@
 use super::{tests::skip_inputs, *};
 use crate::{
-    option_inputs::{Prerequisite as OptionPrerequisite, ReadingEntry},
-    reading_inputs::{ReadingIssue, ReadingThread},
+    option_inputs::{Prerequisite as OptionPrerequisite, ReadingEntry, ReadingList},
+    reading_inputs::{ReadingIssue, ReadingThread, StoredThreadEligibility},
 };
+
+/// One active Thread in natural position order, with a live Queue row so the
+/// frontier projections include it.
+fn thread_inputs(issues: &[(i32, i32, &str)]) -> OptionInputs {
+    let mut source = OptionInputs::default();
+    source.core.threads.push(ReadingThread {
+        id: 1,
+        status: "active".into(),
+        title: "A".into(),
+    });
+    source.core.issues = issues
+        .iter()
+        .map(|&(id, position, status)| ReadingIssue {
+            id,
+            thread_id: 1,
+            position,
+            status: status.into(),
+            issue_number: position.to_string(),
+            on_sale_date: None,
+        })
+        .collect();
+    source.core.stored.push(StoredThreadEligibility {
+        thread_id: 1,
+        next_issue_id: None,
+        is_blocked: false,
+        queue_position: 1,
+    });
+    source
+}
+
+/// Every consumer of the one frontier authority must choose the same issue:
+/// the selector, the Roll/audit projection and the eligibility evaluator.
+fn assert_frontier_sequence(mut source: OptionInputs, expected: &[i32]) {
+    for &next in expected {
+        let validated = ValidatedReadingInputs::new(source.clone(), &BTreeMap::new()).unwrap();
+        assert_eq!(validated.next_unread_by_thread().get(&1).copied(), Some(next));
+        let frontiers = validated.frontier_blockers().unwrap();
+        let frontier = frontiers
+            .iter()
+            .find(|frontier| frontier.thread_id == 1)
+            .unwrap_or_else(|| panic!("thread 1 has no frontier: {frontiers:?}"));
+        assert_eq!(frontier.issue_id, next);
+        assert!(frontier.unsatisfied.is_empty(), "{frontier:?}");
+        assert!(frontier.release_date.is_none(), "{frontier:?}");
+        let evaluated = crate::reading_eligibility::evaluate(&validated).unwrap();
+        assert_eq!(evaluated[&1].next_issue_id, Some(next));
+        assert!(evaluated[&1].eligible, "{:?}", evaluated[&1]);
+        source
+            .core
+            .issues
+            .iter_mut()
+            .find(|issue| issue.id == next)
+            .unwrap()
+            .status = "read".into();
+    }
+}
+
+#[test]
+fn reversed_strict_pair_keeps_the_authored_frontier_and_natural_fallback() {
+    // The owner's Black Hammer shape with unmodified natural positions:
+    // natural #12 -> unlisted #12.5 -> #13, authored #13 -> read gap -> #12.
+    let mut source = thread_inputs(&[
+        (112, 1, "unread"), // #12
+        (113, 2, "unread"), // #12.5, unlisted
+        (114, 3, "unread"), // #13
+    ]);
+    source.core.threads.push(ReadingThread {
+        id: 2,
+        status: "active".into(),
+        title: "B".into(),
+    });
+    source.core.issues.push(ReadingIssue {
+        id: 200,
+        thread_id: 2,
+        position: 1,
+        status: "read".into(),
+        issue_number: "1".into(),
+        on_sale_date: None,
+    });
+    source.core.stored.push(StoredThreadEligibility {
+        thread_id: 2,
+        next_issue_id: None,
+        is_blocked: false,
+        queue_position: 2,
+    });
+    source.lists.push(ReadingList {
+        list_id: 9,
+        mode: "strict".into(),
+        name: "Black Hammer".into(),
+        entries: [114, 200, 112]
+            .into_iter()
+            .map(|issue_id| ReadingEntry {
+                issue_id,
+                gate: "none".into(),
+                skipped: false,
+            })
+            .collect(),
+        overlap_decisions: vec![],
+    });
+    let snapshot = Snapshot::from_inputs(&source, &BTreeMap::new());
+    let edges = constraint_edges(&snapshot).unwrap();
+    let has_fallback = edges
+        .iter()
+        .any(|edge| edge.source_issue_id == 112 && edge.target_issue_id == 113);
+    assert!(has_fallback, "the natural #12 -> #12.5 fallback must survive: {edges:?}");
+    let vetoes_authored = edges
+        .iter()
+        .any(|edge| edge.source_issue_id == 113 && edge.target_issue_id == 114);
+    assert!(!vetoes_authored, "the fallback must not veto the authored #13 frontier: {edges:?}");
+    assert_frontier_sequence(source, &[114, 112, 113]);
+}
+
+#[test]
+fn consistent_overlapping_strict_lists_share_one_authored_frontier() {
+    let mut source = thread_inputs(&[
+        (11, 1, "unread"),
+        (12, 2, "unread"),
+        (13, 3, "unread"),
+        (14, 4, "unread"),
+    ]);
+    for (list_id, entries) in [(9, vec![11, 13]), (10, vec![12, 13, 14])] {
+        source.lists.push(ReadingList {
+            list_id,
+            mode: "strict".into(),
+            name: format!("List {list_id}"),
+            entries: entries
+                .into_iter()
+                .map(|issue_id| ReadingEntry {
+                issue_id,
+                gate: "none".into(),
+                skipped: false,
+            })
+                .collect(),
+            overlap_decisions: vec![],
+        });
+    }
+    assert_frontier_sequence(source, &[11, 12, 13, 14]);
+}
+
 #[test]
 fn strict_authoring_precedes_indirect_natural_paths_on_every_frontier() {
     let mut source = skip_inputs(&[], &[4, 2]);

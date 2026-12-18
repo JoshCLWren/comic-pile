@@ -77,6 +77,25 @@ async fn black_hammer_authored_order_beats_partially_covered_natural_positions()
     assert_eq!(entries[2]["issue_id"], json!(twelve));
     assert_ne!(entries[2]["availability"], "available", "{reader:?}");
 
+    // The boundary explanation consumes the same authored frontier; it must
+    // not re-introduce a natural-first #12 while #13 is the strict frontier.
+    let boundary_path = "/api/v2/reading-boundaries";
+    let boundary_key = black_hammer.to_string();
+    let (status, boundary) = send(
+        &state,
+        post(
+            boundary_path,
+            &token,
+            &csrf,
+            Some(json!({"thread_ids": [black_hammer]})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{boundary:?}");
+    let explanation = &boundary["threads"][&boundary_key];
+    assert_eq!(explanation["state"], "available", "{boundary:?}");
+    assert_eq!(explanation["next"]["issue"]["issue_id"], json!(thirteen), "{boundary:?}");
+
     // The authored reverse is valid, but an explicit contradiction is not.
     let (status, rejected) = send(
         &state,
@@ -126,6 +145,24 @@ async fn black_hammer_authored_order_beats_partially_covered_natural_positions()
     assert_eq!(status, StatusCode::OK);
     assert_eq!(future_detail["next_unread_issue_id"], json!(thirteen));
     assert_eq!(future_detail["is_blocked"], true);
+    let (status, future_boundary) = send(
+        &state,
+        post(
+            boundary_path,
+            &token,
+            &csrf,
+            Some(json!({"thread_ids": [black_hammer]})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{future_boundary:?}");
+    let future_explanation = &future_boundary["threads"][&boundary_key];
+    assert_eq!(future_explanation["state"], "blocked", "{future_boundary:?}");
+    assert_eq!(
+        future_explanation["next"]["issue"]["issue_id"],
+        json!(thirteen),
+        "a future release must not substitute #12 for the strict frontier: {future_boundary:?}"
+    );
     conn.execute(
         "UPDATE issues SET on_sale_date = NULL WHERE id = $1",
         &[&thirteen],
@@ -163,6 +200,22 @@ async fn black_hammer_authored_order_beats_partially_covered_natural_positions()
         assert_eq!(status, StatusCode::OK, "{roll:?}");
         assert_eq!(roll["graph_status"], "ok", "{roll:?}");
         assert_eq!(roll["issue_ids"], json!([expected]), "{roll:?}");
+        let (status, boundary) = send(
+            &state,
+            post(
+                boundary_path,
+                &token,
+                &csrf,
+                Some(json!({"thread_ids": [black_hammer]})),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{boundary:?}");
+        assert_eq!(
+            boundary["threads"][&boundary_key]["next"]["issue"]["issue_id"],
+            json!(expected),
+            "Roll and the boundary must agree: {boundary:?}"
+        );
         if expected != unlisted {
             conn.execute(
                 "UPDATE issues SET status = 'read' WHERE id = $1",
