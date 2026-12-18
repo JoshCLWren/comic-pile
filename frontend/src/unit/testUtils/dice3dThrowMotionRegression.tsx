@@ -1,8 +1,10 @@
 import { act, render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import Dice3D from '../../components/Dice3D'
+import { DiceArtLayer } from '../../components/diceArtLayer'
 import { SPIN_DURATION_MS, getSettledFaceRotation } from '../../components/diceMotion'
 import {
+  MIN_THROW_LANDING_MS,
   quaternionAngleBetween,
   quaternionFromEuler,
 } from '../../components/diceThrowMotion'
@@ -121,16 +123,25 @@ export function registerDice3DThrowMotionRegression() {
 
       const steps: number[] = []
       let previous = poseQuaternion()
+      let settledAt: number | null = null
       for (let at = 1216; at <= 1200 + SPIN_DURATION_MS + 16; at += 16) {
         frames.tick(at)
         const current = poseQuaternion()
         steps.push(quaternionAngleBetween(previous, current))
         previous = current
+        if (onSettled.mock.calls.length > 0) {
+          settledAt = at
+          break
+        }
       }
       expect(onSettled).toHaveBeenCalledExactlyOnceWith(9, 5)
+      expect(settledAt).not.toBeNull()
+      // Launch began one frame before the first tick (984); the prompt landing
+      // must finish within the 500 ms envelope plus one rendered frame.
+      expect(settledAt ?? 0).toBeLessThanOrEqual(984 + SPIN_DURATION_MS + 16)
       expect(steps[0]).toBeGreaterThan(0)
-      expect(Math.max(...steps)).toBeLessThan(0.35)
-      expect(steps.at(-2) ?? 0).toBeLessThan(steps[0])
+      expect(Math.max(...steps)).toBeLessThan(0.65)
+      expect(steps.at(-1) ?? 0).toBeLessThan(steps[0])
       unmount()
     })
 
@@ -191,6 +202,165 @@ export function registerDice3DThrowMotionRegression() {
           unmount()
         }
       }
+    })
+
+    it('settles prompt responses at the 500 ms launch deadline within one frame', () => {
+      const target = getSettledFaceRotation(4, 6, null)
+
+      // Response available before the first render.
+      const beforeFrames = frameDriver()
+      const beforeSettled = vi.fn()
+      const before = render(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={beforeSettled}
+          spin={{ token: 21, face: 4 }}
+        />,
+      )
+      beforeFrames.tick(1000)
+      beforeFrames.tick(1480)
+      expect(beforeSettled).not.toHaveBeenCalled()
+      beforeFrames.tick(1496)
+      expect(beforeSettled).not.toHaveBeenCalled()
+      beforeFrames.tick(1512)
+      expect(beforeSettled).toHaveBeenCalledExactlyOnceWith(21, 4)
+      expect(pose()).toEqual(target)
+      before.unmount()
+
+      // Response promptly during motion, 100 ms after launch.
+      const promptFrames = frameDriver()
+      const promptSettled = vi.fn()
+      const prompt = render(
+        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={promptSettled} />,
+      )
+      promptFrames.tick(1000)
+      prompt.rerender(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={promptSettled}
+          spin={{ token: 22, face: 4 }}
+        />,
+      )
+      promptFrames.tick(1100)
+      expect(promptSettled).not.toHaveBeenCalled()
+      for (let at = 1116; at <= 1484; at += 16) promptFrames.tick(at)
+      expect(promptSettled).toHaveBeenCalledExactlyOnceWith(22, 4)
+      expect(pose()).toEqual(target)
+      prompt.unmount()
+
+      // Response partway through, 250 ms after launch.
+      const partFrames = frameDriver()
+      const partSettled = vi.fn()
+      const part = render(
+        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={partSettled} />,
+      )
+      partFrames.tick(1000)
+      part.rerender(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={partSettled}
+          spin={{ token: 23, face: 4 }}
+        />,
+      )
+      partFrames.tick(1250)
+      expect(partSettled).not.toHaveBeenCalled()
+      partFrames.tick(1474)
+      expect(partSettled).not.toHaveBeenCalled()
+      partFrames.tick(1490)
+      expect(partSettled).toHaveBeenCalledExactlyOnceWith(23, 4)
+      expect(pose()).toEqual(target)
+      part.unmount()
+    })
+
+    it('converges smoothly for a response after the 500 ms deadline without snapping or restarting', () => {
+      const frames = frameDriver()
+      const onSettled = vi.fn()
+      const responseAt = 1600
+      const { rerender, unmount } = render(
+        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={onSettled} />,
+      )
+      for (let at = 1000; at <= 1600; at += 16) frames.tick(at)
+      frames.tick(responseAt)
+      const preResponse = poseQuaternion()
+      rerender(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={onSettled}
+          spin={{ token: 31, face: 5 }}
+        />,
+      )
+      frames.tick(responseAt)
+      expect(quaternionAngleBetween(preResponse, poseQuaternion())).toBeLessThan(1e-6)
+      expect(onSettled).not.toHaveBeenCalled()
+
+      const steps: number[] = []
+      let previous = poseQuaternion()
+      let settledAt: number | null = null
+      for (let at = responseAt + 16; at <= responseAt + SPIN_DURATION_MS + 16; at += 16) {
+        frames.tick(at)
+        const current = poseQuaternion()
+        steps.push(quaternionAngleBetween(previous, current))
+        previous = current
+        if (onSettled.mock.calls.length > 0) {
+          settledAt = at
+          break
+        }
+      }
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(31, 5)
+      expect(settledAt).not.toBeNull()
+      const landingMs = (settledAt ?? 0) - responseAt
+      expect(landingMs).toBeGreaterThanOrEqual(MIN_THROW_LANDING_MS)
+      expect(landingMs).toBeLessThan(SPIN_DURATION_MS)
+      expect(steps.length).toBeGreaterThan(4)
+      expect(steps[0]).toBeGreaterThan(0)
+      expect(Math.max(...steps)).toBeLessThan(0.65)
+      expect(steps.at(-1) ?? 0).toBeLessThan(steps[0])
+      expect(pose()).toEqual(getSettledFaceRotation(5, 6, null))
+      unmount()
+    })
+
+    it('updates the final rendered pose and art before the settle callback', () => {
+      const frames = frameDriver()
+      const updateSpy = vi.spyOn(DiceArtLayer.prototype, 'update')
+      const target = getSettledFaceRotation(4, 6, null)
+      let checkedInsideCallback = false
+      const onSettled = vi.fn(() => {
+        const mesh = diceMock.lastMesh
+        expect(mesh?.rotation.x).toBe(target.x)
+        expect(mesh?.rotation.y).toBe(target.y)
+        expect(mesh?.rotation.z).toBe(target.z)
+        expect(updateSpy).toHaveBeenCalled()
+        expect(updateSpy.mock.calls.at(-1)?.[0]).toBe(mesh)
+        checkedInsideCallback = true
+      })
+      const { container, unmount } = render(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={onSettled}
+          spin={{ token: 41, face: 4 }}
+        />,
+      )
+      frames.tick(1000)
+      for (let at = 1016; at <= 1000 + SPIN_DURATION_MS + 16; at += 16) frames.tick(at)
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(41, 4)
+      expect(checkedInsideCallback).toBe(true)
+      expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'settled')
+      unmount()
     })
   })
 }
