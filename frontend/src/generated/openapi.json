@@ -24019,7 +24019,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for removing read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-marker-removals` — mark many issues unread atomically.",
         "tags": [
           "issues"
         ],
@@ -24071,7 +24071,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for creating read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-markers` — mark many issues read atomically.",
         "tags": [
           "issues"
         ],
@@ -24122,7 +24122,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for fetching a bulk issue-read operation.",
+        "summary": "`GET /api/v2/issue-read-operations/{operation_id}` — fetch one bulk operation.",
         "tags": [
           "issues"
         ],
@@ -24176,7 +24176,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for undoing a bulk issue-read operation.",
+        "summary": "`POST /api/v2/issue-read-operations/{operation_id}/undo` — undo a bulk operation.",
         "tags": [
           "issues"
         ],
@@ -24632,7 +24632,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for setting an issue position.",
+        "summary": "`PUT /api/v2/issues/{issue_id}/position` — move an issue within its thread.",
         "tags": [
           "issues"
         ],
@@ -24679,7 +24679,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for deleting an issue read marker.",
+        "summary": "`DELETE /api/v2/issues/{issue_id}/read-markers` — mark one issue unread.",
         "tags": [
           "issues"
         ],
@@ -24724,7 +24724,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for creating an issue read marker.",
+        "summary": "`POST /api/v2/issues/{issue_id}/read-markers` — mark one issue read.",
         "tags": [
           "issues"
         ],
@@ -24775,7 +24775,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for reader context.",
+        "summary": "`GET /api/v2/issues/{issue_id}/reader-context`",
         "tags": [
           "issues"
         ],
