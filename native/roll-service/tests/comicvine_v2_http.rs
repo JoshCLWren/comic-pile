@@ -3927,7 +3927,7 @@ async fn import_series_orders_numbered_issues_naturally_and_marks_all_read() {
 async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-series-cycle").await;
     set_key(true);
-    let (issue_one, issue_ten) = {
+    {
         let conn = state.pool.get().await.unwrap();
         let thread_id: i32 = conn
             .query_one(
@@ -3984,8 +3984,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         )
         .await
         .unwrap();
-        (issue_one, issue_ten)
-    };
+    }
 
     let snapshot = "SELECT jsonb_build_array(
         (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM threads t),
