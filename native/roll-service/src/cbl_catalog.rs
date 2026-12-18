@@ -637,13 +637,14 @@ fn normalize_query(raw: Option<&str>) -> Result<Option<String>, CatalogError> {
     path = "/api/v1/issue-identity/cbl-sources/folders",
     params(CBLFolderListQuery),
     responses(
-        (status = 200, body = CBLFolderListingResponse),
-        (status = 400, body = CBLErrorResponse),
-        (status = 404, body = CBLErrorResponse),
-        (status = 422, body = ValidationErrorResponse),
-        (status = 503, body = CBLErrorResponse),
+        (status = 200, description = "Folder listing with breadcrumbs and list counts", body = CBLFolderListingResponse),
+        (status = 400, description = "Invalid folder path", body = CBLErrorResponse),
+        (status = 404, description = "Folder not found", body = CBLErrorResponse),
+        (status = 422, description = "Query failed validation", body = ValidationErrorResponse),
+        (status = 503, description = "CBL catalog temporarily unavailable", body = CBLErrorResponse),
     ),
     tag = "issue-identity",
+    security(("HTTPBearer" = []))
 )]
 pub async fn list_cbl_source_folders(
     _user: AuthenticatedUser,
@@ -681,13 +682,14 @@ pub async fn list_cbl_source_folders(
     path = "/api/v1/issue-identity/cbl-sources/browse",
     params(CBLCatalogBrowseQuery),
     responses(
-        (status = 200, body = CBLCatalogBrowseResponse),
-        (status = 400, body = CBLErrorResponse),
-        (status = 404, body = CBLErrorResponse),
-        (status = 422, body = ValidationErrorResponse),
-        (status = 503, body = CBLErrorResponse),
+        (status = 200, description = "Browsed or searched CBL catalog page", body = CBLCatalogBrowseResponse),
+        (status = 400, description = "Invalid folder path", body = CBLErrorResponse),
+        (status = 404, description = "Folder not found", body = CBLErrorResponse),
+        (status = 422, description = "Query failed validation", body = ValidationErrorResponse),
+        (status = 503, description = "CBL catalog temporarily unavailable", body = CBLErrorResponse),
     ),
     tag = "issue-identity",
+    security(("HTTPBearer" = []))
 )]
 pub async fn browse_cbl_source_catalog(
     _user: AuthenticatedUser,
