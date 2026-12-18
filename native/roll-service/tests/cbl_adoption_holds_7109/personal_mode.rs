@@ -1,6 +1,8 @@
 use super::*;
 
 async fn assert_queue_entries(state: &Arc<AppState>, token: &str, csrf: &str, list_id: i64) {
+    // custom_cbl_entries.list_id is int4; bind an int4, not the JSON i64.
+    let list_id = i32::try_from(list_id).expect("custom CBL list id fits int4");
     let conn = db::checkout(state).await.unwrap();
     let thread_ids: Vec<i32> = conn
         .query(
