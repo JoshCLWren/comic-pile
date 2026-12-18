@@ -6,7 +6,7 @@
 
 use axum::Json;
 use serde::Serialize;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 static START_INSTANT: OnceLock<Instant> = OnceLock::new();
@@ -73,7 +73,10 @@ pub async fn get_metrics() -> Json<StartupMetricsResponse> {
 
 /// Mounts the startup metrics read from its annotated handler, so the served
 /// route and the published contract come from one declaration (#6765).
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<crate::AppState>> {
+pub(crate) fn contract_routes<S>() -> utoipa_axum::router::OpenApiRouter<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
     utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(get_metrics))
 }
 
@@ -101,7 +104,7 @@ mod tests {
     /// bearer requirement and no other operation.
     #[test]
     fn contract_is_registered_from_the_handler() {
-        let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
+        let doc = serde_json::to_value(super::contract_routes::<()>().into_openapi()).unwrap();
         let operation = &doc["paths"]["/api/metrics"]["get"];
         assert_eq!(operation["operationId"], "get_metrics");
         assert!(operation.get("security").is_none());

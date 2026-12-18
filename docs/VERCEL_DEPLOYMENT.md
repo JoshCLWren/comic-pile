@@ -146,11 +146,8 @@ per-owner ownership rules still apply.
 ComicVine issue hydration is no longer a scheduled job. The ComicVine
 metadata-repair GitHub Actions workflow (schedule, repository dispatch and
 manual run), the maintenance drain/backfill endpoints and the repair-dispatch
-token are removed. `vercel.json` still declares a legacy daily
-`/api/v2/maintenance/comicvine-metadata-repairs` cron, but no native route is
-registered for that path, so the invocation falls through to the Rust 404; it is
-inert configuration, not an active repair path. `CRON_SECRET` is still required
-only by the unrelated release-sync cron above. Hydration happens inside the
+token are removed. `vercel.json` schedules only the release-sync cron above.
+`CRON_SECRET` is required for release sync. Hydration happens inside the
 exact issue map/remap request or the explicit authenticated `metadata:refresh`
 (Retry) request; an incomplete confirmed identity reports `needs_hydration` and
 remains recoverable without remapping. No polling or automatic retry loop remains.
