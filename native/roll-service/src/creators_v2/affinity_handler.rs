@@ -137,7 +137,7 @@ impl From<&FamilyReport> for FamilyBacktestDto {
     fn from(report: &FamilyReport) -> Self {
         let (model, single_namespace) = model_fields(&report.model);
         Self {
-            family: family_name(report.family).to_string(),
+            family: family_name(&report.family).to_string(),
             status: backtest_status_str(report.status).to_string(),
             model: model.to_string(),
             single_namespace,
