@@ -45,7 +45,7 @@ pub(super) fn assign_group_counts(sizes: &[usize]) -> Option<(usize, usize)> {
 /// group. Returns `(train_end, validation_end)` row indexes into the
 /// chronologically sorted rows, or `None` when any section would be empty
 /// or the history is below `MIN_BACKTEST_ROWS`.
-pub(super) fn chronological_split(rows: &[PreparedRow]) -> Option<(usize, usize)> {
+pub(crate) fn chronological_split(rows: &[PreparedRow]) -> Option<(usize, usize)> {
     if rows.len() < MIN_BACKTEST_ROWS {
         return None;
     }
@@ -85,7 +85,7 @@ fn series_group_key(row: &PreparedRow) -> String {
 /// as the chronological split. Rows inside each fold keep
 /// chronological order. `None` when the history is below
 /// `MIN_BACKTEST_ROWS` or fewer than three series groups exist.
-pub(super) fn series_grouped_split(
+pub(crate) fn series_grouped_split(
     rows: &[PreparedRow],
 ) -> Option<(Vec<PreparedRow>, Vec<PreparedRow>, Vec<PreparedRow>)> {
     if rows.len() < MIN_BACKTEST_ROWS {
