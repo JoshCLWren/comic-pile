@@ -510,6 +510,57 @@ async fn create_validation_matches_the_fastapi_422_envelope() {
     assert_eq!(count, 0, "rejected requests must not write");
 }
 
+#[tokio::test]
+async fn create_rejects_null_and_non_object_creator_credits() {
+    let ctx = setup("lccreatecredits").await;
+
+    // Test explicit null for manual_creator_credits - should give list_type error
+    let (status1, body1) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads",
+        Some(json!({
+            "title": "Test Series",
+            "issues_remaining": 1,
+            "manual_creator_credits": null
+        })),
+    )
+    .await;
+    assert_eq!(status1, StatusCode::UNPROCESSABLE_ENTITY, "{body1:?}");
+    assert_eq!(body1["errors"][0]["field"], "body.manual_creator_credits");
+    assert_eq!(body1["errors"][0]["type"], "list_type");
+
+    // Test non-object array item - should give dict_type error
+    let (status2, body2) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads",
+        Some(json!({
+            "title": "Test Series 2",
+            "issues_remaining": 1,
+            "manual_creator_credits": [42]
+        })),
+    )
+    .await;
+    assert_eq!(status2, StatusCode::UNPROCESSABLE_ENTITY, "{body2:?}");
+    assert_eq!(body2["errors"][0]["field"], "body.manual_creator_credits.0");
+    assert_eq!(body2["errors"][0]["type"], "dict_type");
+
+    // Test omitted credits - should succeed with empty array
+    let (status3, body3) = call(
+        &ctx,
+        "POST",
+        "/api/v2/threads",
+        Some(json!({
+            "title": "Test Series 3",
+            "issues_remaining": 1
+        })),
+    )
+    .await;
+    assert_eq!(status3, StatusCode::CREATED, "{body3:?}");
+    assert_eq!(body3["manual_creator_credits"], json!([]));
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/v2/threads — AIP-133 standard Create (#5702)
 // ---------------------------------------------------------------------------

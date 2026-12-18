@@ -279,7 +279,10 @@ mod tests {
             credits["type"], "array",
             "credits must stay an array: {credits:?}"
         );
-        assert_eq!(credits["items"]["type"], "object");
+        assert_eq!(
+            credits["items"]["$ref"], "#/components/schemas/ManualCreatorCredit",
+            "credits must stay typed, not a raw-Value object: {credits:?}"
+        );
     }
 
     /// #5977/#5979: the canonical related-thread read is an AIP-122 nested
