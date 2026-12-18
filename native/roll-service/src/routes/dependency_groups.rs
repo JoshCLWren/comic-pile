@@ -8,15 +8,53 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    // The mounted v2 reading-order-group operations come from their handlers
-    // (#6762). The retired `groups:batch` and v1 group URLs stay unmounted and
-    // terminate at the Rust JSON 404 fallback; v2 is the membership authority.
-    router.merge(dependency_groups::contract_routes().split_for_parts().0)
+    router
+        // #5958: the retired `groups:batch` URL is pinned to an explicit 404
+        // with the other retired method pins below. It dispatches no
+        // application logic; v2 is the membership authority.
+        .route(
+            "/api/v2/threads/{thread_id}/reading-order-group-memberships",
+            get(dependency_groups::list_thread_groups),
+        )
+        // #5710: the v2 collection is the single reading-order-group CRUD
+        // authority. The retired v1 list/Get/PATCH/DELETE/detail paths are no
+        // longer mounted and terminate at the Rust JSON 404 fallback.
+        .route(
+            "/api/v2/readingOrderGroups",
+            get(dependency_groups::list_groups_v2),
+        )
+        .route(
+            "/api/v2/readingOrderGroups",
+            post(dependency_groups::create_group_v2),
+        )
+        .route(
+            "/api/v2/readingOrderGroups/{group_id}",
+            get(dependency_groups::get_group_v2),
+        )
+        .route(
+            "/api/v2/readingOrderGroups/{group_id}",
+            patch(dependency_groups::update_group_v2),
+        )
+        .route(
+            "/api/v2/readingOrderGroups/{group_id}",
+            delete(dependency_groups::delete_group_v2),
+        )
+        .route(
+            "/api/v2/reading-order-groups/{group_id}/members",
+            post(dependency_groups::add_member),
+        )
+        .route(
+            "/api/v2/reading-order-groups/{group_id}/issue-ranges",
+            post(dependency_groups::add_issue_range),
+        )
+        .route(
+            "/api/v2/reading-order-groups/{group_id}/members/{member_id}",
+            delete(dependency_groups::remove_member),
+        )
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    let mut doc = crate::dependency_groups::contract_routes().into_openapi();
-    // `resolveMemberships` is documented by the #6756 thread/queue slice.
-    doc = doc.merge_from(crate::dependency_groups::dependency_groups_v2_openapi());
+    let mut doc = crate::dependency_groups::dependency_groups_v2_openapi();
+    doc = doc.merge_from(crate::dependency_groups::reading_order_groups_v2_openapi());
     doc
 }
