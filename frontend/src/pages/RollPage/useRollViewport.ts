@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { requestSemanticScroll } from '../../scroll/scrollCoordinator'
 import { isFunction } from '../../utils/runtimeChecks'
+import type { RatingExitIntent } from './rateTransition'
 
 /**
  * Resolve the scroll behavior for Roll-page viewport transitions. Smooth
@@ -18,6 +19,12 @@ function scrollBehavior(): 'auto' | 'smooth' {
 
 interface UseRollViewportParams {
   isRatingView: boolean
+  /**
+   * Reads and consumes the exit intent recorded by the Rate workspace. Called
+   * only when the workspace actually closes, so a failed save that leaves Rate
+   * open cannot spend the intent.
+   */
+  takeExitIntent?: () => RatingExitIntent
 }
 
 /**
@@ -29,7 +36,7 @@ interface UseRollViewportParams {
  * settling route restore — a deferred transition applies once the restore
  * ends instead of fighting it.
  */
-export function useRollViewport({ isRatingView }: UseRollViewportParams) {
+export function useRollViewport({ isRatingView, takeExitIntent }: UseRollViewportParams) {
   const mainDieRef = useRef<HTMLButtonElement>(null)
   const ratingViewTopRef = useRef<HTMLDivElement>(null)
   const prevIsRatingViewRef = useRef(isRatingView)
@@ -55,18 +62,23 @@ export function useRollViewport({ isRatingView }: UseRollViewportParams) {
     prevIsRatingViewRef.current = isRatingView
 
     if (wasRatingView && !isRatingView) {
-      // Instant anchor: the die must be in position on the first visible Roll
-      // frame. Keep the single-owner semantic-scroll contract (no timer, no
-      // competing scroll call) and do not animate the viewport.
+      // A committed save anchors instantly: the die must be in position on the
+      // first visible Roll frame. Dismissals keep the playful smooth return
+      // (instant only under reduced motion). Both keep the single-owner
+      // semantic-scroll contract: no timer and no competing scroll call.
+      const committed = takeExitIntent?.() === 'committed'
       requestSemanticScroll(() => {
-        mainDieRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' })
+        mainDieRef.current?.scrollIntoView({
+          behavior: committed ? 'auto' : scrollBehavior(),
+          block: 'start',
+        })
       })
       return
     }
     if (entersRatingView) {
       scrollToRatingStart()
     }
-  }, [isRatingView, scrollToRatingStart])
+  }, [isRatingView, scrollToRatingStart, takeExitIntent])
 
   return { mainDieRef, ratingViewTopRef, scrollToDice, scrollToRatingStart }
 }
