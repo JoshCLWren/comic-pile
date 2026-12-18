@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { CblComparisonList } from '../components/CblComparisonList'
@@ -118,5 +118,34 @@ describe('CblComparisonList', () => {
     expect(row).toHaveTextContent('1 duplicate source position counts once')
     expect(row).toHaveTextContent('1 source comic is not in this list')
     expect(row).toHaveTextContent('Order not comparable')
+  })
+
+  it('uses a plain source label when the stored name is a metadata tag or raw path', () => {
+    renderList([
+      candidate({
+        list_id: 11,
+        list_name: '[Marvel].cbl',
+        source_path: '',
+        score: 10,
+      }),
+      candidate({
+        list_id: 12,
+        list_name: '/mnt/bigdata/CBL-ReadingLists',
+        source_path: '/mnt/bigdata/CBL-ReadingLists',
+        score: 9,
+      }),
+    ])
+
+    for (const id of [11, 12]) {
+      const row = screen.getByTestId(`cbl-check-${id}`)
+      expect(row.querySelector('h5')).toHaveTextContent('CBL source')
+      expect(
+        within(row).getByRole('link', { name: 'View source list: CBL source' }),
+      ).toBeInTheDocument()
+      expect(row).not.toHaveTextContent('[Marvel]')
+      expect(row).not.toHaveTextContent('.cbl')
+      expect(row).not.toHaveTextContent('/mnt/bigdata')
+      expect(row).not.toHaveTextContent('CBL-ReadingLists')
+    }
   })
 })

@@ -323,7 +323,8 @@ pub fn list_reading_list_abandonments_documentation() {}
     responses(
         (status = 200, description = "Restored operation (idempotent on retry)", body = AbandonmentOperation),
         (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Abandonment not found for this reader")
+        (status = 404, description = "Abandonment not found for this reader"),
+        (status = 409, description = "Restored participation conflicts with current reading order; nothing changed")
     ),
     security(("HTTPBearer" = []))
 )]

@@ -8,11 +8,10 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        // #5718: canonical AIP-133 Create; the browser posts here with no
-        // trailing slash and no custom-method alias. #5956 retired the
-        // `/api/bug-reports/` and `/api/v1/bug-reports/` aliases.
-        .route("/api/v2/bugReports", post(bug_reports_create::create_v2))
+    // #5718: canonical AIP-133 Create; the browser posts here with no
+    // trailing slash and no custom-method alias. #5956 retired the
+    // `/api/bug-reports/` and `/api/v1/bug-reports/` aliases.
+    router.merge(bug_reports_create::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
