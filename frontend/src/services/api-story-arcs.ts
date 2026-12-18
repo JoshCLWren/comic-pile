@@ -1,6 +1,6 @@
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
-import type { CustomCBL } from './api-custom-cbl'
+import { typedOperation } from './typedOperation'
 
 export type StoryArcGroup = components['schemas']['StoryArcGroup']
 export type StoryArcGroupList = components['schemas']['StoryArcGroupList']
@@ -26,9 +26,14 @@ export interface StoryArcGroupPage {
 export function createStoryArcsApi(client: HttpClient) {
   return {
     listGroups: (page: StoryArcGroupPage = {}) =>
-      client.get<StoryArcGroupList>('/v2/storyArcGroups', { params: page }),
+      typedOperation(client, 'get', '/api/v2/storyArcGroups', {
+        query: {
+          ...(page.page_size === undefined ? {} : { page_size: page.page_size }),
+          ...(page.page_token == null ? {} : { page_token: page.page_token }),
+        },
+      }),
     createReadingList: (payload: StoryArcReadingListCreate) =>
-      client.post<CustomCBL>('/v2/storyArcGroups:createReadingList', payload),
+      typedOperation(client, 'post', '/api/v2/storyArcGroups:createReadingList', { body: payload }),
   }
 }
 
