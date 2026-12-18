@@ -20,6 +20,8 @@ const thread = {
   status: 'active',
   queue_position: 1,
   issues_remaining: 1,
+  manual_creator_credits: [],
+  tags: [],
 } as ThreadListItem
 
 describe('quiet shared dialogs (#6043)', () => {

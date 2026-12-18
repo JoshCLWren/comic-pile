@@ -57,6 +57,8 @@ function threadRow(id: number, title: string, status: MappingStatus): ThreadList
     blocking_reasons: [],
     created_at: '2026-01-01T00:00:00Z',
     last_activity_at: null,
+    manual_creator_credits: [],
+    tags: [],
     comicvine_mapping: {
       status,
       tracked_issue_count: 5,

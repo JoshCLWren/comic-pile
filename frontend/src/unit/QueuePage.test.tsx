@@ -55,7 +55,8 @@ function threadRow(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
   return {
     id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 5,
     total_issues: null, is_blocked: false, blocking_reasons: [],
-    created_at: '2024-01-01T00:00:00Z', last_activity_at: null, ...overrides,
+    created_at: '2024-01-01T00:00:00Z', last_activity_at: null,
+    manual_creator_credits: [], tags: [], ...overrides,
   }
 }
 

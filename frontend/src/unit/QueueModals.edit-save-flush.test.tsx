@@ -77,6 +77,8 @@ const EDITING_THREAD = {
   is_blocked: false,
   last_activity_at: null,
   status: 'active',
+  manual_creator_credits: [],
+  tags: [],
 } as ThreadListItem
 
 function Harness({ onEditSubmit, onCloseEdit = () => undefined }: {

@@ -55,6 +55,13 @@ const queueThread = (id: number, title: string, position: number) => ({
   status: 'active',
   queue_position: position,
   issues_remaining: 5,
+  total_issues: null,
+  is_blocked: false,
+  blocking_reasons: [] as string[],
+  created_at: '2024-01-01T00:00:00Z',
+  last_activity_at: null,
+  manual_creator_credits: [],
+  tags: [],
 })
 
 beforeEach(() => {

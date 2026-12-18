@@ -45,6 +45,7 @@ function threadRow(id: number, title: string, totalIssues: number): ThreadListIt
     id, title, status: id === 2 ? 'completed' : 'active', queue_position: id,
     issues_remaining: totalIssues, total_issues: totalIssues, is_blocked: false,
     blocking_reasons: [], created_at: '2024-01-01T00:00:00Z', last_activity_at: null,
+    manual_creator_credits: [], tags: [],
   }
 }
 
