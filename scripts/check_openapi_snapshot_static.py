@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Static pre-push guard for frontend/src/generated/openapi.json.
+r"""Static pre-push guard for frontend/src/generated/openapi.json.
 
 Validates the committed OpenAPI snapshot without cargo/node builds. It checks
 properties that the Node renderer (scripts/export_openapi_schema.mjs) owns
 deterministically: JSON parse, deep key ordering, local $ref resolution, and no
-unnecessary ``\\uXXXX`` unicode escapes. It does NOT attempt full semantic
+unnecessary ``\uXXXX`` unicode escapes. It does NOT attempt full semantic
 parity with the Rust/cargo generator.
 """
 
@@ -157,12 +157,12 @@ def check_required_properties(value: object, path: str = "$") -> list[str]:
 
 
 def check_unicode_escapes(text: str) -> list[str]:
-    """Return errors for unnecessary/unexpected \\uXXXX escape sequences.
+    r"""Return errors for unnecessary/unexpected \uXXXX escape sequences.
 
     The Node renderer uses JSON.stringify with literal unicode output
     (ensure_ascii=False equivalent), so printable unicode characters should not be
-    escaped as ``\\uXXXX``. JSON.stringify only emits ``\\uXXXX`` for control
-    characters; control chars are not expected in this snapshot. Any ``\\uXXXX``
+    escaped as ``\uXXXX``. JSON.stringify only emits ``\uXXXX`` for control
+    characters; control chars are not expected in this snapshot. Any ``\uXXXX``
     sequence is therefore reported as unexpected.
     """
     errors: list[str] = []
