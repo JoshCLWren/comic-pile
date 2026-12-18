@@ -193,8 +193,9 @@ describe('/reading-lists', () => {
     await settle(1)
     // The collection read carries progress and preview ids for every visible
     // list (#6721), so the index opens no reader projection and never fetches
-    // an arbitrary list detail route.
-    expectExact([CUSTOM_LISTS])
+    // an arbitrary list detail route. The builder's single preferred-default
+    // read (#7229) is the only other request.
+    expectExact([CUSTOM_LISTS, USER_PREFERENCES])
   })
 })
 
@@ -208,10 +209,11 @@ describe('/reading-lists/:id', () => {
     // Release subscriptions live on the canonical List (#3678), so the editor
     // also reads its sources and follow candidates once each.
     // The editor reads abandonment history for the reversible restore affordance.
+    // The builder reads the preferred default list mode once per mount (#7229).
     expectExact([
       CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_READER, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO,
       CUSTOM_LIST_SEVEN_RELEASE_SOURCES, CUSTOM_LIST_SEVEN_RELEASE_CANDIDATES,
-      CUSTOM_LIST_SEVEN_ABANDONMENTS,
+      CUSTOM_LIST_SEVEN_ABANDONMENTS, USER_PREFERENCES,
     ])
   })
 })
