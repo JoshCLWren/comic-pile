@@ -49,9 +49,11 @@ pub(super) async fn persist(
     // Separate statements let ON CONFLICT losers see the winning row at READ COMMITTED.
     tx.execute(
         "INSERT INTO global_comicvine_series_mappings
-             (identity_key, external_identity_id, edition_key, publisher_key, volume_key, status, provenance_source)
+             (identity_key, external_identity_id, edition_key, publisher_key, volume_key, status, provenance_source,
+              decided_by_user_id, decided_at)
          SELECT 'identity:comicvine:series:' || external_id, id,
-                'series-edition:comicvine:' || external_id, $4, external_id, 'confirmed', 'user_series_confirmation'
+                'series-edition:comicvine:' || external_id, $4, external_id, 'confirmed', 'user_series_confirmation',
+                $2, NOW()
          FROM external_identities
          WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'series'
            AND EXISTS (SELECT 1 FROM thread_external_series_mappings m JOIN threads t ON t.id = m.thread_id
@@ -60,6 +62,8 @@ pub(super) async fn persist(
          ON CONFLICT (external_identity_id) DO UPDATE SET
            status = 'confirmed',
            provenance_source = EXCLUDED.provenance_source,
+           decided_by_user_id = EXCLUDED.decided_by_user_id,
+           decided_at = NOW(),
            updated_at = NOW()
          WHERE global_comicvine_series_mappings.status IS DISTINCT FROM 'confirmed'",
         &[&series_id, &user_id, &thread_ids, &publisher_key],
@@ -81,10 +85,12 @@ pub(super) async fn persist(
     tx.execute(
         "INSERT INTO global_comicvine_issue_mappings
              (identity_key, external_identity_id, edition_key, series_mapping_id,
-              publisher_key, volume_key, issue_number_key, status, provenance_source)
+              publisher_key, volume_key, issue_number_key, status, provenance_source,
+              decided_by_user_id, decided_at)
          SELECT 'identity:comicvine:issue:' || e.external_id, e.id,
                 'issue-edition:comicvine:' || e.external_id, p.id, p.publisher_key,
-                v.external_id, public.normalize_comicvine_issue_label(e.metadata_json->>'issue_number'), 'confirmed', 'user_series_confirmation'
+                v.external_id, public.normalize_comicvine_issue_label(e.metadata_json->>'issue_number'), 'confirmed', 'user_series_confirmation',
+                $4, NOW()
          FROM external_identities e
          JOIN external_identities v ON v.id = $1 AND v.provider = 'comicvine' AND v.entity_type = 'series'
          JOIN global_comicvine_series_mappings p ON p.external_identity_id = v.id AND p.status = 'confirmed'
@@ -99,6 +105,8 @@ pub(super) async fn persist(
          ON CONFLICT (external_identity_id) DO UPDATE SET
            status = 'confirmed',
            provenance_source = EXCLUDED.provenance_source,
+           decided_by_user_id = EXCLUDED.decided_by_user_id,
+           decided_at = NOW(),
            updated_at = NOW()
          WHERE global_comicvine_issue_mappings.status IS DISTINCT FROM 'confirmed'
            AND global_comicvine_issue_mappings.series_mapping_id = EXCLUDED.series_mapping_id",
@@ -392,7 +400,7 @@ mod tests {
             async {
                 let tx = second.transaction().await.expect("sibling transaction");
                 let result =
-                    crate::comicvine_v2::issue_import::record_series_mapping(&tx, 10, 10).await;
+                    crate::comicvine_v2::issue_import::record_series_mapping(&tx, 1, 10, 10).await;
                 if result.is_ok() {
                     tx.commit().await.expect("sibling commit");
                 }

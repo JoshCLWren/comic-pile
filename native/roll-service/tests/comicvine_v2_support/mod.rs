@@ -70,11 +70,64 @@ pub async fn setup_user_with(
     let guard = test_support::reset_for_test(&state).await;
     let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
     let (token, csrf, user_id) = register_user(&state, &username).await;
+    {
+        let connection = state.pool.get().await.expect("editor connection");
+        connection
+            .execute(
+                "UPDATE users SET is_admin = true, can_edit_comicvine = true WHERE id = $1",
+                &[&user_id],
+            )
+            .await
+            .expect("grant test editor authority");
+    }
     (state, token, csrf, user_id, guard)
 }
 
 pub async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
     comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
+}
+
+/// Add another authenticated user to the current test database with explicit
+/// admin/edit flags. The caller holds the reset guard from `setup_user`.
+pub async fn add_user(
+    state: &Arc<AppState>,
+    prefix: &str,
+    is_admin: bool,
+    can_edit: bool,
+) -> (String, String, i32) {
+    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
+    let (token, csrf, user_id) = register_user(state, &username).await;
+    let connection = state.pool.get().await.expect("add user connection");
+    connection
+        .execute(
+            "UPDATE users SET is_admin = $2, can_edit_comicvine = $3 WHERE id = $1",
+            &[&user_id, &is_admin, &can_edit],
+        )
+        .await
+        .expect("set add-user authority");
+    (token, csrf, user_id)
+}
+
+/// Add an authenticated user with an explicit numeric id so authority rank
+/// tests do not depend on the shared sequence.
+pub async fn add_user_with_id(
+    state: &Arc<AppState>,
+    id: i32,
+    prefix: &str,
+    is_admin: bool,
+    can_edit: bool,
+) -> (String, String, i32) {
+    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
+    let (token, csrf, seeded_id) = register_user(state, &username).await;
+    let connection = state.pool.get().await.expect("add user connection");
+    connection
+        .execute(
+            "UPDATE users SET id = $2, is_admin = $3, can_edit_comicvine = $4 WHERE id = $1",
+            &[&seeded_id, &id, &is_admin, &can_edit],
+        )
+        .await
+        .expect("set explicit user id and authority");
+    (token, csrf, id)
 }
 
 pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Value) {

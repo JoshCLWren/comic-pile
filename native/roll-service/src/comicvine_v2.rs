@@ -1081,90 +1081,6 @@ async fn lock_owned_issue(tx: &Transaction<'_>, user: i32, issue_id: i32) -> Res
     .ok_or_else(|| not_found(format!("Issue {issue_id} not found")))
 }
 
-/// Python `upsert_external_identity(provider="comicvine", entity_type="issue")`:
-/// the canonical identity row, created on first use. An existing row keeps its
-/// metadata and `updated_at` (a URL rewrite is not a provider refresh).
-async fn upsert_issue_identity(
-    tx: &Transaction<'_>,
-    comicvine_issue_id: i32,
-) -> Result<(i32, String), ApiError> {
-    let external_id = comicvine_issue_id.to_string();
-    let external_url = format!("https://comicvine.gamespot.com/issue/4000-{comicvine_issue_id}/");
-    let row = tx
-        .query_one(
-            "INSERT INTO external_identities \
-                (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'issue', $1, $2, '{}'::json, now(), now()) \
-             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
-             DO UPDATE SET external_url = EXCLUDED.external_url \
-             RETURNING id",
-            &[&external_id, &external_url],
-        )
-        .await
-        .map_err(db::query_error)?;
-    // Hand back the identity the mapping transaction actually resolved. The
-    // hydration guard must compare against that value, never a freshly parsed
-    // copy of the request, so a response can only report the identity it wrote.
-    Ok((row.get(0), external_id))
-}
-
-/// Python `link_issue_external_identity(status="confirmed")` for an issue row
-/// the caller has locked: a different confirmed ComicVine identity on the
-/// same issue is the Python 400; otherwise the mapping is created or
-/// re-confirmed (`confidence 1.0`, no rejection reason).
-async fn link_with_source(
-    tx: &Transaction<'_>,
-    issue_id: i32,
-    comicvine_issue_id: i32,
-    evidence_source: &str,
-) -> Result<(i32, String), ApiError> {
-    let (identity_id, external_id) = upsert_issue_identity(tx, comicvine_issue_id).await?;
-    let conflicting = tx
-        .query_opt(
-            "SELECT m.id FROM issue_external_identity_mappings m \
-             JOIN external_identities e ON e.id = m.external_identity_id \
-             WHERE m.issue_id = $1 AND m.status = 'confirmed' \
-               AND m.external_identity_id <> $2 AND e.provider = 'comicvine' \
-             LIMIT 1",
-            &[&issue_id, &identity_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if conflicting.is_some() {
-        return Err(bad_request(
-            "issue already has a confirmed comicvine identity",
-        ));
-    }
-    tx.execute(
-        "INSERT INTO issue_external_identity_mappings \
-            (issue_id, external_identity_id, status, evidence_source, evidence_json, \
-             confidence, rejection_reason, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', $3, '{}'::json, 1.0, NULL, now(), now()) \
-         ON CONFLICT ON CONSTRAINT uq_issue_external_identity_mapping \
-         DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, \
-                       confidence = 1.0, rejection_reason = NULL, updated_at = now()",
-        &[&issue_id, &identity_id, &evidence_source],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok((identity_id, external_id))
-}
-
-/// Confirm one user-selected identity. There is no enqueue or side-effect
-/// scheduling: hydration is request-driven and runs after commit in the
-/// handler (or explicitly through `metadata:refresh` / Retry). Returns the
-/// external id resolved by the mapping transaction so hydration can bind to
-/// exactly the identity this response confirms.
-async fn link_confirmed(
-    tx: &Transaction<'_>,
-    issue_id: i32,
-    comicvine_issue_id: i32,
-) -> Result<String, ApiError> {
-    let (_identity_id, external_id) =
-        link_with_source(tx, issue_id, comicvine_issue_id, "user_confirmed").await?;
-    Ok(external_id)
-}
-
 // ---------------------------------------------------------------------------
 // Handlers.
 // ---------------------------------------------------------------------------
@@ -1529,7 +1445,14 @@ pub async fn confirm_identity(
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
     let before = crate::reading_graph::write_guard::before_issue_identity_change(&tx, user).await?;
-    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    let expected = crate::comicvine_corrections::confirm_issue_identity(
+        &tx,
+        user.id(),
+        issue_id,
+        request.comicvine_issue_id,
+        "user_confirmed",
+    )
+    .await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
@@ -1621,17 +1544,14 @@ pub async fn replace_identity(
         .reason
         .filter(|reason| !reason.is_empty())
         .unwrap_or_else(|| "replaced by user".to_owned());
-    tx.execute(
-        "UPDATE issue_external_identity_mappings m \
-         SET status = 'rejected', rejection_reason = $2, updated_at = now() \
-         FROM external_identities e \
-         WHERE m.external_identity_id = e.id AND m.issue_id = $1 \
-           AND m.status = 'confirmed' AND e.provider = 'comicvine'",
-        &[&issue_id, &reason],
+    let expected = crate::comicvine_corrections::replace_issue_identity(
+        &tx,
+        user.id(),
+        issue_id,
+        request.comicvine_issue_id,
+        &reason,
     )
-    .await
-    .map_err(db::query_error)?;
-    let expected = link_confirmed(&tx, issue_id, request.comicvine_issue_id).await?;
+    .await?;
     let mut response = identity_state(&tx, user.id(), issue_id).await?;
     crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
@@ -1677,23 +1597,7 @@ pub async fn remove_identity(
     crate::queue::lock_queue(&tx, user.id()).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
     let before = crate::reading_graph::write_guard::before_issue_identity_change(&tx, user).await?;
-    let updated = tx
-        .execute(
-            "UPDATE issue_external_identity_mappings m \
-             SET status = 'unresolved', evidence_source = NULL, confidence = NULL, \
-                 updated_at = now() \
-             FROM external_identities e \
-             WHERE m.external_identity_id = e.id AND m.issue_id = $1 \
-               AND m.status = 'confirmed' AND e.provider = 'comicvine'",
-            &[&issue_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    if updated == 0 {
-        return Err(bad_request(format!(
-            "No confirmed ComicVine identity mapping found for issue {issue_id}"
-        )));
-    }
+    crate::comicvine_corrections::unlink_issue_identity(&tx, user.id(), issue_id).await?;
     let response = identity_state(&tx, user.id(), issue_id).await?;
     crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
@@ -2321,11 +2225,14 @@ pub async fn import_series(
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
     let user_id = user.id();
-    let external_volume_id = volume_id.to_string();
-    let reused_thread_id = confirmed_series_threads(&tx, user_id, volume_id)
+    let mut reused_thread_id = confirmed_series_threads(&tx, user_id, volume_id)
         .await?
         .first()
         .copied();
+    if reused_thread_id.is_none() {
+        reused_thread_id =
+            crate::comicvine_corrections::global_series_thread(&tx, user_id, volume_id).await?;
+    }
     let thread_created = reused_thread_id.is_none();
     // A new thread has no prior constraints or owned membership to alter.
     // A reused thread may reseat existing issues and change volume evidence.
@@ -2375,34 +2282,14 @@ pub async fn import_series(
         }
     };
 
-    let series_identity_id: i32 = tx
-        .query_one(
-            "INSERT INTO external_identities \
-                (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'series', $1, $2, '{}'::json, now(), now()) \
-             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
-             DO UPDATE SET external_url = EXCLUDED.external_url \
-             RETURNING id",
-            &[
-                &external_volume_id,
-                &format!("https://comicvine.gamespot.com/volume/4050-{volume_id}/"),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    tx.execute(
-        "INSERT INTO thread_external_series_mappings \
-            (thread_id, external_identity_id, status, evidence_source, confidence, \
-             created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'comicvine_series_import', 1.0, now(), now()) \
-         ON CONFLICT ON CONSTRAINT uq_thread_external_series_mapping \
-         DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, \
-                       confidence = 1.0, updated_at = now()",
-        &[&thread_id, &series_identity_id],
+    crate::comicvine_corrections::attach_series_identity(
+        &tx,
+        user_id,
+        thread_id,
+        volume_id,
+        "comicvine_series_import",
     )
-    .await
-    .map_err(db::query_error)?;
+    .await?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {
@@ -2680,6 +2567,32 @@ pub async fn import_series(
         )
         .await
         .map_err(db::query_error)?;
+        crate::comicvine_corrections::link_reused_issue_mappings(&tx, &link_issue_ids).await?;
+        if crate::comicvine_corrections::is_editor(&tx, user_id).await? {
+            tx.execute(
+                "INSERT INTO global_comicvine_issue_mappings \
+                    (identity_key, external_identity_id, edition_key, series_mapping_id, \
+                     publisher_key, volume_key, issue_number_key, status, provenance_source, \
+                     confidence, evidence_json, decided_by_user_id, decided_at, created_at, updated_at) \
+                 SELECT DISTINCT 'identity:comicvine:issue:' || e.external_id, e.id, \
+                        'issue-edition:comicvine:' || e.external_id, NULL, \
+                        '', e.external_id, \
+                        public.normalize_comicvine_issue_label(COALESCE(e.metadata_json->>'issue_number', '')), \
+                        'confirmed', 'comicvine_issue_adoption', 1.0, '{}'::jsonb, $2, now(), now(), now() \
+                 FROM issue_external_identity_mappings m \
+                 JOIN external_identities e ON e.id = m.external_identity_id \
+                   AND e.provider = 'comicvine' AND e.entity_type = 'issue' \
+                 WHERE m.issue_id = ANY($1::int[]) AND m.status = 'confirmed' \
+                   AND NOT EXISTS (SELECT 1 FROM global_comicvine_issue_mappings g \
+                                   WHERE g.identity_key = 'identity:comicvine:issue:' || e.external_id) \
+                 ON CONFLICT (identity_key) DO NOTHING",
+                &[&link_issue_ids, &user_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+            crate::comicvine_corrections::link_reused_issue_mappings(&tx, &link_issue_ids)
+                .await?;
+        }
     }
 
     // Results, in roster order.
