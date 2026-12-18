@@ -1,7 +1,9 @@
 -- Add unordered personal reading-list mode and a per-user preferred default
--- for future adopted/manual lists (#7229). Existing strict/loose rows remain
--- valid and keep their saved mode; list metadata and historical state are
--- untouched.
+-- for future adopted/manual lists (#7229). This is a lossless widening: every
+-- existing strict/loose list keeps its saved mode and metadata, and no list or
+-- historical state is bulk-converted. The only default changed is user 1's
+-- explicit strict preference row below ("safe bulk conversion" means future
+-- lists for user 1, not rewriting existing lists).
 --
 -- The preferred default is nullable on purpose (#7229 scope: "No unrequested
 -- account defaults changed for other readers"). An unset preference keeps

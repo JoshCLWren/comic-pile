@@ -1094,71 +1094,21 @@ impl ValidatedReadingInputs {
     fn eligible_frontiers_unfiltered_by_tags(
         &self,
     ) -> Result<Vec<EligibleFrontier>, ValidationError> {
-        if self.graph_analysis_truncated {
-            return Ok(Vec::new()); // no eligibility from a partial analysis
-        }
-        // Scan first eligible unread by position (unordered-only issues included).
-        let mut e: HashMap<i32, Vec<ConstraintEdge>> = HashMap::new();
-        for x in self.unsatisfied_edges()? {
-            e.entry(x.target_issue_id).or_default().push(x);
-        }
-        let osb: HashMap<i32, Option<String>> = self
-            .inputs
-            .core
-            .issues
-            .iter()
-            .map(|i| (i.id, i.on_sale_date.clone()))
-            .collect();
-        let ubt: HashMap<i32, Vec<i32>> = self
-            .inputs
-            .core
-            .issues
-            .iter()
-            .filter(|i| {
-                i.status == "unread"
-                    && !self.inputs.excluded_issue_ids.contains(&i.id)
-                    && !self.cyclic_issue_ids.contains(&i.id)
+        // One frontier authority: the same next-unread selector, blocker set and
+        // release gate the evaluator projects to Queue and Thread Detail. A
+        // Thread's frontier is eligible only when that exact issue has no
+        // unsatisfied edge and no future on-sale date; an issue later in the
+        // Thread never leapfrogs the canonical frontier.
+        Ok(self
+            .frontier_blockers()?
+            .into_iter()
+            .filter(|frontier| frontier.unsatisfied.is_empty() && frontier.release_date.is_none())
+            .map(|frontier| EligibleFrontier {
+                thread_id: frontier.thread_id,
+                issue_id: frontier.issue_id,
+                queue_position: frontier.queue_position,
             })
-            .fold(HashMap::new(), |mut m, i| {
-                m.entry(i.thread_id).or_default().push(i.id);
-                m
-            });
-        let ac: HashSet<i32> = self
-            .inputs
-            .core
-            .threads
-            .iter()
-            .filter(|t| t.status == "active")
-            .map(|t| t.id)
-            .collect();
-        let mut f = Vec::new();
-        for s in &self.inputs.core.stored {
-            if !ac.contains(&s.thread_id)
-                || s.queue_position < 1
-                || self.affected_thread_ids.contains(&s.thread_id)
-            {
-                continue;
-            }
-            if let Some(v) = ubt.get(&s.thread_id) {
-                for &i in v {
-                    let unsat = e.get(&i).cloned().unwrap_or_default();
-                    let on_sale = osb.get(&i).and_then(|d| d.as_deref());
-                    let rd = is_future_release(on_sale, self.inputs.as_of_date)
-                        .then(|| on_sale.unwrap_or_default().to_string())
-                        .filter(|d| !d.is_empty());
-                    if unsat.is_empty() && rd.is_none() {
-                        f.push(EligibleFrontier {
-                            thread_id: s.thread_id,
-                            issue_id: i,
-                            queue_position: s.queue_position,
-                        });
-                        break;
-                    }
-                }
-            }
-        }
-        f.sort_by_key(|x| (x.queue_position, x.thread_id));
-        Ok(f)
+            .collect())
     }
 
     /// Every active queued Thread's live frontier with the unsatisfied Reading List

@@ -889,7 +889,8 @@
       "BoundaryListMode": {
         "enum": [
           "strict",
-          "loose"
+          "loose",
+          "unordered"
         ],
         "type": "string"
       },

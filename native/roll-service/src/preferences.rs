@@ -138,8 +138,8 @@ pub async fn patch_user_preferences(
         let mode = validate_default_reading_list_mode(mode)?;
         PREFERENCES_STATEMENTS_ISSUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         conn.execute(
-            "INSERT INTO user_preferences (user_id, theme, default_reading_list_mode, created_at, updated_at)
-             VALUES ($1, 'classic', $2, NOW(), NOW())
+            "INSERT INTO user_preferences (user_id, default_reading_list_mode, created_at, updated_at)
+             VALUES ($1, $2, NOW(), NOW())
              ON CONFLICT (user_id) DO UPDATE
              SET default_reading_list_mode = EXCLUDED.default_reading_list_mode, updated_at = NOW()",
             &[&user.id(), &mode],
@@ -232,6 +232,11 @@ mod tests {
         assert_eq!(
             path["patch"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
             "#/components/schemas/UserPreferencesPatchRequest"
+        );
+        assert_eq!(
+            document["components"]["schemas"]["UserPreferencesResponse"]["required"],
+            serde_json::json!(["user_id"]),
+            "user_id stays the only required response field"
         );
     }
 
