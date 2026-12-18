@@ -1,5 +1,39 @@
 use super::*;
 
+async fn assert_queue_entries(state: &Arc<AppState>, token: &str, csrf: &str, list_id: i64) {
+    let conn = db::checkout(state).await.unwrap();
+    let thread_ids: Vec<i32> = conn
+        .query(
+            "SELECT i.thread_id FROM custom_cbl_entries e
+             JOIN issues i ON i.id = e.issue_id
+             WHERE e.list_id = $1 ORDER BY e.position",
+            &[&list_id],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.get(0))
+        .collect();
+    drop(conn);
+    assert_eq!(thread_ids.len(), 3);
+    for thread_id in thread_ids {
+        let (status, entry) = authed_json(
+            state,
+            "GET",
+            &format!("/api/v2/queue-entries/{thread_id}"),
+            token,
+            csrf,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{thread_id}: {status} {entry}");
+        assert!(
+            entry["position"].as_i64().unwrap_or_default() >= 1,
+            "{thread_id}: {entry}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn source_adoption_seeds_each_readers_default_but_updates_keep_personal_mode() {
     let (state, _guard) = database().await;
@@ -31,6 +65,8 @@ async fn source_adoption_seeds_each_readers_default_but_updates_keep_personal_mo
     let list_id = first["custom_cbl_list_id"].as_i64().unwrap();
     let other_id = other["custom_cbl_list_id"].as_i64().unwrap();
     assert_ne!(list_id, other_id);
+    assert_queue_entries(&state, &token, &csrf, list_id).await;
+    assert_queue_entries(&state, &other_token, &other_csrf, other_id).await;
 
     let reader_path = format!("/api/v2/reading-lists/{list_id}/reader");
     let (status, reader) = authed_json(&state, "GET", &reader_path, &token, &csrf, None).await;
@@ -94,8 +130,8 @@ async fn source_adoption_seeds_each_readers_default_but_updates_keep_personal_mo
     assert_eq!(status, StatusCode::OK, "{graph}");
     let rollable = graph["rollable_issue_ids"].as_array().unwrap();
     assert_eq!(rollable.len(), eligible.len(), "{graph}");
-    for id in eligible {
-        assert!(rollable.contains(&json!(id)), "{graph}");
+    for id in &eligible {
+        assert!(rollable.contains(&json!(*id)), "{graph}");
     }
 
     let (status, body) = authed_json(
@@ -108,6 +144,23 @@ async fn source_adoption_seeds_each_readers_default_but_updates_keep_personal_mo
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["default_reading_list_mode"], "strict");
+    // The default changed, but an existing target keeps its persisted mode.
+    let (status, target_graph) = authed_json(
+        &state,
+        "POST",
+        &format!("/api/v2/cblSources/{preview_source}:previewReadingGraph"),
+        &token,
+        &csrf,
+        Some(json!({"included_positions": [1, 2, 3], "target_list_id": list_id})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{target_graph}");
+    let target_rollable = target_graph["rollable_issue_ids"].as_array().unwrap();
+    assert_eq!(target_rollable.len(), eligible.len(), "{target_graph}");
+    for id in &eligible {
+        assert!(target_rollable.contains(&json!(*id)), "{target_graph}");
+    }
     conn.execute(
         "UPDATE cbl_source_lists SET content_hash = 'h-7227-update', revision_sha = 'rev-7227-update'
          WHERE id = $1",
@@ -133,4 +186,5 @@ async fn source_adoption_seeds_each_readers_default_but_updates_keep_personal_mo
     assert_eq!(status, StatusCode::OK, "{after}");
     assert_eq!(after["mode"], "unordered");
     assert_eq!(after["entries"], reader["entries"]);
+    assert_queue_entries(&state, &token, &csrf, list_id).await;
 }
