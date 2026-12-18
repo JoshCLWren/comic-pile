@@ -153,9 +153,16 @@ fn add_series_fallbacks(
                 )?;
             }
         } else if has_strict {
+            // When a thread has strict members, build curated fallbacks but
+            // exempt unordered-only members from natural-series predecessor/
+            // successor bookkeeping so they remain independently eligible.
             for pair in issues.windows(2) {
-                previous.insert(pair[1].1, pair[0].1);
-                following.insert(pair[0].1, pair[1].1);
+                let (source, target) = (pair[0].1, pair[1].1);
+                if unordered_members.contains(&target) {
+                    continue;
+                }
+                previous.insert(target, source);
+                following.insert(source, target);
             }
             curated.push((origin, issues.as_slice()));
         } else if has_unordered {
@@ -243,6 +250,11 @@ fn add_series_fallbacks(
     for (origin, issues) in curated {
         for pair in issues.windows(2) {
             let (source, target) = (pair[0].1, pair[1].1);
+            // Exempt unordered-only members from natural-series fallback edges
+            // so they remain independently eligible per A4.
+            if unordered_members.contains(&target) {
+                continue;
+            }
             if authored.contains(&(source, target))
                 || rank
                     .get(&source)
