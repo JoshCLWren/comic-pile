@@ -68,7 +68,9 @@ function ComicIssueCoverArtwork({
             onImageError?.()
           }}
         />
-      ) : !coverPending && (
+      ) : coverPending ? (
+        <div className="h-full w-full" data-testid={placeholderTestId} aria-hidden="true" />
+      ) : (
         <div
           className="flex h-full w-full flex-col items-center justify-center gap-1 p-1 text-center"
           data-testid={placeholderTestId}
