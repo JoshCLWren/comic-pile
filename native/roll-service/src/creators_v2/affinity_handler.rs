@@ -26,7 +26,7 @@ use super::{not_found, resolve_user_id};
 use crate::{
     affinity::{
         AffinityConfig, AffinityFamily, AffinityPrediction, AffinityStatus, BacktestReport,
-        BacktestStatus, FeatureContribution, FamilyReport, NamespaceCoefficient, SelectedModel,
+        BacktestStatus, FamilyReport, FeatureContribution, NamespaceCoefficient, SelectedModel,
     },
     auth::VerifiedAccessClaims,
     ApiError, AppState,
