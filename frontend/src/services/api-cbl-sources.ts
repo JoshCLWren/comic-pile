@@ -33,23 +33,7 @@ export interface CBLBreadcrumb {
 }
 
 /** One page of folder contents or catalog-wide search results. */
-export interface CBLCatalogBrowsePage {
-  scope: 'folder' | 'search'
-  folder: string
-  query: string | null
-  breadcrumbs: CBLBreadcrumb[]
-  folders: CBLSourceFolder[]
-  items: CBLCatalogListItem[]
-  page: number
-  page_size: number
-  /** Full match total for the applied folder/search scope, not this page's size. */
-  total: number
-  /** Whole active shared-catalog total used as the denominator for searches. */
-  catalog_total: number
-  total_pages: number
-  has_next: boolean
-  has_previous: boolean
-}
+export type CBLCatalogBrowsePage = components['schemas']['CBLCatalogBrowseResponse']
 
 /** Immediate subfolders of one catalog folder, with breadcrumbs and counts. */
 export interface CBLFolderListing {
@@ -68,6 +52,13 @@ export type CBLComicvineOccurrence = components['schemas']['CblComicvineOccurren
 
 export type CBLComicvineOccurrencePage = components['schemas']['CblComicvineOccurrencePage']
 
+/** Optional paging bounds accepted by the shared-occurrence read. */
+interface CblOccurrenceQuery {
+  filter: string
+  offset?: string
+  limit?: string
+}
+
 export type {
   CBLCoverageOrderStatus,
   CBLReadingListCandidatesResponse,
@@ -84,65 +75,9 @@ export type CBLSourceReadingListRelationship =
 export type CBLSourceReadingListRelationshipsResponse =
   components['schemas']['CblSourceReadingListRelationshipsResponse']
 
-export type CBLAdoptionClass = 'existing' | 'missing_importable' | 'ambiguous_unresolved'
-export type CBLAdoptionDecision =
-  | 'included_existing'
-  | 'would_create_missing'
-  | 'awaiting_opt_in'
-  | 'excluded'
-  | 'unresolved'
+export type CBLAdoptionPreviewEntry = components['schemas']['CblAdoptionEntryResponse']
 
-export interface CBLAdoptionPreviewEntry {
-  collection_excluded?: boolean
-  collection_exclusion_reason?: string | null
-  collection_exclusion_ids?: number[]
-  cbl_position: number
-  cbl_entry_id: number
-  series_name: string
-  issue_number: string
-  series_group_id: string
-  volume_year?: number | null
-  publication_year?: number | null
-  adoption_class: CBLAdoptionClass
-  adoption_decision: CBLAdoptionDecision
-  adopted: boolean
-  comicvine_issue_id: string | null
-  comicvine_series_id: string | null
-  series_provider: string | null
-  series_external_id: string | null
-  resolved_issue_id: number | null
-  canonical_issue_id: number | null
-  read_status: string | null
-  read_at: string | null
-  resolution_status: string
-  is_duplicate_identity: boolean
-}
-
-export interface CBLAdoptionPreview {
-  source: {
-    source_list_id: number
-    source_repository: string
-    source_path: string
-    content_hash: string
-    revision_sha: string
-  }
-  total_positions: number
-  entries: CBLAdoptionPreviewEntry[]
-  summary: {
-    reused_existing_count: number
-    missing_would_create_count: number
-    excluded_count: number
-    unresolved_count: number
-    awaiting_opt_in_count: number
-    final_adopted_count: number
-    final_adopted_order: number[]
-    reused_existing_positions: number[]
-    missing_would_create_positions: number[]
-    excluded_positions: number[]
-    unresolved_positions: number[]
-    awaiting_opt_in_positions: number[]
-  }
-}
+export type CBLAdoptionPreview = components['schemas']['CblAdoptionPreviewResponse']
 
 /**
  * Result of a source-linked CBL adoption commit (#4022).
@@ -275,15 +210,11 @@ export function createCblSourcesApi(client: HttpClient) {
       const page = options.page ?? 1
       const pageSize = options.pageSize ?? 50
       const filter = sourceFilter(options)
-      const pageToken =
-        page > 1 ? encodeSourcePageToken(page, filter, 'name', pageSize) : undefined
+      const query = { filter, order_by: 'name', page_size: String(pageSize) }
+      if (page <= 1) return typedOperation(client, 'get', '/api/v2/cblSources', { query })
+      const pageToken = encodeSourcePageToken(page, filter, 'name', pageSize)
       return typedOperation(client, 'get', '/api/v2/cblSources', {
-        query: {
-          filter,
-          order_by: 'name',
-          page_size: String(pageSize),
-          ...(pageToken ? { page_token: pageToken } : {}),
-        },
+        query: { ...query, page_token: pageToken },
       })
     },
     /** Read one shared source list and its ordered occurrences (read-only). */
@@ -299,14 +230,12 @@ export function createCblSourcesApi(client: HttpClient) {
     findByComicvineIssue: (
       comicvineIssueId: string,
       options?: { offset?: number; limit?: number },
-    ) =>
-      typedOperation(client, 'get', '/api/v2/cblOccurrences', {
-        query: {
-          filter: `comicvine_issue_id:${comicvineIssueId}`,
-          ...(options?.offset === undefined ? {} : { offset: String(options.offset) }),
-          ...(options?.limit === undefined ? {} : { limit: String(options.limit) }),
-        },
-      }),
+    ) => {
+      const query: CblOccurrenceQuery = { filter: `comicvine_issue_id:${comicvineIssueId}` }
+      if (options?.offset !== undefined) query.offset = String(options.offset)
+      if (options?.limit !== undefined) query.limit = String(options.limit)
+      return typedOperation(client, 'get', '/api/v2/cblOccurrences', { query })
+    },
     /** Rank shared sources by distinct coverage and relative order. */
     compare: async (comicvineIssueIds: string[], limit = 50) => {
       const response = await typedOperation(client, 'post', '/api/v2/cblSources:compare', {

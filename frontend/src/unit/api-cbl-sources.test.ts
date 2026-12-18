@@ -18,7 +18,7 @@ const cblSourcesApi = createCblSourcesApi(client)
 interface BrowseParams {
   filter: string
   order_by: string
-  page_size: number
+  page_size: string
   page_token?: string
 }
 
@@ -47,6 +47,8 @@ function entry(overrides: Partial<CBLAdoptionPreviewEntry>): CBLAdoptionPreviewE
     read_at: null,
     resolution_status: 'resolved',
     is_duplicate_identity: false,
+    collection_excluded: false,
+    collection_exclusion_ids: [],
     ...overrides,
   }
 }
@@ -129,7 +131,7 @@ describe('cblSourcesApi canonical v2 catalog reads (#5712)', () => {
     expect(path).toBe('/v2/cblSources')
     expect(config.params.filter).toBe('folder:DC/Marvel')
     expect(config.params.order_by).toBe('name')
-    expect(config.params.page_size).toBe(25)
+    expect(config.params.page_size).toBe('25')
     expect('page' in config.params).toBe(false)
     const token = String(config.params.page_token)
     expect(token).not.toContain('=')
@@ -376,7 +378,7 @@ describe('cblSourcesApi adoption preview and plan (#6503, #6504)', () => {
 
     const result = await cblSourcesApi.preview(42)
 
-    expect(client.get).toHaveBeenCalledWith('/v2/cblSources/42/adoptionPreview')
+    expect(client.get).toHaveBeenCalledWith('/v2/cblSources/42/adoptionPreview', {})
     // The preview maps to the existing UI type unchanged: the fingerprint,
     // every entry field and the summary reach the caller as served.
     expect(result).toBe(served)

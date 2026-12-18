@@ -130,13 +130,11 @@ export const comicVineApi = {
       path: { comicvine_volume_id: volumeId },
     }),
   searchSeries: (query: string, limit = 10, offset = 0, issueId?: number | null) => {
-    const params: { q: string; limit: number; offset: number; issue_id?: number } = {
-      q: query,
-      limit,
-      offset,
-    }
-    if (issueId) params.issue_id = issueId
-    return typedOperation(api, 'get', '/api/v2/comicvine/search/series', { query: params })
+    const params = { q: query, limit, offset }
+    const rankedParams = issueId ? { ...params, issue_id: issueId } : params
+    return typedOperation(api, 'get', '/api/v2/comicvine/search/series', {
+      query: rankedParams,
+    })
   },
   resolveIdentity: (input: string) =>
     // Roster-backed: a pasted volume URL resolves the roster before answering.
