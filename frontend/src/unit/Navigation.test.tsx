@@ -342,7 +342,6 @@ test('puts every secondary destination directly in the desktop sidebar with no M
     expect(within(desktopNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   })
   const expected: Array<[RegExp, string]> = [
-    [/cbl sources page/i, '/cbl-sources'],
     [/settings page/i, '/settings'],
     [/what's new page/i, '/whats-new'],
     [/glossary page/i, '/glossary'],
@@ -357,16 +356,20 @@ test('puts every secondary destination directly in the desktop sidebar with no M
   expect(within(desktopNav).queryByRole('link', { name: /reading plans page/i })).not.toBeInTheDocument()
   // #7001 retired duplicate reconciliation, so the sidebar offers no such destination.
   expect(within(desktopNav).queryByRole('link', { name: /duplicate reconciliation page/i })).not.toBeInTheDocument()
+  // CBL sources live in Reading Lists → Discover, so no redundant Manage entry remains.
+  expect(within(desktopNav).queryByRole('link', { name: /cbl sources page/i })).not.toBeInTheDocument()
+  expect(within(desktopNav).queryByText(/^manage$/i)).not.toBeInTheDocument()
 })
 
-test('marks the management destination itself active in the desktop sidebar (#6886)', async () => {
+test('marks Reading Lists current on the retained /cbl-sources deep link', async () => {
   setDesktopViewport()
   renderWithAuth('/cbl-sources')
 
   const desktopNav = await screen.findByRole('navigation', { name: /desktop navigation/i })
-  const cblLink = await within(desktopNav).findByRole('link', { name: /cbl sources page/i })
-  expect(cblLink).toHaveAttribute('aria-current', 'page')
+  const listsLink = await within(desktopNav).findByRole('link', { name: /reading lists page/i })
+  expect(listsLink).toHaveAttribute('aria-current', 'page')
   expect(desktopNav.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+  expect(within(desktopNav).queryByRole('link', { name: /cbl sources page/i })).not.toBeInTheDocument()
 })
 
 test('keeps What’s New directly reachable from the desktop toolbar', async () => {

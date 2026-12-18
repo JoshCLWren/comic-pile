@@ -12,7 +12,7 @@ export type { ReplaceEntry, ReplacementConfirmIntent }
 
 interface Props {
   listName: string
-  /** Immutable owned Reading List ID the confirmation targets. */
+  /** Immutable owned Reading List ID the confirmation targets; kept for callers, never shown in copy. */
   listId: number
   mode: ReadingListMode
   before: ReplaceEntry[]
@@ -74,7 +74,6 @@ function EntryIdentity({ entry, side }: { entry: ReplaceEntry; side: 'before' | 
  */
 export function CblReplaceReviewPanel({
   listName,
-  listId,
   mode,
   before,
   after,
@@ -155,8 +154,8 @@ export function CblReplaceReviewPanel({
           Replace “{listName}” using this CBL
         </h3>
         <p className="text-xs text-[var(--theme-text-muted)]">
-          Confirmation targets Reading List #{listId}. Read history, ratings, collection
-          exclusions, and other lists are not changed.
+          Confirmation targets {listName.trim() ? `“${listName.trim()}”` : 'your Reading List'}. Read
+          history, ratings, collection exclusions, and other lists are not changed.
         </p>
       </header>
 

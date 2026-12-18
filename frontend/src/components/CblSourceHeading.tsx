@@ -76,8 +76,10 @@ export function CblSourceHeading({
           className="rounded-lg border border-[var(--theme-border)] px-3 py-2 text-xs text-[var(--theme-text-muted)]"
         >
           <span className="font-bold text-[var(--theme-text-primary)]">Previously added.</span>{' '}
-          Linked to Reading List #{ownedListId}
-          {distinctListName ? ` · ${distinctListName}` : ''}. Your saved customize choices
+          {distinctListName
+            ? `Linked to your Reading List “${distinctListName}”.`
+            : 'Linked to your Reading List.'}{' '}
+          Your saved customize choices
           {choicesRestored ? ' were restored' : ' will be restored'} from that list.
         </p>
       )}

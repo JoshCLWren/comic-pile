@@ -848,6 +848,22 @@ async fn move_issue(
 }
 
 /// `POST /api/v2/issues/{issue_id}/read-markers` — mark one issue read.
+#[utoipa::path(
+    post,
+    path = "/api/v2/issues/{issue_id}/read-markers",
+    tag = "issues",
+    operation_id = "issue_read_state_mark_read",
+    params(("issue_id" = i32, Path, description = "Owned Issue identifier")),
+    responses(
+        (status = 204, description = "Issue marked read and the thread counters refreshed"),
+        (status = 400, description = "Issue is already marked as read"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Issue not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn create_read_marker(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -858,6 +874,22 @@ pub async fn create_read_marker(
 }
 
 /// `DELETE /api/v2/issues/{issue_id}/read-markers` — mark one issue unread.
+#[utoipa::path(
+    delete,
+    path = "/api/v2/issues/{issue_id}/read-markers",
+    tag = "issues",
+    operation_id = "issue_read_state_mark_unread",
+    params(("issue_id" = i32, Path, description = "Owned Issue identifier")),
+    responses(
+        (status = 204, description = "Issue marked unread; a completed thread is reactivated"),
+        (status = 400, description = "Issue is already marked as unread"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Issue not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn delete_read_marker(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -868,6 +900,22 @@ pub async fn delete_read_marker(
 }
 
 /// `PUT /api/v2/issues/{issue_id}/position` — move an issue within its thread.
+#[utoipa::path(
+    put,
+    path = "/api/v2/issues/{issue_id}/position",
+    tag = "issues",
+    operation_id = "issue_read_state_move",
+    params(("issue_id" = i32, Path, description = "Owned Issue identifier")),
+    request_body = IssueMoveRequest,
+    responses(
+        (status = 204, description = "Issue moved within its thread"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Issue or anchor issue not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn put_issue_position(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -883,6 +931,22 @@ pub async fn put_issue_position(
 }
 
 /// `POST /api/v2/issue-read-markers` — mark many issues read atomically.
+#[utoipa::path(
+    post,
+    path = "/api/v2/issue-read-markers",
+    tag = "issues",
+    operation_id = "issue_read_state_bulk_mark_read",
+    request_body = IssueBulkRequest,
+    responses(
+        (status = 200, description = "Every issue marked read atomically; returns a reviewable undo operation", body = IssueReadOperationResponse),
+        (status = 400, description = "An issue is already marked as read"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Issue not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn create_read_markers(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -893,6 +957,22 @@ pub async fn create_read_markers(
 }
 
 /// `POST /api/v2/issue-read-marker-removals` — mark many issues unread atomically.
+#[utoipa::path(
+    post,
+    path = "/api/v2/issue-read-marker-removals",
+    tag = "issues",
+    operation_id = "issue_read_state_bulk_mark_unread",
+    request_body = IssueBulkRequest,
+    responses(
+        (status = 200, description = "Every issue marked unread atomically; returns a reviewable undo operation", body = IssueReadOperationResponse),
+        (status = 400, description = "An issue is already marked as unread"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Issue not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn remove_read_markers(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1001,6 +1081,21 @@ async fn load_operation(
 }
 
 /// `GET /api/v2/issue-read-operations/{operation_id}` — fetch one bulk operation.
+#[utoipa::path(
+    get,
+    path = "/api/v2/issue-read-operations/{operation_id}",
+    tag = "issues",
+    operation_id = "issue_read_operation_get",
+    params(("operation_id" = i64, Path, description = "Owned bulk issue-read operation")),
+    responses(
+        (status = 200, description = "Bulk issue-read operation", body = IssueReadOperationResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Operation not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_issue_read_operation(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
