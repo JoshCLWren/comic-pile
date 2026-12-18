@@ -1108,8 +1108,7 @@ pub async fn get_issue_read_operation(
 }
 
 /// `POST /api/v2/issue-read-operations/{operation_id}/undo` — undo a bulk operation.
-///
-/// Writes compensating issue_read/issue_unread events and never deletes evidence; issues changed concurrently after the operation are skipped so unrelated later actions are preserved (#4655; #3230: undo evidence expires 90 days after creation, records stay).
+// Writes compensating issue_read/issue_unread events and never deletes evidence; issues changed concurrently after the operation are skipped so unrelated later actions are preserved (#4655; #3230: undo evidence expires 90 days after creation, records stay).
 #[utoipa::path(
     post,
     path = "/api/v2/issue-read-operations/{operation_id}/undo",

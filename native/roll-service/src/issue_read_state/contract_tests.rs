@@ -75,15 +75,37 @@ fn handler_registration_is_the_issue_read_state_contract() {
             &["200", "401", "404", "422", "503"][..],
         ),
     ];
-    assert_eq!(paths.len(), expected.len(), "one read-state entry per path");
+    let expected_paths: std::collections::BTreeSet<&str> =
+        expected.iter().map(|(path, _, _, _)| *path).collect();
+    assert_eq!(
+        paths.len(),
+        expected_paths.len(),
+        "one read-state path entry per unique path"
+    );
+    let actual_op_count: usize = paths
+        .values()
+        .map(|item| {
+            item.as_object()
+                .expect("path item")
+                .keys()
+                .filter(|key| matches!(key.as_str(), "get" | "post" | "put" | "delete" | "patch"))
+                .count()
+        })
+        .sum();
+    assert_eq!(
+        actual_op_count,
+        expected.len(),
+        "one operation per expected method+path"
+    );
     let mut count = 0;
     for (path, method, operation_id, codes) in expected {
         let operation = operation_by_method(&document, path, method);
-        assert!(
-            operation.is_object(),
-            "missing {method} {path}"
+        assert!(operation.is_object(), "missing {method} {path}");
+        assert_eq!(
+            operation["operationId"],
+            json!(operation_id),
+            "{method} {path}"
         );
-        assert_eq!(operation["operationId"], json!(operation_id), "{method} {path}");
         assert_eq!(statuses(&operation), codes, "{method} {path}");
         assert_eq!(
             operation["security"],
