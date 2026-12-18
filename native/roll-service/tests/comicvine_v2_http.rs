@@ -3977,7 +3977,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         .unwrap();
         (thread_id, issue_ten, issue_two)
     };
-    // A loose list preserves natural edges; its gate also requires 10 before 2.
+    // Strict list preserves 10 -> 2; natural reseat gives 1,2,10 and would cycle.
     let (status, list) = send(
         &state,
         call(
@@ -3986,9 +3986,8 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
             &token,
             &csrf,
             Some(json!({
-                "name": "Cycle order", "mode": "loose",
+                "name": "Cycle order", "mode": "strict",
                 "issue_ids": [issue_ten, issue_two],
-                "entry_intents": {(issue_two.to_string()): {"gate": "after_previous"}},
             })),
         ),
     )
@@ -4015,7 +4014,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         .unwrap()
         .get(0);
 
-    // Re-seating inserts 1 first and moves 10 after 2, conflicting with the gate.
+    // Natural reseat moves 10 after 2 and inserts 1 first; strict order conflicts.
     provider_ok(&state, json!({"results": {"id": 71, "name": "Collision"}}));
     provider_ok(
         &state,
