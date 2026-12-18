@@ -97,7 +97,18 @@ function adoptResult(overrides: Partial<AdoptResult> = {}): AdoptResult {
     custom_cbl_list_id: 77,
     already_adopted: false,
     my_unresolved_references: [],
-    participation: {} as AdoptResult['participation'],
+    // The adopted participation is the caller's own Reading List exactly as the
+    // adopt operation returns it: required ReadingList fields, no live entries.
+    participation: {
+      id: 77,
+      user_id: 1,
+      name: 'Omega adapted',
+      mode: 'strict',
+      issue_count: 2,
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+      entries: [],
+    },
     ...overrides,
   }
 }
