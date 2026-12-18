@@ -23,3 +23,34 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     doc = doc.merge_from(crate::reading_list_replacement_snapshot::contract_routes().into_openapi());
     doc
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replacement_operations_are_registered_from_their_handlers() {
+        let doc = serde_json::to_value(openapi()).unwrap();
+        let mut operations = Vec::new();
+        for (path, item) in doc["paths"].as_object().unwrap() {
+            for (method, operation) in item.as_object().unwrap() {
+                assert_eq!(operation["tags"][0], "reading-lists", "{method} {path}");
+                assert!(operation["security"][0].get("HTTPBearer").is_some());
+                operations.push(format!(
+                    "{method} {path} {}",
+                    operation["operationId"].as_str().unwrap()
+                ));
+            }
+        }
+        operations.sort();
+        assert_eq!(
+            operations,
+            [
+                "get /api/v2/reading-lists/{list_id}/replacement-snapshots/latest replacement_snapshot_latest",
+                "post /api/v2/reading-lists/{list_id}/replacements replacement_commit",
+                "post /api/v2/reading-lists/{list_id}/replacements:preview replacement_preview",
+                "post /api/v2/reading-lists/{list_id}/replacements:undo replacement_undo",
+            ]
+        );
+    }
+}
