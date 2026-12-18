@@ -2,6 +2,17 @@ import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 
+// Roll's UI projections may omit nullable display metadata even when the wire
+// response includes it. Keep that compatibility without duplicating the DTOs.
+type WireReadingOrderItem = components['schemas']['ReadingOrderItemResponse']
+type WireReadingOrder = components['schemas']['ReadingOrderResponse']
+
+export type ReadingOrderItem = Omit<WireReadingOrderItem, 'issue_number'> &
+  Partial<Pick<WireReadingOrderItem, 'issue_number'>>
+
+export type ReadingOrder = Omit<WireReadingOrder, 'description' | 'items'> &
+  Partial<Pick<WireReadingOrder, 'description'>> & { items: ReadingOrderItem[] }
+
 export type ReadingOrderSummary = components['schemas']['ReadingOrderSummary']
 
 /**
