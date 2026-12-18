@@ -27,6 +27,7 @@ const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
 let identityReply: LedgerResponse
 let listCandidatesReply: LedgerResponse
+let occurrencesReply: LedgerResponse
 /** Comic Vine ids each compare request sent. */
 let comparedIds: string[][]
 
@@ -156,7 +157,7 @@ beforeEach(() => {
     candidates_total: 2,
     candidates: [candidate(), candidate({ list_id: 8, list_name: 'New Marvel Order' })],
   } }
-  const occurrencesReply = { data: {
+  occurrencesReply = { data: {
     comicvine_issue_id: '4000-1',
     occurrences_total: 2,
     lists_total: 2,
