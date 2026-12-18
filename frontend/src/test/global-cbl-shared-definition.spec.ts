@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { isNumber, isObject } from '../utils/runtimeChecks'
 import { authHeaders, createThread, registerUser } from './helpers'
+import { adoptDefinition, openAuthorDefinition } from './sharedDefinitionAdoption.fixtures'
 
 function isLoopbackHost(hostname: string): boolean {
   if (hostname === 'localhost' || hostname === '::1' || hostname === '[::1]') return true
@@ -86,43 +87,6 @@ async function renderShared(page: Page, listId: number): Promise<void> {
   await check.or(sharedOrder).first().waitFor({ state: 'visible' })
   if (await check.isVisible()) await check.click()
   await expect(sharedOrder).toBeVisible()
-}
-
-async function adoptDefinition(page: Page, name: string): Promise<number> {
-  await page.goto('/reading-lists')
-  await page.getByRole('link', { name: 'Discover', exact: true }).click()
-  const card = page.getByRole('article', { name })
-  await card.getByRole('button', { name: 'Preview' }).click()
-  const preview = page.getByRole('dialog', { name })
-  await preview.getByRole('button', { name: 'Add to my reading lists' }).click()
-  const confirm = page.getByRole('dialog', { name: 'Add to my reading lists?' })
-  await confirm.getByRole('button', { name: 'Add to my reading lists' }).click()
-  await expect(preview).toContainText('Added to Following')
-  await preview.getByRole('link', { name: 'Open my list' }).click()
-  await expect(page.getByRole('list', { name: 'Shared order' })).toBeVisible()
-  const listId = Number(page.url().split('/').pop())
-  expect(Number.isSafeInteger(listId) && listId > 0).toBe(true)
-  return listId
-}
-
-async function openAuthorDefinition(page: Page, definitionId: number, name: string): Promise<number> {
-  await page.goto('/reading-lists')
-  await page.getByRole('link', { name: 'Discover', exact: true }).click()
-  const card = page.getByRole('article', { name })
-  await expect(card).toContainText('Created by you')
-  await expect(card.getByRole('button', { name: /Adopt|Remove/ })).toHaveCount(0)
-  await expect(card.getByRole('link', { name: 'Open my list' })).toHaveCount(0)
-  const response = await page.request.post(`/api/v2/globalCblDefinitions/${definitionId}/adoptions`, { headers: await authHeaders(page) })
-  expect(response.ok(), await response.text()).toBe(true)
-  const listId = Number((await response.json() as { custom_cbl_list_id: number }).custom_cbl_list_id)
-  expect(Number.isSafeInteger(listId) && listId > 0).toBe(true)
-  await page.reload()
-  await page.getByRole('link', { name: 'Discover', exact: true }).click()
-  const followed = page.getByRole('article', { name })
-  await expect(followed).toContainText('Following')
-  await followed.getByRole('link', { name: 'Open my list' }).click()
-  await expect(page.getByRole('list', { name: 'Shared order' })).toBeVisible()
-  return listId
 }
 
 function listEntries(listId: number): string {

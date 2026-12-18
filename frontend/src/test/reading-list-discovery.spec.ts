@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { test, expect, type Page } from '@playwright/test'
 import { authHeaders, createThread, getAuthToken, gotoRollPage, loginUser, registerUser } from './helpers'
+import { adoptDefinition } from './sharedDefinitionAdoption.fixtures'
 
 // The catalog has no public create operation. Seed only the canonical identity
 // and definition in the isolated Chromium database; both adoptions use HTTP.
@@ -49,21 +50,6 @@ test('two readers adopt one order, keep personal choices through edits and leave
     `))
     expect(id).toBeGreaterThan(0)
     const path = `/api/v2/globalCblDefinitions/${id}`
-    async function adopt(reader: Page) {
-      await reader.goto('/reading-lists')
-      // Discovery is reader-initiated: reveal the shared catalog before reading it.
-      await reader.getByRole('link', { name: 'Discover', exact: true }).click()
-      const card = reader.getByRole('article', { name })
-      await card.getByRole('button', { name: 'Preview' }).click()
-      const preview = reader.getByRole('dialog', { name })
-      await preview.getByRole('button', { name: 'Add to my reading lists' }).click()
-      const confirm = reader.getByRole('dialog', { name: 'Add to my reading lists?' })
-      await confirm.getByRole('button', { name: 'Add to my reading lists' }).click()
-      await expect(preview).toContainText('Added to Following')
-      await preview.getByRole('link', { name: 'Open my list' }).click()
-      await expect(reader.getByRole('list', { name: 'Shared order' })).toBeVisible()
-      return Number(reader.url().split('/').pop())
-    }
     await page.goto('/reading-lists')
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
     const authorCard = page.getByRole('article', { name })
