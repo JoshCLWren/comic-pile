@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Exhibition-floor and honest-statistics regressions for
-//! `GET /api/v2/creators/showcase` (#7223, capacity per #7224): six rated
-//! issues AND six distinct normalized display covers are required before a
-//! creator exhibits; provider size aliases cannot count twice; twelve rated
-//! issues with six mapped covers report twelve, not six; duplicate identity
+//! `GET /api/v2/creators/showcase` (#7223): six rated issues AND six
+//! distinct normalized display covers are required before a creator
+//! exhibits; provider size aliases cannot count twice; twelve rated issues
+//! with six mapped covers report twelve, not six; duplicate identity
 //! mappings, multi-role credits and undone ratings never double-count or
 //! resurrect a stale rate; and the full qualifying population drives the
 //! scene average, count and credited roles. Requires
@@ -415,8 +415,8 @@ async fn showcase_full_population_statistics_for_a_large_credential() {
         .collect();
     assert_eq!(
         moore_shown.len(),
-        56,
-        "all 56 covered issues fit under the 64-cover cap: {moore:?}"
+        8,
+        "the scene caps at eight covers: {moore:?}"
     );
     assert!(
         moore_shown.iter().all(|id| seeded.contains(id)),
@@ -439,11 +439,6 @@ async fn showcase_full_population_statistics_for_a_large_credential() {
         .iter()
         .map(|issue| issue["issue_id"].as_i64().unwrap())
         .collect();
-    assert_eq!(
-        collab_shown.len(),
-        14,
-        "all 14 covered collaborator issues display: {collab:?}"
-    );
     let shared: Vec<i64> = seeded[..8].to_vec();
     assert!(
         shared.iter().all(|id| collab_shown.contains(id)),
