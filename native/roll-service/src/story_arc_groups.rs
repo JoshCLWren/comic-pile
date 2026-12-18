@@ -383,7 +383,22 @@ async fn load_groups(
     Ok(wires.into_iter().map(project_group).collect())
 }
 
-/// `GET /api/v2/storyArcGroups`
+/// List owner-scoped ComicVine story arc groups.
+#[utoipa::path(
+    get,
+    path = "/api/v2/storyArcGroups",
+    tag = "storyArcGroups",
+    operation_id = "list_story_arc_groups",
+    description = "Owner-scoped ComicVine story arcs grouping confirmed owned issues, bounded and paginated.",
+    params(StoryArcGroupListQuery),
+    responses(
+        (status = 200, description = "Story arc groups", body = StoryArcGroupList),
+        (status = 400, description = "Invalid pagination"),
+        (status = 401, description = "Not authenticated"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn list_story_arc_groups(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -478,7 +493,24 @@ async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError>
     Ok(())
 }
 
-/// `POST /api/v2/storyArcGroups:createReadingList`
+/// Create a Reading List from one explicitly reviewed story arc.
+#[utoipa::path(
+    post,
+    path = "/api/v2/storyArcGroups:createReadingList",
+    tag = "storyArcGroups",
+    operation_id = "create_reading_list_from_story_arc",
+    request_body = StoryArcReadingListCreate,
+    description = "Explicitly reviewed creation of a canonical owned Reading List. No collection or history mutation.",
+    responses(
+        (status = 201, description = "Created Reading List", body = ReadingList),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Story arc not owned"),
+        (status = 409, description = "Reviewed revision is stale or the reading graph would cycle"),
+        (status = 422, description = "Confirmation, reviewed order or owned membership is missing or invalid"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn create_reading_list_from_story_arc(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
