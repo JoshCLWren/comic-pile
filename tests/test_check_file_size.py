@@ -35,9 +35,11 @@ class FileSizeRatchetTest(unittest.TestCase):
         self.write(f"{check.BASELINE_DIR}/{check.record_name(path)}", 0)
         (self.root / check.BASELINE_DIR / check.record_name(path)).write_text(f"{path}\n{cap}\n")
 
-    def run_check(self, base: dict[str, int] | None = None) -> list[str]:
+    def run_check(
+        self, base: dict[str, int] | None = None, main: dict[str, int] | None = None
+    ) -> list[str]:
         """Run check."""
-        return check.problems(check.sizes(self.root), check.read_baseline(self.root), base)
+        return check.problems(check.sizes(self.root), check.read_baseline(self.root), base, main)
 
     def test_new_file_at_limit_passes_and_one_over_fails(self) -> None:
         """Test new file at limit passes and one over fails."""
@@ -71,6 +73,58 @@ class FileSizeRatchetTest(unittest.TestCase):
         self.assertEqual(
             self.run_check({"src/big.py": 901}),
             ["src/big.py: 902 lines, grew past its baseline of 901; split it"],
+        )
+
+    def test_stale_base_with_growth_on_main_is_allowed(self) -> None:
+        """When base is stale but main has grown, allow growth to current main size.
+
+        This simulates the stale-base fix: PR was created when file was at 900 lines,
+        baseline was set to 900, but main has since grown to 950 lines. The PR's
+        current file (still 900 lines) should pass because it's <= current main.
+        """
+        self.baseline("src/big.py", 900)
+        self.write("src/big.py", 900)  # PR hasn't changed the file
+        # Main has grown to 950 lines since PR was created
+        self.assertEqual(self.run_check({"src/big.py": 900}, {"src/big.py": 950}), [])
+
+    def test_pr_growth_at_main_size_passes(self) -> None:
+        """A PR that grows to match main's size passes.
+
+        If PR grows from main's 950 to 950 (same), it should pass.
+        """
+        self.baseline("src/big.py", 900)
+        self.write("src/big.py", 950)  # PR matches main
+        # cap = max(900, 0, 950) = 950
+        # PR at 950 <= cap 950, passes
+        self.assertEqual(self.run_check({}, {"src/big.py": 950}), [])
+
+    def test_pr_growth_past_main_fails(self) -> None:
+        """A PR that grows past main's size fails even if baseline allows it."""
+        self.baseline("src/big.py", 900)
+        self.write("src/big.py", 951)  # PR at 951, main is at 950
+        # cap = max(900, 0, 950) = 950
+        # PR at 951 > cap 950, should fail
+        self.assertEqual(
+            self.run_check({}, {"src/big.py": 950}),
+            ["src/big.py: 951 lines, grew past its baseline of 950; split it"],
+        )
+
+    def test_stale_base_file_not_on_pr_base_but_on_main(self) -> None:
+        """File exists on main but not at PR base SHA.
+
+        This is the exact scenario from the issue: PR #7281 was created when
+        comicvine_v2_http.rs was at 4751 lines, but main has since grown to
+        4893 lines via merged #7280.
+        """
+        # Baseline was set at 4751 (when file was first introduced and hit the limit)
+        self.baseline("src/big.py", 4751)
+        # File is at 4751 lines in the PR (no PR changes)
+        self.write("src/big.py", 4751)
+        # File doesn't exist at stale PR base (simulated by empty dict for PR base)
+        # But main has grown to 4893
+        self.assertEqual(
+            self.run_check({}, {"src/big.py": 4893}),
+            [],  # Should pass because current (4751) <= main (4893)
         )
 
     def test_base_line_counts_reads_committed_file(self) -> None:
