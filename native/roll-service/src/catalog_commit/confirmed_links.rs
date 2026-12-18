@@ -234,8 +234,8 @@ mod tests {
             .await
             .expect("seed new issue with provider issue_number '001'");
 
-        let mut tx = connection.transaction().await.expect("transaction");
-        persist(&mut tx, 1, "comicvine", 10, &[10], &[102], &[102])
+        let tx = connection.transaction().await.expect("transaction");
+        persist(&tx, 1, "comicvine", 10, &[10], &[102], &[102])
             .await
             .expect("persist should succeed");
         tx.commit().await.expect("transaction commit");
@@ -283,8 +283,8 @@ mod tests {
             .await
             .expect("seed new issue with provider issue_number '2B'");
 
-        let mut tx2 = connection.transaction().await.expect("transaction 2");
-        persist(&mut tx2, 1, "comicvine", 10, &[10], &[103], &[103])
+        let tx2 = connection.transaction().await.expect("transaction 2");
+        persist(&tx2, 1, "comicvine", 10, &[10], &[103], &[103])
             .await
             .expect("persist should succeed for 2B");
         tx2.commit().await.expect("transaction commit 2");
