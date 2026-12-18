@@ -17,9 +17,11 @@ export function PanelScrollBody({ compact = false, children }: { compact?: boole
   }>{children}</div>
 }
 
-export function FloatingPanelMoveControls({ motion, feedback = false }: {
+export function FloatingPanelMoveControls({ motion, feedback = false, ariaLabel, resetAriaLabel }: {
   motion: ReturnType<typeof useFloatingPanelPosition>
   feedback?: boolean
+  ariaLabel?: string
+  resetAriaLabel?: string
 }) {
   const moveHintId = useId()
   const {
@@ -31,12 +33,16 @@ export function FloatingPanelMoveControls({ motion, feedback = false }: {
     handleHandleKeyDown,
     reset: resetFloatingPosition,
   } = motion
+  const moveLabel = ariaLabel ?? (feedback ? 'Move feedback panel' : 'Move panel')
+  const resetLabel = resetAriaLabel ?? (ariaLabel
+    ? `${ariaLabel.replace(/^Move/, 'Reset')} position`
+    : feedback ? 'Reset feedback panel position' : 'Reset panel position')
   return (
     <div className="hidden md:flex items-center gap-1">
       <button
         type="button"
         className={`inline-flex h-8 w-8 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-lg text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] active:cursor-grabbing ${isDraggingPanel ? 'cursor-grabbing bg-[var(--theme-bg-hover)]' : ''}`}
-        aria-label={feedback ? 'Move feedback panel' : 'Move panel'}
+        aria-label={moveLabel}
         aria-describedby={moveHintId}
         title="Drag to move. Arrow keys reposition; Home resets."
         data-testid={feedback ? 'feedback-panel-handle' : 'floating-panel-handle'}
@@ -60,7 +66,7 @@ export function FloatingPanelMoveControls({ motion, feedback = false }: {
           type="button"
           onClick={resetFloatingPosition}
           className="inline-flex h-8 items-center rounded-lg px-2 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-          aria-label={feedback ? 'Reset feedback panel position' : 'Reset panel position'}
+          aria-label={resetLabel}
         >
           Reset
         </button>
