@@ -3977,8 +3977,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         .unwrap();
         (thread_id, issue_ten, issue_two)
     };
-    // An explicit gate in a loose list agrees with the stored 10 -> 2 order.
-    // A strict list would instead override the conflicting natural fallback.
+    // A loose list preserves natural edges; its gate also requires 10 before 2.
     let (status, list) = send(
         &state,
         call(
@@ -4016,8 +4015,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         .unwrap()
         .get(0);
 
-    // Natural re-seating moves "10" after "2" and inserts "1" first; the
-    // explicit gate still orders 10 before 2, so the final graph would cycle.
+    // Re-seating inserts 1 first and moves 10 after 2, conflicting with the gate.
     provider_ok(&state, json!({"results": {"id": 71, "name": "Collision"}}));
     provider_ok(
         &state,
