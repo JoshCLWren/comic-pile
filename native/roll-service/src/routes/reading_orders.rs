@@ -6,20 +6,11 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/reading-orders/",
-            get(reading_orders::list_reading_orders),
-        )
-        .route(
-            "/api/v2/reading-orders/{reading_order_id}/items",
-            post(reading_orders::insert_reading_order_item),
-        )
+    router.merge(reading_orders::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::reading_orders::ReadingOrdersApi::openapi()
+    crate::reading_orders::contract_routes().into_openapi()
 }
