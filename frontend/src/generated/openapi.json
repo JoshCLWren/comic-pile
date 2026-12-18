@@ -26353,7 +26353,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the abandonment preview.",
+        "summary": "Preview abandoning a Reading List or one selected downstream branch.",
         "tags": [
           "reading-lists"
         ],
@@ -26398,7 +26398,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for listing abandonments of one list.",
+        "summary": "List abandonment operations for one owned Reading List, newest first.",
         "tags": [
           "reading-lists"
         ],
@@ -26457,7 +26457,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for committing an abandonment.",
+        "summary": "Commit one atomic, reversible Reading List abandonment.",
         "tags": [
           "reading-lists"
         ],
@@ -26515,7 +26515,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for restoring one abandonment.",
+        "summary": "Restore an abandoned Reading List or branch for future reading.",
         "tags": [
           "reading-lists"
         ],
