@@ -20,10 +20,15 @@ pub(crate) fn default_mode() -> String {
     "strict".to_string()
 }
 
-pub(crate) async fn default_reading_list_mode(
+/// The reader's explicit preferred default, or `None` when unset.
+///
+/// An unset preference must not change any reader's effective behavior
+/// (#7229 scope): manual lists keep the strict default and adoption keeps
+/// seeding the definition's authored mode (#7227 owner decision).
+pub(crate) async fn preferred_reading_list_mode(
     conn: &impl deadpool_postgres::GenericClient,
     user_id: i32,
-) -> Result<String, ApiError> {
+) -> Result<Option<String>, ApiError> {
     let row = conn
         .query_opt(
             "SELECT default_reading_list_mode FROM user_preferences WHERE user_id = $1",
@@ -31,8 +36,16 @@ pub(crate) async fn default_reading_list_mode(
         )
         .await
         .map_err(db::query_error)?;
-    Ok(row
-        .and_then(|r| r.get::<_, Option<String>>(0))
+    Ok(row.and_then(|r| r.get::<_, Option<String>>(0)))
+}
+
+/// The effective personal default for lists that do not specify a mode.
+pub(crate) async fn default_reading_list_mode(
+    conn: &impl deadpool_postgres::GenericClient,
+    user_id: i32,
+) -> Result<String, ApiError> {
+    Ok(preferred_reading_list_mode(conn, user_id)
+        .await?
         .unwrap_or_else(default_mode))
 }
 
@@ -220,5 +233,108 @@ mod tests {
             path["patch"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
             "#/components/schemas/UserPreferencesPatchRequest"
         );
+    }
+
+    async fn db_fixture() -> (
+        std::sync::Arc<AppState>,
+        tokio_postgres::Client,
+        tokio::sync::MutexGuard<'static, ()>,
+    ) {
+        let _admin = crate::test_support::required_test_admin_url();
+        let url = crate::test_support::database_url().await;
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let guard = crate::test_support::reset_for_test(&state).await;
+        let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+            .await
+            .expect("disposable Postgres");
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
+            .batch_execute("INSERT INTO users (id, username) VALUES (1, 'reader-1')")
+            .await
+            .expect("seed reader");
+        (state, client, guard)
+    }
+
+    #[tokio::test]
+    async fn unset_preference_reads_strict_without_creating_a_row() {
+        let (state, client, _db) = db_fixture().await;
+        let Json(read) = get_user_preferences(State(state), AuthenticatedUser::for_test(1))
+            .await
+            .expect("preferences read must succeed");
+        assert_eq!(read.user_id, 1);
+        assert_eq!(read.default_reading_list_mode, "strict");
+        // #7229: an unset preference stays unset. Reading must not materialise
+        // an account default for a reader who never chose one.
+        let rows = client
+            .query_one("SELECT COUNT(*) FROM user_preferences WHERE user_id=1", &[])
+            .await
+            .expect("preference row count");
+        assert_eq!(rows.get::<_, i64>(0), 0);
+    }
+
+    #[tokio::test]
+    async fn patch_persists_the_preferred_default_and_never_writes_the_theme() {
+        let (state, client, _db) = db_fixture().await;
+        client
+            .execute(
+                "INSERT INTO user_preferences (user_id, theme, created_at, updated_at) \
+                 VALUES (1, 'ink-gold', NOW(), NOW())",
+                &[],
+            )
+            .await
+            .expect("seed legacy preference");
+
+        let bad = patch_user_preferences(
+            State(state.clone()),
+            AuthenticatedUser::for_test(1),
+            Json(UserPreferencesPatchRequest {
+                default_reading_list_mode: Some("nonsense".to_string()),
+            }),
+        )
+        .await;
+        assert!(
+            matches!(bad, Err(ApiError::BadRequest(_))),
+            "invalid mode must be refused: {bad:?}"
+        );
+
+        let Json(patched) = patch_user_preferences(
+            State(state.clone()),
+            AuthenticatedUser::for_test(1),
+            Json(UserPreferencesPatchRequest {
+                default_reading_list_mode: Some("loose".to_string()),
+            }),
+        )
+        .await
+        .expect("valid patch must succeed");
+        assert_eq!(patched.default_reading_list_mode, "loose");
+
+        let Json(read) = get_user_preferences(State(state), AuthenticatedUser::for_test(1))
+            .await
+            .expect("preferences read must succeed");
+        assert_eq!(read.default_reading_list_mode, "loose");
+
+        let row = client
+            .query_one(
+                "SELECT theme, default_reading_list_mode FROM user_preferences WHERE user_id=1",
+                &[],
+            )
+            .await
+            .expect("preference row");
+        assert_eq!(row.get::<_, String>(0), "ink-gold", "legacy theme untouched");
+        assert_eq!(
+            row.get::<_, Option<String>>(1).as_deref(),
+            Some("loose"),
+            "chosen preference persists"
+        );
+        // No row is created for a reader who never patched (#7229 scope).
+        let rows = client
+            .query_one("SELECT COUNT(*) FROM user_preferences WHERE user_id=2", &[])
+            .await
+            .expect("missing preference count");
+        assert_eq!(rows.get::<_, i64>(0), 0);
     }
 }
