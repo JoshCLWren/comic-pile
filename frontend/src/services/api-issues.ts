@@ -152,8 +152,8 @@ async function markLeadingIssuesRead(client: HttpClient, issues: Issue[]): Promi
   // The marker endpoint rejects the entire batch if any issue is already read.
   const ids = issues.flatMap((issue) => (issue.status === 'unread' ? [issue.id] : []))
   for (let offset = 0; offset < ids.length; offset += BULK_READ_MARKER_CHUNK_SIZE) {
-    await client.post('/v2/issue-read-markers', {
-      issue_ids: ids.slice(offset, offset + BULK_READ_MARKER_CHUNK_SIZE),
+    await typedOperation(client, 'post', '/api/v2/issue-read-markers', {
+      body: { issue_ids: ids.slice(offset, offset + BULK_READ_MARKER_CHUNK_SIZE) },
     })
   }
 }
@@ -173,7 +173,9 @@ export async function setThreadCurrentIssue(
   // Make the target unread first so marking the prefix cannot complete the
   // series and change its queue position before reactivating it.
   if (target.status === 'read') {
-    await client.post('/v2/issue-read-marker-removals', { issue_ids: [target.id] })
+    await typedOperation(client, 'post', '/api/v2/issue-read-marker-removals', {
+      body: { issue_ids: [target.id] },
+    })
   }
   await markLeadingIssuesRead(client, issues.slice(0, targetIndex))
   const updated = await client.get<Thread>(`/v2/threads/${threadId}`)
