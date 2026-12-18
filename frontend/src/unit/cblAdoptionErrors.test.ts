@@ -35,6 +35,26 @@ describe('adoption error helpers', () => {
     expect(
       adoptionFailureKind(Object.assign(new Error('timeout of 10000ms exceeded'), { code: 'ECONNABORTED' })),
     ).toBe('ambiguous')
+    expect(
+      adoptionFailureKind(Object.assign(new Error('socket hang up'), {
+        code: 'ECONNRESET',
+        isAxiosError: true,
+      })),
+    ).toBe('ambiguous')
+    expect(
+      adoptionFailureKind(Object.assign(new Error('connection dropped'), {
+        code: 'ERR_NETWORK',
+        isAxiosError: true,
+      })),
+    ).toBe('ambiguous')
+    // A real HTTP status still wins over a network code.
+    expect(
+      adoptionFailureKind(Object.assign(new Error('server error'), {
+        code: 'ERR_NETWORK',
+        isAxiosError: true,
+        response: { status: 500, data: { detail: 'failed' } },
+      })),
+    ).toBe('confirmed_failure')
     // Adoption-scoped ambiguous server errors: the handler's 503 database
     // outage / application timeout, gateway 502/504 responses, and an
     // edge-issued 408 that can arrive after the server committed (#7110).
