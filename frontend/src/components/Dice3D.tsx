@@ -36,6 +36,7 @@ import {
   getThrowTumbleAngularVelocity,
   getThrowTumbleQuaternion,
   quaternionFromEuler,
+  resolveThrowLandingDuration,
   sampleThrowLandingQuaternion,
   type Quaternion,
   type RotationVector,
@@ -401,6 +402,7 @@ export default function Dice3D({
       lastFrameAtRef.current = timestamp
       const reduced = reducedMotionRef.current
       let isStable = false
+      let settleCallback: (() => void) | null = null
 
       // Ease the hero camera to a new denomination's framing; the initial
       // mount already set the exact distance, so this only affects switches (#6965).
@@ -430,7 +432,7 @@ export default function Dice3D({
           setSettledIdentity(landing.identity)
           setPhase('settled')
           const onSettle = onSettledRef.current
-          if (onSettle) onSettle(landing.token, landing.face)
+          if (onSettle) settleCallback = () => onSettle(landing.token, landing.face)
           isStable = true
         } else {
           if (landing.plan == null || landing.startedAt == null) {
@@ -438,7 +440,8 @@ export default function Dice3D({
             let start: Quaternion
             let initialVelocity: RotationVector
             let initialAcceleration: RotationVector = { x: 0, y: 0, z: 0 }
-            let startedAt: number
+            // The launch clock starts with the throw, not with the response.
+            let launchStartedAt = timestamp
             if (tumble) {
               if (tumble.startedAt == null) {
                 // The response arrived before the first tumble frame: continue
@@ -446,6 +449,7 @@ export default function Dice3D({
                 start = tumble.base
                 initialVelocity = tumble.initialVelocity
               } else {
+                launchStartedAt = tumble.startedAt
                 const throwElapsed = Math.max(0, timestamp - tumble.startedAt)
                 start = getThrowTumbleQuaternion(
                   throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
@@ -457,7 +461,6 @@ export default function Dice3D({
                   throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
                 )
               }
-              startedAt = timestamp
               tumbleRef.current = null
             } else {
               start = quaternionFromEuler({
@@ -466,18 +469,27 @@ export default function Dice3D({
                 z: currentMesh.rotation.z,
               })
               initialVelocity = getThrowInitialVelocity(sides, launchRef.current)
-              startedAt = timestamp
             }
-            landing.plan = createThrowLanding(
+            const remaining = launchStartedAt + SPIN_DURATION_MS - timestamp
+            const duration = resolveThrowLandingDuration(
+              remaining,
               start,
               target,
               initialVelocity,
-              SPIN_DURATION_MS,
               sides,
               launchRef.current,
               initialAcceleration,
             )
-            landing.startedAt = startedAt
+            landing.plan = createThrowLanding(
+              start,
+              target,
+              initialVelocity,
+              duration,
+              sides,
+              launchRef.current,
+              initialAcceleration,
+            )
+            landing.startedAt = timestamp
           }
           const elapsed = Math.max(0, timestamp - landing.startedAt)
           const progress = Math.min(1, elapsed / landing.plan.duration)
@@ -490,7 +502,7 @@ export default function Dice3D({
             setSettledIdentity(landing.identity)
             setPhase('settled')
             const onSettle = onSettledRef.current
-            if (onSettle) onSettle(landing.token, landing.face)
+            if (onSettle) settleCallback = () => onSettle(landing.token, landing.face)
             isStable = true
           } else {
             const sampled = sampleThrowLandingQuaternion(landing.plan, elapsed)
@@ -604,6 +616,8 @@ export default function Dice3D({
         artLayerRef.current?.update(currentMesh, cameraRef.current, w, h);
       }
 
+      // Hand off only after the final rendered pose and art are on screen.
+      if (settleCallback) settleCallback()
       animationFrameId = requestAnimationFrame(animate);
     };
 
