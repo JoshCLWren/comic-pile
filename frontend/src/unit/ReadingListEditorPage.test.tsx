@@ -408,10 +408,19 @@ describe('Reading List discovery', () => {
     expect(browse).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('link', { name: 'Discover' }))
     const input = await screen.findByLabelText('Search reading lists')
+    expect(screen.getAllByLabelText('Search reading lists')).toHaveLength(1)
+    expect(screen.getByLabelText('Include my lists')).not.toBeChecked()
+    // Shared orders are first-class catalog results, not an expanded panel (#7355 A2).
+    expect(screen.queryByRole('heading', { name: 'Shared Reading Lists' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Shared Reading Lists' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('article', { name: 'Shared adventure' })).toBeInTheDocument()
     fireEvent.change(input, { target: { value: ' Omega ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     expect(await screen.findByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
     expect(screen.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    expect(screen.getByRole('list', { name: 'Reading list results' })).toContainElement(
+      screen.getByRole('article', { name: 'Omega adapted' }),
+    )
     expect(browse).toHaveBeenLastCalledWith({ folder: '', query: 'Omega', page: 1, pageSize: 50 })
     expect(catalog).toHaveBeenLastCalledWith(undefined, 'Omega')
     expect(adopt).not.toHaveBeenCalled()

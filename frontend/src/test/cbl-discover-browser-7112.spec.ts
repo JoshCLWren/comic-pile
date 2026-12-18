@@ -55,6 +55,11 @@ async function openDiscover(page: Page): Promise<void> {
   await page.getByRole('link', { name: 'Discover', exact: true }).click()
   await expectSearchParam(page, 'view', 'discover')
   await expect(page.getByLabel('Search reading lists')).toBeVisible()
+  await expect(page.getByLabel('Include my lists')).not.toBeChecked()
+  // The shared panel disappears from Discover; shared orders render as catalog results.
+  await expect(page.getByRole('heading', { name: 'Shared Reading Lists' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Shared Reading Lists' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^(Show|Hide) shared lists$/ })).toHaveCount(0)
 }
 
 test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
@@ -299,10 +304,12 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     // A followed or authored order is hidden until Include my lists. Waiting
     // for the rendered empty state proves the filtered response arrived, so
     // the zero-count assertion cannot pass before the catalog renders.
-    await expect(page.getByText('No matching shared lists.')).toBeVisible()
+    const results = page.getByTestId('cbl-browse-results')
+    await expect(results).toBeVisible()
+    await expect(results.getByText('No matching shared lists.')).toBeVisible()
     await expect(page.getByRole('article', { name: definitionName })).toHaveCount(0)
     await page.getByLabel('Include my lists').check()
-    const card = page.getByRole('article', { name: definitionName })
+    const card = results.getByRole('article', { name: definitionName })
     await expect(card).toBeVisible()
     await expect(card).toContainText('Adopted')
     await card.getByRole('link', { name: 'Open my list' }).click()
