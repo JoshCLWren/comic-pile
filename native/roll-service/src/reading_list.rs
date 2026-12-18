@@ -1344,9 +1344,11 @@ mod tests {
     #[test]
     fn shared_definition_operation_is_derived_from_the_reading_list_handler() {
         let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
-        let operation =
-            &doc["paths"]["/api/v2/reading-lists/{list_id}/sharedDefinition"]["get"];
-        assert_eq!(operation["operationId"], "get_reading_list_shared_definition");
+        let operation = &doc["paths"]["/api/v2/reading-lists/{list_id}/sharedDefinition"]["get"];
+        assert_eq!(
+            operation["operationId"],
+            "get_reading_list_shared_definition"
+        );
         assert_eq!(
             operation["summary"],
             "Resolve the shared definition linked to one owned Reading List participation."
