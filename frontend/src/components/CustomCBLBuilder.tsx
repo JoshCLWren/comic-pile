@@ -1,5 +1,6 @@
 import { ReadingListReader } from './ReadingListReader'
 import { useSharedListLookup } from './readingLists/sharedDefinitionQueries'
+import { PreferredDefaultListMode } from './readingLists/PreferredDefaultListMode'
 import { SharedEditor } from './readingLists/SharedEditor'
 import { SharedDefinitionCheck } from './readingLists/SharedDefinitionCheck'
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -923,23 +924,7 @@ export default function CustomCBLBuilder({
             <button type="submit" disabled={!newName.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">Create</button>
           </form>
 
-          <label className="block text-sm font-medium text-[var(--theme-text-primary)]">
-            Default for new lists
-            <select
-              aria-label="Default for new lists"
-              value={preferredDefaultMode ?? DEFAULT_MODE}
-              onChange={(event) => {
-                const next = event.target.value
-                if (next === 'strict' || next === 'loose' || next === 'unordered') savePreferredDefaultMode(next)
-              }}
-              className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)]"
-            >
-              <option value="strict">Strict</option>
-              <option value="loose">Loose</option>
-              <option value="unordered">Any order</option>
-            </select>
-            <span className="mt-1 block text-xs font-normal text-[var(--theme-text-muted)]">Lists you create or adopt start in this order. Existing lists keep their own mode.</span>
-          </label>
+          <PreferredDefaultListMode value={preferredDefaultMode ?? DEFAULT_MODE} onChange={savePreferredDefaultMode} />
 
           {(listsQuery.data?.length ?? 0) > 0 && (
             <label className="block text-sm font-medium text-[var(--theme-text-primary)]">
