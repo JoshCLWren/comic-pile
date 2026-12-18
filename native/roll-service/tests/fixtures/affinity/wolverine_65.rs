@@ -110,7 +110,6 @@ async fn wolverine_65_creator_only_matches_published_ratings() {
     );
 }
 
-
 fn raw_provider_name(names: &Map<String, Value>, id: i64) -> String {
     names
         .get(&id.to_string())
@@ -154,7 +153,7 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
     let names = raw["names"].as_object().expect("raw names dictionary");
     let rows = raw["rows"].as_array().expect("raw rows array");
     assert_eq!(rows.len(), 12);
-    let (state, token, csrf, user_id, _guard) = setup_user("affinity-wolverine-65-raw").await;
+    let (state, token, csrf, user_id, _guard) = setup_user("wol65-raw").await;
     let conn = state.pool.get().await.unwrap();
     let thread_id = thread(&conn, user_id, "Wolverine (1988)").await;
     let mut tag_defs: BTreeMap<i64, (String, String)> = BTreeMap::new();
@@ -269,7 +268,10 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
         .map(|row| (row.get(0), row.get(1)))
         .collect();
     assert_eq!(
-        observed.iter().map(|(_, rating)| *rating).collect::<Vec<_>>(),
+        observed
+            .iter()
+            .map(|(_, rating)| *rating)
+            .collect::<Vec<_>>(),
         vec![2.0, 3.0, 3.5, 3.0, 4.0, 3.0, 4.0, 3.5, 3.5, 3.0, 2.5]
     );
     assert_eq!(
@@ -335,7 +337,10 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
     let config = AffinityConfig::default();
     let combined = input.predict(config.clone());
     assert_eq!(combined.status, AffinityStatus::Ready, "{combined:?}");
-    assert_eq!(combined.selected_model, SelectedModel::FallbackEqualNamespaces);
+    assert_eq!(
+        combined.selected_model,
+        SelectedModel::FallbackEqualNamespaces
+    );
     assert_eq!(combined.selected_family, FeatureFamily::Combined);
     assert_eq!(combined.history_rows, 11);
     assert_eq!(combined.ignored_rows, 0);
@@ -348,7 +353,10 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
         (combined_estimate - 3.1412795111157417).abs() < 1e-9,
         "combined estimate {combined_estimate}"
     );
-    assert!((combined_estimate - 3.5).abs() > 1e-6, "not the default fallback");
+    assert!(
+        (combined_estimate - 3.5).abs() > 1e-6,
+        "not the default fallback"
+    );
     assert_eq!(round_half_step(combined_estimate), 3.0);
     assert_eq!(combined.contributions.len(), 17);
     assert!(!combined
@@ -390,8 +398,15 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
         &creator_target,
         config.clone(),
     );
-    assert_eq!(creator_only.status, AffinityStatus::Ready, "{creator_only:?}");
-    assert_eq!(creator_only.selected_model, SelectedModel::FallbackEqualNamespaces);
+    assert_eq!(
+        creator_only.status,
+        AffinityStatus::Ready,
+        "{creator_only:?}"
+    );
+    assert_eq!(
+        creator_only.selected_model,
+        SelectedModel::FallbackEqualNamespaces
+    );
     assert_eq!(creator_only.history_rows, 11);
     assert_eq!(creator_only.matching_evidence_issues, 11);
     assert_eq!(creator_only.target_feature_count, 6);
@@ -401,7 +416,10 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
         (creator_estimate - 3.155725706260466).abs() < 1e-9,
         "creator estimate {creator_estimate}"
     );
-    assert!((creator_estimate - 3.5).abs() > 1e-6, "not the default fallback");
+    assert!(
+        (creator_estimate - 3.5).abs() > 1e-6,
+        "not the default fallback"
+    );
     assert_eq!(round_half_step(creator_estimate), 3.0);
 
     let (status, body) = get_affinity(&state, &token, &csrf, target_id).await;
@@ -438,7 +456,10 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
     assert_eq!(after["status"], body["status"]);
     assert_eq!(after["estimate"], body["estimate"]);
     assert_eq!(after["history_rows"], body["history_rows"]);
-    assert_eq!(after["matching_evidence_issues"], body["matching_evidence_issues"]);
+    assert_eq!(
+        after["matching_evidence_issues"],
+        body["matching_evidence_issues"]
+    );
     assert_eq!(after["known_feature_count"], body["known_feature_count"]);
     assert_eq!(after["contributions"], body["contributions"]);
 }
