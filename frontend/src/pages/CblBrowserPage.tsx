@@ -311,8 +311,7 @@ export default function CblBrowserPage() {
   })
   const browsePage = browseQuery.data ?? null
   const browseStale = isStaleBrowsePosition(browsePage, browseQuery.isFetching, folder, submittedQuery, page)
-  // Shared orders are first-class Discover results, read alongside the
-  // browseable catalog instead of an expanded panel above it (#7355).
+  // Shared orders are first-class Discover results, not a panel above the catalog (#7355).
   const sharedCatalog = useCatalog(discover && deepLinkedListId === null, submittedQuery, includeMine)
 
   // The server clamps an out-of-range page to the last valid page (#5381).
@@ -1357,14 +1356,7 @@ export default function CblBrowserPage() {
                       </li>
                     )
                   })}
-                  {discover && (
-                    <SharedDefinitionResults
-                      catalog={sharedCatalog}
-                      discoveryQuery={submittedQuery}
-                      position={browseHref(folder, submittedQuery, page, true, includeMine)}
-                      sources={browsePage.items}
-                    />
-                  )}
+                  {discover && <SharedDefinitionResults catalog={sharedCatalog} discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage.items} />}
                 </ul>
               )}
 
