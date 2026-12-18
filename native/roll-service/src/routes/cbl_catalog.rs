@@ -8,19 +8,45 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        // #5958: the v1 issue-comicvine and import-status aliases are retired;
-        // the v2 scoped reads above are the only live ComicVine surface.
-        .route(
-            "/api/v1/issue-identity/cbl-sources/browse",
-            get(cbl_catalog::browse_cbl_source_catalog),
-        )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/folders",
-            get(cbl_catalog::list_cbl_source_folders),
-        )
+    // #6761: the two issue-identity CBL catalog reads mount from their
+    // annotated handlers, so the served routes and their contract are one
+    // declaration.
+    router.merge(cbl_catalog::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     utoipa::openapi::OpenApi::default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_reads_publish_from_their_served_handlers() {
+        let doc = serde_json::to_value(cbl_catalog::contract_routes().into_openapi())
+            .expect("contract json");
+        let paths = doc["paths"].as_object().expect("paths");
+        let mut found: Vec<&str> = paths.keys().map(String::as_str).collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                "/api/v1/issue-identity/cbl-sources/browse",
+                "/api/v1/issue-identity/cbl-sources/folders",
+            ]
+        );
+        for (path, item) in paths {
+            let operation = &item["get"];
+            assert_eq!(
+                operation["security"],
+                serde_json::json!([{"HTTPBearer": []}]),
+                "{path} security"
+            );
+            assert!(
+                operation["responses"]["200"].is_object(),
+                "{path} has no 200 response"
+            );
+        }
+    }
 }

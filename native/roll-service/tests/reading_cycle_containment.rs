@@ -1000,11 +1000,15 @@ async fn reading_list_resources_contain_cycles_and_reject_cyclic_creation() {
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{rejected}");
-    assert!(rejected["detail"]
-        .as_str()
-        .unwrap()
-        .contains("Nothing was changed"));
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
+    assert_eq!(
+        rejected["detail"]["code"], "reading_list_cycle",
+        "{rejected}"
+    );
+    assert!(
+        !rejected["detail"]["path"].as_array().unwrap().is_empty(),
+        "{rejected}"
+    );
     let conn = state.pool.get().await.unwrap();
     let count: i64 = conn
         .query_one(
@@ -1089,12 +1093,18 @@ async fn converted_legacy_cycle_does_not_block_creation_but_reader_cycle_does() 
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{rejected}");
-    let detail = rejected["detail"].as_str().unwrap();
-    assert!(detail.contains("Reading constraint cycle"), "{detail}");
-    assert!(detail.contains("X-Force #1"), "{detail}");
-    assert!(detail.contains("prerequisite"), "{detail}");
-    assert!(detail.contains("Nothing was changed"), "{detail}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
+    assert_eq!(rejected["detail"]["code"], "reading_list_cycle");
+    assert!(
+        rejected["detail"]["path"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|edge| {
+                edge["target_issue_name"] == "X-Force #1" && edge["prerequisite_origin"] == "reader"
+            }),
+        "{rejected}"
+    );
 
     let list_count: i64 = conn
         .query_one(

@@ -13,6 +13,9 @@ import {
 import type { CBLSourceComparisonMatch } from '../services/api-cbl-sources'
 import { displayCblSourceTitle } from '../utils/cblSourceDisplay'
 
+/** Plain reader-facing label when a source has no readable title or path. */
+const FALLBACK_SOURCE_TITLE = 'CBL source'
+
 interface FinderSurfaceProps {
   /** Router location to return to when the reader opens a source detail. */
   backTo: string
@@ -222,7 +225,7 @@ export function CblComicFinder({
                     data-testid={`${testIdPrefix}-occurrence-${occurrence.list_id}`}
                   >
                     {displayCblSourceTitle(occurrence.list_name, occurrence.source_path) ??
-                      occurrence.list_name}{' '}
+                      FALLBACK_SOURCE_TITLE}{' '}
                     · position {occurrence.position} · {occurrence.series_name} #
                     {occurrence.issue_number}
                   </li>

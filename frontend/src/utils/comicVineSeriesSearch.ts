@@ -80,12 +80,12 @@ export function paginationFromResponse(response: {
   offset: number
   limit: number
   has_more: boolean
-  next_offset: number | null
+  next_offset?: number | null
 }): SeriesPagination {
   return {
     offset: response.offset,
     limit: response.limit,
     hasMore: response.has_more,
-    nextOffset: response.next_offset,
+    nextOffset: response.next_offset ?? null,
   }
 }

@@ -190,8 +190,8 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
       missingIndex,
     )
     setAddDialogData({
-      seriesName: issue.series_name,
-      issueNumber: issue.issue_number,
+      seriesName: issue.series_name ?? null,
+      issueNumber: issue.issue_number ?? null,
       comicvineIssueId: issue.comicvine_issue_id,
       imageUrl,
       anchorBeforeThreadId,
@@ -294,7 +294,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
                             card={cardsByIssue.get(match.issue_id)}
                             threadTitle={match.thread_title}
                             issueNumber={match.issue_number}
-                            status={match.status}
+                            status={match.status === 'read' ? 'read' : 'unread'}
                             hideTitle={issue.comicpile_matches.length === 1}
                           />
                         ))}
@@ -643,7 +643,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
                                   card={cardsByIssue.get(match.issue_id)}
                                   threadTitle={match.thread_title}
                                   issueNumber={match.issue_number}
-                                  status={match.status}
+                                  status={match.status === 'read' ? 'read' : 'unread'}
                                   hideTitle={issue.comicpile_matches.length === 1}
                                 />
                               ))}

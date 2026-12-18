@@ -6,36 +6,13 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
-use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/issues/{issue_id}/read-markers",
-            post(issue_read_state::create_read_marker).delete(issue_read_state::delete_read_marker),
-        )
-        .route(
-            "/api/v2/issues/{issue_id}/position",
-            put(issue_read_state::put_issue_position),
-        )
-        .route(
-            "/api/v2/issue-read-markers",
-            post(issue_read_state::create_read_markers),
-        )
-        .route(
-            "/api/v2/issue-read-marker-removals",
-            post(issue_read_state::remove_read_markers),
-        )
-        .route(
-            "/api/v2/issue-read-operations/{operation_id}",
-            get(issue_read_state::get_issue_read_operation),
-        )
-        .route(
-            "/api/v2/issue-read-operations/{operation_id}/undo",
-            post(issue_read_state::undo_issue_read_operation),
-        )
+    // Handler-derived contract (#6757): the handlers own their documentation,
+    // so this family mounts the same contract it publishes.
+    router.merge(issue_read_state::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::issue_read_state::IssueReadStateApi::openapi()
+    crate::issue_read_state::issue_read_state_openapi()
 }

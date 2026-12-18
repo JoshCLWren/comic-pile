@@ -15,7 +15,7 @@ export interface CatalogFolderCount {
 /** The position-relevant fields of one served catalog page. */
 export interface CatalogServedPosition {
   scope: string
-  query: string | null
+  query?: string | null
   folder: string
   page: number | null
 }
