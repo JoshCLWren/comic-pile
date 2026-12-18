@@ -30,44 +30,20 @@ type Schemas = components['schemas']
 /** Provider creator on an issue intelligence read. */
 export type ComicVineCreator = Schemas['Creator']
 
-/**
- * Local match for a related provider issue. The wire status is an open string;
- * the UI renders only the two states the backend currently emits.
- */
-export type ComicVineComicPileMatch = Omit<Schemas['ComicPileMatch'], 'status'> & {
-  status: 'read' | 'unread'
-}
+/** Local match for a related provider issue. */
+export type ComicVineComicPileMatch = Schemas['ComicPileMatch']
 
-/** Related provider issue with the narrowed local-match vocabulary above. */
-export type ComicVineRelatedIssue = Omit<Schemas['RelatedIssue'], 'comicpile_matches'> & {
-  comicpile_matches: ComicVineComicPileMatch[]
-}
+/** Related provider issue. */
+export type ComicVineRelatedIssue = Schemas['RelatedIssue']
 
-/** Provider story arc whose members use the narrowed related-issue shape. */
-export type ComicVineStoryArc = Omit<Schemas['StoryArc'], 'related_issues'> & {
-  related_issues: ComicVineRelatedIssue[]
-}
+/** Provider story arc. */
+export type ComicVineStoryArc = Schemas['StoryArc']
 
-/** Related discovery group keyed by the three entity kinds the UI renders. */
-export type ComicVineRelatedDiscoveryGroup = Omit<
-  Schemas['RelatedDiscoveryGroup'],
-  'kind' | 'related_issues'
-> & {
-  kind: 'character' | 'team' | 'creator'
-  related_issues: ComicVineRelatedIssue[]
-}
+/** Related discovery group. */
+export type ComicVineRelatedDiscoveryGroup = Schemas['RelatedDiscoveryGroup']
 
-/** Exact-issue intelligence projection with the UI's narrowed nested models. */
-export type ComicVineIssueIntelligence = Omit<
-  Schemas['IssueIntelligence'],
-  'creators' | 'story_arcs' | 'related_characters' | 'related_teams' | 'related_creators'
-> & {
-  creators: ComicVineCreator[]
-  story_arcs: ComicVineStoryArc[]
-  related_characters?: ComicVineRelatedDiscoveryGroup[]
-  related_teams?: ComicVineRelatedDiscoveryGroup[]
-  related_creators?: ComicVineRelatedDiscoveryGroup[]
-}
+/** Exact-issue intelligence projection. */
+export type ComicVineIssueIntelligence = Schemas['IssueIntelligence']
 
 export type ComicVineImportIssuePayload = Schemas['ImportIssueRequest']
 export type ComicVineImportIssueResult = Schemas['ImportIssueResponse']
