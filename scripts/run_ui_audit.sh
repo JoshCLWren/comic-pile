@@ -10,6 +10,9 @@ AUDIT_READY_TIMEOUT_SECONDS="${AUDIT_READY_TIMEOUT_SECONDS:-120}"
 AUDIT_EVIDENCE_DIR="$ROOT_DIR/frontend/test-results/ui-audit"
 AUDIT_RUNNER_LOG="$AUDIT_EVIDENCE_DIR/runner.log"
 AUDIT_INGRESS_CONF="$AUDIT_EVIDENCE_DIR/ingress.conf"
+rendered_pid=
+regression_pid=
+rendered_output_dir=
 
 export E2E_API_PORT="$AUDIT_API_PORT"
 # The browser needs only the API on the host. Publishing just the container
@@ -24,11 +27,30 @@ compose() {
 cleanup() {
   local exit_code=$?
   trap - EXIT INT TERM
+  local pid
+  for pid in "$rendered_pid" "$regression_pid"; do
+    if [[ -n "$pid" ]]; then
+      kill -TERM -- "-$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    fi
+  done
+  if [[ -n "$rendered_output_dir" ]]; then
+    mkdir -p "$AUDIT_EVIDENCE_DIR/playwright"
+    if ! cp -a "$rendered_output_dir/." "$AUDIT_EVIDENCE_DIR/playwright/" >>"$AUDIT_RUNNER_LOG" 2>&1; then
+      echo "Warning: failed to copy rendered audit evidence from $rendered_output_dir" | tee -a "$AUDIT_RUNNER_LOG"
+      if (( exit_code == 0 )); then exit_code=1; fi
+      # Do not remove rendered_output_dir if copy failed, so artifacts remain inspectable.
+      rendered_output_dir=
+    fi
+  fi
   echo "Stopping UI audit test stack ($AUDIT_PROJECT_NAME)..." | tee -a "$AUDIT_RUNNER_LOG"
   compose down --volumes --remove-orphans >>"$AUDIT_RUNNER_LOG" 2>&1 || true
+  if [[ -n "$rendered_output_dir" ]]; then rm -rf -- "$rendered_output_dir"; fi
   exit "$exit_code"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 command -v docker >/dev/null 2>&1 || {
   echo "UI audit requires Docker with Compose support." >&2
@@ -119,13 +141,6 @@ echo "Building frontend..."
 # Production builds never set BUILD_DICE_PLAYGROUND and never ship it.
 BUILD_DICE_PLAYGROUND=1 pnpm --filter frontend run build
 
-echo "Running rendered Chromium UI audit..."
-BASE_URL="$AUDIT_BASE_URL" \
-  pnpm --filter frontend exec playwright test \
-    --config=playwright.audit.config.ts \
-    --workers=1
-
-echo "Running inventory P0 regression specs against the audit stack..."
 # One selector drives both this PR lane and the scheduled regression lane:
 # scripts/e2e-regression.mjs resolves the P0 scope through
 # scripts/e2e_regression_select.py (the same selector the nightly lane uses)
@@ -147,9 +162,44 @@ case "$SELECTOR_PYTHON" in
   /*) ;;
   *) SELECTOR_PYTHON="$ROOT_DIR/$SELECTOR_PYTHON" ;;
 esac
-BASE_URL="$AUDIT_BASE_URL" \
-E2E_SELECTOR_PYTHON="$SELECTOR_PYTHON" \
-  node "$ROOT_DIR/frontend/scripts/e2e-regression.mjs" --scope p0 --skip-build
+# Keep the current four-worker ceiling. The rendered group stays serial;
+# these suites use separate browser contexts and fresh fixture accounts.
+# Code that writes shared admin/catalog state does not belong in this overlap.
+rendered_output_dir="$(mktemp -d "${TMPDIR:-/tmp}/comicpile-rendered-audit.XXXXXX")"
+rendered_command=(env BASE_URL="$AUDIT_BASE_URL" "UI_AUDIT_PLAYWRIGHT_OUTPUT_DIR=$rendered_output_dir"
+  pnpm --filter frontend exec playwright test
+  --config=playwright.audit.config.ts --workers=1)
+regression_command=(env BASE_URL="$AUDIT_BASE_URL" "E2E_SELECTOR_PYTHON=$SELECTOR_PYTHON"
+  node "$ROOT_DIR/frontend/scripts/e2e-regression.mjs" --scope p0 --skip-build)
 
-echo "Rendered UI audit completed. Evidence: frontend/test-results/ui-audit/"
+browser_started=$SECONDS
+rendered_status=0
+regression_status=0
+if [[ "${GITHUB_ACTIONS:-}" == "true" && "${REGRESSION_WORKERS:-}" == "4" ]] \
+  && command -v setsid >/dev/null 2>&1; then
+  echo "Running rendered and inventory P0 Chromium suites together (1+3 of 4 workers)."
+  setsid "${rendered_command[@]}" &
+  rendered_pid=$!
+  setsid "${regression_command[@]}" --workers 3 &
+  regression_pid=$!
+  wait "$rendered_pid" || rendered_status=$?
+  rendered_pid=
+  wait "$regression_pid" || regression_status=$?
+  regression_pid=
+else
+  echo "Running rendered Chromium UI audit..."
+  "${rendered_command[@]}" || rendered_status=$?
+  echo "Running inventory P0 regression specs against the audit stack..."
+  "${regression_command[@]}" || regression_status=$?
+fi
+
+echo "Chromium browser phase completed in $((SECONDS - browser_started))s (rendered=$rendered_status, P0=$regression_status)."
+echo "Rendered UI audit evidence: frontend/test-results/ui-audit/"
 echo "P0 regression evidence: frontend/test-results/regression/"
+if (( rendered_status != 0 && regression_status != 0 )); then
+  exit 1
+elif (( rendered_status != 0 )); then
+  exit "$rendered_status"
+else
+  exit "$regression_status"
+fi
