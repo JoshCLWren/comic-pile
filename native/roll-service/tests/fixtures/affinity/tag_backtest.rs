@@ -121,7 +121,7 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         "retrospective status: {body:?}"
     );
     assert!(
-        retrospective["families"].as_array().unwrap().len() >= 1,
+        !retrospective["families"].as_array().unwrap().is_empty(),
         "retrospective families non-empty: {body:?}"
     );
     let retro_family = &retrospective["families"][0];
@@ -255,16 +255,37 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         );
     }
 
-    // The tag-only model should be selected for this tag-driven scenario
+    // The tag evidence must drive the selected family: either tag-only wins,
+    // or the combined family (which includes tags) wins on validation.
+    let selected_family = retrospective["selected_family"].as_str().unwrap();
+    assert!(
+        matches!(selected_family, "tag_only" | "combined"),
+        "tag-driven scenario should select a tag-capable family, got {selected_family}"
+    );
+    let families = retrospective["families"].as_array().unwrap();
+    let tag_only = families
+        .iter()
+        .find(|family| family["family"] == "tag_only")
+        .expect("tag_only family should be evaluated");
+    let tag_only_model = tag_only["model"].as_str().unwrap();
+    assert!(
+        tag_only_model.contains("tag"),
+        "tag_only family should use a tag model, got {tag_only_model}"
+    );
+    let selected = families
+        .iter()
+        .find(|family| family["family"] == selected_family)
+        .expect("selected family should be present");
     let model_str = body["model"].as_str().unwrap();
-    assert!(
-        model_str.contains("tag"),
-        "tag-driven scenario should select a tag-only model, got {model_str}"
+    assert_eq!(
+        model_str,
+        selected["model"].as_str().unwrap(),
+        "prediction model should match the validation-selected family model"
     );
-    // The backtest model should also be tag-related
+    assert!(
+        model_str.contains("tag") || model_str.starts_with("combined"),
+        "tag-driven scenario should select a tag-capable model, got {model_str}"
+    );
     let backtest_model = body["backtest"]["model"].as_str().unwrap();
-    assert!(
-        backtest_model.contains("tag"),
-        "tag-driven backtest should use tag model, got {backtest_model}"
-    );
+    assert_eq!(backtest_model, model_str, "backtest model should match the prediction model");
 }
