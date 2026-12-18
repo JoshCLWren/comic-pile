@@ -58,7 +58,7 @@ pub(super) fn interaction_pairs(rows: &[PreparedRow]) -> Vec<InteractionPair> {
 fn interaction_key(pair: &InteractionPair) -> FeatureKey {
     (
         "creator_tag_interaction".to_string(),
-        format!("{}|{}", pair.0 .1, pair.1 .1),
+        format!("{}:{}|{}:{}", pair.0 .0, pair.0 .1, pair.1 .0, pair.1 .1),
     )
 }
 
@@ -103,5 +103,41 @@ pub(super) fn with_target_interactions(
         target.entry(key.clone()).or_insert_with(|| {
             AffinityFeature::new(key.0, key.1, label, "creator-tag-interaction").with_origin(origin)
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::interaction_key;
+
+    #[test]
+    fn interaction_key_keeps_namespaces_for_same_stable_ids() {
+        let writer_character = (
+            ("creator:writer".to_string(), "person:100".to_string()),
+            ("character".to_string(), "5".to_string()),
+        );
+        let penciler_character = (
+            ("creator:penciler".to_string(), "person:100".to_string()),
+            ("character".to_string(), "5".to_string()),
+        );
+        let writer_location = (
+            ("creator:writer".to_string(), "person:100".to_string()),
+            ("location".to_string(), "5".to_string()),
+        );
+
+        let a = interaction_key(&writer_character);
+        let b = interaction_key(&penciler_character);
+        let c = interaction_key(&writer_location);
+
+        assert_ne!(
+            a, b,
+            "same stable ids under different creator namespaces must not collapse"
+        );
+        assert_ne!(
+            a, c,
+            "same stable ids under different tag namespaces must not collapse"
+        );
+        assert_eq!(a.0, "creator_tag_interaction");
+        assert_eq!(a.1, "creator:writer:person:100|character:5");
     }
 }

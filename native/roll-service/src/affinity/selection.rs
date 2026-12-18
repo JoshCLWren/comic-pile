@@ -186,13 +186,18 @@ fn confounding_report(
         .map(|feature| feature.key())
         .collect::<BTreeSet<_>>()
         .len();
-    let gap = match (
-        selected_entry(chronological).and_then(|entry| entry.test_mae),
-        selected_entry(grouped).and_then(|entry| entry.test_mae),
-    ) {
-        (Some(chronological), Some(grouped)) => Some(grouped - chronological),
-        _ => None,
-    };
+    // Use the chronologically-selected family consistently across both
+    // comparisons so the gap isolates series-grouped sensitivity rather than
+    // conflating it with a different model choice on grouped folds.
+    let gap = selected_entry(chronological).and_then(|selected| {
+        let chronological_mae = selected.test_mae?;
+        let grouped_mae = grouped
+            .families
+            .iter()
+            .find(|entry| entry.family == selected.family)
+            .and_then(|entry| entry.test_mae)?;
+        Some(grouped_mae - chronological_mae)
+    });
     ConfoundingReport {
         straddling_series: straddling.len(),
         straddling_rows,

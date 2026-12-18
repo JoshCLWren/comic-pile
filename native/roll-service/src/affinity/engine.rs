@@ -282,13 +282,15 @@ fn refit_coefficients(
 /// can actually describe at least one of the target's feature origins, else
 /// the personal baseline. This is how a tag-only history is selected when
 /// creator evidence is absent without forcing tags on an issue they cannot
-/// describe.
+/// describe. Uses the leak-controlled as-of-rating comparison so production
+/// routing does not prefer a tag family whose advantage came only from tags
+/// assigned after the rated rows.
 fn route_family<'a>(
     report: &'a super::BacktestReport,
     target: &BTreeMap<FeatureKey, AffinityFeature>,
 ) -> Option<&'a super::FamilyBacktest> {
     report
-        .retrospective
+        .as_of_rating
         .families
         .iter()
         .filter(|entry| entry.family != FeatureFamily::PersonalBaseline)
