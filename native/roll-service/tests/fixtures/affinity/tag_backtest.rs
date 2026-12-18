@@ -287,5 +287,8 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         "tag-driven scenario should select a tag-capable model, got {model_str}"
     );
     let backtest_model = body["backtest"]["model"].as_str().unwrap();
-    assert_eq!(backtest_model, model_str, "backtest model should match the prediction model");
+    assert_eq!(
+        backtest_model, model_str,
+        "backtest model should match the prediction model"
+    );
 }
