@@ -40,7 +40,10 @@ use super::{
     CreatorLibrary,
 };
 use crate::{
-    affinity::{predict_affinity, AffinityConfig, AffinityFeature, AffinityPrediction, RatedIssue},
+    affinity::{
+        predict_affinity, AffinityConfig, AffinityFeature, AffinityPrediction, IssueReadStatus,
+        RatedIssue,
+    },
     db::checkout,
     ApiError, AppState,
 };
@@ -177,6 +180,16 @@ fn features_for(
     super::affinity_identity::merge_tag_features(provider, tag_features)
 }
 
+/// Map the canonical issue status to the stratified read/unread dimension.
+/// Unknown statuses stay unknown rather than being assumed read.
+fn read_status(status: &str) -> IssueReadStatus {
+    match status.trim().to_ascii_lowercase().as_str() {
+        "read" => IssueReadStatus::Read,
+        "unread" => IssueReadStatus::Unread,
+        _ => IssueReadStatus::Unknown,
+    }
+}
+
 /// Map the canonical library snapshot to core history rows: rated
 /// canonical issues only, latest authoritative rating per issue (the
 /// loader's `DISTINCT ON` semantics), rating timestamp in unix seconds
@@ -207,6 +220,7 @@ fn rated_history(
                 rated_at,
                 batch_id: None,
                 series_id: Some(issue.thread_id.to_string()),
+                read_status: read_status(&issue.status),
                 features: features_for(
                     library,
                     semantic_refs,
