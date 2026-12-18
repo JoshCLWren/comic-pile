@@ -34,8 +34,10 @@ use crate::{
 use axum::{extract::State, Json};
 use std::sync::Arc;
 
-/// `POST /api/v2/queue-exclusions:stopReadingSeries` — atomically stop
-/// reading one exact series while every other series continues.
+/// `POST /api/v2/queue-exclusions:stopReadingSeries` — atomically stop one exact series.
+// Every other series continues. Keep this doc comment to one line: utoipa turns
+// a second doc-comment paragraph into an OpenAPI `description`, and the committed
+// snapshot for this operation has a summary only.
 #[utoipa::path(
     post,
     path = "/api/v2/queue-exclusions:stopReadingSeries",
@@ -262,13 +264,14 @@ pub async fn stop_reading_series(
     }))
 }
 
-/// `POST /api/v2/queue-exclusions:resumeReadingSeries` — remove the durable
-/// exclusions attributable to one exact thread and restore only that thread.
-/// Thread-scoped rows are attributable by their thread id; volume rows are
-/// removed only when a stop-reading call created them (recorded
-/// `origin_thread_id`), never when they predate stop-reading. A volume row
-/// still carried by other excluded threads is retained and reported via
-/// `volume_exclusion_retained`. List skips and history are preserved.
+/// `POST /api/v2/queue-exclusions:resumeReadingSeries` — restore one exact thread.
+// Thread-scoped exclusions are attributable by their thread id; volume rows are
+// removed only when a stop-reading call created them (recorded
+// `origin_thread_id`), never when they predate stop-reading. A volume row still
+// carried by other excluded threads is retained and reported via
+// `volume_exclusion_retained`. List skips and history are preserved. Keep this
+// doc comment to one line: utoipa turns a second doc-comment paragraph into an
+// OpenAPI `description`, and the committed snapshot has a summary only.
 #[utoipa::path(
     post,
     path = "/api/v2/queue-exclusions:resumeReadingSeries",
@@ -434,80 +437,4 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 }
 
 #[cfg(test)]
-mod tests {
-    use super::contract_routes;
-    use serde_json::Value;
-
-    #[test]
-    fn stop_resume_operations_are_in_canonical_contract() {
-        let document: Value = serde_json::to_value(crate::openapi::canonical_openapi())
-            .expect("canonical OpenAPI document");
-        for (path, operation_id) in [
-            (
-                "/api/v2/queue-exclusions:stopReadingSeries",
-                "stop_reading_series",
-            ),
-            (
-                "/api/v2/queue-exclusions:resumeReadingSeries",
-                "resume_reading_series",
-            ),
-        ] {
-            assert_eq!(
-                document["paths"][path]["post"]["operationId"], operation_id,
-                "{path}"
-            );
-        }
-        for schema in [
-            "StopReadingSeriesRequest",
-            "StopReadingSeriesResponse",
-            "ResumeReadingSeriesRequest",
-            "ResumeReadingSeriesResponse",
-        ] {
-            assert!(
-                document["components"]["schemas"].get(schema).is_some(),
-                "{schema}"
-            );
-        }
-    }
-
-    /// The contract ownership is the handler itself: `routes!` only compiles
-    /// for a handler carrying `#[utoipa::path]`, so this document is exactly
-    /// the two served operations and nothing documentation-only.
-    #[test]
-    fn contract_routes_publishes_the_served_operations() {
-        let document: Value =
-            serde_json::to_value(contract_routes().into_openapi()).expect("stop/resume OpenAPI");
-        let paths = document["paths"].as_object().expect("paths");
-        assert_eq!(paths.len(), 2, "only the two served custom methods");
-        for (path, operation_id) in [
-            (
-                "/api/v2/queue-exclusions:stopReadingSeries",
-                "stop_reading_series",
-            ),
-            (
-                "/api/v2/queue-exclusions:resumeReadingSeries",
-                "resume_reading_series",
-            ),
-        ] {
-            assert_eq!(
-                document["paths"][path]["post"]["operationId"], operation_id,
-                "{path}"
-            );
-        }
-        assert!(document["components"]["schemas"]["StopReadingSeriesRequest"].is_object());
-        assert!(document["components"]["schemas"]["ResumeReadingSeriesResponse"].is_object());
-    }
-
-    /// No second registration shape for these operations: the family mount
-    /// merges the contract router and declares no literal `.route(...)` of
-    /// its own (a duplicate mount would shadow or drift from the contract).
-    #[test]
-    fn family_mount_has_no_duplicate_registration() {
-        let mount = include_str!("routes/queue_exclusions.rs");
-        assert!(
-            !mount.contains(".route("),
-            "queue_exclusions family must mount only contract routers"
-        );
-        assert!(mount.contains("stop_reading_series::contract_routes()"));
-    }
-}
+mod contract_tests;
