@@ -1,11 +1,11 @@
 //! Bounded read-only creator showcase projection: `GET /api/v2/creators/showcase`.
 //!
-//! Returns up to two creator scenes (up to 64 rated issues each, at most
-//! 128 distinct issues total) plus an unranked mixed-collection fallback scene
-//! capped at six issues within that 128-issue budget. Creators come in a
-//! seed-stable shuffled order, two scenes a page: `seed` repeats an order and
-//! `next_page_token` walks it until every creator with usable art has exhibited
-//! once (#6867). Scenes are independent exhibitions:
+//! Returns up to four creator scenes (up to eight rated issues each, at most
+//! 32 distinct issues total) plus an unranked mixed-collection fallback scene
+//! capped at six issues. Creators come in a seed-stable shuffled order, four
+//! scenes a page: `seed` repeats an order and `next_page_token` walks it until
+//! every creator with usable art has exhibited once (#6867). Scenes are
+//! independent exhibitions:
 //! a shared issue or cover may appear in more than one creator's scene, and
 //! issue/cover distinctness applies only within a single scene (#6862). A
 //! ranked scene shows only issues with a usable stored cover: missing and
@@ -45,13 +45,11 @@ use std::{
 use utoipa::{IntoParams, ToSchema};
 
 mod covers;
-mod fallback;
 mod order;
 #[cfg(test)]
 mod tests;
 
 use covers::{display_cover_url, usable_cover};
-use fallback::{scene_display_cover_urls, select_fallback_issues};
 
 /// Paging for the shuffled exhibition (#6867). Send `seed` to repeat an
 /// order; send the previous response's `next_page_token` for the next page.
@@ -115,9 +113,9 @@ pub struct CreatorShowcaseResponse {
     pub next_page_token: Option<String>,
 }
 
-const MAX_SCENES: usize = 2;
-const MAX_ISSUES_PER_SCENE: usize = 64;
-const MAX_DISTINCT_ISSUES: usize = 128;
+const MAX_SCENES: usize = 4;
+const MAX_ISSUES_PER_SCENE: usize = 8;
+const MAX_DISTINCT_ISSUES: usize = 32;
 /// The unranked fallback keeps its original six-issue cap.
 const MAX_FALLBACK_ISSUES: usize = 6;
 /// Candidate creators whose covers load together in one bounded query.
@@ -132,8 +130,7 @@ const MIN_EXHIBITION_RATED_ISSUES: usize = 6;
 const MIN_EXHIBITION_COVERS: usize = 6;
 
 /// One creator's candidate pool: the qualifying rated population (#7223),
-/// initialized in rating-desc order and re-ordered per exhibition seed before
-/// scene selection (#7224), with its exhibition statistics.
+/// sorted by rating desc then issue id asc, with its exhibition statistics.
 #[derive(Debug)]
 struct CreatorPool {
     key: String,
@@ -193,7 +190,7 @@ async fn load_covers(
 /// Fill one creator's scene in rating order (#6864): skip issues with no
 /// usable stored cover and issues whose normalized display cover URL already
 /// appeared in this scene — two provider size aliases of one asset are one
-/// artwork (#7223) — then keep going until the scene holds sixty-four issues or
+/// artwork (#7223) — then keep going until the scene holds eight issues or
 /// the creator's qualifying population runs out. The wire keeps each issue's
 /// exact stored cover URL; only distinctness is judged on the normalized
 /// display value. A result shorter than [`MIN_EXHIBITION_COVERS`] means the
@@ -335,7 +332,6 @@ pub async fn get_showcase(
     let user_id = super::resolve_user_id(&state, &claims).await?;
     let library = super::load_library(&state, user_id, super::LibraryScope::Full, false).await?;
     let mut pools = build_pools(&library);
-    order::order_pool_issues(&mut pools, &library.ratings, cursor.seed);
     shuffle_pools(&mut pools, cursor.seed);
     let start = cursor.offset.min(pools.len());
     let mut next_offset = start;
@@ -343,7 +339,7 @@ pub async fn get_showcase(
     // Fill ranked scenes creator by creator (#6864). Covers load in one
     // set-based query per batch of candidate creators, so the next eligible
     // creator can take a slot when an earlier one has no usable art, and the
-    // usual case of two well-covered creators costs one query.
+    // usual case of four well-covered creators costs one query.
     let mut covers: HashMap<i64, Option<String>> = HashMap::new();
     let mut scenes: Vec<CreatorShowcaseScene> = Vec::new();
     for batch in pools[start..].chunks(COVER_BATCH_POOLS) {
@@ -390,48 +386,70 @@ pub async fn get_showcase(
         .iter()
         .flat_map(|scene| scene.issues.iter().map(|issue| issue.issue_id))
         .collect();
-    let scene_cover_urls: HashSet<String> = scene_display_cover_urls(&scenes);
-    let fallback_budget =
-        MAX_FALLBACK_ISSUES.min(MAX_DISTINCT_ISSUES.saturating_sub(scene_issue_ids.len()));
+    let scene_cover_urls: HashSet<String> = scenes
+        .iter()
+        .flat_map(|scene| {
+            scene
+                .issues
+                .iter()
+                .filter_map(|issue| issue.cover_url.clone())
+        })
+        .collect();
 
     // Fallback: unranked mixed-collection scene from remaining attributed issues.
-    // Collect a bounded candidate pool, load covers in one query, then exclude
-    // issues/covers already shown in a ranked scene and dedupe normalized cover
-    // URLs within the fallback itself. It may only use leftover distinct-issue
-    // budget.
-    let fallback_issues: Vec<CreatorShowcaseIssue> = if fallback_budget > 0 {
-        let mut fallback_candidates: Vec<CreatorShowcaseIssue> = Vec::new();
-        for issue_id in all_attributed_issue_ids(&library) {
-            if fallback_candidates.len() >= MAX_DISTINCT_ISSUES {
-                break;
-            }
-            if scene_issue_ids.contains(&issue_id) {
-                continue;
-            }
-            let Some(issue) = library.issue(issue_id) else {
-                continue;
-            };
-            let rating = library.ratings.get(&issue_id).copied();
-            fallback_candidates.push(CreatorShowcaseIssue {
-                issue_id: issue.id,
-                issue_number: issue.issue_number.clone(),
-                thread_id: issue.thread_id,
-                thread_title: issue.thread_title.clone(),
-                effective_rating: rating,
-                cover_url: None,
-            });
+    // Collect a bounded candidate pool, load covers in one query, then filter
+    // out issues/covers already shown in a ranked scene and dedupe cover URLs
+    // within the fallback itself.
+    let mut fallback_candidates: Vec<CreatorShowcaseIssue> = Vec::new();
+    for issue_id in all_attributed_issue_ids(&library) {
+        if fallback_candidates.len() >= MAX_DISTINCT_ISSUES {
+            break;
         }
-        let fallback_ids: Vec<i64> = fallback_candidates.iter().map(|i| i.issue_id).collect();
-        let fallback_covers = load_covers(&state, user_id, &fallback_ids).await?;
-        select_fallback_issues(
-            fallback_candidates,
-            &fallback_covers,
-            &scene_cover_urls,
-            fallback_budget,
-        )
-    } else {
-        Vec::new()
-    };
+        if scene_issue_ids.contains(&issue_id) {
+            continue;
+        }
+        let Some(issue) = library.issue(issue_id) else {
+            continue;
+        };
+        let rating = library.ratings.get(&issue_id).copied();
+        fallback_candidates.push(CreatorShowcaseIssue {
+            issue_id: issue.id,
+            issue_number: issue.issue_number.clone(),
+            thread_id: issue.thread_id,
+            thread_title: issue.thread_title.clone(),
+            effective_rating: rating,
+            cover_url: None,
+        });
+    }
+    let fallback_ids: Vec<i64> = fallback_candidates.iter().map(|i| i.issue_id).collect();
+    let fallback_covers = load_covers(&state, user_id, &fallback_ids).await?;
+    let mut fallback_issues: Vec<CreatorShowcaseIssue> = Vec::new();
+    let mut fallback_cover_urls: HashSet<String> = HashSet::new();
+    for mut issue in fallback_candidates {
+        if fallback_issues.len() >= MAX_FALLBACK_ISSUES {
+            break;
+        }
+        issue.cover_url = fallback_covers.get(&issue.issue_id).cloned().flatten();
+        if let Some(url) = &issue.cover_url {
+            if scene_cover_urls.contains(url) || !fallback_cover_urls.insert(url.clone()) {
+                continue;
+            }
+        }
+        fallback_issues.push(issue);
+    }
+
+    // Bound total distinct issues across scenes + fallback. A shared issue
+    // shown by several ranked scenes counts once; fallback issues are
+    // disjoint from scene issues by construction above.
+    let scene_distinct: HashSet<i64> = scenes
+        .iter()
+        .flat_map(|scene| scene.issues.iter().map(|issue| issue.issue_id))
+        .collect();
+    let mut total = scene_distinct.len() + fallback_issues.len();
+    while total > MAX_DISTINCT_ISSUES && !fallback_issues.is_empty() {
+        fallback_issues.pop();
+        total -= 1;
+    }
 
     let next_page_token = (next_offset < pools.len()).then(|| {
         order::encode(order::Cursor {
