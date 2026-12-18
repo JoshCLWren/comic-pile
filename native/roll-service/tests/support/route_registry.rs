@@ -110,10 +110,13 @@ fn contract_routes(family_source: &str) -> RouteSet {
     let mut result = RouteSet::new();
     for (position, _) in code.match_indices("contract_routes()") {
         let before = &code[..position];
-        let Some(module_end) = before.rfind("::") else {
+        // An unqualified test call must not borrow a path separator from
+        // an unrelated import or expression earlier in the file.
+        let Some(qualifier) = before.trim_end().strip_suffix("::") else {
             continue;
         };
-        let module_path = before[..module_end]
+        let module_path = qualifier
+            .trim_end()
             .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
             .next()
             .unwrap()
@@ -139,6 +142,19 @@ fn contract_routes(family_source: &str) -> RouteSet {
         }
     }
     result
+}
+
+#[test]
+fn contract_route_scan_recognizes_only_qualified_calls() {
+    let source = r#"
+        router.merge(reading_plan_sync::contract_routes().split_for_parts().0);
+        use serde_json::json;
+        let doc = serde_json::to_value(contract_routes().into_openapi());
+    "#;
+    assert_eq!(
+        contract_routes(source),
+        RouteSet::from([("GET".to_owned(), "/api/v2/cron/release-sync".to_owned())])
+    );
 }
 
 /// Resolve the module part of a `routes!(...)` handler against the module
