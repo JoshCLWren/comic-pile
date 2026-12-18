@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DirectReadIssuePanel } from '../components/DirectReadIssuePanel'
 import { issuesApi } from '../services/api-issues'
 import { issueCardsApi, type IssueCard } from '../services/issueCardsApi'
-import { comicVineApi, type ComicVineIssueIntelligence } from '../services/api-comicvine'
+import { comicVineApi } from '../services/api-comicvine'
 import { tagsApi, type EffectiveTagsResponse } from '../services/api-tags'
 import { queryKeys } from '../query/queryKeys'
 import type { Issue } from '../types'
@@ -42,7 +42,7 @@ const unmappedCard: IssueCard = {
   cover_image_url: null,
 }
 
-const metadata: ComicVineIssueIntelligence = {
+const metadata = {
   comicvine_issue_id: '',
   comicvine_url: null,
   series_name: null,
