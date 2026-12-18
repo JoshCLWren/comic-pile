@@ -3977,45 +3977,53 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         .unwrap();
         (thread_id, issue_ten, issue_two)
     };
-    // The current series order is 10 -> 2, matching this strict list.
-    let (status, list) = send(
-        &state,
-        call(
-            "POST",
-            "/api/v2/reading-lists",
-            &token,
-            &csrf,
-            Some(json!({
-                "name": "Cycle order", "mode": "strict",
-                "issue_ids": [issue_ten, issue_two],
-            })),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{list:?}");
-    let list_id = list["id"].as_i64().unwrap() as i32;
+    // A strict Reading List owns authored order: the evaluator ranks it ahead
+    // of natural series order instead of treating the two as a cycle
+    // (#7276/#7298). Exercise the import guard with a reader prerequisite that
+    // agrees with the current order 10 -> 2 and becomes cyclic only when the
+    // reused thread is re-seated naturally to 1 -> 2 -> 10.
+    let conn = state.pool.get().await.unwrap();
+    let prerequisite_id: i32 = conn
+        .query_one(
+            "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin) \
+             VALUES (NOW(), $1, $2, 'reader') RETURNING id",
+            &[&issue_ten, &issue_two],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    drop(conn);
 
+    // Scope the rollback snapshot to this reader: the shared database runs
+    // tests in parallel, so global row aggregates would be racy.
     let snapshot = "SELECT jsonb_build_array(
-        (SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM threads t),
-        (SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM issues i),
-        (SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM external_identities e),
-        (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM thread_external_series_mappings m),
-        (SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM issue_external_identity_mappings m),
-        (SELECT jsonb_agg(to_jsonb(l) ORDER BY id) FROM custom_cbl_lists l),
-        (SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM custom_cbl_entries e)
+        (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM threads t WHERE t.user_id = $1),
+        (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM issues i
+           JOIN threads t ON t.id = i.thread_id WHERE t.user_id = $1),
+        (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM thread_external_series_mappings m
+           JOIN threads t ON t.id = m.thread_id WHERE t.user_id = $1),
+        (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM issue_external_identity_mappings m
+           JOIN issues i ON i.id = m.issue_id JOIN threads t ON t.id = i.thread_id
+           WHERE t.user_id = $1),
+        (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM custom_cbl_lists l WHERE l.user_id = $1),
+        (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM custom_cbl_entries e
+           JOIN custom_cbl_lists l ON l.id = e.list_id WHERE l.user_id = $1),
+        (SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM dependencies d
+           JOIN issues i ON i.id = d.source_issue_id JOIN threads t ON t.id = i.thread_id
+           WHERE t.user_id = $1)
     )::text";
     let before: String = state
         .pool
         .get()
         .await
         .unwrap()
-        .query_one(snapshot, &[])
+        .query_one(snapshot, &[&user_id])
         .await
         .unwrap()
         .get(0);
 
     // Natural re-seating moves "10" after "2" and inserts "1" first; the
-    // strict list still orders 10 before 2, so the final graph would cycle.
+    // reader prerequisite still requires 10 before 2, so the final graph cycles.
     provider_ok(&state, json!({"results": {"id": 71, "name": "Collision"}}));
     provider_ok(
         &state,
@@ -4038,7 +4046,10 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused:?}");
     let detail = refused["detail"].as_str().unwrap();
-    assert!(detail.contains("Cycle order"), "{detail}");
+    assert!(
+        detail.contains(&format!("prerequisite {prerequisite_id}")),
+        "{detail}"
+    );
     assert!(detail.contains("Nothing was changed"), "{detail}");
 
     let after: String = state
@@ -4046,7 +4057,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         .get()
         .await
         .unwrap()
-        .query_one(snapshot, &[])
+        .query_one(snapshot, &[&user_id])
         .await
         .unwrap()
         .get(0);
@@ -4054,19 +4065,6 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
     let (status, graph) = send(&state, get("/api/v2/reading-graph", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{graph:?}");
     assert_eq!(graph["status"], "ok", "{graph:?}");
-    let entries: i64 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1 AND issue_id = ANY($2)",
-            &[&list_id, &vec![issue_ten, issue_two]],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(entries, 2);
 }
 
 #[tokio::test]
