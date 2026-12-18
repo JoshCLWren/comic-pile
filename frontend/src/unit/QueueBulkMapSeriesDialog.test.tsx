@@ -31,6 +31,7 @@ function availablePreview(originIssueId: number): SeriesMappingPreviewResponse {
       current_mapping_status: null,
       proposed_mapping: true,
       default_selected: true,
+      metadata_refresh_required: false,
       reason: null,
     }],
     issued_at: 1,

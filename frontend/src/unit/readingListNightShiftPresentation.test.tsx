@@ -305,6 +305,7 @@ it('distinguishes an unavailable summary from an actual zero-read list', async (
       issue_count: 2,
       active_count: 2,
       read_count: 1,
+      preview_issue_ids: [],
       updated_at: '2026-12-03T00:00:00Z',
     },
     // A response without summary fields must not claim zero reads.
@@ -315,7 +316,7 @@ it('distinguishes an unavailable summary from an actual zero-read list', async (
       mode: 'loose',
       issue_count: 2,
       updated_at: '2026-12-03T00:00:00Z',
-    },
+    } as CustomCBLListItem,
     {
       id: 9,
       name: 'Genuine zero reads',
@@ -324,6 +325,7 @@ it('distinguishes an unavailable summary from an actual zero-read list', async (
       issue_count: 1,
       active_count: 1,
       read_count: 0,
+      preview_issue_ids: [],
       updated_at: '2026-12-03T00:00:00Z',
     },
   ]

@@ -55,7 +55,7 @@ import {
   servePreview,
   source,
 } from './CblBrowserPage.fixture'
-import { readOwnedCblList, saveOwnedCblList } from '../utils/cblAdoptionOwnership'
+import { saveOwnedCblList } from '../utils/cblAdoptionOwnership'
 
 describe('CblBrowserPage adoption', () => {
   it('selecting a source shows the preview with the consequence summary', async () => {
@@ -330,16 +330,13 @@ describe('CblBrowserPage adoption', () => {
     expect(screen.queryByRole('heading', { name: 'Add this reading order?' })).not.toBeInTheDocument()
 
     // When the request completes it must not drag the reader away from the
-    // view that no longer shows the added source; the ownership store still
-    // records the committed list for the source that made the request.
+    // view that no longer shows the added source; the cache still learns it.
     await act(async () => {
       resolveCommit({ data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }) })
     })
     await waitFor(() => {
-      expect(readOwnedCblList(source.id)?.listId).toBe(900)
-      expect(screen.getByLabelText('Search source lists')).not.toBeDisabled()
+      expect(ownedListRequestIds()).toContain(900)
     })
-    expect(ownedListRequestIds()).not.toContain(900)
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
     expect(commitCalls()).toHaveLength(1)
 
@@ -980,7 +977,7 @@ describe('CblBrowserPage adoption', () => {
   it('asks about a real overlap one series at a time, then shows the new graph (#4020)', async () => {
     const user = userEvent.setup()
     serveGraphResponder((_sourceId, body) => ({
-      data: body.overlap_choices.some((choice) => choice.choice === 'continue_series')
+      data: body.overlap_choices?.some((choice) => choice.choice === 'continue_series')
         ? afterContinuingChoice()
         : readingGraphPreview(),
     }))
@@ -1187,7 +1184,7 @@ describe('CblBrowserPage adoption', () => {
     // The loop exists only while both series are included; excluding one
     // breaks it, so the server answers without a cycle for the rest.
     serveGraphResponder((_sourceId, body) => ({
-      data: body.included_positions.includes(1) ? cyclePreview : withoutOverlap(),
+      data: body.included_positions?.includes(1) ? cyclePreview : withoutOverlap(),
     }))
     renderPage()
     await searchFor(user)

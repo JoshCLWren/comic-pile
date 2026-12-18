@@ -100,6 +100,8 @@ function previewEntry(
 ): CBLAdoptionPreviewEntry {
   return {
     cbl_entry_id: overrides.cbl_position,
+    collection_excluded: false,
+    collection_exclusion_ids: [],
     series_name: 'Ultimate Spider-Man',
     issue_number: String(overrides.cbl_position),
     series_group_id: 'series-40501',

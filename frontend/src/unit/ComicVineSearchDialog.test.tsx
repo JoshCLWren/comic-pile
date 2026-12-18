@@ -48,6 +48,7 @@ const SIBLING_PREVIEW: SeriesMappingPreviewResponse = {
       current_mapping_status: null,
       proposed_mapping: false,
       default_selected: false,
+      metadata_refresh_required: false,
       reason: null,
     },
     {
@@ -61,6 +62,7 @@ const SIBLING_PREVIEW: SeriesMappingPreviewResponse = {
       current_mapping_status: null,
       proposed_mapping: true,
       default_selected: true,
+      metadata_refresh_required: false,
       reason: null,
     },
   ],

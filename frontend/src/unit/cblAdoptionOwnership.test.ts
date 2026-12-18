@@ -29,6 +29,8 @@ const preview = {
     {
       cbl_position: 1,
       cbl_entry_id: 101,
+      collection_excluded: false,
+      collection_exclusion_ids: [],
       series_name: 'Ultimate Spider-Man',
       issue_number: '1',
       series_group_id: 'volume-2001',
@@ -51,6 +53,8 @@ const preview = {
     {
       cbl_position: 2,
       cbl_entry_id: 102,
+      collection_excluded: false,
+      collection_exclusion_ids: [],
       series_name: 'Ultimate Spider-Man',
       issue_number: '2',
       series_group_id: 'volume-2001',
@@ -73,6 +77,8 @@ const preview = {
     {
       cbl_position: 3,
       cbl_entry_id: 103,
+      collection_excluded: false,
+      collection_exclusion_ids: [],
       series_name: 'Another Series',
       issue_number: '1',
       series_group_id: 'volume-2010',

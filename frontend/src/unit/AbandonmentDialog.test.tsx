@@ -8,9 +8,9 @@ import { queryKeys } from '../query/queryKeys'
 import { customCBLApi } from '../services/api-custom-cbl'
 
 const entries = [
-  { id: 11, position: 1, issue_id: 101, thread_id: 1, series_name: 'Ultimate X-Men', issue_number: '13', status: 'unread', skipped: false, gate: 'none' as const },
-  { id: 12, position: 2, issue_id: 102, thread_id: 2, series_name: 'Ultimate Spider-Man', issue_number: '21', status: 'unread', skipped: false, gate: 'none' as const },
-  { id: 13, position: 3, issue_id: 103, thread_id: 3, series_name: 'Ultimates', issue_number: '18', status: 'read', skipped: false, gate: 'none' as const },
+  { id: 11, position: 1, issue_id: 101, thread_id: 1, series_name: 'Ultimate X-Men', issue_number: '13', status: 'unread', skipped: false, is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none' as const },
+  { id: 12, position: 2, issue_id: 102, thread_id: 2, series_name: 'Ultimate Spider-Man', issue_number: '21', status: 'unread', skipped: false, is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none' as const },
+  { id: 13, position: 3, issue_id: 103, thread_id: 3, series_name: 'Ultimates', issue_number: '18', status: 'read', skipped: false, is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none' as const },
 ]
 
 function renderDialog(overrides: Partial<Parameters<typeof AbandonmentDialog>[0]> = {}) {

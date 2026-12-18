@@ -19,6 +19,8 @@ const entries: CustomCBLEntry[] = [
     status: 'unread',
     gate: 'none',
     skipped: false,
+    is_checkpoint: false,
+    checkpoint_target_issue_ids: [],
   },
   {
     id: 2,
@@ -30,6 +32,8 @@ const entries: CustomCBLEntry[] = [
     status: 'unread',
     gate: 'none',
     skipped: true,
+    is_checkpoint: false,
+    checkpoint_target_issue_ids: [],
   },
 ]
 

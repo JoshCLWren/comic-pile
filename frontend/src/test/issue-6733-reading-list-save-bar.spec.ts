@@ -99,7 +99,7 @@ async function installMockApi(page: Page) {
       for (const entry of state.stored.entries) {
         const intent = body.entry_intents?.[entry.issue_id]
         if (intent) {
-          entry.skipped = intent.skipped
+          entry.skipped = intent.skipped ?? entry.skipped
           entry.gate = intent.gate
         }
       }

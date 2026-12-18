@@ -3,8 +3,8 @@ import { messageFor, sameEntries } from '../components/customCBLBuilderHelpers'
 
 describe('customCBLBuilderHelpers', () => {
   it('sameEntries returns false when skipped differs', () => {
-    const left = [{ id: 1, position: 0, issue_id: 1, thread_id: 1, series_name: 'S', issue_number: '1', status: 'unread' as const, is_checkpoint: false, gate: 'none' as const, skipped: false }]
-    const right = [{ id: 1, position: 0, issue_id: 1, thread_id: 1, series_name: 'S', issue_number: '1', status: 'unread' as const, is_checkpoint: false, gate: 'none' as const, skipped: true }]
+    const left = [{ id: 1, position: 0, issue_id: 1, thread_id: 1, series_name: 'S', issue_number: '1', status: 'unread' as const, is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none' as const, skipped: false }]
+    const right = [{ id: 1, position: 0, issue_id: 1, thread_id: 1, series_name: 'S', issue_number: '1', status: 'unread' as const, is_checkpoint: false, checkpoint_target_issue_ids: [], gate: 'none' as const, skipped: true }]
     expect(sameEntries(left, right)).toBe(false)
   })
 

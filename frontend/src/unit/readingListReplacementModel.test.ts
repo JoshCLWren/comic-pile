@@ -43,6 +43,8 @@ function sourceEntry(overrides: Partial<CBLAdoptionPreviewEntry>): CBLAdoptionPr
   return {
     cbl_position: 0,
     cbl_entry_id: 7,
+    collection_excluded: false,
+    collection_exclusion_ids: [],
     series_name: 'Starman',
     issue_number: '55',
     series_group_id: 'starman',

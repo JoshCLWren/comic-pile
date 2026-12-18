@@ -53,6 +53,8 @@ export function entry(overrides: Partial<CBLAdoptionPreviewEntry>): CBLAdoptionP
   return {
     cbl_position: 1,
     cbl_entry_id: 101,
+    collection_excluded: false,
+    collection_exclusion_ids: [],
     series_name: 'Ultimate Spider-Man',
     issue_number: '1',
     series_group_id: 'group-1',

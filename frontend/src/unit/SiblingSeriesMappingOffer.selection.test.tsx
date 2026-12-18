@@ -35,6 +35,7 @@ function previewRow(overrides: Partial<SeriesMappingPreviewRow>): SeriesMappingP
     current_mapping_status: null,
     proposed_mapping: true,
     default_selected: true,
+    metadata_refresh_required: false,
     reason: null,
     ...overrides,
   }
