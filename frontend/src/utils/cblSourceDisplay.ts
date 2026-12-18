@@ -37,7 +37,7 @@ export function ownedListTitle(list: { name: string; catalog_name?: string | nul
   }
 }
 
-export function readerDescription(description: string | null) {
+export function readerDescription(description: string | null | undefined) {
   if (!description?.trim() || /^Preserved from existing Reading Plan \d+; owned issue references only(?:[.;,…\s]|$)/.test(description)) return null
   return description
 }
