@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { rememberIssueCover } from '../query/cacheEffects'
 import ImageWithLoading from './ImageWithLoading'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
+import { useIssueCover } from '../hooks/useIssueCover'
 import { useComicIssueActions } from '../hooks/useComicIssueActions'
 import { invalidateIssueCards } from '../query/cacheEffects'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
@@ -21,6 +22,7 @@ export type ComicIssueCardVariant = 'compact' | 'standard' | 'featured'
 /** Props for the source-scoped cover artwork state. */
 interface ComicIssueCoverArtworkProps {
   coverImageUrl: string | null
+  coverPending: boolean
   threadTitle: string
   issueNumber: string
   eager: boolean
@@ -35,6 +37,7 @@ interface ComicIssueCoverArtworkProps {
 
 function ComicIssueCoverArtwork({
   coverImageUrl,
+  coverPending,
   threadTitle,
   issueNumber,
   eager,
@@ -65,7 +68,7 @@ function ComicIssueCoverArtwork({
             onImageError?.()
           }}
         />
-      ) : (
+      ) : !coverPending && (
         <div
           className="flex h-full w-full flex-col items-center justify-center gap-1 p-1 text-center"
           data-testid={placeholderTestId}
@@ -90,6 +93,7 @@ function ComicIssueCoverArtwork({
  */
 export function ComicIssueCover({
   coverImageUrl,
+  coverPending = false,
   threadTitle,
   issueNumber,
   variant = 'standard',
@@ -107,6 +111,8 @@ export function ComicIssueCover({
   issueId,
 }: {
   coverImageUrl: string | null
+  /** Metadata has not resolved for this issue, so absence is not confirmed. */
+  coverPending?: boolean
   threadTitle: string
   issueNumber: string
   variant?: ComicIssueCardVariant
@@ -132,7 +138,7 @@ export function ComicIssueCover({
         : 'w-16 sm:w-20'
   const eager = variant === 'featured'
   const queryClient = useQueryClient()
-  const artworkKey = JSON.stringify([coverImageUrl, threadTitle, issueNumber])
+  const artworkKey = JSON.stringify([issueId ?? [threadTitle, issueNumber], coverUrlForDisplay(coverImageUrl, variant)])
 
   return (
     <div
@@ -143,6 +149,7 @@ export function ComicIssueCover({
       <ComicIssueCoverArtwork
         key={artworkKey}
         coverImageUrl={coverImageUrl}
+        coverPending={coverPending}
         threadTitle={threadTitle}
         issueNumber={issueNumber}
         eager={eager}
@@ -307,7 +314,7 @@ function buildIdentity(card: IssueCard | null | undefined, threadTitle: string):
  */
 export function ComicIssueCard({
   issueId,
-  card,
+  card: suppliedCard,
   threadTitle,
   issueNumber,
   issueNumberAlias,
@@ -335,13 +342,16 @@ export function ComicIssueCard({
   const actions = useComicIssueActions(issueId, { onMutated })
   const [editor, setEditor] = useState<{ mode: 'read' | 'edit'; draftRating: number } | null>(null)
 
+  const card = suppliedCard?.issue_id === issueId ? suppliedCard : undefined
+  const coverPending = isOwned && card == null
+  const cachedCover = useIssueCover(coverPending && showCover ? issueId : null)
   const resolvedTitle = card?.thread_title || threadTitle
   const resolvedNumber = card?.issue_number || issueNumber
   const resolvedAlias = card?.issue_number_alias ?? issueNumberAlias ?? null
   const resolvedProviderNumber = card?.provider_issue_number ?? null
   const resolvedStatus = (card?.status ?? status) === 'read' ? 'read' : 'unread'
   const resolvedRating = card?.rating ?? rating ?? null
-  const coverImageUrl = card?.cover_image_url ?? null
+  const coverImageUrl = card ? card.cover_image_url ?? null : cachedCover
   const aliasLabel = resolvedAlias && resolvedAlias.toLowerCase() !== resolvedNumber.toLowerCase() ? ` (${resolvedAlias})` : ''
   const issueLabel = `${resolvedTitle} #${resolvedNumber}${aliasLabel}`
 
@@ -408,6 +418,7 @@ export function ComicIssueCard({
           {showCover && (
             <ComicIssueCover
               coverImageUrl={coverImageUrl}
+              coverPending={coverPending}
               issueId={issueId}
               threadTitle={resolvedTitle}
               issueNumber={resolvedNumber}
