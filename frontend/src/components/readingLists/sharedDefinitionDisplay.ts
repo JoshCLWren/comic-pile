@@ -5,6 +5,8 @@
  * an order is new.
  */
 
+import { isNumber } from '../../utils/runtimeChecks'
+
 export type SharedDefinitionRelationshipKind = 'following' | 'authored' | 'unfollowed'
 
 export interface SharedDefinitionRelationship {
@@ -15,7 +17,7 @@ export interface SharedDefinitionRelationship {
 
 /** Accept only a positive safe integer as a live personal Reading List ID. */
 export function livePersonalListId(value: number | null | undefined): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+  return isNumber(value) && Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
 /** Plain-language order label; never expose the raw stored mode value. */
