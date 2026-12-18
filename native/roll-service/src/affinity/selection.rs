@@ -4,8 +4,8 @@ use super::engine::{apply_as_of, chronological, fit, pool_fold, prepare, Fit, Pr
 use super::metrics::{fold_metrics, FoldMetrics};
 use super::Pooling;
 use super::{
-    AffinityConfig, AFFINITY_FAMILIES, BacktestReport, BacktestStatus, FamilyReport, RatedIssue,
-    SelectedModel, MIN_BACKTEST_ROWS,
+    AffinityConfig, AFFINITY_FAMILIES, AffinityFamily, BacktestReport, BacktestStatus, FamilyReport,
+    RatedIssue, SelectedModel, MIN_BACKTEST_ROWS,
 };
 
 mod policy;
