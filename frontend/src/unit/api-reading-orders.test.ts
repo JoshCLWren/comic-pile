@@ -1,6 +1,5 @@
 import { beforeEach, expect, it } from 'vitest'
 
-import type { InsertReadingOrderItemResponse } from '../services/api-reading-orders'
 import { createReadingOrdersApi } from '../services/api-reading-orders'
 import { createHttpClientStub } from './httpClientStub'
 
@@ -33,5 +32,24 @@ it('lists reading orders through the shared API client', async () => {
     reading_orders: [{ id: 1, name: 'Alpha', description: null, total_items: 0 }],
   })
 
-  expect(client.get).toHaveBeenCalledWith('/v2/reading-orders/')
+  expect(client.get).toHaveBeenCalledTimes(1)
+  expect(client.get).toHaveBeenCalledWith('/v2/reading-orders/', {})
+})
+
+it('posts the item to the selected reading order without dropping position zero', async () => {
+  const body = { thread_id: 73, position: 0 }
+  const inserted = { reading_order_id: 42, thread_id: 73, position: 0, total_items: 1 }
+  client.post.mockResolvedValue(inserted)
+
+  await expect(readingOrdersApi.insertItem(42, body)).resolves.toEqual(inserted)
+
+  expect(client.post).toHaveBeenCalledTimes(1)
+  expect(client.post).toHaveBeenCalledWith('/v2/reading-orders/42/items', body)
+})
+
+it('preserves the insert error returned by the shared API client', async () => {
+  const notFound = new Error('Reading order 42 not found')
+  client.post.mockRejectedValue(notFound)
+
+  await expect(readingOrdersApi.insertItem(42, { thread_id: 73, position: 0 })).rejects.toBe(notFound)
 })

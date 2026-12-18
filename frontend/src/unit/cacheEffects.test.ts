@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { applyIssueCardMutation, invalidateAfterReadingGraphRepair, invalidateComicVineHydrationProjections } from '../query/cacheEffects'
+import { applyIssueCardMutation, applyRatedThreadCache, invalidateAfterReadingGraphRepair, invalidateAfterUndo, invalidateComicVineHydrationProjections } from '../query/cacheEffects'
 import {
   invalidateAfterBulkReadCommit,
   invalidateAfterMappingRecovery,
   invalidateAfterRecoveryUndo,
 } from '../query/recoveryCacheEffects'
 import { queryKeys } from '../query/queryKeys'
+import type { Thread } from '../types'
 
 function spiedClient() {
   const client = new QueryClient()
@@ -208,5 +209,86 @@ describe('reading graph repair cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     })
+  })
+})
+
+function queryKeyOf(value: unknown): readonly unknown[] | undefined {
+  if (value === null || value === undefined || !(value instanceof Object) || !('queryKey' in value)) return undefined
+  const key = value.queryKey
+  return Array.isArray(key) ? key : undefined
+}
+
+function createPendingAffinityClient() {
+  const spies = spiedClient()
+  spies.invalidateQueries.mockImplementation((filters: unknown) => {
+    const queryKey = queryKeyOf(filters)
+    if (queryKey?.[0] === 'affinity') {
+      return new Promise<void>(() => {})
+    }
+    return Promise.resolve()
+  })
+  return spies
+}
+
+const thread: Thread = {
+  id: 7,
+  title: 'Mister Miracle',
+  issues_remaining: 4,
+  total_issues: 12,
+  queue_position: 3,
+  status: 'active',
+  is_blocked: false,
+  blocking_reasons: [],
+  last_activity_at: null,
+  last_rating: null,
+  notes: null,
+  is_test: false,
+  created_at: '2026-08-03T00:00:00Z',
+}
+
+describe('affinity refresh non-blocking', () => {
+  it('resolves rating, direct-read, and undo cache effects without awaiting a pending affinity refetch', async () => {
+    const directReadResponse = {
+      die_after: null,
+      final_rating: null,
+      issue: {
+        issue_id: 12,
+        thread_id: thread.id,
+        issue_number: '1',
+        status: 'read',
+        read_at: '2026-08-03T10:00:00Z',
+        rating: 4,
+        has_confirmed_identity: false,
+        mapping_state: 'none',
+        comicvine_issue_id: null,
+        cover_image_url: null,
+        thread_title: thread.title,
+      },
+      rating_event_created: true,
+      read_event_created: true,
+      replayed: false,
+      thread: {
+        thread_id: thread.id,
+        issues_remaining: thread.issues_remaining - 1,
+        status: 'active',
+        last_rating: 4,
+        reading_progress: '1/12',
+        next_unread_issue_id: null,
+      },
+    } satisfies Parameters<typeof applyIssueCardMutation>[1]
+
+    const cases: Array<[string, (client: QueryClient) => Promise<void>]> = [
+      ['rated thread', (client) => applyRatedThreadCache(client, { ...thread, last_rating: 4 })],
+      ['direct read', (client) => applyIssueCardMutation(client, directReadResponse)],
+      ['undo', (client) => invalidateAfterUndo(client)],
+    ]
+    for (const [label, run] of cases) {
+      const { client, invalidateQueries } = createPendingAffinityClient()
+      await run(client)
+      const affinityCalls = invalidateQueries.mock.calls.filter(
+        (call) => queryKeyOf(call[0])?.[0] === 'affinity',
+      )
+      expect(affinityCalls, label).toHaveLength(1)
+    }
   })
 })

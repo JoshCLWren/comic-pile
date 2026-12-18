@@ -19,9 +19,18 @@ import {
 import { defaultHttpClient, type HttpClient } from './httpClient'
 
 import { getApiErrorStatus } from '../utils/apiError'
+import { isNumber, isObject } from '../utils/runtimeChecks'
+
+/** Decode the entry ID in the API's untyped unresolved-reference evidence. */
+export function unresolvedDefinitionEntryId(reference: components['schemas']['GlobalCblUnresolvedReference']): number | null {
+  const { evidence } = reference
+  if (!isObject(evidence)) return null
+  const id = evidence.definition_entry_id
+  return isNumber(id) && Number.isSafeInteger(id) && id > 0 ? id : null
+}
 
 /** Strict lists gate every entry on all earlier entries; loose lists only gate explicit intents. */
-export type ReadingListMode = 'strict' | 'loose'
+export type ReadingListMode = 'strict' | 'loose' | 'unordered'
 
 /** Positional intent for one member Issue in a Reading List. */
 export type ReadingListGate = 'none' | 'hold' | 'after_previous'

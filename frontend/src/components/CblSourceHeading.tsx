@@ -1,5 +1,6 @@
 import type { CBLAdoptionPreview } from '../services/api-cbl-sources'
 import { displayCblRepository, displayCblSourcePath } from '../utils/cblSourceDisplay'
+import { cblSourceScopeLabel } from '../utils/cblSourceCatalog'
 
 interface CblSourceHeadingProps {
   title: string
@@ -17,12 +18,20 @@ export function CblSourceHeading({
   ownedListName,
   choicesRestored,
 }: CblSourceHeadingProps) {
+  const linkedListName = ownedListName?.trim()
+  // Never repeat the source title as the linked-list name in the same heading block.
+  const distinctListName = linkedListName && linkedListName !== title.trim() ? linkedListName : null
   return (
     <>
       <div>
         <h2 id="cbl-preview-heading" className="text-base font-black text-[var(--theme-text-primary)]">
           {title}
         </h2>
+        {preview && (
+          <p data-testid="cbl-source-meta" className="mt-1 text-xs text-[var(--theme-text-muted)]">
+            {cblSourceScopeLabel(preview)}
+          </p>
+        )}
         {preview && (
           <details className="mt-2">
             <summary className="cursor-pointer text-xs font-bold text-[var(--theme-text-muted)]">
@@ -48,8 +57,10 @@ export function CblSourceHeading({
           className="rounded-lg border border-[var(--theme-border)] px-3 py-2 text-xs text-[var(--theme-text-muted)]"
         >
           <span className="font-bold text-[var(--theme-text-primary)]">Previously added.</span>{' '}
-          Linked to Reading List #{ownedListId}
-          {ownedListName ? ` · ${ownedListName}` : ''}. Your saved customize choices
+          {distinctListName
+            ? `Linked to your Reading List “${distinctListName}”.`
+            : 'Linked to your Reading List.'}{' '}
+          Your saved customize choices
           {choicesRestored ? ' were restored' : ' will be restored'} from that list.
         </p>
       )}

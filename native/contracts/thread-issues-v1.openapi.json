@@ -201,6 +201,25 @@
   },
   "components": {
     "schemas": {
+      "ManualCreatorCredit": {
+        "type": "object",
+        "description": "One manual creator credit as carried on a thread response.\n\nThe stored column is free-form JSON; every writer normalizes it to this\nshape, so the published contract pins `name` and `roles` instead of an\narbitrary value (the Python schema claimed the same shape).",
+        "required": [
+          "name",
+          "roles"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "MigrateToIssuesRequest": {
         "type": "object",
         "description": "Request body of `POST /api/v1/threads/{thread_id}:migrateToIssues`.",
@@ -318,6 +337,9 @@
           "issues_remaining",
           "queue_position",
           "status",
+          "last_rating",
+          "last_activity_at",
+          "notes",
           "is_test",
           "is_blocked",
           "blocking_reasons",
@@ -364,7 +386,7 @@
           "manual_creator_credits": {
             "type": "array",
             "items": {
-              "type": "object"
+              "$ref": "#/components/schemas/ManualCreatorCredit"
             }
           },
           "next_unread_issue_id": {

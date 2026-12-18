@@ -163,8 +163,9 @@ pub(crate) fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
     match mode.unwrap_or("strict") {
         "strict" => Ok("strict".to_string()),
         "loose" => Ok("loose".to_string()),
+        "unordered" => Ok("unordered".to_string()),
         _ => Err(ApiError::BadRequest(
-            "mode must be strict or loose".to_string(),
+            "mode must be strict, loose, or unordered".to_string(),
         )),
     }
 }
@@ -240,7 +241,7 @@ pub(crate) type ReadingListRow = (
 );
 
 pub(crate) async fn load_list(
-    conn: &deadpool_postgres::Object,
+    conn: &impl deadpool_postgres::GenericClient,
     list_id: i32,
     user_id: i32,
 ) -> Result<Option<ReadingListRow>, ApiError> {
@@ -377,8 +378,13 @@ pub async fn create_reading_list(
         ));
     }
     let name = validate_name(&request.name)?;
-    let mode = validate_mode(request.mode.as_deref())?;
     let mut conn = db::checkout(&state).await?;
+    let mode = if let Some(mode) = request.mode.as_deref() {
+        validate_mode(Some(mode))?
+    } else {
+        let pref = crate::preferences::default_reading_list_mode(&conn, user.id()).await?;
+        validate_mode(Some(&pref))?
+    };
     let tx = conn
         .build_transaction()
         .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
@@ -912,25 +918,12 @@ pub async fn update_reading_list(
             .into_response());
     }
 
-    let list = list_from_row(
-        (
-            list_id,
-            name,
-            request.description,
-            mode,
-            row.get(3),
-            String::new(),
-            entries.len() as i32,
-            0,
-            None,
-            None,
-            None,
-            None,
-        ),
-        user.id(),
-        entries,
-        warnings.clone(),
-    );
+    // Return this write's optimistic token and source provenance together.
+    // A post-commit read can pair our entries with another edit's timestamp.
+    let stored = load_list(&tx, list_id, user.id())
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Reading List not found".to_string()))?;
+    let list = list_from_row(stored, user.id(), entries, warnings.clone());
     let mut json = serde_json::to_value(&list).map_err(|e| {
         tracing::debug!(
             error_kind = crate::error_kind(&e),
@@ -941,12 +934,6 @@ pub async fn update_reading_list(
     json["predecessor_changes"] = serde_json::to_value(&changes).unwrap_or_default();
     json["warnings"] = serde_json::to_value(&warnings).unwrap_or_default();
     tx.commit().await.map_err(db::query_error)?;
-    // The metadata timestamp is selected after commit so clients get the
-    // actual persisted optimistic token rather than a manufactured clock.
-    let conn = db::checkout(&state).await?;
-    if let Some(row) = load_list(&conn, list_id, user.id()).await? {
-        json["updated_at"] = serde_json::json!(row.5);
-    }
     Ok((StatusCode::OK, Json(json)).into_response())
 }
 
@@ -1310,6 +1297,7 @@ mod tests {
         assert_eq!(validate_mode(None).unwrap(), "strict");
         assert_eq!(validate_mode(Some("loose")).unwrap(), "loose");
         assert_eq!(validate_mode(Some("strict")).unwrap(), "strict");
+        assert_eq!(validate_mode(Some("unordered")).unwrap(), "unordered");
     }
 
     #[test]
