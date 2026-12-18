@@ -4,7 +4,8 @@ use super::engine::{chronological, fit, pool_fold, prepare, Fit, PreparedRow};
 use super::metrics::{fold_metrics, FoldMetrics};
 use super::Pooling;
 use super::{
-    AffinityConfig, BacktestReport, BacktestStatus, RatedIssue, SelectedModel, MIN_BACKTEST_ROWS,
+    AffinityConfig, AFFINITY_FAMILIES, BacktestReport, BacktestStatus, FamilyReport, RatedIssue,
+    SelectedModel, MIN_BACKTEST_ROWS,
 };
 
 mod policy;
@@ -135,6 +136,71 @@ fn fit_design(
 }
 
 /// Assign whole groups (in order) to train/validation/test targeting
+/// Restrict one prepared row to the evidence of one family: features
+/// whose namespace the family does not allow are dropped. The row
+/// itself (rating, timestamp, identity) stays, so every family sees
+/// the identical fold partition.
+fn restrict_row(row: &PreparedRow, family: AffinityFamily) -> PreparedRow {
+    let mut out = row.clone();
+    out.features
+        .retain(|_, feature| family.allows_namespace(&feature.namespace));
+    out
+}
+
+/// Convert one family's `SplitOutcome` into a `FamilyReport`.
+fn family_report_from_outcome(family: AffinityFamily, outcome: Option<SplitOutcome>) -> FamilyReport {
+    let fields: OutcomeFields = outcome.into();
+    FamilyReport {
+        family,
+        status: fields.status,
+        model: fields.model,
+        validation_mae: fields.validation_mae,
+        validation_rmse: fields.validation_rmse,
+        validation_half_step_mae: fields.validation_half_step_mae,
+        test_mae: fields.test_mae,
+        test_rmse: fields.test_rmse,
+        test_half_step_mae: fields.test_half_step_mae,
+        validation_coverage: fields.validation_coverage,
+        test_coverage: fields.test_coverage,
+        train_rows: fields.train_rows,
+        validation_rows: fields.validation_rows,
+        test_rows: fields.test_rows,
+    }
+}
+
+/// Per-family comparison on identical chronological folds (#7171):
+/// every family is evaluated over the same train/validation/test row
+/// partition, restricted to its own evidence. Selection happens on
+/// each family's validation only; the reported test metrics are the
+/// untouched test error of that selection.
+pub(super) fn family_reports(rows: &[PreparedRow], cfg: &AffinityConfig) -> Vec<FamilyReport> {
+    let ordered = chronological(rows);
+    let Some((train_end, val_end)) = chronological_split(&ordered) else {
+        return AFFINITY_FAMILIES
+            .iter()
+            .map(|family| FamilyReport::insufficient(*family))
+            .collect();
+    };
+    let mut out = Vec::with_capacity(AFFINITY_FAMILIES.len());
+    for family in AFFINITY_FAMILIES {
+        let train: Vec<PreparedRow> = ordered[..train_end]
+            .iter()
+            .map(|row| restrict_row(row, family))
+            .collect();
+        let validation: Vec<PreparedRow> = ordered[train_end..val_end]
+            .iter()
+            .map(|row| restrict_row(row, family))
+            .collect();
+        let test: Vec<PreparedRow> = ordered[val_end..]
+            .iter()
+            .map(|row| restrict_row(row, family))
+            .collect();
+        let outcome = evaluate_split(&train, &validation, &test, cfg);
+        out.push(family_report_from_outcome(family, outcome));
+    }
+    out
+}
+
 struct SplitOutcome {
     pooling: Pooling,
     model: SelectedModel,

@@ -273,6 +273,28 @@ pub const AFFINITY_FAMILIES: [AffinityFamily; 4] = [
     AffinityFamily::PersonalBaseline,
 ];
 
+impl FamilyReport {
+    /// The typed insufficient-history report for one family.
+    pub fn insufficient(family: AffinityFamily) -> Self {
+        Self {
+            family,
+            status: BacktestStatus::InsufficientHistory,
+            model: SelectedModel::FallbackEqualNamespaces,
+            validation_mae: None,
+            validation_rmse: None,
+            validation_half_step_mae: None,
+            test_mae: None,
+            test_rmse: None,
+            test_half_step_mae: None,
+            validation_coverage: None,
+            test_coverage: None,
+            train_rows: 0,
+            validation_rows: 0,
+            test_rows: 0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BacktestReport {
     pub pooling: Pooling,
@@ -298,6 +320,9 @@ pub struct BacktestReport {
     /// Per-family comparison on identical chronological folds
     /// (#7171): CreatorOnly, TagOnly, Combined and PersonalBaseline.
     pub families: Vec<FamilyReport>,
+    /// Whether this report is the retrospective analysis (all tag
+    /// assignments visible), as opposed to the as-of run (#7171).
+    pub retrospective: bool,
     /// Series-grouped sensitivity check (#7023 slice 4): the same
     /// candidate selection on validation only, with wholly untouched
     /// test error, but folds are whole series (ordered by each series'
