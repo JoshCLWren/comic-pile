@@ -7,7 +7,7 @@
           "comicvine_volume_id": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0,
+                "exclusiveMinimum": 0.0,
                 "type": "integer"
               },
               {
@@ -20,7 +20,7 @@
           "exclude_thread_id": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0,
+                "exclusiveMinimum": 0.0,
                 "type": "integer"
               },
               {
@@ -71,26 +71,26 @@
         "properties": {
           "confirmed_issue_count": {
             "description": "Issues with confirmed ComicVine mappings",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Confirmed Issue Count",
             "type": "integer"
           },
           "metadata_missing_count": {
             "default": 0,
             "description": "Confirmed mappings without usable issue and series metadata",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Metadata Missing Count",
             "type": "integer"
           },
           "needs_mapping_count": {
             "description": "Issues with no confirmed mapping (unresolved/candidate)",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Needs Mapping Count",
             "type": "integer"
           },
           "needs_review_count": {
             "description": "Issues with conflicting/ambiguous mappings",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Needs Review Count",
             "type": "integer"
           },
@@ -99,7 +99,7 @@
           },
           "tracked_issue_count": {
             "description": "Total issues in this thread's scope",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Tracked Issue Count",
             "type": "integer"
           }
@@ -228,17 +228,17 @@
         "description": "Add a bounded inclusive issue-position range from one owned thread.",
         "properties": {
           "end_position": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "End Position",
             "type": "integer"
           },
           "start_position": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Start Position",
             "type": "integer"
           },
           "thread_id": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Thread Id",
             "type": "integer"
           }
@@ -297,7 +297,7 @@
           "issue_id": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0,
+                "exclusiveMinimum": 0.0,
                 "type": "integer"
               },
               {
@@ -309,7 +309,7 @@
           "sequence_order": {
             "anyOf": [
               {
-                "minimum": 1,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -322,7 +322,7 @@
           "thread_id": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0,
+                "exclusiveMinimum": 0.0,
                 "type": "integer"
               },
               {
@@ -410,12 +410,12 @@
         "description": "One crossover membership assigned a reading-sequence position.",
         "properties": {
           "issue_id": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Issue Id",
             "type": "integer"
           },
           "sequence_order": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Sequence Order",
             "type": "integer"
           }
@@ -600,13 +600,13 @@
         "properties": {
           "last_issue_read": {
             "description": "The issue number user just finished reading (e.g., 15)",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Last Issue Read",
             "type": "integer"
           },
           "total_issues": {
             "description": "Total number of issues in the series (e.g., 25)",
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Total Issues",
             "type": "integer"
           }
@@ -657,7 +657,7 @@
           },
           "issues_remaining": {
             "description": "Unread issues on the existing series",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Issues Remaining",
             "type": "integer"
           },
@@ -929,7 +929,7 @@
         "properties": {
           "active_count": {
             "default": 0,
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Active Count",
             "type": "integer"
           },
@@ -962,7 +962,7 @@
         "description": "Schema for reactivating a completed thread.",
         "properties": {
           "issues_to_add": {
-            "exclusiveMinimum": 0,
+            "exclusiveMinimum": 0.0,
             "title": "Issues To Add",
             "type": "integer"
           },
@@ -1296,7 +1296,7 @@
         "properties": {
           "included_positions": {
             "items": {
-              "exclusiveMinimum": 0,
+              "exclusiveMinimum": 0.0,
               "type": "integer"
             },
             "maxItems": 10000,
@@ -1314,7 +1314,7 @@
           "target_list_id": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0,
+                "exclusiveMinimum": 0.0,
                 "type": "integer"
               },
               {
@@ -1337,7 +1337,7 @@
             "type": "string"
           },
           "rollable_count": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Rollable Count",
             "type": "integer"
           },
@@ -1357,12 +1357,12 @@
             "type": "string"
           },
           "unread_count": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Unread Count",
             "type": "integer"
           },
           "waiting_count": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Waiting Count",
             "type": "integer"
           },
@@ -1478,7 +1478,7 @@
         "description": "One row in a projected reading order preview.",
         "properties": {
           "position": {
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Position",
             "type": "integer"
           },
@@ -1528,37 +1528,37 @@
         "properties": {
           "already_confirmed": {
             "description": "Number of already confirmed mappings",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Already Confirmed",
             "type": "integer"
           },
           "excluded_special": {
             "description": "Number of excluded special/annual issues",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Excluded Special",
             "type": "integer"
           },
           "needs_review_ambiguous": {
             "description": "Number of issues needing review due to ambiguity",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Needs Review Ambiguous",
             "type": "integer"
           },
           "needs_review_conflict": {
             "description": "Number of issues needing review due to conflicts",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Needs Review Conflict",
             "type": "integer"
           },
           "safe_exact_match": {
             "description": "Number of safe exact matches",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Safe Exact Match",
             "type": "integer"
           },
           "unresolved": {
             "description": "Number of unresolved issues",
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Unresolved",
             "type": "integer"
           }
@@ -1667,7 +1667,7 @@
         "properties": {
           "origin_issue_id": {
             "description": "The anchor issue ID for the mapping preview",
-            "minimum": 1,
+            "minimum": 1.0,
             "title": "Origin Issue Id",
             "type": "integer"
           },
@@ -2147,7 +2147,7 @@
             "type": "boolean"
           },
           "issues_remaining": {
-            "minimum": 0,
+            "minimum": 0.0,
             "title": "Issues Remaining",
             "type": "integer"
           },
@@ -2195,7 +2195,7 @@
           "total_issues": {
             "anyOf": [
               {
-                "minimum": 1,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -2410,7 +2410,7 @@
           "issues_remaining": {
             "anyOf": [
               {
-                "minimum": 0,
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
