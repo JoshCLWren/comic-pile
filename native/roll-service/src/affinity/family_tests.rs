@@ -329,34 +329,34 @@ fn probe_interaction_pooling_carry() {
         history.push(row(&format!("issue-{t}"), rating, t, features));
         t += 1;
     };
-    // 10 boost rows: hero + tag together + full cast, rated 5.0.
+    // Interleaved patterns so every fold carries every pattern: A = hero
+    // and tag together (5.0), B = hero alone (4.0), C = tag alone (4.0),
+    // D = villain (1.0), E = neutral cast (3.0). The joint A rating is
+    // super-additive: neither marginal column can separate A from B/C.
     for _ in 0..10 {
-        let mut features = cast.clone();
-        features.push(hero());
-        features.push(t1());
-        push(&mut history, 5.0, features);
-    }
-    // 6 plain-hero rows + full cast, rated 3.4.
-    for _ in 0..6 {
-        let mut features = cast.clone();
-        features.push(hero());
-        push(&mut history, 3.4, features);
-    }
-    // 6 tag-only rows + full cast, rated 3.4.
-    for _ in 0..6 {
-        let mut features = cast.clone();
-        features.push(t1());
-        push(&mut history, 3.4, features);
-    }
-    // 8 villain rows + full cast, rated 1.0.
-    for _ in 0..8 {
-        let mut features = cast.clone();
-        features.push(villain());
-        push(&mut history, 1.0, features);
-    }
-    // 10 neutral rows, rated 3.0.
-    for _ in 0..10 {
-        push(&mut history, 3.0, cast.clone());
+        for pattern in 0..5 {
+            let mut features = cast.clone();
+            match pattern {
+                0 => {
+                    features.push(hero());
+                    features.push(t1());
+                    push(&mut history, 5.0, features);
+                }
+                1 => {
+                    features.push(hero());
+                    push(&mut history, 4.0, features);
+                }
+                2 => {
+                    features.push(t1());
+                    push(&mut history, 4.0, features);
+                }
+                3 => {
+                    features.push(villain());
+                    push(&mut history, 1.0, features);
+                }
+                _ => push(&mut history, 3.0, features),
+            }
+        }
     }
     let report = affinity_backtest(&history, test_cfg());
     let combined = family_of(&report.retrospective, FeatureFamily::Combined);
