@@ -140,7 +140,9 @@ describe('CblAdoptionCoverStrip accessibility and progressive covers', () => {
       'Cover for Series 13 #13',
     ])
 
-    const more = within(strip).getByRole('button', { name: 'Show more covers (6 of 8)' })
+    const more = within(strip).getByRole('button', {
+      name: 'Show more covers (6 covers shown, 8 matched issues)',
+    })
     await user.click(more)
 
     await waitFor(() => expect(cardCalls()).toHaveLength(2))
@@ -150,6 +152,49 @@ describe('CblAdoptionCoverStrip accessibility and progressive covers', () => {
     expect(await within(strip).findByAltText('Cover for Series 11 #11')).toBeInTheDocument()
     expect(within(strip).getAllByRole('img')).toHaveLength(8)
     expect(within(strip).getAllByRole('img').at(-1)).toHaveAttribute('alt', 'Cover for Series 11 #11')
+    expect(within(strip).queryByRole('button', { name: /Show more covers/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps the pager reachable when the first page has no renderable covers and reveals a later safe cover', async () => {
+    const user = userEvent.setup()
+    cardsResponder = (issueIds) => ({
+      data: {
+        items: issueIds.map((issueId) =>
+          card(
+            issueId,
+            issueId === 11
+              ? 'https://comicvine.gamespot.com/issue-11.jpg'
+              : issueId % 2 === 0
+                ? null
+                : 'javascript:alert(1)',
+            'read',
+          ),
+        ),
+      },
+    })
+    const orderedIds = [17, 16, 15, 14, 13, 12, 11]
+    mount(orderedIds.map((issueId, index) => entry(issueId, index + 1)))
+
+    const strip = await screen.findByTestId('cbl-adoption-cover-strip')
+    await waitFor(() => expect(cardCalls()).toHaveLength(1))
+    expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({
+      issue_ids: [12, 13, 14, 15, 16, 17],
+    })
+    expect(within(strip).queryByRole('img')).not.toBeInTheDocument()
+
+    const more = within(strip).getByRole('button', {
+      name: 'Show more covers (0 covers shown, 7 matched issues)',
+    })
+    await user.click(more)
+
+    await waitFor(() => expect(cardCalls()).toHaveLength(2))
+    expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[1]!)).toEqual({
+      issue_ids: [11, 12, 13, 14, 15, 16, 17],
+    })
+    const cover = await within(strip).findByAltText('Cover for Series 11 #11')
+    expect(cover).toHaveAttribute('src', 'https://comicvine.gamespot.com/issue-11.jpg')
+    expect(cover.closest('li')).toHaveTextContent('Read')
+    expect(within(strip).getAllByRole('img')).toHaveLength(1)
     expect(within(strip).queryByRole('button', { name: /Show more covers/ })).not.toBeInTheDocument()
   })
 

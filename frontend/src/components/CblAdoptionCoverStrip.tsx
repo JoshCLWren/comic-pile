@@ -54,45 +54,50 @@ export function CblAdoptionCoverStrip({ entries }: CblAdoptionCoverStripProps) {
     return src ? [{ card, src }] : []
   })
 
-  if (visibleCovers.length === 0) return null
-
   const hasMoreCovers = visibleLimit < issueIds.length
+  // Keep the strip and its pager reachable when this page has no renderable
+  // art, so later pages with real safe covers are not hidden behind null. Do
+  // not unmount it while an expanded page is still resolving previous cards.
+  const isResolvingExpandedPage = cards.isFetching && cards.data !== undefined
+  if (visibleCovers.length === 0 && !hasMoreCovers && !isResolvingExpandedPage) return null
 
   return (
     <div className="space-y-2" data-testid="cbl-adoption-cover-strip">
       <p className="text-base font-bold text-[var(--theme-text-primary)]">
         Source covers
       </p>
-      <ul
-        aria-label="Covers from matched source issues"
-        className="flex flex-wrap items-end gap-1.5"
-        data-testid="reading-list-cover-strip"
-      >
-        {visibleCovers.map(({ card, src }) => (
-          <li key={card.issue_id} className="w-16 space-y-1">
-            <div className="overflow-hidden rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)]">
-              <ImageWithLoading
-                src={src}
-                alt={`Cover for ${card.thread_title} #${card.issue_number}`}
-                width={44}
-                height={66}
-                loading="lazy"
-                className="h-[66px] w-11 object-cover"
-              />
-            </div>
-            <p className={`text-xs font-bold ${statusClass(card.status)}`}>
-              {statusLabel(card.status)}
-            </p>
-          </li>
-        ))}
-      </ul>
+      {visibleCovers.length > 0 && (
+        <ul
+          aria-label="Covers from matched source issues"
+          className="flex flex-wrap items-end gap-1.5"
+          data-testid="reading-list-cover-strip"
+        >
+          {visibleCovers.map(({ card, src }) => (
+            <li key={card.issue_id} className="w-16 space-y-1">
+              <div className="overflow-hidden rounded-lg border border-[var(--theme-border)] bg-[var(--theme-bg-page)]">
+                <ImageWithLoading
+                  src={src}
+                  alt={`Cover for ${card.thread_title} #${card.issue_number}`}
+                  width={44}
+                  height={66}
+                  loading="lazy"
+                  className="h-[66px] w-11 object-cover"
+                />
+              </div>
+              <p className={`text-xs font-bold ${statusClass(card.status)}`}>
+                {statusLabel(card.status)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
       {hasMoreCovers && (
         <button
           type="button"
           onClick={() => setPaging({ key: entriesKey, limit: visibleLimit + COVER_PAGE_SIZE })}
           className="min-h-9 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)]"
         >
-          Show more covers ({visibleCovers.length} of {issueIds.length})
+          Show more covers ({visibleCovers.length} covers shown, {issueIds.length} matched issues)
         </button>
       )}
       <p className="text-xs text-[var(--theme-text-muted)]">
