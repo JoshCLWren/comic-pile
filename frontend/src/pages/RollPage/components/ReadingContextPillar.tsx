@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ReadingOrder } from '../../../services/api-reading-orders'
-import type { ConnectedThreadInfo, ReaderContextResponse } from '../../../types'
+import type { ConnectedThreadInfo, ReaderContextEdge, ReaderContextResponse } from '../../../types'
 import type { RatingThread } from '../types'
 import { ReadingOrderGroups } from './ReadingOrderGroups'
 import { ReadingRouteExplanation } from './ReadingRouteExplanation'
@@ -132,7 +132,7 @@ export function ReadingContextPillar({
   }
   const openThread = (threadId: number) => navigate(`/thread/${threadId}`)
 
-  const renderEdgeExplanation = (edge: { explanation: string | null; note: string | null }) => {
+  const renderEdgeExplanation = (edge: Pick<ReaderContextEdge, 'explanation' | 'note'>) => {
     const copy = edge.explanation ?? (edge.note ? edge.note : null)
     if (!copy) return null
     return (
