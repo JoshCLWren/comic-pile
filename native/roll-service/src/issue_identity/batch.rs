@@ -126,7 +126,8 @@ pub(super) async fn materialize_adoption_entries_tx(
         }
         targets.push((target, confirm));
     }
-    targets::insert_admitted(tx, ctx.user_id, pending, &admitted_threads).await?;
+    result.created_artifacts.thread_ids =
+        targets::insert_admitted(tx, ctx.user_id, pending, &admitted_threads).await?;
     let changed: Vec<_> = affected.into_iter().collect();
     if !admitted_threads.is_empty() {
         tx.run_execute("WITH missing AS (
@@ -137,7 +138,7 @@ pub(super) async fn materialize_adoption_entries_tx(
             FROM missing WHERE missing.id=t.id", &[&ctx.user_id,&admitted_threads])
             .await.map_err(write::failure)?;
     }
-    write::persist(tx, &mut series, &changed).await?;
+    result.created_artifacts.issue_ids = write::persist(tx, &mut series, &changed).await?;
     let mut pairs = Vec::new();
     for (target, confirm) in targets {
         let id = match target {
