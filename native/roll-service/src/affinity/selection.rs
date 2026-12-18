@@ -1,6 +1,6 @@
 //! Ridge solving, candidate models and chronological backtest (#7023 slice 1).
 
-use super::engine::{chronological, fit, pool_fold, prepare, Fit, PreparedRow};
+use super::engine::{apply_as_of, chronological, fit, pool_fold, prepare, Fit, PreparedRow};
 use super::metrics::{fold_metrics, FoldMetrics};
 use super::Pooling;
 use super::{
@@ -344,6 +344,7 @@ pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> B
     };
     let c = OutcomeFields::from(chronological_outcome);
     let g = OutcomeFields::from(grouped_outcome);
+    let families = family_reports(rows, cfg);
     BacktestReport {
         pooling: c.pooling,
         series_grouped_pooling: g.pooling,
@@ -374,14 +375,36 @@ pub(super) fn backtest_prepared(rows: &[PreparedRow], cfg: &AffinityConfig) -> B
         series_grouped_train_rows: g.train_rows,
         series_grouped_validation_rows: g.validation_rows,
         series_grouped_test_rows: g.test_rows,
+        families,
+        retrospective: false,
     }
 }
 
 /// Reproducible read-only backtest over one reader's history: chronological
 /// groups, model selected on validation only, test error reported for the
 /// selected model fitted on train and never tuned against.
+///
+/// The default run is the as-of variant: tag-derived features whose tag
+/// was assigned after a row's rating timestamp are hidden for that row.
 pub fn affinity_backtest(history: &[RatedIssue], config: AffinityConfig) -> BacktestReport {
     let cfg = config.sanitized();
+    let (mut rows, _ignored) = prepare(history, None, &cfg);
+    apply_as_of(&mut rows);
+    let mut report = backtest_prepared(&rows, &cfg);
+    report.retrospective = false;
+    report
+}
+
+/// Retrospective variant of `affinity_backtest`: every tag assignment is
+/// visible, so a tag assigned after a rating leaks into that rating's
+/// fold. The report is labelled `retrospective`.
+pub fn affinity_backtest_retrospective(
+    history: &[RatedIssue],
+    config: AffinityConfig,
+) -> BacktestReport {
+    let cfg = config.sanitized();
     let (rows, _ignored) = prepare(history, None, &cfg);
-    backtest_prepared(&rows, &cfg)
+    let mut report = backtest_prepared(&rows, &cfg);
+    report.retrospective = true;
+    report
 }

@@ -29,7 +29,7 @@ mod grouped_tests;
 #[cfg(test)]
 mod tests;
 
-pub use engine::predict_affinity;
+pub use engine::{predict_affinity, predict_affinity_retrospective};
 /// Display rounding for legal ratings (nearest 0.5, deterministic half-up),
 /// exposed for callers that must show a returned estimate on the same
 /// half-step scale used by the held-out error report. This is a thin
@@ -38,7 +38,7 @@ pub use engine::predict_affinity;
 pub fn round_half_step(value: f64) -> f64 {
     metrics::round_half_step(value)
 }
-pub use selection::affinity_backtest;
+pub use selection::{affinity_backtest, affinity_backtest_retrospective};
 
 pub const MIN_RATING: f64 = 0.5;
 pub const MAX_RATING: f64 = 5.0;
