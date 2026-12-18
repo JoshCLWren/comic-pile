@@ -365,13 +365,11 @@ export default function CblBrowserPage() {
   })
 
   const finishCommit = async (committed: CBLAdoptionCommitResult, variables: Submission, stillOwner: () => boolean) => {
-    if (!stillOwner()) return
-    const stillViewingSource = () => stillOwner() && viewedSourceIdRef.current === variables.sourceId
     const listId = canonicalListId(committed)
     if (listId === null) {
       // A response without the canonical list identity is not a successful
       // adoption. Never navigate to the legacy compatibility plan.
-      if (stillViewingSource()) setCommitMissingListId(true)
+      if (viewedSourceIdRef.current === variables.sourceId) setCommitMissingListId(true)
       return
     }
     const link: OwnedCblListLink = {
@@ -382,15 +380,13 @@ export default function CblBrowserPage() {
       revisionSha: variables.preview.source.revision_sha,
     }
     saveOwnedCblList(link)
-    if (stillViewingSource()) {
-      setOwnedLink(link)
-      restoredLinkRef.current = `${link.sourceId}:${link.listId}`
-    }
+    setOwnedLink(link)
+    restoredLinkRef.current = `${link.sourceId}:${link.listId}`
     // The write is real no matter which source the view shows, so the caches
     // must learn the canonical list. Navigation still belongs to the view the
     // reader was on: Back during the awaits must not hijack it.
     await applyCommittedCblAdoption(queryClient, listId)
-    if (stillViewingSource()) {
+    if (stillOwner() && viewedSourceIdRef.current === variables.sourceId) {
       setCommitMissingListId(false)
       navigate(`/reading-lists/${listId}`)
     }
@@ -616,7 +612,7 @@ export default function CblBrowserPage() {
         else changed = true
       }
       for (const overlap of data.overlaps) {
-        if (!(overlap.overlap_id in next) && overlap.selected_choice !== null) {
+        if (!(overlap.overlap_id in next) && overlap.selected_choice != null) {
           next[overlap.overlap_id] = overlap.selected_choice
           changed = true
         }

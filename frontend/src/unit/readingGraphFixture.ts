@@ -32,13 +32,13 @@ export const VOLUME_IDS = {
 } as const
 
 const ISSUES: ReadingGraphIssueReference[] = [
-  { issue_id: ISSUE_IDS.F1, series_name: 'Fourth World', issue_number: '1', comicvine_volume_id: VOLUME_IDS.fourthWorld },
-  { issue_id: ISSUE_IDS.F2, series_name: 'Fourth World', issue_number: '2', comicvine_volume_id: VOLUME_IDS.fourthWorld },
-  { issue_id: ISSUE_IDS.J1, series_name: 'Justice League International', issue_number: '1', comicvine_volume_id: VOLUME_IDS.jli },
-  { issue_id: ISSUE_IDS.M1, series_name: 'Mister Miracle', issue_number: '1', comicvine_volume_id: VOLUME_IDS.misterMiracle },
-  { issue_id: ISSUE_IDS.J2, series_name: 'Justice League International', issue_number: '2', comicvine_volume_id: VOLUME_IDS.jli },
-  { issue_id: ISSUE_IDS.M2, series_name: 'Mister Miracle', issue_number: '2', comicvine_volume_id: VOLUME_IDS.misterMiracle },
-  { issue_id: ISSUE_IDS.J3, series_name: 'Justice League International', issue_number: '3', comicvine_volume_id: VOLUME_IDS.jli },
+  { issue_id: ISSUE_IDS.F1, series_name: 'Fourth World', issue_number: '1', comicvine_volume_id: VOLUME_IDS.fourthWorld, blockers: [] },
+  { issue_id: ISSUE_IDS.F2, series_name: 'Fourth World', issue_number: '2', comicvine_volume_id: VOLUME_IDS.fourthWorld, blockers: [] },
+  { issue_id: ISSUE_IDS.J1, series_name: 'Justice League International', issue_number: '1', comicvine_volume_id: VOLUME_IDS.jli, blockers: [] },
+  { issue_id: ISSUE_IDS.M1, series_name: 'Mister Miracle', issue_number: '1', comicvine_volume_id: VOLUME_IDS.misterMiracle, blockers: [] },
+  { issue_id: ISSUE_IDS.J2, series_name: 'Justice League International', issue_number: '2', comicvine_volume_id: VOLUME_IDS.jli, blockers: [] },
+  { issue_id: ISSUE_IDS.M2, series_name: 'Mister Miracle', issue_number: '2', comicvine_volume_id: VOLUME_IDS.misterMiracle, blockers: [] },
+  { issue_id: ISSUE_IDS.J3, series_name: 'Justice League International', issue_number: '3', comicvine_volume_id: VOLUME_IDS.jli, blockers: [] },
 ]
 
 const BASELINE_SERIES: ReadingGraphSeriesNode[] = [

@@ -15,108 +15,43 @@
 
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 
 /** Exact Comic Vine series/volume identity plus its reader-facing label parts. */
-export interface ReadingGraphSeriesReference {
-  /** Comic Vine volume identity. Same-titled runs never share this value. */
-  comicvine_volume_id: string
-  series_name: string
-  /** Volume/publication year, when the source declares one. */
-  year: number | null
-}
+export type ReadingGraphSeriesReference = components['schemas']['NativeReadingGraphSeriesReference']
 
 /** One concrete comic the graph may name as waiting or rollable. */
-export interface ReadingGraphIssueReference {
-  issue_id: number
-  series_name: string
-  issue_number: string
-  comicvine_volume_id: string | null
-}
+export type ReadingGraphIssueReference = components['schemas']['NativeReadingGraphIssueReference']
 
 /** Whether a series can keep rolling, is held, or is partly held. */
-export type ReadingGraphSeriesState = 'continues' | 'waits' | 'mixed'
+export type ReadingGraphSeriesState = components['schemas']['NativeReadingGraphSeriesNode']['state']
 
 /** One series node of the prospective graph. */
-export interface ReadingGraphSeriesNode extends ReadingGraphSeriesReference {
-  state: ReadingGraphSeriesState
-  unread_count: number
-  rollable_count: number
-  waiting_count: number
-  /** Comics in this series that currently wait on another series. */
-  waits_for_issue_ids: number[]
-}
+export type ReadingGraphSeriesNode = components['schemas']['NativeReadingGraphSeriesNode']
 
 /** The reader's answer to one genuine series conflict. */
-export type ReadingGraphOverlapChoiceId = 'protect_order' | 'continue_series'
+export type ReadingGraphOverlapChoiceId =
+  components['schemas']['NativeReadingGraphOverlapChoice']['choice']
 
 /** Server-provided prospective effect of one answer, before it is saved. */
-export interface ReadingGraphChoiceEffect {
-  choice: ReadingGraphOverlapChoiceId
-  /** Short reader-facing answer, e.g. "Mister Miracle waits; JLI continues". */
-  label: string
-  /** One sentence explaining what the answer protects. */
-  detail: string
-  /** Comics that can still be rolled after this answer. */
-  rollable_issue_ids: number[]
-  /** Comics that still wait after this answer. */
-  waiting_issue_ids: number[]
-  /** Complete graph state after this answer. */
-  series: ReadingGraphSeriesNode[]
-}
+export type ReadingGraphChoiceEffect = components['schemas']['NativeReadingGraphChoiceEffect']
 
 /** One genuine conflict between two exact volumes in the prospective list. */
-export interface ReadingGraphOverlap {
-  /**
-   * Stable identity of the conflict pair. The server owns it so a restored
-   * decision can be matched without re-deriving the pair in the browser.
-   */
-  overlap_id: string
-  /** The series that would keep rolling when the reader approves continuing. */
-  continuing_series: ReadingGraphSeriesReference
-  /** The series whose earlier unread comics would stop holding the other one. */
-  waiting_series: ReadingGraphSeriesReference
-  /** Reader-facing question naming both volumes. */
-  question: string
-  /** Comics of the continuing series that wait only because of this conflict. */
-  blocked_issue_ids: number[]
-  choices: ReadingGraphChoiceEffect[]
-  /** Decision already saved for this reader and list, if any. */
-  selected_choice: ReadingGraphOverlapChoiceId | null
-}
+export type ReadingGraphOverlap = components['schemas']['NativeReadingGraphOverlap']
 
 /** A cycle or invalid relationship the server rejected before any write. */
-export interface ReadingGraphCycleError {
-  code: string
-  /** Reader-facing explanation naming the series/comics involved. */
-  message: string
-}
+export type ReadingGraphCycleError = components['schemas']['NativeReadingGraphCycleError']
 
 /** Complete read-only graph preview for one source selection. */
-export interface ReadingGraphPreview {
-  source_list_id: number
-  content_hash: string
-  revision_sha: string
-  series: ReadingGraphSeriesNode[]
-  overlaps: ReadingGraphOverlap[]
-  issues: ReadingGraphIssueReference[]
-  rollable_issue_ids: number[]
-  waiting_issue_ids: number[]
-  cycle_errors: ReadingGraphCycleError[]
-}
+export type ReadingGraphPreview = components['schemas']['NativeReadingGraphPreview']
 
 /** One answer the reader has already made in this preview session. */
-export interface ReadingGraphOverlapChoice {
-  overlap_id: string
-  choice: ReadingGraphOverlapChoiceId
-}
+export type ReadingGraphOverlapChoice =
+  components['schemas']['NativeReadingGraphOverlapChoice']
 
 /** Read-only request for a prospective graph: selected positions plus answers. */
-export interface ReadingGraphPreviewRequest {
-  /** Included CBL source positions, so the preview matches the checklist. */
-  included_positions: number[]
-  /** Answers already given, so each preview reflects them immediately. */
-  overlap_choices: ReadingGraphOverlapChoice[]
-}
+export type ReadingGraphPreviewRequest =
+  components['schemas']['NativeReadingGraphPreviewRequest']
 
 /**
  * Build the reading-graph service bound to an HTTP client.
@@ -136,10 +71,10 @@ export function createReadingGraphApi(client: HttpClient) {
      * (#6504), which delegates to the same canonical preview handler.
      */
     preview: (sourceListId: number, request: ReadingGraphPreviewRequest) =>
-      client.post<ReadingGraphPreview>(
-        `/v2/cblSources/${sourceListId}:previewReadingGraph`,
-        request,
-      ),
+      typedOperation(client, 'post', '/api/v2/cblSources/{source_id}:previewReadingGraph', {
+        path: { source_id: sourceListId },
+        body: request,
+      }),
   }
 }
 
@@ -160,7 +95,7 @@ export function createReadingGraphProblemApi(client: HttpClient) {
      *
      * @returns The graph status, cycle paths, and safe repair options.
      */
-    getGraph: () => client.get<ReadingGraphResponse>('/v2/reading-graph'),
+    getGraph: () => typedOperation(client, 'get', '/api/v2/reading-graph'),
     /**
      * Preview (default) or apply one constraint repair.
      *
@@ -168,7 +103,7 @@ export function createReadingGraphProblemApi(client: HttpClient) {
      * @returns The remaining graph and whether the repair was applied.
      */
     repair: (request: ReadingGraphRepairRequest) =>
-      client.post<ReadingGraphRepairResponse>('/v2/reading-graph/repairs', request),
+      typedOperation(client, 'post', '/api/v2/reading-graph/repairs', { body: request }),
   }
 }
 

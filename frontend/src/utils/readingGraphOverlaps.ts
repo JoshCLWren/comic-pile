@@ -31,7 +31,7 @@ export type ReadingGraphChoices = Record<string, ReadingGraphOverlapChoiceId>
  * @returns `Name (year)` when a year is known, otherwise `Name`.
  */
 export function readingGraphSeriesLabel(series: ReadingGraphSeriesReference): string {
-  return series.year === null ? series.series_name : `${series.series_name} (${series.year})`
+  return series.year == null ? series.series_name : `${series.series_name} (${series.year})`
 }
 
 /**
