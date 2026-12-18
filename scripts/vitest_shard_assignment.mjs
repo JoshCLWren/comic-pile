@@ -262,7 +262,7 @@ export function assertLogDurationsMatchDiscovery(durationsMs, discoveredFiles) {
  * near-empty baseline silently passing as count-equal (all-fallback)
  * weights. Throws naming the measured/discovered counts.
  */
-export function assertMeasuredCoverage(files, durationsMs, minFraction = 0.5) {
+export function assertMeasuredCoverage(files, durationsMs, minFraction = 0.9) {
   const known = files.filter(f => durationsMs[f] !== undefined).length;
   const required = Math.ceil(files.length * minFraction);
   if (!files.length || known < required) {
