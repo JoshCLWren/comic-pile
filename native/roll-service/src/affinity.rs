@@ -15,6 +15,20 @@
 //! without merging, and a repeated identical feature votes once. Unknown
 //! features are missing evidence, not zero taste: they are excluded from
 //! pooling means and reported through coverage instead of being invented.
+//!
+//! #7171 family comparison: the backtest also compares the feature-source
+//! families — creator-only, tag-only, combined and personal-baseline —
+//! on identical chronological folds (see `BacktestReport::families`). Each
+//! family keeps the same train/validation/test row partition and is
+//! restricted to its own evidence; every family selects its model on
+//! validation only and reports that selection's untouched test
+//! metrics. Tag-derived features carry their earliest tag assignment
+//! time (`AffinityFeature::assigned_at`); the default run is the as-of
+//! variant (a feature is visible in a row only when its tag was
+//! assigned no later than that row's rating timestamp), and
+//! `affinity_backtest_retrospective` / `predict_affinity_retrospective`
+//! are the separately labelled retrospective analysis with every tag
+//! assignment visible.
 
 #![forbid(unsafe_code)]
 
