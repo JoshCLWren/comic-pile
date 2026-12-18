@@ -323,8 +323,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn abandonment_operations_are_registered_from_their_handlers() {
         let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
