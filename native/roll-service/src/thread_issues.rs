@@ -1390,6 +1390,13 @@ pub(crate) async fn migrate_to_issues_simple(
         .query_opt(find, &[&thread_id, &issue_number])
         .await
         .map_err(db::query_error)?;
+    // Converting existing rows can mark a durably excluded issue read and
+    // restore its graph edges. Newly generated rows have no existing edges.
+    let before = if current.is_some() {
+        Some(option_inputs::load_inputs_in_transaction(&tx, user).await?)
+    } else {
+        None
+    };
     if current.is_none() {
         let Some(number) = python_int(&issue_number) else {
             return Err(ApiError::BadRequest(format!(
@@ -1457,6 +1464,7 @@ pub(crate) async fn migrate_to_issues_simple(
     )
     .await
     .map_err(db::query_error)?;
+    crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     let response = thread_response(&tx, user, thread_id).await?;
     tx.commit().await.map_err(db::tx_error)?;
     Ok(Json(response).into_response())
@@ -1691,6 +1699,7 @@ pub fn migrate_documentation() {}
         (status = 400, description = "Already migrated or issue cannot be created"),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Thread not found"),
+        (status = 409, description = "Conversion would introduce a reading cycle; nothing changed"),
         (status = 422, description = "Request validation failed"),
         (status = 503, description = "Database temporarily unavailable")
     ),
