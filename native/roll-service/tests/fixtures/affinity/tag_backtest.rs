@@ -101,13 +101,71 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
     );
     // Verify the new per-family DTO fields are present and correctly structured
     // (#7171: paired family comparison metrics)
-    assert!(body["backtest"]["retrospective"].is_object(), "{body:?}");
-    assert!(body["backtest"]["as_of_rating"].is_object(), "{body:?}");
+    let backtest = &body["backtest"];
+
+    // retrospective: FamilyComparisonDto with timing "retrospective"
+    let retrospective = &backtest["retrospective"];
     assert!(
-        body["backtest"]["series_grouped_families"].is_object(),
-        "{body:?}"
+        retrospective.is_object(),
+        "retrospective should be object: {body:?}"
     );
-    assert!(body["backtest"]["confounding"].is_object(), "{body:?}");
+    assert_eq!(
+        retrospective["timing"].as_str().unwrap(),
+        "retrospective",
+        "retrospective timing: {body:?}"
+    );
+    assert_eq!(
+        retrospective["status"].as_str().unwrap(),
+        "completed",
+        "retrospective status: {body:?}"
+    );
+    assert!(
+        retrospective["families"].as_array().unwrap().len() >= 1,
+        "retrospective families non-empty: {body:?}"
+    );
+    let retro_family = &retrospective["families"][0];
+    assert!(
+        retro_family["validation_rows"].as_u64().unwrap() > 0,
+        "retrospective family validation_rows: {body:?}"
+    );
+
+    // as_of_rating: FamilyComparisonDto with timing describing tag filtering
+    let as_of = &backtest["as_of_rating"];
+    assert!(as_of.is_object(), "as_of_rating should be object: {body:?}");
+    assert_eq!(
+        as_of["timing"].as_str().unwrap(),
+        "as_of_rating_tags_provider_metadata_retrospective",
+        "as_of_rating timing: {body:?}"
+    );
+    assert_eq!(
+        as_of["status"].as_str().unwrap(),
+        "completed",
+        "as_of_rating status: {body:?}"
+    );
+
+    // series_grouped_families: FamilyComparisonDto with families array
+    let sgf = &backtest["series_grouped_families"];
+    assert!(
+        sgf.is_object(),
+        "series_grouped_families should be object: {body:?}"
+    );
+    assert!(
+        sgf["families"].as_array().unwrap().len() >= 1,
+        "series_grouped_families families non-empty: {body:?}"
+    );
+
+    // confounding: ConfoundingReportDto with straddling metrics
+    let confounding = &backtest["confounding"];
+    assert!(
+        confounding.is_object(),
+        "confounding should be object: {body:?}"
+    );
+    assert!(
+        confounding["straddling_series"].as_u64().unwrap() >= 0,
+        "straddling_series count: {body:?}"
+    );
+    // Note: series_grouped_minus_chronological_test_mae may be null when insufficient folds
+
     // The tag-only model should be selected for this tag-driven scenario
     let model_str = body["model"].as_str().unwrap();
     assert!(
