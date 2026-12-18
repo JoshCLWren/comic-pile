@@ -1355,6 +1355,8 @@ async fn sync_released_issues_for_user_with_rosters(
 
                 if created_any || source_reused > 0 {
                     recalculate_thread_tracking(&tx, source.thread_id, user_id, created_any).await?;
+                }
+                if created_any || source_reused > 0 || mapping_changed {
                     crate::stop_reading_support::refresh_blocked_containing_cycles(
                         &tx,
                         AuthenticatedUser::from_id(user_id),

@@ -430,6 +430,10 @@ async fn release_sync_rejects_new_cycle_and_rolls_back_source() {
     assert_eq!(body["result"]["created_issues"], 0, "{body}");
     let failure = body["result"]["failures"][0]["error"].as_str().unwrap();
     assert!(failure.contains("cycle validation failed"), "{body}");
+    assert!(failure.contains("Release sync #1"), "{body}");
+    assert!(failure.contains("Release sync #2"), "{body}");
+    assert!(failure.contains("Release sync #2 --[reader]--> Release sync #1"), "{body}");
+    assert!(failure.contains("Nothing was changed."), "{body}");
 
     assert_eq!(
         texts(
@@ -453,5 +457,37 @@ async fn release_sync_rejects_new_cycle_and_rolls_back_source() {
         .await,
         vec!["true".to_string()],
         "a rejected source must not record a successful sync"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn release_sync_mapping_only_change_refreshes_blocked() {
+    let fixture = setup().await;
+    seed_sync_fixture(&fixture.state, fixture.user_id, true).await;
+    exec(
+        &fixture.state,
+        &format!("INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, reading_progress) VALUES ({HIST_A_THREAD}, {fixture.user_id}, 'Historical A', 1, 2, 'active', 1, 'not_started'); INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES ({HIST_ISSUE_A}, {HIST_A_THREAD}, '1', 'unread', NOW(), 1); INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) VALUES ({HIST_ISSUE_A}, {SYNC_ISSUE_2}, 'reader', NOW()); INSERT INTO collection_exclusions (id, user_id, provider, external_volume_id, created_at) VALUES ({EXCLUSION_ID}, {fixture.user_id}, 'comicvine', '4050-9999', NOW()); UPDATE threads SET is_blocked = TRUE WHERE id = {SYNC_THREAD};"),
+    )
+    .await;
+    let previous = set_roster(json!({
+        "3876": [
+            {"id": "4050-9999", "issue_number": "2", "store_date": "2025-01-01"}
+        ]
+    }));
+    let (status, body) =
+        sync_request(fixture.state.clone(), fixture.token.clone(), fixture.csrf.clone()).await;
+    restore_roster(previous);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["result"]["created_issues"], 0, "{body}");
+    assert_eq!(body["result"]["reused_issues"], 0, "{body}");
+    let observed = texts(
+        &fixture.state,
+        &format!("SELECT concat_ws('|', (SELECT is_blocked::text FROM threads WHERE id = {SYNC_THREAD}), (SELECT count(*)::text FROM issues WHERE thread_id = {SYNC_THREAD}), (SELECT count(*)::text FROM custom_cbl_entries WHERE list_id = {SYNC_LIST}), (SELECT count(*)::text FROM issue_external_identity_mappings m JOIN external_identities e ON e.id = m.external_identity_id WHERE m.issue_id = {SYNC_ISSUE_2} AND e.external_id = '4050-9999' AND m.status = 'confirmed'))"),
+    )
+    .await;
+    assert_eq!(
+        observed,
+        vec!["false|2|1|1".to_string()],
+        "mapping-only exclusion refreshes blocked without creating or appending: {body}"
     );
 }
