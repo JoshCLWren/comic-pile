@@ -1179,11 +1179,10 @@ pub async fn undo_replacement(
 
 /// The Reading List replacement operations, registered from their handlers (#6759).
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(
-        preview_replacement,
-        commit_replacement,
-        undo_replacement
-    ))
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(preview_replacement))
+        .routes(utoipa_axum::routes!(commit_replacement))
+        .routes(utoipa_axum::routes!(undo_replacement))
 }
 
 #[cfg(test)]
