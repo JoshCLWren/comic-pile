@@ -155,6 +155,7 @@ pub fn adopt_global_cbl_definition_docs() {}
         (status = 204, description = "Adoption removed"),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Definition or caller's adoption not found"),
+        (status = 409, description = "Removing the adoption would introduce a reading cycle; nothing changed"),
         (status = 503, description = "Database temporarily unavailable")
     ),
     security(("HTTPBearer" = []))

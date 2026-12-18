@@ -48,7 +48,7 @@ fn handler_registration_is_the_dependencies_contract() {
             "patch",
             "/api/v2/dependencies/{dependency_id}",
             "update_legacy_dependency",
-            &["200", "400", "401", "404", "415", "422", "503"][..],
+            &["200", "400", "401", "404", "409", "415", "422", "503"][..],
         ),
         (
             "get",

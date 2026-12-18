@@ -163,8 +163,9 @@ pub(crate) fn validate_mode(mode: Option<&str>) -> Result<String, ApiError> {
     match mode.unwrap_or("strict") {
         "strict" => Ok("strict".to_string()),
         "loose" => Ok("loose".to_string()),
+        "unordered" => Ok("unordered".to_string()),
         _ => Err(ApiError::BadRequest(
-            "mode must be strict or loose".to_string(),
+            "mode must be strict, loose, or unordered".to_string(),
         )),
     }
 }
@@ -361,7 +362,7 @@ pub async fn get_reading_list(
         (status = 201, description = "Created Reading List", body = ReadingList),
         (status = 400, description = "Invalid list metadata or membership"),
         (status = 401, description = "Not authenticated"),
-        (status = 409, description = "Projected reading graph would cycle; nothing was changed"),
+        (status = 422, description = "Invalid projected graph, including a structured reading_list_cycle path; nothing changed"),
         (status = 503, description = "Database temporarily unavailable")
     ),
     security(("HTTPBearer" = []))
@@ -377,8 +378,13 @@ pub async fn create_reading_list(
         ));
     }
     let name = validate_name(&request.name)?;
-    let mode = validate_mode(request.mode.as_deref())?;
     let mut conn = db::checkout(&state).await?;
+    let mode = if let Some(mode) = request.mode.as_deref() {
+        validate_mode(Some(mode))?
+    } else {
+        let pref = crate::preferences::default_reading_list_mode(&conn, user.id()).await?;
+        validate_mode(Some(&pref))?
+    };
     let tx = conn
         .build_transaction()
         .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
@@ -461,7 +467,8 @@ pub async fn create_reading_list(
         .map_err(db::query_error)?;
     }
 
-    let inputs = graph_preflight(&tx, user).await?;
+    let inputs =
+        graph_preflight_with(&tx, user, crate::reading_graph::custom_cbl_cycle_conflict).await?;
     let entries = load_entries(&tx, list_id).await?;
     let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
     let list = list_from_row(
@@ -491,6 +498,17 @@ pub(crate) async fn graph_preflight(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
 ) -> Result<option_inputs::OptionInputs, ApiError> {
+    graph_preflight_with(tx, user, crate::reading_graph::cycle_conflict).await
+}
+
+async fn graph_preflight_with(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    cycle_error: fn(
+        crate::reading_constraints::ValidationError,
+        &option_inputs::OptionInputs,
+    ) -> ApiError,
+) -> Result<option_inputs::OptionInputs, ApiError> {
     let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
     let names = inputs
         .lists
@@ -498,7 +516,7 @@ pub(crate) async fn graph_preflight(
         .map(|list| (list.list_id, list.name.clone()))
         .collect();
     ValidatedReadingInputs::new(inputs.clone(), &names)
-        .map_err(|error| crate::reading_graph::cycle_conflict(error, &inputs))?;
+        .map_err(|error| cycle_error(error, &inputs))?;
     Ok(inputs)
 }
 
@@ -708,8 +726,8 @@ fn confirmed_changes_match(
         (status = 200, description = "Updated owner-scoped Reading List", body = ReadingList),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Reading List not found"),
-        (status = 409, description = "Predecessor changes must be acknowledged"),
-        (status = 422, description = "Invalid Issue or checkpoint")
+        (status = 409, description = "Stale version or unacknowledged predecessor changes"),
+        (status = 422, description = "Invalid Issue, checkpoint or projected graph, including a structured reading_list_cycle path")
     ),
     security(("HTTPBearer" = []))
 )]
@@ -872,7 +890,8 @@ pub async fn update_reading_list(
         ).await.map_err(db::query_error)?;
     }
 
-    let inputs = graph_preflight(&tx, user).await?;
+    let inputs =
+        graph_preflight_with(&tx, user, crate::reading_graph::custom_cbl_cycle_conflict).await?;
     let entries = load_entries(&tx, list_id).await?;
     let warnings = strict_coverage_warnings(&inputs, &entries, &mode);
     let new_requirements = stored_requirements(&mode, &entries);
@@ -941,6 +960,7 @@ pub async fn update_reading_list(
         (status = 204, description = "Reading List deleted; entries cascade"),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Reading List not found"),
+        (status = 409, description = "Deleting the list would introduce a reading cycle; nothing changed"),
         (status = 503, description = "Database temporarily unavailable")
     ),
     security(("HTTPBearer" = []))
@@ -958,13 +978,7 @@ pub async fn delete_reading_list(
         .await
         .map_err(db::query_error)?;
     lock_reader(&tx, user.id()).await?;
-    let deleted = tx
-        .execute(
-            "DELETE FROM custom_cbl_lists WHERE id=$1 AND user_id=$2",
-            &[&list_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?;
+    let deleted = crate::reading_graph::write_guard::delete_list(&tx, user, list_id).await?;
     if deleted == 0 {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(ApiError::NotFound("Reading List not found".to_string()));
@@ -1291,6 +1305,7 @@ mod tests {
         assert_eq!(validate_mode(None).unwrap(), "strict");
         assert_eq!(validate_mode(Some("loose")).unwrap(), "loose");
         assert_eq!(validate_mode(Some("strict")).unwrap(), "strict");
+        assert_eq!(validate_mode(Some("unordered")).unwrap(), "unordered");
     }
 
     #[test]

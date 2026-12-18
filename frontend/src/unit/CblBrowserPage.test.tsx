@@ -179,7 +179,7 @@ describe('CblBrowserPage catalog', () => {
     await waitFor(() => {
       expect(screen.getByText('Wait for the preview to finish.')).toBeInTheDocument()
     })
-    const addButton = screen.getByRole('button', { name: 'Add this reading order' })
+    const addButton = screen.getByRole('button', { name: 'Add to my reading lists' })
     expect(addButton).toBeDisabled()
     expect(addButton).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('Reconciling source…')).toBeInTheDocument()
@@ -189,7 +189,7 @@ describe('CblBrowserPage catalog', () => {
       resolvePreview({ data: preview() })
     })
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Add this reading order' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Add to my reading lists' })).not.toBeDisabled()
     })
   })
 

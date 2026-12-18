@@ -54,6 +54,82 @@ afterEach(() => {
   api.defaults.adapter = originalAdapter
 })
 
+describe('comicVineApi metadata corrections (#6761)', () => {
+  it('lists corrections for the requested issue without a request body', async () => {
+    answer = { issue_id: 42, corrections: [] }
+
+    await expect(comicVineApi.listCorrections(42)).resolves.toEqual(answer)
+    expect(sent()).toMatchObject([
+      { route: 'GET /api/v2/comicvine/issues/42/metadata:corrections', query: {}, body: undefined },
+    ])
+  })
+
+  it('sends correction and revert bodies without inventing an optional reason', async () => {
+    answer = { issue_id: 42, corrections: [] }
+
+    await expect(comicVineApi.applyCorrection(42, 'title', 'Corrected title')).resolves.toEqual(answer)
+    await expect(comicVineApi.revertCorrection(42, 17)).resolves.toEqual(answer)
+    expect(sent()).toMatchObject([
+      {
+        route: 'POST /api/v2/comicvine/issues/42/metadata:correct',
+        query: {},
+        body: JSON.stringify({ field_name: 'title', canonical_value: 'Corrected title' }),
+      },
+      {
+        route: 'POST /api/v2/comicvine/issues/42/metadata:revert',
+        query: {},
+        body: JSON.stringify({ correction_id: 17 }),
+      },
+    ])
+  })
+})
+
+describe('comicVineApi issue identity operations (#6761)', () => {
+  it('reads, confirms, replaces, refreshes and removes one issue identity by path', async () => {
+    answer = { issue_id: 42 }
+
+    await comicVineApi.getIssueIdentity(42)
+    await comicVineApi.confirmIdentity(42, 9001)
+    await comicVineApi.replaceIdentity(42, 9002)
+    await comicVineApi.refreshMetadata(42)
+    await comicVineApi.removeIdentity(42)
+
+    expect(sent()).toMatchObject([
+      { route: 'GET /api/v2/comicvine/issues/42/identity', query: {}, body: undefined },
+      {
+        route: 'POST /api/v2/comicvine/issues/42/identity:confirm',
+        query: {},
+        body: JSON.stringify({ comicvine_issue_id: 9001 }),
+      },
+      {
+        route: 'POST /api/v2/comicvine/issues/42/identity:replace',
+        query: {},
+        body: JSON.stringify({ comicvine_issue_id: 9002 }),
+      },
+      { route: 'POST /api/v2/comicvine/issues/42/metadata:refresh', query: {}, body: undefined },
+      { route: 'DELETE /api/v2/comicvine/issues/42/identity', query: {}, body: undefined },
+    ])
+  })
+
+  it('imports one issue with the contract request body', async () => {
+    answer = { thread_id: 7, issue_id: 8, external_identity_id: 9 }
+
+    await comicVineApi.importIssue({
+      title: 'Saga',
+      comicvine_issue_id: 4000,
+      issue_number: '1',
+    })
+
+    expect(sent()).toMatchObject([
+      {
+        route: 'POST /api/v2/comicvine/issues:import',
+        query: {},
+        body: JSON.stringify({ title: 'Saga', comicvine_issue_id: 4000, issue_number: '1' }),
+      },
+    ])
+  })
+})
+
 describe('comicVineApi series import (#3445)', () => {
   it('gives the series import its own request budget instead of the shared default', async () => {
     answer = { thread_id: 501 }

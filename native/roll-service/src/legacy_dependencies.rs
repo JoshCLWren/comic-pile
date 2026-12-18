@@ -2,7 +2,10 @@
 //! `blocked`, `GET`/`PATCH` `{dependency_id}`). Create and delete live in
 //! [`crate::dependencies`].
 
-use crate::{auth::AuthenticatedUser, db, dependencies::DependencyResponse, ApiError, AppState};
+use crate::{
+    auth::AuthenticatedUser, db, dependencies::DependencyResponse,
+    reading_snapshot_sql::inert_legacy_note, ApiError, AppState,
+};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -148,6 +151,7 @@ pub async fn get(
         (status = 400, description = "Path id is not an integer or malformed JSON (plain text)"),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
         (status = 404, description = "Dependency not found", body = crate::ErrorBody<'static>),
+        (status = 409, description = "The note would change a historical prerequisite's execution; nothing changed", body = crate::ErrorBody<'static>),
         (status = 415, description = "Body is not application/json (plain text)"),
         (status = 422, description = "Note longer than 255 characters, or a mistyped field (plain text)", body = crate::ErrorBody<'static>),
         (status = 503, description = "Database temporarily unavailable")
@@ -170,22 +174,46 @@ pub async fn update(
             "String should have at most 255 characters".to_string(),
         ));
     }
-    let connection = db::checkout(&state).await?;
-    let updated = connection
-        .execute(
-            "UPDATE dependencies d
-             SET note = $2
-             FROM issues si, threads st, issues ti, threads tt
-             WHERE d.id = $1
-               AND d.source_issue_id = si.id AND si.thread_id = st.id AND st.user_id = $3
-               AND d.target_issue_id = ti.id AND ti.thread_id = tt.id AND tt.user_id = $3",
-            &[&dependency_id, &request.note, &user.id()],
+    let mut connection = db::checkout(&state).await?;
+    let tx = connection
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+        .start()
+        .await
+        .map_err(db::query_error)?;
+    crate::queue::lock_queue(&tx, user.id()).await?;
+    let row = tx
+        .query_opt(
+            "SELECT d.origin IS NULL, d.note
+             FROM dependencies d
+             JOIN issues si ON si.id = d.source_issue_id
+             JOIN threads st ON st.id = si.thread_id
+             JOIN issues ti ON ti.id = d.target_issue_id
+             JOIN threads tt ON tt.id = ti.thread_id
+             WHERE d.id = $1 AND st.user_id = $2 AND tt.user_id = $2
+             FOR UPDATE OF d",
+            &[&dependency_id, &user.id()],
         )
         .await
-        .map_err(|error| db::query_error_for("legacy_dependencies.update", error))?;
-    if updated == 0 {
-        return Err(not_found(dependency_id));
+        .map_err(db::query_error)?
+        .ok_or_else(|| not_found(dependency_id))?;
+    let legacy: bool = row.get(0);
+    let old_note: Option<String> = row.get(1);
+    if legacy
+        && inert_legacy_note(old_note.as_deref()) != inert_legacy_note(request.note.as_deref())
+    {
+        return Err(ApiError::Conflict(
+            "Changing this note would change a historical prerequisite's execution. Edit the reading order or prerequisite explicitly. Nothing was changed.".into(),
+        ));
     }
+    tx.execute(
+        "UPDATE dependencies SET note = $2 WHERE id = $1",
+        &[&dependency_id, &request.note],
+    )
+    .await
+    .map_err(|error| db::query_error_for("legacy_dependencies.update", error))?;
+    tx.commit().await.map_err(db::tx_error)?;
+    drop(connection);
     fetch_dependency(&state, dependency_id, user.id())
         .await?
         .map(Json)

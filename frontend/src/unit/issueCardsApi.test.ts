@@ -39,6 +39,23 @@ describe('bounded exact-issue card transport', () => {
     expect(client.patch).toHaveBeenLastCalledWith('/v2/issues/75', { source: 'direct', idempotency_key: 'unchanged-key' })
   })
 
+  it('returns an exact-issue correction denial without a fallback write', async () => {
+    const denial = Object.assign(new Error('not found'), { response: { status: 404 } })
+    client.patch.mockRejectedValueOnce(denial)
+
+    await expect(api.patchIssue(75, {
+      status: 'read',
+      idempotencyKey: 'denied-correction',
+    })).rejects.toBe(denial)
+
+    expect(client.patch).toHaveBeenCalledExactlyOnceWith('/v2/issues/75', {
+      status: 'read',
+      source: 'direct',
+      idempotency_key: 'denied-correction',
+    })
+    expect(client.post).not.toHaveBeenCalled()
+  })
+
   it('sends an explicit alias set/clear and leaves it out when it was not provided', async () => {
     await api.patchIssue(75, {
       issueNumberAlias: '100',
