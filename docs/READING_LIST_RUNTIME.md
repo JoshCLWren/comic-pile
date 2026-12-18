@@ -162,13 +162,16 @@ legacy-compatible unavailable projection described above.
 are retired. Their historical associations remain in storage but are not exposed
 by a current HTTP operation or loaded by the canonical UI.
 
-## Recorded authoring contract discrepancy
+## Reading List authoring conflicts
 
-Core Reading List POST/PUT currently map a reader-authored cycle to HTTP `409`
-with a plain `detail` message. The frontend builder still expects the established
-structured HTTP `422` `reading_list_cycle` payload with a cycle path. This is an
-unresolved runtime/frontend contract defect: repair it in the owning product work
-rather than presenting either response as the intended final contract.
+Core Reading List POST/PUT refuse a cyclic projected order with HTTP 422 and
+`detail.code: reading_list_cycle`. The `detail.path` edges give issue IDs,
+display names, thread IDs when known, and the named list, gate, or prerequisite
+responsible for each wait. An edit is not saved on a cycle. The editor keeps
+the draft so the reader can revise it, or discard it to keep the saved order.
+A create conflict does not create a list. HTTP 409 remains the separate stale
+write or predecessor-confirmation contract, not permission to save a cycle.
+Other graph operations keep their own documented conflict status.
 
 ## Recorded product/runtime discrepancies
 
@@ -234,3 +237,31 @@ Database-backed Rust tests cover the runtime and fail with setup instructions wh
 
 Every native route module also requires a DB-backed HTTP test, enforced by
 `node scripts/check_native_route_db_tests.mjs`.
+
+## Edits that would restore an invalid order
+
+Restoring a Reading List abandonment checks the projected final graph under the
+same owner lock used by authoring. A conflict returns HTTP 409 with the named
+issues and orders. The abandonment, history, exclusions and queue positions
+remain unchanged. Keep the current order by canceling, or explicitly revise one
+of the conflicting orders before retrying the restore.
+
+Editing a dependency note leaves execution authority unchanged. For historical
+prerequisites without a recorded origin, changing between an inferred-order
+marker and an ordinary note would alter whether the prerequisite applies. That
+edit returns 409 without changing the note, its provenance or the graph.
+
+Removing a list or confirming a graph repair can reactivate an inferred series
+edge. The guard compares the actual directed edges internal to cycles before
+and after the proposed change, using the canonical graph's bounded cycle
+analysis. A repair may leave a separate existing cycle intact, but cannot add a
+cyclic edge. If the remaining graph cannot be assessed within the budget, the
+write is refused rather than assuming it is safe; no repair receipt is recorded.
+
+An exact ComicVine identity may be the only evidence tying an Issue to a
+volume exclusion. Editing that mapping, or importing into an already-owned
+Thread, must not expose a conflicting order. A refused change leaves the
+confirmed mapping, durable exclusions, and prior reading history intact.
+Owner-scoped mapping operations use the locked projection; this does not cover
+shared metadata hydration or historical membership migrations that can affect
+several readers at once.

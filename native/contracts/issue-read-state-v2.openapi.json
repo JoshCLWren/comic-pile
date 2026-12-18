@@ -14,7 +14,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for removing read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-marker-removals` — mark many issues unread atomically.",
         "operationId": "issue_read_state_bulk_mark_unread",
         "requestBody": {
           "content": {
@@ -65,7 +65,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for creating read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-markers` — mark many issues read atomically.",
         "operationId": "issue_read_state_bulk_mark_read",
         "requestBody": {
           "content": {
@@ -116,7 +116,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for fetching a bulk issue-read operation.",
+        "summary": "`GET /api/v2/issue-read-operations/{operation_id}` — fetch one bulk operation.",
         "operationId": "issue_read_operation_get",
         "parameters": [
           {
@@ -166,7 +166,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for undoing a bulk issue-read operation.",
+        "summary": "`POST /api/v2/issue-read-operations/{operation_id}/undo` — undo a bulk operation.",
         "operationId": "issue_read_operation_undo",
         "parameters": [
           {
@@ -219,7 +219,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for setting an issue position.",
+        "summary": "`PUT /api/v2/issues/{issue_id}/position` — move an issue within its thread.",
         "operationId": "issue_read_state_move",
         "parameters": [
           {
@@ -253,6 +253,9 @@
           "404": {
             "description": "Issue or anchor issue not found"
           },
+          "409": {
+            "description": "Projected reading graph would cycle; nothing was changed"
+          },
           "422": {
             "description": "Request validation failed"
           },
@@ -272,7 +275,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for creating an issue read marker.",
+        "summary": "`POST /api/v2/issues/{issue_id}/read-markers` — mark one issue read.",
         "operationId": "issue_read_state_mark_read",
         "parameters": [
           {
@@ -316,7 +319,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for deleting an issue read marker.",
+        "summary": "`DELETE /api/v2/issues/{issue_id}/read-markers` — mark one issue unread.",
         "operationId": "issue_read_state_mark_unread",
         "parameters": [
           {
@@ -362,7 +365,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for reader context.",
+        "summary": "`GET /api/v2/issues/{issue_id}/reader-context`",
         "operationId": "issue_read_state_reader_context",
         "parameters": [
           {

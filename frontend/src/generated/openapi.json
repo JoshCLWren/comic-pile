@@ -578,11 +578,23 @@
       },
       "BacktestDto": {
         "properties": {
+          "as_of_rating": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
+          },
+          "confounding": {
+            "$ref": "#/components/schemas/ConfoundingReportDto"
+          },
           "model": {
             "type": "string"
           },
+          "retrospective": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
+          },
           "series_grouped": {
             "$ref": "#/components/schemas/SeriesGroupedBacktestDto"
+          },
+          "series_grouped_families": {
+            "$ref": "#/components/schemas/FamilyComparisonDto"
           },
           "single_namespace": {
             "type": [
@@ -682,7 +694,11 @@
           "validation_rows",
           "test_rows",
           "usable_rows",
-          "series_grouped"
+          "series_grouped",
+          "retrospective",
+          "as_of_rating",
+          "series_grouped_families",
+          "confounding"
         ],
         "type": "object"
       },
@@ -1301,37 +1317,6 @@
           "source_repository",
           "content_hash",
           "revision_sha"
-        ],
-        "type": "object"
-      },
-      "CBLDatabaseUnavailableDetail": {
-        "description": "Global dependency-acquisition outage shape.",
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "status"
-        ],
-        "type": "object"
-      },
-      "CBLDatabaseUnavailableResponse": {
-        "properties": {
-          "error": {
-            "$ref": "#/components/schemas/CBLDatabaseUnavailableDetail"
-          }
-        },
-        "required": [
-          "error"
         ],
         "type": "object"
       },
@@ -3217,6 +3202,45 @@
         },
         "required": [
           "comicvine_issue_id"
+        ],
+        "type": "object"
+      },
+      "ConfoundingReportDto": {
+        "properties": {
+          "held_out_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "held_out_rows_with_creator_and_tag_evidence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "merged_identity_features": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "series_grouped_minus_chronological_test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "straddling_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "straddling_series": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "straddling_series",
+          "straddling_rows",
+          "held_out_rows",
+          "held_out_rows_with_creator_and_tag_evidence",
+          "merged_identity_features"
         ],
         "type": "object"
       },
@@ -6980,6 +7004,194 @@
           "status",
           "conclusion",
           "result"
+        ],
+        "type": "object"
+      },
+      "FamilyBacktestDto": {
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "interaction_pairs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "pooling": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "strata": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyStratumDto"
+            },
+            "type": "array"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_feature_identities": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "train_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_coverage": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_half_step_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family",
+          "status",
+          "pooling",
+          "model",
+          "train_rows",
+          "validation_rows",
+          "test_rows",
+          "train_feature_identities",
+          "interaction_pairs",
+          "strata"
+        ],
+        "type": "object"
+      },
+      "FamilyComparisonDto": {
+        "properties": {
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyBacktestDto"
+            },
+            "type": "array"
+          },
+          "selected_family": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "timing": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "timing",
+          "status",
+          "selected_family",
+          "families"
+        ],
+        "type": "object"
+      },
+      "FamilyStratumDto": {
+        "properties": {
+          "dimension": {
+            "type": "string"
+          },
+          "test_coverage": {
+            "format": "double",
+            "type": "number"
+          },
+          "test_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rmse": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "test_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "validation_mae": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "validation_rows": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dimension",
+          "value",
+          "validation_rows",
+          "test_rows",
+          "test_coverage"
         ],
         "type": "object"
       },
@@ -16843,26 +17055,6 @@
         ],
         "type": "object"
       },
-      "StoryArcGroupListQuery": {
-        "properties": {
-          "page_size": {
-            "description": "Groups per page, 1..=50. Defaults to 20.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "page_token": {
-            "description": "Opaque offset token returned as `next_page_token`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "StoryArcGroupMember": {
         "description": "One provider issue reference inside a story arc.",
         "properties": {
@@ -19391,7 +19583,8 @@
                   "$ref": "#/components/schemas/CBLCatalogBrowseResponse"
                 }
               }
-            }
+            },
+            "description": "Browsed or searched CBL catalog page"
           },
           "400": {
             "content": {
@@ -19400,7 +19593,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Invalid folder path"
           },
           "404": {
             "content": {
@@ -19409,7 +19603,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Folder not found"
           },
           "422": {
             "content": {
@@ -19418,7 +19613,8 @@
                   "$ref": "#/components/schemas/ValidationErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Query failed validation"
           },
           "503": {
             "content": {
@@ -19427,9 +19623,15 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "CBL catalog temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "`GET /api/v1/issue-identity/cbl-sources/browse`",
         "tags": [
           "issue-identity"
@@ -19530,7 +19732,8 @@
                   "$ref": "#/components/schemas/CBLFolderListingResponse"
                 }
               }
-            }
+            },
+            "description": "Folder listing with breadcrumbs and list counts"
           },
           "400": {
             "content": {
@@ -19539,7 +19742,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Invalid folder path"
           },
           "404": {
             "content": {
@@ -19548,7 +19752,8 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Folder not found"
           },
           "422": {
             "content": {
@@ -19557,7 +19762,8 @@
                   "$ref": "#/components/schemas/ValidationErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Query failed validation"
           },
           "503": {
             "content": {
@@ -19566,9 +19772,15 @@
                   "$ref": "#/components/schemas/CBLErrorResponse"
                 }
               }
-            }
+            },
+            "description": "CBL catalog temporarily unavailable"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "`GET /api/v1/issue-identity/cbl-sources/folders`",
         "tags": [
           "issue-identity"
@@ -19645,66 +19857,6 @@
         ],
         "summary": "Read one CBL source list with a bounded page of its entries.",
         "tags": [
-          "issue-identity"
-        ]
-      }
-    },
-    "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview": {
-      "post": {
-        "description": "Preview the prospective reading graph for a CBL selection (read-only).\n\nThe graph comes from the same Option E evaluator and cycle validator that\nexecute the reader's saved lists. It never writes list membership, issue\nstatus, or an overlap decision.\n\nArgs:\n    list_id: Shared CBL source list being adopted or updated.\n    payload: Included source positions, prior answers, and optional list\n        to preview as updated instead of newly added.\n    current_user: Authenticated reader whose existing lists are included.\n    db: Async database session for the request.\n\nReturns:\n    Prospective series nodes, overlap questions with both choice effects,\n    the issue directory with active blockers, and any cycle rejection.",
-        "operationId": "preview_cbl_reading_graph_api_v1_issue_identity_cbl__list_id__reading_graph_preview_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "list_id",
-            "required": true,
-            "schema": {
-              "title": "List Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReadingGraphPreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingGraphPreview"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Preview Cbl Reading Graph",
-        "tags": [
-          "dependencies",
-          "dependencies",
           "issue-identity"
         ]
       }
@@ -21622,6 +21774,9 @@
           "404": {
             "description": "Issue not owned"
           },
+          "409": {
+            "description": "Identity change would introduce a reading cycle; nothing changed"
+          },
           "422": {
             "description": "Validation failed"
           }
@@ -21732,6 +21887,9 @@
           "404": {
             "description": "Issue not owned"
           },
+          "409": {
+            "description": "Identity change would introduce a reading cycle; nothing changed"
+          },
           "422": {
             "description": "Validation failed"
           }
@@ -21795,6 +21953,9 @@
           },
           "404": {
             "description": "Issue not owned"
+          },
+          "409": {
+            "description": "Identity change would introduce a reading cycle; nothing changed"
           },
           "422": {
             "description": "Validation failed"
@@ -22076,7 +22237,7 @@
             "description": "Reading order not found"
           },
           "409": {
-            "description": "ComicVine issue already exists for this reader"
+            "description": "An issue already exists or the import would introduce a reading cycle"
           },
           "422": {
             "description": "Validation failed"
@@ -22165,6 +22326,16 @@
             "description": "Zero-based offset",
             "in": "query",
             "name": "offset",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Owned issue whose confirmed ComicVine context ranks the provider rows",
+            "in": "query",
+            "name": "issue_id",
             "required": false,
             "schema": {
               "format": "int32",
@@ -22336,6 +22507,9 @@
           },
           "404": {
             "description": "Reading order not found"
+          },
+          "409": {
+            "description": "Import would introduce a reading cycle; nothing changed"
           },
           "422": {
             "description": "Validation failed"
@@ -23471,6 +23645,16 @@
             },
             "description": "Dependency not found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The note would change a historical prerequisite's execution; nothing changed"
+          },
           "415": {
             "description": "Body is not application/json (plain text)"
           },
@@ -23973,6 +24157,9 @@
           "404": {
             "description": "Definition or caller's adoption not found"
           },
+          "409": {
+            "description": "Removing the adoption would introduce a reading cycle; nothing changed"
+          },
           "503": {
             "description": "Database temporarily unavailable"
           }
@@ -24055,7 +24242,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for removing read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-marker-removals` — mark many issues unread atomically.",
         "tags": [
           "issues"
         ],
@@ -24107,7 +24294,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for creating read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-markers` — mark many issues read atomically.",
         "tags": [
           "issues"
         ],
@@ -24158,7 +24345,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for fetching a bulk issue-read operation.",
+        "summary": "`GET /api/v2/issue-read-operations/{operation_id}` — fetch one bulk operation.",
         "tags": [
           "issues"
         ],
@@ -24212,7 +24399,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for undoing a bulk issue-read operation.",
+        "summary": "`POST /api/v2/issue-read-operations/{operation_id}/undo` — undo a bulk operation.",
         "tags": [
           "issues"
         ],
@@ -24656,6 +24843,9 @@
           "404": {
             "description": "Issue or anchor issue not found"
           },
+          "409": {
+            "description": "Projected reading graph would cycle; nothing was changed"
+          },
           "422": {
             "description": "Request validation failed"
           },
@@ -24668,7 +24858,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for setting an issue position.",
+        "summary": "`PUT /api/v2/issues/{issue_id}/position` — move an issue within its thread.",
         "tags": [
           "issues"
         ],
@@ -24715,7 +24905,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for deleting an issue read marker.",
+        "summary": "`DELETE /api/v2/issues/{issue_id}/read-markers` — mark one issue unread.",
         "tags": [
           "issues"
         ],
@@ -24760,7 +24950,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for creating an issue read marker.",
+        "summary": "`POST /api/v2/issues/{issue_id}/read-markers` — mark one issue read.",
         "tags": [
           "issues"
         ],
@@ -24811,7 +25001,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for reader context.",
+        "summary": "`GET /api/v2/issues/{issue_id}/reader-context`",
         "tags": [
           "issues"
         ],
@@ -25900,7 +26090,7 @@
     "/api/v2/reading-graph": {
       "get": {
         "description": "Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).",
-        "operationId": "reading_graph_documentation",
+        "operationId": "reading_graph",
         "responses": {
           "200": {
             "content": {
@@ -25927,7 +26117,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted reading-graph read.",
+        "summary": "Read the owner-scoped Reading List graph with repair options.",
         "tags": [
           "reading-graph"
         ],
@@ -25937,7 +26127,7 @@
     "/api/v2/reading-graph/repairs": {
       "post": {
         "description": "Preview (default) or apply exactly one owner-scoped constraint repair. Deleting a list, list entry or reader prerequisite removes only that effective constraint and preserves Issues, reads, ratings and history.",
-        "operationId": "repair_documentation",
+        "operationId": "reading_graph_repair",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25968,6 +26158,9 @@
           "404": {
             "description": "Constraint not found"
           },
+          "409": {
+            "description": "The requested repair would create a new reading cycle; nothing changed"
+          },
           "500": {
             "description": "Invalid reading snapshot"
           },
@@ -25980,7 +26173,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted graph repair action.",
+        "summary": "Preview is the default. `confirm: true` applies exactly one action after the\nprojected graph has been recomputed in memory from the same snapshot. Both\nmodes return the remaining graph so the UI can show restored eligibility.",
         "tags": [
           "reading-graph"
         ],
@@ -26052,8 +26245,8 @@
           "401": {
             "description": "Not authenticated"
           },
-          "409": {
-            "description": "Projected reading graph would cycle; nothing was changed"
+          "422": {
+            "description": "Invalid projected graph, including a structured reading_list_cycle path; nothing changed"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -26210,6 +26403,9 @@
           "404": {
             "description": "Reading List not found"
           },
+          "409": {
+            "description": "Deleting the list would introduce a reading cycle; nothing changed"
+          },
           "503": {
             "description": "Database temporarily unavailable"
           }
@@ -26314,10 +26510,10 @@
             "description": "Reading List not found"
           },
           "409": {
-            "description": "Predecessor changes must be acknowledged"
+            "description": "Stale version or unacknowledged predecessor changes"
           },
           "422": {
-            "description": "Invalid Issue or checkpoint"
+            "description": "Invalid Issue, checkpoint or projected graph, including a structured reading_list_cycle path"
           }
         },
         "security": [
@@ -26535,6 +26731,9 @@
           },
           "404": {
             "description": "Abandonment not found for this reader"
+          },
+          "409": {
+            "description": "Restored participation conflicts with current reading order; nothing changed"
           }
         },
         "security": [
@@ -27761,7 +27960,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the list handler.",
+        "summary": "List the caller's reading orders.",
         "tags": [
           "reading-orders"
         ],
@@ -27821,7 +28020,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the insert handler.",
+        "summary": "Seat a thread at a position in an owned reading order.",
         "tags": [
           "reading-orders"
         ],
@@ -29278,7 +29477,7 @@
             "description": "Authentication required"
           },
           "409": {
-            "description": "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, or idempotency_conflict"
+            "description": "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, idempotency_conflict, or a projected reading graph cycle"
           },
           "422": {
             "description": "invalid_approved_row"
@@ -29342,7 +29541,7 @@
     "/api/v2/storyArcGroups": {
       "get": {
         "description": "Owner-scoped ComicVine story arcs grouping confirmed owned issues, bounded and paginated.",
-        "operationId": "list_story_arc_groups_docs",
+        "operationId": "list_story_arc_groups",
         "parameters": [
           {
             "description": "Groups per page, 1..=50. Defaults to 20.",
@@ -29390,6 +29589,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List owner-scoped ComicVine story arc groups.",
         "tags": [
           "storyArcGroups"
         ],
@@ -29399,7 +29599,7 @@
     "/api/v2/storyArcGroups:createReadingList": {
       "post": {
         "description": "Explicitly reviewed creation of a canonical owned Reading List. No collection or history mutation.",
-        "operationId": "create_reading_list_from_story_arc_docs",
+        "operationId": "create_reading_list_from_story_arc",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29442,6 +29642,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Create a Reading List from one explicitly reviewed story arc.",
         "tags": [
           "storyArcGroups"
         ],

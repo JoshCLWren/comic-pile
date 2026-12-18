@@ -142,6 +142,8 @@ function statusLabel(entry: CBLAdoptionPreviewEntry): string {
       return entry.adoption_class === 'ambiguous_unresolved' ? 'Skipped' : 'Excluded'
     case 'unresolved':
       return 'Needs resolution before commit'
+    default:
+      return 'Needs review'
   }
 }
 

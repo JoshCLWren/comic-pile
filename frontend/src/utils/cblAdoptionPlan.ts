@@ -54,7 +54,7 @@ export function applyCblAdoptionChoices(
   const entries = preview.entries.map((sourceEntry) => {
     const entry = { ...sourceEntry }
     const entryKey = String(entry.cbl_entry_id)
-    const resolved = entry.resolved_issue_id !== null && entry.adoption_class === 'existing'
+    const resolved = entry.resolved_issue_id != null && entry.adoption_class === 'existing'
     const importable = entry.adoption_class === 'missing_importable'
     const selectable = resolved || importable
 

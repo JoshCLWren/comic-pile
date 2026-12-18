@@ -2784,6 +2784,12 @@ async fn do_cbl_adoption_commit(
             }
             (linked_list_id, version, selections, name, false)
         } else {
+            if request.list_version.is_some() {
+                return Err(CommitErr::Stale(
+                    "This Reading List no longer exists. Review the source again before adding it."
+                        .into(),
+                ));
+            }
             // Display name is not identity. A collision with another list (or
             // another reader's list of the same name) is harmless here.
             let display_name = if list_name.is_empty() {
@@ -2957,6 +2963,7 @@ async fn do_cbl_adoption_commit(
         "series_decisions": series_decisions_raw,
         "series_overrides": series_overrides_raw,
         "adopted_issue_ids": adopted_issue_ids,
+        "created_artifacts": materialized.created_artifacts.accumulate(previous_selections.as_ref()),
     });
     // The link's list ID is immutable on conflict: a concurrent or stale write
     // can never silently re-point this source at another Reading List. The
@@ -4089,8 +4096,10 @@ struct MaterializedAdoption {
     excluded_positions: Vec<i32>,
     unresolved_positions: Vec<i32>,
     adopted_issue_ids: Vec<i32>,
+    created_artifacts: adoption_provenance::CreatedArtifacts,
 }
 
+mod adoption_provenance;
 mod batch;
 use batch::materialize_adoption_entries_tx;
 
@@ -4103,38 +4112,6 @@ fn guard_fact_for_thread(
     fact
 }
 
-/// Same-path native contract document for the issue-identity / CBL adoption family.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    info(
-        title = "ComicPile native Issue Identity API",
-        version = "1.0.0",
-        description = "Generated contract for issue-identity operations served by the native Rust router at their original URLs."
-    ),
-    components(schemas(
-        CblSourceListDiscoveryItem,
-        CblSourceEntryDetail,
-        CblSourceListDetail,
-        CblComicvineOccurrence,
-        CblComicvineOccurrencePage,
-        CblSourceComparisonRequest,
-        CblSourceComparisonMatch,
-        CblSourceComparisonResponse,
-        CblReadingListInputEntry,
-        CblAdoptionPlanRequest,
-        CblSourceFingerprintResponse,
-        CblAdoptionEntryResponse,
-        CblAdoptionSummaryResponse,
-        CblAdoptionPreviewResponse,
-        CommitSeriesDecision,
-        CommitEntryOverride,
-        CblAdoptionCommitRequest,
-        CblAdoptionCommitResponseWire,
-    )),
-    modifiers(&IssueIdentitySecurityAddon)
-)]
-pub(crate) struct IssueIdentityApi;
-
 /// Mounts the three CBL source reads from their annotated handlers, so the
 /// served route and the published same-path contract are one declaration
 /// (#6761). The v2 adoption commit registers from its handler in
@@ -4144,23 +4121,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(discover_cbl_source_lists))
         .routes(utoipa_axum::routes!(get_cbl_source_list))
         .routes(utoipa_axum::routes!(find_cbl_sources_by_comicvine_issue))
-}
-
-struct IssueIdentitySecurityAddon;
-
-impl utoipa::Modify for IssueIdentitySecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
 }
 
 #[cfg(test)]

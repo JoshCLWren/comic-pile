@@ -9,9 +9,10 @@ use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
-        // #6756: the v2 Create, the PATCH resource method and the #5705
-        // AIP-136 advisory `:checkDuplicates` collection method are mounted
-        // from their annotated handlers.
+        // #6756: the v2 Create, the PATCH resource method, the #5705
+        // AIP-136 advisory `:checkDuplicates` collection method and the
+        // `:resolveMemberships` batch action are mounted from their
+        // annotated handlers.
         .merge(thread_lifecycle::contract_routes().split_for_parts().0)
         // #5932: AIP-136 custom methods on the v2 Thread resource are dispatched
         // on the `:{action}` suffix because matchit rejects a `{param}` followed
@@ -21,17 +22,15 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/threads/{thread_id}",
             post(threads_v2::post_thread_v2_action),
         )
-        // #5934: the legacy exclude/restore/reactivate writers are retired.
-        // Their v2 replacements are `POST /api/v2/queue-exclusions`,
-        // `POST /api/v2/queue-exclusions/restore` and
-        // `POST /api/v2/threads/{thread_id}:reactivate`; the v1 paths now fall
-        // through to the native JSON 404.
-        // #5972: the v1 excluded/stale thread read collections are retired; the
-        // canonical reads are GET /api/v2/threads?collection=excluded|stale.
-        .route(
-            "/api/v2/reading-order-groups:resolveMemberships",
-            post(thread_lifecycle::resolve_memberships),
-        )
+    // #5934: the legacy exclude/restore/reactivate writers are retired.
+    // Their v2 replacements are `POST /api/v2/queue-exclusions`,
+    // `POST /api/v2/queue-exclusions/restore` and
+    // `POST /api/v2/threads/{thread_id}:reactivate`; the v1 paths now fall
+    // through to the native JSON 404.
+    // #5972: the v1 excluded/stale thread read collections are retired; the
+    // canonical reads are GET /api/v2/threads?collection=excluded|stale.
+    // #6756: POST /api/v2/reading-order-groups:resolveMemberships is
+    // mounted from its annotated handler through `contract_routes`.
 }
 
 // No `openapi` registration here: merge order is part of the contract
