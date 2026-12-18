@@ -159,7 +159,10 @@ async fn v2_auth_ingress_is_canonical_and_retired_auth_aliases_are_404() {
 
 #[tokio::test]
 async fn guest_demo_ingress_needs_no_auth_or_database_state() {
-    let mut router = app();
+    let mut router = comicpile_roll_service::ingress::ingress_app_with_dispatch(
+        test_build_info(),
+        || async { StatusCode::IM_A_TEAPOT },
+    );
     let response = router
         .call(
             Request::builder()
@@ -180,6 +183,20 @@ async fn guest_demo_ingress_needs_no_auth_or_database_state() {
     assert_eq!(body["title"], "Sample: The Dark Knight Returns (Demo)");
     assert_eq!(body["result"], 4);
     assert!(body.get("user_id").is_none());
+
+    let head = router
+        .call(
+            Request::builder()
+                .method("HEAD")
+                .uri("/api/v2/demo-roll")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("guest demo HEAD response");
+    assert_eq!(head.status(), StatusCode::OK);
+    assert_eq!(head.headers()["x-comicpile-api-runtime"], "rust");
+    assert!(to_bytes(head.into_body(), 1024).await.unwrap().is_empty());
 }
 
 #[tokio::test]

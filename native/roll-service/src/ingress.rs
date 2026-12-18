@@ -48,13 +48,15 @@ fn health_response(build_info: BuildInfo) -> Response {
     response
 }
 
-/// Serve the guest fixture without constructing database or auth state.
-async fn ingress_demo() -> Response {
-    let mut response = demo::read_demo_roll().await.into_response();
-    response
-        .headers_mut()
-        .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
-    eprintln!("native_api route=/api/v2/demo-roll runtime=rust status=200");
+/// Add the ingress diagnostics to the handler-derived guest route.
+async fn mark_ingress_demo(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    if response.status() == StatusCode::OK {
+        response
+            .headers_mut()
+            .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
+        eprintln!("native_api route=/api/v2/demo-roll runtime=rust status=200");
+    }
     response
 }
 
@@ -198,7 +200,12 @@ where
             get(move || async move { health_response(build_info) }),
         )
         .route("/api/metrics", get(ingress_metrics))
-        .route("/api/v2/demo-roll", get(ingress_demo))
+        .merge(
+            demo::contract_routes()
+                .split_for_parts()
+                .0
+                .route_layer(axum::middleware::from_fn(mark_ingress_demo)),
+        )
         .fallback(dispatch)
         .layer(axum::middleware::from_fn(ingress_guard))
         .layer(axum::middleware::from_fn(http_cache::ingress_default))
