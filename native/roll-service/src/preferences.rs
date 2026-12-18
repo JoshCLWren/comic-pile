@@ -1,46 +1,81 @@
 //! Native cutover of browser-called users/me preferences (v2).
 //!
 //! Night Shift is the sole visual identity; preferences never read or persist
-//! the retired theme column (#5980). The same-path Taste Bank signal surface
-//! (v1 reads/verdicts and the v2 verdict patch) was removed with the dead Roll
-//! taste discovery feature (#6284); nothing populates `taste_signals`, so no
-//! read, dismiss or verdict path remains.
+//! the retired theme column (#5980).
 
 #![forbid(unsafe_code)]
 
-use crate::{auth::AuthenticatedUser, ApiError, AppState};
-use axum::Json;
+use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
+use axum::{extract::State, Json};
+use deadpool_postgres::GenericClient;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa_axum::router::OpenApiRouter;
 
 /// Handler-level statement count for the preferences operations.
-///
-/// Preferences handlers issue no SQL statements.
 pub static PREFERENCES_STATEMENTS_ISSUED: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 
-/// Current preference values for the authenticated user.
+pub(crate) fn default_mode() -> String {
+    "strict".to_string()
+}
+
+/// The reader's explicit preferred default, or `None` when unset.
 ///
-/// Night Shift is fixed, so no appearance field is exposed. The user id keeps
-/// the existing endpoint shape available for unrelated preference fields.
+/// An unset preference must not change any reader's effective behavior
+/// (#7229 scope): manual lists keep the strict default and adoption keeps
+/// seeding the definition's authored mode (#7227 owner decision).
+pub(crate) async fn preferred_reading_list_mode(
+    conn: &impl deadpool_postgres::GenericClient,
+    user_id: i32,
+) -> Result<Option<String>, ApiError> {
+    let row = conn
+        .query_opt(
+            "SELECT default_reading_list_mode FROM user_preferences WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.and_then(|r| r.get::<_, Option<String>>(0)))
+}
+
+/// The effective personal default for lists that do not specify a mode.
+pub(crate) async fn default_reading_list_mode(
+    conn: &impl deadpool_postgres::GenericClient,
+    user_id: i32,
+) -> Result<String, ApiError> {
+    Ok(preferred_reading_list_mode(conn, user_id)
+        .await?
+        .unwrap_or_else(default_mode))
+}
+
+fn validate_default_reading_list_mode(mode: &str) -> Result<String, ApiError> {
+    match mode {
+        "strict" | "loose" | "unordered" => Ok(mode.to_string()),
+        _ => Err(ApiError::BadRequest(
+            "default_reading_list_mode must be strict, loose, or unordered".to_string(),
+        )),
+    }
+}
+
+/// Current preference values for the authenticated user.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct UserPreferencesResponse {
     pub user_id: i32,
+    /// Preferred ordering mode for future adopted/manual Reading Lists.
+    #[serde(default = "default_mode")]
+    pub default_reading_list_mode: String,
 }
 
 /// Partial update of the authenticated user's preferences.
-///
-/// The request is intentionally empty. Serde ignores legacy unknown fields, so
-/// an older client that still sends `theme` cannot restore or persist a retired
-/// appearance preference.
-#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct UserPreferencesPatchRequest {}
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema, Default)]
+pub struct UserPreferencesPatchRequest {
+    /// Preferred ordering mode for future adopted/manual Reading Lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_reading_list_mode: Option<String>,
+}
 
 /// Read the authenticated user's preferences.
-///
-/// Night Shift is fixed. This returns only the authenticated user id and does
-/// not consult the retired `user_preferences.theme` column.
 #[utoipa::path(
     get,
     path = "/api/v2/users/me/preferences",
@@ -54,15 +89,28 @@ pub struct UserPreferencesPatchRequest {}
     security(("HTTPBearer" = []))
 )]
 pub async fn get_user_preferences(
+    State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
 ) -> Result<Json<UserPreferencesResponse>, ApiError> {
-    Ok(Json(UserPreferencesResponse { user_id: user.id() }))
+    let conn = db::checkout(&state).await?;
+    PREFERENCES_STATEMENTS_ISSUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let row = conn
+        .query_opt(
+            "SELECT default_reading_list_mode FROM user_preferences WHERE user_id = $1",
+            &[&user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let default_reading_list_mode = row
+        .and_then(|r| r.get::<_, Option<String>>(0))
+        .unwrap_or_else(default_mode);
+    Ok(Json(UserPreferencesResponse {
+        user_id: user.id(),
+        default_reading_list_mode,
+    }))
 }
 
 /// Update the authenticated user's preferences.
-///
-/// The request has no writable appearance fields. Legacy unknown fields are
-/// ignored by Serde, and no preference row is read, seeded, or updated.
 #[utoipa::path(
     patch,
     path = "/api/v2/users/me/preferences",
@@ -80,10 +128,41 @@ pub async fn get_user_preferences(
     security(("HTTPBearer" = []))
 )]
 pub async fn patch_user_preferences(
+    State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
-    Json(_request): Json<UserPreferencesPatchRequest>,
+    Json(request): Json<UserPreferencesPatchRequest>,
 ) -> Result<Json<UserPreferencesResponse>, ApiError> {
-    Ok(Json(UserPreferencesResponse { user_id: user.id() }))
+    let conn = db::checkout(&state).await?;
+    let default_reading_list_mode = if let Some(mode) = request.default_reading_list_mode.as_deref()
+    {
+        let mode = validate_default_reading_list_mode(mode)?;
+        PREFERENCES_STATEMENTS_ISSUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        conn.execute(
+            "INSERT INTO user_preferences (user_id, default_reading_list_mode, created_at, updated_at)
+             VALUES ($1, $2, NOW(), NOW())
+             ON CONFLICT (user_id) DO UPDATE
+             SET default_reading_list_mode = EXCLUDED.default_reading_list_mode, updated_at = NOW()",
+            &[&user.id(), &mode],
+        )
+        .await
+        .map_err(db::query_error)?;
+        mode
+    } else {
+        PREFERENCES_STATEMENTS_ISSUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let row = conn
+            .query_opt(
+                "SELECT default_reading_list_mode FROM user_preferences WHERE user_id = $1",
+                &[&user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        row.and_then(|r| r.get::<_, Option<String>>(0))
+            .unwrap_or_else(default_mode)
+    };
+    Ok(Json(UserPreferencesResponse {
+        user_id: user.id(),
+        default_reading_list_mode,
+    }))
 }
 
 /// The runtime mount and canonical contract share one registration (#6753).
@@ -97,7 +176,6 @@ pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::Ordering;
 
     #[test]
     fn legacy_theme_fields_are_ignored_without_restoring_a_preference() {
@@ -157,7 +235,8 @@ mod tests {
         );
         assert_eq!(
             document["components"]["schemas"]["UserPreferencesResponse"]["required"],
-            serde_json::json!(["user_id"])
+            serde_json::json!(["user_id"]),
+            "user_id stays the only required response field"
         );
     }
 
@@ -186,8 +265,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn preferences_never_read_seed_or_update_the_retired_theme_column() {
-        let (_state, client, _db) = db_fixture().await;
+    async fn unset_preference_reads_strict_without_creating_a_row() {
+        let (state, client, _db) = db_fixture().await;
+        let Json(read) = get_user_preferences(State(state), AuthenticatedUser::for_test(1))
+            .await
+            .expect("preferences read must succeed");
+        assert_eq!(read.user_id, 1);
+        assert_eq!(read.default_reading_list_mode, "strict");
+        // #7229: an unset preference stays unset. Reading must not materialise
+        // an account default for a reader who never chose one.
+        let rows = client
+            .query_one("SELECT COUNT(*) FROM user_preferences WHERE user_id=1", &[])
+            .await
+            .expect("preference row count");
+        assert_eq!(rows.get::<_, i64>(0), 0);
+    }
+
+    #[tokio::test]
+    async fn patch_persists_the_preferred_default_and_never_writes_the_theme() {
+        let (state, client, _db) = db_fixture().await;
         client
             .execute(
                 "INSERT INTO user_preferences (user_id, theme, created_at, updated_at) \
@@ -196,37 +292,58 @@ mod tests {
             )
             .await
             .expect("seed legacy preference");
-        let statements_before = PREFERENCES_STATEMENTS_ISSUED.load(Ordering::Relaxed);
 
-        let Json(read) = get_user_preferences(AuthenticatedUser::for_test(1))
-            .await
-            .expect("preferences read must succeed");
-        let Json(patched) = patch_user_preferences(
+        let bad = patch_user_preferences(
+            State(state.clone()),
             AuthenticatedUser::for_test(1),
-            Json(UserPreferencesPatchRequest {}),
+            Json(UserPreferencesPatchRequest {
+                default_reading_list_mode: Some("nonsense".to_string()),
+            }),
+        )
+        .await;
+        assert!(
+            matches!(bad, Err(ApiError::BadRequest(_))),
+            "invalid mode must be refused: {bad:?}"
+        );
+
+        let Json(patched) = patch_user_preferences(
+            State(state.clone()),
+            AuthenticatedUser::for_test(1),
+            Json(UserPreferencesPatchRequest {
+                default_reading_list_mode: Some("loose".to_string()),
+            }),
         )
         .await
-        .expect("empty patch must succeed");
+        .expect("valid patch must succeed");
+        assert_eq!(patched.default_reading_list_mode, "loose");
 
-        assert_eq!(read.user_id, 1);
-        assert_eq!(patched.user_id, 1);
-        assert_eq!(
-            serde_json::to_value(read).expect("serializable response"),
-            serde_json::json!({ "user_id": 1 })
-        );
-        let row = client
-            .query_one("SELECT theme FROM user_preferences WHERE user_id=1", &[])
+        let Json(read) = get_user_preferences(State(state), AuthenticatedUser::for_test(1))
             .await
-            .expect("legacy preference remains untouched");
-        assert_eq!(row.get::<_, String>(0), "ink-gold");
+            .expect("preferences read must succeed");
+        assert_eq!(read.default_reading_list_mode, "loose");
+
+        let row = client
+            .query_one(
+                "SELECT theme, default_reading_list_mode FROM user_preferences WHERE user_id=1",
+                &[],
+            )
+            .await
+            .expect("preference row");
+        assert_eq!(
+            row.get::<_, String>(0),
+            "ink-gold",
+            "legacy theme untouched"
+        );
+        assert_eq!(
+            row.get::<_, Option<String>>(1).as_deref(),
+            Some("loose"),
+            "chosen preference persists"
+        );
+        // No row is created for a reader who never patched (#7229 scope).
         let rows = client
             .query_one("SELECT COUNT(*) FROM user_preferences WHERE user_id=2", &[])
             .await
             .expect("missing preference count");
         assert_eq!(rows.get::<_, i64>(0), 0);
-        assert_eq!(
-            PREFERENCES_STATEMENTS_ISSUED.load(Ordering::Relaxed),
-            statements_before
-        );
     }
 }

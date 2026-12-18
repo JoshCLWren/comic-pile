@@ -517,7 +517,13 @@ pub async fn create_reading_list_from_story_arc(
 
     let default_name = format!("Story Arc: {}", group.name);
     let name = validate_name(request.name.as_deref().unwrap_or(&default_name))?;
-    let mode = validate_mode(request.mode.as_deref())?;
+    let mut connection = db::checkout(&state).await?;
+    let mode = if let Some(mode) = request.mode.as_deref() {
+        validate_mode(Some(mode))?
+    } else {
+        let pref = crate::preferences::default_reading_list_mode(&connection, user.id()).await?;
+        validate_mode(Some(&pref))?
+    };
     let order_source = if reader_reviewed_order {
         "this order was reviewed by the reader"
     } else {
@@ -530,8 +536,6 @@ pub async fn create_reading_list_from_story_arc(
             order.len()
         ))
     });
-
-    let mut connection = db::checkout(&state).await?;
     let tx = connection
         .build_transaction()
         .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)

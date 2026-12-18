@@ -889,7 +889,8 @@
       "BoundaryListMode": {
         "enum": [
           "strict",
-          "loose"
+          "loose",
+          "unordered"
         ],
         "type": "string"
       },
@@ -18723,12 +18724,25 @@
         "type": "object"
       },
       "UserPreferencesPatchRequest": {
-        "description": "Partial update of the authenticated user's preferences.\n\nThe request is intentionally empty. Serde ignores legacy unknown fields, so\nan older client that still sends `theme` cannot restore or persist a retired\nappearance preference.",
+        "description": "Partial update of the authenticated user's preferences.",
+        "properties": {
+          "default_reading_list_mode": {
+            "description": "Preferred ordering mode for future adopted/manual Reading Lists.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "UserPreferencesResponse": {
-        "description": "Current preference values for the authenticated user.\n\nNight Shift is fixed, so no appearance field is exposed. The user id keeps\nthe existing endpoint shape available for unrelated preference fields.",
+        "description": "Current preference values for the authenticated user.",
         "properties": {
+          "default_reading_list_mode": {
+            "description": "Preferred ordering mode for future adopted/manual Reading Lists.",
+            "type": "string"
+          },
           "user_id": {
             "format": "int32",
             "type": "integer"
@@ -31570,7 +31584,6 @@
     },
     "/api/v2/users/me/preferences": {
       "get": {
-        "description": "Night Shift is fixed. This returns only the authenticated user id and does\nnot consult the retired `user_preferences.theme` column.",
         "operationId": "get_user_preferences",
         "responses": {
           "200": {
@@ -31609,7 +31622,6 @@
         "x-comicpile-native-v2": true
       },
       "patch": {
-        "description": "The request has no writable appearance fields. Legacy unknown fields are\nignored by Serde, and no preference row is read, seeded, or updated.",
         "operationId": "patch_user_preferences",
         "requestBody": {
           "content": {
