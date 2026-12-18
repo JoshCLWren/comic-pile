@@ -1,12 +1,17 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "ComicPile native issue read-state v2 API",
-    "description": "Generated contract for the native issue read-state, position and reader-context resources.",
-    "license": {
-      "name": ""
+    "title": "utoipa-axum",
+    "description": "Utoipa's axum bindings for seamless integration for the two",
+    "contact": {
+      "name": "Juha Kukkonen",
+      "email": "juha7kukkonen@gmail.com"
     },
-    "version": "2.0.0"
+    "license": {
+      "name": "MIT OR Apache-2.0",
+      "identifier": "MIT OR Apache-2.0"
+    },
+    "version": "0.3.0"
   },
   "paths": {
     "/api/v2/issue-read-marker-removals": {
@@ -14,7 +19,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for removing read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-marker-removals` — mark many issues unread atomically.",
         "operationId": "issue_read_state_bulk_mark_unread",
         "requestBody": {
           "content": {
@@ -65,7 +70,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for creating read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-markers` — mark many issues read atomically.",
         "operationId": "issue_read_state_bulk_mark_read",
         "requestBody": {
           "content": {
@@ -116,7 +121,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for fetching a bulk issue-read operation.",
+        "summary": "`GET /api/v2/issue-read-operations/{operation_id}` — fetch one bulk operation.",
         "operationId": "issue_read_operation_get",
         "parameters": [
           {
@@ -166,7 +171,8 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for undoing a bulk issue-read operation.",
+        "summary": "`POST /api/v2/issue-read-operations/{operation_id}/undo` — undo a bulk operation.",
+        "description": "Writes compensating issue_read/issue_unread events and never deletes evidence; issues changed concurrently after the operation are skipped so unrelated later actions are preserved (#4655; #3230: undo evidence expires 90 days after creation, records stay).",
         "operationId": "issue_read_operation_undo",
         "parameters": [
           {
@@ -219,7 +225,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for setting an issue position.",
+        "summary": "`PUT /api/v2/issues/{issue_id}/position` — move an issue within its thread.",
         "operationId": "issue_read_state_move",
         "parameters": [
           {
@@ -272,7 +278,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for creating an issue read marker.",
+        "summary": "`POST /api/v2/issues/{issue_id}/read-markers` — mark one issue read.",
         "operationId": "issue_read_state_mark_read",
         "parameters": [
           {
@@ -316,7 +322,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for deleting an issue read marker.",
+        "summary": "`DELETE /api/v2/issues/{issue_id}/read-markers` — mark one issue unread.",
         "operationId": "issue_read_state_mark_unread",
         "parameters": [
           {
@@ -362,7 +368,7 @@
         "tags": [
           "issues"
         ],
-        "summary": "Documentation-only operation for reader context.",
+        "summary": "`GET /api/v2/issues/{issue_id}/reader-context`",
         "operationId": "issue_read_state_reader_context",
         "parameters": [
           {
@@ -971,12 +977,6 @@
             ]
           }
         }
-      }
-    },
-    "securitySchemes": {
-      "HTTPBearer": {
-        "type": "http",
-        "scheme": "bearer"
       }
     }
   }
