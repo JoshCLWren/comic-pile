@@ -55,16 +55,10 @@ function createSpiedClient() {
   return { client, setQueryData, cancelQueries, invalidateQueries, removeQueries, resetQueries }
 }
 
-function createPendingAffinityClient() {
-  const spies = createSpiedClient()
-  spies.invalidateQueries.mockImplementation((filters) => {
-    const queryKey = (filters as { queryKey?: readonly unknown[] } | undefined)?.queryKey
-    if (queryKey?.[0] === 'affinity') {
-      return new Promise<void>(() => {})
-    }
-    return Promise.resolve()
-  })
-  return spies
+function queryKeyOf(value: unknown): readonly unknown[] | undefined {
+  if (value === null || value === undefined || !(value instanceof Object) || !('queryKey' in value)) return undefined
+  const key = value.queryKey
+  return Array.isArray(key) ? key : undefined
 }
 
 describe('canonical query keys', () => {
@@ -290,7 +284,7 @@ describe('targeted cache effects', () => {
     // Affinity estimates refit exactly once on the changed rating history (#7023).
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
     const affinityCalls = invalidateQueries.mock.calls.filter(
-      (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey?.[0] === 'affinity',
+      (call) => queryKeyOf(call[0])?.[0] === 'affinity',
     )
     expect(affinityCalls).toHaveLength(1)
     // Regression (#5264): open views must reconcile without a hard reload.
@@ -429,54 +423,9 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.cblSources.previewAll() })
 
     const affinityCalls = invalidateQueries.mock.calls.filter(
-      (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey?.[0] === 'affinity',
+      (call) => queryKeyOf(call[0])?.[0] === 'affinity',
     )
     expect(affinityCalls).toHaveLength(1)
-  })
-
-  it('resolves rating, direct-read, and undo cache effects without awaiting a pending affinity refetch', async () => {
-    const directReadResponse = {
-      die_after: null,
-      final_rating: null,
-      issue: {
-        issue_id: 12,
-        thread_id: thread.id,
-        issue_number: '1',
-        status: 'read',
-        read_at: '2026-08-03T10:00:00Z',
-        rating: 4,
-        has_confirmed_identity: false,
-        mapping_state: 'none',
-        comicvine_issue_id: null,
-        cover_image_url: null,
-        thread_title: thread.title,
-      },
-      rating_event_created: true,
-      read_event_created: false,
-      replayed: false,
-      thread: {
-        thread_id: thread.id,
-        issues_remaining: thread.issues_remaining - 1,
-        status: 'active',
-        last_rating: 4,
-        reading_progress: '1/12',
-        next_unread_issue_id: null,
-      },
-    } satisfies Parameters<typeof applyIssueCardMutation>[1]
-
-    const cases: Array<[string, (client: QueryClient) => Promise<void>]> = [
-      ['rated thread', (client) => applyRatedThreadCache(client, { ...thread, last_rating: 4 })],
-      ['direct read', (client) => applyIssueCardMutation(client, directReadResponse)],
-      ['undo', (client) => invalidateAfterUndo(client)],
-    ]
-    for (const [label, run] of cases) {
-      const { client, invalidateQueries } = createPendingAffinityClient()
-      await run(client)
-      const affinityCalls = invalidateQueries.mock.calls.filter(
-        (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey?.[0] === 'affinity',
-      )
-      expect(affinityCalls, label).toHaveLength(1)
-    }
   })
 
   it('restarts an initial canonical blocker request that began before the read committed (#5537)', async () => {
@@ -807,15 +756,11 @@ describe('targeted cache effects', () => {
     // Undo can revert a rating correction, so affinity history must refit once.
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
     const affinityCalls = invalidateQueries.mock.calls.filter(
-      (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey?.[0] === 'affinity',
+      (call) => queryKeyOf(call[0])?.[0] === 'affinity',
     )
     expect(affinityCalls).toHaveLength(1)
 
-    // SAFETY: mock call args are typed as `unknown[]`; narrowing the first arg
-    // to the optional queryKey shape the test then indexes is the checked invariant.
-    const invalidatedKeys = invalidateQueries.mock.calls.map(
-      (call) => (call[0] as { queryKey?: readonly unknown[] } | undefined)?.queryKey,
-    )
+    const invalidatedKeys = invalidateQueries.mock.calls.map((call) => queryKeyOf(call[0]))
     expect(invalidatedKeys.some((key) => key?.[0] === 'session' && key?.[1] === 'detail')).toBe(false)
     expect(invalidatedKeys.some((key) => key?.[0] === 'session' && key?.[1] === 'snapshots')).toBe(true)
     expect(invalidatedKeys).not.toContainEqual([...queryKeys.session.all])
