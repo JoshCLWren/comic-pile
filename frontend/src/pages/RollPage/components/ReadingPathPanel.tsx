@@ -22,12 +22,12 @@ function EdgeEndpoint({
   threadId,
   onOpen,
 }: {
-  label: string | null
-  threadId: number | null
+  label: string | null | undefined
+  threadId: number | null | undefined
   onOpen: (threadId: number) => void
 }) {
   const endpointStyle = readingContextType('primaryValue')
-  if (threadId === null) {
+  if (threadId == null) {
     return (
       <span className="min-w-0 break-words text-sm font-semibold text-[var(--theme-text-primary)]" style={endpointStyle}>
         {label ?? 'a missing issue'}
