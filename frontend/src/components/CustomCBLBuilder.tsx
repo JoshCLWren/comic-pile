@@ -322,7 +322,7 @@ export default function CustomCBLBuilder({
       setLoadedListId(null)
       setName('')
       setDescription('')
-      setMode(preferredDefaultModeRef.current)
+      setMode(preferredDefaultMode)
       setEntries([])
       setMessage('Custom CBL deleted.')
     },
@@ -916,6 +916,24 @@ export default function CustomCBLBuilder({
             <input aria-label="New custom CBL name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="New custom CBL name" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
             <button type="submit" disabled={!newName.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">Create</button>
           </form>
+
+          <label className="block text-sm font-medium text-[var(--theme-text-primary)]">
+            Default for new lists
+            <select
+              aria-label="Default for new lists"
+              value={preferredDefaultMode}
+              onChange={(event) => {
+                const next = event.target.value
+                if (next === 'strict' || next === 'loose' || next === 'unordered') savePreferredDefaultMode(next)
+              }}
+              className="mt-1 min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)]"
+            >
+              <option value="strict">Strict</option>
+              <option value="loose">Loose</option>
+              <option value="unordered">Any order</option>
+            </select>
+            <span className="mt-1 block text-xs font-normal text-[var(--theme-text-muted)]">Lists you create or adopt start in this order. Existing lists keep their own mode.</span>
+          </label>
 
           {(listsQuery.data?.length ?? 0) > 0 && (
             <label className="block text-sm font-medium text-[var(--theme-text-primary)]">
