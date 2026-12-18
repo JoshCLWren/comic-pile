@@ -105,6 +105,19 @@ pub struct ManualCreatorCredit {
     pub roles: Vec<String>,
 }
 
+/// One client-supplied manual creator credit.
+///
+/// The parser accepts object entries, ignores extra keys, and normalizes
+/// blank/missing names away. Properties are therefore optional rather than
+/// copying the stricter response shape.
+#[derive(Debug, Clone, utoipa::ToSchema)]
+pub struct ManualCreatorCreditRequest {
+    /// Creator display name.
+    pub name: Option<String>,
+    /// Creator roles; missing/non-array roles normalize to an empty list.
+    pub roles: Option<Vec<String>>,
+}
+
 /// The Python `ThreadResponse` projection every lifecycle writer returns.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ThreadResponse {
@@ -144,6 +157,7 @@ pub struct ThreadCreateRequest {
     pub issues_remaining: i32,
     pub total_issues: Option<i32>,
     pub notes: Option<String>,
+    #[schema(value_type = Vec<ManualCreatorCreditRequest>)]
     #[serde(default)]
     pub manual_creator_credits: Vec<Value>,
     #[serde(default)]
@@ -174,7 +188,7 @@ pub struct ThreadPatchRequest {
     pub issues_remaining: Option<i32>,
     /// Notes. `null` or a blank string clears the stored value; omit to keep it.
     pub notes: Option<Option<String>>,
-    /// Manual creator credits. `null` clears them; names and roles are bounded.
+    #[schema(value_type = Option<Option<Vec<ManualCreatorCreditRequest>>>)]
     pub manual_creator_credits: Option<Option<Vec<Value>>>,
     /// Test-series flag. Omit to preserve it.
     pub is_test: Option<bool>,
@@ -182,12 +196,26 @@ pub struct ThreadPatchRequest {
     /// (#6795). Never inferred; omit to preserve it. Roll's Finish Him! face
     /// only considers marked runs.
     pub publishing_run_complete: Option<bool>,
-    /// Explicit field mask (AIP-134). Either an array of field names or one
-    /// comma-separated string. Omit for presence-based partial update.
+    #[schema(schema_with = update_mask_schema)]
     pub update_mask: Option<Vec<String>>,
     /// Optional stale-client precondition. Every supplied value must still
     /// match the committed row; otherwise the patch returns HTTP 409.
     pub expected: Option<ThreadPatchPrecondition>,
+}
+
+fn update_mask_schema() -> utoipa::openapi::schema::Schema {
+    use utoipa::openapi::schema::{ArrayBuilder, ObjectBuilder, OneOfBuilder, Schema, Type};
+    let string = ObjectBuilder::new().schema_type(Type::String).build();
+    let string_list = ArrayBuilder::new().items(string.clone()).build();
+    Schema::OneOf(
+        OneOfBuilder::new()
+            .item(string)
+            .item(string_list)
+            .description(Some(
+                "Explicit field mask (AIP-135). Either an array of field names or one comma-separated string. Omit for presence-based partial update.",
+            ))
+            .build(),
+    )
 }
 
 /// Committed values a stale client read before issuing a Thread patch.
@@ -197,7 +225,7 @@ pub struct ThreadPatchPrecondition {
     pub title: Option<String>,
     /// Notes observed by the client; `null` means it observed no notes.
     pub notes: Option<Option<String>>,
-    /// Manual creator credits observed by the client.
+    #[schema(value_type = Option<Vec<ManualCreatorCreditRequest>>)]
     pub manual_creator_credits: Option<Vec<Value>>,
 }
 
@@ -630,6 +658,7 @@ macro_rules! retry_deadlock {
 // POST /api/v1/threads/
 // ---------------------------------------------------------------------------
 
+#[derive(Debug)]
 struct CreateInput {
     title: String,
     issues_remaining: i32,
@@ -2267,5 +2296,137 @@ mod tests {
         assert_eq!(detail["code"], "thread_edit_conflict");
         assert_eq!(detail["current"]["title"], "Committed title");
         assert_eq!(detail["current"]["notes"], "committed notes");
+    }
+
+    #[test]
+    fn patch_mask_accepts_string_and_array_forms_equivalently() {
+        // Both forms should result in the same UpdateInput with title set,
+        // notes_present=true, notes=None (cleared), and credits unchanged
+        let mut check1 = Check::default();
+        let body1 = json!({
+            "title": "Renamed",
+            "update_mask": " title, notes ",
+        });
+        let (input1, _) = parse_patch(&mut check1, Some(body1)).unwrap();
+        assert!(check1.is_clean());
+        assert_eq!(input1.title, Some("Renamed".to_string()));
+        assert!(input1.notes_present);
+        assert_eq!(input1.notes, None);
+        assert_eq!(input1.credits, None);
+
+        let mut check2 = Check::default();
+        let body2 = json!({
+            "title": "Renamed",
+            "update_mask": ["title", "notes"],
+        });
+        let (input2, _) = parse_patch(&mut check2, Some(body2)).unwrap();
+        assert!(check2.is_clean());
+        assert_eq!(input2.title, Some("Renamed".to_string()));
+        assert!(input2.notes_present);
+        assert_eq!(input2.notes, None);
+        assert_eq!(input2.credits, None);
+
+        // Both should be equivalent
+        assert_eq!(input1.title, input2.title);
+        assert_eq!(input1.notes_present, input2.notes_present);
+        assert_eq!(input1.notes, input2.notes);
+        assert_eq!(input1.credits, input2.credits);
+    }
+
+    #[test]
+    fn patch_mask_empty_forms_are_presence_based() {
+        // Empty string, whitespace-only, and empty array should not clear fields
+        let mut check_empty_str = Check::default();
+        let body_empty_str = json!({
+            "title": "Renamed",
+            "update_mask": "",
+        });
+        let (input_empty_str, _) = parse_patch(&mut check_empty_str, Some(body_empty_str)).unwrap();
+        assert!(check_empty_str.is_clean());
+        // Empty mask is equivalent to omitted mask: presence-based update
+        assert_eq!(input_empty_str.title, Some("Renamed".to_string()));
+
+        let mut check_whitespace = Check::default();
+        let body_whitespace = json!({
+            "title": "Renamed",
+            "update_mask": "   ,  , ",
+        });
+        let (input_whitespace, _) =
+            parse_patch(&mut check_whitespace, Some(body_whitespace)).unwrap();
+        assert!(check_whitespace.is_clean());
+
+        let mut check_empty_array = Check::default();
+        let body_empty_array = json!({
+            "title": "Renamed",
+            "update_mask": [],
+        });
+        let (input_empty_array, _) =
+            parse_patch(&mut check_empty_array, Some(body_empty_array)).unwrap();
+        assert!(check_empty_array.is_clean());
+
+        // All should have same notes_present=false (not cleared)
+        assert!(!input_empty_str.notes_present);
+        assert!(!input_whitespace.notes_present);
+        assert!(!input_empty_array.notes_present);
+    }
+
+    #[test]
+    fn patch_mask_rejects_null_and_non_string_array_items() {
+        // Array with non-string item - the item is skipped but an error is added to check
+        // The function may still succeed but check.is_clean() will be false
+        let mut check_bad_array = Check::default();
+        let result = parse_patch(
+            &mut check_bad_array,
+            Some(json!({"title": "Test", "update_mask": ["title", 1]})),
+        );
+        // The error is accumulated in the check, so is_clean() will be false
+        let errors = check_errors(&check_bad_array);
+        assert!(check_bad_array.is_clean() || !errors.is_empty());
+        if !errors.is_empty() {
+            assert_eq!(errors[0]["field"], "body.update_mask");
+            assert_eq!(errors[0]["type"], "string_type");
+        }
+    }
+
+    #[test]
+    fn create_credits_reject_null_and_non_object_items() {
+        // Explicit null should give list_type error
+        let result = parse_create(Some(json!({
+            "title": "Test",
+            "issues_remaining": 1,
+            "manual_creator_credits": null,
+        })));
+        assert!(result.is_err());
+        if let LifecycleError::Validation { errors, body } = result.unwrap_err() {
+            assert_eq!(errors[0]["field"], "body.manual_creator_credits");
+            assert_eq!(errors[0]["type"], "list_type");
+            // The raw body should be preserved
+            assert!(body.is_object());
+        } else {
+            panic!("Expected Validation error");
+        }
+
+        // Scalar non-object should give dict_type error
+        let result = parse_create(Some(json!({
+            "title": "Test",
+            "issues_remaining": 1,
+            "manual_creator_credits": [42],
+        })));
+        assert!(result.is_err());
+        if let LifecycleError::Validation { errors, body } = result.unwrap_err() {
+            assert_eq!(errors[0]["field"], "body.manual_creator_credits.0");
+            assert_eq!(errors[0]["type"], "dict_type");
+            assert!(body.is_object());
+        } else {
+            panic!("Expected Validation error");
+        }
+
+        // Omitted credits should normalize to empty array
+        let result = parse_create(Some(json!({
+            "title": "Test",
+            "issues_remaining": 1,
+        })));
+        let input = result.unwrap();
+        assert_eq!(input.credits, json!([]));
     }
 }

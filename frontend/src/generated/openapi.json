@@ -9420,6 +9420,29 @@
         ],
         "type": "object"
       },
+      "ManualCreatorCreditRequest": {
+        "description": "One client-supplied manual creator credit.\n\nThe parser accepts object entries, ignores extra keys, and normalizes\nblank/missing names away. Properties are therefore optional rather than\ncopying the stricter response shape.",
+        "properties": {
+          "name": {
+            "description": "Creator display name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roles": {
+            "description": "Creator roles; missing/non-array roles normalize to an empty list.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "ManualDieRequest": {
         "oneOf": [
           {
@@ -17321,7 +17344,9 @@
             "type": "integer"
           },
           "manual_creator_credits": {
-            "items": {},
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCreditRequest"
+            },
             "type": "array"
           },
           "notes": {
@@ -17860,8 +17885,9 @@
         "description": "Committed values a stale client read before issuing a Thread patch.",
         "properties": {
           "manual_creator_credits": {
-            "description": "Manual creator credits observed by the client.",
-            "items": {},
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCreditRequest"
+            },
             "type": [
               "array",
               "null"
@@ -17914,8 +17940,9 @@
             ]
           },
           "manual_creator_credits": {
-            "description": "Manual creator credits. `null` clears them; names and roles are bounded.",
-            "items": {},
+            "items": {
+              "$ref": "#/components/schemas/ManualCreatorCreditRequest"
+            },
             "type": [
               "array",
               "null"
@@ -17943,13 +17970,17 @@
             ]
           },
           "update_mask": {
-            "description": "Explicit field mask (AIP-134). Either an array of field names or one\ncomma-separated string. Omit for presence-based partial update.",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
+            "description": "Explicit field mask (AIP-135). Either an array of field names or one comma-separated string. Omit for presence-based partial update.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
             ]
           }
         },

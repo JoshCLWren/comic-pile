@@ -1460,6 +1460,7 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         crate::threads_maintenance::ThreadMaintenanceIssue,
         crate::threads::thread_upcoming::ThreadUpcomingSummary,
         crate::threads::thread_upcoming::ThreadUpcomingIssue,
+        crate::thread_lifecycle::ManualCreatorCreditRequest,
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,
