@@ -178,7 +178,7 @@ it('calls every remaining API resource endpoint', async () => {
     next_page_token: null,
   })
   await migrationApi.migrateThread(1, { last_issue_read: 2, total_issues: 3 })
-  await bugReportsApi.create({ title: 'Bug', description: 'Description', diagnostics: {} })
+  await bugReportsApi.create({ title: 'Bug', description: 'Description', diagnostics: null })
   await preferencesApi.get()
   await preferencesApi.patch({})
   await authApi.forgotPassword({ email: 'reader@example.com' })
@@ -188,7 +188,7 @@ it('calls every remaining API resource endpoint', async () => {
     params: { page_size: 100, page_token: undefined },
   })
   expect(post).toHaveBeenCalledWith('/v2/issue-read-markers', { issue_ids: [11] })
-  expect(post).toHaveBeenCalledWith('/v2/bugReports', { title: 'Bug', description: 'Description', diagnostics: {} })
+  expect(post).toHaveBeenCalledWith('/v2/bugReports', { title: 'Bug', description: 'Description', diagnostics: null })
   expect(get).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(patch).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(post).toHaveBeenCalledWith('/v2/auth/forgot-password', { email: 'reader@example.com' })

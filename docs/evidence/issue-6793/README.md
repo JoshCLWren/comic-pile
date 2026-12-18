@@ -1,6 +1,6 @@
 # Issue #6793 Roll landing-sequence evidence (post-#6860)
 
-**Status:** Local fix verified at this head awaits CI. Production acceptance remains open.
+**Status:** Fix awaits CI at this head. Production acceptance remains open.
 
 This note records what was verified locally at the merged head (`bbc5875c4df702c07691309043c4597206ad4347`, which includes PR #6860, the first slice of this issue) and what remains outstanding. It is not a claim of deployed production acceptance.
 
@@ -58,4 +58,4 @@ The ROLL-022 selection is present in the `p1-p2` regression selection (`node fro
 
 ## Scope note
 
-Nothing in this note changes code. The changes in this branch are this evidence record and the docs/README.md link entry.
+The changes in this branch are: this evidence record, the roll.yaml inventory entry for ROLL-022, the docs/README.md link entry, and the api.test.ts fix for the BugReportApi.create call.
