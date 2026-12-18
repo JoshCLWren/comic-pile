@@ -1177,6 +1177,7 @@ async fn link_confirmed(
         ("q" = String, Query, description = "Series title query"),
         ("limit" = Option<i32>, Query, description = "Maximum results (1-50, default 10)"),
         ("offset" = Option<i32>, Query, description = "Zero-based offset"),
+        ("issue_id" = Option<i32>, Query, description = "Owned issue whose confirmed ComicVine context ranks the provider rows"),
     ),
     tag = "comicvine-v2",
     responses(

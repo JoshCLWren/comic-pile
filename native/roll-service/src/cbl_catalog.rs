@@ -18,7 +18,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio_postgres::Row;
-use utoipa::{IntoParams, OpenApi, ToSchema};
+use utoipa::{IntoParams, ToSchema};
 
 /// Python `MAX_FOLDER_LENGTH`, measured in characters.
 const MAX_FOLDER_LENGTH: usize = 1000;
@@ -764,21 +764,11 @@ pub async fn browse_cbl_source_catalog(
     }
 }
 
-#[derive(OpenApi)]
-#[openapi(
-    paths(list_cbl_source_folders, browse_cbl_source_catalog),
-    components(schemas(
-        CBLCatalogListItem,
-        CBLSourceFolder,
-        CBLBreadcrumb,
-        CBLFolderListingResponse,
-        CBLCatalogBrowseResponse,
-        CBLErrorDetail,
-        CBLErrorResponse,
-        CBLDatabaseUnavailableDetail,
-        CBLDatabaseUnavailableResponse,
-        ValidationErrorItem,
-        ValidationErrorResponse,
-    ))
-)]
-pub struct CblCatalogApi;
+/// Mounts the two issue-identity CBL catalog reads from their annotated
+/// handlers, so the served routes and the published same-path contract are
+/// one declaration (#6761).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(list_cbl_source_folders))
+        .routes(utoipa_axum::routes!(browse_cbl_source_catalog))
+}

@@ -8,17 +8,10 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        // #5958: the v1 issue-comicvine and import-status aliases are retired;
-        // the v2 scoped reads above are the only live ComicVine surface.
-        .route(
-            "/api/v1/issue-identity/cbl-sources/browse",
-            get(cbl_catalog::browse_cbl_source_catalog),
-        )
-        .route(
-            "/api/v1/issue-identity/cbl-sources/folders",
-            get(cbl_catalog::list_cbl_source_folders),
-        )
+    // #6761: the two issue-identity CBL catalog reads mount from their
+    // annotated handlers, so the served routes and their contract are one
+    // declaration.
+    router.merge(cbl_catalog::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
