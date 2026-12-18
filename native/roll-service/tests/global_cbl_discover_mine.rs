@@ -147,5 +147,9 @@ async fn discover_hides_followed_and_authored_lists_until_include_mine() {
         None,
     )
     .await;
-    assert_ne!(status, StatusCode::OK, "private list must not open: {denied}");
+    assert_ne!(
+        status,
+        StatusCode::OK,
+        "private list must not open: {denied}"
+    );
 }

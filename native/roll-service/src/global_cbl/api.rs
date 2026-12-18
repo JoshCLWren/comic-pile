@@ -353,13 +353,7 @@ pub async fn list_global_cbl_definitions(
         .then(|| request.offset.checked_add(i64::from(request.page_size)))
         .flatten()
         .filter(|offset| *offset <= discovery::MAX_PAGE_OFFSET)
-        .map(|offset| {
-            discovery::encode_cursor(
-                offset,
-                request.search.as_deref(),
-                request.include_mine,
-            )
-        });
+        .map(|offset| discovery::encode_cursor(offset, request.search.as_deref(), request.include_mine));
     Ok(Json(GlobalCblDefinitionList {
         definitions: records.iter().map(|r| summary_dto(r, user.id())).collect(),
         next_page_token,

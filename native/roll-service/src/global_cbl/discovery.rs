@@ -159,8 +159,7 @@ mod tests {
     #[test]
     fn cursor_round_trips_and_rejects_a_different_query_or_filter() {
         let token = encode_cursor(40, Some("Shared"), false);
-        let request =
-            parse_page_request(Some(10), Some(&token), Some("Shared"), None).unwrap();
+        let request = parse_page_request(Some(10), Some(&token), Some("Shared"), None).unwrap();
         assert_eq!(request.offset, 40);
         assert_eq!(request.page_size, 10);
         assert!(!request.include_mine);
