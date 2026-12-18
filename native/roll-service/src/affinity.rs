@@ -19,11 +19,16 @@
 #![forbid(unsafe_code)]
 
 mod engine;
+mod interactions;
 mod metrics;
 mod pooling;
 pub use pooling::Pooling;
+mod report;
+pub use report::*;
 mod selection;
 
+#[cfg(test)]
+mod family_tests;
 #[cfg(test)]
 mod grouped_tests;
 #[cfg(test)]
@@ -114,6 +119,59 @@ impl AffinityConfig {
     }
 }
 
+/// Which producers contributed one feature identity. A tag that resolves to
+/// a provider feature is one identity with both flags, never two votes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct FeatureOrigin {
+    provider: bool,
+    tag: bool,
+}
+
+impl FeatureOrigin {
+    pub const PROVIDER: Self = Self {
+        provider: true,
+        tag: false,
+    };
+    pub const TAG: Self = Self {
+        provider: false,
+        tag: true,
+    };
+
+    pub fn is_provider(self) -> bool {
+        self.provider
+    }
+
+    pub fn is_tag(self) -> bool {
+        self.tag
+    }
+
+    pub fn merged(self, other: Self) -> Self {
+        Self {
+            provider: self.provider || other.provider,
+            tag: self.tag || other.tag,
+        }
+    }
+
+    /// Whether this identity belongs to the compared feature family.
+    /// `Combined` admits everything and the personal baseline admits
+    /// nothing (it is the mean-only family).
+    pub fn admits(self, family: FeatureFamily) -> bool {
+        match family {
+            FeatureFamily::CreatorOnly => self.provider,
+            FeatureFamily::TagOnly => self.tag,
+            FeatureFamily::Combined => true,
+            FeatureFamily::PersonalBaseline => false,
+        }
+    }
+}
+
+impl Default for FeatureOrigin {
+    /// Untimestamped provider metadata is the historical default.
+    fn default() -> Self {
+        Self::PROVIDER
+    }
+}
+
 /// One typed feature of an issue. `(namespace, stable_id)` is the identity;
 /// `display_label` and `source` are provenance only.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -122,6 +180,13 @@ pub struct AffinityFeature {
     pub stable_id: String,
     pub display_label: String,
     pub source: String,
+    /// Which producers contributed this identity (creator metadata, tags,
+    /// or both after a proven-identity merge).
+    pub origin: FeatureOrigin,
+    /// Earliest tag assignment time (unix seconds) for a tag-supported
+    /// identity; `None` for provider metadata, which is stable backfill
+    /// without a trustworthy historical timestamp.
+    pub assigned_at: Option<i64>,
 }
 
 impl AffinityFeature {
@@ -136,7 +201,30 @@ impl AffinityFeature {
             stable_id: stable_id.into().trim().to_string(),
             display_label: display_label.into(),
             source: source.into(),
+            origin: FeatureOrigin::PROVIDER,
+            assigned_at: None,
         }
+    }
+
+    /// A tag-derived feature: the assignment timestamp is preserved so the
+    /// as-of-rating run can exclude tags assigned after the rating.
+    pub fn from_tag(
+        namespace: impl Into<String>,
+        stable_id: impl Into<String>,
+        display_label: impl Into<String>,
+        source: impl Into<String>,
+        assigned_at: i64,
+    ) -> Self {
+        Self {
+            assigned_at: Some(assigned_at),
+            origin: FeatureOrigin::TAG,
+            ..Self::new(namespace, stable_id, display_label, source)
+        }
+    }
+
+    pub fn with_origin(mut self, origin: FeatureOrigin) -> Self {
+        self.origin = origin;
+        self
     }
 
     pub(crate) fn key(&self) -> (String, String) {
@@ -145,6 +233,26 @@ impl AffinityFeature {
 
     pub(crate) fn usable(&self) -> bool {
         !self.namespace.trim().is_empty() && !self.stable_id.trim().is_empty()
+    }
+}
+
+/// Read/unread state of a canonical issue, used to stratify backtest errors
+/// (#7171). Unknown statuses stay unknown instead of being assumed read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum IssueReadStatus {
+    #[default]
+    Unknown,
+    Read,
+    Unread,
+}
+
+impl IssueReadStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Read => "read",
+            Self::Unread => "unread",
+        }
     }
 }
 
@@ -161,6 +269,8 @@ pub struct RatedIssue {
     /// Series grouping key for the series-grouped sensitivity check;
     /// `None` (or blank) rows form singleton groups by issue.
     pub series_id: Option<String>,
+    /// Read/unread state for stratified reporting.
+    pub read_status: IssueReadStatus,
     pub features: Vec<AffinityFeature>,
 }
 
@@ -172,73 +282,6 @@ pub enum AffinityStatus {
     InsufficientEvidence,
     /// No usable rated history at all.
     InsufficientHistory,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BacktestStatus {
-    Completed,
-    InsufficientHistory,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SelectedModel {
-    PersonalMean,
-    EqualNamespaces,
-    /// Equal weights for semantic content namespaces, with mean pooling.
-    SemanticMeanEqual,
-    SingleNamespace(String),
-    CreatorMeanRidge,
-    CombinedMeanRidge,
-    CombinedExtremaRidge,
-    LearnedNamespaces,
-    /// Too little history for chronological selection: shrunken effects
-    /// with equal namespace coefficients, the regularized simple model.
-    FallbackEqualNamespaces,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct BacktestReport {
-    pub pooling: Pooling,
-    pub series_grouped_pooling: Pooling,
-    pub status: BacktestStatus,
-    pub selected_model: SelectedModel,
-    pub validation_mae: Option<f64>,
-    pub validation_rmse: Option<f64>,
-    /// Mean absolute error after rounding predictions and observed ratings
-    /// half-up to the nearest 0.5 (the displayed scale), on validation.
-    pub validation_half_step_mae: Option<f64>,
-    pub test_mae: Option<f64>,
-    pub test_rmse: Option<f64>,
-    pub test_half_step_mae: Option<f64>,
-    /// Fraction of held-out rows with at least one feature known from
-    /// train; `None` when no held-out fold exists.
-    pub validation_coverage: Option<f64>,
-    pub test_coverage: Option<f64>,
-    pub train_rows: usize,
-    pub validation_rows: usize,
-    pub test_rows: usize,
-    pub usable_rows: usize,
-    /// Series-grouped sensitivity check (#7023 slice 4): the same
-    /// candidate selection on validation only, with wholly untouched
-    /// test error, but folds are whole series (ordered by each series'
-    /// first rating) so no series straddles train/validation/test. A
-    /// large gap from the chronological fields above exposes
-    /// run/team/era confounding; coefficients remain predictive
-    /// associations, not causal importance. `InsufficientHistory`
-    /// when fewer than three series groups can form folds.
-    pub series_grouped_status: BacktestStatus,
-    pub series_grouped_model: SelectedModel,
-    pub series_grouped_validation_mae: Option<f64>,
-    pub series_grouped_validation_rmse: Option<f64>,
-    pub series_grouped_validation_half_step_mae: Option<f64>,
-    pub series_grouped_test_mae: Option<f64>,
-    pub series_grouped_test_rmse: Option<f64>,
-    pub series_grouped_test_half_step_mae: Option<f64>,
-    pub series_grouped_validation_coverage: Option<f64>,
-    pub series_grouped_test_coverage: Option<f64>,
-    pub series_grouped_train_rows: usize,
-    pub series_grouped_validation_rows: usize,
-    pub series_grouped_test_rows: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -281,6 +324,10 @@ pub struct AffinityPrediction {
     pub coefficients: Vec<NamespaceCoefficient>,
     pub contributions: Vec<FeatureContribution>,
     pub selected_model: SelectedModel,
+    /// Feature family used for this prediction (the backtest's
+    /// validation-selected family, or `Combined` for the insufficient-
+    /// history fallback).
+    pub selected_family: FeatureFamily,
     pub backtest: BacktestReport,
 }
 
