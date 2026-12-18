@@ -23,10 +23,16 @@ use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
 
+pub use crate::factory_github_oauth_contract::{
+    CallbackParams, FactoryGithubCommandRequest, FactoryGithubDispatchResponse,
+    FactoryGithubSessionResponse,
+};
+
 pub(crate) const REPO: &str = "JoshCLWren/comic-pile";
 const PAGES_URL: &str = "https://joshclwren.github.io/comic-pile/";
-const PAGES_ORIGIN: &str = "https://joshclwren.github.io";
-const CALLBACK_URL: &str = "https://comic-pile.vercel.app/api/v2/factory/github/callback";
+pub(crate) const PAGES_ORIGIN: &str = "https://joshclwren.github.io";
+pub(crate) const CALLBACK_URL: &str =
+    "https://comic-pile.vercel.app/api/v2/factory/github/callback";
 const STATE_COOKIE: &str = "rotisserie_github_oauth";
 const COOKIE_PATH: &str = "/api/v2/factory/github";
 const SESSION_AUDIENCE: &str = "rotisserie-github-admin";
@@ -82,13 +88,6 @@ pub(crate) struct AdminSession {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct CallbackParams {
-    code: Option<String>,
-    state: Option<String>,
-    error: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
 struct OAuthToken {
     access_token: Option<String>,
     error: Option<String>,
@@ -117,7 +116,7 @@ fn configured() -> Result<(String, String), ApiError> {
 
 /// The allowlist always includes the owner's immutable GitHub user ID.
 /// Only trusted server configuration can grant additional access.
-fn allowed(id: u64, extra: &str) -> bool {
+pub(crate) fn allowed(id: u64, extra: &str) -> bool {
     if id == 4_014_199 {
         return true;
     }
@@ -261,6 +260,8 @@ pub(crate) fn cors(mut response: Response) -> Response {
 
 /// Navigating here starts an OAuth authorization-code + PKCE redirect.
 /// The random verifier and nonce remain in an HTTP-only signed cookie.
+#[rustfmt::skip]
+#[utoipa::path(get, path = "/api/v2/factory/github/start", tag = "factory-github", responses( (status = 303, description = "Redirect to GitHub OAuth authorization"), (status = 500, description = "Sign-in unavailable"), (status = 503, description = "GitHub sign-in is not configured") ))]
 pub async fn start(State(state): State<Arc<AppState>>) -> Response {
     let (client_id, _) = match configured() {
         Ok(value) => value,
@@ -343,7 +344,7 @@ async fn provider_json(
 
 /// Stable, non-secret categories for callback failures. Do not log raw OAuth
 /// query parameters, cookies, provider bodies, or access tokens.
-fn oauth_failure_stage(error: &ApiError) -> &'static str {
+pub(crate) fn oauth_failure_stage(error: &ApiError) -> &'static str {
     match error {
         ApiError::Unauthorized(message) => match message.as_str() {
             "GitHub sign-in was cancelled" => "github_authorization_cancelled",
@@ -363,7 +364,7 @@ fn oauth_failure_stage(error: &ApiError) -> &'static str {
     }
 }
 
-fn github_provider_error_code(error: &str) -> &'static str {
+pub(crate) fn github_provider_error_code(error: &str) -> &'static str {
     match error {
         "incorrect_client_credentials" => "incorrect_client_credentials",
         "redirect_uri_mismatch" => "redirect_uri_mismatch",
@@ -519,6 +520,8 @@ async fn finish_callback(
 
 /// The server exchanges the code, verifies /user and returns only a short-lived
 /// Rotisserie session to the public site. The GitHub token is discarded.
+#[rustfmt::skip]
+#[utoipa::path(get, path = "/api/v2/factory/github/callback", tag = "factory-github", params(CallbackParams), responses( (status = 303, description = "Redirect back to the hosted control room with session or error fragment") ))]
 pub async fn callback(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -554,16 +557,20 @@ pub async fn options() -> Response {
 }
 
 /// Recheck signed identity and server-side allowlist on every read.
+#[rustfmt::skip]
+#[utoipa::path(get, path = "/api/v2/factory/github/session", tag = "factory-github", responses( (status = 200, description = "Authenticated administrator session", body = FactoryGithubSessionResponse), (status = 401, description = "Missing or invalid GitHub sign-in"), (status = 403, description = "Invalid dashboard origin or not an administrator") ), security(("HTTPBearer" = [])))]
 pub async fn session(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    let result = (|| -> Result<Value, ApiError> {
+    let result = (|| -> Result<FactoryGithubSessionResponse, ApiError> {
         if !same_origin(&headers) {
             return Err(ApiError::Forbidden("Invalid dashboard origin".into()));
         }
         let session = session_from_headers(&state, &headers)?;
-        Ok(
-            json!({"authenticated": true, "login": session.login, "github_id": session.sub,
-            "expires_at": session.exp}),
-        )
+        Ok(FactoryGithubSessionResponse {
+            authenticated: true,
+            login: session.login,
+            github_id: session.sub,
+            expires_at: session.exp,
+        })
     })();
     cors(match result {
         Ok(payload) => Json(payload).into_response(),
@@ -573,6 +580,8 @@ pub async fn session(State(state): State<Arc<AppState>>, headers: HeaderMap) -> 
 
 /// Only send allowlisted command shapes to the existing Rotisserie workflow.
 /// That workflow remains responsible for interpreting operations and leases.
+#[rustfmt::skip]
+#[utoipa::path(post, path = "/api/v2/factory/github/dispatch", tag = "factory-github", request_body = FactoryGithubCommandRequest, responses( (status = 202, description = "Command accepted for workflow dispatch", body = FactoryGithubDispatchResponse), (status = 400, description = "Invalid or unsupported command"), (status = 401, description = "Missing or invalid GitHub sign-in"), (status = 403, description = "Invalid dashboard origin or not an administrator"), (status = 503, description = "GitHub dispatch unavailable") ), security(("HTTPBearer" = [])))]
 pub async fn dispatch(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -662,7 +671,7 @@ async fn dispatch_inner(
     state: Arc<AppState>,
     headers: HeaderMap,
     command: Value,
-) -> Result<Value, ApiError> {
+) -> Result<FactoryGithubDispatchResponse, ApiError> {
     if !same_origin(&headers) {
         return Err(ApiError::Forbidden("Invalid dashboard origin".into()));
     }
@@ -723,59 +732,12 @@ async fn dispatch_inner(
     );
     let workflow_url = format!("https://github.com/{REPO}/actions/workflows/{workflow}");
     let run_url = run_id.map(|id| format!("https://github.com/{REPO}/actions/runs/{id}"));
-    Ok(json!({
-        "result": "accepted",
-        "request_id": request_id,
-        "run_id": run_id,
-        "run_url": run_url,
-        "exit_code": 0,
-        "scheduler_url": run_url.clone().unwrap_or(workflow_url),
-    }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{
-        allowed, github_provider_error_code, oauth_failure_stage, ApiError, CALLBACK_URL,
-        PAGES_ORIGIN,
-    };
-
-    #[test]
-    fn callback_error_diagnostics_never_emit_untrusted_provider_text() {
-        assert_eq!(
-            oauth_failure_stage(&ApiError::Unauthorized("Missing OAuth state cookie".into())),
-            "oauth_cookie_missing"
-        );
-        assert_eq!(
-            oauth_failure_stage(&ApiError::Unauthorized("OAuth state mismatch".into())),
-            "oauth_state_mismatch"
-        );
-        assert_eq!(
-            github_provider_error_code("incorrect_client_credentials"),
-            "incorrect_client_credentials"
-        );
-        assert_eq!(
-            github_provider_error_code("untrusted_code_with_secret"),
-            "other_provider_error"
-        );
-    }
-
-    #[test]
-    fn admin_allowlist_uses_immutable_github_ids_and_fails_closed() {
-        assert!(allowed(4_014_199, ""));
-        assert!(allowed(123, "123,456"));
-        assert!(!allowed(123, "123,malformed"));
-        assert!(!allowed(123, "123,,456"));
-        assert!(!allowed(124, "123,456"));
-        assert!(!allowed(12, "123,456"));
-    }
-
-    #[test]
-    fn oauth_callback_is_exact_and_hosted_origin_is_pinned() {
-        assert_eq!(
-            CALLBACK_URL,
-            "https://comic-pile.vercel.app/api/v2/factory/github/callback"
-        );
-        assert_eq!(PAGES_ORIGIN, "https://joshclwren.github.io");
-    }
+    Ok(FactoryGithubDispatchResponse {
+        result: "accepted".to_string(),
+        request_id: request_id.map(str::to_owned),
+        run_id,
+        run_url: run_url.clone(),
+        exit_code: 0,
+        scheduler_url: run_url.unwrap_or(workflow_url),
+    })
 }

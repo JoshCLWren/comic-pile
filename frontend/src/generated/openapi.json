@@ -6860,6 +6860,111 @@
         ],
         "type": "object"
       },
+      "FactoryGithubCommandRequest": {
+        "additionalProperties": {},
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "type": "object"
+      },
+      "FactoryGithubDispatchResponse": {
+        "properties": {
+          "exit_code": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "type": "string"
+          },
+          "run_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "run_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scheduler_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "exit_code",
+          "scheduler_url"
+        ],
+        "type": "object"
+      },
+      "FactoryGithubSessionResponse": {
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "expires_at": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "github_id": {
+            "type": "string"
+          },
+          "login": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "authenticated",
+          "login",
+          "github_id",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "FactoryRunResponse": {
+        "properties": {
+          "conclusion": {},
+          "result": {},
+          "run_id": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "run_url": {
+            "type": "string"
+          },
+          "status": {}
+        },
+        "required": [
+          "run_id",
+          "run_url",
+          "status",
+          "conclusion",
+          "result"
+        ],
+        "type": "object"
+      },
       "FeatureContributionDto": {
         "properties": {
           "coefficient": {
@@ -7682,6 +7787,81 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthBuild": {
+        "properties": {
+          "compiler": {
+            "type": "string"
+          },
+          "lock_sha256": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "compiler",
+          "lock_sha256",
+          "package",
+          "version"
+        ],
+        "type": "object"
+      },
+      "HealthProcess": {
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "executable": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "os",
+          "arch"
+        ],
+        "type": "object"
+      },
+      "HealthResponse": {
+        "properties": {
+          "build": {
+            "$ref": "#/components/schemas/HealthBuild"
+          },
+          "process": {
+            "$ref": "#/components/schemas/HealthProcess"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "runtime",
+          "service",
+          "build",
+          "process"
+        ],
         "type": "object"
       },
       "ImportIssueRequest": {
@@ -21437,7 +21617,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the canonical AIP-133 Create (#5718).",
+        "summary": "Mounted handler for `POST /api/v2/bugReports`.",
         "tags": [
           "bug-reports"
         ],
@@ -23873,6 +24053,203 @@
         "x-comicpile-native-v2": true
       }
     },
+    "/api/v2/factory/github/callback": {
+      "get": {
+        "operationId": "callback",
+        "parameters": [
+          {
+            "description": "OAuth authorization code from GitHub.",
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque OAuth state nonce echoed by GitHub.",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "OAuth provider error code.",
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirect back to the hosted control room with session or error fragment"
+          }
+        },
+        "summary": "The server exchanges the code, verifies /user and returns only a short-lived\nRotisserie session to the public site. The GitHub token is discarded.",
+        "tags": [
+          "factory-github"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/factory/github/dispatch": {
+      "post": {
+        "operationId": "dispatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactoryGithubCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryGithubDispatchResponse"
+                }
+              }
+            },
+            "description": "Command accepted for workflow dispatch"
+          },
+          "400": {
+            "description": "Invalid or unsupported command"
+          },
+          "401": {
+            "description": "Missing or invalid GitHub sign-in"
+          },
+          "403": {
+            "description": "Invalid dashboard origin or not an administrator"
+          },
+          "503": {
+            "description": "GitHub dispatch unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Only send allowlisted command shapes to the existing Rotisserie workflow.\nThat workflow remains responsible for interpreting operations and leases.",
+        "tags": [
+          "factory-github"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/factory/github/runs/{run_id}": {
+      "get": {
+        "operationId": "run",
+        "parameters": [
+          {
+            "description": "GitHub Actions run id",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryRunResponse"
+                }
+              }
+            },
+            "description": "Operator workflow run status and optional result"
+          },
+          "401": {
+            "description": "Missing or invalid GitHub sign-in"
+          },
+          "403": {
+            "description": "Invalid dashboard origin or not an administrator"
+          },
+          "404": {
+            "description": "Run not found or not an operator workflow"
+          },
+          "503": {
+            "description": "GitHub lookup unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Same Origin and session checks as dispatch; GitHub failures never answer\n401 or 403.",
+        "tags": [
+          "factory-github"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/factory/github/session": {
+      "get": {
+        "operationId": "session",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryGithubSessionResponse"
+                }
+              }
+            },
+            "description": "Authenticated administrator session"
+          },
+          "401": {
+            "description": "Missing or invalid GitHub sign-in"
+          },
+          "403": {
+            "description": "Invalid dashboard origin or not an administrator"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recheck signed identity and server-side allowlist on every read.",
+        "tags": [
+          "factory-github"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/factory/github/start": {
+      "get": {
+        "operationId": "start",
+        "responses": {
+          "303": {
+            "description": "Redirect to GitHub OAuth authorization"
+          },
+          "500": {
+            "description": "Sign-in unavailable"
+          },
+          "503": {
+            "description": "GitHub sign-in is not configured"
+          }
+        },
+        "summary": "Navigating here starts an OAuth authorization-code + PKCE redirect.\nThe random verifier and nonce remain in an HTTP-only signed cookie.",
+        "tags": [
+          "factory-github"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
     "/api/v2/globalCblDefinitions": {
       "get": {
         "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; the page token is bound to it.",
@@ -24160,6 +24537,28 @@
         ],
         "tags": [
           "globalCblDefinitions"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/health": {
+      "get": {
+        "operationId": "read_health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Service liveness and build identity"
+          }
+        },
+        "summary": "Public liveness and build identity probe.",
+        "tags": [
+          "health"
         ],
         "x-comicpile-native-v2": true
       }

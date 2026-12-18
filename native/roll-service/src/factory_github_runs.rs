@@ -19,8 +19,19 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::sync::Arc;
+use utoipa::ToSchema;
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct FactoryRunResponse {
+    pub run_id: u64,
+    pub run_url: String,
+    pub status: Value,
+    pub conclusion: Value,
+    pub result: Value,
+}
 
 const MAX_RUN_RESPONSE: usize = 256 * 1024;
 pub const MAX_RESULT_BYTES: usize = 1024 * 1024;
@@ -188,7 +199,7 @@ async fn run_inner(
     state: Arc<AppState>,
     headers: axum::http::HeaderMap,
     run_id: String,
-) -> Result<Value, ApiError> {
+) -> Result<FactoryRunResponse, ApiError> {
     if !same_origin(&headers) {
         return Err(ApiError::Forbidden("Invalid dashboard origin".into()));
     }
@@ -223,17 +234,31 @@ async fn run_inner(
     } else {
         Value::Null
     };
-    Ok(json!({
-        "run_id": run_id,
-        "run_url": format!("https://github.com/{REPO}/actions/runs/{run_id}"),
-        "status": run_status,
-        "conclusion": run.get("conclusion").cloned().unwrap_or(Value::Null),
-        "result": outcome,
-    }))
+    Ok(FactoryRunResponse {
+        run_id,
+        run_url: format!("https://github.com/{REPO}/actions/runs/{run_id}"),
+        status: run_status,
+        conclusion: run.get("conclusion").cloned().unwrap_or(Value::Null),
+        result: outcome,
+    })
 }
 
 /// Same Origin and session checks as dispatch; GitHub failures never answer
 /// 401 or 403.
+#[utoipa::path(
+    get,
+    path = "/api/v2/factory/github/runs/{run_id}",
+    tag = "factory-github",
+    params(("run_id" = String, Path, description = "GitHub Actions run id")),
+    responses(
+        (status = 200, description = "Operator workflow run status and optional result", body = FactoryRunResponse),
+        (status = 401, description = "Missing or invalid GitHub sign-in"),
+        (status = 403, description = "Invalid dashboard origin or not an administrator"),
+        (status = 404, description = "Run not found or not an operator workflow"),
+        (status = 503, description = "GitHub lookup unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn run(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
@@ -243,6 +268,11 @@ pub async fn run(
         Ok(payload) => Json(payload).into_response(),
         Err(error) => error.into_response(),
     })
+}
+
+/// Mounts the factory run read from its annotated handler (#6765).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(run))
 }
 
 #[cfg(test)]

@@ -27,19 +27,27 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         )
 }
 
-pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    utoipa::openapi::OpenApi::default()
+#[derive(utoipa::OpenApi)]
+#[openapi(components(schemas(
+    crate::factory_github_oauth::FactoryGithubSessionResponse,
+    crate::factory_github_oauth::FactoryGithubDispatchResponse,
+    crate::factory_github_oauth::FactoryGithubCommandRequest,
+)))]
+struct FactoryGithubOauthDoc;
+
+fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(crate::factory_github_oauth::start))
+        .routes(utoipa_axum::routes!(crate::factory_github_oauth::callback))
+        .routes(utoipa_axum::routes!(crate::factory_github_oauth::session))
+        .routes(utoipa_axum::routes!(crate::factory_github_oauth::dispatch))
 }
 
-/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
-/// contract. Declared next to the handlers so this slice changes only its own
-/// file; `build.rs` aggregates the declarations.
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &[
-        "/api/v2/factory/github/start",
-        "/api/v2/factory/github/callback",
-        "/api/v2/factory/github/session",
-        "/api/v2/factory/github/dispatch",
-    ]
+pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
+    // Handler-derived contract (#6765): OAuth/dispatch operations are
+    // registered from their served handlers. OPTIONS preflight routes remain
+    // mounted but are not public API operations.
+    let mut doc = contract_routes().into_openapi();
+    doc = doc.merge_from(<FactoryGithubOauthDoc as utoipa::OpenApi>::openapi());
+    doc
 }
