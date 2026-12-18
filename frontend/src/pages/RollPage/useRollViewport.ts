@@ -53,9 +53,10 @@ export function useRollViewport({ isRatingView, takeExitIntent }: UseRollViewpor
     })
   }, [])
 
-  // Layout effect: exit scrolls must land before the first painted Roll frame
-  // (#7301). Saving from a non-zero Rate scroll offset leaves the page scrolled
-  // down; a post-paint or smooth scroll would briefly show the clipped stage.
+  // Layout effect: exit scrolls must be issued before the first painted Roll
+  // frame (#7301). Saving from a non-zero Rate scroll offset leaves the page
+  // scrolled down; a post-paint scroll would briefly show the clipped stage,
+  // and a committed save must land instantly instead of animating there.
   useLayoutEffect(() => {
     const wasRatingView = prevIsRatingViewRef.current
     const entersRatingView = isRatingView && !wasRatingView
