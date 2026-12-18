@@ -12,6 +12,9 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
 
+#[path = "cbl_adoption_holds_7109/stale_update_7240.rs"]
+mod stale_update_7240;
+
 const SOURCE_LIST_ID: i32 = 710_906;
 
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {

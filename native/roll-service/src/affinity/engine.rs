@@ -1,10 +1,12 @@
 //! Fitting and prediction engine for the affinity core (#7023 slice 1).
 
+use super::interactions::{interaction_pairs, with_interactions, with_target_interactions};
 use super::selection::{backtest_prepared, fit_nonnegative_ridge};
 use super::Pooling;
 use super::{
     AffinityConfig, AffinityFeature, AffinityPrediction, AffinityStatus, FeatureContribution,
-    FeatureKey, NamespaceCoefficient, RatedIssue, SelectedModel, DEFAULT_ESTIMATE,
+    FeatureFamily, FeatureKey, IssueReadStatus, NamespaceCoefficient, RatedIssue, SelectedModel,
+    TagTiming, DEFAULT_ESTIMATE,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,20 +17,43 @@ pub(super) struct PreparedRow {
     pub(super) rated_at: i64,
     pub(super) batch_id: Option<String>,
     pub(super) series_id: Option<String>,
+    pub(super) read_status: IssueReadStatus,
     pub(super) features: BTreeMap<FeatureKey, AffinityFeature>,
 }
 
 /// Deduplicate features inside one issue (identity repeats vote once) and
-/// drop features without a stable identity.
+/// drop features without a stable identity. Duplicates merge provenance:
+/// origin flags union and the earliest tag timestamp survives.
 pub(super) fn dedupe_features(
     features: &[AffinityFeature],
 ) -> BTreeMap<FeatureKey, AffinityFeature> {
     let mut sorted: Vec<AffinityFeature> =
         features.iter().filter(|f| f.usable()).cloned().collect();
     sorted.sort();
-    let mut out = BTreeMap::new();
+    let mut out: BTreeMap<FeatureKey, AffinityFeature> = BTreeMap::new();
     for feature in sorted {
-        out.entry(feature.key()).or_insert(feature);
+        match out.entry(feature.key()) {
+            std::collections::btree_map::Entry::Vacant(slot) => {
+                slot.insert(feature);
+            }
+            std::collections::btree_map::Entry::Occupied(mut slot) => {
+                let kept = slot.get_mut();
+                kept.origin = kept.origin.merged(feature.origin);
+                kept.assigned_at = if kept.origin.is_provider() {
+                    // Provider metadata is always available; a merged tag
+                    // cannot gate an identity the metadata already supplies.
+                    None
+                } else {
+                    match (kept.assigned_at, feature.assigned_at) {
+                        (Some(a), Some(b)) => Some(a.min(b)),
+                        (a, b) => a.or(b),
+                    }
+                };
+                if !feature.source.is_empty() && !kept.source.contains(&feature.source) {
+                    kept.source = format!("{}+{}", kept.source, feature.source);
+                }
+            }
+        }
     }
     out
 }
@@ -62,6 +87,7 @@ pub(super) fn prepare(
             rated_at: row.rated_at,
             batch_id: row.batch_id.clone(),
             series_id: row.series_id.clone(),
+            read_status: row.read_status,
             features: dedupe_features(&row.features),
         });
     }
@@ -99,6 +125,42 @@ pub(super) fn chronological(rows: &[PreparedRow]) -> Vec<PreparedRow> {
             .then(a.issue_id.cmp(&b.issue_id))
     });
     rows
+}
+
+/// The same rows with only the features a compared family admits. Folds are
+/// computed before this projection, so every family sees identical rows.
+pub(super) fn project_family(rows: &[PreparedRow], family: FeatureFamily) -> Vec<PreparedRow> {
+    rows.iter()
+        .map(|row| {
+            let mut projected = row.clone();
+            projected
+                .features
+                .retain(|_, feature| feature.origin.admits(family));
+            projected
+        })
+        .collect()
+}
+
+/// Drop tag-supported features assigned after the row's rating. Provider
+/// metadata carries no assignment time and stays (stable backfill, labelled
+/// by `TagTiming`), and a proven tag merged into a provider identity is
+/// already available through that identity.
+pub(super) fn project_timing(rows: &[PreparedRow], timing: TagTiming) -> Vec<PreparedRow> {
+    match timing {
+        TagTiming::Retrospective => rows.to_vec(),
+        TagTiming::AsOfRating => rows
+            .iter()
+            .map(|row| {
+                let mut projected = row.clone();
+                projected.features.retain(|_, feature| {
+                    feature
+                        .assigned_at
+                        .is_none_or(|assigned_at| assigned_at <= row.rated_at)
+                });
+                projected
+            })
+            .collect(),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -205,10 +267,51 @@ fn refit_coefficients(
         }
         SelectedModel::CombinedMeanRidge
         | SelectedModel::CombinedExtremaRidge
+        | SelectedModel::CombinedInteractionRidge
+        | SelectedModel::ProviderMeanRidge
+        | SelectedModel::TagMeanRidge
+        | SelectedModel::CreatorExtremaRidge
+        | SelectedModel::TagExtremaRidge
         | SelectedModel::LearnedNamespaces => {
             fit_nonnegative_ridge(rows, fit, &fit.namespaces, cfg)
         }
     }
+}
+
+/// Route one target to a compared family: the validation-best family that
+/// can actually describe at least one of the target's feature origins, else
+/// the personal baseline. This is how a tag-only history is selected when
+/// creator evidence is absent without forcing tags on an issue they cannot
+/// describe. Uses the leak-controlled as-of-rating comparison so production
+/// routing does not prefer a tag family whose advantage came only from tags
+/// assigned after the rated rows.
+fn route_family<'a>(
+    report: &'a super::BacktestReport,
+    target: &BTreeMap<FeatureKey, AffinityFeature>,
+) -> Option<&'a super::FamilyBacktest> {
+    report
+        .as_of_rating
+        .families
+        .iter()
+        .filter(|entry| entry.family != FeatureFamily::PersonalBaseline)
+        .filter(|entry| {
+            target
+                .values()
+                .any(|feature| feature.origin.admits(entry.family))
+        })
+        .min_by(|a, b| {
+            let left = a.validation_mae.unwrap_or(f64::INFINITY);
+            let right = b.validation_mae.unwrap_or(f64::INFINITY);
+            left.total_cmp(&right)
+                .then(a.family.parsimony_rank().cmp(&b.family.parsimony_rank()))
+        })
+        .or_else(|| {
+            report
+                .retrospective
+                .families
+                .iter()
+                .find(|entry| entry.family == FeatureFamily::PersonalBaseline)
+        })
 }
 
 /// Predict one exact target issue from one reader's rated history. The
@@ -223,8 +326,31 @@ pub fn predict_affinity(
 ) -> AffinityPrediction {
     let cfg = config.sanitized();
     let (rows, ignored) = prepare(history, Some(target_issue_id), &cfg);
-    let target = dedupe_features(target_features);
+    let all_target = dedupe_features(target_features);
     let backtest = backtest_prepared(&rows, &cfg);
+    let routed = route_family(&backtest, &all_target);
+    let family = routed
+        .map(|entry| entry.family)
+        .unwrap_or(FeatureFamily::Combined);
+    let selected_model = routed
+        .map(|entry| entry.selected_model.clone())
+        .unwrap_or_else(|| backtest.selected_model.clone());
+    let pooling = routed
+        .map(|entry| entry.pooling)
+        .unwrap_or(backtest.pooling);
+    let rows = project_family(&rows, family);
+    let mut target: BTreeMap<FeatureKey, AffinityFeature> = all_target
+        .iter()
+        .filter(|(_, feature)| feature.origin.admits(family))
+        .map(|(key, feature)| (key.clone(), feature.clone()))
+        .collect();
+    let rows = if selected_model == SelectedModel::CombinedInteractionRidge {
+        let pairs = interaction_pairs(&rows);
+        with_target_interactions(&mut target, &pairs);
+        with_interactions(&rows, &pairs)
+    } else {
+        rows
+    };
 
     let mut base = AffinityPrediction {
         status: AffinityStatus::InsufficientHistory,
@@ -234,12 +360,13 @@ pub fn predict_affinity(
         ignored_rows: ignored,
         matching_evidence_issues: 0,
         known_feature_count: 0,
-        target_feature_count: target.len(),
+        target_feature_count: all_target.len(),
         coverage: 0.0,
         matched_display_labels: Vec::new(),
         coefficients: Vec::new(),
         contributions: Vec::new(),
-        selected_model: backtest.selected_model.clone(),
+        selected_model,
+        selected_family: family,
         backtest,
     };
     if rows.is_empty() {
@@ -251,7 +378,7 @@ pub fn predict_affinity(
     }
 
     let mut fit = fit(&rows, &cfg);
-    fit.pooling = base.backtest.pooling;
+    fit.pooling = pooling;
     base.personal_mean = Some(fit.mean);
     let coefs = refit_coefficients(&base.selected_model, &rows, &fit, &cfg);
     base.coefficients = coefs
@@ -267,8 +394,8 @@ pub fn predict_affinity(
         .filter(|(key, _)| fit.effects.contains_key(*key))
         .collect();
     base.known_feature_count = known.len();
-    if !target.is_empty() {
-        base.coverage = known.len() as f64 / target.len() as f64;
+    if !all_target.is_empty() {
+        base.coverage = known.len() as f64 / all_target.len() as f64;
     }
     let known_keys: BTreeSet<&FeatureKey> = known.iter().map(|(k, _)| *k).collect();
     base.matching_evidence_issues = rows
