@@ -166,8 +166,6 @@ export async function applyRatedThreadCache(
     // invalidated) to avoid refetching loaded pages through stale cursors
     // (#933). Other read/progress flows keep ordinary invalidation semantics.
     invalidateAfterReaderProgress(client, { resetQueue: true }),
-    // A new or corrected rating changes the personalized prediction history.
-    refreshIssueAffinity(client),
   ])
 }
 
@@ -411,6 +409,9 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
   // entry (#2720). Undo reverts that rating, so the entry is dropped rather
   // than left to show "Saved rating" for a rating that no longer exists (#6026).
   client.setQueryData(queryKeys.roll.lastRead(), null)
+  // Undo can revert a rating correction, so affinity history must refit
+  // without holding up the undo pass.
+  void refreshIssueAffinity(client)
   await Promise.all([
     invalidateAfterQueueMovement(client),
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
@@ -422,8 +423,6 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
     client.invalidateQueries({ queryKey: queryKeys.issueCards.all }),
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
-    // Undo can revert a rating correction, so affinity history must refit.
-    refreshIssueAffinity(client),
   ])
 }
 
@@ -738,8 +737,6 @@ export async function applyIssueCardMutation(
     // derived from saved ratings; keep them coherent with the shared card.
     client.invalidateQueries({ queryKey: queryKeys.creator.all }),
     client.invalidateQueries({ queryKey: queryKeys.creators.all }),
-    // A new or corrected rating changes the personalized prediction history.
-    refreshIssueAffinity(client),
   ])
 }
 
