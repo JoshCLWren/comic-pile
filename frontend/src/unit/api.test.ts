@@ -6,6 +6,18 @@ import { createTransportDouble } from './transportDouble'
 /** Mirrors AUTH_BOOTSTRAP_TIMEOUT_MS in App.tsx, which is not exported. */
 const AUTH_BOOTSTRAP_TIMEOUT_MS = 15000
 
+// The canonical contract requires every collected browser diagnostic field.
+const diagnostics = {
+  timestamp: '2026-12-18T00:00:00Z',
+  url: 'https://example.test/roll',
+  userAgent: 'test-browser',
+  screen: { width: 390, height: 844, pixelRatio: 2 },
+  viewport: { width: 390, height: 844 },
+  scroll: { x: 0, y: 0 },
+  performance: { domContentLoaded: 100, loadComplete: null },
+  errors: [],
+}
+
 const transport = createTransportDouble()
 const client = createApiClient(() => transport)
 
@@ -178,7 +190,7 @@ it('calls every remaining API resource endpoint', async () => {
     next_page_token: null,
   })
   await migrationApi.migrateThread(1, { last_issue_read: 2, total_issues: 3 })
-  await bugReportsApi.create({ title: 'Bug', description: 'Description', diagnostics: {} })
+  await bugReportsApi.create({ title: 'Bug', description: 'Description', diagnostics })
   await preferencesApi.get()
   await preferencesApi.patch({})
   await authApi.forgotPassword({ email: 'reader@example.com' })
@@ -188,7 +200,7 @@ it('calls every remaining API resource endpoint', async () => {
     params: { page_size: 100, page_token: undefined },
   })
   expect(post).toHaveBeenCalledWith('/v2/issue-read-markers', { issue_ids: [11] })
-  expect(post).toHaveBeenCalledWith('/v2/bugReports', { title: 'Bug', description: 'Description', diagnostics: {} })
+  expect(post).toHaveBeenCalledWith('/v2/bugReports', { title: 'Bug', description: 'Description', diagnostics })
   expect(get).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(patch).toHaveBeenCalledWith('/v2/users/me/preferences', {})
   expect(post).toHaveBeenCalledWith('/v2/auth/forgot-password', { email: 'reader@example.com' })
