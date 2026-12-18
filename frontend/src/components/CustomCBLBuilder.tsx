@@ -38,6 +38,7 @@ import { useReplacementCommit, useReplacementPreview } from '../hooks/useReading
 import { getReadingListProgressIndex } from '../utils/readingListProgress'
 import { captureEditorViewport, restoreEditorViewport, type EditorViewport } from '../utils/readingListEditorViewport'
 import { positionWaitText, useSavedReadingList } from '../utils/readingListPosition'
+import { displayCblSourceTitle } from '../utils/cblSourceDisplay'
 
 import ConfirmDialog from './ConfirmDialog'
 import { computeEntryRequirements, decodeCustomCBLError, describeCyclePath } from '../utils/readingListAuthoring'
@@ -1210,7 +1211,7 @@ export default function CustomCBLBuilder({
                             } hover:bg-[var(--theme-bg-hover)]`}
                           >
                             <span className="block text-sm font-bold text-[var(--theme-text-primary)]">
-                              {source.name || source.source_path}
+                              {displayCblSourceTitle(source.name, source.source_path) ?? 'Reading list source'}
                             </span>
                             <span className="mt-1 block text-xs text-[var(--theme-text-dim)]">
                               {source.declared_issue_count !== null
@@ -1263,7 +1264,7 @@ export default function CustomCBLBuilder({
                             list: persisted,
                             preview: replacementPreview.data,
                             sourceListId: cblSource.id,
-                            sourceLabel: cblSource.name || cblSource.source_path,
+                            sourceLabel: displayCblSourceTitle(cblSource.name, cblSource.source_path) ?? 'Reading list source',
                             intent,
                             reviewedEntries: replacement.after,
                           })
