@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Shared harness for the PostgreSQL-backed creator-showcase HTTP suites
-//! (#6513, extended to 4x8/32 by #6687): `creators_showcase_http.rs`
-//! (authentication, the 4x8/32 bound, top-eight selection, summary parity,
+//! (#6513, extended to 2x64/128 by #7224): `creators_showcase_http.rs`
+//! (authentication, the two-scene bound, ranked membership, summary parity,
 //! reader isolation) and `creators_showcase_scenes_http.rs`
 //! (cover dedupe, all-unrated fallback, partial coverage, insufficient
 //! sample, ties).
@@ -331,10 +331,9 @@ pub async fn seed_thread_issues(
 }
 
 /// Parity library: creator 100 has six headline ratings averaging 4.5, creator
-/// 200 has six at 4.5 (an average tie broken deterministically by creator
-/// key), and creator 300 has a single unrated issue that only the unranked
-/// mixed fallback may carry. Both ranked creators meet the six-rated-issue
-/// exhibition floor (#7223).
+/// 200 has six at 4.5, and creator 300 has a single unrated issue that only
+/// the unranked mixed fallback may carry. Both ranked creators meet the
+/// six-rated-issue exhibition floor (#7223).
 pub async fn seed_showcase(conn: &Conn, user_id: i32) {
     seed_rated_series(
         conn,
@@ -376,6 +375,16 @@ pub fn sorted_scene_keys(body: &Value) -> Vec<String> {
     let mut keys = scene_keys(body);
     keys.sort();
     keys
+}
+
+/// Issue ids of one scene, in wire order.
+pub fn issue_ids(scene: &Value) -> Vec<i64> {
+    scene["issues"]
+        .as_array()
+        .expect("issues array")
+        .iter()
+        .map(|issue| issue["issue_id"].as_i64().unwrap())
+        .collect()
 }
 
 /// The scene for `key`; panics when that creator has no scene on this page.
