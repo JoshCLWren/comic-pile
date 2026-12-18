@@ -395,3 +395,168 @@ async fn get_thread_detail_v2_returns_owner_scoped_contract() {
     let (s, _) = call(&ctx, "GET", "/api/v2/threads/999999", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+// ---------------------------------------------------------------------------
+// PATCH update_mask acceptance tests (contract gap fixes)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn patch_accepts_comma_separated_mask_and_clears_masked_fields() {
+    let ctx = setup("v2mask").await;
+    let thread_id = seed_thread(&ctx, ctx.user_id, "Original Series").await;
+    let uri = format!("/api/v2/threads/{thread_id}");
+
+    // First, verify the thread is seeded with notes and credits
+    let (_, notes, credits) = stored(&ctx, thread_id).await.expect("thread should exist");
+    assert_eq!(notes.as_deref(), Some("saved notes"));
+    assert_eq!(credits, json!([{"name": "Jane Doe", "roles": ["Writer"]}]));
+
+    // Test comma-separated string form
+    let (status1, body1) = call(
+        &ctx,
+        "PATCH",
+        &uri,
+        Some(json!({
+            "title": "Renamed",
+            "update_mask": " title, notes "
+        })),
+    )
+    .await;
+    assert_eq!(status1, StatusCode::OK, "{body1:?}");
+    assert_eq!(body1["title"], "Renamed");
+
+    // Verify notes was cleared (masked but absent from body)
+    let (title, notes, credits) = stored(&ctx, thread_id).await.unwrap();
+    assert_eq!(title, "Renamed");
+    assert_eq!(notes, None); // notes was masked and not in body, so cleared
+    assert_eq!(credits, json!([{"name": "Jane Doe", "roles": ["Writer"]}])); // credits unchanged
+}
+
+#[tokio::test]
+async fn patch_empty_or_omitted_mask_preserves_omitted_fields() {
+    let ctx = setup("v2mask-preserve").await;
+    let thread_id = seed_thread(&ctx, ctx.user_id, "Preserve Test").await;
+    let uri = format!("/api/v2/threads/{thread_id}");
+
+    // Test omitted mask - should preserve omitted fields
+    let (status1, _) = call(&ctx, "PATCH", &uri, Some(json!({"title": "Renamed"}))).await;
+    assert_eq!(status1, StatusCode::OK);
+    let (title1, notes1, _) = stored(&ctx, thread_id).await.unwrap();
+    assert_eq!(title1, "Renamed");
+    assert_eq!(notes1, Some("saved notes".to_string())); // notes preserved
+
+    // Test empty string mask - should be presence-based, like omitted
+    let (status2, _) = call(
+        &ctx,
+        "PATCH",
+        &uri,
+        Some(json!({"title": "Renamed 2", "update_mask": ""})),
+    )
+    .await;
+    assert_eq!(status2, StatusCode::OK);
+    let (title2, notes2, _) = stored(&ctx, thread_id).await.unwrap();
+    assert_eq!(title2, "Renamed 2");
+    assert_eq!(notes2, Some("saved notes".to_string())); // notes preserved
+
+    // Test empty array mask - should be presence-based, like omitted
+    let (status3, _) = call(
+        &ctx,
+        "PATCH",
+        &uri,
+        Some(json!({"title": "Renamed 3", "update_mask": []})),
+    )
+    .await;
+    assert_eq!(status3, StatusCode::OK);
+    let (title3, notes3, _) = stored(&ctx, thread_id).await.unwrap();
+    assert_eq!(title3, "Renamed 3");
+    assert_eq!(notes3, Some("saved notes".to_string())); // notes preserved
+}
+
+#[tokio::test]
+async fn patch_rejects_bad_mask_without_writing() {
+    let ctx = setup("v2mask-bad").await;
+    let thread_id = seed_thread(&ctx, ctx.user_id, "Bad Mask Test").await;
+    let uri = format!("/api/v2/threads/{thread_id}");
+
+    // Store the original state
+    let (orig_title, orig_notes, orig_credits) = stored(&ctx, thread_id).await.unwrap();
+
+    // Test explicit null update_mask - should return 422 with list_type error
+    let (status1, body1) = call(
+        &ctx,
+        "PATCH",
+        &uri,
+        Some(json!({"title": "Should not land", "update_mask": null})),
+    )
+    .await;
+    assert_eq!(status1, StatusCode::UNPROCESSABLE_ENTITY, "{body1:?}");
+    assert_eq!(body1["errors"][0]["field"], "body.update_mask");
+    assert_eq!(body1["errors"][0]["type"], "list_type");
+
+    // Verify row unchanged
+    let (title1, notes1, credits1) = stored(&ctx, thread_id).await.unwrap();
+    assert_eq!(title1, orig_title);
+    assert_eq!(notes1, orig_notes);
+    assert_eq!(credits1, orig_credits);
+
+    // Test unsupported field in mask - should return 422
+    let (status2, body2) = call(
+        &ctx,
+        "PATCH",
+        &uri,
+        Some(json!({"title": "Should not land", "update_mask": ["format"]})),
+    )
+    .await;
+    assert_eq!(status2, StatusCode::UNPROCESSABLE_ENTITY, "{body2:?}");
+    assert_eq!(body2["errors"][0]["field"], "body.update_mask");
+    assert_eq!(body2["errors"][0]["type"], "value_error");
+
+    // Test non-string array item - should return 422
+    let (status3, body3) = call(
+        &ctx,
+        "PATCH",
+        &uri,
+        Some(json!({"title": "Should not land", "update_mask": ["title", 1]})),
+    )
+    .await;
+    assert_eq!(status3, StatusCode::UNPROCESSABLE_ENTITY, "{body3:?}");
+    assert_eq!(body3["errors"][0]["field"], "body.update_mask");
+    assert_eq!(body3["errors"][0]["type"], "string_type");
+
+    // Verify row unchanged
+    let (title3, notes3, credits3) = stored(&ctx, thread_id).await.unwrap();
+    assert_eq!(title3, orig_title);
+    assert_eq!(notes3, orig_notes);
+    assert_eq!(credits3, orig_credits);
+}
+
+#[tokio::test]
+async fn patch_rejects_non_object_creator_credits_without_writing() {
+    let ctx = setup("v2credits-bad").await;
+    let thread_id = seed_thread(&ctx, ctx.user_id, "Bad Credits Test").await;
+    let uri = format!("/api/v2/threads/{thread_id}");
+
+    // Store the original state
+    let (orig_title, orig_notes, orig_credits) = stored(&ctx, thread_id).await.unwrap();
+
+    // Test PATCH with non-object creator credit - should return 422
+    let (status, body) = call(
+        &ctx,
+        "PATCH",
+        &uri,
+        Some(json!({
+            "title": "Should not land",
+            "manual_creator_credits": [42]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
+    assert_eq!(body["errors"][0]["field"], "body.manual_creator_credits.0");
+    assert_eq!(body["errors"][0]["type"], "dict_type");
+
+    // Verify row unchanged
+    let (title, notes, credits) = stored(&ctx, thread_id).await.unwrap();
+    assert_eq!(title, orig_title);
+    assert_eq!(notes, orig_notes);
+    assert_eq!(credits, orig_credits);
+}
