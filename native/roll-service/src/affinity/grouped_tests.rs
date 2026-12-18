@@ -317,8 +317,13 @@ fn tag_only_family_can_be_selected_when_creator_evidence_is_absent() {
     // evidence at all and degenerates to the personal baseline.
     let mut history = Vec::new();
     for t in 0..20i64 {
-        let rating = if t < 15 { 5.0 } else { 1.0 };
-        history.push(frow(&format!("issue-{t}"), rating, t, vec![feat("character", "char:x")]));
+        let (rating, tag) = match t {
+            0..=4 => (5.0, "char:x"),
+            _ if t < 10 => (1.0, "char:x"),
+            _ if t < 15 => (5.0, "char:y"),
+            _ => (1.0, "char:y"),
+        };
+        history.push(frow(&format!("issue-{t}"), rating, t, vec![feat("character", tag)]));
     }
     let report = affinity_backtest(&history, test_cfg());
     let creator_only = &report.families[0];
