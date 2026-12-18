@@ -39,7 +39,7 @@ Firefox and WebKit are optional diagnostics for browser-specific investigations.
 
 ## Selection priority
 
-Issues labeled `epic` or `prd` are not ordinary autonomous factory candidates. An issue whose body contains `<!-- factory-execution:manual-only -->` is also excluded from autonomous selection even if its other labels would normally make it executable. Reserve new markers for explicit holds or a specific missing owner decision or permission. Use the evidence and browser handoff guidance in `docs/PRODUCT_ACCEPTANCE_PROTOCOL.md` for routine verification. Narrow corrective child issues remain executable when they have an explicit frozen contract, including children inside a domain under an architecture hold. A factory implements that frozen contract exactly, does not reinterpret the governing architecture, and does not lift or close the hold.
+Issues labeled `epic` or `prd` are not ordinary autonomous factory candidates. An issue whose body contains `<!-- factory-execution:manual-only -->` is also excluded from autonomous selection even if its other labels would normally make it executable. Use the marker for coordination, architecture, integrated acceptance, destructive-authorization, and similar human/interactive gates. Narrow corrective child issues remain executable when they have an explicit frozen contract, including children inside a domain under an architecture hold. A factory implements that frozen contract exactly, does not reinterpret the governing architecture, and does not lift or close the hold.
 
 Choose work in this order:
 

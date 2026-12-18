@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { SPIN_DURATION_MS, getSettledFaceRotation } from '../components/diceMotion'
+import { getSettledFaceRotation } from '../components/diceMotion'
 import {
   createDiceLaunchContext,
   createThrowLanding,
@@ -10,13 +10,11 @@ import {
   getThrowTumbleAngularVelocity,
   getThrowTumbleQuaternion,
   getThrowTumbleRotationVector,
-  MIN_THROW_LANDING_MS,
   quaternionAngleBetween,
   quaternionConjugate,
   quaternionFromEuler,
   quaternionLog,
   quaternionMultiply,
-  resolveThrowLandingDuration,
   sampleThrowLandingQuaternion,
   type Quaternion,
   type RotationVector,
@@ -25,7 +23,7 @@ import type { FaceRotation } from '../components/diceProjection'
 
 const START: FaceRotation = { x: 0.3, y: -0.2, z: 0.1 }
 const GOAL: FaceRotation = { x: 0.4, y: 1.1, z: -0.3 }
-const DURATION = SPIN_DURATION_MS
+const DURATION = 1080
 
 function velocityBetween(a: Quaternion, b: Quaternion, dt: number): RotationVector {
   const delta = quaternionLog(quaternionMultiply(b, quaternionConjugate(a)))
@@ -127,16 +125,7 @@ describe('seeded throw launch context (#7234)', () => {
       const tumblePose = getThrowTumbleQuaternion(delay, 6, base, launch, initialVelocity)
       const tumbleVelocity = getThrowTumbleAngularVelocity(delay, 6, base, launch, initialVelocity)
       const tumbleAcceleration = getThrowTumbleAngularAcceleration(delay, 6, base, launch, initialVelocity)
-      const duration = resolveThrowLandingDuration(
-        DURATION - delay, tumblePose, GOAL, tumbleVelocity, 6, launch, tumbleAcceleration,
-      )
-      if (delay + MIN_THROW_LANDING_MS <= DURATION) {
-        expect(duration).toBe(DURATION - delay)
-      } else {
-        expect(duration).toBeGreaterThanOrEqual(MIN_THROW_LANDING_MS)
-        expect(duration).toBeLessThan(DURATION)
-      }
-      const plan = createThrowLanding(tumblePose, GOAL, tumbleVelocity, duration, 6, launch, tumbleAcceleration)
+      const plan = createThrowLanding(tumblePose, GOAL, tumbleVelocity, DURATION, 6, launch, tumbleAcceleration)
       expect(quaternionAngleBetween(plan.start, tumblePose)).toBeLessThan(1e-6)
       expect(quaternionAngleBetween(sampleThrowLandingQuaternion(plan, 0), tumblePose)).toBeLessThan(1e-6)
 
@@ -151,79 +140,14 @@ describe('seeded throw launch context (#7234)', () => {
         z: landingVelocity.z - tumbleVelocity.z,
       })).toBeLessThan(0.002)
 
-      const before = sampleThrowLandingQuaternion(plan, duration * 0.5 - 1)
-      const after = sampleThrowLandingQuaternion(plan, duration * 0.5 + 1)
+      const before = sampleThrowLandingQuaternion(plan, DURATION * 0.5 - 1)
+      const after = sampleThrowLandingQuaternion(plan, DURATION * 0.5 + 1)
       expect(quaternionAngleBetween(before, after)).toBeLessThan(0.08)
       expect(quaternionAngleBetween(
-        sampleThrowLandingQuaternion(plan, duration),
+        sampleThrowLandingQuaternion(plan, DURATION),
         quaternionFromEuler(GOAL),
       )).toBeLessThan(1e-6)
-      // The last interpolated sample is already upright: no visible last-frame correction.
-      expect(quaternionAngleBetween(
-        sampleThrowLandingQuaternion(plan, duration - 1),
-        quaternionFromEuler(GOAL),
-      )).toBeLessThan(0.002)
     }
-  })
-
-  it('uses the launch remaining budget for prompt responses and bounds late landings', () => {
-    const launch = createDiceLaunchContext(0.15, -0.35, 0.27)
-    const base = quaternionFromEuler(START)
-    const initialVelocity = getThrowInitialVelocity(6, launch)
-    for (const remaining of [DURATION, 400, 300, 250, MIN_THROW_LANDING_MS]) {
-      const start = getThrowTumbleQuaternion(40, 6, base, launch, initialVelocity)
-      const velocity = getThrowTumbleAngularVelocity(40, 6, base, launch, initialVelocity)
-      const acceleration = getThrowTumbleAngularAcceleration(40, 6, base, launch, initialVelocity)
-      expect(resolveThrowLandingDuration(
-        remaining, start, GOAL, velocity, 6, launch, acceleration,
-      )).toBe(remaining)
-    }
-    for (const remaining of [MIN_THROW_LANDING_MS - 1, 0, -80]) {
-      const delay = DURATION - remaining
-      const start = getThrowTumbleQuaternion(delay, 6, base, launch, initialVelocity)
-      const velocity = getThrowTumbleAngularVelocity(delay, 6, base, launch, initialVelocity)
-      const acceleration = getThrowTumbleAngularAcceleration(delay, 6, base, launch, initialVelocity)
-      const duration = resolveThrowLandingDuration(
-        remaining, start, GOAL, velocity, 6, launch, acceleration,
-      )
-      expect(duration).toBeGreaterThanOrEqual(MIN_THROW_LANDING_MS)
-      expect(duration).toBeLessThan(DURATION)
-      expect(duration).toBeGreaterThan(remaining)
-      const plan = createThrowLanding(start, GOAL, velocity, duration, 6, launch, acceleration)
-      expect(quaternionAngleBetween(sampleThrowLandingQuaternion(plan, 0), start)).toBeLessThan(1e-6)
-      expect(quaternionAngleBetween(sampleThrowLandingQuaternion(plan, duration), quaternionFromEuler(GOAL))).toBeLessThan(1e-6)
-    }
-  })
-
-  it('never restarts a full envelope when a late landing cannot meet the peak-speed bound', () => {
-    const launch = createDiceLaunchContext(0.15, -0.35, 0.27)
-    const start = quaternionFromEuler(START)
-    const goal = quaternionFromEuler(GOAL)
-    const delta = quaternionLog(quaternionMultiply(goal, quaternionConjugate(start)))
-    const theta = magnitude(delta)
-    const axis = { x: delta.x / theta, y: delta.y / theta, z: delta.z / theta }
-    // A handoff velocity aligned with the landing axis drives the winding bound
-    // past the envelope, so the peak-speed bound cannot be met within 500 ms.
-    const velocity = { x: axis.x * 0.05, y: axis.y * 0.05, z: axis.z * 0.05 }
-    const duration = resolveThrowLandingDuration(-100, start, GOAL, velocity, 6, launch)
-    expect(duration).toBeGreaterThanOrEqual(MIN_THROW_LANDING_MS)
-    expect(duration).toBeLessThan(DURATION)
-  })
-
-  it('lands smoothly when the launch pose is already near the winning face', () => {
-    const launch = createDiceLaunchContext(-0.2, 0.3, 0.55)
-    const goal = { x: 0.4, y: 1.1, z: -0.3 }
-    const start = quaternionFromEuler({ x: goal.x + 0.0005, y: goal.y - 0.0004, z: goal.z + 0.0003 })
-    const velocity = getThrowInitialVelocity(6, launch)
-    const duration = resolveThrowLandingDuration(360, start, goal, velocity, 6, launch)
-    expect(duration).toBe(360)
-    const plan = createThrowLanding(start, goal, velocity, duration, 6, launch)
-    expect(magnitude(plan.totalRotation)).toBeGreaterThan(Math.PI)
-    expect(quaternionAngleBetween(sampleThrowLandingQuaternion(plan, duration), quaternionFromEuler(goal))).toBeLessThan(1e-6)
-    expect(quaternionAngleBetween(
-      sampleThrowLandingQuaternion(plan, duration - 1),
-      quaternionFromEuler(goal),
-    )).toBeLessThan(0.002)
   })
 
   it('settles exactly upright on every supported solid and face', () => {

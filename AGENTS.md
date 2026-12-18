@@ -83,14 +83,6 @@ derived in memory from `docs/api/route-fragments/*.json` plus the residual
 publish after merge from the release ledger; a publication delay never blocks an
 implementation PR.
 
-## Lint changes
-
-Land a rule and its necessary fixes together. No new baselines, generated
-exemptions, waivers, or per-file cleanup campaigns. A green comparison
-against old debt cannot establish zero findings. For #2397 remove the
-temporary module-mocking comparison with the last violations in one PR.
-Keep unrelated product work independent of this cleanup.
-
 ## Design for parallel work
 
 Many agents work this repository at once, so a change that every branch must
@@ -112,9 +104,8 @@ Worked examples:
 operation, trace its exact method and path, current ingress, generated contract,
 real callers, and SQL/transaction behavior. A Rust cutover keeps the same URL and
 wire contract. Never redirect `/api/v1/...` to `/api/v2/...` as a shortcut.
-Verify the real caller with focused tests. Reuse deployment and CI evidence.
-Only repeat a live request for behavior that depends on production. Follow
-the evidence and Muse guidance in `docs/PRODUCT_ACCEPTANCE_PROTOCOL.md`.
+Verify same-path behavior with focused tests and, for a deployed change, a real
+authenticated production request.
 
 ## Backend judgment rules
 

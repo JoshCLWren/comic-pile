@@ -17,8 +17,6 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::{sync::Arc, time::Duration};
 
-mod shared_hydration;
-
 const HOST: &str = "comicvine.gamespot.com";
 const MAX_BODY: usize = 2_000_000;
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -1060,24 +1058,118 @@ pub(crate) async fn hydrate_confirmed_identity_inline_for(
                 return MetadataHydration::from(&error);
             }
         };
-        let normalized = match normalized_metadata(&provider_data, comicvine_id) {
+        let (mut patch, has, url, updated) = match normalized_metadata(&provider_data, comicvine_id)
+        {
             Ok(ok) => ok,
             Err(failure) => {
                 log_provider_failure("inline_identity_hydration_normalize", failure);
                 return MetadataHydration::from(&failure);
             }
         };
-        shared_hydration::persist(
-            state,
-            shared_hydration::Target {
-                user_id,
-                issue_id,
-                identity_id,
-                external_id,
-            },
-            normalized,
-        )
-        .await
+        let mut write_conn = match db::checkout(state).await {
+            Ok(c) => c,
+            Err(_) => return MetadataHydration::of(Outcome::PersistFailed),
+        };
+        let tx = match write_conn.transaction().await {
+            Ok(tx) => tx,
+            Err(err) => {
+                log_provider_failure("inline_identity_persist", ProviderFailure::PersistFailed);
+                tracing::debug!(
+                    error_kind = crate::error_kind(&err),
+                    "inline identity persist transaction failed"
+                );
+                return MetadataHydration::of(Outcome::PersistFailed);
+            }
+        };
+        // Read the row's *current* metadata at write time, under its row lock,
+        // and recheck the still-confirmed mapping. A late result for identity A
+        // cannot be written after a remap to B, and a concurrent metadata write
+        // cannot be clobbered by the snapshot captured before the provider call.
+        let current_metadata = match classify_lookup(
+            tx.query_opt(
+                "SELECT e.metadata_json::text
+                 FROM external_identities e
+                 WHERE e.id = $1
+                   AND e.provider = 'comicvine'
+                   AND e.entity_type = 'issue'
+                   AND EXISTS (
+                       SELECT 1 FROM issue_external_identity_mappings m
+                       WHERE m.issue_id = $2
+                         AND m.external_identity_id = e.id
+                         AND m.status = 'confirmed'
+                   )
+                 FOR UPDATE OF e",
+                &[&identity_id, &issue_id],
+            )
+            .await,
+        ) {
+            Ok(Some(row)) => row
+                .get::<_, Option<String>>(0)
+                .and_then(|text| serde_json::from_str::<Value>(&text).ok()),
+            Ok(None) => return MetadataHydration::of(Outcome::NotConfirmed),
+            Err(failure) => {
+                log_provider_failure("inline_identity_lookup", failure);
+                return MetadataHydration::from(&failure);
+            }
+        };
+        // A sparser fresh roster must never erase credits that are in the row
+        // right now, whether they are normalized or only in the raw payload.
+        if !has {
+            preserve_cached_credits(&mut patch, current_metadata.as_ref());
+        }
+        // Derive the outcome from the same predicate used for cache reuse and
+        // freshness, so raw-only legacy credits count as retained credits.
+        let no_credits = !cached_has_credits(&patch);
+        let Ok(json_patch) = serde_json::to_string(&patch) else {
+            log_provider_failure(
+                "inline_identity_hydration_serialize",
+                ProviderFailure::InvalidResponse,
+            );
+            return MetadataHydration::of(Outcome::InvalidResponse);
+        };
+        let updated_rows = match tx
+            .execute(
+                "UPDATE external_identities e
+                 SET metadata_json = (COALESCE(e.metadata_json::jsonb, '{}'::jsonb)
+                                      || ($2::text)::jsonb)::json,
+                     external_url = COALESCE($3, e.external_url),
+                     provider_updated_at = COALESCE(($4::text)::timestamptz, e.provider_updated_at),
+                     updated_at = now()
+                 WHERE e.id = $1 AND e.provider = 'comicvine' AND e.entity_type = 'issue'
+                   AND EXISTS (
+                       SELECT 1 FROM issue_external_identity_mappings m
+                       WHERE m.issue_id = $5 AND m.external_identity_id = e.id
+                         AND m.status = 'confirmed')",
+                &[&identity_id, &json_patch, &url, &updated, &issue_id],
+            )
+            .await
+        {
+            Ok(rows) => rows,
+            Err(err) => {
+                log_provider_failure("inline_identity_persist", ProviderFailure::PersistFailed);
+                tracing::debug!(
+                    error_kind = crate::error_kind(&err),
+                    "inline identity persist error classified"
+                );
+                return MetadataHydration::of(Outcome::PersistFailed);
+            }
+        };
+        if let Err(err) = tx.commit().await {
+            log_provider_failure("inline_identity_persist", ProviderFailure::PersistFailed);
+            tracing::debug!(
+                error_kind = crate::error_kind(&err),
+                "inline identity persist commit failed"
+            );
+            return MetadataHydration::of(Outcome::PersistFailed);
+        }
+        if updated_rows == 0 {
+            return MetadataHydration::of(Outcome::NotConfirmed);
+        }
+        MetadataHydration::of(if no_credits {
+            Outcome::NoCredits
+        } else {
+            Outcome::Complete
+        })
     };
     match tokio::time::timeout(budget, run).await {
         Ok(result) => result,
