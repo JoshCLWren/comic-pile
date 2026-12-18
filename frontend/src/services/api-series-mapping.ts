@@ -1,4 +1,6 @@
+import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 
 /**
  * Preview classification vocabulary reported by the series-mapping surface.
@@ -6,137 +8,41 @@ import { defaultHttpClient, type HttpClient } from './httpClient'
  * New mappings require `safe_exact_match`. Verified `already_confirmed` rows may
  * also be approved when the server explicitly marks their metadata for refresh.
  */
-export type SeriesMappingClassification =
-  | 'already_confirmed'
-  | 'safe_exact_match'
-  | 'needs_review_ambiguous'
-  | 'needs_review_conflict'
-  | 'unresolved'
-  | 'excluded_special'
+export type SeriesMappingClassification = components['schemas']['SeriesMappingPreviewResponse']['rows'][number]['classification']
 
 /** The one preview classification that may be bulk-confirmed. */
 export const BULK_SAFE_SERIES_MAPPING_CLASSIFICATION = 'safe_exact_match'
 
-export interface SeriesMappingPreviewScope {
-  status: 'available' | 'unavailable'
-  scope_key: string | null
-  origin_issue_id: number
-  series_label: string | null
-  basis: string | null
-}
+export type SeriesMappingPreviewScope = components['schemas']['SeriesMappingPreviewScope']
 
-export interface SeriesMappingPreviewCounts {
-  already_confirmed: number
-  safe_exact_match: number
-  needs_review_ambiguous: number
-  needs_review_conflict: number
-  unresolved: number
-  excluded_special: number
-}
+export type SeriesMappingPreviewCounts = components['schemas']['SeriesMappingPreviewCounts']
 
-export interface SeriesMappingPreviewProviderSeries {
-  id: string
-  name: string | null
-  publisher: string | null
-  start_year: number | null
-  count_of_issues: number | null
-  site_detail_url: string | null
-  image: Record<string, string> | null
-}
+export type SeriesMappingPreviewProviderSeries =
+  components['schemas']['SeriesMappingPreviewProviderSeries']
 
-export interface SeriesMappingPreviewRow {
-  row_id: string
-  issue_id: number
-  issue_number: string
-  title: string | null
-  classification: SeriesMappingClassification
-  thread_id: number | null
-  thread_title: string | null
-  current_mapping_status: string | null
-  proposed_mapping: boolean
-  default_selected: boolean
-  metadata_refresh_required?: boolean
-  reason: string | null
-}
+export type SeriesMappingPreviewRow = components['schemas']['SeriesMappingPreviewRow']
 
-export interface SeriesMappingPreviewResponse {
-  preview_token: string | null
-  scope: SeriesMappingPreviewScope
-  provider_series: SeriesMappingPreviewProviderSeries | null
-  counts: SeriesMappingPreviewCounts
-  rows: SeriesMappingPreviewRow[]
-  issued_at: number
-  expires_at: number | null
-}
+export type SeriesMappingPreviewResponse = components['schemas']['SeriesMappingPreviewResponse']
 
-export interface SeriesMappingPreviewRequest {
-  origin_issue_id: number
-  provider: string
-  provider_series_external_id: string
-  /**
-   * Preview scope mode. `confirmed_origin` (default) is the generic contract that needs
-   * confirmed origin evidence before offering sibling issues. `queue_thread_bootstrap` is the
-   * Queue repair mode that may propose the anchor's whole owned thread, including its first
-   * issue, against a matching provider volume.
-   */
-  scope_mode?: SeriesMappingScopeMode
-}
+export type SeriesMappingPreviewRequest = components['schemas']['SeriesMappingPreviewRequest']
 
-export type SeriesMappingScopeMode = 'confirmed_origin' | 'queue_thread_bootstrap'
+export type SeriesMappingScopeMode =
+  components['schemas']['SeriesMappingPreviewRequest']['scope_mode']
 
-export interface SeriesMappingCommitRequest {
-  preview_token: string
-  idempotency_key: string
-  approved_row_ids: string[]
-}
+export type SeriesMappingCommitRequest = components['schemas']['CommitRequest']
 
-export interface SeriesMappingCommitSeriesMapping {
-  provider: string
-  external_id: string
-  status: string
-  evidence_source: string
-}
+export type SeriesMappingCommitSeriesMapping = components['schemas']['CommitSeriesMapping']
 
 /** A row the server refused to apply, with a safe, actionable reason. */
-export interface SeriesMappingCommitRefusedRow {
-  row_id: string
-  issue_id: number | null
-  thread_id: number | null
-  reason_code: string
-  correlation_id: string
-}
+export type SeriesMappingCommitRefusedRow = components['schemas']['RefusedRow']
 
 /** Cover result for one applied approved row. */
-export type SeriesMappingCoverOutcomeStatus = 'saved' | 'unchanged' | 'unresolved'
+export type SeriesMappingCoverOutcomeStatus = components['schemas']['CoverOutcomeStatus']
 
-export interface SeriesMappingCoverOutcome {
-  row_id: string
-  issue_id: number | null
-  thread_id: number | null
-  status: SeriesMappingCoverOutcomeStatus
-  /** Why the confirmed identity still has no cover, when `status` is unresolved. */
-  reason_code?: string | null
-}
+export type SeriesMappingCoverOutcome = components['schemas']['CoverOutcome']
 
-export interface SeriesMappingCommitResponse {
-  idempotency_key: string
-  confirmed_issue_ids: number[]
-  already_confirmed_issue_ids: number[]
-  needs_review_issue_ids: number[]
-  hydration_queued_issue_ids: number[]
-  series_mapping: SeriesMappingCommitSeriesMapping
-  /** Present on row-level commit responses; absent on older receipts. */
-  refused_rows?: SeriesMappingCommitRefusedRow[]
-  /** Per-row cover results; absent on receipts written before #6346. */
-  cover_outcomes?: SeriesMappingCoverOutcome[]
-}
+export type SeriesMappingCommitResponse = components['schemas']['CommitResponse']
 
-/**
- * A preview row that reports a locally owned ComicPile issue.
- *
- * Rows without a `thread_id` are provider inventory for the selected volume; they
- * describe issues the reader does not own and can never be bulk-confirmed.
- */
 export function isOwnedSeriesMappingRow(row: SeriesMappingPreviewRow): boolean {
   return row.thread_id !== null
 }
@@ -254,9 +160,9 @@ export function createSeriesMappingApi(client: HttpClient) {
      * and signs an idempotency token for the durable v2 commit below.
      */
     preview: (request: SeriesMappingPreviewRequest) =>
-      client.post<SeriesMappingPreviewResponse>('/v2/seriesMappings:preview', request),
+      typedOperation(client, 'post', '/api/v2/seriesMappings:preview', { body: request }),
     commit: (request: SeriesMappingCommitRequest) =>
-      client.post<SeriesMappingCommitResponse>('/v2/series-mapping-commits', request),
+      typedOperation(client, 'post', '/api/v2/series-mapping-commits', { body: request }),
   }
 }
 
