@@ -176,8 +176,8 @@ mod tests {
         test_fixtures::seed_cross_reader_volume_cycle(&conn).await;
         conn.execute(
             "INSERT INTO issue_external_identity_mappings
-                (issue_id,external_identity_id,status,confidence,created_at,updated_at)
-             VALUES (201,111,'confirmed',1.0,NOW(),NOW())",
+                (issue_id,external_identity_id,status,confidence,created_at,updated_at,evidence_json)
+             VALUES (201,111,'confirmed',1.0,NOW(),NOW(),'{}'::json)",
             &[],
         )
         .await
