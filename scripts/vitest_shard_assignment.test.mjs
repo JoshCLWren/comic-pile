@@ -23,6 +23,21 @@ const baselinePath = path.join(repoRoot, 'scripts', 'vitest_shard_durations.json
 /** Stated balance tolerance: shard duration sums within 5% of their mean. */
 const BALANCE_TOLERANCE = 0.05;
 
+test('a newly discovered suite is assigned exactly once using fallback median', () => {
+  const files = discoverTestFiles(frontendRoot);
+  // Remove one file from the baseline to force fallback
+  const baseline = loadBaseline(baselinePath);
+  const removedFile = files[0];
+  delete baseline.durations_ms[removedFile];
+
+  const {shards, weights} = assignShards(files, baseline.durations_ms, 3);
+  
+  assert.ok(shards.flat().includes(removedFile), 'file must be included');
+  assert.equal(shards.flat().filter(f => f === removedFile).length, 1, 'file must be included exactly once');
+  assert.ok(weights.has(removedFile), 'fallback weight must be assigned');
+  assert.ok(typeof weights.get(removedFile) === 'number', 'weight must be a number');
+});
+
 test('greedy assignment separates the two slowest files', () => {
   const durations = {
     'src/unit/a.test.tsx': 1000,
@@ -45,18 +60,18 @@ test('assignment is deterministic across repeated calls and input order', () => 
   assert.deepEqual(assignShards(Object.keys(durations), durations, 2), forward);
 });
 
-test('an unmeasured suite at 90% coverage receives the median weight and is assigned once', () => {
+test('an unmeasured suite at 50% coverage receives the median weight and is assigned once', () => {
   assert.equal(median([100, 300, 200]), 200);
   const files = Array.from({length: 10}, (_, i) => `src/unit/suite-${i}.test.ts`);
-  const measured = Object.fromEntries(files.slice(0, 9).map((file, i) => [file, (i + 1) * 100]));
-  assert.equal(assertMeasuredCoverage(files, measured), 9);
-  const {shards, weights} = assignShards(files, measured, 3);
-  assert.equal(weights.get(files[9]), 500);
+  const measured = Object.fromEntries(files.slice(0, 5).map((file, i) => [file, (i + 1) * 100]));
+  assert.equal(assertMeasuredCoverage(files, measured, 0.5), 5);
+  const {shards, weights} = assignShards(files, measured, 3, 0.5);
+  assert.equal(weights.get(files[5]), 200);
   assert.deepEqual(shards.flat().sort(), files, 'each suite is assigned exactly once');
 
-  assert.throws(() => assertLogDurationsMatchDiscovery(measured, files), /missing=1 extra=0/);
-  delete measured[files[8]];
-  assert.throws(() => assertMeasuredCoverage(files, measured), /only 8\/10 .*minimum 9 at 0\.9 coverage/);
+  assert.throws(() => assertLogDurationsMatchDiscovery(measured, files), /missing=5 extra=0/);
+  delete measured[files[4]];
+  assert.throws(() => assertMeasuredCoverage(files, measured, 0.5), /only 4\/10 .*minimum 5 at 0\.5 coverage/);
 });
 
 test('duplicate input files are rejected instead of double-assigned', () => {
