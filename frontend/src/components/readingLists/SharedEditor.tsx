@@ -1,19 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  customCBLApi,
-  unresolvedDefinitionEntryId,
-  type CustomCBL,
-  type CustomCBLWrite,
-  type ReadingListMode,
-  type SharedDefinition,
-  type ReplacementPreviewResult,
-} from '../../services/api-custom-cbl'
+import { customCBLApi, type CustomCBL, type SharedDefinition, type ReplacementPreviewResult } from '../../services/api-custom-cbl'
 import { getApiErrorStatus } from '../../utils/apiError'
 import { queryKeys } from '../../query/queryKeys'
-import { applyUpdatedCustomCBL, invalidateAfterReaderProgress, refreshSharedDefinition } from '../../query/cacheEffects'
-import { decodeCustomCBLError, describeCyclePath, describePredecessorChange } from '../../utils/readingListAuthoring'
-import Modal from '../Modal'
+import { invalidateAfterReaderProgress, refreshSharedDefinition } from '../../query/cacheEffects'
 import { buildWritePayload } from '../customCBLBuilderHelpers'
 import { ReadingListReader } from '../ReadingListReader'
 import { action, type useSharedList } from './sharedDefinitionQueries'
@@ -22,28 +12,15 @@ const field = 'min-h-11 max-w-full rounded-lg border border-[var(--theme-border)
 type Entry = SharedDefinition['entries'][number]
 
 function sharedRows(definition: SharedDefinition, list: Pick<CustomCBL, 'entries'>) {
-  const owned = new Map(list.entries.map(issue => [issue.issue_id, issue]))
-  const matchCounts = new Map<number, number>()
-  for (const entry of definition.entries) {
-    if (entry.my_issue_id != null) {
-      matchCounts.set(entry.my_issue_id, (matchCounts.get(entry.my_issue_id) ?? 0) + 1)
-    }
-  }
-  const missing = new Map(
-    definition.my_unresolved_references.flatMap(ref => {
-      const id = unresolvedDefinitionEntryId(ref)
-      return id === null ? [] : [[id, ref] as const]
-    }),
-  )
+  // A personal skip save may compact participation positions. Unresolved slots
+  // belong to the authored sequence and never consume a mapped issue.
+  const missing = new Map(definition.my_unresolved_references.map(ref => [ref.position, ref]))
+  let index = 0
   return definition.entries.map(entry => {
-    const id = entry.my_issue_id
-    const issue = id != null && matchCounts.get(id) === 1 ? owned.get(id) : undefined
-    const unresolved = missing.get(entry.id)
-    const ref = unresolved?.external_issue_identity_id === entry.external_issue_identity_id ? unresolved : undefined
-    const label = issue ? `${issue.series_name} #${issue.issue_number}`
-      : ref ? `Unresolved: ${ref.series_name ?? 'Issue'} #${ref.issue_number ?? entry.position + 1}`
-      : `Template entry ${entry.position + 1} (no personal match)`
-    return { entry, issue, label }
+    const ref = missing.get(entry.position)
+    const issue = ref ? undefined : list.entries[index++]
+    return { entry, issue, label: issue ? `${issue.series_name} #${issue.issue_number}`
+      : `Unresolved: ${ref?.series_name ?? 'Issue'} #${ref?.issue_number ?? entry.external_issue_identity_id ?? entry.position + 1}` }
   })
 }
 
@@ -62,8 +39,7 @@ export function SharedOrder({ definition, list }: { definition: SharedDefinition
     URL.revokeObjectURL(link.href)
   }
   return <section className="space-y-2">
-    <h3 className="font-bold">{definition.name}</h3>
-    <p>Default for new adoptions: {definition.mode}</p>
+    <h3 className="font-bold">{definition.name} · {definition.mode}</h3>
     <p>{definition.description}</p>
     <ol aria-label="Shared order" className="list-decimal pl-6">
       {rows.map(({ entry, issue, label }) => <li key={entry.id}>{label} · {issue?.status} {issue?.skipped && '· Skipped'} · Gate: {entry.gate}
@@ -74,123 +50,53 @@ export function SharedOrder({ definition, list }: { definition: SharedDefinition
   </section>
 }
 
-type PersonalChange =
-  | { kind: 'mode' | 'skip'; listId: number; payload: CustomCBLWrite }
-  | { kind: 'overlap'; remove?: number }
-
 function PersonalControls({ list }: { list: CustomCBL }) {
   const client = useQueryClient()
   const overlaps = useQuery({ queryKey: queryKeys.customCBLs.overlaps(list.id), queryFn: () => customCBLApi.overlaps(list.id) })
   const [continuing, setContinuing] = useState('')
   const [waiting, setWaiting] = useState('')
-  const [draftMode, setDraftMode] = useState<ReadingListMode | null>(null)
   const personal = useMutation({
-    mutationFn: async (change: PersonalChange) => {
-      if (change.kind !== 'overlap') return customCBLApi.update(change.listId, change.payload)
-      if (overlaps.data) {
+    mutationFn: async (change: { skip: number } | { remove?: number }) => {
+      if ('skip' in change) {
+        const entries = list.entries.map(item => item.issue_id === change.skip ? { ...item, skipped: !item.skipped } : item)
+        await customCBLApi.update(list.id, buildWritePayload(list.name, list.description ?? '', list.mode, entries, null, null, list.updated_at))
+      } else if (overlaps.data) {
         if (change.remove) await customCBLApi.removeOverlap(list.id, change.remove, overlaps.data.updated_at)
         else await customCBLApi.saveOverlap(list.id, { continuing_volume_id: continuing, waiting_volume_id: waiting, expected_updated_at: overlaps.data.updated_at })
       }
-      return undefined
     },
-    onSuccess: async (saved, change) => {
-      if (change.kind === 'mode') setDraftMode(null)
-      if (saved) await applyUpdatedCustomCBL(client, saved)
-      else await invalidateAfterReaderProgress(client)
-    },
+    onSuccess: () => invalidateAfterReaderProgress(client),
   })
-  const error = personal.error ? decodeCustomCBLError(personal.error) : null
-  const attempted = personal.variables
-  const confirmMode = attempted && attempted.kind !== 'overlap' && attempted.listId === list.id
-    && error?.code === 'reading_list_predecessor_confirmation_required'
-    && error.predecessorChanges.length > 0
-    ? { attempted, changes: error.predecessorChanges }
-    : null
-  const cycle = error?.code === 'reading_list_cycle'
-    ? describeCyclePath(error.cyclePath, issueId => {
-      const entry = list.entries.find(item => item.issue_id === issueId)
-      return entry ? `${entry.series_name} #${entry.issue_number}` : `Issue #${issueId}`
-    })
-    : null
-  const write = (kind: 'mode' | 'skip', mode: ReadingListMode, entries: CustomCBL['entries']) => {
-    personal.mutate({
-      kind,
-      listId: list.id,
-      payload: buildWritePayload(list.name, list.description ?? '', mode, entries, null, null, list.updated_at),
-    })
-  }
-  const mode = draftMode ?? list.mode
-  const cancelMode = () => {
-    setDraftMode(null)
-    personal.reset()
-  }
   const choices = overlaps.data?.candidate_volumes ?? []
   const options = choices.map(item => <option key={item.volume_id} value={item.volume_id}>{item.thread_title}</option>)
-  return <>
-    <fieldset disabled={personal.isPending} className="space-y-2">
-      <legend className="font-bold">My reading choices</legend>
-      <div className="flex flex-wrap items-end gap-2">
-        <label>My reading order <select className={field} value={mode} onChange={e => {
-          const next = e.target.value
-          if (next === 'strict' || next === 'loose') {
-            setDraftMode(next)
-            personal.reset()
-          }
-        }}>
-          <option value="strict">Strict</option>
-          <option value="loose">Loose</option>
-        </select></label>
-        <button type="button" className={action} disabled={mode === list.mode || !list.updated_at}
-          onClick={() => write('mode', mode, list.entries)}>Save my reading order</button>
-      </div>
-      {personal.isSuccess && attempted?.kind === 'mode' && <p role="status">My reading order saved.</p>}
-      {list.entries.map(item => <label key={item.issue_id} className="block">
-        <input type="checkbox" checked={item.skipped} onChange={() => write(
-          'skip', list.mode, list.entries.map(entry => entry.issue_id === item.issue_id ? { ...entry, skipped: !entry.skipped } : entry),
-        )} /> Skip {item.series_name} #{item.issue_number}
-      </label>)}
-      {overlaps.data?.decisions?.map(item => <p key={item.id}>{item.continuing_volume_id} before {item.waiting_volume_id} <button className={action} onClick={() => personal.mutate({ kind: 'overlap', remove: item.id })}>Remove my choice</button></p>)}
-      {choices.length > 1 && <div className="flex flex-wrap gap-2">
-        <select className={field} aria-label="Continue first" value={continuing} onChange={e => setContinuing(e.target.value)}><option value="">Continue first</option>{options}</select>
-        <select className={field} aria-label="Wait until later" value={waiting} onChange={e => setWaiting(e.target.value)}><option value="">Wait until later</option>{options}</select>
-        <button className={action} disabled={!continuing || !waiting || continuing === waiting} onClick={() => personal.mutate({ kind: 'overlap' })}>Save my choice</button>
-      </div>}
-      {overlaps.isError && <p role="alert">Unable to load overlap choices. Refresh and try again.</p>}
-      {personal.isError && !confirmMode && <p role="alert">{cycle ?? error?.message ?? 'Unable to save personal choices. Refresh and try again.'}</p>}
-    </fieldset>
-    <Modal isOpen={confirmMode !== null} title="Confirm personal order changes" onClose={cancelMode} closeDisabled={personal.isPending}>
-      {confirmMode && <div className="space-y-3">
-        <p>Review the new waits before saving. Cancel keeps your saved order.</p>
-        <ul className="list-disc pl-5" aria-label="Personal waiting changes">
-          {confirmMode.changes.map(change => <li key={change.issue_id}>{describePredecessorChange(change)}</li>)}
-        </ul>
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={action} onClick={cancelMode}>Cancel</button>
-          <button type="button" className={action} onClick={() => personal.mutate({
-            ...confirmMode.attempted,
-            payload: { ...confirmMode.attempted.payload, confirmed_predecessor_changes: confirmMode.changes },
-          })}>Confirm and save</button>
-        </div>
-      </div>}
-    </Modal>
-  </>
+  return <fieldset disabled={personal.isPending} className="space-y-2">
+    <legend className="font-bold">My skips and overlap choices</legend>
+    {list.entries.map(item => <label key={item.issue_id} className="block">
+      <input type="checkbox" checked={item.skipped} onChange={() => personal.mutate({ skip: item.issue_id })} /> Skip {item.series_name} #{item.issue_number}
+    </label>)}
+    {overlaps.data?.decisions?.map(item => <p key={item.id}>{item.continuing_volume_id} before {item.waiting_volume_id} <button className={action} onClick={() => personal.mutate({ remove: item.id })}>Remove my choice</button></p>)}
+    {choices.length > 1 && <div className="flex flex-wrap gap-2">
+      <select className={field} aria-label="Continue first" value={continuing} onChange={e => setContinuing(e.target.value)}><option value="">Continue first</option>{options}</select>
+      <select className={field} aria-label="Wait until later" value={waiting} onChange={e => setWaiting(e.target.value)}><option value="">Wait until later</option>{options}</select>
+      <button className={action} disabled={!continuing || !waiting || continuing === waiting} onClick={() => personal.mutate({})}>Save my choice</button>
+    </div>}
+    {(personal.isError || overlaps.isError) && <p role="alert">Unable to load or save personal choices. Refresh and try again.</p>}
+  </fieldset>
 }
 
-function fromSource(preview: ReplacementPreviewResult, definition: SharedDefinition): Entry[] {
-  const source = preview.after.filter(item => !item.manual)
-  const byIdentity = new Map(definition.entries.map(entry => [entry.external_issue_identity_id, entry]))
-  const ids = source.map(item => item.external_issue_identity_id)
-  if (ids.some(id => id == null) || new Set(ids).size !== source.length) return []
-  return source.map((item, position) => {
-    const existing = byIdentity.get(item.external_issue_identity_id)
+function fromSource(preview: ReplacementPreviewResult, definition: SharedDefinition, list: CustomCBL): Entry[] {
+  const byIssue = new Map(sharedRows(definition, list).map(row => [row.issue?.issue_id, row.entry]))
+  return preview.after.map((item, position) => {
+    const existing = byIssue.get(item.issue_id)
     return {
+      ...(existing ?? {}),
       id: existing?.id ?? -item.issue_id,
       position,
       issue_id: item.issue_id,
-      external_issue_identity_id: item.external_issue_identity_id,
-      is_checkpoint: existing?.is_checkpoint ?? false,
-      gate: existing?.gate ?? 'none',
-      checkpoint_target_issue_ids: existing?.checkpoint_target_issue_ids ?? [],
+      external_issue_identity_id: existing?.external_issue_identity_id ?? null,
+      is_checkpoint: item.is_checkpoint,
+      gate: item.gate,
+      checkpoint_target_issue_ids: item.checkpoint_target_issue_ids ?? [],
     }
   })
 }
@@ -224,7 +130,6 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
     queryFn: () => customCBLApi.replacementPreview(list.id, { source_list_id: source ?? 0, series_decisions: {}, entry_decisions: {} }),
     enabled: Boolean(source), staleTime: 0, gcTime: 0,
   })
-  const sourceOrder = preview.data ? fromSource(preview.data, definition) : []
   const save = useMutation({
     mutationFn: async () => {
       const draftIds = issueIds(current.entries)
@@ -266,12 +171,11 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
   }
   const conflictRows = conflict ? diffIssueIds(conflict.draftBefore, conflict.latestAfter) : []
   return <fieldset disabled={save.isPending} className="space-y-3">
-    <legend className="font-bold">Edit shared template</legend>
-    <p>Existing personal lists keep their own order and mode.</p>
+    <legend className="font-bold">Edit for all adopters</legend>
     <div className="flex flex-wrap gap-2">
       <label>Name <input className={field} aria-label="Name" maxLength={200} value={current.name} onChange={e => update({ name: e.target.value })} /></label>
       <label>Description <textarea className={field} aria-label="Description" value={current.description ?? ''} onChange={e => update({ description: e.target.value })} /></label>
-      <label>Default for new adoptions <select className={field} value={current.mode} onChange={e => update({ mode: e.target.value })}><option value="strict">Strict</option><option value="loose">Loose</option></select></label>
+      <label>Mode <select className={field} aria-label="Mode" value={current.mode} onChange={e => update({ mode: e.target.value })}><option value="strict">Strict</option><option value="loose">Loose</option></select></label>
     </div>
     {current.entries.map((item, index) => <div key={item.id} className="flex flex-wrap items-center gap-2">
       {labels.get(item.id) ?? `Issue ${item.issue_id}`}
@@ -293,11 +197,10 @@ function AuthoredFields({ definition, list }: { definition: SharedDefinition; li
     }}>Add {issue.series_name} #{issue.issue_number}</button>)}
     {definition.source_cbl_source_list_id && <button className={action} onClick={() => setSource(definition.source_cbl_source_list_id ?? null)}>Preview replacement from linked source</button>}
     {preview.isError && <p role="alert">Unable to preview replacement.</p>}
-    {preview.data && <div><p>Replace the shared template order. Existing personal lists are unchanged. {preview.data.unresolved_count} unresolved; {preview.data.omitted_manual_issue_ids.length} manual entries omitted.</p>
-      {preview.data.after.filter(item => !item.manual).map(item => <p key={item.issue_id}>{item.series_name} #{item.issue_number}</p>)}
-      {!sourceOrder.length && <p role="alert">No unambiguous shared order. Check the source issue mappings before replacing the template.</p>}
-      <button className={action} disabled={!!preview.data.unresolved_count || !sourceOrder.length} onClick={() => {
-        if (sourceOrder.length) update({ entries: sourceOrder })
+    {preview.data && <div><p>Replace shared order for all adopters. {preview.data.unresolved_count} unresolved; {preview.data.omitted_manual_issue_ids.length} manual entries omitted.</p>
+      {preview.data.after.map(item => <p key={item.issue_id}>{item.series_name} #{item.issue_number}</p>)}
+      <button className={action} disabled={!!preview.data.unresolved_count || !preview.data.after.length} onClick={() => {
+        if (preview.data) update({ entries: fromSource(preview.data, definition, list) })
       }}>Use reviewed order</button></div>}
     <button className={action} disabled={!draft || !current.name.trim() || Boolean(conflict)} onClick={() => save.mutate()}>Save shared definition</button>
     {save.isSuccess && !draft && <p role="status">Shared definition saved.</p>}
@@ -331,7 +234,7 @@ export function SharedEditor({ shared, list, disabled }: { shared: ReturnType<ty
   return <fieldset className="space-y-4" disabled={disabled}>
     <SharedOrder definition={definition} list={list} />
     {definition.is_authority ? <AuthoredFields definition={definition} list={list} /> : <p>Only the author can edit this shared definition or replace its order.</p>}
-    <PersonalControls key={list.id} list={list} />
+    <PersonalControls list={list} />
     <button className={action} onClick={() => setReading(!reading)}>{reading ? 'Close reader' : 'Open reader'}</button>
     {reading && <ReadingListReader listId={list.id} showSharedOrder={false} />}
   </fieldset>

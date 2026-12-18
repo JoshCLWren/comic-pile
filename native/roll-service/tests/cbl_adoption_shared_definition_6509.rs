@@ -14,8 +14,6 @@ use tower::ServiceExt;
 
 #[path = "fixtures/cbl/mixed_shared_adoption_6509.rs"]
 mod mixed_shared_adoption_6509;
-#[path = "fixtures/cbl/personal_graph_adoption.rs"]
-mod personal_graph_adoption;
 
 async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     let state = test_support::test_state(4)

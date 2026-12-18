@@ -60,35 +60,6 @@ fn global_cbl_fixture(name: &str) -> &'static str {
 }
 
 #[tokio::test]
-async fn upgraded_adoption_keeps_its_personal_mode_and_identity_after_preflight() {
-    use comicpile_roll_service::global_cbl::cutover::preflight;
-    let (state, _guard) = setup().await;
-    run_global_cbl_fixture(&state, global_cbl_fixture("equivalent_user2_first"))
-        .await
-        .unwrap();
-    let mut conn = state.pool.get().await.unwrap();
-    assert!(preflight(&mut conn).await.unwrap().is_empty());
-    conn.execute(
-        "UPDATE custom_cbl_lists SET mode = 'strict' WHERE id = 629002",
-        &[],
-    )
-    .await
-    .unwrap();
-    let source = "SELECT to_jsonb(s)::text FROM custom_cbl_source_links s WHERE s.custom_cbl_list_id = 629002";
-    let before: String = conn.query_one(source, &[]).await.unwrap().get(0);
-    let result = preflight(&mut conn).await.unwrap();
-    assert_eq!(result.len(), 1);
-    assert!(result[0].valid, "{result:?}");
-    assert_eq!(result[0].user_id, 628902);
-    assert_eq!(result[0].differences.len(), 1);
-    assert_eq!(result[0].differences[0].list_id, 629002);
-    assert_eq!(result[0].differences[0].personal, "strict");
-    assert_eq!(result[0].differences[0].template, "loose");
-    let after: String = conn.query_one(source, &[]).await.unwrap().get(0);
-    assert_eq!(before, after);
-}
-
-#[tokio::test]
 async fn migration_fixture_preserves_identity_order_customizations_and_source_revision() {
     let (state, _guard) = setup().await;
     run_global_cbl_fixture(&state, global_cbl_fixture("equivalent_user2_first"))
