@@ -38,13 +38,15 @@ pub(super) fn feature_groups(
         known: usize,
         total: usize,
     }
-    let mut by_namespace: BTreeMap<(String, String), Accum> = BTreeMap::new();
+    let mut by_namespace: BTreeMap<String, Accum> = BTreeMap::new();
     for (key, feature) in target {
-        let entry = by_namespace.entry(key.clone()).or_insert_with(|| Accum {
-            sources: BTreeSet::new(),
-            known: 0,
-            total: 0,
-        });
+        let entry = by_namespace
+            .entry(key.0.clone())
+            .or_insert_with(|| Accum {
+                sources: BTreeSet::new(),
+                known: 0,
+                total: 0,
+            });
         entry.total += 1;
         if known(key) {
             entry.known += 1;
@@ -54,9 +56,9 @@ pub(super) fn feature_groups(
             entry.sources.insert(source.to_string());
         }
     }
-    let mut groups: Vec<FeatureGroup> = by_namespace
+    by_namespace
         .into_iter()
-        .map(|((namespace, _), acc)| FeatureGroup {
+        .map(|(namespace, acc)| FeatureGroup {
             display_label: namespace_display_label(&namespace),
             namespace,
             sources: acc.sources.into_iter().collect(),
@@ -68,7 +70,5 @@ pub(super) fn feature_groups(
                 acc.known as f64 / acc.total as f64
             },
         })
-        .collect();
-    groups.sort_by(|a, b| a.namespace.cmp(&b.namespace));
-    groups
+        .collect()
 }

@@ -140,3 +140,31 @@ fn mixed_issue_groups_each_namespace_and_counts_coverage() {
         assert!(contribution.contribution > 0.0);
     }
 }
+
+#[test]
+fn same_namespace_combines_distinct_known_and_unknown_identities() {
+    let known = AffinityFeature::new("creator:writer", "person:a", "Writer A", "provider:a");
+    let unknown = AffinityFeature::new("creator:writer", "person:b", "Writer B", "provider:b");
+    let mut history: Vec<_> = [5.0, 5.0, 4.0]
+        .into_iter()
+        .enumerate()
+        .map(|(i, rating)| row(&format!("i{i}"), rating, i as i64, vec![known.clone()]))
+        .collect();
+    history.push(row("unrelated", 2.0, 30, vec![]));
+    let target = [known.clone(), unknown, known];
+
+    let pred = predict_affinity(&history, "target", &target, test_cfg());
+    assert_eq!(pred.status, AffinityStatus::Ready);
+    assert_eq!(pred.feature_groups.len(), 1);
+    let group = &pred.feature_groups[0];
+    assert_eq!(group.namespace, "creator:writer");
+    assert_eq!(group.known_features, 1);
+    assert_eq!(group.total_features, 2);
+    assert_eq!(group.coverage, 0.5);
+    assert_eq!(
+        group.sources,
+        vec!["provider:a".to_string(), "provider:b".to_string()]
+    );
+    assert_eq!(pred.contributions.len(), 1);
+    assert_eq!(pred.contributions[0].stable_id, "person:a");
+}
