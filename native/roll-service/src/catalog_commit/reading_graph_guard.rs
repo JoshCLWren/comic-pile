@@ -3,9 +3,17 @@
 use crate::{auth::AuthenticatedUser, db, ApiError};
 use serde_json::Value;
 
-/// Only a new series link on an overlap-participating Thread can remove
-/// its unambiguous volume key. Existing links and unrelated threads do
-/// not pay for a reading-graph snapshot in this transaction.
+pub(super) use crate::reading_graph::write_guard::shared_catalog::SharedIssueReaders;
+
+pub(super) fn issue_keys(rows: &[Value], provider: &str) -> Vec<String> {
+    rows.iter()
+        .filter(|row| row.get("provider").and_then(Value::as_str) == Some(provider))
+        .filter_map(|row| row["external_id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Detect when a new series link may remove the acting reader's existing
+/// overlap volume key, and capture that graph before applying the link.
 pub(super) async fn before_overlap_volume_change(
     tx: &tokio_postgres::Transaction<'_>,
     user: AuthenticatedUser,
