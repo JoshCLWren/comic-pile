@@ -258,6 +258,49 @@ describe('CblComicFinder', () => {
     expect(screen.getByTestId('cbl-comic-occurrence-7')).toHaveTextContent('position 1')
   })
 
+  it('uses a plain source label when occurrence names are metadata tags or raw paths', async () => {
+    const user = userEvent.setup()
+    identityReply = { data: identityResponse(['4000-1']) }
+    occurrencesReply = { data: {
+      comicvine_issue_id: '4000-1',
+      occurrences_total: 2,
+      lists_total: 2,
+      occurrences_offset: 0,
+      occurrences_limit: 50,
+      occurrences: [
+        occurrence({ list_id: 7, list_name: '[Marvel].cbl', source_path: '' }),
+        occurrence({
+          list_id: 8,
+          list_name: '/mnt/bigdata/CBL-ReadingLists',
+          source_path: '/mnt/bigdata/CBL-ReadingLists',
+          position: 4,
+        }),
+      ],
+    } }
+
+    renderFinder(
+      <CblComicFinder
+        issueId={5}
+        comicLabel="Ultimate Spider-Man #1"
+        backTo="/thread/3"
+        backLabel="Series"
+        testIdPrefix="cbl-comic"
+      />,
+    )
+    await user.click(screen.getByTestId('cbl-comic-open'))
+
+    const section = await screen.findByTestId('cbl-comic-occurrences')
+    const first = await within(section).findByTestId('cbl-comic-occurrence-7')
+    const second = await within(section).findByTestId('cbl-comic-occurrence-8')
+    for (const row of [first, second]) {
+      expect(row).toHaveTextContent('CBL source')
+      expect(row).not.toHaveTextContent('[Marvel]')
+      expect(row).not.toHaveTextContent('.cbl')
+      expect(row).not.toHaveTextContent('/mnt/bigdata')
+      expect(row).not.toHaveTextContent('CBL-ReadingLists')
+    }
+  })
+
   it('links each candidate to its source detail', async () => {
     const user = userEvent.setup()
     identityReply = { data: identityResponse(['4000-1']) }
