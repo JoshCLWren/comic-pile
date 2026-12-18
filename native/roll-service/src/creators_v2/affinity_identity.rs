@@ -261,7 +261,11 @@ pub(crate) fn tag_features_for_issue(
                     .map(|f| f.display_label.clone())
                     .unwrap_or_else(|| name.clone());
                 out.push(AffinityFeature::new_tag(
-                    namespace, stable_id, label, provenance, assigned_at,
+                    namespace,
+                    stable_id,
+                    label,
+                    provenance,
+                    assigned_at,
                 ));
             }
             None => out.push(AffinityFeature::new_tag(

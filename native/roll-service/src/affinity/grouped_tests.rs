@@ -323,7 +323,12 @@ fn tag_only_family_can_be_selected_when_creator_evidence_is_absent() {
             _ if t < 15 => (5.0, "char:y"),
             _ => (1.0, "char:y"),
         };
-        history.push(frow(&format!("issue-{t}"), rating, t, vec![feat("character", tag)]));
+        history.push(frow(
+            &format!("issue-{t}"),
+            rating,
+            t,
+            vec![feat("character", tag)],
+        ));
     }
     let report = affinity_backtest(&history, test_cfg());
     let creator_only = &report.families[0];
@@ -370,8 +375,7 @@ fn as_of_run_excludes_later_tag_assignments() {
     let mut trimmed = history.clone();
     for row in trimmed.iter_mut() {
         if row.rated_at < 14 {
-            row.features
-                .retain(|feature| feature.assigned_at.is_none());
+            row.features.retain(|feature| feature.assigned_at.is_none());
         }
     }
     let trimmed_report = affinity_backtest(&trimmed, test_cfg());

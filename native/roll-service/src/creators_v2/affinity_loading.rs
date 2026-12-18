@@ -41,9 +41,8 @@ use super::{
 };
 use crate::{
     affinity::{
-        affinity_backtest_retrospective, predict_affinity,
-        predict_affinity_retrospective, AffinityConfig, AffinityFeature, AffinityPrediction,
-        BacktestReport, RatedIssue,
+        affinity_backtest_retrospective, predict_affinity, predict_affinity_retrospective,
+        AffinityConfig, AffinityFeature, AffinityPrediction, BacktestReport, RatedIssue,
     },
     db::checkout,
     ApiError, AppState,

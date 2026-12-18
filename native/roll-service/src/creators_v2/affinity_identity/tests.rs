@@ -270,12 +270,7 @@ fn merged_tag_keeps_the_earliest_assignment_time() {
     };
     let merged = merge_tag_features(
         local,
-        tag_features_for_issue(
-            &[tagged],
-            &[],
-            &index,
-            normalize_manual_role,
-        ),
+        tag_features_for_issue(&[tagged], &[], &index, normalize_manual_role),
     );
     assert_eq!(merged.len(), 1);
     assert_eq!(merged[0].assigned_at, Some(1234));

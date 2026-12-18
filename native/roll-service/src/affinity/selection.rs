@@ -4,8 +4,8 @@ use super::engine::{apply_as_of, chronological, fit, pool_fold, prepare, Fit, Pr
 use super::metrics::{fold_metrics, FoldMetrics};
 use super::Pooling;
 use super::{
-    AffinityConfig, AFFINITY_FAMILIES, AffinityFamily, BacktestReport, BacktestStatus, FamilyReport,
-    RatedIssue, SelectedModel, MIN_BACKTEST_ROWS,
+    AffinityConfig, AffinityFamily, BacktestReport, BacktestStatus, FamilyReport, RatedIssue,
+    SelectedModel, AFFINITY_FAMILIES, MIN_BACKTEST_ROWS,
 };
 
 mod policy;
@@ -135,7 +135,6 @@ fn fit_design(
         .collect()
 }
 
-/// Assign whole groups (in order) to train/validation/test targeting
 /// Restrict one prepared row to the evidence of one family: features
 /// whose namespace the family does not allow are dropped. The row
 /// itself (rating, timestamp, identity) stays, so every family sees
@@ -148,7 +147,10 @@ fn restrict_row(row: &PreparedRow, family: AffinityFamily) -> PreparedRow {
 }
 
 /// Convert one family's `SplitOutcome` into a `FamilyReport`.
-fn family_report_from_outcome(family: AffinityFamily, outcome: Option<SplitOutcome>) -> FamilyReport {
+fn family_report_from_outcome(
+    family: AffinityFamily,
+    outcome: Option<SplitOutcome>,
+) -> FamilyReport {
     let fields: OutcomeFields = outcome.into();
     FamilyReport {
         family,
