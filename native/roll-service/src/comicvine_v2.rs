@@ -1549,8 +1549,8 @@ pub async fn confirm_identity(
 }
 
 /// Best-effort synchronous creator-credit hydration after a confirmed mapping
-/// commits. The provider key lookup stays at the mutation boundary; on failure
-/// the stored metadata is preserved and the user can retry explicitly.
+/// commits. Shared metadata persistence guards all affected reader graphs.
+/// On failure the metadata is preserved and the user can retry explicitly.
 ///
 /// Returns `None` when no credential is configured: no attempt was made, so
 /// the response must omit its hydration field and keep the frozen wire shape.
