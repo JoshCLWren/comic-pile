@@ -175,13 +175,13 @@ describe('cblSourcesApi canonical v2 catalog reads (#5712)', () => {
     client.get.mockResolvedValue({ id: 42 })
     await cblSourcesApi.detail(42, { offset: 10, limit: 100 })
     expect(client.get).toHaveBeenCalledWith('/v2/cblSources/42', {
-      params: { offset: 10, limit: 100 },
+      params: { offset: '10', limit: '100' },
     })
 
     client.get.mockResolvedValue({ occurrences: [] })
     await cblSourcesApi.findByComicvineIssue('4000-123', { limit: 25 })
     expect(client.get).toHaveBeenCalledWith('/v2/cblOccurrences', {
-      params: { filter: 'comicvine_issue_id:4000-123', limit: 25 },
+      params: { filter: 'comicvine_issue_id:4000-123', limit: '25' },
     })
   })
 })
