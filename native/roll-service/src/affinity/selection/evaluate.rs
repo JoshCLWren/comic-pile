@@ -272,7 +272,10 @@ pub(super) fn evaluate_family(
     // Creator-by-tag interactions are evaluated only for the combined family,
     // only for pairs with distinct historical support, and they replace the
     // winning candidate only when validation improves. At most a handful of
-    // columns can ever be added.
+    // columns can ever be added. The augmented fit carries the base
+    // candidate's validation-selected pooling, so the improvement gate
+    // isolates interaction value instead of conflating it with a pooling
+    // change: both sides of the comparison pool identically.
     if family == FeatureFamily::Combined {
         let pairs = interaction_pairs(&train);
         outcome.interaction_pairs = pairs.len();
@@ -281,7 +284,7 @@ pub(super) fn evaluate_family(
             let validation_augmented = with_interactions(&validation, &pairs);
             let test_augmented = with_interactions(&test, &pairs);
             let mut augmented_fit = fit(&train_augmented, cfg);
-            augmented_fit.pooling = Pooling::Mean;
+            augmented_fit.pooling = pooling;
             let design =
                 RidgeDesign::new(&train_augmented, &augmented_fit, &augmented_fit.namespaces);
             let coefs = fit_design(
@@ -312,7 +315,7 @@ pub(super) fn evaluate_family(
                 );
                 outcome = FamilyOutcome {
                     family,
-                    pooling: Pooling::Mean,
+                    pooling,
                     model: SelectedModel::CombinedInteractionRidge,
                     validation: augmented_validation,
                     test: augmented_test,
