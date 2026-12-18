@@ -50,7 +50,7 @@ pub fn canonical_openapi() -> utoipa::openapi::OpenApi {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{json, Value};
+    use serde_json::Value;
 
     fn document() -> Value {
         serde_json::to_value(canonical_openapi()).expect("canonical OpenAPI document")
@@ -830,13 +830,12 @@ mod tests {
         let patch_schema =
             &doc["components"]["schemas"][patch_ref.strip_prefix("#/components/schemas/").unwrap()];
         let patch_credits_prop = &patch_schema["properties"]["manual_creator_credits"];
-        assert_eq!(
+        assert!(
             patch_credits_prop["type"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .any(|t| t.as_str() == Some("array")),
-            true,
             "patch manual_creator_credits allows array"
         );
         assert_eq!(

@@ -2375,7 +2375,7 @@ mod tests {
         // Array with non-string item - the item is skipped but an error is added to check
         // The function may still succeed but check.is_clean() will be false
         let mut check_bad_array = Check::default();
-        let result = parse_patch(
+        let _result = parse_patch(
             &mut check_bad_array,
             Some(json!({"title": "Test", "update_mask": ["title", 1]})),
         );
