@@ -6,10 +6,11 @@
  * generated native types: components read these fields directly, so a native
  * rename has to be handled by the mapping below instead of leaking into the UI.
  */
-import type {
-  CompareCblSourcesResponse as CompareCblSourcesV2Response,
-  GetReadingListCblCandidatesResponse,
-} from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
+
+type CompareCblSourcesV2Response = components['schemas']['CblSourceComparisonResponse']
+type GetReadingListCblCandidatesResponse =
+  components['schemas']['ReadingListCblCandidatesResponse']
 
 export type CBLCoverageOrderStatus = 'same_order' | 'reordered' | 'not_comparable'
 

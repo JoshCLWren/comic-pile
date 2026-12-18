@@ -29,6 +29,8 @@ function entry(overrides: Partial<CBLAdoptionPreviewEntry>): CBLAdoptionPreviewE
     read_at: null,
     resolution_status: 'resolved_via_comicvine_canonical',
     is_duplicate_identity: false,
+    collection_excluded: false,
+    collection_exclusion_ids: [],
     ...overrides,
   }
 }

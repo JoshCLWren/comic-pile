@@ -8,10 +8,9 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.route(
-        "/api/v2/issues/{issue_id}/reader-context",
-        get(reader_context::get_issue_reader_context),
-    )
+    // The reader-context operation is mounted and documented by the
+    // `issue_read_state` family (#6757); this family keeps no separate mount.
+    router
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {

@@ -1003,35 +1003,10 @@ pub async fn issue_intelligence(
     })))
 }
 
-/// Schemas and bearer scheme for the issue intelligence read; the operation
-/// itself is published from its handler by [`contract_routes`] (#6761).
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    components(schemas(IssueIntelligence, Creator, StoryArc, RelatedDiscoveryGroup, RelatedIssue, ComicPileMatch)),
-    modifiers(&IssueSecurityAddon)
-)]
-pub struct ComicVineIssueApi;
-
 /// Mounts `GET /api/v2/issues/{issue_id}/comicvine` from its annotated handler,
 /// so the served route and the published contract are one declaration (#6761).
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(issue_intelligence))
-}
-
-struct IssueSecurityAddon;
-impl utoipa::Modify for IssueSecurityAddon {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        if let Some(components) = openapi.components.as_mut() {
-            components.add_security_scheme(
-                "HTTPBearer",
-                utoipa::openapi::security::SecurityScheme::Http(
-                    utoipa::openapi::security::Http::new(
-                        utoipa::openapi::security::HttpAuthScheme::Bearer,
-                    ),
-                ),
-            );
-        }
-    }
 }
 
 #[cfg(test)]

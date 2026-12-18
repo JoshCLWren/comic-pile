@@ -18,7 +18,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio_postgres::Row;
-use utoipa::{IntoParams, OpenApi, ToSchema};
+use utoipa::{IntoParams, ToSchema};
 
 /// Python `MAX_FOLDER_LENGTH`, measured in characters.
 const MAX_FOLDER_LENGTH: usize = 1000;
@@ -98,19 +98,6 @@ pub struct CBLErrorDetail {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct CBLErrorResponse {
     pub detail: CBLErrorDetail,
-}
-
-/// Global dependency-acquisition outage shape.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CBLDatabaseUnavailableDetail {
-    pub code: String,
-    pub message: String,
-    pub status: String,
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct CBLDatabaseUnavailableResponse {
-    pub error: CBLDatabaseUnavailableDetail,
 }
 
 /// FastAPI/Pydantic validation error item shape (422).
@@ -637,13 +624,14 @@ fn normalize_query(raw: Option<&str>) -> Result<Option<String>, CatalogError> {
     path = "/api/v1/issue-identity/cbl-sources/folders",
     params(CBLFolderListQuery),
     responses(
-        (status = 200, body = CBLFolderListingResponse),
-        (status = 400, body = CBLErrorResponse),
-        (status = 404, body = CBLErrorResponse),
-        (status = 422, body = ValidationErrorResponse),
-        (status = 503, body = CBLErrorResponse),
+        (status = 200, description = "Folder listing with breadcrumbs and list counts", body = CBLFolderListingResponse),
+        (status = 400, description = "Invalid folder path", body = CBLErrorResponse),
+        (status = 404, description = "Folder not found", body = CBLErrorResponse),
+        (status = 422, description = "Query failed validation", body = ValidationErrorResponse),
+        (status = 503, description = "CBL catalog temporarily unavailable", body = CBLErrorResponse),
     ),
     tag = "issue-identity",
+    security(("HTTPBearer" = []))
 )]
 pub async fn list_cbl_source_folders(
     _user: AuthenticatedUser,
@@ -681,13 +669,14 @@ pub async fn list_cbl_source_folders(
     path = "/api/v1/issue-identity/cbl-sources/browse",
     params(CBLCatalogBrowseQuery),
     responses(
-        (status = 200, body = CBLCatalogBrowseResponse),
-        (status = 400, body = CBLErrorResponse),
-        (status = 404, body = CBLErrorResponse),
-        (status = 422, body = ValidationErrorResponse),
-        (status = 503, body = CBLErrorResponse),
+        (status = 200, description = "Browsed or searched CBL catalog page", body = CBLCatalogBrowseResponse),
+        (status = 400, description = "Invalid folder path", body = CBLErrorResponse),
+        (status = 404, description = "Folder not found", body = CBLErrorResponse),
+        (status = 422, description = "Query failed validation", body = ValidationErrorResponse),
+        (status = 503, description = "CBL catalog temporarily unavailable", body = CBLErrorResponse),
     ),
     tag = "issue-identity",
+    security(("HTTPBearer" = []))
 )]
 pub async fn browse_cbl_source_catalog(
     _user: AuthenticatedUser,
@@ -764,21 +753,11 @@ pub async fn browse_cbl_source_catalog(
     }
 }
 
-#[derive(OpenApi)]
-#[openapi(
-    paths(list_cbl_source_folders, browse_cbl_source_catalog),
-    components(schemas(
-        CBLCatalogListItem,
-        CBLSourceFolder,
-        CBLBreadcrumb,
-        CBLFolderListingResponse,
-        CBLCatalogBrowseResponse,
-        CBLErrorDetail,
-        CBLErrorResponse,
-        CBLDatabaseUnavailableDetail,
-        CBLDatabaseUnavailableResponse,
-        ValidationErrorItem,
-        ValidationErrorResponse,
-    ))
-)]
-pub struct CblCatalogApi;
+/// Mounts the two issue-identity CBL catalog reads from their annotated
+/// handlers, so the served routes and the published same-path contract are
+/// one declaration (#6761).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(list_cbl_source_folders))
+        .routes(utoipa_axum::routes!(browse_cbl_source_catalog))
+}

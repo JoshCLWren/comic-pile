@@ -2,19 +2,7 @@ import { getCredentialGeneration } from './api'
 import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
-import {
-  CBL_OCCURRENCES_PATH,
-  CBL_SOURCES_PATH,
-  encodeSourcePageToken,
-  sourceFilter,
-  type SourceBrowseParams,
-} from './cblSourcesQuery'
-
-import type {
-  CompareCblSourcesRequest as CompareCblSourcesV2Request,
-  CompareCblSourcesResponse as CompareCblSourcesV2Response,
-  GetReadingListCblCandidatesResponse,
-} from '../generated/nativeV2Client'
+import { encodeSourcePageToken, sourceFilter } from './cblSourcesQuery'
 import {
   mapCandidatesResponse,
   mapComparisonResponse,
@@ -22,22 +10,13 @@ import {
   type CBLSourceComparisonResponse,
 } from './api-cbl-sources-compare'
 
-export interface CBLSourceListDiscoveryItem {
-  id: number
-  name: string
-  source_path: string
-  source_repository: string
-  declared_issue_count: number | null
-  content_hash: string
-  revision_sha: string
-}
+export type CBLSourceListDiscoveryItem = components['schemas']['CblSourceListDiscoveryItem']
 
 /**
- * One source list row inside the shared catalog. Structurally identical to the
- * Add-material discovery item, but produced by the folder/search catalog
- * endpoints so a browse page can be addressed by folder and page number.
+ * One source list row inside the shared catalog, as the v2 List collection
+ * returns it. Same fields as the discovery item, but owned by the v2 contract.
  */
-export type CBLCatalogListItem = CBLSourceListDiscoveryItem
+export type CBLCatalogListItem = components['schemas']['CBLCatalogListItem']
 
 /** One immediate child folder of a shared catalog folder. */
 export interface CBLSourceFolder {
@@ -54,23 +33,7 @@ export interface CBLBreadcrumb {
 }
 
 /** One page of folder contents or catalog-wide search results. */
-export interface CBLCatalogBrowsePage {
-  scope: 'folder' | 'search'
-  folder: string
-  query: string | null
-  breadcrumbs: CBLBreadcrumb[]
-  folders: CBLSourceFolder[]
-  items: CBLCatalogListItem[]
-  page: number
-  page_size: number
-  /** Full match total for the applied folder/search scope, not this page's size. */
-  total: number
-  /** Whole active shared-catalog total used as the denominator for searches. */
-  catalog_total: number
-  total_pages: number
-  has_next: boolean
-  has_previous: boolean
-}
+export type CBLCatalogBrowsePage = components['schemas']['CBLCatalogBrowseResponse']
 
 /** Immediate subfolders of one catalog folder, with breadcrumbs and counts. */
 export interface CBLFolderListing {
@@ -81,54 +44,19 @@ export interface CBLFolderListing {
   total_list_count: number
 }
 
-export interface CBLSourceEntryDetail {
-  position: number
-  series_name: string
-  issue_number: string
-  volume_year: number | null
-  publication_year: number | null
-  comicvine_issue_id: string | null
-  comicvine_volume_id: string | null
-}
+export type CBLSourceEntryDetail = components['schemas']['CblSourceEntryDetail']
 
-export interface CBLSourceListDetail {
-  id: number
-  name: string
-  source_path: string
-  source_repository: string
-  source_ref: string
-  declared_issue_count: number | null
-  content_hash: string
-  revision_sha: string
-  entries_total: number
-  entries_offset: number
-  entries_limit: number
-  entries: CBLSourceEntryDetail[]
-}
+export type CBLSourceListDetail = components['schemas']['CblSourceListDetail']
 
-export interface CBLComicvineOccurrence {
-  list_id: number
-  list_name: string
-  source_path: string
-  source_repository: string
-  source_ref: string
-  revision_sha: string
-  position: number
-  series_name: string
-  issue_number: string
-  volume_year: number | null
-  publication_year: number | null
-  comicvine_issue_id: string
-  comicvine_volume_id: string | null
-}
+export type CBLComicvineOccurrence = components['schemas']['CblComicvineOccurrence']
 
-export interface CBLComicvineOccurrencePage {
-  comicvine_issue_id: string
-  occurrences_total: number
-  lists_total: number
-  occurrences_offset: number
-  occurrences_limit: number
-  occurrences: CBLComicvineOccurrence[]
+export type CBLComicvineOccurrencePage = components['schemas']['CblComicvineOccurrencePage']
+
+/** Optional paging bounds accepted by the shared-occurrence read. */
+interface CblOccurrenceQuery {
+  filter: string
+  offset?: string
+  limit?: string
 }
 
 export type {
@@ -147,65 +75,9 @@ export type CBLSourceReadingListRelationship =
 export type CBLSourceReadingListRelationshipsResponse =
   components['schemas']['CblSourceReadingListRelationshipsResponse']
 
-export type CBLAdoptionClass = 'existing' | 'missing_importable' | 'ambiguous_unresolved'
-export type CBLAdoptionDecision =
-  | 'included_existing'
-  | 'would_create_missing'
-  | 'awaiting_opt_in'
-  | 'excluded'
-  | 'unresolved'
+export type CBLAdoptionPreviewEntry = components['schemas']['CblAdoptionEntryResponse']
 
-export interface CBLAdoptionPreviewEntry {
-  collection_excluded?: boolean
-  collection_exclusion_reason?: string | null
-  collection_exclusion_ids?: number[]
-  cbl_position: number
-  cbl_entry_id: number
-  series_name: string
-  issue_number: string
-  series_group_id: string
-  volume_year?: number | null
-  publication_year?: number | null
-  adoption_class: CBLAdoptionClass
-  adoption_decision: CBLAdoptionDecision
-  adopted: boolean
-  comicvine_issue_id: string | null
-  comicvine_series_id: string | null
-  series_provider: string | null
-  series_external_id: string | null
-  resolved_issue_id: number | null
-  canonical_issue_id: number | null
-  read_status: string | null
-  read_at: string | null
-  resolution_status: string
-  is_duplicate_identity: boolean
-}
-
-export interface CBLAdoptionPreview {
-  source: {
-    source_list_id: number
-    source_repository: string
-    source_path: string
-    content_hash: string
-    revision_sha: string
-  }
-  total_positions: number
-  entries: CBLAdoptionPreviewEntry[]
-  summary: {
-    reused_existing_count: number
-    missing_would_create_count: number
-    excluded_count: number
-    unresolved_count: number
-    awaiting_opt_in_count: number
-    final_adopted_count: number
-    final_adopted_order: number[]
-    reused_existing_positions: number[]
-    missing_would_create_positions: number[]
-    excluded_positions: number[]
-    unresolved_positions: number[]
-    awaiting_opt_in_positions: number[]
-  }
-}
+export type CBLAdoptionPreview = components['schemas']['CblAdoptionPreviewResponse']
 
 /**
  * Result of a source-linked CBL adoption commit (#4022).
@@ -290,16 +162,7 @@ export function createCblSourcesApi(client: HttpClient) {
         include ? 'include' : 'exclude',
       ]),
     )
-    type CommitSourcePayload = {
-      entry_decisions: Record<string, string>
-      series_decisions: never[]
-      series_overrides: Array<{ cbl_position: number; decision: 'include' | 'exclude' }>
-      overlap_decisions: CBLOverlapDecision[]
-      content_hash: string
-      revision_sha: string
-      list_version?: number | null
-      idempotency_key?: string | null
-    }
+    type CommitSourcePayload = components['schemas']['CblAdoptionCommitRequest']
     const payload: CommitSourcePayload = {
       entry_decisions: entryDecisions,
       series_decisions: [],
@@ -323,16 +186,15 @@ export function createCblSourcesApi(client: HttpClient) {
      * existing picker contract stays an array.
      */
     discover: async (query: string, limit = 25) => {
-      const page = await client.get<CBLCatalogBrowsePage>(CBL_SOURCES_PATH, {
-        params: {
+      const page = await typedOperation(client, 'get', '/api/v2/cblSources', {
+        query: {
           filter: query.trim() ? `q:${query.trim()}` : 'all',
           order_by: 'name',
-          page_size: limit,
+          page_size: String(limit),
         },
       })
-      // SAFETY: `CBLCatalogListItem` is a structural alias of
-      // `CBLSourceListDiscoveryItem`, so the List `items` already have the
-      // caller's discovery contract without a cast.
+      // `CBLCatalogListItem` is the List projection of the same discovery
+      // contract, so the picker receives its array without a cast.
       return page.items
     },
     /**
@@ -348,49 +210,50 @@ export function createCblSourcesApi(client: HttpClient) {
       const page = options.page ?? 1
       const pageSize = options.pageSize ?? 50
       const filter = sourceFilter(options)
-      const params: SourceBrowseParams = {
-        filter,
-        order_by: 'name',
-        page_size: pageSize,
-      }
-      if (page > 1) {
-        params.page_token = encodeSourcePageToken(page, filter, 'name', pageSize)
-      }
-      return client.get<CBLCatalogBrowsePage>(CBL_SOURCES_PATH, { params })
+      const query = { filter, order_by: 'name', page_size: String(pageSize) }
+      if (page <= 1) return typedOperation(client, 'get', '/api/v2/cblSources', { query })
+      const pageToken = encodeSourcePageToken(page, filter, 'name', pageSize)
+      return typedOperation(client, 'get', '/api/v2/cblSources', {
+        query: { ...query, page_token: pageToken },
+      })
     },
     /** Read one shared source list and its ordered occurrences (read-only). */
     detail: (listId: number, options?: { offset?: number; limit?: number }) =>
-      client.get<CBLSourceListDetail>(`${CBL_SOURCES_PATH}/${listId}`, {
-        params: options,
+      typedOperation(client, 'get', '/api/v2/cblSources/{source_id}', {
+        path: { source_id: listId },
+        query: options && {
+          offset: options.offset === undefined ? undefined : String(options.offset),
+          limit: options.limit === undefined ? undefined : String(options.limit),
+        },
       }),
     /** Find every shared source occurrence that holds one exact Comic Vine issue ID. */
     findByComicvineIssue: (
       comicvineIssueId: string,
       options?: { offset?: number; limit?: number },
-    ) =>
-      client.get<CBLComicvineOccurrencePage>(CBL_OCCURRENCES_PATH, {
-        params: {
-          filter: `comicvine_issue_id:${comicvineIssueId}`,
-          ...options,
-        },
-      }),
+    ) => {
+      const query: CblOccurrenceQuery = { filter: `comicvine_issue_id:${comicvineIssueId}` }
+      if (options?.offset !== undefined) query.offset = String(options.offset)
+      if (options?.limit !== undefined) query.limit = String(options.limit)
+      return typedOperation(client, 'get', '/api/v2/cblOccurrences', { query })
+    },
     /** Rank shared sources by distinct coverage and relative order. */
     compare: async (comicvineIssueIds: string[], limit = 50) => {
-      const response = await client.post<
-        CompareCblSourcesV2Response,
-        CompareCblSourcesV2Request['body']
-      >(
-        '/v2/cblSources:compare',
-        { comicvine_issue_ids: comicvineIssueIds },
-        { params: { limit: String(limit) } },
-      )
+      const response = await typedOperation(client, 'post', '/api/v2/cblSources:compare', {
+        query: { limit: String(limit) },
+        body: { comicvine_issue_ids: comicvineIssueIds },
+      })
       return mapComparisonResponse(response)
     },
     /** Compare one owned Reading List's confirmed identities to shared sources. */
     readingListCandidates: async (listId: number, pageSize = 50) => {
-      const response = await client.get<GetReadingListCblCandidatesResponse>(
-        `/v2/reading-lists/${listId}/cblCandidates`,
-        { params: { page_size: String(pageSize) } },
+      const response = await typedOperation(
+        client,
+        'get',
+        '/api/v2/reading-lists/{list_id}/cblCandidates',
+        {
+          path: { list_id: listId },
+          query: { page_size: String(pageSize) },
+        },
       )
       return mapCandidatesResponse(response)
     },
@@ -400,7 +263,9 @@ export function createCblSourcesApi(client: HttpClient) {
      * the kebab path the v1 route served is no longer served.
      */
     preview: (listId: number) =>
-      client.get<CBLAdoptionPreview>(`${CBL_SOURCES_PATH}/${listId}/adoptionPreview`),
+      typedOperation(client, 'get', '/api/v2/cblSources/{source_id}/adoptionPreview', {
+        path: { source_id: listId },
+      }),
     /**
      * Read the reader's own adopted definitions that match, overlap or are
      * explicitly linked to one shared CBL source (#6946). Read-only: the
@@ -417,7 +282,10 @@ export function createCblSourcesApi(client: HttpClient) {
      * method rides the `{source_id}` segment, so the path is not kebab.
      */
     plan: (listId: number, choices: CBLAdoptionPlanChoices) =>
-      client.post<CBLAdoptionPreview>(`${CBL_SOURCES_PATH}/${listId}:planAdoption`, choices),
+      typedOperation(client, 'post', '/api/v2/cblSources/{source_id}:planAdoption', {
+        path: { source_id: listId },
+        body: choices,
+      }),
     /**
      * Source-linked, owner-scoped upsert into the reader's canonical Reading
      * List (#4022). The first add creates the owned list; an exact repeat or a
@@ -435,22 +303,30 @@ export function createCblSourcesApi(client: HttpClient) {
       preview: CBLAdoptionPreview,
       choices: CBLAdoptionPlanChoices,
     ) =>
-      client.post<CBLAdoptionCommitResult>(
-        `/v2/reading-lists/${listId}/adoption-commits`,
-        commitPayload(preview, choices),
-        { timeout: 60_000, skipAuthRefresh: true, requiredCredentialGeneration: getCredentialGeneration() },
-      ),
+      typedOperation(client, 'post', '/api/v2/reading-lists/{list_id}/adoption-commits', {
+        path: { list_id: listId },
+        body: commitPayload(preview, choices),
+        config: {
+          timeout: 60_000,
+          skipAuthRefresh: true,
+          requiredCredentialGeneration: getCredentialGeneration(),
+        },
+      }),
     /** @deprecated Use `commitSource`; the source-linked upsert is also an update. */
     commitNew: (
       listId: number,
       preview: CBLAdoptionPreview,
       choices: CBLAdoptionPlanChoices,
     ) =>
-      client.post<CBLAdoptionCommitResult>(
-        `/v2/reading-lists/${listId}/adoption-commits`,
-        commitPayload(preview, choices),
-        { timeout: 60_000, skipAuthRefresh: true, requiredCredentialGeneration: getCredentialGeneration() },
-      ),
+      typedOperation(client, 'post', '/api/v2/reading-lists/{list_id}/adoption-commits', {
+        path: { list_id: listId },
+        body: commitPayload(preview, choices),
+        config: {
+          timeout: 60_000,
+          skipAuthRefresh: true,
+          requiredCredentialGeneration: getCredentialGeneration(),
+        },
+      }),
   }
 }
 
