@@ -52,18 +52,6 @@ export interface DiceFaceArt {
 }
 
 /**
- * Presentation-only launch context captured once per accepted activation
- * (#7234). `x`/`y` are normalized local activation coordinates in [-1, 1]
- * (0,0 for keyboard/assistive activation) and `seed` mixes them with fresh
- * entropy. Nothing here is sent to the API.
- */
-export interface DiceLaunchContext {
-  x: number
-  y: number
-  seed: number
-}
-
-/**
  * One authoritative spin command. A new `token` starts exactly one spin; the
  * renderer reports the same token back when the commanded face is settled.
  */
@@ -73,8 +61,6 @@ export interface DiceSpinCommand {
   issueId?: number | null
   threadId?: number | null
   identityLabel?: string | null
-  /** Stable launch context for the draw whose landing sequence owns this step. */
-  launch?: DiceLaunchContext | null
 }
 
 export interface Dice3DProps {
@@ -97,8 +83,6 @@ export interface Dice3DProps {
   cameraDistance?: number
   /** Authoritative spin-to-face command from the Roll offer response (#6046). */
   spin?: DiceSpinCommand | null
-  /** Stable seeded launch context for the in-flight draw (#7234). */
-  launch?: DiceLaunchContext | null
   /** Fired once per spin token when the exact face is front-facing and upright. */
   onSettled?: ((token: number, face: number) => void) | null
   /** Reduced motion skips idle motion and settles without a decorative spin. */
