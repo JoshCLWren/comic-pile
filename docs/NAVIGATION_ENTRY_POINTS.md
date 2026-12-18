@@ -7,7 +7,7 @@ points for pages that are not direct nav items.
 
 | Route | Entry point | Decision |
 | --- | --- | --- |
-| `/cbl-sources` | The `CBL sources` item in the More page and the `CBL sources` link in the primary navigation, plus links in the CBL comparison/source panels | CBL sources browse trusted reading-order sources and adopt them into Reading Lists. It is not a top-level browse destination beyond that link; do not add a competing nav item. |
+| `/cbl-sources` | The Reading Lists → Discover browser, links in the CBL comparison/source panels, and retained deep links | CBL sources browse trusted reading-order sources and adopt them into Reading Lists. Discover is the browse destination; `/cbl-sources` stays as a deep-link route, so do not add a competing nav item. |
 | `/analytics` | Redirect to `/` only | The orphaned Analytics page was deleted in #5446 and its uncalled `GET /api/v2/analytics/metrics` endpoint was retired in this slice. Old bookmarks still land on Roll. |
 
 `/crossovers`, `/crossovers/:group` and the `/continuity-plans...` pages are
