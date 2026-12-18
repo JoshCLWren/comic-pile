@@ -125,7 +125,7 @@ A green or ready PR must not monopolize a worker. When another executable issue 
 
 ## Product acceptance for parent PRDs and epics
 
-Parent PRDs and epics are not autonomous factory implementation or acceptance targets. Integrated parent product acceptance is human/interactive controlled.
+Parent PRDs and epics are not autonomous factory implementation or acceptance targets. The interactive agent reconciles evidence and closes satisfied parents. Follow the evidence and browser handoff guidance in `docs/PRODUCT_ACCEPTANCE_PROTOCOL.md` before requesting any fresh live check.
 
 Factories may implement explicitly scoped child issues and may produce focused evidence that a human/interactive acceptance run can later use. They must not select the parent, post the final `<!-- product-acceptance:v1 -->` verdict as the deciding authority, label the parent `ralph-status:done`, or close the parent based on their own integrated acceptance judgment.
 
