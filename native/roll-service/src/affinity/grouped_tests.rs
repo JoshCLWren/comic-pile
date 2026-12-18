@@ -240,3 +240,157 @@ fn validation_selects_signed_extrema_for_large_cast_without_test_leakage() {
     assert_eq!(tied.pooling, Pooling::Mean);
     assert_eq!(tied.selected_model, SelectedModel::PersonalMean);
 }
+
+// ---------------------------------------------------------------------------
+// #7171 family comparison: creator-only, tag-only, combined and
+// personal-baseline families on identical chronological folds.
+
+fn frow(issue: &str, rating: f64, t: i64, features: Vec<AffinityFeature>) -> RatedIssue {
+    RatedIssue {
+        issue_id: issue.to_string(),
+        rating,
+        rated_at: t,
+        batch_id: None,
+        series_id: None,
+        features,
+    }
+}
+
+fn tfeat(namespace: &str, stable_id: &str, assigned_at: Option<i64>) -> AffinityFeature {
+    AffinityFeature::new_tag(namespace, stable_id, stable_id, "test", assigned_at)
+}
+
+/// Twenty rows: the first half likes `creator:writer`/`person:a`, the
+/// second half dislikes it; a `character`/`char:x` tag rides along in
+/// every row without any predictive pattern.
+fn family_mixed_history() -> Vec<RatedIssue> {
+    let mut history = Vec::new();
+    for t in 0..20i64 {
+        let (rating, features) = if t < 12 {
+            (5.0, vec![feat("creator:writer", "person:a")])
+        } else {
+            (1.0, vec![feat("creator:writer", "person:a")])
+        };
+        let mut features = features;
+        features.push(feat("character", "char:x"));
+        history.push(frow(&format!("issue-{t}"), rating, t, features));
+    }
+    history
+}
+
+#[test]
+fn family_backtest_compares_four_families_on_identical_folds() {
+    let report = affinity_backtest(&family_mixed_history(), test_cfg());
+    assert_eq!(report.status, BacktestStatus::Completed);
+    assert_eq!(report.families.len(), 4);
+    for (index, family) in report.families.iter().enumerate() {
+        assert_eq!(family.family, AFFINITY_FAMILIES[index]);
+        assert_eq!(family.train_rows, report.train_rows);
+        assert_eq!(family.validation_rows, report.validation_rows);
+        assert_eq!(family.test_rows, report.test_rows);
+    }
+    // The top-level report is the combined family: its test metrics are
+    // the untouched test metrics of the combined selection.
+    let combined = &report.families[2];
+    assert_eq!(report.selected_model, combined.model);
+    assert_eq!(report.validation_mae, combined.validation_mae);
+    assert_eq!(report.validation_rmse, combined.validation_rmse);
+    assert_eq!(report.test_mae, combined.test_mae);
+    assert_eq!(report.test_rmse, combined.test_rmse);
+    assert_eq!(report.validation_coverage, combined.validation_coverage);
+    assert_eq!(report.test_coverage, combined.test_coverage);
+    // Every family's test metrics come from its own validation-selected
+    // model; all four families share the same fold partition.
+    for family in &report.families {
+        assert!(family.validation_mae.is_some());
+        assert!(family.test_mae.is_some());
+        assert!(family.validation_coverage.is_some());
+        assert!(family.test_coverage.is_some());
+    }
+}
+
+#[test]
+fn tag_only_family_can_be_selected_when_creator_evidence_is_absent() {
+    // Twenty rows; only a tag feature exists. The tag alone separates
+    // the ratings, so the tag-only family may select a tag model while
+    // the creator-only family has no creator evidence at all.
+    let mut history = Vec::new();
+    for t in 0..20i64 {
+        let (rating, features) = if t < 12 {
+            (5.0, vec![feat("character", "char:x")])
+        } else {
+            (1.0, vec![feat("character", "char:x")])
+        };
+        history.push(frow(&format!("issue-{t}"), rating, t, features));
+    }
+    let report = affinity_backtest(&history, test_cfg());
+    let creator_only = &report.families[0];
+    let tag_only = &report.families[1];
+    // No creator evidence: the creator-only family degenerates to the
+    // personal baseline, so tag-only is the only family that can win.
+    assert_eq!(creator_only.model, SelectedModel::PersonalMean);
+    assert_ne!(tag_only.model, SelectedModel::PersonalMean);
+    assert!(matches!(
+        tag_only.model,
+        SelectedModel::SemanticMeanEqual
+            | SelectedModel::CombinedMeanRidge
+            | SelectedModel::LearnedNamespaces
+            | SelectedModel::SingleNamespace(_)
+    ));
+}
+
+#[test]
+fn fixture_where_tags_lose_keeps_the_creator_model() {
+    // Creator signal only; a constant, non-predictive tag rides along
+    // in every row. The combined family must not be pushed to a tag
+    // model by that noise.
+    let report = affinity_backtest(&family_mixed_history(), test_cfg());
+    let creator_only = &report.families[0];
+    let combined = &report.families[2];
+    assert_eq!(combined.model, creator_only.model);
+}
+
+#[test]
+fn as_of_run_excludes_later_tag_assignments() {
+    // The `character`/`char:x` tag is assigned at t=10, after the
+    // ratings of rows 0..=9. The as-of run must hide it there; the
+    // retrospective run must keep it and label itself retrospective.
+    let mut history = Vec::new();
+    for t in 0..20i64 {
+        let (rating, features) = if t < 12 {
+            (5.0, vec![])
+        } else {
+            (1.0, vec![])
+        };
+        let mut features = features;
+        features.push(tfeat("character", "char:x", Some(10)));
+        history.push(frow(&format!("issue-{t}"), rating, t, features));
+    }
+    let as_of = affinity_backtest(&history, test_cfg());
+    assert!(!as_of.retrospective);
+    // The as-of run equals the same history with the later tag
+    // assignments removed from the earlier rows.
+    let mut trimmed = history.clone();
+    for row in trimmed.iter_mut() {
+        if row.rated_at < 10 {
+            row.features
+                .retain(|feature| feature.assigned_at.is_none());
+        }
+    }
+    let trimmed_report = affinity_backtest(&trimmed, test_cfg());
+    assert_eq!(as_of, trimmed_report);
+    // The retrospective run keeps the tag for every row and is
+    // separately labelled.
+    let retrospective = affinity_backtest_retrospective(&history, test_cfg());
+    assert!(retrospective.retrospective);
+    assert_ne!(retrospective, as_of);
+    // Every row keeps the tag in the retrospective run, so the
+    // tag-only family reports tag evidence in all folds.
+    let tag_only = &retrospective.families[1];
+    assert!(tag_only.validation_coverage.unwrap() > 0.0);
+    assert!(tag_only.test_coverage.unwrap() > 0.0);
+    // In the as-of run the tag is absent for rows 0..=9, so those
+    // rows carry no tag evidence.
+    let as_of_tag_only = &as_of.families[1];
+    assert!(as_of_tag_only.validation_coverage.unwrap() < tag_only.validation_coverage.unwrap());
+}
