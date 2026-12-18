@@ -907,18 +907,6 @@ export default function CblBrowserPage() {
 
       {deepLinkedListId !== null ? (
         <div className="space-y-4">
-          <CblSourceDetailPanel
-            listId={deepLinkedListId}
-            {...(isObject(location.state) && isString(location.state.from)
-              ? {}
-              : {
-                  backHref: browseHref(folder, submittedQuery, page, discover),
-                  // `CblSourceDetailPanel` already prefixes "Back to", so the
-                  // label is the destination only — at the root too.
-                  backLabel: 'results',
-                })}
-          />
-
           {previewError && (
             <p role="alert" className="text-sm text-[var(--theme-danger)]">
               {previewError}
@@ -1183,6 +1171,18 @@ export default function CblBrowserPage() {
           )}
         </section>
       )}
+
+          <CblSourceDetailPanel
+            listId={deepLinkedListId}
+            {...(isObject(location.state) && isString(location.state.from)
+              ? {}
+              : {
+                  backHref: browseHref(folder, submittedQuery, page, discover),
+                  // `CblSourceDetailPanel` already prefixes "Back to", so the
+                  // label is the destination only — at the root too.
+                  backLabel: 'results',
+                })}
+          />
         </div>
       ) : (
         <>
