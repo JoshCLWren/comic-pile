@@ -1303,37 +1303,6 @@
         ],
         "type": "object"
       },
-      "CBLDatabaseUnavailableDetail": {
-        "description": "Global dependency-acquisition outage shape.",
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "status"
-        ],
-        "type": "object"
-      },
-      "CBLDatabaseUnavailableResponse": {
-        "properties": {
-          "error": {
-            "$ref": "#/components/schemas/CBLDatabaseUnavailableDetail"
-          }
-        },
-        "required": [
-          "error"
-        ],
-        "type": "object"
-      },
       "CBLErrorDetail": {
         "description": "Error detail for catalog-originated failures (400/404/503).",
         "properties": {
@@ -19455,66 +19424,6 @@
         ]
       }
     },
-    "/api/v1/issue-identity/cbl/{list_id}/reading-graph-preview": {
-      "post": {
-        "description": "Preview the prospective reading graph for a CBL selection (read-only).\n\nThe graph comes from the same Option E evaluator and cycle validator that\nexecute the reader's saved lists. It never writes list membership, issue\nstatus, or an overlap decision.\n\nArgs:\n    list_id: Shared CBL source list being adopted or updated.\n    payload: Included source positions, prior answers, and optional list\n        to preview as updated instead of newly added.\n    current_user: Authenticated reader whose existing lists are included.\n    db: Async database session for the request.\n\nReturns:\n    Prospective series nodes, overlap questions with both choice effects,\n    the issue directory with active blockers, and any cycle rejection.",
-        "operationId": "preview_cbl_reading_graph_api_v1_issue_identity_cbl__list_id__reading_graph_preview_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "list_id",
-            "required": true,
-            "schema": {
-              "title": "List Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReadingGraphPreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadingGraphPreview"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Preview Cbl Reading Graph",
-        "tags": [
-          "dependencies",
-          "dependencies",
-          "issue-identity"
-        ]
-      }
-    },
     "/api/v1/issues/{issue_id}/dependencies": {
       "get": {
         "description": "Return owner-scoped incoming and outgoing dependency edges for one issue. Edges whose other endpoint the reader does not own are omitted; two bounded edge queries, no per-row fan-out.",
@@ -21971,6 +21880,16 @@
             "description": "Zero-based offset",
             "in": "query",
             "name": "offset",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Owned issue whose confirmed ComicVine context ranks the provider rows",
+            "in": "query",
+            "name": "issue_id",
             "required": false,
             "schema": {
               "format": "int32",
