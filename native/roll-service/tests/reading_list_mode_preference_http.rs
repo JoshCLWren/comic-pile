@@ -22,7 +22,11 @@ async fn database() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
     (state, guard)
 }
 
-async fn list_mode(state: &Arc<AppState>, reader: &global_cbl_common::Reader, list_id: i64) -> Value {
+async fn list_mode(
+    state: &Arc<AppState>,
+    reader: &global_cbl_common::Reader,
+    list_id: i64,
+) -> Value {
     let (status, list) = authed(
         state,
         "GET",
@@ -79,7 +83,12 @@ async fn explicit_preference_governs_new_manual_and_adopted_lists() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{adopted}");
-    let list = list_mode(&state, &chooser, adopted["custom_cbl_list_id"].as_i64().unwrap()).await;
+    let list = list_mode(
+        &state,
+        &chooser,
+        adopted["custom_cbl_list_id"].as_i64().unwrap(),
+    )
+    .await;
     assert_eq!(list["mode"], "loose");
 
     // A reader without the preference keeps every existing default: the
@@ -109,7 +118,12 @@ async fn explicit_preference_governs_new_manual_and_adopted_lists() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{adopted}");
-    let list = list_mode(&state, &unset, adopted["custom_cbl_list_id"].as_i64().unwrap()).await;
+    let list = list_mode(
+        &state,
+        &unset,
+        adopted["custom_cbl_list_id"].as_i64().unwrap(),
+    )
+    .await;
     assert_eq!(
         list["mode"], "strict",
         "an unset preference keeps the template-seeded adoption default (#7227)"
