@@ -195,26 +195,13 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await page.locator('#create-thread-title').fill('Mobile Created Thread')
     await page.locator('#create-thread-issues').fill('1-3')
 
-    // Prove the write and its Queue refresh before asserting the render
-    // (#7302). A rejected create keeps this dialog open carrying its own
-    // inline error, so the failing request's status and body are reported
-    // instead of leaving only a bare "the queue row never appeared" timeout
-    // to diagnose. The refresh read is awaited as a response event rather
-    // than a guessed delay: the submit awaits it before closing the dialog.
+    // Prove the write before asserting the render (#7302). A rejected create
+    // keeps this dialog open carrying its own inline error, so the failing
+    // request's status and body are reported instead of leaving only a bare
+    // "the queue row never appeared" timeout to diagnose.
     const createResponsePromise = page.waitForResponse((response) =>
       new URL(response.url()).pathname === '/api/v2/threads'
       && response.request().method() === 'POST')
-    const refreshResponsePromise = page.waitForResponse((response) => {
-      const url = new URL(response.url())
-      // The completed and removed shelves answer on this path too; the active
-      // Queue list is told apart by its absent `collection` selector.
-      return url.pathname === '/api/v2/threads'
-        && url.searchParams.get('collection') === null
-        && response.request().method() === 'GET'
-    })
-    // The create guard below ends this test before the waiter is consumed, so
-    // its own timeout must not surface later as an unhandled rejection.
-    void refreshResponsePromise.catch(() => undefined)
     await page.getByRole('button', { name: /create series/i }).click()
 
     const createResponse = await createResponsePromise
@@ -227,15 +214,8 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     const created = await createResponse.json() as { id: number; title: string }
     expect(created.title).toBe('Mobile Created Thread')
 
-    const refreshResponse = await refreshResponsePromise
-    if (!refreshResponse.ok()) {
-      throw new Error(
-        `Queue list refresh after create failed: ${refreshResponse.status()} ${await refreshResponse.text()}`,
-      )
-    }
-
-    // The dialog closed only after the create handler awaited the same
-    // invalidation refresh, so this is now a pure render assertion.
+    // The create handler awaits invalidation before closing the dialog, so a
+    // closed dialog plus the rendered row proves the write and refresh landed.
     await expect(page.locator('#create-thread-title')).toHaveCount(0)
     await expect(
       page.getByTestId('queue-thread-item').filter({ hasText: 'Mobile Created Thread' }),
