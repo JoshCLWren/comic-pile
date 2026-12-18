@@ -24,7 +24,7 @@
 //! v2 import-status read.
 
 mod discovery;
-mod issue_import;
+pub(crate) mod issue_import;
 
 use discovery::{discovery_result_from_series_info, load_discovery_context, rank_search_results};
 
