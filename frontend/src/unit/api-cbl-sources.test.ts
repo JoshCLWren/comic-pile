@@ -107,7 +107,7 @@ describe('cblSourcesApi canonical v2 catalog reads (#5712)', () => {
 
     await expect(cblSourcesApi.discover('  JLI  ', 10)).resolves.toEqual(items)
     expect(client.get).toHaveBeenCalledWith('/v2/cblSources', {
-      params: { filter: 'q:JLI', order_by: 'name', page_size: 10 },
+      params: { filter: 'q:JLI', order_by: 'name', page_size: '10' },
     })
   })
 
@@ -116,7 +116,7 @@ describe('cblSourcesApi canonical v2 catalog reads (#5712)', () => {
 
     await cblSourcesApi.discover('   ')
     expect(client.get).toHaveBeenCalledWith('/v2/cblSources', {
-      params: { filter: 'all', order_by: 'name', page_size: 25 },
+      params: { filter: 'all', order_by: 'name', page_size: '25' },
     })
   })
 

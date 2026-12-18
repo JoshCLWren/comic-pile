@@ -267,7 +267,7 @@ export function createCblSourcesApi(client: HttpClient) {
         query: {
           filter: query.trim() ? `q:${query.trim()}` : 'all',
           order_by: 'name',
-          page_size: limit,
+          page_size: String(limit),
         },
       })
       // `CBLCatalogListItem` is the List projection of the same discovery
@@ -299,24 +299,25 @@ export function createCblSourcesApi(client: HttpClient) {
     },
     /** Read one shared source list and its ordered occurrences (read-only). */
     detail: (listId: number, options?: { offset?: number; limit?: number }) =>
-      typedOperation(client, 'get', '/api/v1/issue-identity/cbl-sources/{list_id}', {
-        path: { list_id: listId },
-        query: options,
+      typedOperation(client, 'get', '/api/v2/cblSources/{source_id}', {
+        path: { source_id: listId },
+        query: options && {
+          offset: options.offset === undefined ? undefined : String(options.offset),
+          limit: options.limit === undefined ? undefined : String(options.limit),
+        },
       }),
     /** Find every shared source occurrence that holds one exact Comic Vine issue ID. */
     findByComicvineIssue: (
       comicvineIssueId: string,
       options?: { offset?: number; limit?: number },
     ) =>
-      typedOperation(
-        client,
-        'get',
-        '/api/v1/issue-identity/cbl-sources/by-comicvine-issue/{comicvine_issue_id}',
-        {
-          path: { comicvine_issue_id: comicvineIssueId },
-          query: options,
+      typedOperation(client, 'get', '/api/v2/cblOccurrences', {
+        query: {
+          filter: `comicvine_issue_id:${comicvineIssueId}`,
+          ...(options?.offset === undefined ? {} : { offset: String(options.offset) }),
+          ...(options?.limit === undefined ? {} : { limit: String(options.limit) }),
         },
-      ),
+      }),
     /** Rank shared sources by distinct coverage and relative order. */
     compare: async (comicvineIssueIds: string[], limit = 50) => {
       const response = await client.post<
