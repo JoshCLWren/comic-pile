@@ -3977,7 +3977,8 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         .unwrap();
         (thread_id, issue_ten, issue_two)
     };
-    // The current series order is 10 -> 2, matching this strict list.
+    // An explicit gate in a loose list agrees with the stored 10 -> 2 order.
+    // A strict list would instead override the conflicting natural fallback.
     let (status, list) = send(
         &state,
         call(
@@ -3986,8 +3987,9 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
             &token,
             &csrf,
             Some(json!({
-                "name": "Cycle order", "mode": "strict",
+                "name": "Cycle order", "mode": "loose",
                 "issue_ids": [issue_ten, issue_two],
+                "entry_intents": {(issue_two.to_string()): {"gate": "after_previous"}},
             })),
         ),
     )
@@ -4015,7 +4017,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         .get(0);
 
     // Natural re-seating moves "10" after "2" and inserts "1" first; the
-    // strict list still orders 10 before 2, so the final graph would cycle.
+    // explicit gate still orders 10 before 2, so the final graph would cycle.
     provider_ok(&state, json!({"results": {"id": 71, "name": "Collision"}}));
     provider_ok(
         &state,
