@@ -1396,7 +1396,7 @@ export default function CblBrowserPage() {
         consequenceLine={overlapNotice ? [consequenceLine, overlapNotice].filter(Boolean).join(' ') : consequenceLine}
         beforeLine={
           ownedLink
-            ? `Reading List #${ownedLink.listId} · ${ownedListQuery.data?.issue_count ?? 'saved'} issues`
+            ? `${ownedListQuery.data?.name?.trim() || 'Your Reading List'} · ${ownedListQuery.data?.issue_count ?? 'saved'} ${ownedListQuery.data?.issue_count === 1 ? 'issue' : 'issues'}`
             : 'No Reading List has been created for this source yet.'
         }
         afterLine={

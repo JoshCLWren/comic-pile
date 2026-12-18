@@ -409,6 +409,9 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
   // entry (#2720). Undo reverts that rating, so the entry is dropped rather
   // than left to show "Saved rating" for a rating that no longer exists (#6026).
   client.setQueryData(queryKeys.roll.lastRead(), null)
+  // Undo can revert a rating correction, so affinity history must refit
+  // without holding up the undo pass.
+  void refreshIssueAffinity(client)
   await Promise.all([
     invalidateAfterQueueMovement(client),
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),

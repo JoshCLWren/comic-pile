@@ -24,7 +24,9 @@ export function CblAdoptionRelationships({
 }: CblAdoptionRelationshipsProps) {
   const related = reviewableReadingListMatch(relationships)
   if (!related) return null
-  const name = related.reading_list_name || `Reading List #${related.reading_list_id}`
+  const listName = related.reading_list_name.trim()
+  const heading = listName ? `Your existing list “${listName}”` : 'Your existing Reading List'
+  const reviewLabel = listName ? `Review “${listName}”` : 'Review your Reading List'
   return (
     <section
       aria-label="Related existing Reading List"
@@ -32,7 +34,7 @@ export function CblAdoptionRelationships({
       data-testid="cbl-adoption-relationships"
     >
       <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">
-        Your existing list “{name}”
+        {heading}
       </h3>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
         <span className={`font-bold ${relationshipClass(related)}`}>
@@ -53,7 +55,7 @@ export function CblAdoptionRelationships({
         to={`/reading-lists/${related.reading_list_id}`}
         className="inline-flex min-h-9 items-center text-xs font-bold text-[var(--theme-continuity-accent)] underline underline-offset-2 hover:text-[var(--theme-text-primary)]"
       >
-        Review Reading List #{related.reading_list_id}
+        {reviewLabel}
       </Link>
     </section>
   )

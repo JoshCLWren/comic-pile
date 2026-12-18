@@ -128,8 +128,29 @@ describe('CblSourceHeading one title and compact overview', () => {
     expect(screen.getByTestId('cbl-source-meta')).toHaveTextContent('2 comics · 1 series')
     expect(screen.getByTestId('cbl-source-meta').textContent).not.toMatch(/\d{4}/)
     expect(screen.getByTestId('cbl-owned-list')).toHaveTextContent(
-      'Previously added. Linked to Reading List #900',
+      'Previously added. Linked to your Reading List.',
     )
     expect(screen.getByTestId('cbl-owned-list')).not.toHaveTextContent('Ultimate Universe')
+    expect(screen.getByTestId('cbl-owned-list')).not.toHaveTextContent('#900')
+  })
+
+  it('names a distinct linked Reading List without exposing its numeric ID', () => {
+    render(
+      <CblSourceHeading
+        title="Ultimate Universe"
+        preview={preview()}
+        ownedListId={900}
+        ownedListName="My Ultimate List"
+        choicesRestored
+      />,
+    )
+
+    const owned = screen.getByTestId('cbl-owned-list')
+    expect(owned).toHaveTextContent(
+      'Previously added. Linked to your Reading List “My Ultimate List”.',
+    )
+    expect(owned).toHaveTextContent('were restored')
+    expect(owned).not.toHaveTextContent('#900')
+    expect(owned).not.toHaveTextContent('Reading List #')
   })
 })

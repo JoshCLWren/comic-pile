@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 
 import { THREAD_ISSUES_PAGE_SIZE } from '../hooks/useThreadIssues'
-import { createIssuesApi } from '../services/api-issues'
+import { createIssuesApi, setThreadCurrentIssue } from '../services/api-issues'
 import { createHttpClientStub } from './httpClientStub'
 
 const client = createHttpClientStub()
@@ -220,4 +220,26 @@ it('sends a single-issue on-sale date on create and edits it by canonical id', a
   expect(client.patch).toHaveBeenNthCalledWith(2, '/v2/issues/5/onSaleDate', {
     on_sale_date: null,
   })
+})
+
+it('stops a current-issue correction if clearing the target read marker fails', async () => {
+  const denial = new Error('Issue not found')
+  client.get
+    .mockResolvedValueOnce({ id: 42, status: 'active' })
+    .mockResolvedValueOnce({
+      issues: [
+        { id: 5, issue_number: '1', status: 'unread' },
+        { id: 8, issue_number: '2', status: 'read' },
+      ],
+      next_page_token: null,
+    })
+  client.post.mockRejectedValueOnce(denial)
+
+  await expect(setThreadCurrentIssue(client, 42, '2')).rejects.toBe(denial)
+
+  expect(client.post).toHaveBeenCalledTimes(1)
+  expect(client.post).toHaveBeenCalledWith('/v2/issue-read-marker-removals', {
+    issue_ids: [8],
+  })
+  expect(client.get).toHaveBeenCalledTimes(2)
 })
