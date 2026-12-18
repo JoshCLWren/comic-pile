@@ -1433,7 +1433,9 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(remove_read_markers))
         .routes(utoipa_axum::routes!(get_issue_read_operation))
         .routes(utoipa_axum::routes!(undo_issue_read_operation))
-        .routes(utoipa_axum::routes!(reader_context::get_issue_reader_context))
+        .routes(utoipa_axum::routes!(
+            reader_context::get_issue_reader_context
+        ))
 }
 
 #[cfg(test)]
