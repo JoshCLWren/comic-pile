@@ -27153,7 +27153,7 @@
     "/api/v2/reading-lists/{list_id}/sharedDefinition": {
       "get": {
         "description": "Resolve the shared definition linked to one owned Reading List participation by exact list id. Returns an explicit null definition for an owned list with no adoption; another reader's list returns 404.",
-        "operationId": "get_reading_list_shared_definition_docs",
+        "operationId": "get_reading_list_shared_definition",
         "parameters": [
           {
             "description": "Owned Reading List (participation) identifier",
@@ -27192,6 +27192,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Resolve the shared definition linked to one owned Reading List participation.",
         "tags": [
           "reading-lists"
         ],
