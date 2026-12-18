@@ -83,3 +83,15 @@ pub(super) async fn load_effective_tags<C: tokio_postgres::GenericClient + Sync>
         .map(|(issue_id, tags)| (issue_id, tags.into_values().collect()))
         .collect())
 }
+
+impl AffinityTag {
+    /// Earliest assignment time across the tag's sources (unix
+    /// seconds). The as-of run compares this against a row's rating
+    /// timestamp.
+    pub fn assigned_at(&self) -> Option<i64> {
+        self.sources
+            .iter()
+            .filter_map(|source| source.assigned_at.timestamp())
+            .min()
+    }
+}

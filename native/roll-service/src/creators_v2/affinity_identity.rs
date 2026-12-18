@@ -246,6 +246,9 @@ pub(crate) fn tag_features_for_issue(
             continue;
         };
         let provenance = format!("tag:{}", tag.id);
+        // Tag-derived features carry their earliest assignment time so
+        // the as-of run can hide tags assigned after a row's rating.
+        let assigned_at = tag.assigned_at();
         match resolve_proven(&namespace, &name, local_provider_features, index) {
             Some(stable_id) => {
                 let label = local_provider_features
@@ -257,15 +260,16 @@ pub(crate) fn tag_features_for_issue(
                     })
                     .map(|f| f.display_label.clone())
                     .unwrap_or_else(|| name.clone());
-                out.push(AffinityFeature::new(
-                    namespace, stable_id, label, provenance,
+                out.push(AffinityFeature::new_tag(
+                    namespace, stable_id, label, provenance, assigned_at,
                 ));
             }
-            None => out.push(AffinityFeature::new(
+            None => out.push(AffinityFeature::new_tag(
                 namespace,
                 format!("tag:{name}"),
                 name,
                 provenance,
+                assigned_at,
             )),
         }
     }
@@ -293,6 +297,13 @@ pub(crate) fn merge_tag_features(
                 let existing = slot.get_mut();
                 if existing.source != feature.source {
                     existing.source = format!("{}+{}", existing.source, feature.source);
+                }
+                match (existing.assigned_at, feature.assigned_at) {
+                    (None, assigned) => existing.assigned_at = assigned,
+                    (Some(before), Some(after)) => {
+                        existing.assigned_at = Some(before.min(after));
+                    }
+                    _ => {}
                 }
             }
         }
