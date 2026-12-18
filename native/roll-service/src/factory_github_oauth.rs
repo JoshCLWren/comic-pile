@@ -751,7 +751,5 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(start))
         .routes(utoipa_axum::routes!(callback))
         .routes(utoipa_axum::routes!(session).map(|method_router| method_router.options(options)))
-        .routes(
-            utoipa_axum::routes!(dispatch).map(|method_router| method_router.options(options)),
-        )
+        .routes(utoipa_axum::routes!(dispatch).map(|method_router| method_router.options(options)))
 }

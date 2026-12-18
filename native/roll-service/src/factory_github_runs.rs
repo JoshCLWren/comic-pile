@@ -275,9 +275,10 @@ pub async fn run(
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     use utoipa_axum::router::UtoipaMethodRouterExt;
 
-    utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(run).map(
-        |method_router| method_router.options(crate::factory_github_oauth::options),
-    ))
+    utoipa_axum::router::OpenApiRouter::new().routes(
+        utoipa_axum::routes!(run)
+            .map(|method_router| method_router.options(crate::factory_github_oauth::options)),
+    )
 }
 
 #[cfg(test)]
