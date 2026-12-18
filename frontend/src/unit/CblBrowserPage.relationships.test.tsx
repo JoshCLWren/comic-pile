@@ -86,8 +86,9 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     await selectSource(user)
 
     expect(await screen.findByTestId('cbl-owned-list')).toHaveTextContent(
-      'Previously added. Linked to Reading List #900',
+      'Previously added. Linked to your Reading List “My Ultimate List”.',
     )
+    expect(screen.getByTestId('cbl-owned-list')).not.toHaveTextContent('#900')
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Update this Reading List' })).toBeEnabled()
     })
@@ -105,6 +106,7 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     expect(await screen.findByText(/Overlap answers only change this preview/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add to my reading lists' }))
     const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAccessibleName('Add to my reading lists?')
     expect(dialog).toHaveTextContent('To change Roll, set your overlap choices on the saved Reading List.')
     expect(commitCalls()).toHaveLength(0)
   })
@@ -178,8 +180,10 @@ describe('CblBrowserPage existing Reading List relationships (#6947)', () => {
     expect(notice).toHaveTextContent('29 list-only')
     expect(notice).toHaveTextContent('24 source-only')
     expect(notice).toHaveTextContent('Nothing is linked or replaced automatically')
+    expect(notice).not.toHaveTextContent('#101')
+    expect(notice).not.toHaveTextContent('Reading List #')
     expect(
-      screen.getByRole('link', { name: 'Review Reading List #101' }),
+      screen.getByRole('link', { name: 'Review “Absolute Universe”' }),
     ).toHaveAttribute('href', '/reading-lists/101')
     // A partial adaptation is not an exact match: the explicit Add stays.
     expect(screen.getByRole('button', { name: 'Add to my reading lists' })).toBeInTheDocument()
