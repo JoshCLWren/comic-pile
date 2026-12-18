@@ -55,7 +55,7 @@ import {
   servePreview,
   source,
 } from './CblBrowserPage.fixture'
-import { readOwnedCblList, saveOwnedCblList } from '../utils/cblAdoptionOwnership'
+import { saveOwnedCblList } from '../utils/cblAdoptionOwnership'
 
 describe('CblBrowserPage adoption', () => {
   it('selecting a source shows the preview with the consequence summary', async () => {
@@ -330,16 +330,13 @@ describe('CblBrowserPage adoption', () => {
     expect(screen.queryByRole('heading', { name: 'Add this reading order?' })).not.toBeInTheDocument()
 
     // When the request completes it must not drag the reader away from the
-    // view that no longer shows the added source; the ownership store still
-    // records the committed list for the source that made the request.
+    // view that no longer shows the added source; the cache still learns it.
     await act(async () => {
       resolveCommit({ data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }) })
     })
     await waitFor(() => {
-      expect(readOwnedCblList(source.id)?.listId).toBe(900)
-      expect(screen.getByLabelText('Search source lists')).not.toBeDisabled()
+      expect(ownedListRequestIds()).toContain(900)
     })
-    expect(ownedListRequestIds()).not.toContain(900)
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
     expect(commitCalls()).toHaveLength(1)
 

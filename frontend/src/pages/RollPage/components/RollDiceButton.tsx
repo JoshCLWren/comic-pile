@@ -1,16 +1,7 @@
-import {
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type PointerEvent,
-  type RefObject,
-  type TouchEvent,
-} from 'react'
+import { useState, type KeyboardEvent, type RefObject } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
-import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../../components/diceTypes'
-import { createDiceLaunchContext } from '../../../components/diceThrowMotion'
+import type { DiceFaceArt, DiceSpinCommand } from '../../../components/diceTypes'
 import type { RollLandingAnnouncement } from '../useRollActions'
 import {
   diceSpecialFaceAriaLabel,
@@ -41,8 +32,6 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
   faceArt?: readonly DiceFaceArt[] | null
   /** Authoritative spin-to-face command; one token per activation (#6046). */
   spin?: DiceSpinCommand | null
-  /** Stable launch context for the accepted draw's throw (#7234). */
-  launch?: DiceLaunchContext | null
   onSettled?: ((token: number, face: number) => void) | null
   reducedMotion?: boolean
   /** Presentation-only face override for the reverse transition (#6031). */
@@ -53,22 +42,7 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
    * rolling, so the reader sees what the die landed on before the next face.
    */
   announcement?: RollLandingAnnouncement | null
-  onRoll: (launch: DiceLaunchContext) => void
-}
-
-/** Normalize a client point into [-1, 1] local coordinates around the button center. */
-function localActivationCoordinates(
-  button: HTMLButtonElement,
-  clientX: number,
-  clientY: number,
-) {
-  const rect = button.getBoundingClientRect()
-  const width = rect.width > 0 ? rect.width : 1
-  const height = rect.height > 0 ? rect.height : 1
-  return {
-    x: ((clientX - rect.left) / width) * 2 - 1,
-    y: ((clientY - rect.top) / height) * 2 - 1,
-  }
+  onRoll: () => void
 }
 
 /**
@@ -87,7 +61,6 @@ export function RollDiceButton({
   dieRef,
   faceArt = null,
   spin = null,
-  launch = null,
   onSettled = null,
   reducedMotion = false,
   presentationFace = null,
@@ -97,7 +70,6 @@ export function RollDiceButton({
   const [previewFace, setPreviewFace] = useState<number | null>(null)
   const [hovered, setHovered] = useState(false)
   const [hasFocus, setHasFocus] = useState(false)
-  const pointerActivationRef = useRef<{ x: number; y: number } | null>(null)
   const displaySides = isDiceSide(sides) ? sides : 6
   const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : previewFace)) ?? faceArt?.[0]
   const focusedAction = normalizeDiceSpecialFace(focused?.action)
@@ -124,39 +96,7 @@ export function RollDiceButton({
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
-    pointerActivationRef.current = null
-    if (!disabled && !isRolling) onRoll(createDiceLaunchContext(0, 0))
-  }
-
-  const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.pointerType === 'mouse') setHovered(true)
-    pointerActivationRef.current = localActivationCoordinates(
-      event.currentTarget,
-      event.clientX,
-      event.clientY,
-    )
-  }
-
-  const handleTouchStart = (event: TouchEvent<HTMLButtonElement>) => {
-    const touch = event.touches[0]
-    if (touch) {
-      pointerActivationRef.current = localActivationCoordinates(
-        event.currentTarget,
-        touch.clientX,
-        touch.clientY,
-      )
-    }
-  }
-
-  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    const pointer = pointerActivationRef.current
-    pointerActivationRef.current = null
-    if (disabled || isRolling) return
-    const hasClickPoint = event.clientX !== 0 || event.clientY !== 0
-    const coordinates = hasClickPoint
-      ? localActivationCoordinates(event.currentTarget, event.clientX, event.clientY)
-      : pointer ?? { x: 0, y: 0 }
-    onRoll(createDiceLaunchContext(coordinates.x, coordinates.y))
+    if (!disabled && !isRolling) onRoll()
   }
 
   return (
@@ -165,10 +105,8 @@ export function RollDiceButton({
         id="main-die-3d"
         ref={dieRef}
         type="button"
-        onClick={handleClick}
+        onClick={onRoll}
         onKeyDown={handleKeyDown}
-        onPointerDown={handlePointerDown}
-        onTouchStart={handleTouchStart}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
         onPointerLeave={() => setHovered(false)}
         onFocus={() => setHasFocus(true)}
@@ -191,7 +129,6 @@ export function RollDiceButton({
             faceArt={faceArt}
             cameraDistance={resolveHeroCameraDistance(displaySides)}
             spin={spin}
-            launch={launch}
             onSettled={onSettled}
             reducedMotion={reducedMotion}
             idlePaused={hovered || hasFocus}
