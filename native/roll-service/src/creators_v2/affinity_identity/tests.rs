@@ -229,8 +229,9 @@ fn tag_features_carry_their_assignment_time() {
     let source = crate::creators_v2::tag_features::AffinityTagSource {
         target_type: "issue".to_string(),
         target_id: 1,
-        assigned_at: chrono::Utc
+        assigned_at: *chrono::Utc
             .timestamp_opt(1234, 0)
+            .single()
             .expect("valid timestamp"),
     };
     let tagged = AffinityTag {
@@ -256,8 +257,9 @@ fn merged_tag_keeps_the_earliest_assignment_time() {
     let source = crate::creators_v2::tag_features::AffinityTagSource {
         target_type: "issue".to_string(),
         target_id: 1,
-        assigned_at: chrono::Utc
+        assigned_at: *chrono::Utc
             .timestamp_opt(1234, 0)
+            .single()
             .expect("valid timestamp"),
     };
     let tagged = AffinityTag {
