@@ -3927,7 +3927,7 @@ async fn import_series_orders_numbered_issues_naturally_and_marks_all_read() {
 async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
     let (state, token, csrf, user_id, _guard) = setup_user("cvv2-series-cycle").await;
     set_key(true);
-    let (_, issue_ten, issue_two) = {
+    let prerequisite_id: i32 = {
         let conn = state.pool.get().await.unwrap();
         let thread_id: i32 = conn
             .query_one(
@@ -3938,29 +3938,31 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
             .await
             .unwrap()
             .get(0);
-        let issue_ten: i32 = conn
-            .query_one(
-                "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
-                 VALUES ($1, '10', 1, 'unread', NOW()) RETURNING id",
+        let issues = conn
+            .query(
+                "WITH inserted AS (INSERT INTO issues
+                    (thread_id, issue_number, position, status, created_at)
+                 VALUES ($1, '2', 1, 'unread', NOW()), ($1, '10', 2, 'unread', NOW())
+                 RETURNING id, position)
+                 SELECT id FROM inserted ORDER BY position",
                 &[&thread_id],
             )
             .await
-            .unwrap()
-            .get(0);
-        let issue_two: i32 = conn
-            .query_one(
-                "INSERT INTO issues (thread_id, issue_number, position, status, created_at) \
-                 VALUES ($1, '2', 2, 'unread', NOW()) RETURNING id",
-                &[&thread_id],
-            )
-            .await
-            .unwrap()
-            .get(0);
+            .unwrap();
+        let issue_two: i32 = issues[0].get(0);
+        let issue_ten: i32 = issues[1].get(0);
+        conn.execute(
+            "INSERT INTO collection_exclusions (user_id, issue_id, created_at)
+             VALUES ($1, $2, NOW())",
+            &[&user_id, &issue_two],
+        )
+        .await
+        .unwrap();
         let identity: i32 = conn
             .query_one(
                 "INSERT INTO external_identities \
                     (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-                 VALUES ('comicvine', 'series', '71', '{}'::json, NOW(), NOW()) RETURNING id",
+                 VALUES ('comicvine', 'series', '873350', '{}'::json, NOW(), NOW()) RETURNING id",
                 &[],
             )
             .await
@@ -3975,28 +3977,26 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         )
         .await
         .unwrap();
-        (thread_id, issue_ten, issue_two)
-    };
-    // A strict Reading List owns authored order: the evaluator ranks it ahead
-    // of natural series order instead of treating the two as a cycle
-    // (#7276/#7298). Exercise the import guard with a reader prerequisite that
-    // agrees with the current order 10 -> 2 and becomes cyclic only when the
-    // reused thread is re-seated naturally to 1 -> 2 -> 10.
-    let conn = state.pool.get().await.unwrap();
-    let prerequisite_id: i32 = conn
-        .query_one(
-            "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin) \
+        // #2 is excluded while unread, so the 2 -> 10 -> 2 loop is contracted out.
+        conn.query_one(
+            "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, origin)
              VALUES (NOW(), $1, $2, 'reader') RETURNING id",
             &[&issue_ten, &issue_two],
         )
         .await
         .unwrap()
-        .get(0);
-    drop(conn);
+        .get(0)
+    };
+    let (status, graph) = send(&state, get("/api/v2/reading-graph", &token, &csrf)).await;
+    assert_eq!(status, StatusCode::OK, "{graph:?}");
+    assert_eq!(graph["status"], "ok", "{graph:?}");
 
-    // Scope the rollback snapshot to this reader: the shared database runs
-    // tests in parallel, so global row aggregates would be racy.
-    let snapshot = "SELECT jsonb_build_array(
+    // Global identities are limited to this fixture's provider keys.
+    let snapshot = async || -> String {
+        let sql = "SELECT jsonb_build_array(
+        (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM external_identities e
+           WHERE e.provider = 'comicvine' AND (e.entity_type, e.external_id) IN
+             (('series', '873350'), ('issue', '8733501'), ('issue', '8733502'), ('issue', '8733503'))),
         (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM threads t WHERE t.user_id = $1),
         (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM issues i
            JOIN threads t ON t.id = i.thread_id WHERE t.user_id = $1),
@@ -4008,29 +4008,34 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
         (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM custom_cbl_lists l WHERE l.user_id = $1),
         (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM custom_cbl_entries e
            JOIN custom_cbl_lists l ON l.id = e.list_id WHERE l.user_id = $1),
+        (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM collection_exclusions x
+           WHERE x.user_id = $1),
         (SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM dependencies d
            JOIN issues i ON i.id = d.source_issue_id JOIN threads t ON t.id = i.thread_id
            WHERE t.user_id = $1)
     )::text";
-    let before: String = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(snapshot, &[&user_id])
-        .await
-        .unwrap()
-        .get(0);
+        state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one(sql, &[&user_id])
+            .await
+            .unwrap()
+            .get(0)
+    };
+    let before = snapshot().await;
 
-    // Natural re-seating moves "10" after "2" and inserts "1" first; the
-    // reader prerequisite still requires 10 before 2, so the final graph cycles.
-    provider_ok(&state, json!({"results": {"id": 71, "name": "Collision"}}));
+    // The import seats #1 ahead of #2 and #10. Marking the first two read
+    // restores #2's edges; the explicit 10 -> 2 now conflicts with 2 -> 10.
+    let volume = json!({"results": {"id": 873350, "name": "Collision"}});
+    provider_ok(&state, volume);
     provider_ok(
         &state,
         json!({"number_of_total_results": 3, "results": [
-            roster_row(7101, "10", 71),
-            roster_row(7102, "2", 71),
-            roster_row(7103, "1", 71),
+            roster_row(8733501, "10", 873350),
+            roster_row(8733502, "2", 873350),
+            roster_row(8733503, "1", 873350),
         ]}),
     );
     let (status, refused) = send(
@@ -4040,7 +4045,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
             "/api/v2/comicvine/series:import",
             &token,
             &csrf,
-            Some(json!({"comicvine_volume_id": 71})),
+            Some(json!({"comicvine_volume_id": 873350, "already_read_count": 2})),
         ),
     )
     .await;
@@ -4052,16 +4057,7 @@ async fn series_import_guard_rejects_reseating_a_reused_thread_into_a_cycle() {
     );
     assert!(detail.contains("Nothing was changed"), "{detail}");
 
-    let after: String = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(snapshot, &[&user_id])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(after, before, "a refused import must roll back as one unit");
+    assert_eq!(snapshot().await, before, "refused import must roll back");
     let (status, graph) = send(&state, get("/api/v2/reading-graph", &token, &csrf)).await;
     assert_eq!(status, StatusCode::OK, "{graph:?}");
     assert_eq!(graph["status"], "ok", "{graph:?}");
