@@ -33,24 +33,27 @@ def test_pr_test_lanes_cancel_superseded_heads(name: str) -> None:
     assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
-def test_ci_caps_pr_runs_in_five_buckets_and_never_cancels() -> None:
-    """CI caps full PR runs at five buckets and never cancels a running head.
+def test_ci_pr_runs_are_per_pr_and_cancel_only_own_stale_run() -> None:
+    """PR CI is isolated per PR number; pushes cancel only that PR's stale run.
 
-    #7194 replaced the old per-ref cancellation (PR-number/ref group, cancel
-    on PR and main events) with five round-robin PR buckets derived from the
-    last digit of run_number - the measured queueing knee. Superseded-head
-    handling survives for queued runs (one pending per bucket, newer replaces
-    older); running heads and main/push/dispatch runs are never cancelled.
-    Deploy/release workflows stay separate.
+    The old 5-bucket run_number scheme (cancel-in-progress false) let a new PR
+    replace another PR's pending run in the same bucket, leaving the displaced PR
+    with no terminal CI Summary for the required ruleset check. Per-PR grouping
+    removes cross-PR pending replacement; cancel-in-progress is enabled only for
+    pull_request events so a newer push supersedes the same PR's older run.
+    Push/dispatch runs stay isolated per ref and are never cancelled.
     """
     concurrency = _workflow("ci.yml")["concurrency"]
-    assert concurrency["cancel-in-progress"] is False
     group = str(concurrency["group"])
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
     assert "github.event_name == 'pull_request'" in group
-    assert "pr-bucket-" in group and "-ref-" in group
-    assert "github.event.pull_request.number" not in group
-    assert "github.run_number" in group and "github.ref" in group
-    assert group.count("endsWith(github.run_number,") == 10
+    assert "github.event.pull_request.number" in group
+    assert "format('{0}-pr-{1}'" in group or "ci-pr-" in group
+    assert "github.ref" in group
+    assert "-ref-" in group
+    assert "pr-bucket-" not in group
+    assert "github.run_number" not in group
+    assert "endsWith(github.run_number" not in group
 
 
 def test_deploy_production_never_cancels_an_in_flight_deploy() -> None:

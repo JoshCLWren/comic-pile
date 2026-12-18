@@ -1725,6 +1725,12 @@ mod tests {
                 "post",
                 "check_duplicates",
             ),
+            (
+                &writes,
+                "/api/v2/reading-order-groups:resolveMemberships",
+                "post",
+                "dependency_groups_v2_resolve_memberships",
+            ),
         ] {
             let operation = &document["paths"][path][method];
             assert_eq!(operation["operationId"], operation_id, "{method} {path}");
@@ -1743,7 +1749,11 @@ mod tests {
                 .sum::<usize>()
         };
         assert_eq!(operations(&reads), 2, "no undeclared thread read");
-        assert_eq!(operations(&writes), 3, "no undeclared thread write");
+        assert_eq!(
+            operations(&writes),
+            4,
+            "no undeclared thread lifecycle contract operation"
+        );
     }
 
     #[test]
