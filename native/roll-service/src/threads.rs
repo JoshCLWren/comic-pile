@@ -64,15 +64,30 @@ pub struct ThreadTag {
     pub name: String,
     pub normalized_name: String,
     pub scope: String,
+    #[schema(required)]
     pub owner_user_id: Option<i32>,
     pub color: String,
     pub created_at: String,
     pub updated_at: String,
 }
 
+/// Canonical mapping-health state of one queue row; `mapping_status` only ever
+/// derives these five values from the stored issue-mapping counts (#5433).
+#[derive(Debug, Clone, utoipa::ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum MappingHealthStatus {
+    NotApplicable,
+    FullyMapped,
+    Partial,
+    Unresolved,
+    NeedsReview,
+}
+
 /// Compact confirmed ComicVine mapping health for one queue row.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ComicVineMappingHealth {
+    #[schema(value_type = MappingHealthStatus)]
     pub status: String,
     pub tracked_issue_count: i32,
     pub confirmed_issue_count: i32,
@@ -89,10 +104,22 @@ pub struct QueueSeriesMetadata {
     pub publisher: Option<String>,
 }
 
+/// Reader-owned source that spawned a bulk exclusion group; the exclusion
+/// handler accepts only these kinds (see `queue_exclusions.rs`).
+#[derive(Debug, Clone, utoipa::ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub enum ExclusionSourceKind {
+    ReadingList,
+    ReadingPlan,
+    Crossover,
+}
+
 /// Bulk exclusion provenance attached to an excluded queue thread (#5435).
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct QueueExclusionGroupRef {
     pub id: i32,
+    #[schema(value_type = ExclusionSourceKind)]
     pub source_kind: String,
     pub source_id: i32,
     pub source_name: String,
@@ -106,6 +133,9 @@ pub struct ThreadListItem {
     pub issues_remaining: i32,
     pub queue_position: i32,
     pub status: String,
+    // Always serialized as `null` when unknown; the frontend list boundary
+    // requires the key present (#6756).
+    #[schema(required)]
     pub last_activity_at: Option<String>,
     pub is_blocked: bool,
     pub blocking_reasons: Vec<String>,
@@ -114,6 +144,7 @@ pub struct ThreadListItem {
     pub notes: Option<String>,
     pub created_at: String,
     pub comicvine_mapping: Option<ComicVineMappingHealth>,
+    #[schema(value_type = Vec<crate::thread_lifecycle::ManualCreatorCredit>)]
     pub manual_creator_credits: Value,
     pub tags: Vec<ThreadTag>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -155,8 +186,13 @@ pub struct ThreadDetailResponse {
     pub issues_remaining: i32,
     pub queue_position: i32,
     pub status: String,
+    // Always serialized as `null` when unknown; the frontend detail boundary
+    // requires the keys present (#6756).
+    #[schema(required)]
     pub last_rating: Option<f64>,
+    #[schema(required)]
     pub last_activity_at: Option<String>,
+    #[schema(required)]
     pub notes: Option<String>,
     pub is_test: bool,
     pub is_blocked: bool,
@@ -166,6 +202,7 @@ pub struct ThreadDetailResponse {
     pub reading_progress: Option<String>,
     pub next_unread_issue_id: Option<i32>,
     pub next_unread_issue_number: Option<String>,
+    #[schema(value_type = Vec<crate::thread_lifecycle::ManualCreatorCredit>)]
     pub manual_creator_credits: Value,
     /// The owner marked this series' publishing run as finished (#6795).
     /// Only Roll's Finish Him! face reads it; `false` means unknown.
@@ -1423,6 +1460,7 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         crate::threads_maintenance::ThreadMaintenanceIssue,
         crate::threads::thread_upcoming::ThreadUpcomingSummary,
         crate::threads::thread_upcoming::ThreadUpcomingIssue,
+        crate::thread_lifecycle::ManualCreatorCreditRequest,
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,

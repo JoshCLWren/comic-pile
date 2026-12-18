@@ -238,14 +238,19 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     await waitFor(() => expect(commitCalls()).toHaveLength(1))
 
     await user.click(screen.getByRole('button', { name: 'history-back' }))
-    expect(await screen.findByTestId('cbl-owned-list')).toHaveTextContent('Reading List #901')
+    expect(await screen.findByTestId('cbl-owned-list')).toHaveTextContent(
+      'Previously added. Linked to your Reading List “My Ultimate List”.',
+    )
     await act(async () => {
       settle({ data: commitResult({ custom_cbl_list_id: 900, list_version: 1 }) })
     })
     await waitFor(() => expect(screen.getByLabelText('Search source lists')).not.toBeDisabled())
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
     expect(screen.getByTestId('location-search')).toHaveTextContent('?list=8')
-    expect(screen.getByTestId('cbl-owned-list')).toHaveTextContent('Reading List #901')
+    expect(screen.getByTestId('cbl-owned-list')).toHaveTextContent(
+      'Previously added. Linked to your Reading List “My Ultimate List”.',
+    )
+    expect(screen.getByTestId('cbl-owned-list')).not.toHaveTextContent('#901')
     expect(readOwnedCblList(7)?.listId).toBe(900)
     expect(readOwnedCblList(8)?.listId).toBe(901)
     expect(ownedListRequestIds()).not.toContain(900)
@@ -296,7 +301,7 @@ describe('CblBrowserPage adoption recovery (#7110)', () => {
     })
     expect(ownedListRequestIds()).not.toContain(900)
     expect(screen.getByTestId('location')).toHaveTextContent('/cbl-sources')
-    expect(screen.queryByRole('heading', { name: 'Add this reading order?' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Add to my reading lists?' })).not.toBeInTheDocument()
     expect(screen.queryByText(/This save may already have succeeded/)).not.toBeInTheDocument()
   })
 })

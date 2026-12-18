@@ -12,7 +12,7 @@ export type { ReplaceEntry, ReplacementConfirmIntent }
 
 interface Props {
   listName: string
-  /** Immutable owned Reading List ID the confirmation targets. */
+  /** Immutable owned Reading List ID the confirmation targets; kept for callers, never shown in copy. */
   listId: number
   mode: ReadingListMode
   before: ReplaceEntry[]
@@ -25,6 +25,10 @@ interface Props {
   unresolvedCount?: number
   /** Full guard-aware confirmation used by the transactional commit path. */
   onConfirmWithIntent?: (intent: ReplacementConfirmIntent) => void
+  /** True while the reviewed replacement commit is in flight. */
+  busy?: boolean
+  /** Reader-facing failure from the last commit attempt; choices stay mounted for retry. */
+  error?: string | null
 }
 
 /**
@@ -74,7 +78,6 @@ function EntryIdentity({ entry, side }: { entry: ReplaceEntry; side: 'before' | 
  */
 export function CblReplaceReviewPanel({
   listName,
-  listId,
   mode,
   before,
   after,
@@ -83,6 +86,8 @@ export function CblReplaceReviewPanel({
   onUndo,
   unresolvedCount = 0,
   onConfirmWithIntent,
+  busy = false,
+  error = null,
 }: Props) {
   const [selected, setSelected] = useState<Set<number>>(
     () => new Set(after.filter((entry) => entry.included).map((entry) => entry.comicId)),
@@ -95,6 +100,7 @@ export function CblReplaceReviewPanel({
   )
 
   const toggle = (id: number) => {
+    if (busy) return
     setSelected((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -104,6 +110,7 @@ export function CblReplaceReviewPanel({
   }
 
   const toggleSeries = (groupId: string, include: boolean) => {
+    if (busy) return
     const group = seriesGroups.find((g) => g.id === groupId)
     if (!group) return
     setSelected((prev) => {
@@ -133,6 +140,7 @@ export function CblReplaceReviewPanel({
   const confirmBlocked = omittedManual.length > 0 && !manualRemovalConfirmed
 
   const confirm = () => {
+    if (busy) return
     const selectedIssueIds = after
       .filter((entry) => selected.has(entry.comicId))
       .map((entry) => entry.comicId)
@@ -148,6 +156,7 @@ export function CblReplaceReviewPanel({
     <section
       data-testid="cbl-replace-review"
       aria-labelledby="cbl-replace-heading"
+      aria-busy={busy}
       className="space-y-3 rounded-xl border border-[var(--theme-border)] p-3"
     >
       <header className="space-y-1">
@@ -155,8 +164,14 @@ export function CblReplaceReviewPanel({
           Replace “{listName}” using this CBL
         </h3>
         <p className="text-xs text-[var(--theme-text-muted)]">
-          Confirmation targets Reading List #{listId}. Read history, ratings, collection
-          exclusions, and other lists are not changed.
+          Confirmation targets {listName.trim() ? `“${listName.trim()}”` : 'your Reading List'}. Read
+          history, ratings, collection exclusions, and other lists are not changed.
+        </p>
+        <p
+          data-testid="cbl-replace-preserved"
+          className="text-xs text-[var(--theme-text-muted)]"
+        >
+          Kept issues keep their waits, checkpoints, skips and your manual additions.
         </p>
       </header>
 
@@ -198,6 +213,7 @@ export function CblReplaceReviewPanel({
                     <TriStateCheckbox
                       checked={group.state === 'checked'}
                       indeterminate={group.state === 'indeterminate'}
+                      disabled={busy}
                       label={`Include ${group.label} series`}
                       onChange={(include) => toggleSeries(group.id, include)}
                     />
@@ -216,6 +232,7 @@ export function CblReplaceReviewPanel({
                         <input
                           type="checkbox"
                           checked={selected.has(entry.comicId)}
+                          disabled={busy}
                           onChange={() => toggle(entry.comicId)}
                           aria-label={`Include ${entry.title} (Issue ${entry.comicId})`}
                           data-testid={`toggle-${entry.comicId}`}
@@ -273,6 +290,7 @@ export function CblReplaceReviewPanel({
                         <input
                           type="checkbox"
                           checked={selected.has(entry.comicId)}
+                          disabled={busy}
                           onChange={() => toggle(entry.comicId)}
                           aria-label={`Include ${entry.title} (Issue ${entry.comicId})`}
                           data-testid={`toggle-${entry.comicId}`}
@@ -340,6 +358,7 @@ export function CblReplaceReviewPanel({
               type="checkbox"
               data-testid="confirm-manual-removal"
               checked={manualRemovalConfirmed}
+              disabled={busy}
               onChange={() =>
                 setConfirmedOmittedKey(manualRemovalConfirmed ? null : omittedKey)
               }
@@ -363,21 +382,35 @@ export function CblReplaceReviewPanel({
         </p>
       </div>
 
+      {error ? (
+        <div
+          data-testid="cbl-replace-error"
+          className="space-y-1 rounded-lg border border-[var(--theme-danger)]/60 p-2 text-xs text-[var(--theme-danger)]"
+        >
+          <p role="alert" className="font-semibold">{error}</p>
+          <p className="text-[var(--theme-text-muted)]">
+            Your choices are still here. Confirm replacement again to retry the same save.
+          </p>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           data-testid="confirm-replace"
           onClick={confirm}
-          disabled={selectedCount === 0 || confirmBlocked}
+          disabled={busy || selectedCount === 0 || confirmBlocked}
+          aria-busy={busy}
           className="min-h-10 rounded-lg bg-[var(--theme-continuity-accent)] px-3 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50"
         >
-          Confirm replacement of this list
+          {busy ? 'Replacing Reading List…' : 'Confirm replacement of this list'}
         </button>
         <button
           type="button"
           data-testid="cancel-replace"
           onClick={onCancel}
-          className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)]"
+          disabled={busy}
+          className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
         >
           Cancel
         </button>
@@ -386,7 +419,8 @@ export function CblReplaceReviewPanel({
             type="button"
             data-testid="undo-replace"
             onClick={onUndo}
-            className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)]"
+            disabled={busy}
+            className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] disabled:opacity-50"
           >
             Undo replacement
           </button>

@@ -6,7 +6,7 @@ import CblReplaceReviewPanel, { type ReplaceEntry } from '../components/CblRepla
 import { after, before } from './fixtures/cblReplacePanelFixture'
 
 describe('CblReplaceReviewPanel', () => {
-  it('shows exact IDs, default/saved/manual labels, and graph impact', () => {
+  it('shows the plain list name, default/saved/manual labels, and graph impact', () => {
     render(
       <CblReplaceReviewPanel
         listName="Starman into JSA"
@@ -19,7 +19,9 @@ describe('CblReplaceReviewPanel', () => {
       />,
     )
 
-    expect(screen.getByText(/Reading List #9/)).toBeInTheDocument()
+    expect(screen.getByText(/Confirmation targets “Starman into JSA”/)).toBeInTheDocument()
+    expect(screen.getByTestId('cbl-replace-review')).not.toHaveTextContent('Reading List #')
+    expect(screen.getByTestId('cbl-replace-review')).not.toHaveTextContent('9. Read history')
     expect(screen.getByTestId('before-26360')).toHaveTextContent('26360')
     expect(screen.getByTestId('after-30002')).toHaveTextContent('30002')
     expect(screen.getByTestId('default-30002')).toHaveTextContent('default')
@@ -290,6 +292,25 @@ describe('CblReplaceReviewPanel', () => {
     expect(screen.getByTestId('position-26360')).toHaveTextContent('pos 1')
     expect(screen.getByTestId('position-30002')).toHaveTextContent('pos 2')
     expect(screen.getByTestId('position-30001')).toHaveTextContent('pos 3')
+  })
+
+  it('never shows the numeric list ID even when the name is missing', () => {
+    render(
+      <CblReplaceReviewPanel
+        listName=""
+        listId={4815}
+        mode="loose"
+        before={before}
+        after={after}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    const panel = screen.getByTestId('cbl-replace-review')
+    expect(panel).toHaveTextContent('Confirmation targets your Reading List.')
+    expect(panel).not.toHaveTextContent('4815')
+    expect(panel).not.toHaveTextContent('Reading List #')
   })
 
   it('confirms the reviewed order and reflects unchecked entries', async () => {

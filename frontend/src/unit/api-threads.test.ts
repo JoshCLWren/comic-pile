@@ -14,7 +14,7 @@ describe('threadsApi.get', () => {
     const result = await api.get(9)
 
     expect(client.get).toHaveBeenCalledTimes(1)
-    expect(client.get).toHaveBeenCalledWith('/v2/threads/9')
+    expect(client.get).toHaveBeenCalledWith('/v2/threads/9', {})
     expect(result).toEqual({ id: 9, title: 'Saga' })
   })
 })
