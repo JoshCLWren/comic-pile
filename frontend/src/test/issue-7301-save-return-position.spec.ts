@@ -160,8 +160,12 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
       expect(first.die!.top + first.die!.height).toBeLessThanOrEqual(viewport.height)
       expect(first.scrollers.some((offset) => offset !== 0), 'the saved anchor landed off the top').toBe(false)
 
+      // Release the delayed read and wait for it deterministically, then prove
+      // the arriving data never moved the stage (no second corrective scroll).
+      const delayedResponse = page.waitForResponse((response) => response.url().includes('/threads:batchGet'))
       releaseDelayed()
-      await page.waitForTimeout(800)
+      await delayedResponse
+      await expect.poll(async () => (await readFrame(page)).die?.top).toBe(first.die!.top)
       const settled = await readFrame(page)
       expectSameTops(first, settled, viewport.name)
     })
