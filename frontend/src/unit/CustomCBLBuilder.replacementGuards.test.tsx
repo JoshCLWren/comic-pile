@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomCBLBuilder from '../components/CustomCBLBuilder'
 import { issueCardsApi } from '../services/issueCardsApi'
@@ -107,6 +107,48 @@ describe('CustomCBLBuilder transactional replacement guards', () => {
       issue_ids: [26360],
       confirm_manual_removals: true,
     }))
+  })
+
+  it('shows busy feedback and preserves choices through a failed replacement before retrying the same save', async () => {
+    await openReview()
+    fireEvent.click(screen.getByTestId('toggle-30001'))
+    expect(screen.getByTestId('confirm-replace')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('confirm-manual-removal'))
+    expect(screen.getByTestId('confirm-replace')).not.toBeDisabled()
+
+    let rejectCommit: (reason?: unknown) => void = () => {}
+    transport.handlers[COMMIT] = () => new Promise((_resolve, reject) => {
+      rejectCommit = reject
+    })
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    const confirm = screen.getByTestId('confirm-replace')
+    await waitFor(() => expect(confirm).toHaveTextContent('Replacing Reading List…'))
+    expect(confirm).toBeDisabled()
+    expect(confirm).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('cbl-replace-review')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('cancel-replace')).toBeDisabled()
+    expect(screen.getByTestId('toggle-30001')).toBeDisabled()
+
+    transport.handlers[COMMIT] = () => ({ data: commitResult })
+    await act(async () => {
+      rejectCommit(new Error('Connection lost'))
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost')
+    expect(screen.getByTestId('cbl-replace-error')).toHaveTextContent(
+      'Your choices are still here. Confirm replacement again to retry the same save.',
+    )
+    expect(screen.getByTestId('toggle-30001')).not.toBeChecked()
+    expect(screen.getByTestId('confirm-manual-removal')).toBeChecked()
+    expect(screen.getByTestId('confirm-replace')).not.toBeDisabled()
+
+    fireEvent.click(screen.getByTestId('confirm-replace'))
+    await screen.findByText(/Replaced this Reading List/)
+    const [first, second] = commits()
+    expect(first).toEqual(expect.objectContaining({
+      issue_ids: [26360],
+      confirm_manual_removals: true,
+    }))
+    expect(second).toEqual(first)
   })
 
   it('reuses one idempotency key when the same reviewed commit is retried after a failure', async () => {

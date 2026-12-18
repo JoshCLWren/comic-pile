@@ -3,6 +3,7 @@ import type { CBLSourceReadingListRelationship } from '../services/api-cbl-sourc
 import {
   evidenceLabel,
   relationshipClass,
+  relationshipConsequenceLines,
   relationshipLabel,
   reviewableReadingListMatch,
 } from '../utils/cblSourceRelationships'
@@ -27,6 +28,7 @@ export function CblAdoptionRelationships({
   const listName = related.reading_list_name.trim()
   const heading = listName ? `Your existing list “${listName}”` : 'Your existing Reading List'
   const reviewLabel = listName ? `Review “${listName}”` : 'Review your Reading List'
+  const consequences = relationshipConsequenceLines(related)
   return (
     <section
       aria-label="Related existing Reading List"
@@ -47,9 +49,17 @@ export function CblAdoptionRelationships({
           This comparison is not an exact match, so ComicPile will not treat it as one.
         </p>
       )}
+      {consequences.length > 0 && (
+        <div
+          className="space-y-1 text-xs text-[var(--theme-text-muted)]"
+          data-testid="cbl-relationship-consequences"
+        >
+          {consequences.map((line) => <p key={line}>{line}</p>)}
+        </div>
+      )}
       <p className="text-xs text-[var(--theme-text-muted)]">
-        Nothing is linked or replaced automatically. Review the list's existing update or
-        replace flow before adding a duplicate.
+        Nothing is linked or replaced automatically. Open your existing list and use its
+        replace flow to update it instead of adding a duplicate.
       </p>
       <Link
         to={`/reading-lists/${related.reading_list_id}`}
