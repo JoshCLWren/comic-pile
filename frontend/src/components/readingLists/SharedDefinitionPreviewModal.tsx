@@ -7,7 +7,7 @@ import { CblAdoptionRelationships } from '../CblAdoptionRelationships'
 import { useCblSourceRelationships } from '../../hooks/useCblSourceRelationships'
 import { exactReadingListMatch } from '../../utils/cblSourceRelationships'
 import { adoptionErrorMessage, adoptionFailureKind } from '../../utils/cblAdoptionErrors'
-import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
+import { getApiErrorCode, getApiErrorStatus } from '../../utils/apiError'
 import {
   customCBLApi,
   unresolvedDefinitionEntryId,
@@ -17,6 +17,7 @@ import {
 import { queryKeys } from '../../query/queryKeys'
 import { action } from './sharedDefinitionQueries'
 import {
+  livePersonalListId,
   sharedDefinitionRelationship,
   sharedOrderModeLabel,
 } from './sharedDefinitionDisplay'
@@ -102,7 +103,7 @@ export function SharedDefinitionPreviewModal({
   const relationship = detail ? sharedDefinitionRelationship(detail) : null
   const sourceId =
     detail && relationship?.kind === 'unfollowed'
-      ? detail.source_cbl_source_list_id ?? null
+      ? livePersonalListId(detail.source_cbl_source_list_id)
       : null
   const relationshipsQuery = useCblSourceRelationships(sourceId)
   const exactRelationship = exactReadingListMatch(
@@ -119,7 +120,7 @@ export function SharedDefinitionPreviewModal({
   const duplicateSource =
     adoptError != null &&
     getApiErrorStatus(adoptError) === 409 &&
-    getApiErrorDetail(adoptError) === duplicateSourceMessage
+    getApiErrorCode(adoptError) === 'duplicate_source'
   const errorKind = adoptError == null ? null : adoptionFailureKind(adoptError)
   const adoptErrorText =
     adoptError == null
@@ -211,7 +212,7 @@ export function SharedDefinitionPreviewModal({
                 </Link>
               )}
             </div>
-          ) : relationship.kind === 'authored' ? (
+          ) :           relationship.kind === 'authored' ? (
             <div className="space-y-2">
               <p className="text-sm font-bold">Created by you</p>
               {relationship.personalListId !== null && (
@@ -220,6 +221,10 @@ export function SharedDefinitionPreviewModal({
                 </Link>
               )}
             </div>
+          ) : relationship.kind === 'unresolved' ? (
+            <p role="status" className="text-sm text-[var(--theme-text-muted)]">
+              Checking your Reading Lists…
+            </p>
           ) : checkingRelationships ? (
             <p role="status" className="text-sm text-[var(--theme-text-muted)]">
               Checking your Reading Lists…

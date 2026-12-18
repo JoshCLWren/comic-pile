@@ -7,7 +7,7 @@
 
 import { isNumber } from '../../utils/runtimeChecks'
 
-export type SharedDefinitionRelationshipKind = 'following' | 'authored' | 'unfollowed'
+export type SharedDefinitionRelationshipKind = 'following' | 'authored' | 'unfollowed' | 'unresolved'
 
 export interface SharedDefinitionRelationship {
   kind: SharedDefinitionRelationshipKind
@@ -49,6 +49,6 @@ export function sharedDefinitionRelationship(item: {
     }
   }
   if (item.is_authority) return { kind: 'authored', personalListId: null }
-  if (item.my_adoption_id != null) return { kind: 'following', personalListId: null }
+  if (item.my_adoption_id != null) return { kind: 'unresolved', personalListId: null }
   return { kind: 'unfollowed', personalListId: null }
 }

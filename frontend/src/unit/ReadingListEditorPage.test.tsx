@@ -128,8 +128,10 @@ describe('shared participation', () => {
   })
 
   it('explains a duplicate source conflict without implying that retrying will help', async () => {
-    const detail = 'This source is already in your Reading Lists.'
-    const adopt = vi.spyOn(customCBLApi, 'adopt').mockRejectedValue({ response: { status: 409, data: { detail } } })
+    const message = 'This source is already in your Reading Lists.'
+    const adopt = vi.spyOn(customCBLApi, 'adopt').mockRejectedValue({
+      response: { status: 409, data: { detail: { code: 'duplicate_source', message } } },
+    })
     setup({ ...shared, my_adoption_id: null, my_custom_cbl_list_id: null, is_authority: false }, true)
     fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Preview' }))
@@ -137,7 +139,7 @@ describe('shared participation', () => {
     fireEvent.click(await within(preview).findByRole('button', { name: 'Add to my reading lists' }))
     const confirm = await screen.findByRole('dialog', { name: 'Add to my reading lists?' })
     fireEvent.click(within(confirm).getByRole('button', { name: 'Add to my reading lists' }))
-    expect(await within(preview).findByRole('alert')).toHaveTextContent(detail)
+    expect(await within(preview).findByRole('alert')).toHaveTextContent(message)
     expect(adopt).toHaveBeenCalledExactlyOnceWith(42)
     expect(screen.queryByRole('link', { name: 'Open my list' })).not.toBeInTheDocument()
   })

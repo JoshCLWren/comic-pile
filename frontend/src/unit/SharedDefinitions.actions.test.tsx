@@ -166,9 +166,7 @@ function renderShared({
   return { client, getDefinition, ...result }
 }
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('SharedDefinitions result actions (#7356)', () => {
   it('shows Created by you for the creator with no live personal copy and never offers Add', async () => {
@@ -455,6 +453,29 @@ describe('SharedDefinitions result actions (#7356)', () => {
       within(preview).queryByRole('button', { name: 'Add to my reading lists' }),
     ).not.toBeInTheDocument()
     expect(adopt).not.toHaveBeenCalled()
+  })
+
+  it('treats a follow without a live personal list id as unresolved', async () => {
+    renderShared({ definitions: [summary({ my_adoption_id: 11, my_custom_cbl_list_id: null })] })
+    expect(await screen.findByText('Checking your Reading Lists…')).toBeInTheDocument()
+    expect(screen.queryByText('Following')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open my list' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument()
+  })
+
+  it('treats a non-positive source id as shared-only in the preview', async () => {
+    const user = userEvent.setup()
+    const relationships = vi.spyOn(cblSourcesApi, 'readingListRelationships')
+    renderShared({
+      definitions: [summary({ source_cbl_source_list_id: 0 })],
+      detailData: detail({ source_cbl_source_list_id: 0 }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Preview' }))
+    const preview = await screen.findByRole('dialog', { name: 'Omega adapted' })
+    expect(
+      await within(preview).findByRole('button', { name: 'Add to my reading lists' }),
+    ).toBeInTheDocument()
+    expect(relationships).not.toHaveBeenCalled()
   })
 
   it('hides Add while source relationship resolution fails', async () => {

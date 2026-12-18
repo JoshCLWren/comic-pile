@@ -94,6 +94,7 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
             {addedListId !== null && <p className="text-sm font-bold text-[var(--theme-success)]">Added to Following</p>}
             {addedListId === null && relationship.kind === 'following' && <p className="text-sm font-bold">Following</p>}
             {addedListId === null && relationship.kind === 'authored' && <p className="text-sm font-bold">Created by you</p>}
+            {addedListId === null && relationship.kind === 'unresolved' && <p className="text-sm text-[var(--theme-text-muted)]">Checking your Reading Lists…</p>}
           </div>
           {personalListId !== null && (
             <Link className={primaryLink} to={`/reading-lists/${personalListId}`}>
