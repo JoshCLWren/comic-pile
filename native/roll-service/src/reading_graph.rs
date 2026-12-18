@@ -853,6 +853,7 @@ async fn delete_owned(
         (status = 400, description = "Invalid repair request"),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Constraint not found"),
+        (status = 409, description = "The requested repair would create a new reading cycle; nothing changed"),
         (status = 500, description = "Invalid reading snapshot"),
         (status = 503, description = "Database temporarily unavailable")
     ),
