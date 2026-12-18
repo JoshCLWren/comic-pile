@@ -125,9 +125,36 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
     );
     let retro_family = &retrospective["families"][0];
     assert!(
-        retro_family["validation_rows"].as_u64().unwrap() > 0,
+        retro_family["validation_rows"].as_i64().unwrap() > 0,
         "retrospective family validation_rows: {body:?}"
     );
+    // Validate strata content: dimension, value, rows, MAE/RMSE/coverage
+    let strata = retro_family["strata"].as_array().expect("strata should be array");
+    assert!(!strata.is_empty(), "retrospective family should have strata: {body:?}");
+    for stratum in strata {
+        assert!(
+            stratum["dimension"].as_str().unwrap().len() > 0,
+            "stratum dimension should be non-empty: {body:?}"
+        );
+        assert!(
+            stratum["value"].as_str().unwrap().len() > 0,
+            "stratum value should be non-empty: {body:?}"
+        );
+        assert!(
+            stratum["validation_rows"].as_i64().unwrap() > 0,
+            "stratum validation_rows should be positive: {body:?}"
+        );
+        assert!(
+            stratum["test_rows"].as_i64().unwrap() > 0,
+            "stratum test_rows should be positive: {body:?}"
+        );
+        let coverage = stratum["test_coverage"].as_f64().unwrap();
+        assert!(coverage >= 0.0 && coverage <= 1.0, "stratum test_coverage: {body:?}");
+        // MAE/RMSE may be null when stratum has no test rows
+        if let Some(mae) = stratum["test_mae"].as_f64() {
+            assert!(mae >= 0.0, "stratum test_mae: {body:?}");
+        }
+    }
 
     // as_of_rating: FamilyComparisonDto with timing describing tag filtering
     let as_of = &backtest["as_of_rating"];
@@ -149,10 +176,19 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         sgf.is_object(),
         "series_grouped_families should be object: {body:?}"
     );
-    assert!(
-        sgf["families"].as_array().unwrap().len() >= 1,
-        "series_grouped_families families non-empty: {body:?}"
-    );
+    let sgf_families = sgf["families"].as_array().unwrap();
+    assert!(sgf_families.len() >= 1, "series_grouped_families families non-empty: {body:?}");
+    // Validate MAE/RMSE in families
+    for family in sgf_families {
+        if family["test_mae"].is_number() {
+            let mae = family["test_mae"].as_f64().unwrap();
+            assert!(mae >= 0.0, "family test_mae should be non-negative: {body:?}");
+        }
+        if family["test_rmse"].is_number() {
+            let rmse = family["test_rmse"].as_f64().unwrap();
+            assert!(rmse >= 0.0, "family test_rmse should be non-negative: {body:?}");
+        }
+    }
 
     // confounding: ConfoundingReportDto with straddling metrics
     let confounding = &backtest["confounding"];
@@ -161,10 +197,30 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         "confounding should be object: {body:?}"
     );
     assert!(
-        confounding["straddling_series"].as_u64().unwrap() >= 0,
+        confounding["straddling_series"].as_i64().unwrap() >= 0,
         "straddling_series count: {body:?}"
     );
-    // Note: series_grouped_minus_chronological_test_mae may be null when insufficient folds
+    // Validate all confounding fields are present and non-negative
+    assert!(
+        confounding["straddling_rows"].as_i64().unwrap() >= 0,
+        "straddling_rows count: {body:?}"
+    );
+    assert!(
+        confounding["held_out_rows"].as_i64().unwrap() >= 0,
+        "held_out_rows count: {body:?}"
+    );
+    assert!(
+        confounding["held_out_rows_with_creator_and_tag_evidence"].as_i64().unwrap() >= 0,
+        "held_out_rows_with_creator_and_tag_evidence count: {body:?}"
+    );
+    assert!(
+        confounding["merged_identity_features"].as_i64().unwrap() >= 0,
+        "merged_identity_features count: {body:?}"
+    );
+    // series_grouped_minus_chronological_test_mae may be null when insufficient folds
+    if let Some(mae) = confounding["series_grouped_minus_chronological_test_mae"].as_f64() {
+        assert!(mae >= 0.0, "series_grouped_minus_chronological_test_mae: {body:?}");
+    }
 
     // The tag-only model should be selected for this tag-driven scenario
     let model_str = body["model"].as_str().unwrap();
