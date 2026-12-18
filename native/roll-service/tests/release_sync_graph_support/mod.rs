@@ -1,4 +1,6 @@
 //! Shared fixture/helpers for release-sync graph guard HTTP tests (#7354).
+//! `#[allow(dead_code)]` because not every suite uses every helper.
+#![allow(dead_code)]
 
 use axum::{
     body::{to_bytes, Body},
