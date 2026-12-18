@@ -91,7 +91,7 @@ impl AffinityTag {
     pub fn assigned_at(&self) -> Option<i64> {
         self.sources
             .iter()
-            .filter_map(|source| source.assigned_at.timestamp())
+            .map(|source| source.assigned_at.timestamp())
             .min()
     }
 }
