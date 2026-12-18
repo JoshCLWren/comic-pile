@@ -6,15 +6,12 @@
  * generated native types: components read these fields directly, so a native
  * rename has to be handled by the mapping below instead of leaking into the UI.
  */
-import type {
-  CompareCblSourcesV2Response,
-  GetReadingListCblCandidatesResponse,
-} from '../generated/nativeV2Client'
+import type { components } from '../generated/openapi'
 
 export type CBLCoverageOrderStatus = 'same_order' | 'reordered' | 'not_comparable'
 
-type NativeComparisonMatch = CompareCblSourcesV2Response['candidates'][number]
-type NativeReadingListInputEntry = GetReadingListCblCandidatesResponse['entries'][number]
+type NativeComparisonMatch = components['schemas']['CblSourceComparisonMatch']
+type NativeReadingListInputEntry = components['schemas']['CblReadingListInputEntry']
 
 /** One ranked shared source, in the shape the CBL comparison UI renders. */
 export interface CBLSourceComparisonMatch {
@@ -123,7 +120,7 @@ function mapReadingListEntry(entry: NativeReadingListInputEntry): CBLReadingList
 }
 
 export function mapComparisonResponse(
-  response: CompareCblSourcesV2Response,
+  response: components['schemas']['CblSourceComparisonResponse'],
 ): CBLSourceComparisonResponse {
   return {
     comicvine_issue_ids: response.comicvine_issue_ids,
@@ -134,7 +131,7 @@ export function mapComparisonResponse(
 }
 
 export function mapCandidatesResponse(
-  response: GetReadingListCblCandidatesResponse,
+  response: components['schemas']['ReadingListCblCandidatesResponse'],
 ): CBLReadingListCandidatesResponse {
   return {
     list_id: response.list_id,

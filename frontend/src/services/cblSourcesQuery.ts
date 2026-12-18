@@ -7,8 +7,8 @@
  */
 
 /** Canonical AIP-122 collection segments for the shared CBL catalog. */
-export const CBL_SOURCES_PATH = '/v2/cblSources'
-export const CBL_OCCURRENCES_PATH = '/v2/cblOccurrences'
+export const CBL_SOURCES_PATH = '/api/v2/cblSources'
+export const CBL_OCCURRENCES_PATH = '/api/v2/cblOccurrences'
 
 /**
  * Build the opaque continuation cursor for a requested one-based page. The
@@ -34,7 +34,7 @@ export function encodeSourcePageToken(
 export interface SourceBrowseParams {
   filter: string
   order_by: string
-  page_size: number
+  page_size: string
   page_token?: string
 }
 
