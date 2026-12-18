@@ -1,40 +1,8 @@
+import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 
-export interface ReadingOrderItem {
-  thread_id: number
-  thread_title: string
-  position: number
-  issue_number?: string | null
-  is_read: boolean
-}
-
-export interface ReadingOrder {
-  id: number
-  name: string
-  description?: string | null
-  total_items: number
-  completed_items: number
-  items: ReadingOrderItem[]
-}
-
-export interface ReadingOrderSummary {
-  id: number
-  name: string
-  description: string | null
-  total_items: number
-}
-
-export interface ReadingOrderListResponse {
-  reading_orders: ReadingOrderSummary[]
-}
-
-export interface InsertReadingOrderItemResponse {
-  reading_order_id: number
-  thread_id: number
-  position: number
-  total_items: number
-}
+export type ReadingOrderSummary = components['schemas']['ReadingOrderSummary']
 
 /**
  * Build the reading-order service bound to an HTTP client.
@@ -44,18 +12,15 @@ export interface InsertReadingOrderItemResponse {
  */
 export function createReadingOrdersApi(client: HttpClient) {
   return {
-    list: async (): Promise<ReadingOrderListResponse> => {
-      return client.get<ReadingOrderListResponse>('/v2/reading-orders/')
-    },
-    insertItem: async (
+    list: () => typedOperation(client, 'get', '/api/v2/reading-orders/', {}),
+    insertItem: (
       readingOrderId: number,
-      data: { thread_id: number; position: number },
-    ): Promise<InsertReadingOrderItemResponse> => {
-      return client.post<InsertReadingOrderItemResponse>(
-        `/v2/reading-orders/${readingOrderId}/items`,
-        data,
-      )
-    },
+      body: components['schemas']['InsertReadingOrderItemRequest'],
+    ) =>
+      typedOperation(client, 'post', '/api/v2/reading-orders/{reading_order_id}/items', {
+        path: { reading_order_id: readingOrderId },
+        body,
+      }),
     /** Canonical AIP-122 collection spelling of the owner-scoped read (#5715). */
     getForThread: (threadId: number) =>
       typedOperation(client, 'get', '/api/v2/threads/{thread_id}/readingOrders', {
