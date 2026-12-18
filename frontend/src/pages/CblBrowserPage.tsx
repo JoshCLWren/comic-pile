@@ -116,11 +116,12 @@ function sourceCountLabel(count: number): string {
   return `${count} ${count === 1 ? 'source' : 'sources'}`
 }
 /** Build the in-app URL for one browse position, excluding any open preview. */
-function browseHref(folder: string, query: string, page: number, discover: boolean): string {
+function browseHref(folder: string, query: string, page: number, discover: boolean, includeMine = false): string {
   const params = new URLSearchParams()
   if (discover) params.set('view', 'discover')
   if (folder) params.set('folder', folder)
   if (query) params.set('q', query)
+  if (includeMine) params.set('include', 'mine')
   if (page > 1) params.set('page', String(page))
   const search = params.toString()
   if (discover) return `/reading-lists?${search}`
@@ -191,6 +192,9 @@ export default function CblBrowserPage() {
   const requestedListId = searchParams.get('list')
   const parsedListId = requestedListId ? Number.parseInt(requestedListId, 10) : Number.NaN
   const deepLinkedListId = Number.isInteger(parsedListId) && parsedListId > 0 ? parsedListId : null
+  // "Include my lists" is off by default and lives in the URL so Back/Forward
+  // and search links keep the same ownership filter (#7355).
+  const includeMine = discover && searchParams.get('include') === 'mine'
 
   const [queryDraft, setQueryDraft] = useState(submittedQuery)
   const [customizing, setCustomizing] = useState(false)
@@ -660,11 +664,13 @@ export default function CblBrowserPage() {
     query: string
     page: number
     list?: number | null
+    include?: boolean
   }) => {
     const params = new URLSearchParams()
     if (discover) params.set('view', 'discover')
     if (next.folder) params.set('folder', next.folder)
     if (next.query) params.set('q', next.query)
+    if (discover && next.include) params.set('include', 'mine')
     if (next.page > 1) params.set('page', String(next.page))
     if (next.list) params.set('list', String(next.list))
     setSearchParams(params)
@@ -691,25 +697,31 @@ export default function CblBrowserPage() {
     event?.preventDefault()
     if (isCommitting) return
     resetSelectionState()
-    applyBrowseState({ folder, query: queryDraft.trim(), page: 1 })
+    applyBrowseState({ folder, query: queryDraft.trim(), page: 1, include: includeMine })
   }
 
   const clearSearch = () => {
     if (isCommitting) return
     setQueryDraft('')
     resetSelectionState()
-    applyBrowseState({ folder, query: '', page: 1 })
+    applyBrowseState({ folder, query: '', page: 1, include: includeMine })
+  }
+
+  const toggleIncludeMine = (checked: boolean) => {
+    if (isCommitting) return
+    resetSelectionState()
+    applyBrowseState({ folder, query: submittedQuery, page: 1, include: checked })
   }
 
   const openFolder = (path: string) => {
     if (isCommitting) return
     resetSelectionState()
-    applyBrowseState({ folder: path, query: '', page: 1 })
+    applyBrowseState({ folder: path, query: '', page: 1, include: includeMine })
   }
 
   const openPage = (nextPage: number) => {
     if (isCommitting) return
-    applyBrowseState({ folder, query: submittedQuery, page: nextPage })
+    applyBrowseState({ folder, query: submittedQuery, page: nextPage, include: includeMine })
   }
 
   const openSource = (source: CBLSourceListDiscoveryItem) => {
@@ -723,7 +735,7 @@ export default function CblBrowserPage() {
       setSeriesDecisions(saved.series)
       setEntryDecisions(saved.entries)
     }
-    applyBrowseState({ folder, query: submittedQuery, page, list: source.id })
+    applyBrowseState({ folder, query: submittedQuery, page, list: source.id, include: includeMine })
     // Re-selecting the source already on screen keeps the same URL, so ask for
     // fresh preview data explicitly instead of trusting the cached copy.
     if (selectedSource?.id === source.id) void previewQuery.refetch()
@@ -883,15 +895,16 @@ export default function CblBrowserPage() {
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
       {!discover && <><h1 id="cbl-browser-heading" className="text-2xl font-black">CBL Sources</h1><SharedDefinitions /></>}
+      {discover && <h2 id="cbl-browser-heading" className="sr-only">Reading list discovery</h2>}
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">
-          {discover ? 'Search shared lists and sources' : 'Search source lists'}
+          {discover ? 'Search reading lists' : 'Search source lists'}
         </label>
         <input
           id="cbl-browser-search"
           value={queryDraft}
           onChange={(event) => setQueryDraft(event.target.value)}
-          placeholder={discover ? 'Search shared lists and sources' : 'Search source lists'}
+          placeholder={discover ? 'Search reading lists' : 'Search source lists'}
           maxLength={200}
           disabled={isCommitting}
           className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-[var(--theme-text-primary)] disabled:opacity-50"
@@ -904,8 +917,19 @@ export default function CblBrowserPage() {
           Search
         </button>
       </form>
-      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true)} sources={browsePage?.items ?? []} />}
-      {discover && <h2 id="cbl-browser-heading" className="text-2xl font-black text-[var(--theme-text-primary)]">CBL Sources</h2>}
+      {discover && (
+        <label className="flex min-h-11 items-center gap-2 text-sm font-bold text-[var(--theme-text-primary)]">
+          <input
+            type="checkbox"
+            checked={includeMine}
+            disabled={isCommitting}
+            onChange={(event) => toggleIncludeMine(event.target.checked)}
+            className="h-4 w-4 accent-[var(--theme-continuity-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+          />
+          Include my lists
+        </label>
+      )}
+      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} embedded />}
 
       {deepLinkedListId !== null ? (
         <div className="space-y-4">
@@ -1179,7 +1203,7 @@ export default function CblBrowserPage() {
             {...(isObject(location.state) && isString(location.state.from)
               ? {}
               : {
-                  backHref: browseHref(folder, submittedQuery, page, discover),
+                  backHref: browseHref(folder, submittedQuery, page, discover, includeMine),
                   // `CblSourceDetailPanel` already prefixes "Back to", so the
                   // label is the destination only — at the root too.
                   backLabel: 'results',
@@ -1212,7 +1236,7 @@ export default function CblBrowserPage() {
                 onClick={() => {
                   if (catalogError.recover === 'browse-root') {
                     resetSelectionState()
-                    applyBrowseState({ folder: '', query: '', page: 1 })
+                    applyBrowseState({ folder: '', query: '', page: 1, include: includeMine })
                     return
                   }
                   void browseQuery.refetch()

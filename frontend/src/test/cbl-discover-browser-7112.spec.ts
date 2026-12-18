@@ -54,7 +54,7 @@ async function openDiscover(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Reading Lists' })).toBeVisible()
   await page.getByRole('link', { name: 'Discover', exact: true }).click()
   await expectSearchParam(page, 'view', 'discover')
-  await expect(page.getByLabel('Search shared lists and sources')).toBeVisible()
+  await expect(page.getByLabel('Search reading lists')).toBeVisible()
 }
 
 test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
@@ -76,7 +76,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
       })
 
       await openDiscover(page)
-      const search = page.getByLabel('Search shared lists and sources')
+      const search = page.getByLabel('Search reading lists')
       await search.focus()
       await page.keyboard.type(SOURCE_NAME)
       await page.keyboard.press('Enter')
@@ -243,7 +243,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     const definitionName = `Relationship List ${suffix}`
 
     await openDiscover(page)
-    const search = page.getByLabel('Search shared lists and sources')
+    const search = page.getByLabel('Search reading lists')
     await search.fill(SOURCE_NAME)
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     const sourceButton = page.getByRole('button', { name: new RegExp(SOURCE_NAME) }).first()
@@ -287,6 +287,9 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
       `/reading-lists?view=discover&q=${encodeURIComponent(definitionName)}`,
       { waitUntil: 'domcontentloaded' },
     )
+    // The authored order is hidden from its creator until Include my lists.
+    await expect(page.getByRole('article', { name: definitionName })).toHaveCount(0)
+    await page.getByLabel('Include my lists').check()
     const card = page.getByRole('article', { name: definitionName })
     await expect(card).toBeVisible()
     await card.getByRole('button', { name: 'Adopt' }).click()
@@ -375,7 +378,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
 
     const ledger = startRequestLedger(page)
     await openDiscover(page)
-    const search = page.getByLabel('Search shared lists and sources')
+    const search = page.getByLabel('Search reading lists')
 
     // Friendly title fallback from the source filename; raw directory, metadata
     // tags and the .cbl extension stay out of the results.

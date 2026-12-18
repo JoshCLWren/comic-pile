@@ -7684,6 +7684,13 @@
       "GlobalCblDefinitionListQuery": {
         "description": "One bounded page of query parameters for definition discovery.",
         "properties": {
+          "include_mine": {
+            "description": "Include lists the caller already follows or authored. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "page_size": {
             "description": "Definitions per page, 1..=50. Defaults to 20.",
             "format": "int32",
@@ -23883,7 +23890,7 @@
     },
     "/api/v2/globalCblDefinitions": {
       "get": {
-        "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; the page token is bound to it.",
+        "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; `include_mine` reveals the caller's followed or authored lists. The page token is bound to both.",
         "operationId": "list_global_cbl_definitions_docs",
         "parameters": [
           {
@@ -23912,6 +23919,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Include lists the caller already follows or authored. Defaults to false.",
+            "in": "query",
+            "name": "include_mine",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

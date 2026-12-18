@@ -53,6 +53,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
       await reader.goto('/reading-lists')
       // Discovery is reader-initiated: reveal the shared catalog before reading it.
       await reader.getByRole('link', { name: 'Discover', exact: true }).click()
+      await reader.getByLabel('Include my lists').check()
       const card = reader.getByRole('article', { name })
       await expect(card).toContainText('Not adopted')
       await card.getByRole('button', { name: 'Adopt' }).click()
@@ -105,6 +106,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
     expect(await Promise.all([history(page), history(other)])).toEqual(histories)
     await other.goto('/reading-lists')
     await other.getByRole('link', { name: 'Discover', exact: true }).click()
+    await other.getByLabel('Include my lists').check()
     const card = other.getByRole('article', { name: `${name} revised` })
     await card.getByText('Remove my adoption').click()
     await expect(card).toContainText('Not adopted')
@@ -445,12 +447,13 @@ for (const width of [390, 1440]) {
       if (request.method() !== 'GET') writes.push(request.method() + ' ' + url.pathname)
       if (['globalCblDefinitions', 'cblSources'].includes(key)) catalogs.push(url)
       const search = url.searchParams.get('filter') === 'q:Omega'
+      const includeMine = url.searchParams.get('include_mine') === 'true'
       const fixtures = {
         me: { id: 1, username: 'reader' },
         'reading-lists': Array.from({ length: 20 }, (_, i) => ({
           id: i + 1, name: 'List ' + (i + 1), issue_count: 1, mode: 'loose', read_count: 0, preview_issue_ids: [],
         })),
-        globalCblDefinitions: { definitions: url.searchParams.get('q') === 'Omega' ? [{
+        globalCblDefinitions: { definitions: url.searchParams.get('q') === 'Omega' && includeMine ? [{
           id: 100, name: 'Omega adapted', source_cbl_source_list_id: 91, my_custom_cbl_list_id: 7,
           my_adoption_id: 10, mode: 'loose', entry_count: 3,
         }] : [] },
@@ -471,15 +474,26 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('heading', { name: 'List 20' })).toBeVisible()
     expect(catalogs).toHaveLength(0)
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
-    const input = page.getByLabel('Search shared lists and sources')
+    const input = page.getByLabel('Search reading lists')
     await input.fill('Omega')
     await input.press('Enter')
     await expect(page.getByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
     await expect(page.getByRole('button', { name: /Omega fork/ })).toBeVisible()
+    // New-to-me is the default: the followed shared order stays hidden.
+    await expect(page.getByRole('link', { name: 'Open my list' })).toHaveCount(0)
+    const includeMine = page.getByLabel('Include my lists')
+    await expect(includeMine).not.toBeChecked()
+    await includeMine.check()
+    await expect(page).toHaveURL(/include=mine/)
     await expect(page.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-    expect(catalogs).toHaveLength(4)
+    expect(catalogs).toHaveLength(5)
     expect(catalogs.every(url => url.searchParams.get('page_size') === '50')).toBe(true)
     expect(writes).toEqual([])
+    await page.goBack()
+    await expect(includeMine).not.toBeChecked()
+    await page.goForward()
+    await expect(includeMine).toBeChecked()
+    await expect(page.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
   })
 }

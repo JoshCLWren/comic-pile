@@ -400,7 +400,7 @@ describe('Reading List discovery', () => {
     expect(catalog).not.toHaveBeenCalled()
     expect(browse).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('link', { name: 'Discover' }))
-    const input = await screen.findByLabelText('Search shared lists and sources')
+    const input = await screen.findByLabelText('Search reading lists')
     fireEvent.change(input, { target: { value: ' Omega ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     expect(await screen.findByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
@@ -453,7 +453,7 @@ describe('Reading List discovery', () => {
     await waitFor(() => expect(screen.queryByTestId('cbl-source-detail')).not.toBeInTheDocument())
     const location = screen.getByTestId('discover-location').textContent ?? ''
     expect(location).toBe('/reading-lists?view=discover&q=Omega&page=2')
-    expect(screen.getByLabelText('Search shared lists and sources')).toHaveValue('Omega')
+    expect(screen.getByLabelText('Search reading lists')).toHaveValue('Omega')
   })
 })
 

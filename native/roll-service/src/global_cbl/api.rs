@@ -41,6 +41,9 @@ pub struct GlobalCblDefinitionListQuery {
     /// Literal case-insensitive name search. Empty or omitted browses all.
     #[serde(default)]
     pub q: Option<String>,
+    /// Include lists the caller already follows or authored. Defaults to false.
+    #[serde(default)]
+    pub include_mine: Option<bool>,
 }
 
 /// One ordered canonical comic reference inside a shared definition.
@@ -223,7 +226,12 @@ fn summary_dto(record: &DefinitionSummaryRecord, user_id: i32) -> GlobalCblDefin
         mode: record.mode.clone(),
         authority_user_id: record.authority_user_id,
         is_authority: record.authority_user_id == user_id,
-        authority_custom_cbl_list_id: record.authority_custom_cbl_list_id,
+        // Another reader's personal list id is never exposed (#7355).
+        authority_custom_cbl_list_id: if record.authority_user_id == user_id {
+            record.authority_custom_cbl_list_id
+        } else {
+            None
+        },
         source_cbl_source_list_id: record.source_cbl_source_list_id,
         source_path: record.source_path.clone(),
         source_repository: record.source_repository.clone(),
@@ -327,12 +335,14 @@ pub async fn list_global_cbl_definitions(
         query.page_size,
         query.page_token.as_deref(),
         query.q.as_deref(),
+        query.include_mine,
     )?;
     // Fetch one extra row so `next_page_token` is exact, never a guess.
     let mut records = domain::load_summaries(
         &state,
         user.id(),
         request.search.as_deref(),
+        request.include_mine,
         request.offset,
         request.page_size.saturating_add(1),
     )
@@ -343,7 +353,13 @@ pub async fn list_global_cbl_definitions(
         .then(|| request.offset.checked_add(i64::from(request.page_size)))
         .flatten()
         .filter(|offset| *offset <= discovery::MAX_PAGE_OFFSET)
-        .map(|offset| discovery::encode_cursor(offset, request.search.as_deref()));
+        .map(|offset| {
+            discovery::encode_cursor(
+                offset,
+                request.search.as_deref(),
+                request.include_mine,
+            )
+        });
     Ok(Json(GlobalCblDefinitionList {
         definitions: records.iter().map(|r| summary_dto(r, user.id())).collect(),
         next_page_token,

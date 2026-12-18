@@ -15,13 +15,15 @@ import { action, useCatalog } from './sharedDefinitionQueries'
  * the section starts collapsed and reads the catalog on the first explicit
  * reveal.
  */
-export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
+export function SharedDefinitions({ discoveryQuery, position, sources = [], includeMine = false, embedded = false }: {
   discoveryQuery?: string
   position?: string
   sources?: readonly { id: number; name: string | null; source_path?: string | null }[]
+  includeMine?: boolean
+  embedded?: boolean
 }) {
-  const [open, setOpen] = useState(discoveryQuery !== undefined)
-  const catalog = useCatalog(open, discoveryQuery)
+  const [open, setOpen] = useState(embedded || discoveryQuery !== undefined)
+  const catalog = useCatalog(open, discoveryQuery, includeMine)
   const client = useQueryClient()
   const change = useMutation({
     mutationFn: async (item: DefinitionSummary) => {
@@ -48,14 +50,7 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
       ?? displayCblSourceTitle(null, item.source_path ?? '')
       ?? 'View original source'
   }
-  return <section aria-label="Shared Reading Lists" className="surface-panel space-y-2 rounded-xl p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-bold">Shared Reading Lists</h2>
-      <button className={action} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        {open ? 'Hide shared lists' : 'Show shared lists'}
-      </button>
-    </div>
-    <p className="text-sm text-[var(--theme-text-muted)]">Adopt a shared order with your own progress. Removing your adoption leaves the definition and other readers intact.</p>
+  const content = <>
     {open && catalog.isError && <button className={action} onClick={() => void catalog.refetch()}>Retry shared lists</button>}
     {open && catalog.isSuccess && !items.length && <p>{discoveryQuery ? 'No matching shared lists.' : 'No shared lists yet.'}</p>}
     {open && change.isError && <p role="alert">{duplicateSource ? duplicateSourceMessage : 'Could not change your adoption. Try again.'}</p>}
@@ -77,5 +72,22 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
       <button className={action} disabled={change.isPending} onClick={() => change.mutate(item)}>{item.my_adoption_id == null ? 'Adopt' : 'Remove my adoption'}</button>
     </article>)}
     {open && catalog.hasNextPage && <button className={action} disabled={catalog.isFetching} onClick={() => void catalog.fetchNextPage()}>More shared lists</button>}
+  </>
+  if (embedded) {
+    return <section aria-label="Shared Reading Lists" className="space-y-2">
+      <h2 className="text-base font-bold">Shared Reading Lists</h2>
+      <p className="text-sm text-[var(--theme-text-muted)]">Adopt a shared order with your own progress. Removing your adoption leaves the definition and other readers intact.</p>
+      {content}
+    </section>
+  }
+  return <section aria-label="Shared Reading Lists" className="surface-panel space-y-2 rounded-xl p-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-bold">Shared Reading Lists</h2>
+      <button className={action} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        {open ? 'Hide shared lists' : 'Show shared lists'}
+      </button>
+    </div>
+    <p className="text-sm text-[var(--theme-text-muted)]">Adopt a shared order with your own progress. Removing your adoption leaves the definition and other readers intact.</p>
+    {content}
   </section>
 }

@@ -296,11 +296,13 @@ export function createCustomCBLApi(client: HttpClient) {
     overlaps: (id: number) => client.get<Overlaps>(overlaps(id)),
     saveOverlap: (id: number, data: components['schemas']['OverlapDecisionWrite']) => client.put<Overlaps>(overlaps(id), data),
     removeOverlap: (id: number, decision: number, version: string) => client.delete<Overlaps>(`${overlaps(id)}/${decision}`, { params: { expected_updated_at: version } }),
-    definitions: (pageToken?: string, q?: string) =>
+    definitions: (pageToken?: string, q?: string, includeMine?: boolean) =>
       client.get<components['schemas']['GlobalCblDefinitionList']>(definitions, {
-        params: q
-          ? { page_size: 50, page_token: pageToken, q }
-          : { page_size: 50, page_token: pageToken },
+        params: includeMine
+          ? { page_size: 50, page_token: pageToken, q, include_mine: true }
+          : q
+            ? { page_size: 50, page_token: pageToken, q }
+            : { page_size: 50, page_token: pageToken },
       }),
     definition: (id: number) => client.get<SharedDefinition>(`${definitions}/${id}`),
     sharedDefinitionForList: (listId: number) =>

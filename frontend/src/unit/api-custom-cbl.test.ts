@@ -22,6 +22,21 @@ beforeEach(() => {
 })
 
 describe('customCBLApi', () => {
+  it('requests new-to-me shared definitions by default and includes mine on request', async () => {
+    const page = { definitions: [], next_page_token: null }
+    client.get.mockResolvedValue(page).mockResolvedValueOnce(page)
+
+    await expect(customCBLApi.definitions(undefined, 'Omega')).resolves.toEqual(page)
+    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/globalCblDefinitions', {
+      params: { page_size: 50, page_token: undefined, q: 'Omega' },
+    })
+
+    await expect(customCBLApi.definitions(undefined, 'Omega', true)).resolves.toEqual(page)
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/globalCblDefinitions', {
+      params: { page_size: 50, page_token: undefined, q: 'Omega', include_mine: true },
+    })
+  })
+
   it('lists and loads custom CBLs', async () => {
     const lists = [{ id: 9, name: 'Starman into JSA', description: null, issue_count: 3, updated_at: '2026-09-14T03:00:00Z' }]
     const detail = { ...lists[0], user_id: 1, created_at: lists[0].updated_at, entries: [] }

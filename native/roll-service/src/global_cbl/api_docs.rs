@@ -55,7 +55,7 @@ impl utoipa::Modify for GlobalCblSecurityAddon {
     get,
     path = "/api/v2/globalCblDefinitions",
     tag = "globalCblDefinitions",
-    description = "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; the page token is bound to it.",
+    description = "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; `include_mine` reveals the caller's followed or authored lists. The page token is bound to both.",
     params(GlobalCblDefinitionListQuery),
     responses(
         (status = 200, description = "Shared definitions", body = GlobalCblDefinitionList),
