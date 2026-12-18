@@ -1,5 +1,6 @@
 import type { components } from '../generated/openapi'
 import api from './api'
+import { typedOperation } from './typedOperation'
 import { isNumber } from '../utils/runtimeChecks'
 
 /**
@@ -281,21 +282,6 @@ export type ComicVineHydrationOutcome =
 export type MetadataRefreshResponse =
   components['schemas']['MetadataRefreshResponse']
 
-export interface CanonicalCorrection {
-  id: number
-  field_name: string
-  provider_value: string | null
-  canonical_value: string
-  provenance: string
-  created_by: number
-  created_at: string
-}
-
-export interface MetadataCorrectionsResponse {
-  issue_id: number
-  corrections: CanonicalCorrection[]
-}
-
 export const comicVineApi = {
   getIssueIntelligence: (issueId: number, includeRelated = false) =>
     includeRelated
@@ -341,11 +327,19 @@ export const comicVineApi = {
   refreshMetadata: (issueId: number) =>
     api.post<MetadataRefreshResponse>(`/v2/comicvine/issues/${issueId}/metadata:refresh`),
   applyCorrection: (issueId: number, fieldName: string, canonicalValue: string, reason?: string) =>
-    api.post<MetadataCorrectionsResponse>(`/v2/comicvine/issues/${issueId}/metadata:correct`, { field_name: fieldName, canonical_value: canonicalValue, reason }),
+    typedOperation(api, 'post', '/api/v2/comicvine/issues/{issue_id}/metadata:correct', {
+      path: { issue_id: issueId },
+      body: { field_name: fieldName, canonical_value: canonicalValue, reason },
+    }),
   listCorrections: (issueId: number) =>
-    api.get<MetadataCorrectionsResponse>(`/v2/comicvine/issues/${issueId}/metadata:corrections`),
+    typedOperation(api, 'get', '/api/v2/comicvine/issues/{issue_id}/metadata:corrections', {
+      path: { issue_id: issueId },
+    }),
   revertCorrection: (issueId: number, correctionId: number) =>
-    api.post<MetadataCorrectionsResponse>(`/v2/comicvine/issues/${issueId}/metadata:revert`, { correction_id: correctionId }),
+    typedOperation(api, 'post', '/api/v2/comicvine/issues/{issue_id}/metadata:revert', {
+      path: { issue_id: issueId },
+      body: { correction_id: correctionId },
+    }),
   removeIdentity: (issueId: number) =>
     api.delete<IssueIdentityResponse>(`/v2/comicvine/issues/${issueId}/identity`),
 }
