@@ -122,18 +122,28 @@ export default function CustomCBLBuilder({
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [mode, setMode] = useState<ReadingListMode>(DEFAULT_MODE)
-  const preferredDefaultModeRef = useRef<ReadingListMode>(DEFAULT_MODE)
+  // #7229: the reader-owned preferred default for future new lists. Unset on
+  // the server means the effective strict default; changing it here persists
+  // it through the same preferences endpoint the backend reads on creation
+  // and adoption.
+  const [preferredDefaultMode, setPreferredDefaultMode] = useState<ReadingListMode>(DEFAULT_MODE)
   useEffect(() => {
     let cancelled = false
-    preferencesApi.get().then((prefs: any) => {
+    preferencesApi.get().then((prefs) => {
       const m = prefs?.default_reading_list_mode
       if (!cancelled && (m === 'strict' || m === 'loose' || m === 'unordered')) {
-        preferredDefaultModeRef.current = m
+        setPreferredDefaultMode(m)
         setMode((current) => (loadedListId === null && current === DEFAULT_MODE ? m : current))
       }
     }).catch(() => {})
     return () => { cancelled = true }
   }, [loadedListId])
+  const savePreferredDefaultMode = (next: ReadingListMode) => {
+    setPreferredDefaultMode(next)
+    preferencesApi.patch({ default_reading_list_mode: next }).catch(() => {
+      // Keep the local choice visible; a later reload reconciles with the server.
+    })
+  }
   const [entries, setEntries] = useState<CustomCBLEntry[]>([])
   const [entrySearch, setEntrySearch] = useState('')
   const [entryPage, setEntryPage] = useState(0)

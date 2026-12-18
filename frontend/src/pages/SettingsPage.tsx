@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '../services/api-auth'
 import { useAuth } from '../contexts/AuthContext'
-import { preferencesApi } from '../services/api-preferences'
-import type { ReadingListMode } from '../services/api-custom-cbl'
 import {
   APPEARANCE_STORAGE_KEY,
   DEFAULT_APPEARANCE_PALETTE,
@@ -52,25 +50,6 @@ export default function SettingsPage() {
   const [customizerOpen, setCustomizerOpen] = useState(false)
   const modeOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
   const paletteOptionRefs = useRef<Array<HTMLButtonElement | null>>([])
-  const [defaultListMode, setDefaultListMode] = useState<ReadingListMode>('strict')
-  useEffect(() => {
-    let cancelled = false
-    preferencesApi.get().then((prefs: any) => {
-      if (!cancelled && prefs?.default_reading_list_mode) {
-        setDefaultListMode(prefs.default_reading_list_mode)
-      }
-    }).catch(() => {})
-    return () => { cancelled = true }
-  }, [])
-  const saveDefaultListMode = async (mode: ReadingListMode) => {
-    setDefaultListMode(mode)
-    try {
-      // SAFETY: server expects the exact shape it returns in preferences; the mode is a valid ReadingListMode
-      await preferencesApi.patch({ default_reading_list_mode: mode } as any)
-    } catch {
-      // Keep the local choice visible; a later reload will reconcile.
-    }
-  }
 
   // Another tab's choice is applied to the document and storage by
   // initializeAppearance; mirror it here so this mounted page cannot merge a
@@ -252,26 +231,6 @@ export default function SettingsPage() {
               <p className="text-xs text-[var(--theme-text-muted)]">Comic Pile follows your device accessibility setting.</p>
             </div>
             <span className="rounded-full border border-[var(--theme-border)] px-3 py-1 text-xs font-medium text-[var(--theme-text-muted)]">System</span>
-          </div>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <label htmlFor="default-reading-list-mode" className="font-medium text-[var(--theme-text-primary)]">Default reading list order</label>
-              <p className="text-xs text-[var(--theme-text-muted)]">Used for new manual lists and adopted CBL lists. Existing lists keep their own mode.</p>
-            </div>
-            <select
-              id="default-reading-list-mode"
-              value={defaultListMode}
-              onChange={(e) => {
-                // SAFETY: the select options are hardcoded to 'strict', 'loose', 'unordered' which are valid ReadingListMode values
-                const next = e.target.value as ReadingListMode
-                if (next === 'strict' || next === 'loose' || next === 'unordered') void saveDefaultListMode(next)
-              }}
-              className="min-h-11 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)]"
-            >
-              <option value="strict">Strict</option>
-              <option value="loose">Loose</option>
-              <option value="unordered">Any order</option>
-            </select>
           </div>
         </div>
       </section>
