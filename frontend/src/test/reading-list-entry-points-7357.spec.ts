@@ -5,6 +5,17 @@ import { test, expect } from './fixtures'
  * hidden until requested, preserves search/page state through Discover, and
  * performs no list writes or editor-only reads.
  */
+interface ListFixture {
+  id: number
+  name: string
+  description: string | null
+  mode: string
+  issue_count: number
+  read_count: number
+  active_count: number
+  preview_issue_ids: number[]
+  updated_at: string
+}
 for (const width of [390, 1280]) {
   test(`Following entry points stay reachable and read-only at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 800 })
@@ -14,7 +25,7 @@ for (const width of [390, 1280]) {
     })
     const writes: string[] = []
     const editorReads: string[] = []
-    let lists: Array<Record<string, unknown>> = []
+    let lists: ListFixture[] = []
     await page.route('**/api/**', (route) => {
       const request = route.request()
       const url = new URL(request.url())
@@ -23,7 +34,7 @@ for (const width of [390, 1280]) {
       if (/^\/api\/v2\/reading-lists\/\d+/.test(url.pathname)) {
         editorReads.push(`${request.method()} ${url.pathname}`)
       }
-      const fixtures: Record<string, unknown> = {
+      const fixtures = {
         me: { id: 1, username: 'reader' },
         preferences: { user_id: 1, default_reading_list_mode: 'strict' },
         'reading-lists': lists,
@@ -33,7 +44,7 @@ for (const width of [390, 1280]) {
           page: 1, total: 0, catalog_total: 0, page_size: 50, total_pages: 1,
           has_next: false, has_previous: false,
         },
-      }
+      } satisfies Record<string, unknown>
       return route.fulfill({ json: key in fixtures ? fixtures[key] : [] })
     })
 
