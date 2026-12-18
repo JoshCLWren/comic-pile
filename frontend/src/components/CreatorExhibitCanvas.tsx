@@ -1,9 +1,25 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { FreezeAmbientFade } from '../hooks/useAmbientRotation'
 import { useCanvasSize } from '../hooks/useCanvasSize'
 import ImageWithLoading from './ImageWithLoading'
 import { planCreatorExhibit, type AmbientCoverReference, type AmbientGridPlan } from './ambientCoverPlan'
 import './AmbientCoverCanvas.css'
+
+interface SettledTiles {
+  key: string
+  loaded: Set<string>
+  failed: Set<string>
+}
+
+function carryOverSettled(
+  previous: SettledTiles,
+  planKey: string,
+  planSrcs: ReadonlySet<string>,
+): SettledTiles {
+  if (previous.key === planKey) return previous
+  const keep = (srcs: Set<string>) => new Set(Array.from(srcs).filter((src) => planSrcs.has(src)))
+  return { key: planKey, loaded: keep(previous.loaded), failed: keep(previous.failed) }
+}
 
 interface CreatorExhibitCanvasProps {
   covers: AmbientCoverReference[]
@@ -36,17 +52,21 @@ export default function CreatorExhibitCanvas({
   const { rootRef, width, height } = useCanvasSize(widthProp, heightProp)
   const plan = useMemo(() => planCreatorExhibit(width, height, covers), [width, height, covers])
   const planKey = plan.state === 'ready' ? plan.tiles.map((tile) => tile.src).join('|') : ''
+  const planSrcs = useMemo(
+    () => new Set(plan.state === 'ready' ? plan.tiles.map((tile) => tile.src) : []),
+    [plan],
+  )
   const planKeyRef = useRef(planKey)
   planKeyRef.current = planKey
-  const [settled, setSettled] = useState<{
-    key: string
-    loaded: Set<string>
-    failed: Set<string>
-  }>(() => ({ key: '', loaded: new Set(), failed: new Set() }))
-  const current =
-    settled.key === planKey
-      ? settled
-      : { key: planKey, loaded: new Set<string>(), failed: new Set<string>() }
+  const [settled, setSettled] = useState<SettledTiles>(() => ({
+    key: '',
+    loaded: new Set(),
+    failed: new Set(),
+  }))
+  const current = useMemo(
+    () => carryOverSettled(settled, planKey, planSrcs),
+    [settled, planKey, planSrcs],
+  )
   const { loaded, failed } = current
   const readyFiredRef = useRef<string | null>(null)
   const onReadyRef = useRef(onReady)
@@ -65,39 +85,39 @@ export default function CreatorExhibitCanvas({
     readyFiredRef.current = null
   }, [planKey])
 
-  const markLoaded = (src: string) => {
-    if (planKeyRef.current !== planKey) return
-    setSettled((previous) => {
-      const base =
-        previous.key === planKey
-          ? previous
-          : { key: planKey, loaded: new Set<string>(), failed: new Set<string>() }
-      if (base.loaded.has(src)) return base
-      const nextLoaded = new Set(base.loaded)
-      nextLoaded.add(src)
-      return { key: planKey, loaded: nextLoaded, failed: base.failed }
-    })
-  }
+  const markLoaded = useCallback(
+    (src: string) => {
+      if (planKeyRef.current !== planKey) return
+      setSettled((previous) => {
+        const base = carryOverSettled(previous, planKey, planSrcs)
+        if (base.loaded.has(src)) return base
+        const nextLoaded = new Set(base.loaded)
+        nextLoaded.add(src)
+        return { key: planKey, loaded: nextLoaded, failed: base.failed }
+      })
+    },
+    [planKey, planSrcs],
+  )
 
-  const markFailed = (src: string) => {
-    if (planKeyRef.current !== planKey) return
-    setSettled((previous) => {
-      const base =
-        previous.key === planKey
-          ? previous
-          : { key: planKey, loaded: new Set<string>(), failed: new Set<string>() }
-      if (base.failed.has(src)) return base
-      const nextFailed = new Set(base.failed)
-      nextFailed.add(src)
-      return { key: planKey, loaded: base.loaded, failed: nextFailed }
-    })
-    if (reportedErrorsRef.current.key !== planKey) {
-      reportedErrorsRef.current = { key: planKey, srcs: new Set<string>() }
-    }
-    if (reportedErrorsRef.current.srcs.has(src)) return
-    reportedErrorsRef.current.srcs.add(src)
-    onCoverErrorRef.current?.(src)
-  }
+  const markFailed = useCallback(
+    (src: string) => {
+      if (planKeyRef.current !== planKey) return
+      setSettled((previous) => {
+        const base = carryOverSettled(previous, planKey, planSrcs)
+        if (base.failed.has(src)) return base
+        const nextFailed = new Set(base.failed)
+        nextFailed.add(src)
+        return { key: planKey, loaded: base.loaded, failed: nextFailed }
+      })
+      if (reportedErrorsRef.current.key !== planKey) {
+        reportedErrorsRef.current = { key: planKey, srcs: new Set<string>() }
+      }
+      if (reportedErrorsRef.current.srcs.has(src)) return
+      reportedErrorsRef.current.srcs.add(src)
+      onCoverErrorRef.current?.(src)
+    },
+    [planKey, planSrcs],
+  )
 
   useEffect(() => {
     if (plan.state !== 'ready' || !planKey || failed.size > 0) return
@@ -132,7 +152,7 @@ export default function CreatorExhibitCanvas({
           >
             {plan.tiles.map((tile, index) => (
               <div
-                key={index}
+                key={`${planKey}:${index}`}
                 className="ambient-cover-canvas__tile"
                 data-testid={tileTestId}
                 style={{ width: plan.grid.tileWidth, height: plan.grid.tileHeight }}

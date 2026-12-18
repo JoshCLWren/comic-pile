@@ -356,9 +356,12 @@ test.describe('Creator showcase wall (#7225)', () => {
   }) => {
     allowExpectedBrowserFailures.allow({ category: 'console', message: 'covers/200.svg' })
     allowExpectedBrowserFailures.allow({ category: 'console', message: 'covers/201.svg' })
+    // Seven covers with two failures leaves five usable covers: below the
+    // six-cover exhibition floor, so the whole scene must be skipped.
+    const shortScene = { ...SCENE_B, ratingsCount: 7, count: 7 }
     await installCoverRoutes(page, { failIds: [200, 201] })
     await openRollPage(page, { width: 1920, height: 927 }, { value: 20 }, {
-      showcase: makeShowcase([SCENE_A, SCENE_B]),
+      showcase: makeShowcase([SCENE_A, shortScene]),
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall.getByRole('link', { name: 'Creator A' })).toBeVisible()

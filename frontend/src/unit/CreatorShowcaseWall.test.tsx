@@ -341,6 +341,57 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
   })
 
+  it('commits a backfilled staging scene when a non-first cover fails', async () => {
+    const sceneA = makeScene('creator:a', 'Creator A', 7, 100)
+    renderWall(makeShowcase([sceneA]))
+    const stagingImages = Array.from(
+      screen.getByTestId('creator-exhibit-staging').querySelectorAll('img'),
+    )
+    expect(stagingImages.length).toBeGreaterThan(4)
+    const middleImage = stagingImages[3]!
+    const failedSrc = middleImage.getAttribute('src') ?? ''
+    fireEvent.error(middleImage)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const remaining = Array.from(
+      screen.getByTestId('creator-exhibit-staging').querySelectorAll('img'),
+    )
+    expect(remaining.length).toBeGreaterThan(0)
+    expect(remaining.every((image) => image.getAttribute('src') !== failedSrc)).toBe(true)
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument())
+    expect(committedSources()).not.toContain(failedSrc)
+  })
+
+  it('commits the staged scene after the canvas resizes while staging', async () => {
+    let resize: ((width: number, height: number) => void) | null = null
+    class ControlledResizeObserver implements ResizeObserver {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(): void {
+        resize = (width, height) => {
+          this.callback(
+            [{ contentRect: { width, height } } as ResizeObserverEntry],
+            this,
+          )
+        }
+        resize(1200, 700)
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', ControlledResizeObserver)
+    renderWall(makeShowcase([makeScene('creator:a', 'Creator A', 6, 100)]))
+    expect(screen.queryByRole('link', { name: 'Creator A' })).toBeNull()
+    expect(resize).not.toBeNull()
+    await act(async () => {
+      resize!(900, 600)
+    })
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument())
+    expect(committedSources().length).toBeGreaterThan(0)
+  })
+
   it('ignores late decode callbacks from an unmounted scene', async () => {
     const sceneA = makeScene('creator:a', 'Creator A', 6, 100)
     const sceneB = makeScene('creator:b', 'Creator B', 6, 200)
