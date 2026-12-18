@@ -14,19 +14,18 @@ import argparse
 import json
 import re
 from pathlib import Path
-from typing import Any
 
 DEFAULT_PATH = Path("frontend/src/generated/openapi.json")
 UNICODE_ESCAPE_RE = re.compile(r"\\u[0-9a-fA-F]{4}")
 
 
-def _json_pointer_get(document: Any, ref: str) -> bool:
+def _json_pointer_get(document: object, ref: str) -> bool:
     """Return True when a local JSON Pointer ref resolves in *document*."""
     if ref == "#":
         return True
     if not ref.startswith("#/"):
         return False
-    current: Any = document
+    current: object = document
     for raw_part in ref[2:].split("/"):
         part = raw_part.replace("~1", "/").replace("~0", "~")
         if isinstance(current, list):
@@ -45,9 +44,9 @@ def _json_pointer_get(document: Any, ref: str) -> bool:
     return True
 
 
-def _duplicate_key_pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+def _duplicate_key_pairs_hook(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """Build a dict while rejecting duplicate keys."""
-    obj: dict[str, Any] = {}
+    obj: dict[str, object] = {}
     for key, value in pairs:
         if key in obj:
             # Mark duplicates with a sentinel key so the caller can report them.
@@ -59,7 +58,7 @@ def _duplicate_key_pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return obj
 
 
-def parse_json_with_duplicate_keys(text: str) -> tuple[Any, list[str]]:
+def parse_json_with_duplicate_keys(text: str) -> tuple[object, list[str]]:
     """Parse JSON and report duplicate object keys.
 
     Returns the parsed value (last duplicate wins are NOT used; duplicates are
@@ -67,8 +66,8 @@ def parse_json_with_duplicate_keys(text: str) -> tuple[Any, list[str]]:
     """
     duplicates: list[str] = []
 
-    def hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        obj: dict[str, Any] = {}
+    def hook(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        obj: dict[str, object] = {}
         seen: set[str] = set()
         for key, value in pairs:
             if key in seen:
@@ -84,7 +83,7 @@ def parse_json_with_duplicate_keys(text: str) -> tuple[Any, list[str]]:
     return value, duplicates
 
 
-def check_key_order(value: Any, path: str = "$") -> list[str]:
+def check_key_order(value: object, path: str = "$") -> list[str]:
     """Return errors for object keys not sorted alphabetically (deep)."""
     errors: list[str] = []
     if isinstance(value, dict):
@@ -92,7 +91,14 @@ def check_key_order(value: Any, path: str = "$") -> list[str]:
         sorted_keys = sorted(keys)
         if keys != sorted_keys:
             # Show a small actionable diff.
-            first_bad = next((i for i, (a, b) in enumerate(zip(keys, sorted_keys)) if a != b), len(sorted_keys))
+            first_bad = next(
+                (
+                    i
+                    for i, (a, b) in enumerate(zip(keys, sorted_keys, strict=True))
+                    if a != b
+                ),
+                len(sorted_keys),
+            )
             errors.append(
                 f"{path}: object keys are not sorted alphabetically "
                 f"(first mismatch at index {first_bad}: saw {keys[first_bad]!r}, expected {sorted_keys[first_bad]!r}; "
@@ -106,7 +112,7 @@ def check_key_order(value: Any, path: str = "$") -> list[str]:
     return errors
 
 
-def check_local_refs(value: Any, document: Any, path: str = "$") -> list[str]:
+def check_local_refs(value: object, document: object, path: str = "$") -> list[str]:
     """Return errors for dangling local $ref pointers."""
     errors: list[str] = []
     if isinstance(value, dict):
@@ -122,7 +128,7 @@ def check_local_refs(value: Any, document: Any, path: str = "$") -> list[str]:
     return errors
 
 
-def check_required_properties(value: Any, path: str = "$") -> list[str]:
+def check_required_properties(value: object, path: str = "$") -> list[str]:
     """Return errors for obviously invalid required/property mismatches.
 
     Conservative: only reports when an object defines both ``properties`` (dict)
