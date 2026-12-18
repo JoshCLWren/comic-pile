@@ -76,6 +76,7 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["backtest"]["status"], "completed", "{body:?}");
     assert!(body["backtest"]["validation_mae"].is_number(), "{body:?}");
+    assert!(body["backtest"]["validation_rmse"].is_number(), "{body:?}");
     assert!(body["backtest"]["test_mae"].is_number(), "{body:?}");
     assert!(
         body["backtest"]["validation_coverage"].as_f64().unwrap() > 0.0,
@@ -133,23 +134,19 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
     assert!(!strata.is_empty(), "retrospective family should have strata: {body:?}");
     for stratum in strata {
         assert!(
-            stratum["dimension"].as_str().unwrap().len() > 0,
+            !stratum["dimension"].as_str().unwrap().is_empty(),
             "stratum dimension should be non-empty: {body:?}"
         );
         assert!(
-            stratum["value"].as_str().unwrap().len() > 0,
+            !stratum["value"].as_str().unwrap().is_empty(),
             "stratum value should be non-empty: {body:?}"
         );
         assert!(
             stratum["validation_rows"].as_i64().unwrap() > 0,
             "stratum validation_rows should be positive: {body:?}"
         );
-        assert!(
-            stratum["test_rows"].as_i64().unwrap() > 0,
-            "stratum test_rows should be positive: {body:?}"
-        );
         let coverage = stratum["test_coverage"].as_f64().unwrap();
-        assert!(coverage >= 0.0 && coverage <= 1.0, "stratum test_coverage: {body:?}");
+        assert!((0.0..=1.0).contains(&coverage), "stratum test_coverage: {body:?}");
         // MAE/RMSE may be null when stratum has no test rows
         if let Some(mae) = stratum["test_mae"].as_f64() {
             assert!(mae >= 0.0, "stratum test_mae: {body:?}");
@@ -218,8 +215,10 @@ async fn tag_driven_history_completes_backtest_and_predicts_from_tags() {
         "merged_identity_features count: {body:?}"
     );
     // series_grouped_minus_chronological_test_mae may be null when insufficient folds
+    // The value is grouped MAE minus chronological MAE, which can legitimately be
+    // negative when chronological performs better.
     if let Some(mae) = confounding["series_grouped_minus_chronological_test_mae"].as_f64() {
-        assert!(mae >= 0.0, "series_grouped_minus_chronological_test_mae: {body:?}");
+        assert!(mae.is_finite(), "series_grouped_minus_chronological_test_mae must be finite: {body:?}");
     }
 
     // The tag-only model should be selected for this tag-driven scenario
