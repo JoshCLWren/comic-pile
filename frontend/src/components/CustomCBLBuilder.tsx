@@ -1270,11 +1270,9 @@ export default function CustomCBLBuilder({
                         }}
                         onCancel={closeReplaceReview}
                         onUndo={undoPayload || replacementUndo ? undoReplacement : undefined}
+                        busy={replaceMutation.isPending}
+                        error={replaceError}
                       />
-                    )}
-
-                    {replaceError && (
-                      <p role="alert" className="text-sm text-[var(--theme-danger)]">{replaceError}</p>
                     )}
                   </div>
                 )}
