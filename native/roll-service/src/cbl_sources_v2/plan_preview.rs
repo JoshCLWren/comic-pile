@@ -16,11 +16,12 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-/// Documentation-only adoption-plan custom method.
+/// Read-only adoption plan for one shared CBL source.
 #[utoipa::path(
     post,
     path = "/api/v2/cblSources/{source_id}:planAdoption",
     tag = "cbl-sources",
+    operation_id = "plan_cbl_source_adoption",
     params(("source_id" = i32, Path, description = "Shared catalog source list id")),
     request_body = issue_identity::CblAdoptionPlanRequest,
     responses(
@@ -32,14 +33,25 @@ use axum::{
     ),
     security(("HTTPBearer" = []))
 )]
-#[allow(dead_code)]
-pub fn plan_cbl_source_adoption_documentation() {}
+pub async fn plan_cbl_source_adoption(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    segment: Result<Path<String>, PathRejection>,
+    body: Bytes,
+) -> Response {
+    let raw_id = match action_source_id(segment, "planAdoption") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    plan_adoption(state, user, &raw_id, body).await
+}
 
-/// Documentation-only prospective reading-graph custom method.
+/// Read-only prospective reading graph for one shared CBL source selection.
 #[utoipa::path(
     post,
     path = "/api/v2/cblSources/{source_id}:previewReadingGraph",
     tag = "cbl-sources",
+    operation_id = "preview_cbl_source_reading_graph",
     params(("source_id" = i32, Path, description = "Shared catalog source list id")),
     request_body = issue_identity_cbl_reading_graph_preview::ReadingGraphPreviewRequest,
     responses(
@@ -51,8 +63,43 @@ pub fn plan_cbl_source_adoption_documentation() {}
     ),
     security(("HTTPBearer" = []))
 )]
-#[allow(dead_code)]
-pub fn preview_cbl_source_reading_graph_documentation() {}
+pub async fn preview_cbl_source_reading_graph(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    segment: Result<Path<String>, PathRejection>,
+    body: Bytes,
+) -> Response {
+    let raw_id = match action_source_id(segment, "previewReadingGraph") {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    issue_identity_cbl_reading_graph_preview::preview_cbl_reading_graph_handler(
+        State(state),
+        user,
+        Ok(Path(raw_id)),
+        body,
+    )
+    .await
+    .into_response()
+}
+
+/// Extract the raw source id from a `:{action}` custom-method segment.
+fn action_source_id(
+    segment: Result<Path<String>, PathRejection>,
+    action: &str,
+) -> Result<String, Response> {
+    let Path(segment) = match segment {
+        Ok(path) => path,
+        Err(_) => return Err(validation_failed().into_response()),
+    };
+    let Some((raw_id, found)) = segment.split_once(':') else {
+        return Err(ApiError::MethodNotAllowed("Method Not Allowed".to_string()).into_response());
+    };
+    if found != action {
+        return Err(ApiError::NotFound("Not Found".to_string()).into_response());
+    }
+    Ok(raw_id.to_string())
+}
 
 /// Dispatch `POST /api/v2/cblSources/{source_id}:{action}` without duplicating
 /// either calculation or weakening the shared path/body validation.
@@ -62,25 +109,16 @@ pub async fn post_cbl_source_action(
     segment: Result<Path<String>, PathRejection>,
     body: Bytes,
 ) -> Response {
-    let Path(segment) = match segment {
+    let path = match segment {
         Ok(path) => path,
         Err(_) => return validation_failed().into_response(),
     };
-    let Some((raw_id, action)) = segment.split_once(':') else {
+    let Some((_, action)) = path.0.split_once(':') else {
         return ApiError::MethodNotAllowed("Method Not Allowed".to_string()).into_response();
     };
     match action {
-        "planAdoption" => plan_adoption(state, user, raw_id, body).await,
-        "previewReadingGraph" => {
-            issue_identity_cbl_reading_graph_preview::preview_cbl_reading_graph_handler(
-                State(state),
-                user,
-                Ok(Path(raw_id.to_string())),
-                body,
-            )
-            .await
-            .into_response()
-        }
+        "planAdoption" => plan_cbl_source_adoption(State(state), user, Ok(path), body).await,
+        "previewReadingGraph" => preview_cbl_source_reading_graph(State(state), user, Ok(path), body).await,
         _ => ApiError::NotFound("Not Found".to_string()).into_response(),
     }
 }

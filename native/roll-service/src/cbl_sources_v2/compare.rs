@@ -5,17 +5,6 @@ use super::*;
 /// `POST /api/v2/cblSources:compare` — AIP-136 stateless collection custom
 /// method. Reuses the shared v1 comparison implementation so the ranking,
 /// validation and wire response stay identical.
-pub async fn compare_cbl_sources(
-    _user: AuthenticatedUser,
-    State(state): State<Arc<AppState>>,
-    Query(params): Query<issue_identity::CompareQueryParams>,
-    Json(payload): Json<issue_identity::CblSourceComparisonRequest>,
-) -> Result<Json<issue_identity::CblSourceComparisonResponse>, issue_identity::IdentityError> {
-    let response = issue_identity::compare_cbl_sources_shared(state, params, payload).await?;
-    Ok(Json(response))
-}
-
-/// Documentation-only compare custom method.
 #[utoipa::path(
     post,
     path = "/api/v2/cblSources:compare",
@@ -32,5 +21,12 @@ pub async fn compare_cbl_sources(
     ),
     security(("HTTPBearer" = []))
 )]
-#[allow(dead_code)]
-pub fn compare_cbl_sources_v2_documentation() {}
+pub async fn compare_cbl_sources(
+    _user: AuthenticatedUser,
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<issue_identity::CompareQueryParams>,
+    Json(payload): Json<issue_identity::CblSourceComparisonRequest>,
+) -> Result<Json<issue_identity::CblSourceComparisonResponse>, issue_identity::IdentityError> {
+    let response = issue_identity::compare_cbl_sources_shared(state, params, payload).await?;
+    Ok(Json(response))
+}
