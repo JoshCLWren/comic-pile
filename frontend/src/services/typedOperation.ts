@@ -7,7 +7,14 @@ type PathFor<M extends Method> = {
   [P in ApiPath]: undefined extends paths[P][M] ? never : P
 }[ApiPath]
 type Operation<M extends Method, P extends PathFor<M>> = NonNullable<paths[P][M]>
-type Json<T> = T extends { content: { 'application/json': infer Data } } ? Data : void
+type PayloadContent<T> = T extends { content: { 'application/json': infer Data } }
+  ? Data
+  : T extends { content: { 'application/xml': infer Data } }
+    ? Data
+    : T extends { content: { 'text/plain': infer Data } }
+      ? Data
+      : void
+type Json<T> = PayloadContent<T>
 type Input<Op> = (Op extends { parameters: infer Params } ? Omit<Params, 'cookie'> : never) &
   (Op extends { requestBody: infer RequiredBody }
     ? { body: Json<RequiredBody> }
@@ -16,7 +23,7 @@ type Input<Op> = (Op extends { parameters: infer Params } ? Omit<Params, 'cookie
       : { body?: never })
 type Responses<Op> = Op extends { responses: infer R } ? R : never
 type Payload<R, Family extends string> = {
-  [S in keyof R]: S extends number ? `${S}` extends `${Family}${string}` ? Json<R[S]> : never : never
+  [S in keyof R]: S extends number ? `${S}` extends `${Family}${string}` ? PayloadContent<R[S]> : never : never
 }[keyof R]
 
 /** Payload type for axios.isAxiosError<OperationError<method, path>>(); no wrapping of rejections. */
