@@ -479,17 +479,20 @@ describe('CustomCBLBuilder', () => {
       })
     })
   })
-  it('warns when overriding a strict list to loose order', async () => {
+  it('warns when overriding a strict list to loose or any-order reading', async () => {
     server.get.mockResolvedValue({ ...existingList, mode: 'strict' })
     renderBuilder()
     fireEvent.click(screen.getByRole('button', { name: 'Create or edit custom CBL' }))
     fireEvent.change(await screen.findByLabelText('Custom CBL'), { target: { value: '9' } })
     expect(await screen.findByText('Starman #55')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /^Strict/ })).toBeChecked()
+    // #7229: leaving strict removes the continuity waits for either softer
+    // mode, so the warning names both and no longer says "Loose order".
+    const warning = /Changing away from strict order removes continuity waits that keep spoilers behind earlier issues/
     fireEvent.click(screen.getByRole('radio', { name: /^Loose/ }))
-    expect(
-      screen.getByText(/Loose order removes the continuity waits that keep spoilers behind earlier issues/),
-    ).toBeInTheDocument()
+    expect(screen.getByText(warning)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: /^Any order/ }))
+    expect(screen.getByText(warning)).toBeInTheDocument()
   })
   it('requires explicit confirmation before persisting changed waits', async () => {
     const predecessorChange = {
