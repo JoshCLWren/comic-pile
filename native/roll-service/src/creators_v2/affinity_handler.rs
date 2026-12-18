@@ -25,8 +25,8 @@ use super::affinity_loading::load_creator_affinity_input;
 use super::{not_found, resolve_user_id};
 use crate::{
     affinity::{
-        AffinityConfig, AffinityPrediction, AffinityStatus, BacktestReport, BacktestStatus,
-        FeatureContribution, NamespaceCoefficient, SelectedModel,
+        AffinityConfig, AffinityFamily, AffinityPrediction, AffinityStatus, BacktestReport,
+        BacktestStatus, FeatureContribution, FamilyReport, NamespaceCoefficient, SelectedModel,
     },
     auth::VerifiedAccessClaims,
     ApiError, AppState,
@@ -106,6 +106,66 @@ pub struct SeriesGroupedBacktestDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct FamilyBacktestDto {
+    pub family: String,
+    pub status: String,
+    pub model: String,
+    #[schema(required)]
+    pub single_namespace: Option<String>,
+    #[schema(required)]
+    pub validation_mae: Option<f64>,
+    #[schema(required)]
+    pub validation_rmse: Option<f64>,
+    #[schema(required)]
+    pub validation_half_step_mae: Option<f64>,
+    #[schema(required)]
+    pub validation_coverage: Option<f64>,
+    #[schema(required)]
+    pub test_mae: Option<f64>,
+    #[schema(required)]
+    pub test_rmse: Option<f64>,
+    #[schema(required)]
+    pub test_half_step_mae: Option<f64>,
+    #[schema(required)]
+    pub test_coverage: Option<f64>,
+    pub train_rows: i64,
+    pub validation_rows: i64,
+    pub test_rows: i64,
+}
+
+impl From<&FamilyReport> for FamilyBacktestDto {
+    fn from(report: &FamilyReport) -> Self {
+        let (model, single_namespace) = model_fields(&report.model);
+        Self {
+            family: family_name(report.family).to_string(),
+            status: backtest_status_str(report.status).to_string(),
+            model: model.to_string(),
+            single_namespace,
+            validation_mae: report.validation_mae,
+            validation_rmse: report.validation_rmse,
+            validation_half_step_mae: report.validation_half_step_mae,
+            validation_coverage: report.validation_coverage,
+            test_mae: report.test_mae,
+            test_rmse: report.test_rmse,
+            test_half_step_mae: report.test_half_step_mae,
+            test_coverage: report.test_coverage,
+            train_rows: count(report.train_rows),
+            validation_rows: count(report.validation_rows),
+            test_rows: count(report.test_rows),
+        }
+    }
+}
+
+fn family_name(family: &AffinityFamily) -> &'static str {
+    match family {
+        AffinityFamily::CreatorOnly => "creator_only",
+        AffinityFamily::TagOnly => "tag_only",
+        AffinityFamily::Combined => "combined",
+        AffinityFamily::PersonalBaseline => "personal_baseline",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct BacktestDto {
     pub status: String,
     pub model: String,
@@ -131,6 +191,12 @@ pub struct BacktestDto {
     pub validation_rows: i64,
     pub test_rows: i64,
     pub usable_rows: i64,
+    /// Per-family comparison on identical chronological folds
+    /// (#7171): creator-only, tag-only, combined and personal-baseline.
+    pub families: Vec<FamilyBacktestDto>,
+    /// Whether this report is the retrospective analysis (all tag
+    /// assignments visible), as opposed to the as-of run.
+    pub retrospective: bool,
     pub series_grouped: SeriesGroupedBacktestDto,
 }
 
@@ -213,6 +279,8 @@ fn backtest_dto(report: &BacktestReport) -> BacktestDto {
         validation_rows: count(report.validation_rows),
         test_rows: count(report.test_rows),
         usable_rows: count(report.usable_rows),
+        families: report.families.iter().map(Into::into).collect(),
+        retrospective: report.retrospective,
         series_grouped: SeriesGroupedBacktestDto {
             status: backtest_status_str(report.series_grouped_status).to_string(),
             model: grouped_model.to_string(),
