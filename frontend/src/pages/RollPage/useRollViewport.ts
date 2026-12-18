@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { requestSemanticScroll } from '../../scroll/scrollCoordinator'
 import { isFunction } from '../../utils/runtimeChecks'
 
@@ -46,19 +46,27 @@ export function useRollViewport({ isRatingView }: UseRollViewportParams) {
     })
   }, [])
 
-  useEffect(() => {
+  // Layout effect: exit scrolls must land before the first painted Roll frame
+  // (#7301). Saving from a non-zero Rate scroll offset leaves the page scrolled
+  // down; a post-paint or smooth scroll would briefly show the clipped stage.
+  useLayoutEffect(() => {
     const wasRatingView = prevIsRatingViewRef.current
     const entersRatingView = isRatingView && !wasRatingView
     prevIsRatingViewRef.current = isRatingView
 
     if (wasRatingView && !isRatingView) {
-      scrollToDice()
+      // Instant anchor: the die must be in position on the first visible Roll
+      // frame. Keep the single-owner semantic-scroll contract (no timer, no
+      // competing scroll call) and do not animate the viewport.
+      requestSemanticScroll(() => {
+        mainDieRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' })
+      })
       return
     }
     if (entersRatingView) {
       scrollToRatingStart()
     }
-  }, [isRatingView, scrollToDice, scrollToRatingStart])
+  }, [isRatingView, scrollToRatingStart])
 
   return { mainDieRef, ratingViewTopRef, scrollToDice, scrollToRatingStart }
 }
