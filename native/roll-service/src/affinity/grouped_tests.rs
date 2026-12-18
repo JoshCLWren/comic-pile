@@ -266,12 +266,8 @@ fn tfeat(namespace: &str, stable_id: &str, assigned_at: Option<i64>) -> Affinity
 fn family_mixed_history() -> Vec<RatedIssue> {
     let mut history = Vec::new();
     for t in 0..20i64 {
-        let (rating, features) = if t < 12 {
-            (5.0, vec![feat("creator:writer", "person:a")])
-        } else {
-            (1.0, vec![feat("creator:writer", "person:a")])
-        };
-        let mut features = features;
+        let rating = if t < 12 { 5.0 } else { 1.0 };
+        let mut features = vec![feat("creator:writer", "person:a")];
         features.push(feat("character", "char:x"));
         history.push(frow(&format!("issue-{t}"), rating, t, features));
     }
