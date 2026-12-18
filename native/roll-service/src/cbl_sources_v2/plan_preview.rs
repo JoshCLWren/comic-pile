@@ -118,7 +118,9 @@ pub async fn post_cbl_source_action(
     };
     match action {
         "planAdoption" => plan_cbl_source_adoption(State(state), user, Ok(path), body).await,
-        "previewReadingGraph" => preview_cbl_source_reading_graph(State(state), user, Ok(path), body).await,
+        "previewReadingGraph" => {
+            preview_cbl_source_reading_graph(State(state), user, Ok(path), body).await
+        }
         _ => ApiError::NotFound("Not Found".to_string()).into_response(),
     }
 }
@@ -148,4 +150,37 @@ async fn plan_adoption(
     issue_identity::cbl_adoption_plan(State(state), user, Path(list_id), Json(request))
         .await
         .into_response()
+}
+
+/// Contract routes for the canonical CBL source catalog family (#6760). Every
+/// operation is declared on its mounted handler; colon custom methods publish
+/// their exact `{source_id}:action` paths while axum mounts the shared
+/// `{source_id}` dispatcher because matchit rejects a capture with a suffix.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    let (action_schemas, action_paths, _action_router) =
+        utoipa_axum::routes!(plan_cbl_source_adoption, preview_cbl_source_reading_graph);
+    let mut router = utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(super::list_cbl_sources))
+        .routes(utoipa_axum::routes!(super::get_cbl_source))
+        .route(
+            "/api/v2/cblSources/{source_id}",
+            axum::routing::post(post_cbl_source_action),
+        )
+        .routes(utoipa_axum::routes!(super::list_cbl_occurrences))
+        .routes(utoipa_axum::routes!(super::compare::compare_cbl_sources));
+    {
+        let openapi = router.get_openapi_mut();
+        for (path, item) in action_paths.paths {
+            if let Some(existing) = openapi.paths.paths.get_mut(&path) {
+                existing.merge_operations(item);
+            } else {
+                openapi.paths.paths.insert(path, item);
+            }
+        }
+        let components = openapi
+            .components
+            .get_or_insert_with(utoipa::openapi::Components::new);
+        components.schemas.extend(action_schemas);
+    }
+    router
 }

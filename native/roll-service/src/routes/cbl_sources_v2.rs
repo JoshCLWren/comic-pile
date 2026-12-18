@@ -13,7 +13,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
         // custom-method operations are registered from their annotated
         // handlers so the served routes and the published contract are one
         // declaration.
-        .merge(cbl_sources_v2::contract_routes().split_for_parts().0)
+        .merge(cbl_sources_v2::plan_preview::contract_routes().split_for_parts().0)
         // #6760: the adoption preview is mounted from its annotated handler.
         .merge(
             issue_identity_adoption_preview::contract_routes()
@@ -29,7 +29,7 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    cbl_sources_v2::contract_routes()
+    cbl_sources_v2::plan_preview::contract_routes()
         .into_openapi()
         // #6760: the adoption preview contract is published from its handler.
         .merge_from(issue_identity_adoption_preview::contract_routes().into_openapi())

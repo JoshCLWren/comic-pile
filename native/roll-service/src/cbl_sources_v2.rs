@@ -10,7 +10,7 @@ use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, 
 mod compare;
 mod filter;
 pub(crate) mod loaders;
-mod plan_preview;
+pub(crate) mod plan_preview;
 pub use compare::*;
 pub use plan_preview::*;
 #[cfg(test)]
@@ -481,39 +481,4 @@ pub async fn list_cbl_occurrences(
         occurrences: page.occurrences,
         next_page_token,
     }))
-}
-
-/// Contract routes for the canonical CBL source catalog family (#6760). Every
-/// operation is declared on its mounted handler; colon custom methods publish
-/// their exact `{source_id}:action` paths while axum mounts the shared
-/// `{source_id}` dispatcher because matchit rejects a capture with a suffix.
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    let (action_schemas, action_paths, _action_router) = utoipa_axum::routes!(
-        plan_preview::plan_cbl_source_adoption,
-        plan_preview::preview_cbl_source_reading_graph
-    );
-    let mut router = utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(list_cbl_sources))
-        .routes(utoipa_axum::routes!(get_cbl_source))
-        .route(
-            "/api/v2/cblSources/{source_id}",
-            axum::routing::post(plan_preview::post_cbl_source_action),
-        )
-        .routes(utoipa_axum::routes!(list_cbl_occurrences))
-        .routes(utoipa_axum::routes!(compare::compare_cbl_sources));
-    {
-        let openapi = router.get_openapi_mut();
-        for (path, item) in action_paths.paths {
-            if let Some(existing) = openapi.paths.paths.get_mut(&path) {
-                existing.merge_operations(item);
-            } else {
-                openapi.paths.paths.insert(path, item);
-            }
-        }
-        let components = openapi
-            .components
-            .get_or_insert_with(utoipa::openapi::Components::new);
-        components.schemas.extend(action_schemas);
-    }
-    router
 }
