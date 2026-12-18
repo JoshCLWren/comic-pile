@@ -120,7 +120,7 @@ pub(super) fn prepare(
 pub(super) fn apply_as_of(rows: &mut [PreparedRow]) {
     for row in rows {
         row.features
-            .retain(|_, feature| feature.assigned_at.map_or(true, |t| t <= row.rated_at));
+            .retain(|_, feature| feature.assigned_at.is_none_or(|t| t <= row.rated_at));
     }
 }
 
