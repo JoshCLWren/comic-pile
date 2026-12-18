@@ -1,9 +1,15 @@
 import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { renderPage } from './CblBrowserPage.fixture'
+import {
+  browsePage,
+  renderPage,
+  serveBrowse,
+  source,
+} from './CblBrowserPage.fixture'
 
 describe('CblBrowserPage preview order', () => {
   it('puts the Add action before the ordered issues (#7112 A3)', async () => {
+    serveBrowse(browsePage({ items: [source], total: 1, total_pages: 1 }))
     renderPage('/cbl-sources?list=7')
 
     const add = await screen.findByRole('button', { name: 'Add to my reading lists' })
