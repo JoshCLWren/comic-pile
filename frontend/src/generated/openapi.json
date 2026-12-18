@@ -16812,26 +16812,6 @@
         ],
         "type": "object"
       },
-      "StoryArcGroupListQuery": {
-        "properties": {
-          "page_size": {
-            "description": "Groups per page, 1..=50. Defaults to 20.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "page_token": {
-            "description": "Opaque offset token returned as `next_page_token`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "StoryArcGroupMember": {
         "description": "One provider issue reference inside a story arc.",
         "properties": {
@@ -24019,7 +23999,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for removing read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-marker-removals` — mark many issues unread atomically.",
         "tags": [
           "issues"
         ],
@@ -24071,7 +24051,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for creating read markers in bulk.",
+        "summary": "`POST /api/v2/issue-read-markers` — mark many issues read atomically.",
         "tags": [
           "issues"
         ],
@@ -24122,7 +24102,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for fetching a bulk issue-read operation.",
+        "summary": "`GET /api/v2/issue-read-operations/{operation_id}` — fetch one bulk operation.",
         "tags": [
           "issues"
         ],
@@ -24176,7 +24156,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for undoing a bulk issue-read operation.",
+        "summary": "`POST /api/v2/issue-read-operations/{operation_id}/undo` — undo a bulk operation.",
         "tags": [
           "issues"
         ],
@@ -24632,7 +24612,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for setting an issue position.",
+        "summary": "`PUT /api/v2/issues/{issue_id}/position` — move an issue within its thread.",
         "tags": [
           "issues"
         ],
@@ -24679,7 +24659,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for deleting an issue read marker.",
+        "summary": "`DELETE /api/v2/issues/{issue_id}/read-markers` — mark one issue unread.",
         "tags": [
           "issues"
         ],
@@ -24724,7 +24704,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for creating an issue read marker.",
+        "summary": "`POST /api/v2/issues/{issue_id}/read-markers` — mark one issue read.",
         "tags": [
           "issues"
         ],
@@ -24775,7 +24755,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for reader context.",
+        "summary": "`GET /api/v2/issues/{issue_id}/reader-context`",
         "tags": [
           "issues"
         ],
@@ -25864,7 +25844,7 @@
     "/api/v2/reading-graph": {
       "get": {
         "description": "Owner-scoped projection of the complete Reading List graph. A persisted cycle is isolated to its affected Threads and Reading Lists; every cycle edge names its series, issue and stored origin. The read-only frontier audit names current unread frontiers that Reading List would offer while inert legacy or converted dependency evidence still records possible reader intent; the report is manual-review evidence only (#4198).",
-        "operationId": "reading_graph_documentation",
+        "operationId": "reading_graph",
         "responses": {
           "200": {
             "content": {
@@ -25891,7 +25871,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted reading-graph read.",
+        "summary": "Read the owner-scoped Reading List graph with repair options.",
         "tags": [
           "reading-graph"
         ],
@@ -25901,7 +25881,7 @@
     "/api/v2/reading-graph/repairs": {
       "post": {
         "description": "Preview (default) or apply exactly one owner-scoped constraint repair. Deleting a list, list entry or reader prerequisite removes only that effective constraint and preserves Issues, reads, ratings and history.",
-        "operationId": "repair_documentation",
+        "operationId": "reading_graph_repair",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25947,7 +25927,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the mounted graph repair action.",
+        "summary": "Preview is the default. `confirm: true` applies exactly one action after the\nprojected graph has been recomputed in memory from the same snapshot. Both\nmodes return the remaining graph so the UI can show restored eligibility.",
         "tags": [
           "reading-graph"
         ],
@@ -27734,7 +27714,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the list handler.",
+        "summary": "List the caller's reading orders.",
         "tags": [
           "reading-orders"
         ],
@@ -27794,7 +27774,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the insert handler.",
+        "summary": "Seat a thread at a position in an owned reading order.",
         "tags": [
           "reading-orders"
         ],
@@ -29315,7 +29295,7 @@
     "/api/v2/storyArcGroups": {
       "get": {
         "description": "Owner-scoped ComicVine story arcs grouping confirmed owned issues, bounded and paginated.",
-        "operationId": "list_story_arc_groups_docs",
+        "operationId": "list_story_arc_groups",
         "parameters": [
           {
             "description": "Groups per page, 1..=50. Defaults to 20.",
@@ -29363,6 +29343,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "List owner-scoped ComicVine story arc groups.",
         "tags": [
           "storyArcGroups"
         ],
@@ -29372,7 +29353,7 @@
     "/api/v2/storyArcGroups:createReadingList": {
       "post": {
         "description": "Explicitly reviewed creation of a canonical owned Reading List. No collection or history mutation.",
-        "operationId": "create_reading_list_from_story_arc_docs",
+        "operationId": "create_reading_list_from_story_arc",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29415,6 +29396,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Create a Reading List from one explicitly reviewed story arc.",
         "tags": [
           "storyArcGroups"
         ],
