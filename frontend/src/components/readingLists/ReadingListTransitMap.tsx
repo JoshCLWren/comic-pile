@@ -60,7 +60,7 @@ export function ReadingListTransitMap({
   const neighborhood = routeFull
     ? buildTransitNeighborhood(entries, selectedIssueId, Math.max(entries.length, 1), undefined, totalEntryCount)
     : bounded
-  const modeLabel = view.mode === 'strict' ? 'Strict order' : 'Loose order'
+  const modeLabel = view.mode === 'strict' ? 'Strict order' : view.mode === 'unordered' ? 'Any order' : 'Loose order'
   // Positions are saved positions, so their denominator is the saved total.
   // When nothing is omitted the saved and visible totals coincide and the
   // unbounded label keeps its established wording.

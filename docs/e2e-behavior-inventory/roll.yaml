@@ -206,7 +206,7 @@ behaviors:
   # Personalized exact-issue affinity estimate on the Roll identity surface (#7023).
   - id: ROLL-025
     area: roll
-    behavior: "The creator affinity panel on the exact owned issue mounts collapsed and fires no affinity request until expanded; on expand a seeded reader with sufficient matching rated history sees the ready estimate with signed creator contributions and evidence counts, sparse readers see the typed insufficient-history or insufficient-evidence states, and an over-bounds 422 renders its typed message without retry"
+    behavior: "The exact owned issue's Roll identity automatically requests and displays a prediction; a seeded reader sees matching evidence, sparse or empty history displays the 3.5 default, and an out-of-bounds 422 shows Unavailable without retry"
     priority: P1
     status: covered
     specs: ["issue-7023-issue-affinity-panel.spec.ts"]
@@ -218,3 +218,12 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-7129-firefox-webgl-viewport.spec.ts"]
+
+  # Saving a rating returns to the settled Roll position (#7301).
+  - id: ROLL-027
+    area: roll
+    behavior: "Saving a rating from a scrolled Rate view returns to the correct Roll position on the first visible frame, and delayed post-save pool data leaves the die, stage, mosaic and Candidates geometry unchanged on desktop, mobile and reduced-motion"
+    priority: P0
+    status: covered
+    specs: ["issue-7301-save-return-position.spec.ts"]
+    mobile: "At 390x844 and under reduced motion the die, stage, mosaic and Candidates control stay in the viewport with zero scroller offsets on the first frame and after delayed pool data arrives."

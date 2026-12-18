@@ -58,6 +58,9 @@ function responseFor(method: string, path: string, _query: CanonicalQuery) {
   if (path === '/api/v2/threads') {
     return { threads: [], next_page_token: null, total: 0 }
   }
+  if (path === '/api/v2/users/me/preferences') {
+    return { user_id: 1, default_reading_list_mode: 'strict' }
+  }
   if (path === '/api/v2/readingOrderGroups') return []
   if (path === '/api/v2/releases/sources') return []
   if (path === '/api/v2/releases/sources/candidates') return { candidates: [] }
@@ -117,6 +120,8 @@ const GET = (path: string, params: Record<string, string | number> = {}) =>
   canonicalUrl('GET', path, canonicalQuery(params))
 
 const TAGS_CATALOG = GET('/api/v2/tags')
+// The editor reads the reader's preferred default list mode once per mount (#7229).
+const USER_PREFERENCES = GET('/api/v2/users/me/preferences')
 const CUSTOM_LISTS = GET('/api/v2/reading-lists')
 const CUSTOM_LIST_SEVEN = GET('/api/v2/reading-lists/7')
 const CUSTOM_LIST_SEVEN_ABANDONMENTS = GET('/api/v2/reading-lists/7/abandonments')
@@ -188,8 +193,9 @@ describe('/reading-lists', () => {
     await settle(1)
     // The collection read carries progress and preview ids for every visible
     // list (#6721), so the index opens no reader projection and never fetches
-    // an arbitrary list detail route.
-    expectExact([CUSTOM_LISTS])
+    // an arbitrary list detail route. The builder's single preferred-default
+    // read (#7229) is the only other request.
+    expectExact([CUSTOM_LISTS, USER_PREFERENCES])
   })
 })
 
@@ -203,10 +209,11 @@ describe('/reading-lists/:id', () => {
     // Release subscriptions live on the canonical List (#3678), so the editor
     // also reads its sources and follow candidates once each.
     // The editor reads abandonment history for the reversible restore affordance.
+    // The builder reads the preferred default list mode once per mount (#7229).
     expectExact([
       CUSTOM_LISTS, CUSTOM_LIST_SEVEN, CUSTOM_LIST_SEVEN_READER, CUSTOM_LIST_SEVEN_REPLACEMENT_UNDO,
       CUSTOM_LIST_SEVEN_RELEASE_SOURCES, CUSTOM_LIST_SEVEN_RELEASE_CANDIDATES,
-      CUSTOM_LIST_SEVEN_ABANDONMENTS,
+      CUSTOM_LIST_SEVEN_ABANDONMENTS, USER_PREFERENCES,
     ])
   })
 })

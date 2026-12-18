@@ -8,38 +8,23 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/factory/github/start",
-            get(factory_github_oauth::start),
-        )
-        .route(
-            "/api/v2/factory/github/callback",
-            get(factory_github_oauth::callback),
-        )
-        .route(
-            "/api/v2/factory/github/session",
-            get(factory_github_oauth::session).options(factory_github_oauth::options),
-        )
-        .route(
-            "/api/v2/factory/github/dispatch",
-            post(factory_github_oauth::dispatch).options(factory_github_oauth::options),
-        )
+    let (contract, _) = factory_github_oauth::contract_routes().split_for_parts();
+    router.merge(contract)
 }
+
+#[derive(utoipa::OpenApi)]
+#[openapi(components(schemas(
+    crate::factory_github_oauth::FactoryGithubSessionResponse,
+    crate::factory_github_oauth::FactoryGithubDispatchResponse,
+    crate::factory_github_oauth::FactoryGithubCommandRequest,
+)))]
+struct FactoryGithubOauthDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    utoipa::openapi::OpenApi::default()
-}
-
-/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
-/// contract. Declared next to the handlers so this slice changes only its own
-/// file; `build.rs` aggregates the declarations.
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &[
-        "/api/v2/factory/github/start",
-        "/api/v2/factory/github/callback",
-        "/api/v2/factory/github/session",
-        "/api/v2/factory/github/dispatch",
-    ]
+    // Handler-derived contract (#6765): OAuth/dispatch operations are
+    // registered from their served handlers. OPTIONS preflight routes remain
+    // mounted but are not public API operations.
+    let mut doc = factory_github_oauth::contract_routes().into_openapi();
+    doc = doc.merge_from(<FactoryGithubOauthDoc as utoipa::OpenApi>::openapi());
+    doc
 }

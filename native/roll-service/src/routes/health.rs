@@ -13,20 +13,22 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/health",
             get(|| async { Json(serde_json::json!({"status": "ok"})) }),
         )
-        .route(
-            "/api/v2/health",
-            get(|| async { Json(serde_json::json!({"status": "ok"})) }),
-        )
+        .merge(health::contract_routes().split_for_parts().0)
 }
+
+#[derive(utoipa::OpenApi)]
+#[openapi(components(schemas(
+    crate::health::HealthResponse,
+    crate::health::HealthBuild,
+    crate::health::HealthProcess,
+)))]
+struct HealthDoc;
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    utoipa::openapi::OpenApi::default()
-}
-
-/// Mounted v2 paths owned here that intentionally stay out of the canonical v2
-/// contract. Declared next to the handler so this slice changes only its own
-/// file; `build.rs` aggregates the declarations.
-#[cfg(test)]
-pub(crate) fn undocumented_v2_paths() -> &'static [&'static str] {
-    &["/api/v2/health"]
+    // Handler-derived contract (#6765): the public liveness read is
+    // registered from its served handler. The schema doc keeps the build and
+    // process shapes published explicitly.
+    let mut doc = crate::health::contract_routes().into_openapi();
+    doc = doc.merge_from(<HealthDoc as utoipa::OpenApi>::openapi());
+    doc
 }

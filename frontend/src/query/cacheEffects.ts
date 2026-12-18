@@ -311,6 +311,11 @@ export async function invalidateAfterQueueMutation(client: QueryClient): Promise
   ])
 }
 
+/** Re-read only the linked list when a newer adoption replaced its cached pointer. */
+export function refreshOwnedReadingListDetail(client: QueryClient, listId: number): Promise<void> {
+  return client.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(listId), exact: true })
+}
+
 /**
  * Refresh every surface an abandonment of one Reading List rewrites (#6746).
  *
@@ -326,6 +331,7 @@ export async function invalidateAfterAbandonment(
 ): Promise<void> {
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.all }),
+    client.invalidateQueries({ queryKey: queryKeys.search.readingListsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.detail(listId) }),
     client.invalidateQueries({ queryKey: queryKeys.customCBLs.readers() }),
     client.invalidateQueries({ queryKey: queryKeys.queue.pages() }),
@@ -403,6 +409,9 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
   // entry (#2720). Undo reverts that rating, so the entry is dropped rather
   // than left to show "Saved rating" for a rating that no longer exists (#6026).
   client.setQueryData(queryKeys.roll.lastRead(), null)
+  // Undo can revert a rating correction, so affinity history must refit
+  // without holding up the undo pass.
+  void refreshIssueAffinity(client)
   await Promise.all([
     invalidateAfterQueueMovement(client),
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),

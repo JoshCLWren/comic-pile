@@ -8,7 +8,7 @@ use crate::{
     db,
     global_cbl::{
         domain::load_snapshot_for_participation,
-        participation::{lock_reader, rebuild_participation},
+        participation::{lock_reader, seed_participation},
     },
     reading_list::{graph_preflight, list_from_row, load_entries},
     ApiError, AppState,
@@ -113,9 +113,16 @@ pub(crate) async fn adopt_definition(
     let header = header.ok_or_else(not_found)?;
     let name: String = header.get(1);
     let description: Option<String> = header.get(2);
-    let mode: String = header.get(3);
+    let definition_mode: String = header.get(3);
 
     lock_reader(&tx, user.id()).await?;
+    // #7229: the reader's explicit preferred default governs future adoptions;
+    // an unset preference keeps the #7227 contract that the definition's
+    // authored mode seeds the adoption default and never overrides an existing
+    // personal list.
+    let mode = crate::preferences::preferred_reading_list_mode(&tx, user.id())
+        .await?
+        .unwrap_or(definition_mode);
 
     let existing = tx
         .query_opt(
@@ -181,7 +188,7 @@ pub(crate) async fn adopt_definition(
     let snapshot = load_snapshot_for_participation(&tx, definition_id)
         .await?
         .ok_or_else(not_found)?;
-    rebuild_participation(&tx, user.id(), list_id, &snapshot).await?;
+    seed_participation(&tx, user.id(), list_id, &snapshot).await?;
     graph_preflight(&tx, user).await?;
     let participation = load_participation_in_tx(&tx, user.id(), list_id).await?;
     tx.commit().await.map_err(db::query_error)?;

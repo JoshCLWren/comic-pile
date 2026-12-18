@@ -34,7 +34,7 @@ const SLICE_PAGES = [
 type SlicePage = (typeof SLICE_PAGES)[number]
 
 /** MorePage renders one labelled section and h2 per link group. */
-const MORE_GROUP_COUNT = 3
+const MORE_GROUP_COUNT = 2
 
 const PAGES_DIRECTORY = resolve(__dirname, '../pages')
 
