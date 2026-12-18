@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T22:46:13+00:00",
+  "generated_at": "2026-12-18T22:49:40+00:00",
   "models": [
     {
       "health": {
@@ -18448,7 +18448,7 @@
   },
   "counts_generated_at": "2026-12-18T22:26:40.564616+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-18T22:46:13Z",
+    "generated_at": "2026-12-18T22:49:41Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -18475,7 +18475,7 @@
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-18T22:46:14.222645+00:00",
+    "generated_at": "2026-12-18T22:49:41.942918+00:00",
     "schema_version": 1,
     "sources": {
       "opencode-free": {
@@ -18540,8 +18540,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-18T22:46:14.368974+00:00",
-    "days_elapsed": 17.949,
+    "checked_at": "2026-12-18T22:49:42.062005+00:00",
+    "days_elapsed": 17.951,
     "days_in_month": 31.0,
     "days_left": 13.05,
     "in_use": true,
@@ -18559,31 +18559,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 346991349,
-        "organization": 346991349,
+        "database": 347055150,
+        "organization": 347055150,
         "owner_target": 50000000,
-        "projected_database": 599294212,
-        "projected_organization": 599294212,
-        "projected_share": 1.1986,
-        "share_used": 0.694
+        "projected_database": 599337622,
+        "projected_organization": 599337622,
+        "projected_share": 1.1987,
+        "share_used": 0.6941
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 982209,
-        "organization": 982209,
+        "database": 982363,
+        "organization": 982363,
         "owner_target": 1000000,
-        "projected_database": 1696389,
-        "projected_organization": 1696389,
+        "projected_database": 1696466,
+        "projected_organization": 1696466,
         "projected_share": 0.1696,
         "share_used": 0.0982
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 95612928,
-        "organization": 95612928,
+        "database": 95621120,
+        "organization": 95621120,
         "owner_target": 250000000,
-        "projected_database": 95612928,
-        "projected_organization": 95612928,
+        "projected_database": 95621120,
+        "projected_organization": 95621120,
         "projected_share": 0.0191,
         "share_used": 0.0191
       }
@@ -18602,22 +18602,22 @@
     "top_queries": [
       {
         "query": "SELECT source, model, event_type, outcome_class, (detail ->> ?) = ? AS delivered, detail ->> ? AS action_kind, count(*) AS n FROM factory_state_events WHERE rep",
-        "rows_read": 33942722,
+        "rows_read": 33963650,
         "rows_written": 0
       },
       {
         "query": "SELECT worker, source, model, attempts, productive, completed, failures FROM factory_worker_metrics WHERE repo = :repo ORDER BY productive DESC, attempts DESC",
-        "rows_read": 6277216,
+        "rows_read": 6290008,
         "rows_written": 0
       },
       {
         "query": "WITH workers(worker) AS MATERIALIZED (SELECT * FROM (WITH RECURSIVE w0(worker) AS (SELECT (SELECT min(worker) FROM factory_state_events WHERE repo = :repo AND w",
-        "rows_read": 3579942,
+        "rows_read": 3586942,
         "rows_written": 0
       },
       {
         "query": "SELECT created_at, detail ->> ? AS pr, detail ->> ? AS kind, detail ->> ? AS text FROM factory_state_events WHERE repo = :repo AND event_type = ? AND detail ->>",
-        "rows_read": 2547723,
+        "rows_read": 2553892,
         "rows_written": 0
       },
       {
@@ -18627,7 +18627,7 @@
       },
       {
         "query": "SELECT id, created_at, detail ->> ? AS pr, detail ->> ? AS head, detail ->> ? AS stage, detail ->> ? AS kind FROM factory_state_events INDEXED BY idx_factory_ev",
-        "rows_read": 533820,
+        "rows_read": 536690,
         "rows_written": 0
       },
       {
@@ -18653,7 +18653,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-18T22:46:16+00:00",
+    "checked_at": "2026-12-18T22:49:45+00:00",
     "code_version": 10,
     "last_upgrade": {
       "at": "2026-12-18T22:23:07+00:00",
@@ -18858,7 +18858,7 @@
     "stored_version": 10
   },
   "crashes": {
-    "generated_at": "2026-12-18T22:46:16Z",
+    "generated_at": "2026-12-18T22:49:45Z",
     "groups": [
       {
         "count": 16,
@@ -19000,7 +19000,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-18T22:35:10+00:00",
+    "generated_at": "2026-12-18T22:47:33+00:00",
     "items": [
       {
         "action": "review",
@@ -19021,7 +19021,7 @@
         "title": "migrate CBL/catalog contract to handler-coupled utoipa paths (#6760)"
       },
       {
-        "action": "merge-conflict",
+        "action": "review",
         "lane": 3,
         "priority": 0,
         "rank": 3,
@@ -19032,17 +19032,8 @@
       {
         "action": "review",
         "lane": 3,
-        "priority": 0,
-        "rank": 4,
-        "stage": "factory:review",
-        "target": "pr:7361",
-        "title": "fix: stale-base file-size ratchet fix"
-      },
-      {
-        "action": "review",
-        "lane": 3,
         "priority": 3,
-        "rank": 5,
+        "rank": 4,
         "stage": "factory:review",
         "target": "pr:7369",
         "title": "Place reading-list entry actions above Following grid"
@@ -19051,7 +19042,7 @@
         "action": "review",
         "lane": 3,
         "priority": 3,
-        "rank": 6,
+        "rank": 5,
         "stage": "factory:review",
         "target": "pr:7370",
         "title": "Preview shared Reading Lists before adding them (#7356)"
@@ -19060,7 +19051,7 @@
         "action": "review",
         "lane": 3,
         "priority": 3,
-        "rank": 7,
+        "rank": 6,
         "stage": "factory:review",
         "target": "pr:7373",
         "title": "Expose neutral affinity feature groups and signed evidence (#7172)"
@@ -19069,7 +19060,7 @@
         "action": "review",
         "lane": 3,
         "priority": 3,
-        "rank": 8,
+        "rank": 7,
         "stage": "factory:review",
         "target": "pr:7375",
         "title": "Pin the full-history Wolverine affinity oracle and raw-loader regression"
@@ -19078,7 +19069,7 @@
         "action": "review",
         "lane": 3,
         "priority": 0,
-        "rank": 9,
+        "rank": 8,
         "stage": "factory:review",
         "target": "pr:7336",
         "title": "Use handler-derived contracts for manual Reading List release sync"
@@ -19087,56 +19078,26 @@
         "action": "review",
         "lane": 3,
         "priority": 0,
-        "rank": 10,
+        "rank": 9,
         "stage": "factory:review",
         "target": "pr:7337",
         "title": "Mount the guest demo ingress from its handler contract"
+      },
+      {
+        "action": "review-findings",
+        "lane": 3,
+        "priority": 0,
+        "rank": 10,
+        "stage": "factory:changes-requested",
+        "target": "pr:7371",
+        "title": "Hide followed and authored Reading Lists in Discover (#7355)"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-18T22:46:17Z",
+    "generated_at": "2026-12-18T22:49:47Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1797632484,
-          "buckets": {
-            "reader": 54,
-            "workflow": 18
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4175,
-            "reset": 1797633819
-          },
-          "cache_hits": 0,
-          "github": 72,
-          "label": "dispatch roster",
-          "paginated": 13,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              8
-            ],
-            [
-              "api POST graphql",
-              8
-            ],
-            [
-              "api GET repos/R/issues/N",
-              8
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              5
-            ],
-            [
-              "api GET repos/R/compare/SHA...64a72f288bd38f7be4f0e23b6ed65249bceafde3",
-              4
-            ]
-          ],
-          "writes": 8
-        },
         {
           "at": 1797632726,
           "buckets": {
@@ -19565,6 +19526,45 @@
             ]
           ],
           "writes": 8
+        },
+        {
+          "at": 1797634057,
+          "buckets": {
+            "reader": 117,
+            "workflow": 24
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4646,
+            "reset": 1797637420
+          },
+          "cache_hits": 2,
+          "github": 141,
+          "label": "dispatch roster",
+          "paginated": 28,
+          "top": [
+            [
+              "api GET repos/R/issues/N",
+              22
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              18
+            ],
+            [
+              "api GET repos/R/pulls/N",
+              16
+            ],
+            [
+              "api GET repos/R/issues",
+              10
+            ],
+            [
+              "api POST graphql",
+              8
+            ]
+          ],
+          "writes": 9
         }
       ],
       "merge": [
