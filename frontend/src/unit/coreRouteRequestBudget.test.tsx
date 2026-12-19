@@ -190,6 +190,7 @@ function RollMoveBudgetProbe() {
     mutations: {
       setDieMutation: { mutate: () => Promise.resolve(undefined), isPending: false },
       rollMutation: { mutate: () => Promise.resolve(stubRollResponse), isPending: false },
+      rerollMutation: { mutate: () => Promise.resolve(stubRollResponse), isPending: false },
       snoozeMutation: { mutate: () => Promise.resolve(stubSnoozeOutcome), isPending: false },
       moveToFrontMutation: {
         mutate: moveToFrontMutation.mutate,

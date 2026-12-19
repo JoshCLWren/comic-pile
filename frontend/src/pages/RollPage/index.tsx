@@ -14,6 +14,7 @@ import { useBugReportRestore } from '../../contexts/useBugReportRestore'
 import {
   useResetDice,
   useRoll,
+  useReroll,
   useUnsnooze,
   useSetDie,
 } from '../../hooks/useRoll'
@@ -182,7 +183,6 @@ export default function RollPage() {
     void refetchRollPool()
   }, [refetchRollPool])
 
-
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
   // Pool reason and last_read come from scoped resources.
@@ -206,6 +206,7 @@ export default function RollPage() {
   const setDieMutation = useSetDie()
   const resetDiceMutation = useResetDice()
   const rollMutation = useRoll()
+  const rerollMutation = useReroll()
   const snoozeMutation = useSnooze()
   const moveToFrontMutation = useMoveToFront()
   const moveToBackMutation = useMoveToBack()
@@ -326,6 +327,10 @@ export default function RollPage() {
     onRefreshFailed: reportSnoozeRefreshFailed,
   })
 
+  // Reroll reads the committed die through a ref: its winner may sit on a face
+  // the pre-command plan never had (#7387).
+  const committedDieRef = useRef<{ faceArt: DiceFaceArt[]; sides: number }>({ faceArt: [], sides: 6 })
+
   const actions = useRollActions({
     state,
     pendingSelection,
@@ -333,6 +338,7 @@ export default function RollPage() {
     mutations: {
       setDieMutation,
       rollMutation,
+      rerollMutation,
       snoozeMutation,
       moveToFrontMutation,
       moveToBackMutation,
@@ -342,8 +348,8 @@ export default function RollPage() {
     refetchRollPool,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
-    getFaceArt: () => dieFaceArt,
-    getDieSides: () => displayDie,
+    getFaceArt: () => committedDieRef.current.faceArt,
+    getDieSides: () => committedDieRef.current.sides,
     reducedMotion,
   })
 
@@ -382,12 +388,14 @@ export default function RollPage() {
     snooze,
     rateMutation,
     snoozeMutation,
-    rerollMutation: rollMutation,
-    onReroll: snooze.handleReroll,
+    rerollMutation,
+    onReroll: () => {
+      resetSettleSignal()
+      return actions.handleReroll()
+    },
     onResetDice: () => state.setIsDieModalOpen(true),
     ratingViewTopRef,
   })
-
   const transitionedRatingViewData = withExitTransition(ratingViewData, (intent) => {
     ratingExitIntentRef.current = intent
     transition.noteRatingExit(effectiveSettleSignal ?? {
@@ -455,20 +463,18 @@ export default function RollPage() {
       }
     })
   }, [pool, rollPool, committedPool.facePlan, displayDie, cardItems])
-  // Presentation-only bridge from the renderer's authoritative settle to Rate
-  // and back. It observes actions; it never owns or delays a domain mutation.
+  committedDieRef.current = { faceArt: dieFaceArt, sides: displayDie }
+  // The renderer's settle drives Rate presentation, not the domain mutation.
   const effectiveSettleSignal = resolveSettleSignal(rollSettleSignal, state.isRatingView, actions.spin)
   const transition = useRateTransition({
     reducedMotion,
     isRatingView: state.isRatingView,
     pool: pool,
-    faceArt: dieFaceArt,
+    faceArt: actions.rerollPresentation?.faceArt ?? dieFaceArt,
     onSettledEnter: (token, face) => actions.revealResolvedSettle(token, face),
   })
 
-  // Rolled state is derived from the pending roll itself, not tracked
-  // separately. Clearing the pending roll (rate/snooze/cancel/reset-dice)
-  // nulls `rolledResult`, so the die falls back to its idle state.
+  // Rolled state is derived from the pending roll; clearing it resets the die.
   const hasRolled = state.rolledResult != null
   const winner = state.isRatingView && !state.isRolling && hasRolled ? state.activeRatingThread : null
   const winnerIssue = winner?.issue_number ?? winner?.next_issue_number
@@ -647,7 +653,7 @@ export default function RollPage() {
                   </span>
                   Back to queue
                 </button>
-                <RatingView data={transitionedRatingViewData} coverUrl={ratingArtUrl} />
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} />
               </div>
             ) : null}
 
@@ -690,18 +696,14 @@ export default function RollPage() {
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
               candidatesTriggerRef={candidatesTriggerRef}
-              // Empty-pool explanation migration (#4719): the scoped eligible
-              // resource carries the server-computed reason from the same
-              // canonical eligibility inputs, so it is authoritative once
-              // settled. The copy and CTA stay exactly the same four-way
-              // variants `ThreadPool` already renders.
+              // Empty-pool explanation migration (#4719): server-computed reason is authoritative once settled.
               emptyPoolReason={poolReason}
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
               filteredOutAction={<RollTagFiltersClearButton />}
               snoozedThreads={snoozedThreads}
               snoozedCovers={snoozedCovers}
               snoozedCount={snoozedCount}
-              poolStatus={committedPool.status}
+              poolStatus={actions.rerollPresentation ? 'updating' : committedPool.status}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
               issueCards={scopedIssueCards ?? null}
@@ -718,26 +720,22 @@ export default function RollPage() {
                 dieSlot: (
                   <RollDiceButton
                     disabled={(committedPool.status === 'updating' && committedPool.pool.length === 0) || transition.stage === 'settled'}
-                    sides={displayDie}
+                    sides={actions.rerollPresentation?.sides ?? displayDie}
                     value={Math.max(1, Math.min(state.rolledResult ?? 1, displayDie))}
                     isRolling={state.isRolling}
                     hasRolled={hasRolled}
                     dieRef={mainDieRef}
-                    faceArt={dieFaceArt}
+                    faceArt={actions.rerollPresentation ? actions.rerollPresentation.faceArt : dieFaceArt}
                     spin={actions.spin}
                     launch={actions.launch}
                     onSettled={(token, face) => {
-                      // Only the resolving step of the authoritative landing
-                      // sequence opens the Rate presentation; intermediate
-                      // action landings advance the sequence in place (#6793).
+                      // Only the resolving landing opens Rate; intermediate landings advance in place (#6793).
                       if (!actions.isResolvingSettle(token)) {
                         actions.handleSettled(token, face)
                         return
                       }
-                      // Stop the "Rolling…" state now so the settled face is
-                      // readable during the presentation pause before reveal (#7388).
-                      // A rejected settle (wrong token/face or superseded
-                      // sequence) must not start the pause or the reveal.
+                      // Stop "Rolling…" now so the settled face is readable before reveal (#7388).
+                      // Rejected settles (wrong token/face or superseded sequence) must not start pause/reveal.
                       if (!actions.acknowledgeResolvedSettle(token, face)) return
                       const signal = {
                         face,

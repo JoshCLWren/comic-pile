@@ -17,6 +17,7 @@ import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 export interface RollMutations {
   setDieMutation: { mutate: (die: number) => Promise<void>; isPending: boolean }
   rollMutation: { mutate: () => Promise<RollResponse>; isPending: boolean }
+  rerollMutation: { mutate: (expectedPendingThreadId?: number) => Promise<RollResponse>; isPending: boolean }
   snoozeMutation: {
     mutate: (expectedPendingThreadId?: number) => Promise<SnoozeMutationOutcome>
     isPending: boolean
