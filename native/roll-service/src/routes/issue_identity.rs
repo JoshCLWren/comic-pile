@@ -29,3 +29,9 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // `same_path_openapi`), so they are not part of this v2 document.
     crate::issue_cover::contract_routes().into_openapi()
 }
+
+/// Same-path registration for the retained v1 CBL source reads.
+/// Published from their annotated handlers (#7425).
+pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
+    crate::issue_identity::contract_routes().into_openapi()
+}

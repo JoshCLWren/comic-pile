@@ -20,3 +20,9 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     crate::undo_apply::UndoApplyApi::openapi()
 }
+
+/// Same-path registration for the retained undo surface.
+/// Published from its documented handlers (#7425).
+pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
+    crate::undo_apply::UndoApplyApi::openapi()
+}

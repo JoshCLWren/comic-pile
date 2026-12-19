@@ -40,3 +40,9 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     doc = doc.merge_from(crate::thread_summaries::contract_routes().into_openapi());
     doc
 }
+
+/// Same-path registration for the retained v1 / unversioned thread reads.
+/// Published from their documented handlers (#7425).
+pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
+    crate::threads::ThreadsApi::openapi()
+}

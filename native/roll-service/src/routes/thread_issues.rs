@@ -16,3 +16,10 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // so this family registers the same contract it mounts.
     crate::thread_issues::contract_routes().into_openapi()
 }
+
+/// Same-path registration for the retained v1 thread issue-management actions
+/// (migrate and set-current-issue). Published from their documented handlers
+/// (#7425).
+pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
+    crate::thread_issues::ThreadIssuesApi::openapi()
+}

@@ -38,3 +38,10 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     doc = doc.merge_from(crate::thread_eligibility::contract_routes().into_openapi());
     doc
 }
+
+/// Same-path registration for the retained v1 thread-action surface
+/// (migrate/current-issue and the dependency-order check).
+/// Published from its documented handlers (#7425).
+pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
+    crate::thread_ordering::ThreadOrderingApi::openapi()
+}

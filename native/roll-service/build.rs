@@ -469,11 +469,24 @@ fn main() {
     out.push_str("#[allow(clippy::let_and_return)]\n");
     out.push_str("pub(crate) fn openapi_all() -> utoipa::openapi::OpenApi {\n");
     out.push_str("    let mut doc = utoipa::openapi::OpenApi::default();\n");
-    for (family, _, has_openapi, _) in &families {
+    for (family, _, has_openapi, _, _) in &families {
         if !*has_openapi {
             continue;
         }
         out.push_str(&format!("    doc = doc.merge_from({family}::openapi());\n"));
+    }
+    out.push_str("    doc\n}\n\n");
+    // Same-path families self-register their retained contracts exactly like
+    // the v2 families self-register via `openapi_all()`. The aggregate merges
+    // each declaring family's `same_path_openapi()`, so adding a same-path
+    // family touches only that family's file and never a central merge list.
+    out.push_str("pub(crate) fn same_path_openapi_all() -> utoipa::openapi::OpenApi {\n");
+    out.push_str("    let mut doc = utoipa::openapi::OpenApi::default();\n");
+    for (family, _, _, _, has_same_path_openapi) in &families {
+        if !*has_same_path_openapi {
+            continue;
+        }
+        out.push_str(&format!("    doc = doc.merge_from({family}::same_path_openapi());\n"));
     }
     out.push_str("    doc\n}\n\n");
     out.push_str("#[cfg(test)]\n#[allow(unused_mut)]\n");
@@ -481,7 +494,7 @@ fn main() {
         "pub(crate) fn undocumented_v2_paths_all() -> ::std::collections::BTreeSet<&'static str> {\n",
     );
     out.push_str("    let mut paths = ::std::collections::BTreeSet::new();\n");
-    for (family, _, _, has_undocumented) in &families {
+    for (family, _, _, has_undocumented, _) in &families {
         if !*has_undocumented {
             continue;
         }
