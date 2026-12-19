@@ -2,8 +2,17 @@ import { act, render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import Dice3D from '../../components/Dice3D'
 import { SPIN_DURATION_MS, getSettledFaceRotation } from '../../components/diceMotion'
+import {
+  quaternionAngleBetween,
+  quaternionFromEuler,
+  type RotationVector,
+} from '../../components/diceThrowMotion'
 import type { DiceLaunchContext } from '../../components/diceTypes'
 import { diceMock } from './dice3dHarness'
+
+function magnitude(v: RotationVector): number {
+  return Math.hypot(v.x, v.y, v.z)
+}
 
 /**
  * Spatial throw travel regression (#7364). Registered beside the motion
@@ -25,6 +34,10 @@ export function registerDice3DThrowSpatialRegression() {
     const rotation = diceMock.lastMesh?.rotation
     if (!rotation) throw new Error('Missing mesh rotation')
     return { x: rotation.x, y: rotation.y, z: rotation.z }
+  }
+
+  function poseQuaternion() {
+    return quaternionFromEuler(pose())
   }
 
   function position() {
@@ -114,6 +127,91 @@ export function registerDice3DThrowSpatialRegression() {
         expect(position()).toEqual({ x: 0, y: 0, z: 0 })
         expect(pose()).toEqual(getSettledFaceRotation(sides, sides, null))
         unmount()
+      }
+    })
+
+    it('samples deterministic full trajectories with representative target faces for every denomination', () => {
+      // The fixture "server" answers 120 ms into the launch envelope, so the
+      // landing keeps the remaining budget and settles at the 500 ms deadline.
+      const responseAtMs = 120
+      const launchAt = 1000
+      for (const sides of [2, 4, 6, 8, 10, 12, 20] as const) {
+        const faces = sides === 2 ? [1, 2] : [1, sides]
+        for (const launch of [launchA, launchB]) {
+          for (const face of faces) {
+            const frames = frameDriver()
+            const onSettled = vi.fn()
+            const { rerender, unmount } = render(
+              <Dice3D sides={sides} value={1} isRolling launch={launch} onSettled={onSettled} />,
+            )
+            // The die starts and ends at the same resting position.
+            expect(position()).toEqual({ x: 0, y: 0, z: 0 })
+            frames.tick(launchAt)
+            frames.tick(launchAt + responseAtMs)
+            const beforeResponsePose = poseQuaternion()
+            const beforeResponsePosition = position()
+            rerender(
+              <Dice3D
+                sides={sides}
+                value={1}
+                isRolling
+                launch={launch}
+                onSettled={onSettled}
+                spin={{ token: face, face }}
+              />,
+            )
+            frames.tick(launchAt + responseAtMs)
+            // Response boundary: the landing continues from the exact pose and
+            // spatial offset of the in-flight throw, with no jump or restart.
+            expect(quaternionAngleBetween(beforeResponsePose, poseQuaternion())).toBeLessThan(1e-6)
+            expect(position()).toEqual(beforeResponsePosition)
+
+            const positions: Array<{ x: number; y: number; z: number }> = [beforeResponsePosition]
+            let settledAt: number | null = null
+            for (
+              let at = launchAt + responseAtMs + 16
+              ; at <= launchAt - 16 + SPIN_DURATION_MS + 16
+              ; at += 16
+            ) {
+              frames.tick(at)
+              positions.push(position())
+              if (onSettled.mock.calls.length > 0) {
+                settledAt = at
+                break
+              }
+            }
+            expect(onSettled).toHaveBeenCalledExactlyOnceWith(face, face)
+            expect(settledAt).not.toBeNull()
+            // A prompt response still settles within the 500 ms launch
+            // envelope plus one rendered frame, spatial motion included.
+            expect(settledAt ?? 0).toBeLessThanOrEqual(launchAt - 16 + SPIN_DURATION_MS + 16)
+
+            // Nontrivial lateral, vertical and depth travel of the physical mesh.
+            expect(Math.max(...positions.map((p) => Math.abs(p.x)))).toBeGreaterThan(0.005)
+            expect(Math.max(...positions.map((p) => Math.abs(p.y)))).toBeGreaterThan(0.005)
+            expect(Math.max(...positions.map((p) => p.z))).toBeGreaterThan(0.005)
+            expect(Math.min(...positions.map((p) => p.z))).toBeLessThan(-0.005)
+            // Damped rebound: the mesh is carried both above and below its home
+            // line, and the final approach decelerates far below the peak step.
+            const ys = positions.map((p) => p.y)
+            const reversals = ys.slice(2).filter(
+              (_, i) => (ys[i + 1] - ys[i]) * (ys[i] - ys[i - 1]) < 0,
+            ).length
+            expect(reversals).toBeGreaterThanOrEqual(1)
+            const steps = positions.slice(1).map((p, i) => magnitude({
+              x: p.x - positions[i].x,
+              y: p.y - positions[i].y,
+              z: p.z - positions[i].z,
+            }))
+            const maxStep = Math.max(...steps)
+            expect(maxStep).toBeGreaterThan(0)
+            expect(steps.at(-1) ?? Infinity).toBeLessThan(maxStep * 0.5)
+            // Final-frame boundary: exact upright winning pose at the rest point.
+            expect(pose()).toEqual(getSettledFaceRotation(face, sides, null))
+            expect(position()).toEqual({ x: 0, y: 0, z: 0 })
+            unmount()
+          }
+        }
       }
     })
 
