@@ -13,6 +13,8 @@ import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSo
 import { DIRECT_RATING_DEFAULT } from './comicIssueRatingScale'
 import { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
 import StopReadingSeriesAction from './StopReadingSeriesAction'
+import { isSafeExternalLink } from '../utils/coverImageSource'
+import { useComicVineIssueIntelligence } from '../hooks/useComicVineIssueIntelligence'
 
 export { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
 
@@ -404,6 +406,7 @@ export function ComicIssueCard({
 
   const identityForMapping = buildIdentity(card, resolvedTitle)
   const horizontal = variant !== 'featured'
+  const { metadata } = useComicVineIssueIntelligence(issueId)
   // The series-level stop targets the exact owned thread the batch names;
   // without a card there is no canonical thread to stop.
   const stopThreadId = isOwned && showStopReading ? card?.thread_id ?? null : null

@@ -164,8 +164,6 @@ export function ComicPillar({
                     href={metadata.comicvine_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-[10px] font-black uppercase tracking-[0.18em]"
-                    style={{ color: 'var(--theme-comic-accent)' }}
                   >
                     COMICVINE #{identityState.comicvine_issue_id}
                   </a>
