@@ -7,6 +7,7 @@ import {
 } from '../components/diceThrowMotion'
 import {
   computeThrowSpatialBounds,
+  impactAngularTime,
   createThrowSpatialLanding,
   getThrowTumbleSpatialPosition,
   getThrowTumbleSpatialVelocity,
@@ -122,6 +123,19 @@ describe('denomination-aware spatial throw launch (#7364)', () => {
           x: last.x - before.x, y: last.y - before.y, z: last.z - before.z,
         })).toBeLessThan(maxStep * 0.25)
       }
+    }
+  })
+
+  it('leaves the landing clock endpoints and handoff intact while slowing the angular tail', () => {
+    const duration = 380
+    expect(impactAngularTime(0, duration)).toBe(0)
+    expect(impactAngularTime(1, duration)).toBeCloseTo(1, 4)
+    expect(impactAngularTime(duration, duration)).toBe(duration)
+    expect(impactAngularTime(duration * 0.6, duration)).toBeGreaterThan(duration * 0.6)
+    const angularTail = impactAngularTime(duration, duration) - impactAngularTime(duration - 10, duration)
+    expect(angularTail).toBeLessThan(5)
+    for (let elapsed = 1; elapsed <= duration; elapsed++) {
+      expect(impactAngularTime(elapsed, duration)).toBeGreaterThan(impactAngularTime(elapsed - 1, duration))
     }
   })
 
