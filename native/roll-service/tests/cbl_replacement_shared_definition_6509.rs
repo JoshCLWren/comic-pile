@@ -2,8 +2,7 @@
 //! Regression for #6509 Replace-path shared-definition integration:
 //! replacement commits link the target list into the shared-definition
 //! contract in-transaction; equivalent replacements converge on one
-//! definition, divergent replacements never re-point an existing link,
-//! and legacy Plan storage stays untouched.
+//! definition, and divergent replacements never re-point an existing link.
 
 #[path = "reading_list_replacement/support.rs"]
 mod support;
@@ -22,27 +21,6 @@ const B_THREAD: i32 = 650971;
 const B_ISSUE_A: i32 = 650972;
 const B_ISSUE_B: i32 = 650973;
 const B_LIST: i32 = 650974;
-
-async fn legacy_snapshot(state: &support::Fixture) -> (String, String, String) {
-    let conn = state.state.pool.get().await.unwrap();
-    let mut tables = Vec::new();
-    for (table, order) in [
-        ("continuity_plans", "t.id"),
-        ("reading_plan_issues", "t.plan_id, t.occurrence_id"),
-        ("reading_plan_sources", "t.id"),
-    ] {
-        let sql = format!(
-            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY {order}), '[]'::jsonb)::text FROM {table} t"
-        );
-        let text: String = conn
-            .query_one(&sql, &[])
-            .await
-            .expect("legacy snapshot")
-            .get(0);
-        tables.push(text);
-    }
-    (tables[0].clone(), tables[1].clone(), tables[2].clone())
-}
 
 async fn definition_id_for_list(state: &support::Fixture, list_id: i32) -> Option<i32> {
     let conn = state.state.pool.get().await.unwrap();
@@ -102,22 +80,7 @@ async fn replacement_commit_integrates_shared_definition_6509() {
         .await
         .expect("owner A")
         .get(0);
-    conn.batch_execute(&format!(
-        r#"
-        INSERT INTO continuity_plans
-          (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-        VALUES (650960, {user_a}, 'Legacy sentinel', 'informational',
-           '[{{"id":"sentinel","node_type":"issue","ref_id":{ISSUE_A}}}]'::json, '[]'::json, NOW(), NOW());
-        INSERT INTO reading_plan_issues (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
-        VALUES (650960, 'sentinel-occurrence', {ISSUE_A}, 'default', 0, 'Legacy sentinel');
-        INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
-        VALUES (650960, 'custom-cbl:650999', NOW());
-        "#
-    ))
-    .await
-    .expect("legacy sentinel");
     drop(conn);
-    let legacy_before = legacy_snapshot(&fixture).await;
 
     // A explicitly replaces TARGET with the two source issues (manual dropped
     // only by explicit confirmation): first integration creates the definition.
@@ -302,5 +265,4 @@ async fn replacement_commit_integrates_shared_definition_6509() {
         "divergent replacement never rewrites a definition"
     );
     drop(conn);
-    assert_eq!(legacy_snapshot(&fixture).await, legacy_before);
 }

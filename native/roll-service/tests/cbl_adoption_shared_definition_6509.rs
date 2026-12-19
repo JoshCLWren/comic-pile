@@ -89,25 +89,6 @@ async fn seed_source(conn: &tokio_postgres::Client, base: i32, hash: &str, rev: 
     .expect("seed CBL source");
 }
 
-/// Full content of the three legacy Plan tables, ordered for change detection.
-async fn legacy_snapshot(conn: &tokio_postgres::Client) -> (String, String, String) {
-    let mut tables = Vec::new();
-    for (table, order) in [
-        ("continuity_plans", "t.id"),
-        ("reading_plan_issues", "t.plan_id, t.occurrence_id"),
-        ("reading_plan_sources", "t.id"),
-    ] {
-        let sql = format!("SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY {order}), '[]'::jsonb)::text FROM {table} t");
-        let text: String = conn
-            .query_one(&sql, &[])
-            .await
-            .expect("legacy snapshot")
-            .get(0);
-        tables.push(text);
-    }
-    (tables[0].clone(), tables[1].clone(), tables[2].clone())
-}
-
 fn adoption_body(hash: &str, rev: &str, key: &str, exclude_second: bool) -> Value {
     let mut overrides = Vec::new();
     if exclude_second {
@@ -168,19 +149,10 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
         VALUES (650971, 650962, 'confirmed', 'test', NOW(), NOW());
         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
         VALUES (650972, 650961, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());
-        INSERT INTO continuity_plans
-          (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-        VALUES (650980, {user_a}, 'Legacy sentinel', 'informational',
-           '[{{"id":"sentinel","node_type":"issue","ref_id":650972}}]'::json, '[]'::json, NOW(), NOW());
-        INSERT INTO reading_plan_issues (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
-        VALUES (650980, 'sentinel-occurrence', 650972, 'default', 0, 'Legacy sentinel');
-        INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
-        VALUES (650980, 'custom-cbl:650999', NOW());
         "#
     ))
     .await
-    .expect("seed owned issue and legacy sentinel");
-    let legacy_before = legacy_snapshot(&conn).await;
+    .expect("seed owned issue");
     drop(conn);
 
     let url = "/api/v2/reading-lists/650961/adoption-commits";
@@ -241,7 +213,6 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
         .expect("personal entries")
         .get(0);
     assert_eq!(personal_entries, 2, "reader choices stay materialized");
-    assert_eq!(legacy_snapshot(&conn).await, legacy_before);
     drop(conn);
     // Owner resolves the linked definition by participation; foreign reads 404.
     let (status, body) = shared_definition(&state, list_a, &token_a, &csrf_a).await;
@@ -414,7 +385,6 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
         .expect("A entries after update")
         .get(0);
     assert_eq!(a_entries, 1);
-    assert_eq!(legacy_snapshot(&conn).await, legacy_before);
 }
 
 #[tokio::test]
@@ -487,7 +457,6 @@ async fn concurrent_equivalent_adoptions_converge_on_one_definition_6509() {
         .get(0);
     assert_eq!(def_entries, 2);
 
-    let before = legacy_snapshot(&conn).await;
     drop(conn);
-    mixed_shared_adoption_6509::assert_mixed_race(&state, url, def_d, before).await;
+    mixed_shared_adoption_6509::assert_mixed_race(&state, url, def_d).await;
 }

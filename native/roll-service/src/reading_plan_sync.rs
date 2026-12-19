@@ -23,7 +23,7 @@ use crate::{
 };
 use axum::{
     extract::State,
-    http::{HeaderMap, HeaderValue},
+    http::{HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -85,6 +85,13 @@ pub struct SyncReport {
     pub excluded_issues: i64,
     #[serde(default)]
     pub skipped_sources: i64,
+    /// Enabled sources not attempted because the run's deadline arrived first.
+    /// They are the least recently synced, so the next run starts with them.
+    #[serde(default)]
+    pub deferred_sources: i64,
+    /// True when the deadline stopped the run before every source was tried.
+    #[serde(default)]
+    pub truncated: bool,
     pub failures: Vec<SourceSyncFailure>,
 }
 
@@ -180,7 +187,7 @@ pub async fn get_sync_status(
 }
 
 fn report_message(report: &SyncReport) -> String {
-    format!(
+    let message = format!(
         "Sync completed: {} successful, {} failed, {} created, {} reused, {} sources and {} issues excluded",
         report.successful_sources,
         report.failed_sources,
@@ -188,7 +195,15 @@ fn report_message(report: &SyncReport) -> String {
         report.reused_issues,
         report.excluded_sources,
         report.excluded_issues
-    )
+    );
+    if report.truncated {
+        format!(
+            "{message}; stopped at the time limit with {} sources deferred to the next run",
+            report.deferred_sources
+        )
+    } else {
+        message
+    }
 }
 
 fn parse_as_of(value: &str) -> Result<DateTime<Utc>, ApiError> {
@@ -883,9 +898,14 @@ pub async fn sync_released_issues_endpoint(
 ) -> Result<Json<SyncResponse>, ApiError> {
     let as_of = parse_as_of(&payload.as_of)?;
     let _refresh = payload.refresh;
-    let report = sync_released_issues_for_user(&state, user.id(), as_of).await?;
+    // Same wall-clock budget as the scheduled run; the ingress deadline for
+    // this route is derived from it (`request_timeout_for`), so the handler
+    // always stops itself and answers before the middleware would 503.
+    let deadline = Instant::now() + CRON_MAX_DURATION;
+    let report = sync_released_issues_for_user(&state, user.id(), as_of, Some(deadline)).await?;
+    log_user_sync("manual", user.id(), &report);
     Ok(Json(SyncResponse {
-        success: report.failed_sources == 0 && report.issue_failures == 0,
+        success: report.succeeded(),
         message: report_message(&report),
         result: report,
     }))
@@ -899,21 +919,35 @@ pub async fn sync_released_issues_for_user(
     state: &Arc<AppState>,
     user_id: i32,
     as_of: DateTime<Utc>,
+    deadline: Option<Instant>,
 ) -> Result<SyncReport, ApiError> {
     let mock_rosters = std::env::var("RUST_ROLL_SYNC_MOCK_ROSTER_JSON")
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok());
-    sync_released_issues_for_user_with_rosters(state, user_id, as_of, mock_rosters).await
+    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, deadline).await
 }
 
+#[cfg(test)]
 async fn sync_released_issues_for_user_with_rosters(
     state: &Arc<AppState>,
     user_id: i32,
     as_of: DateTime<Utc>,
     mock_rosters: Option<Value>,
 ) -> Result<SyncReport, ApiError> {
+    sync_released_issues_for_user_until(state, user_id, as_of, mock_rosters, None).await
+}
+
+async fn sync_released_issues_for_user_until(
+    state: &Arc<AppState>,
+    user_id: i32,
+    as_of: DateTime<Utc>,
+    mock_rosters: Option<Value>,
+    deadline: Option<Instant>,
+) -> Result<SyncReport, ApiError> {
     let mut connection = db::checkout(state).await?;
 
+    // Least recently synced first (never-synced first), so a run that stops at
+    // its deadline resumes with the sources it did not reach.
     let all_rows = connection
         .query(
             "SELECT rps.id, rps.custom_cbl_list_id, rps.thread_id, rps.external_identity_id, ei.external_id, rps.enabled \
@@ -921,7 +955,7 @@ async fn sync_released_issues_for_user_with_rosters(
              JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
              JOIN external_identities ei ON ei.id = rps.external_identity_id \
              WHERE l.user_id = $1 \
-             ORDER BY rps.created_at",
+             ORDER BY rps.last_synced_at ASC NULLS FIRST, rps.created_at, rps.id",
             &[&user_id],
         )
         .await
@@ -946,25 +980,7 @@ async fn sync_released_issues_for_user_with_rosters(
     let exclusions = load_release_exclusions(&connection, user_id).await?;
 
     if enabled_sources == 0 {
-        let report = SyncReport {
-            total_sources,
-            enabled_sources,
-            checked_sources: 0,
-            successful_sources: 0,
-            failed_sources: 0,
-            issues_checked: 0,
-            created_issues: 0,
-            reused_issues: 0,
-            future_skips: 0,
-            unknown_date_skips: 0,
-            conflicts: 0,
-            issue_failures: 0,
-            excluded_sources: 0,
-            excluded_issues: 0,
-            skipped_sources: 0,
-            failures: Vec::new(),
-        };
-        return Ok(report);
+        return Ok(SyncReport::empty(total_sources, enabled_sources));
     }
 
     // Match Python: missing API key fails all enabled sources with the
@@ -986,52 +1002,28 @@ async fn sync_released_issues_for_user_with_rosters(
                     error: error.clone(),
                 });
             }
-            let report = SyncReport {
-                total_sources,
-                enabled_sources,
-                checked_sources: 0,
-                successful_sources: 0,
-                failed_sources: enabled_sources,
-                issues_checked: 0,
-                created_issues: 0,
-                reused_issues: 0,
-                future_skips: 0,
-                unknown_date_skips: 0,
-                conflicts: 0,
-                issue_failures: 0,
-                excluded_sources: 0,
-                excluded_issues: 0,
-                skipped_sources: 0,
-                failures,
-            };
+            let mut report = SyncReport::empty(total_sources, enabled_sources);
+            report.failed_sources = enabled_sources;
+            report.failures = failures;
             return Ok(report);
         }
     };
 
-    let mut report = SyncReport {
-        total_sources,
-        enabled_sources,
-        checked_sources: 0,
-        successful_sources: 0,
-        failed_sources: 0,
-        issues_checked: 0,
-        created_issues: 0,
-        reused_issues: 0,
-        future_skips: 0,
-        unknown_date_skips: 0,
-        conflicts: 0,
-        issue_failures: 0,
-        excluded_sources: 0,
-        excluded_issues: 0,
-        skipped_sources: 0,
-        failures: Vec::new(),
-    };
+    let mut report = SyncReport::empty(total_sources, enabled_sources);
 
-    // Group by provider volume; isolate corrupt volume IDs as per-source failures.
-    let mut volume_groups: HashMap<i32, Vec<EnabledSourceRow>> = HashMap::new();
+    // Group by provider volume, keeping the least-recently-synced order of the
+    // query; isolate corrupt volume IDs as per-source failures.
+    let mut volume_groups: Vec<(i32, Vec<EnabledSourceRow>)> = Vec::new();
+    let mut group_index: HashMap<i32, usize> = HashMap::new();
     for source in enabled_rows {
         match parse_volume_id(&source.provider_volume_id, source.source_id) {
-            Ok(volume_id) => volume_groups.entry(volume_id).or_default().push(source),
+            Ok(volume_id) => {
+                let index = *group_index.entry(volume_id).or_insert_with(|| {
+                    volume_groups.push((volume_id, Vec::new()));
+                    volume_groups.len() - 1
+                });
+                volume_groups[index].1.push(source);
+            }
             Err(error) => {
                 report.failed_sources += 1;
                 report.failures.push(SourceSyncFailure {
@@ -1045,24 +1037,34 @@ async fn sync_released_issues_for_user_with_rosters(
         }
     }
 
-    let mut synced_source_ids: Vec<i32> = Vec::new();
-
-    for (volume_id, sources) in volume_groups {
+    let mut groups = volume_groups.into_iter();
+    'volumes: while let Some((volume_id, sources)) = groups.next() {
         let roster = if let Some(ref mocks) = mock_rosters {
             let fail_key = format!("_fail_{volume_id}");
-            if let Some(msg) = mocks.get(&fail_key).and_then(Value::as_str) {
-                Err(msg.to_string())
+            if time_left(deadline).is_none() {
+                None
+            } else if let Some(msg) = mocks.get(&fail_key).and_then(Value::as_str) {
+                Some(Err(msg.to_string()))
             } else if let Some(rows) = mocks.get(volume_id.to_string()).and_then(Value::as_array) {
-                Ok(rows
+                Some(Ok(rows
                     .iter()
                     .filter(|r| r.is_object())
                     .cloned()
-                    .collect::<Vec<Value>>())
+                    .collect::<Vec<Value>>()))
             } else {
-                Ok(Vec::new())
+                Some(Ok(Vec::new()))
             }
         } else {
-            fetch_volume_issues(&state.outbound, &api_key, volume_id).await
+            within_deadline(
+                deadline,
+                fetch_volume_issues(&state.outbound, &api_key, volume_id),
+            )
+            .await
+        };
+        let Some(roster) = roster else {
+            let rest: usize = groups.by_ref().map(|(_, rest)| rest.len()).sum();
+            report.defer((sources.len() + rest) as i64);
+            break 'volumes;
         };
         let roster = match roster {
             Ok(roster) => roster,
@@ -1082,8 +1084,13 @@ async fn sync_released_issues_for_user_with_rosters(
             }
         };
 
-        report.checked_sources += sources.len() as i64;
-        for source in &sources {
+        for (position, source) in sources.iter().enumerate() {
+            if time_left(deadline).is_none() {
+                let rest: usize = groups.by_ref().map(|(_, rest)| rest.len()).sum();
+                report.defer((sources.len() - position + rest) as i64);
+                break 'volumes;
+            }
+            report.checked_sources += 1;
             if exclusions.excludes_source(source.thread_id, volume_id) {
                 report.successful_sources += 1;
                 report.excluded_sources += 1;
@@ -1097,7 +1104,7 @@ async fn sync_released_issues_for_user_with_rosters(
                 .await
                 .map_err(db::query_error)?;
 
-            let source_result: SourceTxOutcome = async {
+            let source_result: Option<SourceTxOutcome> = within_deadline(deadline, async {
                 // Serialize with every authored Reading List/dependency/issue
                 // writer before taking any thread, issue, or list row lock.
                 crate::issue_mutation::lock_reader(&tx, user_id).await?;
@@ -1390,9 +1397,30 @@ async fn sync_released_issues_for_user_with_rosters(
                     .await?;
                 }
 
+                // The stamp commits atomically with this source's adoption, so
+                // a source is marked synced exactly when its work is durable.
+                tx.execute(
+                    "UPDATE reading_plan_release_sources SET last_synced_at = NOW() WHERE id = $1",
+                    &[&source.source_id],
+                )
+                .await
+                .map_err(db::query_error)?;
+
                 Ok((source_issues_checked, source_created, source_reused, source_future_skips, source_unknown_date_skips, source_conflicts, source_issue_failures, source_excluded_issues, false, false))
-            }
+            })
             .await;
+
+            let Some(source_result) = source_result else {
+                // The deadline arrived mid-source: discard its uncommitted work
+                // and leave it, and everything after it, for the next run.
+                if let Err(error) = tx.rollback().await {
+                    tracing::warn!(user_id, source_id = source.source_id, error = %error, "release sync rollback after deadline failed");
+                }
+                let rest: usize = groups.by_ref().map(|(_, rest)| rest.len()).sum();
+                report.checked_sources -= 1;
+                report.defer((sources.len() - position + rest) as i64);
+                break 'volumes;
+            };
 
             match source_result {
                 Ok((
@@ -1426,35 +1454,35 @@ async fn sync_released_issues_for_user_with_rosters(
                     }
                     tx.commit().await.map_err(db::query_error)?;
                     report.successful_sources += 1;
-                    synced_source_ids.push(source.source_id);
                 }
-                Err(ApiError::Unprocessable(msg)) => {
+                Err(ApiError::RequestTimeout) => {
+                    // A database phase ran out of request budget: same as the
+                    // deadline arriving mid-source.
                     tx.rollback().await.map_err(db::query_error)?;
+                    let rest: usize = groups.by_ref().map(|(_, rest)| rest.len()).sum();
+                    report.checked_sources -= 1;
+                    report.defer((sources.len() - position + rest) as i64);
+                    break 'volumes;
+                }
+                Err(error) => {
+                    // Any other error fails only this source; the rest of the
+                    // owner's sources still run (#7405).
+                    tx.rollback().await.map_err(db::query_error)?;
+                    let message = match error {
+                        ApiError::Unprocessable(msg) => msg,
+                        other => other.detail().to_string(),
+                    };
                     report.failed_sources += 1;
                     report.failures.push(SourceSyncFailure {
                         source_id: source.source_id,
                         reading_list_id: source.custom_cbl_list_id,
                         thread_id: source.thread_id,
                         volume_id,
-                        error: msg,
+                        error: message,
                     });
-                }
-                Err(e) => {
-                    tx.rollback().await.map_err(db::query_error)?;
-                    return Err(e);
                 }
             }
         }
-    }
-
-    let synced_at = Utc::now();
-    if !synced_source_ids.is_empty() {
-        let _ = connection
-            .execute(
-                "UPDATE reading_plan_release_sources SET last_synced_at = $1 WHERE id = ANY($2)",
-                &[&synced_at, &synced_source_ids],
-            )
-            .await;
     }
 
     Ok(report)
@@ -1496,12 +1524,13 @@ impl utoipa::Modify for ReadingPlanSyncSecurityAddon {
 /// serverless instances from double-adopting the same releases.
 const RELEASE_SYNC_CRON_LOCK_KEY: i64 = 1_065_200_001;
 
-/// Wall-clock budget for starting new owners in one scheduled run. Owners left
-/// over are reported as deferred for the next daily run via a 200
-/// `ScheduledSyncResponse{truncated: true, users_deferred: N}`, matching the
-/// Python contract. The ingress timeout in `crate::bound_request` is derived
-/// from this value with a margin so this budget always elapses first and the
-/// truncated report can actually be returned instead of a 503.
+/// Wall-clock budget for one release-sync run, scheduled or manual. It is
+/// enforced between sources: sources not reached are reported as deferred
+/// (`truncated: true`, `deferred_sources`, `users_deferred`) and, because each
+/// run starts with the least recently synced sources, the next run picks them
+/// up first. The ingress timeout in `crate::bound_request` is derived from this
+/// value with a margin so this budget always elapses first and the report can
+/// actually be returned instead of a 503.
 pub(crate) const CRON_MAX_DURATION: Duration = Duration::from_secs(50);
 
 /// One owner whose sync failed during a scheduled run.
@@ -1537,6 +1566,7 @@ pub struct ScheduledSyncReport {
     pub excluded_sources: i64,
     pub skipped_sources: i64,
     pub excluded_issues: i64,
+    pub deferred_sources: i64,
     pub failures: Vec<SourceSyncFailure>,
     pub user_failures: Vec<ScheduledUserFailure>,
 }
@@ -1567,6 +1597,7 @@ impl ScheduledSyncReport {
             excluded_sources: 0,
             skipped_sources: 0,
             excluded_issues: 0,
+            deferred_sources: 0,
             failures: Vec::new(),
             user_failures: Vec::new(),
         }
@@ -1588,6 +1619,7 @@ impl ScheduledSyncReport {
         self.excluded_sources += user.excluded_sources;
         self.skipped_sources += user.skipped_sources;
         self.excluded_issues += user.excluded_issues;
+        self.deferred_sources += user.deferred_sources;
         self.failures.extend(user.failures.iter().cloned());
     }
 
@@ -1639,8 +1671,9 @@ fn scheduled_response(payload: ScheduledSyncResponse) -> Response {
     tag = "release-subscriptions",
     operation_id = "scheduled_release_sync_cron",
     responses(
-        (status = 200, description = "Multi-owner release sync report"),
+        (status = 200, description = "Multi-owner release sync report: every enabled source attempted, none failed"),
         (status = 401, description = "Missing or invalid CRON_SECRET bearer"),
+        (status = 500, description = "Release sync report with failed sources or owners, or deferred work"),
         (status = 503, description = "Cron secret not configured or database unavailable")
     ),
     security(("HTTPBearer" = []))
@@ -1716,19 +1749,29 @@ async fn run_scheduled_release_sync(
         .map_err(db::query_error)?;
     let owner_ids: Vec<i32> = owner_rows.iter().map(|row| row.get(0)).collect();
 
+    // One deadline for the whole run, shared by every owner's per-source loop,
+    // so the budget is enforced between sources, not only between owners.
+    let deadline = started + max_duration;
     let mut report = ScheduledSyncReport::new("completed", as_of_text, owner_ids.len() as i32);
     for (index, user_id) in owner_ids.into_iter().enumerate() {
-        if started.elapsed() >= max_duration {
+        if time_left(Some(deadline)).is_none() {
             report.truncated = true;
             report.users_deferred = report.users_total.saturating_sub(index as i32);
             break;
         }
-        match sync_released_issues_for_user(state, user_id, as_of).await {
+        match sync_released_issues_for_user(state, user_id, as_of, Some(deadline)).await {
             Ok(user_report) => {
+                log_user_sync("cron", user_id, &user_report);
                 report.users_processed += 1;
                 report.merge(&user_report);
+                if user_report.truncated {
+                    report.truncated = true;
+                    report.users_deferred = report.users_total.saturating_sub(index as i32 + 1);
+                    break;
+                }
             }
             Err(error) => {
+                tracing::warn!(user_id, error = %error.detail(), "release sync user failed");
                 report.users_failed += 1;
                 report.user_failures.push(ScheduledUserFailure {
                     user_id,
@@ -1741,19 +1784,41 @@ async fn run_scheduled_release_sync(
     report.duration_ms = started.elapsed().as_millis() as i64;
 
     let message = format!(
-        "Scheduled release sync completed: {} users processed, {} created, {} reused, {} sources failed, {} users deferred",
+        "Scheduled release sync completed: {} users processed, {} created, {} reused, {} sources failed, {} sources and {} users deferred",
         report.users_processed,
         report.created_issues,
         report.reused_issues,
         report.failed_sources,
+        report.deferred_sources,
         report.users_deferred
     );
-    Ok(scheduled_response(ScheduledSyncResponse {
-        success: report.success(),
+    let success = report.success();
+    tracing::info!(
+        success,
+        status = report.status,
+        users_total = report.users_total,
+        users_processed = report.users_processed,
+        users_failed = report.users_failed,
+        users_deferred = report.users_deferred,
+        deferred_sources = report.deferred_sources,
+        truncated = report.truncated,
+        failed_sources = report.failed_sources,
+        created_issues = report.created_issues,
+        duration_ms = report.duration_ms,
+        "release sync cron run"
+    );
+    let mut response = scheduled_response(ScheduledSyncResponse {
+        success,
         status: report.status,
         message,
         result: report,
-    }))
+    });
+    // A run with failures or deferred work must not look green on the Vercel
+    // Cron page (#7405); the full report stays in the body.
+    if !success {
+        *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+    }
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -1911,34 +1976,8 @@ mod tests {
         );
     }
 
-    async fn seed_cron_owner(connection: &deadpool_postgres::Client, user_id: i32) {
-        let list_id = 1_000 + user_id;
-        let thread_id = 2_000 + user_id;
-        let identity_id = 3_000 + user_id;
-        let source_id = 4_000 + user_id;
-        let external_id = 7_400 + user_id;
-        connection
-            .batch_execute(&format!(
-                "INSERT INTO users (id, username) VALUES ({user_id}, 'cron-owner-{user_id}');
-                 INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id, created_at)
-                 VALUES ({thread_id}, 'Cron thread', 0, 1, 'active', {user_id}, NOW());
-                 INSERT INTO custom_cbl_lists
-                   (id, user_id, name, mode, created_at, updated_at)
-                 VALUES ({list_id}, {user_id}, 'Cron list', 'loose', NOW(), NOW());
-                 INSERT INTO external_identities
-                   (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-                 VALUES ({identity_id}, 'comicvine', 'series', '4050-{external_id}', '{{}}'::json, NOW(), NOW());
-                 INSERT INTO reading_plan_release_sources
-                   (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
-                 VALUES ({source_id}, {list_id}, {thread_id}, {identity_id}, TRUE, NOW(), NOW());"
-            ))
-            .await
-            .expect("seed cron owner");
-    }
-
     const LIST_SYNC_USER_ID: i32 = 3874;
     const LIST_SYNC_THREAD_ID: i32 = 387_400;
-    const LIST_SYNC_PLAN_ID: i32 = 387_420;
     const LIST_SYNC_LIST_ID: i32 = 387_430;
     const LIST_SYNC_SOURCE_ID: i32 = 387_440;
     const LIST_SYNC_FIRST_ISSUE_ID: i32 = 387_401;
@@ -1960,41 +1999,6 @@ mod tests {
             .with_timezone(&Utc)
     }
 
-    /// Full content of the three legacy Plan tables, ordered so any insert,
-    /// update, reassignment or delete shows up as a changed snapshot.
-    async fn legacy_plan_snapshot(
-        connection: &deadpool_postgres::Client,
-    ) -> (String, String, String) {
-        let plans: String = connection
-            .query_one(
-                "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
-                 FROM continuity_plans t",
-                &[],
-            )
-            .await
-            .expect("continuity_plans snapshot")
-            .get(0);
-        let issues: String = connection
-            .query_one(
-                "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.plan_id, t.occurrence_id), '[]'::jsonb)::text
-                 FROM reading_plan_issues t",
-                &[],
-            )
-            .await
-            .expect("reading_plan_issues snapshot")
-            .get(0);
-        let sources: String = connection
-            .query_one(
-                "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
-                 FROM reading_plan_sources t",
-                &[],
-            )
-            .await
-            .expect("reading_plan_sources snapshot")
-            .get(0);
-        (plans, issues, sources)
-    }
-
     async fn seed_list_sync_fixture(connection: &deadpool_postgres::Client, cycle: bool) {
         let first_position = if cycle { 2 } else { 1 };
         let first_gate = if cycle { "none" } else { "hold" };
@@ -2010,18 +2014,6 @@ mod tests {
                  INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
                  VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, {LIST_SYNC_THREAD_ID}, '1', 'read',
                          '2024-01-01T00:00:00Z', NOW(), {first_position});
-                 INSERT INTO continuity_plans
-                   (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-                 VALUES ({LIST_SYNC_PLAN_ID}, {LIST_SYNC_USER_ID}, 'Legacy plan', 'informational',
-                         '[{{\"id\":\"legacy-sentinel\",\"node_type\":\"thread\",\"ref_id\":{LIST_SYNC_THREAD_ID},\"lane_id\":\"legacy\",\"position\":0}}]'::json,
-                         '[]'::json, NOW(), NOW());
-                 INSERT INTO reading_plan_issues
-                   (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
-                 VALUES ({LIST_SYNC_PLAN_ID}, 'legacy-occurrence', {LIST_SYNC_FIRST_ISSUE_ID},
-                         'legacy', 0, 'Legacy membership');
-                 INSERT INTO reading_plan_sources
-                   (plan_id, raw_source_path, recorded_at)
-                 VALUES ({LIST_SYNC_PLAN_ID}, 'custom-cbl:387430', NOW());
                  INSERT INTO custom_cbl_lists
                    (id, user_id, name, description, mode, created_at, updated_at)
                  VALUES ({LIST_SYNC_LIST_ID}, {LIST_SYNC_USER_ID}, 'Authoritative list', NULL,
@@ -2041,9 +2033,9 @@ mod tests {
                    (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
                  VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, 387411, 'confirmed', '{{}}'::json, NOW(), NOW());
                  INSERT INTO reading_plan_release_sources
-                   (id, plan_id, custom_cbl_list_id, thread_id, external_identity_id,
+                   (id, custom_cbl_list_id, thread_id, external_identity_id,
                     enabled, created_at, updated_at)
-                 VALUES ({LIST_SYNC_SOURCE_ID}, NULL, {LIST_SYNC_LIST_ID},
+                 VALUES ({LIST_SYNC_SOURCE_ID}, {LIST_SYNC_LIST_ID},
                          {LIST_SYNC_THREAD_ID}, 387410, TRUE, NOW(), NOW());"
             ))
             .await
@@ -2076,7 +2068,6 @@ mod tests {
         crate::test_support::reset(&state).await;
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, false).await;
-        let legacy_before = legacy_plan_snapshot(&connection).await;
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2132,11 +2123,6 @@ mod tests {
             .get(0);
         assert_eq!(entries[2].get::<_, i32>(0), third_issue_id);
 
-        assert_eq!(
-            legacy_plan_snapshot(&connection).await,
-            legacy_before,
-            "release sync must not create, update or reassign legacy Plan storage"
-        );
         let preserved_read: bool = connection
             .query_one(
                 "SELECT i.status = 'read' AND i.read_at = '2024-01-01T00:00:00Z' \
@@ -2223,9 +2209,8 @@ mod tests {
     }
 
     /// #6509: release backfill fingerprints PRE-append entries only.
-    /// Legacy list with 1 entry + 2 released -> definition holds the 1
-    /// authored entry; empty legacy list -> no definition at all. Legacy
-    /// Plan storage untouched in both phases.
+    /// List with 1 entry + 2 released -> definition holds the 1 authored
+    /// entry; empty list -> no definition at all.
     #[tokio::test]
     async fn release_append_backfills_shared_definition_link_6509() {
         let _guard = DB_LOCK.lock().await;
@@ -2253,7 +2238,6 @@ mod tests {
             .batch_execute(link_sql)
             .await
             .expect("legacy link");
-        let legacy_before = legacy_plan_snapshot(&connection).await;
         drop(connection);
         for _ in 0..2 {
             let report = sync_released_issues_for_user_with_rosters(
@@ -2274,7 +2258,6 @@ mod tests {
             (3, 1, 1, 1),
             "entries, definitions, links, def entries (authored only)"
         );
-        assert_eq!(legacy_plan_snapshot(&connection).await, legacy_before);
         drop(connection);
         // Phase 2: empty receiving list -> appends land, no definition created.
         crate::test_support::reset(&state).await;
@@ -2286,7 +2269,6 @@ mod tests {
             ))
             .await
             .expect("legacy link empty");
-        let legacy_before = legacy_plan_snapshot(&connection).await;
         drop(connection);
         let report = sync_released_issues_for_user_with_rosters(
             &state,
@@ -2305,7 +2287,6 @@ mod tests {
             (3, 0, 0, 0),
             "empty pre-append list stays unlinked"
         );
-        assert_eq!(legacy_plan_snapshot(&connection).await, legacy_before);
     }
 
     /// A provider roster can arrive out of reading order. Reused released
@@ -2386,7 +2367,6 @@ mod tests {
             )
             .await
             .expect("detach legacy source");
-        let before = legacy_plan_snapshot(&connection).await;
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2404,11 +2384,6 @@ mod tests {
         let connection = crate::db::checkout(&state)
             .await
             .expect("verify connection");
-        assert_eq!(
-            legacy_plan_snapshot(&connection).await,
-            before,
-            "an ignored source must not touch legacy Plan storage"
-        );
         let issue_count: i64 = connection
             .query_one(
                 "SELECT count(*) FROM issues WHERE thread_id = $1",
@@ -2537,13 +2512,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn linked_list_sync_rolls_back_a_projected_cycle_and_preserves_plan_json() {
+    async fn linked_list_sync_rolls_back_a_projected_cycle() {
         let _guard = DB_LOCK.lock().await;
         let state = test_state().await;
         crate::test_support::reset(&state).await;
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, true).await;
-        let legacy_before = legacy_plan_snapshot(&connection).await;
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2572,11 +2546,6 @@ mod tests {
         assert_eq!(entries.len(), 1, "the cyclic append must roll back");
         assert_eq!(entries[0].get::<_, i32>(0), LIST_SYNC_FIRST_ISSUE_ID);
         assert_eq!(entries[0].get::<_, i32>(1), 7);
-        assert_eq!(
-            legacy_plan_snapshot(&connection).await,
-            legacy_before,
-            "a rolled-back sync must not touch legacy Plan storage"
-        );
         let unsynced: bool = connection
             .query_one(
                 "SELECT last_synced_at IS NULL FROM reading_plan_release_sources WHERE id = $1",
@@ -2590,130 +2559,13 @@ mod tests {
             "a rolled-back source must not record a successful sync"
         );
     }
-
-    #[tokio::test]
-    async fn scheduled_sync_processes_every_enabled_owner() {
-        let _guard = DB_LOCK.lock().await;
-        let state = test_state().await;
-        crate::test_support::reset(&state).await;
-        let connection = crate::db::checkout(&state).await.expect("seed connection");
-        seed_cron_owner(&connection, 1).await;
-        seed_cron_owner(&connection, 2).await;
-        drop(connection);
-
-        let response = run_scheduled_release_sync(
-            &state,
-            &cron_headers("a-very-secret-value"),
-            Some("a-very-secret-value"),
-            CRON_MAX_DURATION,
-        )
-        .await
-        .expect("scheduled sync response");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.headers()["cache-control"], "no-store");
-        let bytes = axum::body::to_bytes(response.into_body(), 2_000_000)
-            .await
-            .expect("response body");
-        let payload: Value = serde_json::from_slice(&bytes).expect("json payload");
-        assert_eq!(payload["status"], "completed");
-        assert_eq!(payload["result"]["users_total"], 2);
-        assert_eq!(payload["result"]["users_processed"], 2);
-        assert_eq!(payload["result"]["users_failed"], 0);
-    }
-
-    #[tokio::test]
-    async fn scheduled_sync_already_running_is_a_successful_noop() {
-        let _guard = DB_LOCK.lock().await;
-        let state = test_state().await;
-        crate::test_support::reset(&state).await;
-        let mut holder = crate::db::checkout(&state).await.expect("lock holder");
-        let transaction = holder
-            .build_transaction()
-            .start()
-            .await
-            .expect("lock transaction");
-        let acquired: bool = transaction
-            .query_one(
-                "SELECT pg_try_advisory_xact_lock($1)",
-                &[&RELEASE_SYNC_CRON_LOCK_KEY],
-            )
-            .await
-            .expect("acquire lock")
-            .get(0);
-        assert!(acquired);
-
-        let response = run_scheduled_release_sync(
-            &state,
-            &cron_headers("a-very-secret-value"),
-            Some("a-very-secret-value"),
-            CRON_MAX_DURATION,
-        )
-        .await
-        .expect("scheduled sync response");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        let bytes = axum::body::to_bytes(response.into_body(), 2_000_000)
-            .await
-            .expect("response body");
-        let payload: Value = serde_json::from_slice(&bytes).expect("json payload");
-        assert_eq!(payload["status"], "already_running");
-        assert_eq!(payload["success"], true);
-        transaction.rollback().await.expect("release lock");
-    }
-
-    #[tokio::test]
-    async fn scheduled_sync_reports_truncation_when_budget_exhausted() {
-        let _guard = DB_LOCK.lock().await;
-        let state = test_state().await;
-        crate::test_support::reset(&state).await;
-        let connection = crate::db::checkout(&state).await.expect("seed connection");
-        seed_cron_owner(&connection, 1).await;
-        seed_cron_owner(&connection, 2).await;
-        drop(connection);
-
-        // A zero budget is exhausted at the very first owner check, so the run
-        // must return a 200 truncated report (never a 503) and defer every
-        // owner, matching the Python cron contract. This is deterministic — no
-        // wall-clock timing is involved.
-        let response = run_scheduled_release_sync(
-            &state,
-            &cron_headers("a-very-secret-value"),
-            Some("a-very-secret-value"),
-            Duration::ZERO,
-        )
-        .await
-        .expect("scheduled sync response");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.headers()["cache-control"], "no-store");
-        let bytes = axum::body::to_bytes(response.into_body(), 2_000_000)
-            .await
-            .expect("response body");
-        let payload: Value = serde_json::from_slice(&bytes).expect("json payload");
-        assert_eq!(payload["status"], "completed");
-        assert_eq!(payload["success"], false);
-        assert_eq!(payload["result"]["truncated"], true);
-        assert_eq!(payload["result"]["users_total"], 2);
-        assert_eq!(payload["result"]["users_deferred"], 2);
-        assert_eq!(payload["result"]["users_processed"], 0);
-        assert_eq!(
-            payload["result"]["users_processed"]
-                .as_i64()
-                .expect("processed count")
-                + payload["result"]["users_deferred"]
-                    .as_i64()
-                    .expect("deferred count"),
-            payload["result"]["users_total"]
-                .as_i64()
-                .expect("total count")
-        );
-        assert!(payload["message"]
-            .as_str()
-            .expect("message")
-            .contains("2 users deferred"));
-    }
 }
 
 #[cfg(test)]
 mod manual_future_issue_tests;
+
+mod run_budget;
+use run_budget::{log_user_sync, time_left, within_deadline};
+
+#[cfg(test)]
+mod run_budget_tests;

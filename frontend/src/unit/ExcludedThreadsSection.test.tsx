@@ -18,6 +18,8 @@ function makeExcluded(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
     notes: null,
     created_at: '2024-01-01T00:00:00Z',
     queue_exclusion_group: null,
+    manual_creator_credits: [],
+    tags: [],
     ...overrides,
   }
 }
