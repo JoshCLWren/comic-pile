@@ -184,8 +184,8 @@ mod tests {
                    INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at)
                    VALUES (100, 'comicvine', 'issue', '100', 'https://comicvine.example/issue/100', '{}'::json, now(), now());
                    INSERT INTO global_comicvine_issue_mappings
-                   (identity_key, external_identity_id, edition_key, publisher_key, volume_key, status, provenance_source, confidence, evidence_json, decided_by_user_id, decided_at, created_at, updated_at)
-                   VALUES ('identity:comicvine:issue:100', 100, 'issue-edition:comicvine:100', '', '100', 'confirmed', 'manual_backfill', 1.0, '{}'::jsonb, 1, now(), now(), now());"#,
+                   (identity_key, external_identity_id, edition_key, publisher_key, volume_key, issue_number_key, status, provenance_source, confidence, evidence_json, decided_by_user_id, decided_at, created_at, updated_at)
+                   VALUES ('identity:comicvine:issue:100', 100, 'issue-edition:comicvine:100', '', '100', '100', 'confirmed', 'manual_backfill', 1.0, '{}'::jsonb, 1, now(), now(), now());"#,
             )
             .await
             .expect("seed bulk confirm fixture");
