@@ -248,8 +248,106 @@ async fn release_list_duplicate_subscriptions_keep_one_list_and_preserve_detache
         "the ownership migration must allow one subscription per list, thread and volume"
     );
 
+    // #7406: the thread follow is copied from the one list-linked row only.
+    let follows = client
+        .query(
+            "SELECT thread_id, external_identity_id, append_list_id, enabled \
+             FROM thread_release_follows ORDER BY id",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(follows.len(), 1);
+    assert_eq!(follows[0].get::<_, i32>(0), 387600);
+    assert_eq!(follows[0].get::<_, i32>(1), 387620);
+    assert_eq!(follows[0].get::<_, Option<i32>>(2), Some(387611));
+    assert!(follows[0].get::<_, bool>(3));
+
     let again = run(&mut client).await.unwrap();
     assert_eq!((again.applied, again.adopted), (vec![], vec![]));
+    drop(client);
+    db.drop_database().await;
+}
+
+/// #7406: subscriptions move to one follow per thread and volume. Several
+/// lists following the same thread collapse to the enabled, most recently
+/// updated row, keeping its list, stamp and enabled flag; a row whose list
+/// belongs to another reader is not copied.
+#[tokio::test]
+async fn list_subscriptions_become_one_follow_per_thread_and_volume() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    alembic_managed_at_head(&client).await;
+    client
+        .batch_execute(
+            "INSERT INTO users (id, username) VALUES (7406, 'follow-owner'), (7407, 'other-owner');
+             INSERT INTO threads
+               (id, user_id, title, format, issues_remaining, queue_position, status)
+             VALUES (740600, 7406, 'Followed', 'Comic', 0, 1, 'active'),
+                    (740601, 7406, 'Paused', 'Comic', 0, 2, 'active');
+             INSERT INTO custom_cbl_lists
+               (id, user_id, name, description, mode, created_at, updated_at)
+             VALUES (740611, 7406, 'List A', NULL, 'loose', NOW(), NOW()),
+                    (740612, 7406, 'List B', NULL, 'loose', NOW(), NOW()),
+                    (740613, 7407, 'Foreign', NULL, 'loose', NOW(), NOW());
+             INSERT INTO external_identities
+               (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES (740620, 'comicvine', 'series', '4050-7406', '{}'::json, NOW(), NOW()),
+                    (740621, 'comicvine', 'series', '4050-7407', '{}'::json, NOW(), NOW());",
+        )
+        .await
+        .unwrap();
+    let report = run(&mut client).await.unwrap();
+    assert_eq!(
+        (report.applied, report.adopted),
+        (versions_after(2), versions_through(2))
+    );
+    // Seed the pre-#7406 rows in their post-retirement shape (the legacy
+    // plan_id column is already gone), then re-apply the copy exactly as
+    // shipped.
+    client
+        .batch_execute(
+            "DELETE FROM thread_release_follows;
+             INSERT INTO reading_plan_release_sources
+               (id, custom_cbl_list_id, thread_id, external_identity_id, enabled,
+                last_synced_at, created_at, updated_at)
+             VALUES (740631, 740611, 740600, 740620, FALSE, NULL,
+                     '2026-01-01T00:00:00Z', '2026-03-01T00:00:00Z'),
+                    (740632, 740612, 740600, 740620, TRUE, '2026-12-18T09:00:00Z',
+                     '2026-01-02T00:00:00Z', '2026-02-01T00:00:00Z'),
+                    (740633, 740611, 740601, 740621, FALSE, NULL,
+                     '2026-01-03T00:00:00Z', '2026-01-03T00:00:00Z'),
+                    (740634, 740613, 740601, 740620, TRUE, NULL,
+                     '2026-01-04T00:00:00Z', '2026-01-04T00:00:00Z');",
+        )
+        .await
+        .unwrap();
+    let migration = include_str!("../migrations/U1797689922__thread_release_follows.sql");
+    let copy = &migration[migration
+        .find("INSERT INTO public.thread_release_follows")
+        .expect("migration copies subscriptions")..];
+    client.batch_execute(copy).await.unwrap();
+
+    let follows = client
+        .query(
+            "SELECT thread_id, external_identity_id, append_list_id, enabled, \
+                    last_synced_at IS NOT NULL \
+             FROM thread_release_follows ORDER BY thread_id, external_identity_id",
+            &[],
+        )
+        .await
+        .unwrap();
+    let got: Vec<(i32, i32, Option<i32>, bool, bool)> = follows
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4)))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            (740600, 740620, Some(740612), true, true),
+            (740601, 740621, Some(740611), false, false),
+        ]
+    );
     drop(client);
     db.drop_database().await;
 }

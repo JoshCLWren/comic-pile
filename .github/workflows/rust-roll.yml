@@ -217,6 +217,10 @@ jobs:
           # src/routes; a bundle without it fails with "couldn't find file
           # native/roll-service/build.rs" before compiling a single route.
           cp native/roll-service/build.rs "$bundle/native/roll-service/"
+          # build.rs also declares the build_module_scan module source next to
+          # it; a bundle without that file fails with "file not found for
+          # module `build_module_scan`" before the build script compiles.
+          cp native/roll-service/build_module_scan.rs "$bundle/native/roll-service/"
           cp -R native/roll-service/src "$bundle/native/roll-service/src"
           test ! -e "$bundle/native/roll-service/tests"
           # Cargo loads every declared workspace member's manifest (and needs
