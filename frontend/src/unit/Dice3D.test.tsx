@@ -507,15 +507,15 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
 
         // The commanded face is only reached after a visible traversal.
         frames.tick(1000)
-        frames.tick(1400)
+        frames.tick(1160)
         const mesh = diceMock.lastMesh
         expect(onSettled).not.toHaveBeenCalled()
         const midX = mesh?.rotation.x ?? 0
         const midY = mesh?.rotation.y ?? 0
         expect(Math.abs(midX) + Math.abs(midY)).toBeGreaterThan(0.4)
 
-        // Advance on the renderer's own clock, frame by frame to one frame past the spin duration.
-        for (let at = 1400 + FRAME_INTERVAL_MS; at <= 1000 + SPIN_DURATION_MS + FRAME_INTERVAL_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
+        // Advance on the renderer's own clock, frame by frame to one frame past the throw envelope.
+        for (let at = 1160 + FRAME_INTERVAL_MS; at <= 1000 + SPIN_DURATION_MS + FRAME_INTERVAL_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
         expect(onSettled).toHaveBeenCalledTimes(1)
         expect(onSettled).toHaveBeenCalledWith(token, face)
 
