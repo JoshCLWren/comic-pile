@@ -178,6 +178,7 @@ async function runThrow(
     await page.clock.runFor(FRAME_MS)
     const sample = await samplePose(page, step * FRAME_MS)
     samples.push(sample)
+    console.log(`PHASE step=${step} t=${step * FRAME_MS} motion=${sample.motion} pos=${sample.position.map((v) => v.toFixed(3)).join(',')}`)
     const settled = sample.motion === 'settled' && sample.settledFace === String(targetFace)
     if (probe && !settled) await probe(sample, 'flight')
     if (settled) {
