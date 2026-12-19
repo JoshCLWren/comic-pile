@@ -58,19 +58,21 @@ test.describe('Scoped More and Reading Stats artwork (#6514)', () => {
   })
 })
 
+
 /**
- * Issues #6515/#6870: the shared showcase wall in the idle Roll workspace.
+ * Issues #6515/#6870/#7225: the creator-only showcase wall in the idle Roll
+ * workspace.
  *
  * A bounded synthetic Roll page supplies the authenticated showcase
- * projection (five spotlight covers for the first creator) plus a broad
- * ambient pool; the connected canvas fills the whole stage behind the die
- * from both. No owner data is read.
+ * projection (six, seven and fifteen distinct creator covers). The wall paints only
+ * the active creator's rated covers and never requests the generic ambient
+ * pool.
  */
 function rollCoverUrl(issueId: number): string {
   return `https://cdn.example.test/covers/${issueId}.svg`
 }
 
-function makeRollShowcaseResponse(spotlightCount = 5) {
+function makeRollShowcaseResponse(mikeCoverCount = 6) {
   const scene = (
     creatorKey: string,
     displayName: string,
@@ -80,11 +82,13 @@ function makeRollShowcaseResponse(spotlightCount = 5) {
     seriesTitle: string,
     scoreFor: (index: number) => number,
     issueCount: number,
+    creditedRoles: string[],
   ) => ({
     canonical_creator_key: creatorKey,
     display_name: displayName,
     average_rating: averageRating,
     ratings_count: ratingsCount,
+    credited_roles: creditedRoles,
     coverage: { status: 'complete', rated_issue_count: ratingsCount, unrated_attributed_issue_count: 0 },
     issues: Array.from({ length: issueCount }, (_, index) => ({
       issue_id: issueBase + index,
@@ -97,24 +101,11 @@ function makeRollShowcaseResponse(spotlightCount = 5) {
   })
   return {
     scenes: [
-      // Disjoint art, issue scores and aggregate ratings so a scene swap is
-      // observable in every one of them (#6515 acceptance). The first scene
-      // spotlights five Chiarello covers among the broad ambient pool (#6870).
-      scene('creator:9', 'Mike Chiarello', 9.2, 14, 101, 'Daredevil', (index) => 9.5 - index * 0.2, spotlightCount),
-      scene('creator:2', 'Jeff Lemire', 7.1, 20, 201, 'Animal Man', (index) => 7.5 - index * 0.1, 8),
+      scene('creator:9', 'Mike Chiarello', 9.2, 14, 101, 'Daredevil', (index) => 9.5 - index * 0.2, mikeCoverCount, ['writer', 'artist']),
+      scene('creator:2', 'Jeff Lemire', 7.1, 20, 201, 'Animal Man', (index) => 7.5 - index * 0.1, 15, ['writer']),
     ],
     fallback: { issues: [] },
-  }
-}
-
-/** Broad ambient pool: 24 distinct covers beyond any one creator scene. */
-function makeAmbientPool(count = 24, base = 301) {
-  return {
-    items: Array.from({ length: count }, (_, index) => ({
-      issue_id: base + index,
-      issue_number: String(index + 1),
-      image_url: rollCoverUrl(base + index),
-    })),
+    seed: 1,
     next_page_token: null,
   }
 }
@@ -127,10 +118,13 @@ interface WallTile {
   height: number
 }
 
-/** Tile geometry plus each tile's current image source, read in the browser. */
+/** Tile geometry plus each committed tile's current image source. */
 async function readWallTiles(page: Page): Promise<WallTile[]> {
   return page.evaluate(() => {
-    const tiles = Array.from(document.querySelectorAll('[data-testid="ambient-cover-tile"]'))
+    const canvas = document.querySelector(
+      '[data-testid="creator-showcase-wall"] [data-testid="ambient-cover-canvas"]',
+    )
+    const tiles = Array.from(canvas?.querySelectorAll('[data-testid="ambient-cover-tile"]') ?? [])
     return tiles.map((tile) => {
       const rect = tile.getBoundingClientRect()
       const images = Array.from(tile.querySelectorAll('img'))
@@ -172,6 +166,14 @@ function countShowcaseRequests(page: Page): string[] {
   return requests
 }
 
+function countAmbientPoolRequests(page: Page): string[] {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/v2/ambientCovers')) requests.push(request.url())
+  })
+  return requests
+}
+
 interface TileBox {
   id: number
   x: number
@@ -184,9 +186,10 @@ function intersects(a: TileBox, b: TileBox): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }
 
-test.describe('Creator showcase wall on idle Roll (#6515/#6870)', () => {
-  test('desktop idle Roll paints the full connected wall behind a fixed die', async ({ page }, testInfo) => {
+test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
+  test('desktop idle Roll paints the creator-only wall behind a fixed die', async ({ page }, testInfo) => {
     const showcaseRequests = countShowcaseRequests(page)
+    const ambientRequests = countAmbientPoolRequests(page)
     const bootstrapRequests: string[] = []
     page.on('request', (request) => {
       if (request.url().includes('/roll/bootstrap')) bootstrapRequests.push(request.url())
@@ -194,37 +197,28 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870)', () => {
     const coverRequests = await installCoverRoutes(page)
     await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
       showcase: makeRollShowcaseResponse(),
-      ambientPool: makeAmbientPool(),
     })
 
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
     await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    const meta = wall.getByTestId('creator-showcase-meta')
+    await expect(meta).toContainText('Mike Chiarello · Writer / Artist')
+    await expect(meta).toContainText('Avg 9.2/5 · 14 rated comics')
+    await expect(meta).toContainText('Your ratings of these comics')
     const issueList = wall.getByTestId('creator-showcase-issue-list')
     await expect(issueList).toContainText('Daredevil #1, rated 9.5')
-    await expect(issueList.locator('li')).toHaveCount(5)
+    await expect(issueList.locator('li')).toHaveCount(6)
 
-    // The retired 2×2 banks are gone: one connected canvas, no bank tiles.
-    await expect(page.locator('[data-testid^="creator-showcase-bank"]')).toHaveCount(0)
-    await expect(wall.locator('[data-showcase-issue-id]')).toHaveCount(0)
     const canvas = wall.getByTestId('ambient-cover-canvas')
     await expect(canvas).toHaveAttribute('data-state', 'ready')
-    await expect.poll(async () => (await readWallTiles(page)).length).toBeGreaterThan(8)
-
+    await expect.poll(async () => (await readWallTiles(page)).length).toBeGreaterThan(6)
     const tiles = await readWallTiles(page)
     expect(tiles.length).toBeLessThanOrEqual(64)
-    const distinctSrcs = new Set(tiles.map((tile) => tile.src))
-    // Five spotlight covers lead a broad pool-filled wall: far more distinct
-    // covers than one creator scene, from both the scene and the pool.
-    expect(distinctSrcs.size).toBeGreaterThanOrEqual(20)
-    for (const id of [101, 102, 103, 104, 105]) {
-      expect(tiles.some((tile) => tile.src.includes(`/covers/${id}.svg`))).toBe(true)
-    }
-    expect(tiles.some((tile) => tile.src.includes('/covers/301.svg'))).toBe(true)
-    expect(tiles.some((tile) => tile.src.includes('/covers/324.svg'))).toBe(true)
+    expect(tiles.every((tile) => /\/covers\/10[1-6]\.svg$/.test(tile.src))).toBe(true)
+    expect(new Set(tiles.slice(0, 6).map((tile) => tile.src)).size).toBe(6)
+    expect(new Set(tiles.map((tile) => tile.src)).size).toBe(6)
 
-    // The canvas covers the whole measured stage, behind the die included:
-    // tiles span edge to edge with only the 6px gutters between neighbours.
     const stage = await page.getByTestId('roll-stage').boundingBox()
     expect(stage).not.toBeNull()
     const stageBox = stage!
@@ -239,8 +233,6 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870)', () => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1441)
 
-    // The foreground band stays clear of the die, caption, candidate control
-    // and die-ladder navigation; the canvas behind them is decorative.
     const die = await page.locator('#main-die-3d').boundingBox()
     expect(die).not.toBeNull()
     const dieBox = { id: -1, x: die?.x ?? 0, y: die?.y ?? 0, width: die?.width ?? 0, height: die?.height ?? 0 }
@@ -254,7 +246,6 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870)', () => {
       { id: -4, x: navigation?.x ?? 0, y: navigation?.y ?? 0, width: navigation?.width ?? 0, height: navigation?.height ?? 0 },
     ]
 
-    // Controls keep their bounds while the scene swaps; the die stays fixed.
     const dieBefore = await page.locator('#main-die-3d').boundingBox()
     const controls = [
       wall.getByTestId('showcase-prev'),
@@ -262,46 +253,41 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870)', () => {
       wall.getByTestId('showcase-next'),
     ]
     const before = await Promise.all(controls.map((control) => control.boundingBox()))
-    const meta = await wall.getByTestId('creator-showcase-meta').boundingBox()
+    const metaBox = await meta.boundingBox()
     const foreground = [
       ...before.map((box, index) => ({ id: 100 + index, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 })),
-      { id: 200, x: meta?.x ?? 0, y: meta?.y ?? 0, width: meta?.width ?? 0, height: meta?.height ?? 0 },
+      { id: 200, x: metaBox?.x ?? 0, y: metaBox?.y ?? 0, width: metaBox?.width ?? 0, height: metaBox?.height ?? 0 },
     ]
     for (const box of foreground) {
       for (const other of reserved) expect(intersects(box, other)).toBe(false)
     }
+
     await controls[2]!.click()
     await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
     await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toHaveCount(0)
-    // The complete scene swaps together: creator link, personal average,
-    // rated count and only the new creator's exact issue labels and scores.
-    const sceneMeta = wall.getByTestId('creator-showcase-meta')
-    await expect(sceneMeta).toContainText('Avg 7.1/5')
-    await expect(sceneMeta).toContainText('20 rated')
+    await expect(meta).toContainText('Jeff Lemire · Writer')
+    await expect(meta).toContainText('Avg 7.1/5 · 20 rated comics')
     await expect(issueList).toContainText('Animal Man #1, rated 7.5')
     await expect(issueList).not.toContainText('Daredevil')
     await expect.poll(async () =>
-      (await readWallTiles(page)).some((tile) => tile.src.includes('/covers/201.svg')),
+      (await readWallTiles(page)).every((tile) => /\/covers\/(20[1-9]|21[0-5])\.svg$/.test(tile.src)),
     ).toBe(true)
     const after = await Promise.all(controls.map((control) => control.boundingBox()))
     expect(after).toEqual(before)
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
 
-    // Previous returns the first complete scene with the die still fixed.
     await controls[0]!.click()
     await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
-    await expect(sceneMeta).toContainText('Avg 9.2/5')
-    await expect(sceneMeta).toContainText('14 rated')
+    await expect(meta).toContainText('Avg 9.2/5 · 14 rated comics')
     await expect(issueList).toContainText('Daredevil #1, rated 9.5')
     await expect(issueList).not.toContainText('Animal Man')
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
 
-    // One bounded showcase read, no polling and no retired Bootstrap read;
-    // the wall loads the spotlight and pool covers it paints (#6870).
     await page.waitForTimeout(1500)
     expect(showcaseRequests).toHaveLength(1)
+    expect(ambientRequests).toEqual([])
     expect(bootstrapRequests).toHaveLength(0)
-    expect(new Set(coverRequests).size).toBeGreaterThanOrEqual(20)
+    expect(coverRequests.every((url) => /\/covers\/(10[1-6]|20[1-9]|21[0-5])\.svg$/.test(url))).toBe(true)
 
     await testInfo.attach('roll-idle-showcase-1440', {
       body: await page.screenshot(),
@@ -313,32 +299,26 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870)', () => {
     await installCoverRoutes(page)
     await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
       showcase: makeRollShowcaseResponse(),
-      ambientPool: makeAmbientPool(),
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
     await expect(wall.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
 
-    // Rolling suspends the slideshow and background transitions but keeps
-    // the wall painted around the die: the stage must not blank out during
-    // a roll (#6936), and the painted tiles stay frozen in place.
     await page.locator('#main-die-3d').click()
     await expect(page.locator('#main-die-3d')).toHaveAttribute('aria-busy', 'true')
     await expect(wall).toBeVisible()
     await expect(wall.getByTestId('ambient-cover-canvas')).toBeVisible()
 
-    // The rating workspace keeps the wall out of sight either way: unmounted
-    // with the stage (the #6045 rating composition) or display:none.
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
     await expect(wall).toBeHidden()
   })
 
   test('phone Roll paints the wall behind the die with reachable controls (#6870)', async ({ page }) => {
     const showcaseRequests = countShowcaseRequests(page)
+    const ambientRequests = countAmbientPoolRequests(page)
     await installCoverRoutes(page)
     await openRollPage(page, { width: 390, height: 844 }, { value: 20 }, {
       showcase: makeRollShowcaseResponse(),
-      ambientPool: makeAmbientPool(),
     })
     await expect(page.getByTestId('roll-stage')).toBeVisible()
     const wall = page.getByTestId('creator-showcase-wall')
@@ -348,20 +328,19 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870)', () => {
     await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
     await assertNoHorizontalOverflow(page)
 
-    // The die keeps its bounds and the controls stay reachable on a phone.
     const dieBefore = await page.locator('#main-die-3d').boundingBox()
     await wall.getByTestId('showcase-next').click()
     await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
     await assertNoHorizontalOverflow(page)
     expect(showcaseRequests.length).toBeGreaterThan(0)
+    expect(ambientRequests).toEqual([])
   })
 
   test('compact desktop still paints the full wall with no spare-width requirement (#6870)', async ({ page }) => {
     await installCoverRoutes(page)
     await openRollPage(page, { width: 800, height: 600 }, { value: 20 }, {
       showcase: makeRollShowcaseResponse(),
-      ambientPool: makeAmbientPool(),
     })
     await expect(page.getByTestId('roll-stage')).toBeVisible()
     const wall = page.getByTestId('creator-showcase-wall')
@@ -372,67 +351,47 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870)', () => {
     await assertNoHorizontalOverflow(page)
   })
 
-  test('empty pools leave a calm stage: painted section, no tiles, no caption, die untouched', async ({ page }) => {
+  test('empty showcase leaves a calm stage: painted section, no tiles, no caption, die untouched', async ({ page }) => {
     await installCoverRoutes(page)
     await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
       showcase: { scenes: [], fallback: { issues: [] } },
-      ambientPool: { items: [], next_page_token: null },
     })
     await expect(page.getByTestId('roll-stage')).toBeVisible()
     await expect(page.locator('#main-die-3d')).toBeVisible()
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
-    await expect(wall.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
+    await expect(wall.getByTestId('ambient-cover-canvas')).toHaveCount(0)
     await expect(wall.locator('[data-testid="ambient-cover-tile"]')).toHaveCount(0)
     await expect(wall.getByTestId('creator-showcase-meta')).toHaveCount(0)
+    await expect(page.getByTestId('roll-stage-backdrop')).toBeVisible()
     await assertNoHorizontalOverflow(page)
   })
 
-  test('five spotlight covers lead a pool-filled wall without borrowing another creator', async ({ page }) => {
-    await installCoverRoutes(page)
-    await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
-      showcase: makeRollShowcaseResponse(5),
-      ambientPool: makeAmbientPool(),
-    })
-    const wall = page.getByTestId('creator-showcase-wall')
-    await expect(wall).toBeVisible()
-    await expect(wall.getByTestId('creator-showcase-issue-list').locator('li')).toHaveCount(5)
-    await expect.poll(async () => (await readWallTiles(page)).length).toBeGreaterThan(5)
-    const tiles = await readWallTiles(page)
-    // The wall is never same-creator-only: the five spotlight covers are
-    // prioritized among tiles the broad pool fills (#6870).
-    for (const id of [101, 102, 103, 104, 105]) {
-      expect(tiles.some((tile) => tile.src.includes(`/covers/${id}.svg`))).toBe(true)
-    }
-    expect(new Set(tiles.map((tile) => tile.src)).size).toBeGreaterThanOrEqual(20)
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
-    await expect(wall.getByTestId('creator-showcase-issue-list')).not.toContainText('Animal Man')
-  })
-
-  test('a failed pool cover is dropped and backfilled without repeating art or changing creator', async ({
+  test('a failed creator cover is backfilled from the same creator without changing creator', async ({
     page,
     allowExpectedBrowserFailures,
   }) => {
-    // The broken pool cover's 404 is the behavior under test, not page noise.
-    allowExpectedBrowserFailures.allow({ category: 'console', message: 'covers/310.svg' })
-    const coverRequests = await installCoverRoutes(page, 310)
+    // Seven covers leave six usable after one failure, at the exhibit floor.
+    allowExpectedBrowserFailures.allow({ category: 'console', message: 'covers/101.svg' })
+    const coverRequests = await installCoverRoutes(page, 101)
     await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
-      showcase: makeRollShowcaseResponse(),
-      ambientPool: makeAmbientPool(),
+      showcase: makeRollShowcaseResponse(7),
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
     await expect(wall.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
-    // The broken pool tile is removed and its slot backfilled from the pool;
-    // the creator caption and exact-issue list are untouched.
-    await expect.poll(() => coverRequests.some((url) => url.includes('/covers/310.svg'))).toBe(true)
+    await expect.poll(() => coverRequests.some((url) => url.includes('/covers/101.svg'))).toBe(true)
     await expect.poll(async () =>
-      (await readWallTiles(page)).some((tile) => tile.src.includes('/covers/310.svg')),
+      (await readWallTiles(page)).some((tile) => tile.src.includes('/covers/101.svg')),
     ).toBe(false)
     const tiles = await readWallTiles(page)
-    expect(new Set(tiles.map((tile) => tile.src)).size).toBeGreaterThanOrEqual(20)
+    expect(tiles.every((tile) => /\/covers\/10[2-7]\.svg$/.test(tile.src))).toBe(true)
+    expect(new Set(tiles.map((tile) => tile.src)).size).toBe(6)
     await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
-    await expect(wall.getByTestId('creator-showcase-issue-list')).toContainText('Daredevil #1, rated 9.5')
-    await expect(wall.getByTestId('creator-showcase-issue-list')).not.toContainText('Animal Man')
+    const issueList = wall.getByTestId('creator-showcase-issue-list')
+    await expect(issueList.locator('li')).toHaveCount(6)
+    await expect(issueList).toContainText('Daredevil #2, rated 9.3')
+    await expect(issueList).not.toContainText('Daredevil #1')
+    await expect(issueList).not.toContainText('Animal Man')
   })
 })

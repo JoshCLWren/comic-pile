@@ -25,6 +25,7 @@ function entry(
     status: 'unread',
     gate: 'none',
     skipped: false,
+    checkpoint_target_issue_ids: [],
     ...overrides,
   }
 }

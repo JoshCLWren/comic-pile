@@ -152,10 +152,10 @@ SELECT d.id, d.definition_key, d.name, d.description, d.mode,
        d.updated_at::text, d.created_at::text,
        (SELECT count(*)::int FROM global_cbl_definition_entries e WHERE e.definition_id = d.id),
        (SELECT count(DISTINCT a.user_id)::int FROM global_cbl_definition_adoptions a WHERE a.definition_id = d.id),
-       my.id, my.custom_cbl_list_id,
-       (SELECT count(*)::int FROM custom_cbl_entries ce WHERE ce.list_id = my.custom_cbl_list_id),
+       my.id, COALESCE(my.custom_cbl_list_id, authored.id),
+       (SELECT count(*)::int FROM custom_cbl_entries ce WHERE ce.list_id = COALESCE(my.custom_cbl_list_id, authored.id)),
        (SELECT count(*)::int FROM global_cbl_definition_unresolved_references ur
-         WHERE ur.custom_cbl_list_id = my.custom_cbl_list_id
+         WHERE ur.custom_cbl_list_id = COALESCE(my.custom_cbl_list_id, authored.id)
            AND ur.evidence_json->>'scope' = 'adopter_participation'),
        sl.source_path, s.repository
 FROM global_cbl_definitions d
@@ -166,6 +166,8 @@ LEFT JOIN LATERAL (
     ORDER BY a.id
     LIMIT 1
 ) my ON TRUE
+LEFT JOIN custom_cbl_lists authored
+  ON authored.id = d.authority_custom_cbl_list_id AND authored.user_id = $1
 LEFT JOIN cbl_source_lists sl ON sl.id = d.source_cbl_source_list_id
 LEFT JOIN cbl_sources s ON s.id = sl.source_id
 "#;
@@ -264,11 +266,18 @@ pub(crate) fn not_found() -> ApiError {
 
 /// List one bounded page of shared definitions with the caller's adoption
 /// state folded in. A non-empty `search` matches the definition name literally
-/// and case-insensitively. Ordering is stable (name, then id) for token paging.
+/// and case-insensitively. Unless `include_mine` is true, definitions the
+/// caller follows (an adoption row) or has a live personal original (a
+/// relationship resolved by owner independently of the adoption join) are
+/// excluded before OFFSET/LIMIT so the caller sees new-to-them orders with no
+/// stale page count or empty first page (#7355). Administrative authority or
+/// having imported a public source alone does not mark a list as theirs.
+/// Ordering is stable (name, then id) for token paging.
 pub(crate) async fn load_summaries(
     state: &Arc<AppState>,
     user_id: i32,
     search: Option<&str>,
+    include_mine: bool,
     offset: i64,
     limit: i32,
 ) -> Result<Vec<DefinitionSummaryRecord>, ApiError> {
@@ -279,9 +288,10 @@ pub(crate) async fn load_summaries(
             &format!(
                 "{SUMMARY_SELECT} \
                  WHERE ($2::text IS NULL OR strpos(lower(d.name), lower($2::text)) > 0) \
+                   AND ($5::bool OR NOT (my.id IS NOT NULL OR authored.id IS NOT NULL)) \
                  ORDER BY lower(d.name), d.id OFFSET $3 LIMIT $4"
             ),
-            &[&user_id, &search, &offset, &limit],
+            &[&user_id, &search, &offset, &limit, &include_mine],
         )
         .await
         .map_err(db::query_error)?;
