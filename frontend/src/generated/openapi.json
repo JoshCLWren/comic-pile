@@ -19166,6 +19166,9 @@
       "UserResponse": {
         "description": "Response body for the current-user endpoint.",
         "properties": {
+          "can_edit_comicvine": {
+            "type": "boolean"
+          },
           "email": {
             "type": [
               "string",
@@ -29538,6 +29541,9 @@
           },
           "401": {
             "description": "Authentication required"
+          },
+          "403": {
+            "description": "ComicVine editor authority required"
           },
           "409": {
             "description": "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, idempotency_conflict, or a projected reading graph cycle"
