@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 
 mod engine;
+mod groups;
 mod interactions;
 mod metrics;
 mod pooling;
@@ -27,6 +28,8 @@ mod report;
 pub use report::*;
 mod selection;
 
+#[cfg(test)]
+mod evidence_tests;
 #[cfg(test)]
 mod family_tests;
 #[cfg(test)]
@@ -302,6 +305,25 @@ pub struct FeatureContribution {
     pub coefficient: f64,
     /// Signed share after namespace pooling, coefficient and rating bounds.
     pub contribution: f64,
+    /// Historical rated issues that carried this feature identity.
+    pub sample_size: usize,
+    /// Shrinkage offset used when fitting this feature's effect.
+    pub shrinkage: f64,
+}
+
+/// One namespace's target features summarized for a neutral response (#7172).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FeatureGroup {
+    /// Stable programmatic identity; never merged across namespaces.
+    pub namespace: String,
+    /// Human-readable label for this namespace.
+    pub display_label: String,
+    /// Distinct feature source provenance strings in this namespace.
+    pub sources: Vec<String>,
+    pub known_features: usize,
+    pub total_features: usize,
+    /// Known distinct features / total distinct features in this namespace.
+    pub coverage: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -323,6 +345,7 @@ pub struct AffinityPrediction {
     pub matched_display_labels: Vec<String>,
     pub coefficients: Vec<NamespaceCoefficient>,
     pub contributions: Vec<FeatureContribution>,
+    pub feature_groups: Vec<FeatureGroup>,
     pub selected_model: SelectedModel,
     /// Feature family used for this prediction (the backtest's
     /// validation-selected family, or `Combined` for the insufficient-

@@ -7215,6 +7215,14 @@
           "namespace": {
             "type": "string"
           },
+          "sample_size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shrinkage": {
+            "format": "double",
+            "type": "number"
+          },
           "stable_id": {
             "type": "string"
           }
@@ -7225,7 +7233,46 @@
           "display_label",
           "effect",
           "coefficient",
-          "contribution"
+          "contribution",
+          "sample_size",
+          "shrinkage"
+        ],
+        "type": "object"
+      },
+      "FeatureGroupDto": {
+        "properties": {
+          "coverage": {
+            "format": "double",
+            "type": "number"
+          },
+          "display_label": {
+            "type": "string"
+          },
+          "known_features": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "total_features": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "namespace",
+          "display_label",
+          "sources",
+          "known_features",
+          "total_features",
+          "coverage"
         ],
         "type": "object"
       },
@@ -8413,6 +8460,12 @@
             "format": "double",
             "type": "number"
           },
+          "feature_groups": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureGroupDto"
+            },
+            "type": "array"
+          },
           "history_rows": {
             "format": "int64",
             "type": "integer"
@@ -8481,6 +8534,7 @@
           "matched_display_labels",
           "coefficients",
           "contributions",
+          "feature_groups",
           "backtest"
         ],
         "type": "object"
