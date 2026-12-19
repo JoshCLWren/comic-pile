@@ -71,7 +71,7 @@ behaviors:
     behavior: "Reading Lists Discover searches shared CBL sources and definitions, deep-links source detail, hides technical identities until expanded, and preserves the query on browser Back at phone and desktop widths; the canonical editor offers Start reading then Continue reading with real progress for a long list and clears the mobile navigation; a real adopted adaptation shows plain-language relationship evidence without numeric IDs and never commits on cancel; and replacement preview/commit failures explain themselves, preserve reviewed choices and retry the same payload exactly once"
     priority: P1
     status: covered
-    specs: ["cbl-discover-browser-7112.spec.ts", "cbl-replace-review-resilience-7112.spec.ts"]
+    specs: ["cbl-discover-browser-7112.spec.ts", "cbl-replace-review-resilience-7112.spec.ts", "reading-list-discovery-navigation.spec.ts"]
 
   - id: RECOVERY-006
     area: order
