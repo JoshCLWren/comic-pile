@@ -302,20 +302,22 @@ async fn list_subscriptions_become_one_follow_per_thread_and_volume() {
         (report.applied, report.adopted),
         (versions_after(2), versions_through(2))
     );
-    // Seed the pre-#7406 rows, then re-apply the copy exactly as shipped.
+    // Seed the pre-#7406 rows in their post-retirement shape (the legacy
+    // plan_id column is already gone), then re-apply the copy exactly as
+    // shipped.
     client
         .batch_execute(
             "DELETE FROM thread_release_follows;
              INSERT INTO reading_plan_release_sources
-               (id, plan_id, custom_cbl_list_id, thread_id, external_identity_id, enabled,
+               (id, custom_cbl_list_id, thread_id, external_identity_id, enabled,
                 last_synced_at, created_at, updated_at)
-             VALUES (740631, NULL, 740611, 740600, 740620, FALSE, NULL,
+             VALUES (740631, 740611, 740600, 740620, FALSE, NULL,
                      '2026-01-01T00:00:00Z', '2026-03-01T00:00:00Z'),
-                    (740632, NULL, 740612, 740600, 740620, TRUE, '2026-12-18T09:00:00Z',
+                    (740632, 740612, 740600, 740620, TRUE, '2026-12-18T09:00:00Z',
                      '2026-01-02T00:00:00Z', '2026-02-01T00:00:00Z'),
-                    (740633, NULL, 740611, 740601, 740621, FALSE, NULL,
+                    (740633, 740611, 740601, 740621, FALSE, NULL,
                      '2026-01-03T00:00:00Z', '2026-01-03T00:00:00Z'),
-                    (740634, NULL, 740613, 740601, 740620, TRUE, NULL,
+                    (740634, 740613, 740601, 740620, TRUE, NULL,
                      '2026-01-04T00:00:00Z', '2026-01-04T00:00:00Z');",
         )
         .await
