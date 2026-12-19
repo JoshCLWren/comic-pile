@@ -2,20 +2,20 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+import { APP_ROUTES } from '../routes/routeDeclarations'
+
 const frontendRoot = path.resolve(import.meta.dirname, '../..')
 
 describe('What’s new wiring', () => {
   it('keeps the authenticated route and More-menu link wired to the page', () => {
-    const appSource = readFileSync(path.join(frontendRoot, 'src/App.tsx'), 'utf-8')
-    const navigationSource = readFileSync(
-      path.join(frontendRoot, 'src/components/Navigation.tsx'),
-      'utf-8',
-    )
+    const route = APP_ROUTES.find(entry => entry.path === '/whats-new')
 
-    expect(appSource).toContain('path="/whats-new"')
-    expect(appSource).toContain('<WhatsNewPage />')
-    expect(navigationSource).toContain("path: '/whats-new'")
-    expect(navigationSource).toContain('What\'s new')
+    expect(route?.kind).toBe('component')
+    if (route?.kind !== 'component') return
+    expect(route.layout).toBe('private')
+    expect(route.key).toBe('whatsNew')
+    expect(route.nav?.group).toBe('account')
+    expect(route.nav?.label).toBe("What's New")
   })
 
   it('reads the database-backed release API through the canonical releases query', () => {
