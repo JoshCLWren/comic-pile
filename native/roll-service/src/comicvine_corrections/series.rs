@@ -64,7 +64,7 @@ async fn upsert_global_series_confirmed(
         .map_err(db::query_error)?
         .get(0);
     let row = tx
-        .query_one(
+        .query_opt(
             "INSERT INTO global_comicvine_series_mappings \
                 (identity_key, external_identity_id, edition_key, publisher_key, volume_key, \
                  status, provenance_source, confidence, evidence_json, decided_by_user_id, \
@@ -77,6 +77,8 @@ async fn upsert_global_series_confirmed(
                decided_by_user_id = EXCLUDED.decided_by_user_id, \
                decided_at = now(), \
                updated_at = now() \
+             WHERE global_comicvine_series_mappings.decided_by_user_id IS NULL AND EXCLUDED.decided_by_user_id = 1 \
+                OR global_comicvine_series_mappings.decided_by_user_id >= EXCLUDED.decided_by_user_id \
              RETURNING id",
             &[
                 &identity_key,
@@ -89,7 +91,8 @@ async fn upsert_global_series_confirmed(
             ],
         )
         .await
-        .map_err(db::query_error)?;
+        .map_err(db::query_error)?
+        .ok_or_else(|| lower_authority_denied())?;
     Ok(row.get(0))
 }
 
@@ -210,4 +213,78 @@ pub async fn link_reused_issue_mappings(
     .await
     .map_err(db::query_error)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #7378 regression: `upsert_global_series_confirmed` must not let a
+    /// higher-numeric-id editor overwrite user 1's confirmed global series
+    /// decision. The sibling `confirmed_links::persist` writer can create the
+    /// same identity concurrently, so the ON CONFLICT update is rank-guarded
+    /// (mirroring `may_override`). Whichever writer commits first, user 1's
+    /// authority is preserved: the final `decided_by_user_id` is always 1.
+    #[tokio::test]
+    async fn upsert_global_series_confirmed_preserves_user_1_authority_under_race() {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _db = crate::test_support::reset_for_test(&state).await;
+        let mut first = state.pool.get().await.expect("first connection");
+        let mut second = state.pool.get().await.expect("second connection");
+
+        first
+            .batch_execute(
+                r#"INSERT INTO users (id, username, created_at, is_admin, can_edit_comicvine) VALUES
+                     (1, 'authority-user-1', now(), true, true),
+                     (5, 'authority-user-5', now(), true, true);
+                    INSERT INTO external_identities (id, provider, entity_type, external_id,
+                     external_url, metadata_json, created_at, updated_at)
+                    VALUES (100, 'comicvine', 'series', '10',
+                            'https://comicvine.example/volume/4050-10',
+                            '{"name":"Race Series","publisher":{"id":9,"name":""}}'::jsonb,
+                            now(), now());"#,
+            )
+            .await
+            .expect("seed series authority race fixture");
+
+        let identity_key = "identity:comicvine:series:10";
+
+        let (_result_one, _result_five) = tokio::join!(
+            async {
+                let tx = first.transaction().await.expect("user 1 transaction");
+                let result =
+                    upsert_global_series_confirmed(&tx, 1, 100, "10", "user_confirmed").await;
+                if result.is_ok() {
+                    tx.commit().await.expect("user 1 commit");
+                }
+                result
+            },
+            async {
+                let tx = second.transaction().await.expect("user 5 transaction");
+                let result =
+                    upsert_global_series_confirmed(&tx, 5, 100, "10", "user_confirmed").await;
+                if result.is_ok() {
+                    tx.commit().await.expect("user 5 commit");
+                }
+                result
+            }
+        );
+
+        // User 1's authority wins regardless of which writer committed first.
+        let decider: Option<i32> = first
+            .query_one(
+                "SELECT decided_by_user_id FROM global_comicvine_series_mappings WHERE identity_key = $1",
+                &[&identity_key],
+            )
+            .await
+            .expect("query global series decision")
+            .get(0);
+        assert_eq!(
+            decider,
+            Some(1),
+            "user 1's confirmed series decision must not be overwritten by a higher-id editor"
+        );
+    }
 }
