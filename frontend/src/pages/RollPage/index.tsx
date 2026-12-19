@@ -327,6 +327,14 @@ export default function RollPage() {
     onRefreshFailed: reportSnoozeRefreshFailed,
   })
 
+  // A Roll Again rebuilds its landing from the committed response, after the
+  // offer has stepped the die and refreshed the scoped reads. The getters must
+  // then read the newest projected die, not the render that started the offer,
+  // or a newly exposed winner would animate on the pre-command faces (#7387).
+  // The projected values are assigned to these refs below, once computed.
+  const dieFaceArtRef = useRef<DiceFaceArt[]>([])
+  const displayDieRef = useRef(6)
+
   const actions = useRollActions({
     state,
     pendingSelection,
@@ -344,8 +352,8 @@ export default function RollPage() {
     refetchRollPool,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
-    getFaceArt: () => dieFaceArt,
-    getDieSides: () => displayDie,
+    getFaceArt: () => dieFaceArtRef.current,
+    getDieSides: () => displayDieRef.current,
     reducedMotion,
   })
 
@@ -459,6 +467,11 @@ export default function RollPage() {
       }
     })
   }, [pool, rollPool, committedPool.facePlan, displayDie, cardItems])
+  // Keep the getters handed to `useRollActions` on the newest projection. A
+  // reroll awaits its committed response, then reads these refs to shell out
+  // the landing to the stepped die's faces instead of the old ones (#7387).
+  dieFaceArtRef.current = dieFaceArt
+  displayDieRef.current = displayDie
   // The renderer's settle drives Rate presentation, not the domain mutation.
   const effectiveSettleSignal = resolveSettleSignal(rollSettleSignal, state.isRatingView, actions.spin)
   const transition = useRateTransition({
