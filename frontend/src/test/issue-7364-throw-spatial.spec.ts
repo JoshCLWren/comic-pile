@@ -141,7 +141,7 @@ for (const viewport of VIEWPORTS) {
           rotation: sample.rotation,
           position: sample.position,
           rect: sample.canvas,
-        }, sample.stage)
+        })
         probes.push({ at: sample.at, rotation: sample.rotation, result: measured.marks })
         containment.push({ at: sample.at, bounds: measured.bounds })
         probeCount += 1

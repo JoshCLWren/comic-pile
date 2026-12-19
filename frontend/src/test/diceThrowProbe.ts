@@ -143,7 +143,6 @@ export async function probeRegistration(
   root: Locator,
   at: number,
   pose: { rotation: number[]; position: number[]; rect: Rect },
-  stage: Rect,
 ) {
   const expected = MARKERS.map((marker) => referencePoint(marker, pose))
   const composite = await page.screenshot({ scale: 'css' })
@@ -169,7 +168,7 @@ export async function probeRegistration(
     })
   }
   expect(await samplePose(page, at)).toMatchObject({ rotation: pose.rotation, position: pose.position })
-  const measured = await page.evaluate(async ({ sources, expected, rect, stage }) => {
+  const measured = await page.evaluate(async ({ sources, expected, rect }) => {
     const pixels = await Promise.all(sources.map(async (source) => {
       const img = new Image()
       img.src = 'data:image/png;base64,' + source
@@ -223,7 +222,6 @@ export async function probeRegistration(
     sources: [composite, geometry, background].map((buffer) => buffer.toString('base64')),
     expected,
     rect: pose.rect,
-    stage,
   })
   return { marks: measured.marks, bounds: measured.bounds }
 }
