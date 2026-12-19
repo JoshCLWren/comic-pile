@@ -43,7 +43,7 @@ Cross-origin resource timing may be unavailable without `Timing-Allow-Origin`,
 so use DevTools or a HAR capture rather than `performance.getEntriesByType`.
 The parent #6719 owns authenticated deployed acceptance.
 
-## Run the guards at an exact head
+## Run the guards at a current commit
 
 Follow the slot-safe runtime in
 [`docs/E2E_CHROMIUM_REGRESSION.md`](../../E2E_CHROMIUM_REGRESSION.md), then from
@@ -98,7 +98,7 @@ or delete owner data just to test.
    API timings in the issue or PR handoff. Do not claim CDN speed without data,
    and do not attach owner data or credentials.
 
-## Exact-head result
+## Current-commit result
 
 At `e39e32b8dc` (repair head after merging `82d773074`), all nine tests in the
 three #6725 specs passed in a local serial Chromium run against the slot
