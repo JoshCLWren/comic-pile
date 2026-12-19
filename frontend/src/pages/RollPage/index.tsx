@@ -183,7 +183,6 @@ export default function RollPage() {
     void refetchRollPool()
   }, [refetchRollPool])
 
-
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
   // Pool reason and last_read come from scoped resources.
@@ -385,12 +384,14 @@ export default function RollPage() {
     snooze,
     rateMutation,
     snoozeMutation,
-    rerollMutation: rollMutation,
-    onReroll: actions.handleReroll,
+    rerollMutation,
+    onReroll: () => {
+      resetSettleSignal()
+      return actions.handleReroll()
+    },
     onResetDice: () => state.setIsDieModalOpen(true),
     ratingViewTopRef,
   })
-
   const transitionedRatingViewData = withExitTransition(ratingViewData, (intent) => {
     ratingExitIntentRef.current = intent
     transition.noteRatingExit(effectiveSettleSignal ?? {
@@ -458,14 +459,13 @@ export default function RollPage() {
       }
     })
   }, [pool, rollPool, committedPool.facePlan, displayDie, cardItems])
-  // Presentation-only bridge from the renderer's authoritative settle to Rate
-  // and back. It observes actions; it never owns or delays a domain mutation.
+  // The renderer's settle drives Rate presentation, not the domain mutation.
   const effectiveSettleSignal = resolveSettleSignal(rollSettleSignal, state.isRatingView, actions.spin)
   const transition = useRateTransition({
     reducedMotion,
     isRatingView: state.isRatingView,
     pool: pool,
-    faceArt: dieFaceArt,
+    faceArt: actions.rerollPresentation ? actions.rerollPresentation.faceArt : dieFaceArt,
     onSettledEnter: (token, face) => actions.handleSettled(token, face),
   })
 
@@ -650,7 +650,7 @@ export default function RollPage() {
                   </span>
                   Back to queue
                 </button>
-                <RatingView data={transitionedRatingViewData} coverUrl={ratingArtUrl} />
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} />
               </div>
             ) : null}
 
@@ -704,7 +704,7 @@ export default function RollPage() {
               snoozedThreads={snoozedThreads}
               snoozedCovers={snoozedCovers}
               snoozedCount={snoozedCount}
-              poolStatus={committedPool.status}
+              poolStatus={actions.rerollPresentation ? 'updating' : committedPool.status}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
               issueCards={scopedIssueCards ?? null}
@@ -721,12 +721,12 @@ export default function RollPage() {
                 dieSlot: (
                   <RollDiceButton
                     disabled={committedPool.status === 'updating' && committedPool.pool.length === 0}
-                    sides={displayDie}
+                    sides={actions.rerollPresentation?.sides ?? displayDie}
                     value={Math.max(1, Math.min(state.rolledResult ?? 1, displayDie))}
                     isRolling={state.isRolling}
                     hasRolled={hasRolled}
                     dieRef={mainDieRef}
-                    faceArt={dieFaceArt}
+                    faceArt={actions.rerollPresentation ? actions.rerollPresentation.faceArt : dieFaceArt}
                     spin={actions.spin}
                     launch={actions.launch}
                     onSettled={(token, face) => {

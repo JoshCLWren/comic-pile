@@ -2,10 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { NavigateFunction } from 'react-router-dom'
 import { queryClient } from '../../query/queryClient'
+import { applyRecoveredRollOffer } from '../../query/rollCacheEffects'
 import type { RollResponse } from '../../types'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
-import { seedRollPendingSelectionFromLastRoll } from '../../hooks/rollMutationReconciliation'
+import {
+  reconcileAmbiguousRollOffer,
+  seedRollPendingSelectionFromLastRoll,
+} from '../../hooks/rollMutationReconciliation'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
 import { useRollThreadActions, type RollMutations } from './useRollThreadActions'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
@@ -130,6 +134,15 @@ export function useRollActions({
   // The guard covers both the pending-offer shortcut and the timed roll path;
   // returning from Rate releases it (#5981).
   const rollGuardRef = useRef(false)
+  const rerollInFlightRef = useRef(false)
+  const [rerollPresentation, setRerollPresentation] = useState<{
+    faceArt: readonly DiceFaceArt[] | null
+    sides: number
+  } | null>(null)
+  const clearRerollPresentation = useCallback(() => {
+    rerollInFlightRef.current = false
+    setRerollPresentation(null)
+  }, [])
 
   // One token per commanded face. The renderer reports the exact token back
   // only after the commanded face is front-facing; the signal is reused by the
@@ -187,14 +200,16 @@ export function useRollActions({
     const seq = sequenceRef.current
     if (seq != null && selectedThreadId != null && selectedThreadId !== seq.response.thread_id) {
       clearSequence()
+      clearRerollPresentation()
       setIsRolling(false)
       launchRef.current = null
       setLaunch(null)
     }
-  }, [selectedThreadId, setIsRolling, clearSequence])
+  }, [selectedThreadId, setIsRolling, clearSequence, clearRerollPresentation])
 
   useEffect(() => {
-    if (isRatingView) return
+    // Roll Again closes Rate to remount the die, not to cancel the offer.
+    if (isRatingView || rerollInFlightRef.current) return
     rollGuardRef.current = false
     clearSequence()
     setIsRolling(false)
@@ -304,9 +319,115 @@ export function useRollActions({
     sequenceRef.current = null
     clearAnnounceTimeout()
     setLandingAnnouncement(null)
+    clearRerollPresentation()
     setIsRolling(false)
     setRolledResult(face)
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
+  }
+
+  function failOffer(message: string, isReroll: boolean) {
+    clearSequence()
+    clearRerollPresentation()
+    rollGuardRef.current = false
+    // Unverified rerolls must not automatically reopen the series just passed.
+    suppressPendingAutoOpenRef.current = isReroll
+    setIsRolling(false)
+    launchRef.current = null
+    setLaunch(null)
+    setSpin(null)
+    setErrorMessage(message)
+  }
+
+  async function recoverReroll(passedThreadId: number) {
+    const outcome = await reconcileAmbiguousRollOffer(passedThreadId, queryClient, {
+      onCommitted: () => applyRecoveredRollOffer(queryClient),
+    })
+    if (!outcome.committed) return false
+    pendingSelection?.clearForThread(passedThreadId)
+    const winner = pendingSelection
+      ? seedRollPendingSelectionFromLastRoll(queryClient, pendingSelection.userId)
+      : null
+    if (!winner) return false
+    await enterRatingView(winner.threadId, winner.result, ratingThreadFromPendingSelection(winner))
+    return true
+  }
+
+  async function playOffer(launchContext?: DiceLaunchContext, passedThreadId?: number) {
+    const isReroll = passedThreadId !== undefined
+    if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
+    if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
+    clearSequence()
+    const presentation = { faceArt: getFaceArt(), sides: getDieSides() }
+    const snapshot = snapshotRollFaces(presentation.faceArt, presentation.sides)
+    const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
+    launchRef.current = drawLaunch
+    setLaunch(drawLaunch)
+    setSpin(null)
+    setIsRolling(true)
+    // The authoritative response, not hydration, may enter Rate after settle.
+    suppressPendingAutoOpenRef.current = true
+    if (isReroll) {
+      rerollInFlightRef.current = true
+      setRerollPresentation(presentation)
+      state.setSelectedThreadId(null)
+      state.setActiveRatingThread(null)
+      setRolledResult(null)
+      state.setIsRatingView(false)
+    }
+
+    try {
+      const response = passedThreadId === undefined
+        ? await rollMutation.mutate()
+        : await rerollMutation.mutate(passedThreadId)
+      const sequence = resolveRollLandingSequence(snapshot, response)
+      if (sequence == null || sequence.steps.length === 0) {
+        if (isReroll) {
+          // A reroll can expand the pool. The response already committed the
+          // winner, but the old die cannot honestly depict an unmapped face.
+          pendingSelection?.seedFromOffer(response)
+          clearRerollPresentation()
+          setIsRolling(false)
+          launchRef.current = null
+          setLaunch(null)
+          await enterRatingView(response.thread_id, response.result, response)
+        } else {
+          failOffer('The roll result could not be matched to a die face. Please roll again.', false)
+        }
+        return
+      }
+      pendingSelection?.seedFromOffer(response)
+      // Play the same authoritative sequence for Roll and Roll Again. Each
+      // landing uses the captured mapping and never makes another offer call.
+      sequenceRef.current = { token: 0, steps: sequence.steps, stepIndex: 0, response, snapshot }
+      commandStep(sequenceRef.current, 0)
+    } catch (error: unknown) {
+      const status = getApiErrorStatus(error)
+      const detail = getApiErrorDetail(error)
+      if (status === 409 || isAmbiguousNetworkFailure(error)) {
+        try {
+          const recovered = passedThreadId === undefined
+            ? await recoverPendingRollConflict()
+            : await recoverReroll(passedThreadId)
+          if (recovered) {
+            clearRerollPresentation()
+            setIsRolling(false)
+            launchRef.current = null
+            setLaunch(null)
+            return
+          }
+        } catch (recoveryError: unknown) {
+          failOffer(getApiErrorDetail(recoveryError) || 'The roll could not be refreshed.', isReroll)
+          return
+        }
+        const message = isReroll
+          ? 'Roll Again may have committed, but its result could not be confirmed. Refresh before rolling again.'
+          : 'A roll is already pending. Rate, snooze, or cancel it before rolling again.'
+        failOffer(detail || message, isReroll)
+        return
+      }
+      console.error(isReroll ? 'Roll Again failed:' : 'Roll failed:', error)
+      failOffer(detail || (isReroll ? 'Failed to roll again' : 'Failed to roll'), isReroll)
+    }
   }
 
   function handleRoll(launchContext?: DiceLaunchContext) {
@@ -316,179 +437,20 @@ export function useRollActions({
     navigator.vibrate?.(15)
     const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
     if (pending && !suppressPendingAutoOpenRef.current) {
-      enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
+      void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
       return
     }
-
-    if (suppressPendingAutoOpenRef.current && pending) {
-      suppressPendingAutoOpenRef.current = false
-    }
-
-    if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
-    if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
-    clearSequence()
-    // Snapshot before the command: pool refreshes and recovered offers must not
-    // retarget the spin to a face that was not mapped when the offer was made.
-    const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
-    const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
-    launchRef.current = drawLaunch
-    setLaunch(drawLaunch)
-    setSpin(null)
-    setIsRolling(true)
-    // Seeding the offer response below must not let the pending-session
-    // hydration open Rate before the die settles (#6493/#6046): suppress the
-    // auto-open for the duration of the spin. `enterRatingView` clears the
-    // suppression when the settle opens Rate; failure paths clear it below.
-    suppressPendingAutoOpenRef.current = true
-
-    void (async () => {
-      try {
-        // One authoritative command per activation, issued immediately. Motion
-        // never decides the winner and never delays state correctness.
-        const response = await rollMutation.mutate()
-        const sequence = resolveRollLandingSequence(snapshot, response)
-        if (sequence == null || sequence.steps.length === 0) {
-          rollGuardRef.current = false
-          suppressPendingAutoOpenRef.current = false
-          setIsRolling(false)
-          launchRef.current = null
-          setLaunch(null)
-          setErrorMessage('The roll result could not be matched to a die face. Please roll again.')
-          return
-        }
-        // Seed the browser-owned pending selection from the offer response
-        // (#6493): this is now the restore source after a reload. Seeding
-        // only after the sequence resolved keeps an unmappable response from
-        // installing a selection the die tap would reopen instead of re-rolling.
-        pendingSelection?.seedFromOffer(response)
-        // The whole authoritative landing sequence is frozen here, at command
-        // time, and played back step by step: every action landing is announced
-        // and followed by the next commanded face without another offer call
-        // (#6791/#6793).
-        sequenceRef.current = {
-          token: 0,
-          steps: sequence.steps,
-          stepIndex: 0,
-          response,
-          snapshot,
-        }
-        commandStep(sequenceRef.current, 0)
-      } catch (error: unknown) {
-        clearSequence()
-        const status = getApiErrorStatus(error)
-        const detail = getApiErrorDetail(error)
-        if (status === 409 || isAmbiguousNetworkFailure(error)) {
-          const recovered = await recoverPendingRollConflict()
-          if (!recovered) {
-            rollGuardRef.current = false
-            suppressPendingAutoOpenRef.current = false
-            setErrorMessage(
-              detail || 'A roll is already pending. Rate, snooze, or cancel it before rolling again.',
-            )
-          }
-          setIsRolling(false)
-          launchRef.current = null
-          setLaunch(null)
-          return
-        }
-        console.error('Roll failed:', error)
-        rollGuardRef.current = false
-        suppressPendingAutoOpenRef.current = false
-        setErrorMessage(detail || 'Failed to roll')
-        setIsRolling(false)
-        launchRef.current = null
-        setLaunch(null)
-      }
-    })()
+    void playOffer(launchContext)
   }
 
-  async function handleReroll(launchContext?: DiceLaunchContext) {
-    if (isRolling || rollGuardRef.current) return
+  function handleReroll() {
+    if (!isRatingView || isRolling || rerollInFlightRef.current) return
+    const passedThreadId = state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId
+    if (passedThreadId == null) return
     rollGuardRef.current = true
     setErrorMessage('')
     navigator.vibrate?.(15)
-
-    if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
-    if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
-    clearSequence()
-
-    // Snapshot before the command: pool refreshes and recovered offers must not
-    // retarget the spin to a face that was not mapped when the offer was made.
-    const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
-    const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
-    launchRef.current = drawLaunch
-    setLaunch(drawLaunch)
-    setSpin(null)
-    setIsRolling(true)
-
-    // Seeding the offer response below must not let the pending-session
-    // hydration open Rate before the die settles (#6493/#6046): suppress the
-    // auto-open for the duration of the spin. `enterRatingView` clears the
-    // suppression when the settle opens Rate; failure paths clear it below.
-    suppressPendingAutoOpenRef.current = true
-
-    const expectedPendingThreadId =
-      state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId ?? undefined
-
-    void (async () => {
-      try {
-        // One authoritative command per activation, issued immediately. Motion
-        // never decides the winner and never delays state correctness.
-        const response = await rerollMutation.mutate(expectedPendingThreadId)
-        const sequence = resolveRollLandingSequence(snapshot, response)
-        if (sequence == null || sequence.steps.length === 0) {
-          rollGuardRef.current = false
-          suppressPendingAutoOpenRef.current = false
-          setIsRolling(false)
-          launchRef.current = null
-          setLaunch(null)
-          setErrorMessage('The roll result could not be matched to a die face. Please roll again.')
-          return
-        }
-        // Seed the browser-owned pending selection from the offer response
-        // (#6493): this is now the restore source after a reload. Seeding
-        // only after the sequence resolved keeps an unmappable response from
-        // installing a selection the die tap would reopen instead of re-rolling.
-        pendingSelection?.seedFromOffer(response)
-        // The whole authoritative landing sequence is frozen here, at command
-        // time, and played back step by step: every action landing is announced
-        // and followed by the next commanded face without another offer call
-        // (#6791/#6793).
-        sequenceRef.current = {
-          token: 0,
-          steps: sequence.steps,
-          stepIndex: 0,
-          response,
-          snapshot,
-        }
-        commandStep(sequenceRef.current, 0)
-      } catch (error: unknown) {
-        clearSequence()
-        const status = getApiErrorStatus(error)
-        const detail = getApiErrorDetail(error)
-        if (status === 409 || isAmbiguousNetworkFailure(error)) {
-          const recovered = await recoverPendingRollConflict()
-          if (!recovered) {
-            rollGuardRef.current = false
-            suppressPendingAutoOpenRef.current = false
-            setErrorMessage(
-              detail || 'A roll is already pending. Rate, snooze, or cancel it before rolling again.',
-            )
-          }
-          setIsRolling(false)
-          launchRef.current = null
-          setLaunch(null)
-          return
-        }
-        console.error('Roll Again failed:', error)
-        rollGuardRef.current = false
-        suppressPendingAutoOpenRef.current = false
-        setErrorMessage(detail || 'Failed to roll again')
-        setIsRolling(false)
-        launchRef.current = null
-        setLaunch(null)
-      }
-    })()
+    return playOffer(undefined, passedThreadId)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -518,6 +480,7 @@ export function useRollActions({
     handleRoll,
     handleReroll,
     handleKeyDown,
+    rerollPresentation,
     spin,
     launch,
     handleSettled,

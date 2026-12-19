@@ -70,6 +70,7 @@ function renderActions(
   roll: RollMock,
   enterRatingView: EnterRatingMock,
   options: { reducedMotion?: boolean; pendingThreadId?: number | null; faces?: DiceFaceArt[] } = {},
+  reroll?: (passedThreadId?: number) => Promise<RollResponse>,
 ): Harness {
   // The pending shortcut reads the browser-owned selection (#6493), seeded
   // here exactly as a prior offer in another tab/session would seed it.
@@ -91,7 +92,7 @@ function renderActions(
       mutations: {
         setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         rollMutation: { mutate: roll, isPending: false },
-        rerollMutation: { mutate: vi.fn(), isPending: false },
+        rerollMutation: { mutate: reroll ?? vi.fn(), isPending: false },
         snoozeMutation: {
           mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })),
           isPending: false,
@@ -148,6 +149,35 @@ describe('authoritative spin activation (#6046)', () => {
     expect(result.current.state.rolledResult).toBe(4)
     expect(enterRatingView).toHaveBeenCalledTimes(1)
     expect(enterRatingView).toHaveBeenCalledWith(903, 2, expect.objectContaining({ thread_id: 903 }))
+  })
+
+  it('leaves Rate for one reroll spin and opens only the settled replacement', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(0, 1)))
+    const reroll = vi.fn(() => Promise.resolve(rollResponse(2, 3)))
+    const { result } = renderActions(roll, enterRatingView, {}, reroll)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    act(() => {
+      result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 1)
+      result.current.state.setIsRatingView(true)
+    })
+    enterRatingView.mockClear()
+
+    act(() => {
+      void result.current.actions.handleReroll()
+      void result.current.actions.handleReroll()
+    })
+    expect(reroll.mock.calls).toEqual([[900]])
+    expect(result.current.state.isRatingView).toBe(false)
+    await flushMicrotasks()
+    expect(result.current.actions.spin).toMatchObject({ face: 3, threadId: 902, issueId: 102 })
+    expect(enterRatingView).not.toHaveBeenCalled()
+
+    act(() => { result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 3) })
+    expect(enterRatingView).toHaveBeenCalledTimes(1)
+    expect(enterRatingView).toHaveBeenCalledWith(902, 3, expect.objectContaining({ thread_id: 902 }))
   })
 
   it('keeps one launch context through the draw and clears it when the offer ends', async () => {
