@@ -42,6 +42,15 @@ import {
   type RotationVector,
   type ThrowLandingPlan,
 } from './diceThrowMotion'
+import {
+  computeThrowSpatialBounds,
+  createThrowSpatialLanding,
+  getThrowTumbleSpatialPosition,
+  getThrowTumbleSpatialVelocity,
+  sampleThrowSpatialLanding,
+  type ThrowSpatialBounds,
+  type ThrowSpatialPlan,
+} from './diceThrowSpatial'
 
 const FRAME_FALLBACK_MS = 16
 
@@ -50,6 +59,8 @@ interface TumbleState {
   launch: DiceLaunchContext | null
   initialVelocity: RotationVector
   startedAt: number | null
+  home: RotationVector
+  bounds: ThrowSpatialBounds
 }
 
 interface LandingState {
@@ -58,6 +69,21 @@ interface LandingState {
   identity: ActiveSpin['identity']
   plan: ThrowLandingPlan | null
   startedAt: number | null
+  home: RotationVector
+  bounds: ThrowSpatialBounds | null
+  spatialPlan: ThrowSpatialPlan | null
+}
+
+function resolveGeometryRadius(geometry: THREE.BufferGeometry | undefined): number {
+  if (!geometry) return 1
+  geometry.computeBoundingSphere()
+  const radius = geometry.boundingSphere?.radius ?? 0
+  return Number.isFinite(radius) && radius > 0 ? radius : 1
+}
+
+function restPositionOf(mesh: THREE.Mesh | null): RotationVector {
+  if (!mesh) return { x: 0, y: 0, z: 0 }
+  return { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z }
 }
 
 export default function Dice3D({
@@ -114,6 +140,7 @@ export default function Dice3D({
   const tumbleRef = useRef<TumbleState | null>(null)
   const landingRef = useRef<LandingState | null>(null)
   const launchRef = useRef<DiceLaunchContext | null>(null)
+  const restPositionRef = useRef<RotationVector>({ x: 0, y: 0, z: 0 })
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)
   const idlePausedRef = useRef(idlePaused)
@@ -265,6 +292,7 @@ export default function Dice3D({
     const carriedRotation = meshRef.current
       ? { x: meshRef.current.rotation.x, y: meshRef.current.rotation.y, z: meshRef.current.rotation.z }
       : null
+    const carriedPosition = meshRef.current ? restPositionOf(meshRef.current) : null
 
     if (meshRef.current) {
       sceneRef.current.remove(meshRef.current);
@@ -319,6 +347,12 @@ export default function Dice3D({
     if (carriedRotation && !lockMotion) {
       mesh.rotation.set(carriedRotation.x, carriedRotation.y, carriedRotation.z)
     }
+    if (carriedPosition && !lockMotion) {
+      mesh.position.set(carriedPosition.x, carriedPosition.y, carriedPosition.z)
+    }
+    if (!tumbleRef.current && !landingRef.current) {
+      restPositionRef.current = restPositionOf(mesh)
+    }
     sceneRef.current.add(mesh);
     meshRef.current = mesh;
 
@@ -344,6 +378,25 @@ export default function Dice3D({
     document.addEventListener('visibilitychange', handleVisibility)
     hiddenRef.current = document.visibilityState === 'hidden'
 
+    const boundsFor = (meshInstance: THREE.Mesh): ThrowSpatialBounds => computeThrowSpatialBounds(
+      resolveGeometryRadius(meshInstance.geometry),
+      clampHeroCameraDistance(cameraDistanceRef.current),
+      viewportSizeRef.current.w / Math.max(1, viewportSizeRef.current.h),
+    )
+
+    const beginTumble = (meshInstance: THREE.Mesh): TumbleState => ({
+      base: quaternionFromEuler({
+        x: meshInstance.rotation.x,
+        y: meshInstance.rotation.y,
+        z: meshInstance.rotation.z,
+      }),
+      launch: launchRef.current,
+      initialVelocity: getThrowInitialVelocity(sides, launchRef.current),
+      startedAt: null,
+      home: restPositionOf(meshInstance),
+      bounds: boundsFor(meshInstance),
+    })
+
     const mesh = meshRef.current
     if (spin != null && settledTokenRef.current !== spin.token && mesh) {
       if (landingRef.current?.token !== spin.token) {
@@ -357,6 +410,9 @@ export default function Dice3D({
             threadId: spin.threadId,
             identityLabel: spin.identityLabel,
           },
+          home: tumbleRef.current?.home ?? restPositionRef.current,
+          bounds: tumbleRef.current?.bounds ?? boundsFor(mesh),
+          spatialPlan: null,
         }
         setSettledFace(null)
         setSettledIdentity(null)
@@ -364,22 +420,18 @@ export default function Dice3D({
       setPhase('spin')
     } else if (spin == null && isRolling) {
       if (mesh && !tumbleRef.current && !landingRef.current) {
-        tumbleRef.current = {
-          base: quaternionFromEuler({
-            x: mesh.rotation.x,
-            y: mesh.rotation.y,
-            z: mesh.rotation.z,
-          }),
-          launch: launchRef.current,
-          initialVelocity: getThrowInitialVelocity(sides, launchRef.current),
-          startedAt: null,
-        }
+        tumbleRef.current = beginTumble(mesh)
       }
       setPhase('tumble')
     } else if (spin == null && settledTokenRef.current === null) {
       if (!isRolling) {
         tumbleRef.current = null
         landingRef.current = null
+        if (mesh) {
+          mesh.position.set(
+            restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
+          )
+        }
       }
       setPhase(targetRotationRef.current ? 'target' : 'idle')
     }
@@ -417,6 +469,9 @@ export default function Dice3D({
           currentMesh.rotation.set(x, y, z);
           targetRotationRef.current = null;
         }
+        currentMesh.position.set(
+          restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
+        )
         setPhase('settled')
         isStable = true;
       } else if (phaseRef.current === 'spin' && landingRef.current) {
@@ -425,6 +480,7 @@ export default function Dice3D({
         if (reduced) {
           // Reduced motion snaps to the exact commanded face without a decorative spin.
           currentMesh.rotation.set(target.x, target.y, target.z)
+          currentMesh.position.set(landing.home.x, landing.home.y, landing.home.z)
           settledTokenRef.current = landing.token
           landingRef.current = null
           tumbleRef.current = null
@@ -440,14 +496,23 @@ export default function Dice3D({
             let start: Quaternion
             let initialVelocity: RotationVector
             let initialAcceleration: RotationVector = { x: 0, y: 0, z: 0 }
+            let spatialStart: RotationVector = { x: 0, y: 0, z: 0 }
+            let spatialVelocity: RotationVector
+            let spatialHome: RotationVector
+            let spatialBounds: ThrowSpatialBounds
             // The launch clock starts with the throw, not with the response.
             let launchStartedAt = timestamp
             if (tumble) {
+              spatialHome = tumble.home
+              spatialBounds = tumble.bounds
               if (tumble.startedAt == null) {
                 // The response arrived before the first tumble frame: continue
                 // from the exact current pose and launch velocity.
                 start = tumble.base
                 initialVelocity = tumble.initialVelocity
+                spatialVelocity = getThrowTumbleSpatialVelocity(
+                  0, sides, tumble.launch, tumble.bounds,
+                )
               } else {
                 launchStartedAt = tumble.startedAt
                 const throwElapsed = Math.max(0, timestamp - tumble.startedAt)
@@ -460,9 +525,20 @@ export default function Dice3D({
                 initialAcceleration = getThrowTumbleAngularAcceleration(
                   throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
                 )
+                spatialStart = getThrowTumbleSpatialPosition(
+                  throwElapsed, sides, tumble.launch, tumble.bounds,
+                )
+                spatialVelocity = getThrowTumbleSpatialVelocity(
+                  throwElapsed, sides, tumble.launch, tumble.bounds,
+                )
               }
               tumbleRef.current = null
             } else {
+              spatialHome = restPositionOf(currentMesh)
+              spatialBounds = landing.bounds ?? boundsFor(currentMesh)
+              spatialVelocity = getThrowTumbleSpatialVelocity(
+                0, sides, launchRef.current, spatialBounds,
+              )
               start = quaternionFromEuler({
                 x: currentMesh.rotation.x,
                 y: currentMesh.rotation.y,
@@ -489,12 +565,23 @@ export default function Dice3D({
               launchRef.current,
               initialAcceleration,
             )
+            landing.home = spatialHome
+            landing.bounds = spatialBounds
+            landing.spatialPlan = createThrowSpatialLanding(
+              spatialStart,
+              spatialVelocity,
+              duration,
+              sides,
+              launchRef.current,
+              spatialBounds,
+            )
             landing.startedAt = timestamp
           }
           const elapsed = Math.max(0, timestamp - landing.startedAt)
           const progress = Math.min(1, elapsed / landing.plan.duration)
           if (progress >= 1) {
             currentMesh.rotation.set(target.x, target.y, target.z)
+            currentMesh.position.set(landing.home.x, landing.home.y, landing.home.z)
             settledTokenRef.current = landing.token
             landingRef.current = null
             tumbleRef.current = null
@@ -511,6 +598,14 @@ export default function Dice3D({
               { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z },
             )
             currentMesh.rotation.set(pose.x, pose.y, pose.z)
+            if (landing.spatialPlan) {
+              const offset = sampleThrowSpatialLanding(landing.spatialPlan, elapsed)
+              currentMesh.position.set(
+                landing.home.x + offset.x,
+                landing.home.y + offset.y,
+                landing.home.z + offset.z,
+              )
+            }
           }
         }
       } else if (phaseRef.current === 'settled') {
@@ -522,16 +617,7 @@ export default function Dice3D({
         // restart at response: the landing below starts from this exact pose
         // and angular velocity (#7234).
         if (!tumbleRef.current) {
-          tumbleRef.current = {
-            base: quaternionFromEuler({
-              x: currentMesh.rotation.x,
-              y: currentMesh.rotation.y,
-              z: currentMesh.rotation.z,
-            }),
-            launch: launchRef.current,
-            initialVelocity: getThrowInitialVelocity(sides, launchRef.current),
-            startedAt: null,
-          }
+          tumbleRef.current = beginTumble(currentMesh)
         }
         const tumble = tumbleRef.current
         if (tumble.startedAt == null) tumble.startedAt = timestamp - FRAME_FALLBACK_MS
@@ -544,6 +630,14 @@ export default function Dice3D({
           { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z },
         )
         currentMesh.rotation.set(pose.x, pose.y, pose.z)
+        const spatial = getThrowTumbleSpatialPosition(
+          throwElapsed, sides, tumble.launch, tumble.bounds,
+        )
+        currentMesh.position.set(
+          tumble.home.x + spatial.x,
+          tumble.home.y + spatial.y,
+          tumble.home.z + spatial.z,
+        )
       } else if (targetRotationRef.current && !hiddenRef.current) {
         const { x, y, z } = targetRotationRef.current;
         const dx = x - currentMesh.rotation.x;
@@ -566,6 +660,9 @@ export default function Dice3D({
         }
       } else if (freeze || lockMotion || reduced || hiddenRef.current || idlePausedRef.current) {
         idleMotionRef.current = null
+        currentMesh.position.set(
+          restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
+        )
         isStable = true;
       } else {
         setPhase('idle')
@@ -593,6 +690,10 @@ export default function Dice3D({
       containerRef.current?.setAttribute(
         'data-die-rotation',
         `${currentMesh.rotation.x.toFixed(4)},${currentMesh.rotation.y.toFixed(4)},${currentMesh.rotation.z.toFixed(4)}`,
+      )
+      containerRef.current?.setAttribute(
+        'data-die-position',
+        `${currentMesh.position.x.toFixed(4)},${currentMesh.position.y.toFixed(4)},${currentMesh.position.z.toFixed(4)}`,
       )
 
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
@@ -664,6 +765,11 @@ export default function Dice3D({
     landingRef.current = null
     tumbleRef.current = null
     targetRotationRef.current = null
+    if (meshRef.current) {
+      meshRef.current.position.set(
+        restPositionRef.current.x, restPositionRef.current.y, restPositionRef.current.z,
+      )
+    }
     setSettledFace(null)
     setSettledIdentity(null)
     phaseRef.current = 'idle'

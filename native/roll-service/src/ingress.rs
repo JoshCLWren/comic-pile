@@ -14,8 +14,7 @@ use axum::{
     http::{HeaderValue, Method, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
-    routing::get,
-    Json, Router,
+    Extension, Json, Router,
 };
 use std::{
     future::Future,
@@ -40,33 +39,39 @@ pub struct BuildInfo {
     pub version: &'static str,
 }
 
-fn health_response(build_info: BuildInfo) -> Response {
-    let mut response = Json(crate::health::health_payload(build_info)).into_response();
-    response
-        .headers_mut()
-        .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
-    response
-}
-
-/// Serve the guest fixture without constructing database or auth state.
-async fn ingress_demo() -> Response {
-    let mut response = demo::read_demo_roll().await.into_response();
-    response
-        .headers_mut()
-        .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
-    eprintln!("native_api route=/api/v2/demo-roll runtime=rust status=200");
+/// Preserve the ingress runtime header without wrapping the probe handler.
+async fn mark_ingress_probe(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    if response.status() == StatusCode::OK {
+        response
+            .headers_mut()
+            .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
+    }
     response
 }
 
-/// Serve simple startup metrics without requiring database or auth state.
-async fn ingress_metrics(method: Method, OriginalUri(uri): OriginalUri) -> Response {
-    let path = uri.path().to_owned();
-    let mut response = metrics::get_metrics().await.into_response();
+/// Add the ingress diagnostics to the handler-derived guest route.
+async fn mark_ingress_demo(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    if response.status() == StatusCode::OK {
+        response
+            .headers_mut()
+            .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
+        eprintln!("native_api route=/api/v2/demo-roll runtime=rust status=200");
+    }
     response
-        .headers_mut()
-        .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
-    if method == Method::GET {
-        eprintln!("native_api route={} runtime=rust status=200", path);
+}
+
+/// Keep the metrics access log on successful GETs, not HEADs.
+async fn mark_ingress_metrics(
+    OriginalUri(uri): OriginalUri,
+    request: Request,
+    next: Next,
+) -> Response {
+    let log_request = request.method() == Method::GET;
+    let response = mark_ingress_probe(request, next).await;
+    if log_request && response.status() == StatusCode::OK {
+        eprintln!("native_api route={} runtime=rust status=200", uri.path());
     }
     response
 }
@@ -193,12 +198,25 @@ where
 {
     crate::health::set_build_info(build_info);
     Router::new()
-        .route(
-            "/api/v2/health",
-            get(move || async move { health_response(build_info) }),
+        .merge(
+            crate::health::contract_routes()
+                .split_for_parts()
+                .0
+                .route_layer(Extension(build_info))
+                .route_layer(axum::middleware::from_fn(mark_ingress_probe)),
         )
-        .route("/api/metrics", get(ingress_metrics))
-        .route("/api/v2/demo-roll", get(ingress_demo))
+        .merge(
+            metrics::contract_routes()
+                .split_for_parts()
+                .0
+                .route_layer(axum::middleware::from_fn(mark_ingress_metrics)),
+        )
+        .merge(
+            demo::contract_routes()
+                .split_for_parts()
+                .0
+                .route_layer(axum::middleware::from_fn(mark_ingress_demo)),
+        )
         .fallback(dispatch)
         .layer(axum::middleware::from_fn(ingress_guard))
         .layer(axum::middleware::from_fn(http_cache::ingress_default))
