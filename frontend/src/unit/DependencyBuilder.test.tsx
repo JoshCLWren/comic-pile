@@ -181,7 +181,9 @@ describe('DependencyBuilder issue selection', () => {
     expect(
       await screen.findByRole('dialog', { name: /Dependencies: List Target Thread/i }),
     ).toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: /view reading order/i }))
+    await userEvent.setup().click(
+      await screen.findByRole('button', { name: /view reading order/i }),
+    )
     expect(await screen.findByText(/Reading position/i)).toBeInTheDocument()
     await selectPrerequisiteThread()
     expect(await screen.findByLabelText(/Prerequisite issue/i)).toBeInTheDocument()
