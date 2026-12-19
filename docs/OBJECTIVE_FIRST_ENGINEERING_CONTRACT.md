@@ -115,10 +115,11 @@ For a deployed capability, **done** requires:
 2. Required focused tests, exact-head CI, independent semantic/acceptance
    review, merge safety, and existing deployment gates pass.
 3. The change is **merged and deployed/activated** in its intended environment.
-4. An end-to-end check demonstrates the **requested behavior actually occurs**
-   in that environment, including its real caller and meaningful success path.
-   A readiness probe, smoke test of an unused endpoint, CI green, or a deployed
-   commit alone is insufficient.
+4. Verify the real caller and requested result end to end. Reuse focused
+   automated evidence matched to the deployed code where it covers the
+   behavior. Check production-specific uncertainties directly as described in
+   `docs/PRODUCT_ACCEPTANCE_PROTOCOL.md`. Neither deployment alone nor a
+   passing unrelated test establishes the result.
 5. The originally requested acceptance criteria are met, and an honest
    closing record identifies the deployed revision and verification evidence.
 
