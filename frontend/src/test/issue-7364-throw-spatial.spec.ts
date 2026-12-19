@@ -30,6 +30,7 @@ interface Rect {
 
 interface PoseSample {
   at: number
+  now: number
   motion: string | null
   settledFace: string | null
   rotation: number[]
@@ -142,6 +143,7 @@ function samplePose(page: Page, at: number): Promise<PoseSample> {
       }))
     return {
       at,
+      now: Date.now(),
       motion: node.getAttribute('data-motion'),
       settledFace: node.getAttribute('data-settled-face'),
       rotation,
@@ -178,7 +180,7 @@ async function runThrow(
     await page.clock.runFor(FRAME_MS)
     const sample = await samplePose(page, step * FRAME_MS)
     samples.push(sample)
-    console.log(`FRAME step=${step} motion=${sample.motion} pos=${sample.position.map((v) => v.toFixed(3)).join(',')} rot0=${sample.rotation[0].toFixed(3)}`)
+    console.log(`FRAME step=${step} now=${sample.now} motion=${sample.motion} pos=${sample.position.map((v) => v.toFixed(3)).join(',')} rot0=${sample.rotation[0].toFixed(3)}`)
     const settled = sample.motion === 'settled' && sample.settledFace === String(targetFace)
     if (probe && !settled) await probe(sample, 'flight')
     if (settled) {
