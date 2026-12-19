@@ -112,7 +112,7 @@ For a deployed capability, **done** requires:
 
 1. The requested behavior is implemented behind the intended real entry
    point, not only in a parallel endpoint, test harness, or shadow path.
-2. Required focused tests, exact-head CI, independent semantic/acceptance
+2. Required focused tests, CI on the current commit, independent semantic/acceptance
    review, merge safety, and existing deployment gates pass.
 3. The change is **merged and deployed/activated** in its intended environment.
 4. Verify the real caller and requested result end to end. Reuse focused
@@ -137,7 +137,7 @@ proven improvement as the original completion criterion.
 ## 6. Implement instead of orbiting the work
 
 Default loop: **inspect -> implement -> run focused verification -> repair ->
-commit/push -> exact-head CI/review -> repair -> merge/deploy -> real end-to-end
+commit/push -> CI/review for the current commit -> repair -> merge/deploy -> real end-to-end
 verification -> close objective**.
 
 Fix concrete failures. Do not replace implementation with new issue grooming,
@@ -172,7 +172,7 @@ Every substantive implementation PR **must** provide these facts in the PR body 
 | **This PR delivers** | Specific working behavior or necessary dependency and why this boundary was chosen |
 | **Still missing** | Exact remainder of the owner objective, or `none` |
 | **Safety/rollout basis** | Existing policy or explicit owner request for staging, if any; otherwise active behavior |
-| **Validation** | Focused tests, exact-head CI/review, deployment and real-path verification, each clearly labeled as complete/pending/unavailable |
+| **Validation** | Focused tests, CI/review for the current commit, deployment and real-path verification, each clearly labeled as complete/pending/unavailable |
 
 An independent reviewer **must** check **two separate questions** before semantic/acceptance approval:
 (1) Is the implementation correct and safe under existing engineering rules?

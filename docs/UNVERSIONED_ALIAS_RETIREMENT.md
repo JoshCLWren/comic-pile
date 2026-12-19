@@ -67,7 +67,7 @@ The local three-step generation pipeline verifies the removal before commit;
 the bot must regenerate after merge before production ingress acceptance.
 
 Require focused route/caller tests, whole-repo Python lint/type checks,
-frontend lint/type/build and transport tests, exact-head CI and independent
+frontend lint/type/build and transport tests, CI on the current commit and independent
 review. Deployment acceptance must confirm retired aliases return 404 and
 retained authenticated thread/session/undo flows work. Local checks do not
 establish production acceptance.
