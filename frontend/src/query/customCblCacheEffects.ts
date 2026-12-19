@@ -124,3 +124,7 @@ export async function applyCommittedCblAdoption(
 export async function refreshSharedDefinition(client: QueryClient, definitionId: number): Promise<void> {
   await client.invalidateQueries({ queryKey: queryKeys.customCBLs.definition(definitionId), exact: true })
 }
+
+export function invalidateAllReleaseSubscriptions(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({ queryKey: queryKeys.releaseSubscriptions.all })
+}

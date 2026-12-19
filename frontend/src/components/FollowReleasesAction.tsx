@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../query/queryKeys'
+import { invalidateAllReleaseSubscriptions } from '../query/cacheEffects'
 import { releaseSubscriptionsApi } from '../services/api-release-subscriptions'
 
 interface FollowReleasesActionProps {
@@ -21,11 +22,14 @@ export default function FollowReleasesAction({ threadId, className }: FollowRele
     queryFn: () => releaseSubscriptionsApi.threadFollow(threadId),
   })
   const mutation = useMutation({
-    mutationFn: (follow: boolean) =>
-      follow
-        ? releaseSubscriptionsApi.followThread(threadId)
-        : releaseSubscriptionsApi.unfollowThread(threadId),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.releaseSubscriptions.all }),
+    mutationFn: async (follow: boolean): Promise<void> => {
+      if (follow) {
+        await releaseSubscriptionsApi.followThread(threadId)
+      } else {
+        await releaseSubscriptionsApi.unfollowThread(threadId)
+      }
+    },
+    onSettled: () => invalidateAllReleaseSubscriptions(queryClient),
   })
 
   const state = followQuery.data
