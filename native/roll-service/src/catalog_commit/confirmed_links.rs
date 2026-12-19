@@ -60,7 +60,7 @@ pub(super) async fn persist(
                 'series-edition:comicvine:' || external_id, $4, external_id, 'confirmed', 'user_series_confirmation',
                 $2, NOW()
          FROM external_identities
-         WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'series'
+         WHERE id = $1 AND provider = 'comicvine' AND entity_type = 'series' AND $5::boolean
            AND EXISTS (SELECT 1 FROM thread_external_series_mappings m JOIN threads t ON t.id = m.thread_id
                        WHERE t.user_id = $2 AND t.id = ANY($3::int[]) AND m.status = 'confirmed'
                          AND m.external_identity_id = $1)
@@ -102,7 +102,7 @@ pub(super) async fn persist(
          FROM external_identities e
          JOIN external_identities v ON v.id = $1 AND v.provider = 'comicvine' AND v.entity_type = 'series'
          JOIN global_comicvine_series_mappings p ON p.external_identity_id = v.id AND p.status = 'confirmed'
-         WHERE e.id = ANY($2::int[]) AND e.provider = 'comicvine' AND e.entity_type = 'issue'
+         WHERE e.id = ANY($2::int[]) AND e.provider = 'comicvine' AND e.entity_type = 'issue' AND $5::boolean
            AND e.metadata_json #>> '{volume,id}' = v.external_id
            AND NULLIF(btrim(e.metadata_json->>'issue_number'), '') IS NOT NULL
            AND EXISTS (SELECT 1 FROM issues i JOIN threads t ON t.id = i.thread_id
@@ -372,8 +372,8 @@ mod tests {
         let mut second = state.pool.get().await.expect("second connection");
         first
             .batch_execute(
-                r#"INSERT INTO users (id, username, created_at, is_admin)
-                 VALUES (1, 'concurrent-confirmed-links', now(), false);
+                r#"INSERT INTO users (id, username, created_at, is_admin, can_edit_comicvine)
+                 VALUES (1, 'concurrent-confirmed-links', now(), true, true);
                  INSERT INTO threads
                      (id, user_id, title, issues_remaining, queue_position, status,
                       total_issues, created_at, is_blocked, is_test, manual_creator_credits,

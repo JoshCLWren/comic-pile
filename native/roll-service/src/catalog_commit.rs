@@ -305,6 +305,7 @@ pub(crate) fn contract_routes(
     responses(
         (status = 200, description = "Commit result", body = CommitResponse),
         (status = 401, description = "Authentication required"),
+        (status = 403, description = "ComicVine editor authority required"),
         (status = 409, description = "preview_stale, preview_expired, confirmed_mapping_conflict, no_applicable_rows, idempotency_conflict, or a projected reading graph cycle"),
         (status = 422, description = "invalid_approved_row"),
     ),
@@ -366,6 +367,12 @@ pub async fn commit_series_mapping_handler(
     };
     if provider.is_empty() || series_external_id.is_empty() {
         return Err(conflict(ERROR_PREVIEW_STALE));
+    }
+    if provider == "comicvine" {
+        let row = conn.query_opt("SELECT u.is_admin AND u.can_edit_comicvine FROM issues i JOIN threads t ON t.id=i.thread_id JOIN users u ON u.id=t.user_id WHERE i.id=$1 AND u.id=$2", &[&origin_issue_id,&user.id()]).await.map_err(db::query_error)?;
+        if !row.ok_or_else(|| ApiError::NotFound("Issue not found".into()))?.get::<_,bool>(0) {
+            return Err(ApiError::Forbidden("ComicVine editor authority required".into()));
+        }
     }
 
     let token_scope_key = payload
@@ -1762,6 +1769,10 @@ async fn persist_commit_series_mapping_handler(
     let user = AuthenticatedUser::from_id(user_id);
     let issue_keys = reading_graph_guard::issue_keys(approved_rows, provider);
     let shared = SharedIssueReaders::lock(&tx, user, provider, &issue_keys).await?;
+    if provider == "comicvine" {
+        crate::comicvine_corrections::lock_corrections(&tx).await?;
+        crate::comicvine_corrections::require_editor(&tx, user_id).await?;
+    }
     // Re-read the approved rows' current issue identity and confirmed mapping
     // inside the transaction. Rows that changed since preview are refused
     // individually; the remaining valid approvals still persist.
@@ -2143,8 +2154,8 @@ mod tests {
         let mut connection = state.pool.get().await.expect("database connection");
         connection
             .batch_execute(
-                r#"INSERT INTO users (id, username, created_at, is_admin)
-                 VALUES (1, 'catalog-commit-test', now(), false);
+                r#"INSERT INTO users (id, username, created_at, is_admin, can_edit_comicvine)
+                 VALUES (1, 'catalog-commit-test', now(), true, true);
                  INSERT INTO threads
                      (id, user_id, title, issues_remaining, queue_position, status,
                       total_issues, created_at, is_blocked, is_test, manual_creator_credits,
@@ -2360,8 +2371,8 @@ mod tests {
         let mut second = state.pool.get().await.expect("second connection");
         first
             .batch_execute(
-                "INSERT INTO users (id, username, created_at, is_admin)
-             VALUES (1, 'catalog-concurrent-test', now(), false);
+                "INSERT INTO users (id, username, created_at, is_admin, can_edit_comicvine)
+             VALUES (1, 'catalog-concurrent-test', now(), true, true);
              INSERT INTO threads (id, user_id, title, issues_remaining,
                queue_position, status, total_issues, created_at, is_blocked,
                is_test, manual_creator_credits, queue_position_is_manual)
@@ -2650,8 +2661,8 @@ mod tests {
     async fn seed_teen_titans(connection: &tokio_postgres::Client) {
         connection
             .batch_execute(
-                r#"INSERT INTO users (id, username, created_at, is_admin)
-                 VALUES (1, 'ntt-commit-test', now(), false);
+                r#"INSERT INTO users (id, username, created_at, is_admin, can_edit_comicvine)
+                 VALUES (1, 'ntt-commit-test', now(), true, true);
                  INSERT INTO threads
                      (id, user_id, title, issues_remaining, queue_position, status,
                       total_issues, created_at, is_blocked, is_test, manual_creator_credits,

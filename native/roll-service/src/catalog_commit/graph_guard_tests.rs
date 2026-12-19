@@ -10,7 +10,7 @@ async fn series_link_cannot_remove_overlap_and_commit_a_cycle() {
     let _guard = crate::test_support::reset_for_test(&state).await;
     let mut conn = db::checkout(&state).await.expect("fixture connection");
     conn.batch_execute(
-        "INSERT INTO users (id,username,created_at,is_admin) VALUES (1,'catalog-guard',NOW(),false);
+        "INSERT INTO users (id,username,created_at,is_admin,can_edit_comicvine) VALUES (1,'catalog-guard',NOW(),true,true);
          INSERT INTO threads (id,user_id,title,status,issues_remaining,total_issues,queue_position,created_at)
             VALUES (11,1,'Wait', 'active',1,1,1,NOW()), (12,1,'Continue','active',1,1,2,NOW());
          INSERT INTO issues (id,thread_id,issue_number,position,status,created_at)

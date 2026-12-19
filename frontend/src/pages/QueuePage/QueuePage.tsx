@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { useComicVineEditor } from '../../hooks/useComicVineEditor'
 import { useRollNudge } from './useRollNudge'
 import { useQueueCompletedSearch } from './useQueueCompletedSearch'
 import LoadingSpinner from '../../components/LoadingSpinner'
@@ -59,6 +60,7 @@ export default function QueuePage() {
     resultCountText,
   } = queueLoader
 
+  const canEdit = useComicVineEditor()
   // Series that show the per-row `Map series` repair action are the bulk scope.
   const bulkMapping = useQueueBulkMapping(queueLoader)
   const createMutation = useCreateThread()
@@ -180,7 +182,7 @@ export default function QueuePage() {
           onCreateThread={modals.showCreateModal}
           onAddFromComicVine={modals.showAddSeriesComicVineModal}
           onBulkMapSeries={bulkMapping.openBulkMap}
-          bulkMapDisabled={bulkMapping.bulkMapDisabled}
+          bulkMapDisabled={!canEdit || bulkMapping.bulkMapDisabled}
           sortBy={sortBy}
           onSortChange={browse.setSortBy}
           browseFilter={browseFilter}
