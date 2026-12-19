@@ -292,8 +292,8 @@ async fn canonical_list_deletion_detaches_release_source_without_legacy_plan_lin
     let (state, token, _user_id, _guard) = setup().await;
     let conn = state.pool.get().await.unwrap();
     conn.batch_execute(&format!(
-        "INSERT INTO reading_plan_release_sources
-           (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+        "INSERT INTO thread_release_follows
+           (id, append_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
          VALUES (930601, {LIST_ID}, {THREAD_ID}, {SERIES_IDENTITY}, TRUE, NOW(), NOW());"
     ))
     .await
@@ -315,8 +315,8 @@ async fn canonical_list_deletion_detaches_release_source_without_legacy_plan_lin
         .query_one(
             "SELECT EXISTS(SELECT 1 FROM custom_cbl_lists WHERE id = $1),
                     EXISTS(SELECT 1 FROM issues WHERE id = $2),
-                    EXISTS(SELECT 1 FROM reading_plan_release_sources
-                           WHERE id = 930601 AND custom_cbl_list_id IS NULL)",
+                    EXISTS(SELECT 1 FROM thread_release_follows
+                           WHERE id = 930601 AND append_list_id IS NULL AND enabled)",
             &[&LIST_ID, &ISSUE_ID],
         )
         .await
@@ -326,7 +326,138 @@ async fn canonical_list_deletion_detaches_release_source_without_legacy_plan_lin
     assert!(row.get::<_, bool>(2));
     drop(conn);
 
+    // The thread owns the follow, so deleting the list it appended to leaves
+    // the follow counted and enabled for its owner.
     let (status, body) = get(&state, &token, "/api/v2/releases/sync/status").await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["total_sources"], 0);
+    assert_eq!(body["total_sources"], 1, "{body}");
+    assert_eq!(body["enabled_sources"], 1, "{body}");
+    assert_eq!(body["sources"][0]["thread_id"], THREAD_ID, "{body}");
+}
+
+#[tokio::test]
+async fn update_release_source_handles_null_append_list_id() {
+    let (state, token, _user_id, _guard) = setup().await;
+    let conn = state.pool.get().await.unwrap();
+    // A thread-only follow (append_list_id NULL) is valid after a list is
+    // deleted or when followed directly from the thread (#7406).
+    conn.batch_execute(&format!(
+        "INSERT INTO thread_release_follows
+           (id, append_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+         VALUES (930701, NULL, {THREAD_ID}, {SERIES_IDENTITY}, TRUE, NOW(), NOW());"
+    ))
+    .await
+    .expect("seed thread-only follow");
+    drop(conn);
+
+    let (status, body) = send_json(
+        &state,
+        &token,
+        "PATCH",
+        "/api/v2/releases/sources/930701",
+        json!({ "enabled": false }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["source_id"], 930701);
+    assert_eq!(body["list_id"], Value::Null);
+    assert_eq!(body["enabled"], false);
+}
+
+#[tokio::test]
+async fn thread_release_follow_supports_read_follow_unfollow() {
+    let (state, token, _user_id, _guard) = setup().await;
+    let uri = format!("/api/v2/threads/{THREAD_ID}/release-follow");
+
+    let (status, body) = get(&state, &token, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["thread_id"], THREAD_ID);
+    assert_eq!(body["eligible"], true);
+    assert_eq!(body["following"], false);
+
+    let (status, body) = send_json(&state, &token, "PUT", &uri, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["following"], true);
+    assert_eq!(body["enabled"], true);
+    assert_eq!(body["thread_id"], THREAD_ID);
+    assert_eq!(body["external_identity_id"], SERIES_IDENTITY);
+    assert_eq!(body["provider_volume_id"], "4050-9303");
+    assert_eq!(body["append_list_id"], Value::Null);
+
+    let (status, body) = get(&state, &token, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["following"], true);
+    assert_eq!(body["enabled"], true);
+
+    let (status, _body) = send(
+        &state,
+        Request::builder()
+            .method("DELETE")
+            .uri(&uri)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::COOKIE, format!("csrf_token={CSRF}"))
+            .header("x-csrf-token", CSRF)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, body) = get(&state, &token, &uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["following"], false);
+    assert_eq!(body["follow_id"], Value::Null);
+}
+
+#[tokio::test]
+async fn thread_release_follow_rejects_cross_reader_and_unresolvable_thread() {
+    let (state, token, user_id, _guard) = setup().await;
+
+    // Another reader cannot read/follow/unfollow someone else's thread.
+    let (other_token, _csrf, _other_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(
+            &state,
+            "release-subs-other-reader",
+        )
+        .await;
+    let uri = format!("/api/v2/threads/{THREAD_ID}/release-follow");
+    let (status, body) = get(&state, &other_token, &uri).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = send_json(&state, &other_token, "PUT", &uri, json!({})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, _body) = send(
+        &state,
+        Request::builder()
+            .method("DELETE")
+            .uri(&uri)
+            .header(header::AUTHORIZATION, format!("Bearer {other_token}"))
+            .header(header::COOKIE, format!("csrf_token={CSRF}"))
+            .header("x-csrf-token", CSRF)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A thread with no confirmed ComicVine series is not followable.
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        "INSERT INTO threads
+          (id, user_id, title, issues_remaining, queue_position, status,
+           manual_creator_credits, is_test, is_blocked, queue_position_is_manual, created_at)
+        VALUES (930199, {user_id}, 'No mapping', 0, 99, 'active',
+                '[]'::json, false, false, false, NOW());"
+    ))
+    .await
+    .expect("seed unmapped thread");
+    drop(conn);
+    let (status, body) = send_json(
+        &state,
+        &token,
+        "PUT",
+        "/api/v2/threads/930199/release-follow",
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }

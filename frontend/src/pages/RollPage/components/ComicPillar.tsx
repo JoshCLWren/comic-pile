@@ -6,6 +6,8 @@ import ComicVineSearchDialog from '../../../components/ComicVineSearchDialog'
 import QueueMapSeriesDialog from '../../../components/QueueMapSeriesDialog'
 import OverflowMenu, { type OverflowMenuItem } from '../../../components/OverflowMenu'
 import { getProgressPercentage } from '../utils'
+import { isSafeExternalLink } from '../../../utils/coverImageSource'
+import { comicVineIssueUrl } from '../../../utils/comicVineIssueLink'
 import type { RatingThread } from '../types'
 import { ComicIdentity } from './ComicIdentity'
 import { TagSection } from '../../../components/Tags/TagSection'
@@ -55,6 +57,11 @@ export function ComicPillar({
   const progress = getProgressPercentage(activeRatingThread)
   const { metadata } = useComicVineIssueIntelligence(issueId)
   const storyTitle = metadata?.name ?? null
+  const providerIdentityUrl = identityState?.has_confirmed_identity && identityState.comicvine_issue_id
+    ? metadata?.comicvine_url && isSafeExternalLink(metadata.comicvine_url)
+      ? metadata.comicvine_url
+      : comicVineIssueUrl(identityState.comicvine_issue_id)
+    : null
   // Read counts cannot identify an issue's ordinal when later issues are read.
   // Keep the canonical number until the actual tracked position is available.
   // The publication date is rendered once, beside the cover in ComicIdentity.
@@ -158,7 +165,17 @@ export function ComicPillar({
           <div className="space-y-2">
             {identityState?.has_confirmed_identity && identityState.comicvine_issue_id && (
               <div className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-comic-accent)' }}>
-                COMICVINE #{identityState.comicvine_issue_id}
+                {providerIdentityUrl ? (
+                  <a
+                    href={providerIdentityUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    COMICVINE #{identityState.comicvine_issue_id}
+                  </a>
+                ) : (
+                  <>COMICVINE #{identityState.comicvine_issue_id}</>
+                )}
               </div>
             )}
             <div className="flex flex-col gap-2">
