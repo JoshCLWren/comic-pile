@@ -39,7 +39,7 @@ export function useRoll(api?: RollApi) {
   const mutation = useMutation({
     mutationFn: (expectedPendingThreadId?: number) =>
       offerWithLostResponseReplay(() => rollApiInstance.roll(expectedPendingThreadId)),
-    onSuccess: async (response) => {
+    onSuccess: (response, expectedPendingThreadId) => {
       // Roll Again commits the stepped die; publish it before the refetch so a
       // slow or failed die-state read can never show the pre-roll die (#6029).
       applyCommittedRollDie(queryClient, response.die_size)
@@ -54,7 +54,10 @@ export function useRoll(api?: RollApi) {
       // The Rust offer moves the event-derived die and pending pointer, so the
       // retained bootstrap projection must refresh instead of showing the
       // pre-roll die until the next navigation.
-      await invalidateAfterRollDieModeUpdate(queryClient)
+      const refresh = invalidateAfterRollDieModeUpdate(queryClient)
+      // A fresh tap lands from its frozen faces and the committed response.
+      // Only a passed series needs to wait for the changed pool.
+      return expectedPendingThreadId != null || passedSeries != null ? refresh : undefined
     },
   })
 
