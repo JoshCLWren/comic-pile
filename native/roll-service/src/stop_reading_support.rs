@@ -357,21 +357,7 @@ pub(crate) async fn refresh_blocked_containing_cycles(
     tx: &deadpool_postgres::Transaction<'_>,
     user: AuthenticatedUser,
 ) -> Result<(), ApiError> {
-    let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
-    let names: BTreeMap<i32, String> = inputs
-        .lists
-        .iter()
-        .map(|list| (list.list_id, list.name.clone()))
-        .collect();
-    let validated = match ValidatedReadingInputs::new(inputs.clone(), &names) {
-        Ok(validated) => validated,
-        Err(crate::reading_constraints::ValidationError::Cycle { .. }) => {
-            ValidatedReadingInputs::contained(inputs, &names).map_err(|_| {
-                ApiError::Internal("Reading constraint containment failed".to_string())
-            })?
-        }
-        Err(error) => return Err(crate::reading_graph::cycle_conflict(error, &inputs)),
-    };
+    let validated = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
     refresh_blocked_from(tx, user, &validated).await
 }
 
