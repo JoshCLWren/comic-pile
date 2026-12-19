@@ -69,7 +69,14 @@ type EnterRatingMock = ReturnType<typeof vi.fn<() => Promise<void>>>
 function renderActions(
   roll: RollMock,
   enterRatingView: EnterRatingMock,
-  options: { reducedMotion?: boolean; pendingThreadId?: number | null; faces?: DiceFaceArt[] } = {},
+  options: {
+    reducedMotion?: boolean
+    pendingThreadId?: number | null
+    faces?: DiceFaceArt[]
+    /** Dynamic getters simulate a committed roll refreshing the die plan. */
+    getFaceArt?: () => readonly DiceFaceArt[] | null
+    getDieSides?: () => number
+  } = {},
   reroll?: (passedThreadId?: number) => Promise<RollResponse>,
 ): Harness {
   // The pending shortcut reads the browser-owned selection (#6493), seeded
@@ -104,8 +111,8 @@ function renderActions(
       },
       refetchRollPool: vi.fn(() => Promise.resolve()),
       enterRatingView,
-      getFaceArt: () => options.faces ?? faceArt,
-      getDieSides: () => 6,
+      getFaceArt: options.getFaceArt ?? (() => options.faces ?? faceArt),
+      getDieSides: options.getDieSides ?? (() => 6),
       reducedMotion: options.reducedMotion ?? false,
     })
     return { state, actions }
@@ -178,6 +185,102 @@ describe('authoritative spin activation (#6046)', () => {
     act(() => { result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 3) })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
     expect(enterRatingView).toHaveBeenCalledWith(902, 3, expect.objectContaining({ thread_id: 902 }))
+  })
+
+  it('rebuilds the Roll Again landing on the committed die when the winner is a newly exposed face (#7387)', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(0, 1)))
+    // The pre-command d6 has no face for thread 907. Matching that identity
+    // against the old snapshot would return null and skip the die motion.
+    const committedFaces: DiceFaceArt[] = Array.from({ length: 8 }, (_, index) => ({
+      face: index + 1,
+      issueId: 100 + index + 1,
+      threadId: 900 + index + 1,
+      coverUrl: null,
+      identityLabel: `Fixture ${index + 2}`,
+    }))
+    let currentFaces: readonly DiceFaceArt[] = faceArt
+    let currentSides = 6
+    const rerollResponse: RollResponse = {
+      ...rollResponse(7, 7),
+      die_size: 8,
+      face_landings: [2, 5, 7],
+      resolving_face: 7,
+    }
+    const reroll = vi.fn(() => {
+      // The committed write steps the die and exposes new faces before its
+      // response arrives; the getters must now read that refreshed plan.
+      currentFaces = committedFaces
+      currentSides = 8
+      return Promise.resolve(rerollResponse)
+    })
+    const { result } = renderActions(
+      roll,
+      enterRatingView,
+      { getFaceArt: () => currentFaces, getDieSides: () => currentSides },
+      reroll,
+    )
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    act(() => {
+      result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 1)
+      result.current.state.setIsRatingView(true)
+    })
+    enterRatingView.mockClear()
+
+    act(() => { void result.current.actions.handleReroll() })
+    expect(reroll).toHaveBeenCalledWith(900)
+    expect(result.current.state.isRatingView).toBe(false)
+    await flushMicrotasks()
+
+    // The landing is commanded against the committed d8 plan, not the old d6.
+    expect(result.current.actions.rerollPresentation?.sides).toBe(8)
+    expect(result.current.actions.spin).toMatchObject({ face: 2, issueId: 102, threadId: 902 })
+    expect(enterRatingView).not.toHaveBeenCalled()
+
+    for (let index = 0; index < 3; index += 1) {
+      const token = result.current.actions.spin?.token ?? 0
+      const face = result.current.actions.spin?.face ?? 0
+      act(() => { result.current.actions.handleSettled(token, face) })
+      if (index < 2) act(() => { vi.advanceTimersByTime(ROLL_ACTION_ANNOUNCE_MS) })
+    }
+    expect(result.current.actions.spin).toMatchObject({ face: 7, issueId: 107, threadId: 907 })
+    expect(enterRatingView).toHaveBeenCalledTimes(1)
+    expect(enterRatingView).toHaveBeenCalledWith(907, 7, expect.objectContaining({ thread_id: 907 }))
+  })
+
+  it('restores the pending rating view after a definite reroll failure (#7387)', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(0, 1)))
+    const reroll = vi.fn(() => Promise.reject(
+      Object.assign(new Error('server down'), { response: { status: 500, data: { detail: 'server down' } } }),
+    ))
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = renderActions(roll, enterRatingView, {}, reroll)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    act(() => {
+      result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 1)
+      result.current.state.setIsRatingView(true)
+    })
+    enterRatingView.mockClear()
+
+    act(() => { void result.current.actions.handleReroll() })
+    await flushMicrotasks()
+    expect(result.current.state.errorMessage).toContain('server down')
+    expect(result.current.actions.rerollPresentation).toBeNull()
+    expect(result.current.state.isRolling).toBe(false)
+    // The passed series was never committed, so its rating view is restored
+    // without a remount: the reader can retry Roll Again or submit a rating.
+    expect(enterRatingView).toHaveBeenCalledTimes(1)
+    expect(enterRatingView).toHaveBeenCalledWith(900, 1, expect.objectContaining({ id: 900 }))
+    // A die tap reopens that pending offer instead of issuing a fresh roll.
+    act(() => { result.current.actions.handleRoll() })
+    expect(roll).toHaveBeenCalledTimes(1)
+    expect(enterRatingView).toHaveBeenCalledTimes(2)
+    errorSpy.mockRestore()
   })
 
   it('keeps one launch context through the draw and clears it when the offer ends', async () => {

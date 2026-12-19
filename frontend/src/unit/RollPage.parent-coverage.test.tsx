@@ -660,15 +660,15 @@ describe('RollPage parent handlers', () => {
     setRating('1')
     // The rating view's real forward motion past a pending offer is Roll
     // Again (the offer records the snooze). It closes Rate for the mounted die
-    // landing; a failed offer reports on the board and keeps the browser-owned
-    // pending selection, so the rating view can be re-entered without
-    // resurrecting a stale pick.
+    // landing; a definite failure never committed anything, so the retained
+    // pending rating view must reopen in place — no remount or re-seed — with
+    // the error still visible and Roll Again ready to retry (#7387).
     offerMode = 'fail'
     await user.click(screen.getByTestId('reroll-offer'))
     await waitFor(() => expect(screen.getByText(/server down/)).toBeInTheDocument())
-    offerMode = 'ok'
-    enterPendingRating()
     await waitRating()
+    expect(screen.getByTestId('reroll-offer')).toBeInTheDocument()
+    offerMode = 'ok'
     await user.click(screen.getByTestId('reroll-offer'))
     await waitFor(
       () => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(),
