@@ -233,17 +233,17 @@ fn selected_entries<'a>(
 
 fn dependency_closure(selected: &BTreeSet<i32>, prerequisites: &[(i32, i32)]) -> BTreeSet<i32> {
     let mut closure = selected.clone();
-    loop {
-        let mut changed = false;
-        for (source, target) in prerequisites {
-            if closure.contains(source) && closure.insert(*target) {
-                changed = true;
+    let mut worklist = Vec::from_iter(selected.clone());
+    
+    while let Some(source) = worklist.pop() {
+        for &(source, target) in prerequisites {
+            if closure.contains(&source) && closure.insert(target) {
+                worklist.push(target);
             }
         }
-        if !changed {
-            return closure;
-        }
     }
+    
+    closure
 }
 
 /// Compute the exact abandonment scope. Callers pass already owner-scoped
