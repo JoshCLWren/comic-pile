@@ -203,21 +203,34 @@ curl --fail --silent --show-error \
   https://comic-pile.vercel.app/api/v2/cron/release-sync
 ```
 
-A successful run returns `status: "completed"` plus secret-free counters for
-owners, sources, created/reused issues, skipped future or unknown-date issues,
-failures, excluded sources/issues, duration, and whether the wall-clock budget
-deferred any owners.
+A run returns `status: "completed"` plus secret-free counters for owners,
+sources, created/reused issues, skipped future or unknown-date issues, failures,
+excluded sources/issues, deferred sources/owners, and duration. The HTTP status
+is `200` only when every enabled source was attempted and none failed. A run
+with any failed source, failed owner, or deferred work answers `500` with the
+same full report in the body, so the Vercel Cron page shows it as failed.
 
 ### Observability
 
-Each run emits structured `release_sync_cron_*` log events with owner and source
-counts, failures, truncation, and duration. Logs and responses never include
-`CRON_SECRET`, `COMICVINE_API_KEY`, the database URL, or provider raw secrets.
-The response is marked `Cache-Control: no-store`.
+Every run writes evidence to the runtime log:
 
-The runner stops starting new owners after a bounded wall-clock budget and
-reports the remainder as `users_deferred` with `truncated: true`. The next daily
-run catches those owners up.
+- one `release sync cron run` INFO line per scheduled run (status, owners,
+  failed and deferred sources, created issues, duration);
+- one `release sync user report` INFO line per owner, for both the cron
+  (`trigger=cron`) and the in-app manual sync (`trigger=manual`);
+- one `release sync source failed` WARN line per failed source, with its
+  source, thread and volume ids and the error text.
+
+Logs and responses never include `CRON_SECRET`, `COMICVINE_API_KEY`, the
+database URL, or provider raw secrets. The response is marked
+`Cache-Control: no-store`.
+
+Each source's `last_synced_at` is written in the same transaction as the
+issues it adopts, so a stamp always means that source's work committed.
+Sources run least recently synced first (never-synced first). The cron and the
+manual sync share one wall-clock budget (`CRON_MAX_DURATION`), checked before
+every source; sources not reached are reported as `deferred_sources` with
+`truncated: true`, and the next run starts with them.
 
 ## Live-project verification
 

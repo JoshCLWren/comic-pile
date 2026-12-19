@@ -13,11 +13,13 @@ pub(super) const RELATED_DISCOVERY_DEADLINE: Duration = Duration::from_secs(55);
 /// Per-route request deadlines used by `bound_request`. Cron drains run longer
 /// than ordinary requests. The release-sync deadline is derived from the
 /// handler's own wall-clock budget (`CRON_MAX_DURATION`) with a margin so the
-/// budget-exhaustion branch can actually return its truncated 200 report
-/// (Python parity: `ScheduledSyncResponse{truncated: true}`) instead of a 503.
+/// budget-exhaustion branch can actually return its truncated report (with the
+/// deferred counts) instead of an opaque 503.
 pub(super) fn request_timeout_for(path: &str, default_timeout: Duration) -> Duration {
     match path {
-        "/api/v2/cron/release-sync" => {
+        // The manual run uses the same handler budget as the cron, so it
+        // stops itself at its deadline and answers instead of a 503 (#7405).
+        "/api/v2/cron/release-sync" | "/api/v2/releases/sync/runs" => {
             reading_plan_sync::CRON_MAX_DURATION + Duration::from_secs(10)
         }
         // Series import fetches the volume and its full roster, then adopts

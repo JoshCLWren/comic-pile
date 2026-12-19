@@ -646,6 +646,16 @@ mod tests {
     use tower::ServiceExt;
 
     #[test]
+    fn manual_release_sync_shares_the_cron_deadline() {
+        let default = Duration::from_secs(3);
+        assert_eq!(
+            request_timeout_for("/api/v2/releases/sync/runs", default),
+            request_timeout_for("/api/v2/cron/release-sync", default),
+            "the manual run gets the same budget as the cron, not the default (#7405)"
+        );
+    }
+
+    #[test]
     fn release_sync_ingress_deadline_exceeds_handler_budget() {
         let default = Duration::from_secs(3);
         let bound = request_timeout_for("/api/v2/cron/release-sync", default);
