@@ -411,11 +411,15 @@ fn main() {
             // decision is co-located with the handler instead of a central skip
             // list. Optional, exactly like `openapi`.
             let has_undocumented = declares_fn(&source, "undocumented_v2_paths");
+            // Same-path families self-register their retained v1 / unversioned
+            // contract the same way, via a `same_path_openapi` fn, so
+            // `same_path_openapi.rs` never hand-lists a merge again.
+            let has_same_path_openapi = declares_fn(&source, "same_path_openapi");
             // Only the file name is emitted. It is resolved by `mod.rs`
             // relative to `src/routes/`, so it must never grow a checkout
             // prefix.
             let file = name.replace('\\', "\\\\").replace('"', "\\\"");
-            Some((family, file, has_openapi, has_undocumented))
+            Some((family, file, has_openapi, has_undocumented, has_same_path_openapi))
         })
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
