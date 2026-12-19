@@ -166,9 +166,9 @@ describe('committed Roll Again landing (#7387)', () => {
   })
 
   it('animates a committed reroll even when the refreshed plan cannot name the winner', async () => {
-    // A partially refreshed card batch leaves the newly exposed face blank.
-    // The die must still land on the committed face; the winner itself stays
-    // the authoritative response.
+    // A partially refreshed card batch leaves the newly exposed face blank, so
+    // no face matches the winner's identity. The die must still tumble to the
+    // committed face; the winner itself stays the authoritative response.
     const reroll = vi.fn(() => Promise.resolve({
       ...offer(7, 7),
       die_size: 8,
@@ -181,15 +181,12 @@ describe('committed Roll Again landing (#7387)', () => {
     act(() => { void harness.result.current.actions.handleReroll() })
     await flushMicrotasks()
     expect(harness.result.current.actions.rerollPresentation?.sides).toBe(8)
-    expect(harness.result.current.actions.spin?.face).toBe(3)
-
-    for (let step = 0; step < 2; step += 1) {
-      const token = harness.result.current.actions.spin?.token ?? 0
-      const face = harness.result.current.actions.spin?.face ?? 0
-      act(() => { harness.result.current.actions.handleSettled(token, face) })
-      if (step === 0) act(() => { vi.advanceTimersByTime(ROLL_ACTION_ANNOUNCE_MS) })
-    }
+    // One bounded settle on the committed d8 instead of skipping to Rate.
     expect(harness.result.current.actions.spin).toMatchObject({ face: 7, threadId: 907 })
+    expect(harness.enterRatingView).not.toHaveBeenCalled()
+
+    const token = harness.result.current.actions.spin?.token ?? 0
+    act(() => { harness.result.current.actions.handleSettled(token, 7) })
     expect(harness.enterRatingView).toHaveBeenCalledWith(907, 7, expect.objectContaining({ thread_id: 907 }))
   })
 
