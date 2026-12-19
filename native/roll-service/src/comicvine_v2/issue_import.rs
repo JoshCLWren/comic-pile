@@ -8,8 +8,8 @@
 
 use super::{
     confirmed_series_threads, de_lax_i32, de_lax_opt_i32, hydrate_confirmed_identity_if_configured,
-    insert_into_reading_order, link_with_source, not_found, owned_reading_order,
-    resolve_anchored_position, unprocessable, validation_failed,
+    insert_into_reading_order, not_found, owned_reading_order, resolve_anchored_position,
+    unprocessable, validation_failed,
 };
 use crate::{
     auth::AuthenticatedUser,
@@ -49,7 +49,6 @@ pub struct ImportIssueRequest {
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub anchor_after_thread_id: Option<i32>,
 }
-
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ImportIssueResponse {
     pub thread_id: i32,
@@ -64,7 +63,6 @@ pub struct ImportIssueResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata_hydration: Option<MetadataHydration>,
 }
-
 /// The bare series name with any legacy adoption prefix (`CBL:`) stripped.
 /// Titles are stored and displayed without an import-source marker (#7202);
 /// the strip is for legacy compatibility only — it never adds a prefix.
@@ -82,12 +80,10 @@ fn import_title(raw: &str) -> Option<&str> {
     if raw.is_empty() || raw.chars().count() > 200 {
         return None;
     }
-
     let title = raw.trim();
     let bare = bare_title(title);
     (title.is_empty() || !bare.is_empty()).then_some(bare)
 }
-
 /// Normalize an optional ComicVine series reference to the bare volume id:
 /// `"4050-<id>"`, a bare numeric string and a JSON integer are equivalent.
 fn de_opt_volume_id<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
@@ -176,8 +172,7 @@ pub async fn import_issue(
 
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
-    // Lock order: queue advisory lock first, then thread/issue row locks; it
-    // also serializes the duplicate check and queue-position assignment.
+    // Lock order: queue advisory lock first, then thread/issue row locks.
     crate::queue::lock_queue(&tx, user.id()).await?;
     let external_id = request.comicvine_issue_id.to_string();
     if let Some(order_id) = request.reading_order_id {
@@ -246,7 +241,10 @@ pub async fn import_issue(
                     .await
                     .map_err(db::query_error)?
                     .map(|row| row.get::<_, i32>(0)),
-                _ => None,
+                _ => {
+                    crate::comicvine_corrections::global_series_thread(&tx, user.id(), volume_id)
+                        .await?
+                }
             }
         }
         None => None,
@@ -257,9 +255,7 @@ pub async fn import_issue(
     } else {
         None
     };
-    let (thread_id, issue_id, external_identity_id, expected) = if let Some(thread_id) =
-        joined_thread_id
-    {
+    let imported = if let Some(thread_id) = joined_thread_id {
         let thread_title: String = tx
             .query_opt(
                 "SELECT title FROM threads WHERE id = $1 AND user_id = $2 FOR UPDATE",
@@ -297,10 +293,22 @@ pub async fn import_issue(
         }
         let issue_id = insert_issue_in_natural_order(&tx, thread_id, &issue_number).await?;
         // Hydration for the exact imported issue runs after the commit below.
-        let (external_identity_id, expected) =
-            link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
+        let attached = crate::comicvine_corrections::attach_issue_identity(
+            &tx,
+            user.id(),
+            issue_id,
+            request.comicvine_issue_id,
+            "user_confirmed",
+        )
+        .await?;
         settle_thread_after_issue_insert(&tx, user.id(), thread_id).await?;
-        (thread_id, issue_id, external_identity_id, expected)
+        (
+            thread_id,
+            issue_id,
+            attached.identity_id,
+            attached.external_id,
+            attached.reused_global,
+        )
     } else {
         // No unique series mapping to join. Refuse to create a duplicate
         // thread when this user already owns the same issue in a same-titled
@@ -380,13 +388,26 @@ pub async fn import_issue(
         // Mirror series import: the next issue of this volume joins this
         // thread instead of creating another near-duplicate series.
         if let Some(volume_id) = request.comicvine_volume_id {
-            record_series_mapping(&tx, thread_id, volume_id).await?;
+            record_series_mapping(&tx, user.id(), thread_id, volume_id).await?;
         }
         // Hydration for the exact imported issue runs after the commit below.
-        let (external_identity_id, expected) =
-            link_with_source(&tx, issue_id, request.comicvine_issue_id, "user_confirmed").await?;
-        (thread_id, issue_id, external_identity_id, expected)
+        let attached = crate::comicvine_corrections::attach_issue_identity(
+            &tx,
+            user.id(),
+            issue_id,
+            request.comicvine_issue_id,
+            "user_confirmed",
+        )
+        .await?;
+        (
+            thread_id,
+            issue_id,
+            attached.identity_id,
+            attached.external_id,
+            attached.reused_global,
+        )
     };
+    let (thread_id, issue_id, external_identity_id, expected, reused_global) = imported;
     let mut response = ImportIssueResponse {
         thread_id,
         issue_id,
@@ -416,8 +437,8 @@ pub async fn import_issue(
             request.anchor_after_thread_id,
             items.len(),
         );
-        // Appending resolves to one past the end; an existing member already
-        // occupies a slot, so its move target cannot exceed the item count.
+        // An existing member already occupies a slot, so its move target
+        // cannot exceed the item count; appending resolves one past the end.
         let target = if already_member {
             target.min(items.len() as i32)
         } else {
@@ -440,59 +461,39 @@ pub async fn import_issue(
     }
     crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
-    // One bounded, awaited provider fetch for this exact issue only. It runs
-    // after the commit, outside any transaction or lock, and a failure never
-    // undoes the import. (Series import deliberately does not fan out.)
+    // One bounded post-commit provider fetch for this exact issue only; a
+    // failure never undoes the import.
     drop(connection);
-    // `None` means no credential, so no attempt was made: keep the original
-    // wire shape instead of inventing a `provider_not_configured` result.
-    response.metadata_hydration = hydrate_confirmed_identity_if_configured(
-        &state,
-        user.id(),
-        issue_id,
-        Some(&expected),
-        started,
-        false,
-    )
-    .await;
+    // Reusing a confirmed global identity uses cached metadata: no provider
+    // call and no reconfirmation. A fresh identity keeps the bounded hydration.
+    if !reused_global {
+        response.metadata_hydration = hydrate_confirmed_identity_if_configured(
+            &state,
+            user.id(),
+            issue_id,
+            Some(&expected),
+            started,
+            false,
+        )
+        .await;
+    }
     Ok((StatusCode::CREATED, Json(response)))
 }
 
-/// Record a confirmed ComicVine series mapping for a newly imported issue
-/// thread, mirroring series import, so the next issue of the same volume joins
-/// it instead of creating another near-duplicate series.
+/// Record the confirmed series mapping for a newly imported issue thread.
 pub(crate) async fn record_series_mapping(
     tx: &Transaction<'_>,
+    user_id: i32,
     thread_id: i32,
     volume_id: i32,
 ) -> Result<(), ApiError> {
-    let series_identity_id: i32 = tx
-        .query_one(
-            "INSERT INTO external_identities \
-                (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'series', $1, $2, '{}'::json, now(), now()) \
-             ON CONFLICT ON CONSTRAINT uq_external_identity_provider_entity \
-             DO UPDATE SET external_url = EXCLUDED.external_url \
-             RETURNING id",
-            &[
-                &volume_id.to_string(),
-                &format!("https://comicvine.gamespot.com/volume/4050-{volume_id}/"),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    tx.execute(
-        "INSERT INTO thread_external_series_mappings \
-            (thread_id, external_identity_id, status, evidence_source, confidence, \
-             created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'comicvine_issue_import', 1.0, now(), now()) \
-         ON CONFLICT ON CONSTRAINT uq_thread_external_series_mapping \
-         DO UPDATE SET status = 'confirmed', evidence_source = EXCLUDED.evidence_source, \
-                       confidence = 1.0, updated_at = now()",
-        &[&thread_id, &series_identity_id],
+    crate::comicvine_corrections::attach_series_identity(
+        tx,
+        user_id,
+        thread_id,
+        volume_id,
+        "comicvine_issue_import",
     )
-    .await
-    .map_err(db::query_error)?;
+    .await?;
     Ok(())
 }
