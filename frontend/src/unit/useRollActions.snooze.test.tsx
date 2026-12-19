@@ -75,6 +75,7 @@ function renderActionSheet(options: HarnessOptions = {}) {
       mutations: {
         setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         rollMutation: { mutate: vi.fn(), isPending: false },
+        rerollMutation: { mutate: vi.fn(), isPending: false },
         snoozeMutation: { mutate: snoozeMutate, isPending: false },
         moveToFrontMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         moveToBackMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
