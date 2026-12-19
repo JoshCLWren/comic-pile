@@ -1,8 +1,8 @@
 //! Public liveness endpoint and build identity.
 
-use axum::Json;
+use axum::{Extension, Json};
 use serde::Serialize;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use utoipa::ToSchema;
 
 use crate::ingress::BuildInfo;
@@ -86,12 +86,16 @@ pub fn health_payload(build_info: BuildInfo) -> HealthResponse {
     tag = "health",
     responses((status = 200, description = "Service liveness and build identity", body = HealthResponse))
 )]
-pub async fn read_health() -> Json<HealthResponse> {
-    Json(health_payload(active_build_info()))
+pub async fn read_health(build_info: Option<Extension<BuildInfo>>) -> Json<HealthResponse> {
+    let build_info = build_info.map_or_else(active_build_info, |Extension(info)| info);
+    Json(health_payload(build_info))
 }
 
 /// Mounts the public health probe from its annotated handler (#6765).
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<crate::AppState>> {
+pub(crate) fn contract_routes<S>() -> utoipa_axum::router::OpenApiRouter<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
     utoipa_axum::router::OpenApiRouter::new().routes(utoipa_axum::routes!(read_health))
 }
 
@@ -112,7 +116,7 @@ mod tests {
 
     #[tokio::test]
     async fn health_payload_preserves_public_shape() {
-        let payload = serde_json::to_value(read_health().await.0).unwrap();
+        let payload = serde_json::to_value(read_health(None).await.0).unwrap();
         assert_eq!(payload["status"], "ok");
         assert_eq!(payload["runtime"], "rust");
         assert_eq!(payload["service"], "roll");
@@ -122,7 +126,7 @@ mod tests {
 
     #[test]
     fn contract_is_registered_from_the_handler() {
-        let doc = serde_json::to_value(contract_routes().into_openapi()).unwrap();
+        let doc = serde_json::to_value(contract_routes::<()>().into_openapi()).unwrap();
         let op = &doc["paths"]["/api/v2/health"]["get"];
         assert_eq!(op["operationId"], "read_health");
         assert!(op.get("security").is_none());
