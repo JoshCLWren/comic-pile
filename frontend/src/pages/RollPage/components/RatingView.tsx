@@ -18,9 +18,23 @@ interface RatingViewProps {
    * tags); render only the decision and optional reading regions.
    */
   embedded?: boolean
+  /**
+   * #7411: the phone winning-Rate Back control is absolutely placed at the
+   * top-left of the stage. Reserve its vertical footprint on phones so the
+   * ComicPillar cover starts below the control instead of under it. Desktop
+   * keeps the normal padding so the workspace geometry never changes.
+   */
+  phoneBackClearance?: boolean
 }
 
-export function RatingView({ data, coverUrl, manual = false, alreadyRead = false, embedded = false }: RatingViewProps) {
+export function RatingView({
+  data,
+  coverUrl,
+  manual = false,
+  alreadyRead = false,
+  embedded = false,
+  phoneBackClearance = false,
+}: RatingViewProps) {
   const {
     activeRatingThread,
     currentDie,
@@ -47,7 +61,7 @@ export function RatingView({ data, coverUrl, manual = false, alreadyRead = false
         ref={ratingViewTopRef}
         data-testid="rating-view-top"
         tabIndex={-1}
-        className="relative z-10 space-y-4 p-3 md:p-4 focus:outline-none"
+        className={`relative z-10 space-y-4 ${phoneBackClearance ? 'px-3 pt-16 pb-3 md:p-4' : 'p-3 md:p-4'} focus:outline-none`}
       >
       <div
         className={`grid items-start ${ROLL_WORKSPACE_GUTTER} ${ROLL_WORKSPACE_MAX_WIDTH} lg:justify-center ${embedded ? '' : ROLL_WORKSPACE_TRACKS}`}
