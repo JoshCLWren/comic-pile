@@ -1,0 +1,2 @@
+frontend/src/test/issue-2768-roll-metadata-details.spec.ts
+527
