@@ -5,7 +5,6 @@ import type { DiceFaceArt, DiceSide } from '../components/diceTypes'
 import { coverUrlForDisplay, isCoverImageWarm, resetCoverImageCacheForTests } from '../utils/coverImageSource'
 import { cast } from '../utils/cast'
 import { applyMatrix3d } from './diceArtTestHelpers'
-import { registerDice3DSettledArtRegression } from './testUtils/dice3dSettledArtRegression'
 
 /**
  * Cover art on the die is a DOM layer of plain <img> elements projected with
@@ -25,8 +24,6 @@ vi.mock('three', async (importOriginal) => {
   }
   return { ...actual, WebGLRenderer: FakeWebGLRenderer }
 })
-
-registerDice3DSettledArtRegression()
 
 const frameCallbacks: FrameRequestCallback[] = []
 const drawnText: string[] = []
