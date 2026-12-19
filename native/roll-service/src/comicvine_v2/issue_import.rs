@@ -49,7 +49,6 @@ pub struct ImportIssueRequest {
     #[serde(default, deserialize_with = "de_lax_opt_i32")]
     pub anchor_after_thread_id: Option<i32>,
 }
-
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ImportIssueResponse {
     pub thread_id: i32,
@@ -64,7 +63,6 @@ pub struct ImportIssueResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata_hydration: Option<MetadataHydration>,
 }
-
 /// The bare series name with any legacy adoption prefix (`CBL:`) stripped.
 /// Titles are stored and displayed without an import-source marker (#7202);
 /// the strip is for legacy compatibility only — it never adds a prefix.
@@ -82,12 +80,10 @@ fn import_title(raw: &str) -> Option<&str> {
     if raw.is_empty() || raw.chars().count() > 200 {
         return None;
     }
-
     let title = raw.trim();
     let bare = bare_title(title);
     (title.is_empty() || !bare.is_empty()).then_some(bare)
 }
-
 /// Normalize an optional ComicVine series reference to the bare volume id:
 /// `"4050-<id>"`, a bare numeric string and a JSON integer are equivalent.
 fn de_opt_volume_id<'de, D>(deserializer: D) -> Result<Option<i32>, D::Error>
@@ -443,7 +439,11 @@ pub async fn import_issue(
         );
         // An existing member already occupies a slot, so its move target
         // cannot exceed the item count; appending resolves one past the end.
-        let target = if already_member { target.min(items.len() as i32) } else { target };
+        let target = if already_member {
+            target.min(items.len() as i32)
+        } else {
+            target
+        };
         insert_into_reading_order(&tx, order_id, thread_id, target).await?;
         // Count after the write: a joined thread already in the order is
         // moved, not duplicated.

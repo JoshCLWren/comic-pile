@@ -114,7 +114,9 @@ async fn reader_recommit_cannot_restore_unlinked_global_mapping_and_editor_overr
         .await
         .expect("disposable PostgreSQL required");
     let _db = crate::test_support::reset_for_test(&state).await;
-    let mut connection = crate::db::checkout(&state).await.expect("database connection");
+    let mut connection = crate::db::checkout(&state)
+        .await
+        .expect("database connection");
     seed(&connection).await;
 
     // An ordinary reader re-commits after the unlink: the personal link is
