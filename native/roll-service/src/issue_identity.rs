@@ -2601,6 +2601,7 @@ async fn do_cbl_adoption_commit(
     crate::queue::lock_queue(&tx, user_id)
         .await
         .map_err(CommitErr::Db)?;
+    crate::comicvine_corrections::lock_corrections(&tx).await.map_err(CommitErr::Db)?;
     // Lock reader row (Python lock_reader): serialize list writes per reader.
     tx.run_execute("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", &[&user_id])
         .await

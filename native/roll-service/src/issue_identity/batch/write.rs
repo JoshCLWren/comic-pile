@@ -118,19 +118,3 @@ pub(super) async fn load(
     Ok(result)
 }
 
-pub(super) async fn confirm(tx: &impl DbExec, pairs: &[(i32, i32)]) -> Result<(), CommitErr> {
-    if pairs.is_empty() {
-        return Ok(());
-    }
-    let (ids, external): (Vec<_>, Vec<_>) = pairs.iter().copied().unzip();
-    tx.run_execute(
-        "INSERT INTO issue_external_identity_mappings
-        (issue_id,external_identity_id,status,evidence_source,evidence_json,created_at,updated_at)
-        SELECT DISTINCT issue,ext,'confirmed','cbl_adoption_commit','{}'::jsonb,NOW(),NOW()
-        FROM unnest($1::int[],$2::int[]) u(issue,ext) ON CONFLICT DO NOTHING",
-        &[&ids, &external],
-    )
-    .await
-    .map_err(failure)?;
-    Ok(())
-}

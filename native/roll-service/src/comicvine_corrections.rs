@@ -12,6 +12,8 @@
 //! existing confirmed global identity. That path reuses the canonical mapping
 //! without provider calls, reconfirmation or a new authoritative write.
 
+mod batch;
+pub(crate) use batch::attach_batch;
 mod issue;
 mod series;
 
@@ -296,8 +298,8 @@ pub async fn unlink_issue_identity(
         let mapping_id: i32 = global.get(0);
         tx.execute(
             "UPDATE global_comicvine_issue_mappings \
-             SET status = 'unresolved', updated_at = now() WHERE id = $1",
-            &[&mapping_id],
+             SET status = 'unresolved', decided_by_user_id=$2, decided_at=now(), provenance_source='manual_unlink', updated_at = now() WHERE id = $1",
+            &[&mapping_id,&actor],
         )
         .await
         .map_err(db::query_error)?;

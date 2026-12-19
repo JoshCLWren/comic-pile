@@ -152,6 +152,10 @@ pub(super) async fn materialize_adoption_entries_tx(
         }
         result.adopted_issue_ids.push(id);
     }
-    write::confirm(tx, &pairs).await?;
+    crate::comicvine_corrections::attach_batch(tx, ctx.user_id, &pairs, "cbl_adoption_commit")
+        .await.map_err(|err| match err {
+            crate::ApiError::Conflict(detail) => CommitErr::Stale(detail),
+            other => CommitErr::Db(other),
+        })?;
     Ok(result)
 }
