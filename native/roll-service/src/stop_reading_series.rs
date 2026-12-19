@@ -44,7 +44,7 @@ use std::sync::Arc;
     tag = "queue-exclusions",
     operation_id = "stop_reading_series",
     // Kept byte-identical to the committed snapshot while the event-loop
-    // lane cannot rebuild it; the exact-head drift guard compares the
+    // lane cannot rebuild it; the current-commit drift guard compares the
     // generated contract with frontend/src/generated/openapi.json.
     summary = "Documentation-only operation for the stop-reading-series custom method.",
     request_body = StopReadingSeriesRequest,
@@ -278,7 +278,7 @@ pub async fn stop_reading_series(
     tag = "queue-exclusions",
     operation_id = "resume_reading_series",
     // Kept byte-identical to the committed snapshot while the event-loop
-    // lane cannot rebuild it; the exact-head drift guard compares the
+    // lane cannot rebuild it; the current-commit drift guard compares the
     // generated contract with frontend/src/generated/openapi.json.
     summary = "Documentation-only operation for the resume-reading-series custom method.",
     request_body = ResumeReadingSeriesRequest,

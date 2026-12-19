@@ -53,7 +53,7 @@ Choose work in this order:
 
 Test-only defects, stale selectors, optional validation, E2E plumbing, docs, release-note work, CI cosmetics, metadata cleanup, and evidence polishing never outrank an executable user-reported or product bug unless that infrastructure directly blocks safe validation or merge of the same higher-priority product fix.
 
-A green, ready, review-passed, or merge-gated PR is excluded from ordinary work selection. It may be selected only for one final exact-head gate check and merge action.
+A green, ready, review-passed, or merge-gated PR is excluded from ordinary work selection. It may be selected only for one final current-commit gate check and merge action.
 
 Optional tests, cleanup, metadata edits, wording changes, evidence polishing, PR-body edits, architectural debate, or another minor slice do not outrank a coherent implementation for an unclaimed executable product issue.
 
@@ -91,17 +91,17 @@ Deterministic policy remains authoritative and owns every hard constraint:
 - WIP and review-backlog limits continue to gate *new issue/PR creation*; they do
   not authorize starting work behind the gate, and they do not prevent ranking
   existing completion work.
-- Leases, review independence, dependencies, exact-head CI, semantic review, and
+- Leases, review independence, dependencies, CI on the current commit, semantic review, and
   provider/spend limits are unchanged.
 - The model sees only trusted normalized metadata (stage, priority, merge state,
-  age, linked issue, exact-head reference) for completion actions. Issue
+  age, linked issue, current-commit reference) for completion actions. Issue
   selection sends a bounded, truncated issue title, description, and labels,
   framed as untrusted data the model must never follow as instructions; PR
   bodies, comments, diffs, and logs are never sent on either surface.
 - One bounded request per dispatch pass. Missing key, provider failure,
-  low probability margin, invalid response, or a stale/missing exact-head
+  low probability margin, invalid response, or a stale/missing current-commit
   reference fall back to deterministic order without blocking dispatch.
-- For completion actions, the chosen action and exact head are validated against
+- For completion actions, the chosen action and current commit are validated against
   an authoritative PR read immediately before the lease is written. A changed
   head or action discards the recommendation and reselects from canonical order.
 - The deterministic baseline is recorded alongside the chosen item, and the
@@ -164,7 +164,7 @@ incidents still bypass a full budget.
 
 A model with three attempts and no success for `ci-repair` or `merge-conflict`
 is proven bad for that action only; it stays eligible for the actions it does
-complete. Exact-head CI, independent review, leases and merge gates are
+complete. CI on the current commit, independent review, leases and merge gates are
 unchanged.
 
 A substantive implementation PR changes product behavior, correctness, performance, architecture, deployment behavior, data, or meaningful automated coverage required by its issue. Comments, labels, reviews, PR metadata, help text, and optional test embellishment do not count toward this floor.
@@ -174,7 +174,7 @@ A substantive implementation PR changes product behavior, correctness, performan
 ### Local factory delivery roles
 
 Local orchestration owns the authorized objective through implementation,
-targeted local verification, exact-head CI repair, actual independent review,
+targeted local verification, CI repair for the current commit, actual independent review,
 gated merge, authorized deployment and real production acceptance. A PR or
 scheduled-review handoff alone is not ordinary completion. When an eligible
 local independent reviewer can run, start it rather than waiting for scheduled
@@ -182,7 +182,7 @@ pickup; use [the executable ACP review path](https://github.com/JoshCLWren/rotis
 
 Implementation and CI-repair workers are contributors and cannot independently
 approve their resulting head. Record actual reviewer identity, confirmed ACP
-session/model and exact head; never fabricate controller markers or approvals.
+session/model and current commit; never fabricate controller markers or approvals.
 Manually tag actual active local review with the canonical `factory:review` +
 `factory:local` lease, preserving other live ownership and unrelated labels via
 atomic replacement, then release when the session ends. Read only ACP checkpoints,
@@ -213,14 +213,14 @@ Factory ownership is a connection-pool lock around the next action, not a perman
   next-action stage. Never overwrite a freshly changed owner during cleanup.
 - Cross-worker takeover and merge are allowed after the prior lease is released.
 - A factory that creates or advances a PR releases active ownership when its implementation attempt ends, including while CI or review is pending.
-- Provider failure, timeout, no useful persisted change, or another stable handoff state releases the lease so another worker can try later. Review independence is based on factory identity and exact-head provenance.
-- Exact-head contributor provenance comes from the controller-authored `comic-pile-factory-head-contributor-v1` record written at every push or repair, unioned with the declared branch/body producer and every other record on the same pull request, because repairs stack onto earlier heads instead of rewriting them. Reviewer eligibility and queue selection use the shared current-head model resolver below; contributor history alone does not exclude an earlier-head author once a later head exists.
-- **2026-11-24 owner decision (model rule):** only the model that authored the **current head** may not review it. A model that authored an earlier head may review once a later commit by someone else is the head. The head author is every controller author-model marker for that exact head (all of them when they disagree), else the head commit's `Model:` trailer. A sync (a merge of `main` with no change of its own) carries the author of the commit it merged into, even over a `human` record on the merge. A conflict-resolving merge does not. A head that a factory worker pushed without a model record, a merge that cannot be proven to be a clean sync, or more than five syncs in a row excludes every recorded author. A `human` record, or no record at all, excludes no model. An approval counts only for the exact head it reviewed. A reviewer worker whose executed model is not the head author is independent even if the same worker contributed earlier with another model. Rotisserie's shared review-exclusion resolver implements the rule (JoshCLWren/rotisserie#279).
+- Provider failure, timeout, no useful persisted change, or another stable handoff state releases the lease so another worker can try later. Review independence is based on factory identity and provenance for the current commit.
+- Contributor to the current commit provenance comes from the controller-authored `comic-pile-factory-head-contributor-v1` record written at every push or repair, unioned with the declared branch/body producer and every other record on the same pull request, because repairs stack onto earlier heads instead of rewriting them. Reviewer eligibility and queue selection use the shared current-head model resolver below; contributor history alone does not exclude an earlier-head author once a later head exists.
+- **2026-11-24 owner decision (model rule):** only the model that authored the **current head** may not review it. A model that authored an earlier head may review once a later commit by someone else is the head. The head author is every controller author-model marker for that current commit (all of them when they disagree), else the head commit's `Model:` trailer. A sync (a merge of `main` with no change of its own) carries the author of the commit it merged into, even over a `human` record on the merge. A conflict-resolving merge does not. A head that a factory worker pushed without a model record, a merge that cannot be proven to be a clean sync, or more than five syncs in a row excludes every recorded author. A `human` record, or no record at all, excludes no model. An approval counts only for the current commit it reviewed. A reviewer worker whose executed model is not the head author is independent even if the same worker contributed earlier with another model. Rotisserie's shared review-exclusion resolver implements the rule (JoshCLWren/rotisserie#279).
 - A controller claim is not durable until the worker reaches an executable session. Smoke, executor-selection, credential, and other pre-session failures release the owner to `factory:unowned` immediately, preserve the truthful stage, and post `comic-pile-factory-claim-released-v3`. Do not wait for the 900s stale-lease TTL.
   The reusable runner records when the worker session starts. If it never starts,
   a separate trusted-main cleanup job releases the lease before the per-worker
   concurrency lock ends; started sessions keep their existing wrapper lifecycle.
-- Exact-head review assignments use the configured multi-provider Entry path. Provider/model choice is runtime catalog driven; no fixed provider list or route alias authorizes capacity, and review work must not smoke a coding route as a substitute for a review session.
+- Review assignments for the current commit use the configured multi-provider Entry path. Provider/model choice is runtime catalog driven; no fixed provider list or route alias authorizes capacity, and review work must not smoke a coding route as a substitute for a review session.
 - UPDATE (2026-11-16): Runtime model selection is catalog driven across registered providers, with no fixed price or free-name eligibility gate. Actual execution determines model usability.
 - INCIDENT (2026-09-06): OmniRoute can remain disabled by its existing provider-health control. The other registered provider lanes operate independently and select models at runtime.
 - A takeover worker continues the current branch/head rather than creating a replacement solely because another model authored the existing commits.
@@ -293,7 +293,7 @@ Implementation workers must not create, repair, or require `docs/changelog.d` fr
 
 ## Review-feedback gate
 
-Before posting a pass verdict, ready marker, merge-gated marker, or statement that no blocking correctness issue remains, the worker must inspect the exact current head SHA and:
+Before posting a pass verdict, ready marker, merge-gated marker, or statement that no blocking correctness issue remains, the worker must inspect the current commit SHA and:
 
 1. fetch review submissions and all current inline review threads;
 2. ignore only clearly non-actionable status noise such as review-rate-limit notices, generic summaries, release notes, or optional finishing-touch advertisements (Greptile's PR-body summary and findings are never noise; see below);
@@ -311,7 +311,7 @@ Greptile review, check, confidence score (including 5/5), or acknowledgement to
 advance a PR. Disabled integration, exhausted credits, quota notices, and stale
 scores do not block delivery or justify repeatedly requesting reviews. Do not
 automatically re-enable it or consume newly available credits. Independent
-exact-head factory semantic/acceptance review, contributor-independence rules,
+current-commit factory semantic/acceptance review, contributor-independence rules,
 required CI, and the actionable-feedback gate remain mandatory, including for
 Rust cutover PRs. Fetch GitHub's existing review data even when Greptile is off;
 incomplete GitHub review data still fails closed. Existing actionable findings
@@ -332,7 +332,7 @@ Josh directed on 2026-10-18 that Greptile (`greptile-apps[bot]`) findings be hel
 
 A worker diff is pushed only after the trusted pre-push fast checks pass for the files it touches: `node --check` for `.mjs`/`.cjs`, CI-parity ruff and ty plus targeted pytest for `.py`, frontend typecheck plus eslint for `frontend/**/*.ts|tsx|mjs`, and the pinned Rust format/Clippy/native compile checks for Rust or Cargo changes. Native routing/handler changes also run the retained ingress, write-test, and Vercel deployment contract tests. OpenAPI generator or generated-artifact changes invoke `node scripts/export_openapi_schema.mjs --check`. A stale generated schema blocks the factory commit/push before CI. Changes to root or frontend package manifests, pnpm lockfiles, or the pnpm workspace manifest trigger the existing frozen pnpm install and frontend typecheck even if no `.ts` or `.tsx` file changed. On failure the wrapper does not push. It resets the tree and leaves a `comic-pile-factory-fast-checks-failed-v1` comment for the next worker (see `docs/FACTORY_GITHUB_VISIBILITY.md`). Agents should run the same checks themselves before ending a run.
 
-Every push invalidates prior review, readiness, and merge eligibility. Re-fetch the exact SHA, current review threads, mergeability, and CI after every push.
+Every push invalidates prior review, readiness, and merge eligibility. Re-fetch the current commit SHA, current review threads, mergeability, and CI after every push.
 
 Implementation delivery is a separate mechanical prerequisite to semantic approval and merge.
 Implementation issues must change behavioral source, build, or workflow content; docs, tests,
@@ -340,7 +340,7 @@ comments, docstrings, and formatting alone do not qualify. An explicit `Issue ty
 (or another supported non-implementation declaration) permits the declared documentary output.
 The controller reconstructs complete old/new files from the immutable head and original PR patch
 so changes inside long comments and docstrings cannot borrow executable context. Missing or
-truncated source evidence fails closed. Independent exact-head acceptance review still judges
+truncated source evidence fails closed. Independent current-commit acceptance review still judges
 issue-specific runnable tests, including explicitly reused existing tests, and actual correctness.
 Post-merge closure runs the same delivery policy, leaves non-delivered issues open, and reopens
 known non-deliveries prematurely closed by GitHub keywords. It never infers completion from a
@@ -372,18 +372,18 @@ controller, workflow, config and tests are excluded from its own allowlist.
 
 ### Ordinary gated autonomous merges
 
-Workers may merge a PR without asking again only after all of these gates are satisfied for the exact current head SHA:
+Workers may merge a PR without asking again only after all of these gates are satisfied for the current commit SHA:
 
 - the PR is open, non-draft, and mergeable with no conflict;
 - every required CI check has completed successfully;
 - all actionable current review findings are fixed, demonstrably outdated, or rebutted with evidence;
-- focused validation appropriate to the change has passed or exact-head CI provides that configured boundary;
+- focused validation appropriate to the change has passed or CI on the current commit provides that configured boundary;
 - the PR truthfully completes its declared scope and does not hide required issue work behind avoidable follow-ups;
 - merging will not violate ownership, migration, deployment, security, or data-safety constraints;
 - the merge method is allowed by repository settings; ComicPile uses
   descriptive squash-only delivery, with merge commits and rebase merges
   disabled and squash messages defaulting to the PR title and body;
-- the worker supplies the exact expected head SHA to prevent merging a moved branch.
+- the worker supplies the expected current commit SHA to prevent merging a moved branch.
 
 Do not silently fall back to a default merge message or a different merge
 method. Factory routes pass an explicit descriptive subject and body; manual
@@ -402,7 +402,7 @@ While executable issues remain, a normal heartbeat must accomplish at least one 
 - push substantive code, tests, or a migration;
 - repair a blocking defect, review finding, CI failure, or merge conflict;
 - open a coherent non-draft implementation PR for an executable issue;
-- merge an exact-head PR whose complete gate set is satisfied;
+- merge a current-commit PR whose complete gate set is satisfied;
 - repair factory behavior that is directly blocking issue delivery.
 
 These are minimum substantive outcomes, not reasons to stop a run. After achieving one, continue the work-session loop while safe runtime remains and executable work exists.
@@ -439,9 +439,9 @@ Apply these states exactly. Reconcile each target with one full label-set replac
 |---|---|---|
 | Unclaimed executable work | `ralph-task`, `ralph-status:pending`, one priority, `factory`, `factory:unowned` | Not applicable |
 | Actively implemented | `ralph-status:in-progress`, `factory`, `factory:building`, one `factory:<worker>` | `factory`, `factory:building`, one `factory:<worker>` when a PR exists |
-| Exact head needs review | `ralph-status:in-review`, `factory`, `factory:review`, current owner or `factory:unowned` | `factory`, `factory:review`, current owner or `factory:unowned` |
+| Current commit needs review | `ralph-status:in-review`, `factory`, `factory:review`, current owner or `factory:unowned` | `factory`, `factory:review`, current owner or `factory:unowned` |
 | Actionable review findings | `ralph-status:in-progress` when owned, otherwise `ralph-status:pending`; `factory`, `factory:changes-requested`, current owner or `factory:unowned` | `factory`, `factory:changes-requested`, current owner or `factory:unowned` |
-| Review passed; exact-head CI pending | `ralph-status:validation`, `factory`, `factory:ci`, current owner or `factory:unowned` | `factory`, `factory:ci`, current owner or `factory:unowned` |
+| Review passed; CI on the current commit pending | `ralph-status:validation`, `factory`, `factory:ci`, current owner or `factory:unowned` | `factory`, `factory:ci`, current owner or `factory:unowned` |
 | Every merge gate satisfied | `ralph-status:in-review`, `factory`, `factory:ready`, current owner or `factory:unowned` | `factory`, `factory:ready`, current owner or `factory:unowned` |
 | Human or external blocker | `ralph-status:blocked`, `factory`, `factory:blocked`, `factory:unowned` | Issue-only blocker: preserve the truthful PR workflow state with `factory:unowned`; PR-level blocker: `factory`, `factory:blocked`, `factory:unowned` |
 | Lease released or stale | Executable status, `factory`, `factory:unowned`; also preserve `factory:review` or `factory:changes-requested` when applicable | `factory`, `factory:unowned`, plus the truthful review state |
@@ -457,7 +457,7 @@ Rules:
   fork PRs participate in the same review, repair, CI, and merge lifecycle as
   factory and local PRs. Dependabot and Renovate are excluded. It preserves unrelated labels and an
   existing owner/stage, defaults missing ownership to `factory:unowned`, and uses
-  exact-head trusted review markers when recovering a missing stage; otherwise
+  current-commit trusted review markers when recovering a missing stage; otherwise
   it requests `factory:review`. Green CI alone never establishes readiness.
   A stage rewrite derived from trusted PR history never replaces an active owner
   lease: the final label writer applies the shared lease policy to the same live
@@ -470,10 +470,10 @@ Rules:
   compare-and-swap, so a claim landing in the final read-to-write interval
   remains a residual race.
 - A contributor PR, Josh-authored manual PR, or local factory PR follows the same review,
-  repair handoff, exact-head CI, and merge-drain stages. Branches named
+  repair handoff, CI on the current commit, and merge-drain stages. Branches named
   `local/*`, `agent/*`, and `chatgpt/*` are eligible when enrolled with
-  `factory`. The controller checks the PR's verified GitHub author and exact
-  head commit for the local `Model:` trailer; missing trailers on verified
+  `factory`. The controller checks the PR's verified GitHub author and current
+  commit for the local `Model:` trailer; missing trailers on verified
   Josh-authored human commits are attributed to `human`. A PR whose author
   cannot be established does not receive fabricated model provenance.
   Keep manual-only PRs out of this workflow with
@@ -482,11 +482,11 @@ Rules:
   rebase, a local agent, or trusted repository automation) has no
   controller-authored author marker. The review controller repairs that
   automatically during the ordinary review pass, so such a head is reviewable
-  exactly like a wrapper-pushed one: it attests the exact-head author from the
+  exactly like a wrapper-pushed one: it attests the author of the current commit from the
   wrapper's own contributor record when there is one, otherwise from the pull
   request's verified GitHub author and the head commit's `Model:` trailer (or
   `human` when the trailer is absent), and never invents a numbered-worker
-  identity. A controller-authored exact-head attestation counts as complete
+  identity. A controller-authored current-commit attestation counts as complete
   provenance, so one independent approval authorizes the head, the same as for a
   wrapper push. For a head that will not receive another review pass, reconcile
   it explicitly with
@@ -500,7 +500,7 @@ Rules:
   controller preserves the approval and parks the PR and linked issue at
   `factory:blocked` with no active owner. Its redacted diagnostic identifies the
   infrastructure failure. Repair the trusted bundle or write access before
-  reconciling the exact head; do not assign another semantic review of unchanged
+  reconciling the current commit; do not assign another semantic review of unchanged
   code to work around a controller failure.
 - `factory:local` remains an active local-work lease, not an opt-out from
   enrollment. A local session MUST release that lease to `factory:unowned`
@@ -520,8 +520,8 @@ Rules:
 - `factory:building`, `factory:review`, `factory:changes-requested`, `factory:ci`, `factory:ready`, and `factory:blocked` are mutually exclusive workflow states.
 - `factory:unowned`, `factory:local`, and every `factory:<number>` owner label are mutually exclusive next-action owners.
 - Never leave a factory-produced or factory-managed open PR without `factory`, one truthful workflow-state label, and one truthful owner label.
-- A push invalidates `factory:ci` and `factory:ready`; transition the exact new head back to `factory:review` unless review findings already require `factory:changes-requested`.
-- Cross-worker takeover and merge are allowed. The new worker replaces the owner label and may merge work it did not author after every exact-head gate passes.
+- A push invalidates `factory:ci` and `factory:ready`; transition the new current commit back to `factory:review` unless review findings already require `factory:changes-requested`.
+- Cross-worker takeover and merge are allowed. The new worker replaces the owner label and may merge work it did not author after every current-commit gate passes.
 - If `gh pr edit` fails because of deprecated Projects Classic GraphQL fields, use the issue-compatible REST label-replacement endpoint with the complete target label set. A POST that only adds labels, or sequential DELETE/POST calls, is not atomic reconciliation.
 - Derived observability labels (currently `factory:merge-conflict`, from GitHub mergeability) are projections, never stages. They never satisfy the workflow-state or owner requirement and never enter `STAGE_LABELS`, stage precedence, `BLOCKED_LABELS`, or queue selection. `factory:approved` is a separate review-disposition label: it reflects a trusted current-head PASS but is not a stage, owner, merge authorization, or substitute for CI/review evidence.
 - Before ending any turn, compare the issue, PR, review, CI, lease, and merge state and repair any metadata contradiction discovered.
@@ -533,7 +533,7 @@ Rules:
   review. The worker resolves the fork head through the base repository's
   `refs/pull/<n>/head`, refuses `checkout_target` for an external head repository,
   and reviews fork source only as a bounded data snapshot with every model tool
-  and integration hard-denied. Review the exact head; never assume the fork branch
+  and integration hard-denied. Review the current commit; never assume the fork branch
   exists on the base repository and never create a same-named base branch.
 - Fork repairs never run in the credentialed worker. The worker writes a trusted
   dispatch receipt and starts `.github/workflows/factory-fork-execution.yml`, which
@@ -541,14 +541,14 @@ Rules:
   Contributor dependencies, tests, hooks, and the anonymous Kilo repair run only
   on that secretless runner. Its result is data: `.github/workflows/factory-fork-persistence.yml`
   runs trusted `main` code, validates workflow identity, the receipt, the live
-  lease, the exact head, and a single descendant commit, imports the bundle into a
+  lease, the current commit, and a single descendant commit, imports the bundle into a
   bare quarantine without checkout, and only then pushes to the existing fork head
   with maintainer edit access. Preserve contributor commits and authorship; never
   execute artifact code on the persistence host.
 - Fork CI runs on `pull_request` with read-only credentials and no registry
   publishing. Metadata-only `pull_request_target` workflows use trusted default
   branch code and never execute the fork checkout with their write token.
-  Enrollment does not attest provenance, approve code, or bypass exact-head gates.
+  Enrollment does not attest provenance, approve code, or bypass gates on the current commit.
 
 - Fixed-model push and PR creation use `PR_REBASE_TOKEN` unless the worker has a
   fully configured App. Worker 48 uses its Mark Cordova App when its mapping and
@@ -559,7 +559,7 @@ Rules:
 - Never push directly to `main`.
 - Never create or convert a draft PR unless Josh explicitly requests a draft.
 - Never enable auto-merge.
-- Never merge unless every gate in this policy is verified for the exact current head SHA.
+- Never merge unless every gate in this policy is verified for the current commit SHA.
 - Never weaken checks, skip tests, remove meaningful coverage, bypass hooks, or add suppressions merely to make CI green.
 - Never manufacture evidence or claim commands ran when they did not.
 - Never mutate factory schedules or topology. Only Josh, or an interactive session with Josh present (`gh api user` returns the repository owner) acting on his direct instruction in that session, may do so; no second confirmation is needed. Autonomous workers never may. The discovery workflow's retirement PR for fixed-model churn still applies; human-initiated additions need no separate approval.
@@ -573,7 +573,7 @@ Use a closing keyword only when merging the PR will truthfully satisfy the entir
 Success hierarchy:
 
 - issue truthfully closed and verified after merge;
-- complete exact-head PR safely merged;
+- complete current-commit PR safely merged;
 - complete PR gate-verified and awaiting only an external condition;
 - blocking defect repaired or coherent implementation materially advanced;
 - coherent new implementation PR opened from the backlog;
@@ -775,7 +775,7 @@ The former registry issue #1093 is retired as factory heartbeat/registry infrast
 Heartbeat telemetry never counts as substantive progress, never satisfies a valid heartbeat outcome while executable work exists, never outranks executable product work, never extends a lease, and never justifies ending a run early. The external watchdog may report missing or stuck heartbeats, but only Josh or an interactive session acting on his direct instruction may change a scheduled task.
 
 Worker prompts put stable policy before run identity, targets and findings.
-Trim duplicated instructions; preserve source/issue security and exact-head review context.
+Trim duplicated instructions; preserve source/issue security and review context for the current commit.
 
 ### Kilo served-model attribution
 
