@@ -35,11 +35,7 @@ import {
   type RollLandingAnnouncement,
 } from './rollLandingTypes'
 
-export {
-  ROLL_ACTION_ANNOUNCE_MS,
-  ROLL_SETTLE_TIMEOUT_MS,
-  type RollLandingAnnouncement,
-} from './rollLandingTypes'
+export { ROLL_ACTION_ANNOUNCE_MS, ROLL_SETTLE_TIMEOUT_MS, type RollLandingAnnouncement } from './rollLandingTypes'
 
 interface UseRollActionsParams {
   state: RollPageState & RollPageStateSetters
@@ -318,7 +314,6 @@ export function useRollActions({
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
-  /** Unverified rerolls suppress the passed series; definite failures restore Rate (#7387). */
   interface FailOfferOptions {
     suppressPending?: boolean
     restorePending?: boolean
@@ -339,8 +334,7 @@ export function useRollActions({
       const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
       if (pending) {
         void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
-        // enterRatingView clears the error; keep this failure detail visible.
-        setErrorMessage(message)
+        setErrorMessage(message) // enterRatingView clears it; keep the failure visible.
       }
     }
   }
@@ -364,8 +358,7 @@ export function useRollActions({
     if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
     if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
     clearSequence()
-    // A reroll steps the die, so the pre-command mapping cannot depict its
-    // winner. Keep it only for a plain Roll; reroll rebuilds it after await (#7387).
+    // Reroll steps the die; only a plain Roll uses the pre-command mapping (#7387).
     const idlePresentation = { faceArt: getFaceArt(), sides: getDieSides() }
     const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
     launchRef.current = drawLaunch
@@ -387,9 +380,7 @@ export function useRollActions({
       const response = passedThreadId === undefined
         ? await rollMutation.mutate()
         : await rerollMutation.mutate(passedThreadId)
-      // The committed write already published the stepped die and refreshed
-      // the scoped reads: rebuild the presentation here, never from the old
-      // mapping, so a newly exposed winner still lands (#7387).
+      // Rebuild from the committed die, never the old mapping (#7387).
       const presentation = isReroll
         ? { faceArt: getFaceArt(), sides: response.die_size }
         : idlePresentation
@@ -400,8 +391,7 @@ export function useRollActions({
             ?? resolveCommittedRerollLanding(snapshot, response)
         : resolveRollLandingSequence(snapshot, response))
       if (sequence == null || sequence.steps.length === 0) {
-        // Never seed pending from an unpresentable response; a committed
-        // reroll still keeps the passed series suppressed (#7387).
+        // Never seed pending from an unpresentable response (#7387).
         failOffer('The roll result could not be matched to a die face. Please roll again.', {
           suppressPending: isReroll,
         })
@@ -440,8 +430,7 @@ export function useRollActions({
         return
       }
       console.error(isReroll ? 'Roll Again failed:' : 'Roll failed:', error)
-      // A definite failure never committed: restore the rating view so the
-      // reader can retry; only unverified offers stay suppressed (#7387).
+      // Definite failure: restore Rate for retry; unverified stays suppressed (#7387).
       failOffer(detail || (isReroll ? 'Failed to roll again' : 'Failed to roll'), {
         restorePending: isReroll,
       })

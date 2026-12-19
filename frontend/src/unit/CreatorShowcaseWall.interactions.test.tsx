@@ -266,6 +266,11 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
 
+    act(() => {
+      vi.advanceTimersByTime(15000)
+    })
+    const pending = screen.getByTestId('creator-exhibit-staging')
+
     rerender(
       <QueryWrapper>
         <MemoryRouter>
@@ -281,6 +286,9 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
         </MemoryRouter>
       </QueryWrapper>,
     )
+    expect(pending).not.toBeInTheDocument()
+    await loadImages(pending)
+    expect(screen.queryByTestId('creator-exhibit-staging')).toBeNull()
     expect(screen.getByTestId('creator-showcase-wall')).not.toHaveClass('hidden')
     act(() => {
       vi.advanceTimersByTime(30000)
