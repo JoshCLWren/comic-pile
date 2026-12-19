@@ -7,7 +7,7 @@
  */
 import { act, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DiceFaceArt } from '../components/diceTypes'
+import type { Dice3DProps, DiceFaceArt } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
 
 // Capture the renderer's `onPreviewFace` bridge through the RollDiceButton
@@ -18,7 +18,7 @@ const previewBridge: PreviewBridge = {
   onPreviewFace: null,
 }
 
-function StubDie({ onPreviewFace }: { onPreviewFace?: (face: number | null) => void }) {
+function StubDie({ onPreviewFace }: Pick<Dice3DProps, 'onPreviewFace'>) {
   previewBridge.onPreviewFace = onPreviewFace ?? null
   return null
 }
