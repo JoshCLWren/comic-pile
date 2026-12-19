@@ -3,9 +3,6 @@ on:
   schedule:
     - cron: '*/15 * * * *'
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Fixed Model Factory Dispatcher"]
-    types: [completed]
   push:
     branches: [main]
     paths:
@@ -18,11 +15,14 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: factory-status-pages-${{ github.event_name == 'push' && 'push' || 'refresh' }}
-  # Retain queued runs: without this, a newer push replaces a queued push run
-  # and drops its Pages deployment.
-  queue: max
-  cancel-in-progress: false
+  # Push runs carry a Pages deployment, so each main commit gets its own group
+  # and cannot be superseded or dropped by a newer run. Refresh runs share one
+  # group and cancel-in-progress replaces any superseded run, leaving only the
+  # newest pending; the 15m schedule already covers freshness, so the
+  # dispatcher-completion trigger is gone (it was the main source of redundant
+  # 3m runs).
+  group: factory-status-pages-${{ github.event_name == 'push' && github.sha || 'refresh' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 jobs:
   rotisserie:
     cache-mode: read
