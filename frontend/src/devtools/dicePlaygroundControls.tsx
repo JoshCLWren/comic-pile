@@ -62,7 +62,7 @@ function ControlLabel({ label }: { label: string }) {
   )
 }
 
-function SliderControl({
+export function SliderControl({
   label,
   value,
   min,
@@ -105,7 +105,7 @@ function SliderControl({
   )
 }
 
-function ToggleControl({
+export function ToggleControl({
   label,
   checked,
   onChange,
@@ -141,7 +141,7 @@ function ToggleControl({
   )
 }
 
-function ColorControl({
+export function ColorControl({
   label,
   value,
   onChange,
@@ -178,7 +178,7 @@ function ColorControl({
   )
 }
 
-function SelectControl({
+export function SelectControl({
   label,
   value,
   onChange,
