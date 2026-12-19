@@ -16,7 +16,7 @@ import {
 } from './rateTransition'
 
 /** Presentation-only pause after a real settle, never a substitute for it. */
-export const SETTLED_PRESENTATION_MS = 180
+export const SETTLED_PRESENTATION_MS = 700
 /** Bounded frames to wait for the reverse target face to become visible. */
 const REVERSE_TARGET_MAX_FRAMES = 12
 
@@ -158,7 +158,7 @@ export function useRateTransition({
     const paintedUrl = readDieFaceCoverSrc(face)
     const paintedFeatureFallback = paintedUrl !== null && paintedUrl === coverUrlForHeroFallback(heroUrl)
     const warmUrl = paintedFeatureFallback ? paintedUrl : readyCoverUrl(heroUrl) ?? paintedUrl
-    const rect = skipMotion ? null : readDieRect(face)
+    const rect = readDieRect(face)
     warmUrlRef.current = warmUrl
     originalReadyRef.current = false
     setWarmCover(warmUrl)
@@ -168,20 +168,27 @@ export function useRateTransition({
     if (heroUrl != null && heroUrl !== warmUrl && !paintedFeatureFallback) {
       void upgradeWarmCover(heroUrl, generation)
     }
-    if (!rect || !warmUrl) {
-      // Missing art, hidden die or reduced motion still reaches the exact Rate
-      // result; only the decorative expansion is skipped.
+
+    // If the settled face is not visible there is nothing readable to hold on.
+    if (!rect) {
       enter(token, face)
       setStage('rating')
       return
     }
 
+    // Keep the settled face readable before revealing the pick (#7388). The
+    // decorative cover flight is optional; the pause is not.
+    const canFly = !skipMotion && !!warmUrl
     forwardUrlRef.current = warmUrl
     forwardRectRef.current = rect
-    setFlight({ url: warmUrl, rect })
+    if (canFly) setFlight({ url: warmUrl, rect })
     setStage('settled')
     timersRef.current.push(window.setTimeout(() => {
-      setStage('expanding')
+      if (canFly) {
+        setStage('expanding')
+      } else {
+        setStage('rating')
+      }
       paramsRef.current.onSettledEnter(token, face)
     }, SETTLED_PRESENTATION_MS))
   }, [clearScheduled, readyCoverUrl, upgradeWarmCover])

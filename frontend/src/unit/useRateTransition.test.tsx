@@ -115,17 +115,31 @@ describe('Rate transition (#6031)', () => {
     expect(hook.result.current.flight).toBeNull()
   })
 
-  it('skips the decorative flight for reduced motion and missing art', () => {
+  it('skips the decorative flight for reduced motion but keeps the settled pause (#7388)', () => {
     const reduced = setup({ reducedMotion: true })
     act(() => { reduced.hook.result.current.beginSettledPresentation(2, 4, identity) })
-    expect(reduced.onSettledEnter).toHaveBeenCalledWith(2, 4)
+    expect(reduced.onSettledEnter).not.toHaveBeenCalled()
+    expect(reduced.hook.result.current.stage).toBe('settled')
     expect(reduced.hook.result.current.flight).toBeNull()
 
+    act(() => { vi.advanceTimersByTime(SETTLED_PRESENTATION_MS) })
+    expect(reduced.onSettledEnter).toHaveBeenCalledWith(2, 4)
+    expect(reduced.hook.result.current.stage).toBe('rating')
+    expect(reduced.hook.result.current.flight).toBeNull()
+  })
+
+  it('skips the decorative flight when cover art is missing but keeps the settled pause (#7388)', () => {
     const missing = setup({ art: [{ face: 4, issueId: 404, threadId: 44, coverUrl: null }] })
-    geometry.faceImages.get(4)?.remove()
+    // No painted face image and no cover art: the die face is still visible
+    // (rect exists from canvas), so the pause must remain readable.
     act(() => { missing.hook.result.current.beginSettledPresentation(3, 4, identity) })
-    expect(missing.onSettledEnter).toHaveBeenCalledWith(3, 4)
+    expect(missing.onSettledEnter).not.toHaveBeenCalled()
+    expect(missing.hook.result.current.stage).toBe('settled')
     expect(missing.hook.result.current.flight).toBeNull()
+
+    act(() => { vi.advanceTimersByTime(SETTLED_PRESENTATION_MS) })
+    expect(missing.onSettledEnter).toHaveBeenCalledWith(3, 4)
+    expect(missing.hook.result.current.stage).toBe('rating')
   })
 
   it('enters Rate directly when the projected face is hidden', () => {
