@@ -192,8 +192,20 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     const addBtn = page.getByRole('button', { name: /add series/i }).first()
     await addBtn.click()
 
+    // The advisory duplicate check and the parsed-issue preview both land
+    // asynchronously and change the dialog's height above the submit button.
+    // A pointer click dispatched while that layout settles can press and
+    // release on different elements, so the browser never synthesizes the
+    // click and the form is never submitted (main CI 50414343489). Settle both
+    // renders before clicking; every assertion below stays unchanged.
+    const duplicateCheckResponse = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === '/api/v2/threads:checkDuplicates'
+      && response.request().method() === 'POST')
     await page.locator('#create-thread-title').fill('Mobile Created Thread')
     await page.locator('#create-thread-issues').fill('1-3')
+    await duplicateCheckResponse
+    await expect(page.getByTestId('potential-duplicate-checking')).toHaveCount(0)
+    await expect(page.getByTestId('issue-parse-breakdown')).toBeVisible()
 
     // Prove the write before asserting the render (#7302). A rejected create
     // keeps this dialog open carrying its own inline error, so the failing
