@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
-import { act, render as rtlRender, screen, within } from '@testing-library/react'
+import { act, render as rtlRender, screen, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

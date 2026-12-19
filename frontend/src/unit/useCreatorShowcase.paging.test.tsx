@@ -3,7 +3,7 @@
  * exhibition instead of looping one fixed batch. The traversal hook and the
  * slideshow are driven together the way AmbientCoverGallery wires them.
  */
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useMemo, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

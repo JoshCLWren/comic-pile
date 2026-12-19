@@ -4,7 +4,7 @@
  * so the compact status line can sit immediately below it and the dice stage
  * keeps the viewport. The rating header never carries the Filters control.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 

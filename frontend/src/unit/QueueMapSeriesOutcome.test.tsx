@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
 import QueueMapSeriesOutcome from '../components/QueueMapSeriesOutcome'
 import type { SeriesMappingCommitResponse } from '../services/api-series-mapping'

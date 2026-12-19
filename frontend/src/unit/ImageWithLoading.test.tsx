@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, waitFor, act, fireEvent } from '@testing-library/react'
+import { render, waitFor, act, fireEvent } from '../test/renderWithQueryClient'
 import ImageWithLoading from '../components/ImageWithLoading'
 import { resetCoverImageCacheForTests } from '../utils/coverImageSource'
 

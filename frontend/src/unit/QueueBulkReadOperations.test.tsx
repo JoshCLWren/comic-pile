@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import QueueBulkReadOperations from '../pages/QueuePage/QueueBulkReadOperations'
 import { writeBulkReadReceipt } from '../hooks/useBulkReadOperations'
