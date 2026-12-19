@@ -1,0 +1,348 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
+import { RollStage } from '../pages/RollPage/components/RollStage'
+import { queryKeys } from '../query/queryKeys'
+import api from '../services/api'
+import type {
+  CreatorShowcaseIssue,
+  CreatorShowcaseResponse,
+  CreatorShowcaseScene,
+} from '../services/api-creators'
+import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'
+
+const originalAdapter = api.defaults.adapter
+let ledger: NetworkLedger
+let queryClient: QueryClient
+
+const COVERAGE = {
+  rated_issues_total: 12,
+  rated_issues_with_creator_metadata: 12,
+  ratings_complete: true,
+  read_unrated_issues_total: 0,
+  read_unrated_issues_with_creator_metadata: 0,
+  read_unrated_complete: true,
+  unread_issues_total: 0,
+  unread_issues_with_creator_metadata: 0,
+  upcoming_complete: true,
+}
+
+class FakeMediaQueryList extends EventTarget implements MediaQueryList {
+  onchange: MediaQueryList['onchange'] = null
+  constructor(
+    public matches: boolean,
+    readonly media: string,
+  ) {
+    super()
+  }
+  addListener(): void {}
+  removeListener(): void {}
+}
+
+function mockMatchMedia(matches: (query: string) => boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => new FakeMediaQueryList(matches(query), query)),
+  )
+}
+
+function cover(id: number): string {
+  return `https://comicvine.gamespot.com/a/uploads/original/1/${id}.jpg`
+}
+
+function sceneIssue(id: number, title: string): CreatorShowcaseIssue {
+  return {
+    issue_id: id,
+    issue_number: String(id % 100),
+    thread_id: Math.floor(id / 100),
+    thread_title: title,
+    effective_rating: 4,
+    cover_url: cover(id),
+  }
+}
+
+function makeScene(key: string, name: string, count: number, base: number): CreatorShowcaseScene {
+  return {
+    canonical_creator_key: key,
+    display_name: name,
+    average_rating: 4.5,
+    ratings_count: count,
+    credited_roles: ['writer'],
+    coverage: COVERAGE,
+    issues: Array.from({ length: count }, (_, index) =>
+      sceneIssue(base + index, `${name} Series`),
+    ),
+  }
+}
+
+function makeShowcase(scenes: CreatorShowcaseScene[]): CreatorShowcaseResponse {
+  return { scenes, fallback: { issues: [] }, seed: 1, next_page_token: null }
+}
+
+function QueryWrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+}
+
+function renderWall(
+  showcase: CreatorShowcaseResponse | null,
+  props: Partial<Parameters<typeof AmbientCoverGallery>[0]> = {},
+) {
+  return render(
+    <QueryWrapper>
+      <MemoryRouter>
+        <AmbientCoverGallery variant="wall" showcase={showcase} ownerId={7} {...props} />
+      </MemoryRouter>
+    </QueryWrapper>,
+  )
+}
+
+async function loadImages(root: ParentNode = document) {
+  for (const image of Array.from(root.querySelectorAll('img'))) {
+    fireEvent.load(image)
+  }
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
+
+function setVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+}
+
+const SCENE_A = makeScene('creator:a', 'Creator A', 6, 100)
+const SCENE_B = makeScene('creator:b', 'Creator B', 6, 200)
+const SCENE_C = makeScene('creator:c', 'Creator C', 6, 300)
+
+describe('CreatorShowcaseWall interactions (#7225)', () => {
+  beforeEach(() => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    ledger = installNetworkLedger(api)
+    mockMatchMedia((query) => query === '(min-width: 768px)')
+    setVisibility('visible')
+    class DeliveringResizeObserver implements ResizeObserver {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(): void {
+        // SAFETY: the exhibit canvas reads only contentRect; this stub entry carries that field.
+        const entries = [{ contentRect: { width: 1200, height: 700 } } as ResizeObserverEntry]
+        this.callback(entries, this)
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', DeliveringResizeObserver)
+  })
+
+  afterEach(() => {
+    expect(ledger.unhandled().filter((request) => request !== 'GET /api/v2/auth/csrf')).toEqual([])
+    api.defaults.adapter = originalAdapter
+    queryClient.clear()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    setVisibility('visible')
+  })
+
+  it('advances 15 seconds after the visible scene commits, not before', async () => {
+    vi.useFakeTimers()
+    renderWall(makeShowcase([SCENE_A, SCENE_B]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(14999)
+    })
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+  })
+
+  it('supports rapid next/previous and manual advance while explicitly paused', async () => {
+    vi.useFakeTimers()
+    renderWall(makeShowcase([SCENE_A, SCENE_B, SCENE_C]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator C' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous creator' }))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }))
+    act(() => {
+      vi.advanceTimersByTime(30000)
+    })
+    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator C' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Play slideshow' })).toBeInTheDocument()
+  })
+
+  it('pauses on hover and focus and resumes after leaving', async () => {
+    vi.useFakeTimers()
+    renderWall(makeShowcase([SCENE_A, SCENE_B]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    const wall = screen.getByTestId('creator-showcase-wall')
+
+    fireEvent.mouseEnter(wall)
+    act(() => {
+      vi.advanceTimersByTime(30000)
+    })
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    fireEvent.mouseLeave(wall)
+    act(() => {
+      vi.advanceTimersByTime(15000)
+    })
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+
+    fireEvent.focus(screen.getByRole('link', { name: 'Creator B' }))
+    act(() => {
+      vi.advanceTimersByTime(30000)
+    })
+    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    fireEvent.blur(screen.getByRole('link', { name: 'Creator B' }))
+  })
+
+  it('uses immediate atomic swaps under reduced motion and still allows manual navigation', async () => {
+    vi.useFakeTimers()
+    mockMatchMedia((query) => query === '(prefers-reduced-motion: reduce)')
+    renderWall(makeShowcase([SCENE_A, SCENE_B]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByTestId('ambient-cover-canvas')).not.toHaveClass('creator-exhibit-enter')
+
+    act(() => {
+      vi.advanceTimersByTime(30000)
+    })
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByTestId('ambient-cover-canvas')).not.toHaveClass('creator-exhibit-enter')
+  })
+
+  it('keeps the held wall through a roll and pauses while hidden or suspended', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1200)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(700)
+    queryClient.setQueryData(queryKeys.creators.showcase(), makeShowcase([SCENE_A, SCENE_B]))
+    const pool = [{ id: 1, title: 'Alpha', issue_id: 100 }]
+    const dieSlot = (
+      <button type="button" data-testid="measured-die">
+        die
+      </button>
+    )
+    const { rerender } = render(
+      <QueryWrapper>
+        <MemoryRouter>
+          <RollStage
+            pool={pool}
+            cardByIssueId={new Map()}
+            dieSlot={dieSlot}
+            selectedThreadId={null}
+            isRolling={false}
+            ownerId={7}
+            onThreadClick={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryWrapper>,
+    )
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+
+    rerender(
+      <QueryWrapper>
+        <MemoryRouter>
+          <RollStage
+            pool={pool}
+            cardByIssueId={new Map()}
+            dieSlot={dieSlot}
+            selectedThreadId={null}
+            isRolling
+            ownerId={7}
+            onThreadClick={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryWrapper>,
+    )
+    expect(screen.getByTestId('creator-showcase-wall')).not.toHaveClass('hidden')
+    act(() => {
+      vi.advanceTimersByTime(30000)
+    })
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+
+    setVisibility('hidden')
+    act(() => {
+      vi.advanceTimersByTime(30000)
+    })
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    setVisibility('visible')
+
+    rerender(
+      <QueryWrapper>
+        <MemoryRouter>
+          <RollStage
+            pool={pool}
+            cardByIssueId={new Map()}
+            dieSlot={dieSlot}
+            selectedThreadId={null}
+            isRolling={false}
+            ownerId={7}
+            onThreadClick={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryWrapper>,
+    )
+    act(() => {
+      vi.advanceTimersByTime(15000)
+    })
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+  })
+
+  it('resets the wall and staged art on account switch', async () => {
+    const { rerender } = renderWall(makeShowcase([SCENE_A]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+
+    rerender(
+      <QueryWrapper>
+        <MemoryRouter>
+          <AmbientCoverGallery
+            variant="wall"
+            showcase={makeShowcase([SCENE_B])}
+            ownerId={8}
+          />
+        </MemoryRouter>
+      </QueryWrapper>,
+    )
+    expect(screen.queryByRole('link', { name: 'Creator A' })).toBeNull()
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+  })
+
+  it('shows the ordinary backdrop with no caption when no creator qualifies', async () => {
+    renderWall(makeShowcase([]))
+    expect(screen.getByTestId('creator-showcase-wall')).toBeInTheDocument()
+    expect(screen.queryByTestId('creator-showcase-meta')).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByTestId('ambient-cover-tile')).toBeNull()
+    expect(screen.queryByTestId('ambient-cover-canvas')).toBeNull()
+  })
+})

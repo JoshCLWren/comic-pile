@@ -8,29 +8,16 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        // #5716/#5715: AIP-136 stateless collection custom methods are the
-        // only live preview surfaces; #5958 retired their v1 aliases.
-        .route(
-            "/api/v2/seriesMappings:preview",
-            post(catalog_series_mapping_preview::preview_series_mappings_v2),
-        )
+    router.merge(
+        catalog_series_mapping_preview::contract_routes()
+            .split_for_parts()
+            .0,
+    )
 }
 
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(crate::catalog_series_mapping_preview::preview_series_mappings_v2_documentation,),
-    components(schemas(
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewRequest,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewResponse,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewRow,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewScope,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewCounts,
-        crate::catalog_series_mapping_preview::SeriesMappingPreviewProviderSeries,
-    ))
-)]
-struct CatalogSeriesMappingPreviewDoc;
-
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <CatalogSeriesMappingPreviewDoc as utoipa::OpenApi>::openapi()
+    // Handler-derived contract (#6760): the handler owns its documentation, so
+    // this family registers the same contract it mounts; the `HTTPBearer`
+    // scheme is declared by the canonical runtime contract this merges into.
+    catalog_series_mapping_preview::contract_routes().into_openapi()
 }

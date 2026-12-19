@@ -282,7 +282,7 @@ it('pages and searches the whole saved collection beyond the bounded first summa
   await waitFor(() => expect(cardCalls()).toHaveLength(1))
   expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [10, 20, 30, 40] })
 
-  const search = screen.getByLabelText('Search saved Reading Lists by name')
+  const search = screen.getByLabelText('Search lists I follow')
   await user.type(search, 'hellboy')
   expect(await screen.findByText(/1 of 13 lists match/)).toBeVisible()
   expect(screen.queryByRole('link', { name: /Gotham Noir CBL/ })).not.toBeInTheDocument()
@@ -293,6 +293,26 @@ it('pages and searches the whole saved collection beyond the bounded first summa
   expect(await screen.findByText('13 saved lists')).toBeVisible()
   expect(screen.queryByRole('link', { name: /Hellboy Omnibus CBL/ })).not.toBeInTheDocument()
   expect(screen.getAllByRole('link')).toHaveLength(6)
+})
+
+it('offers a safely encoded Discover search when no followed list matches', async () => {
+  listResponder = () => ({
+    data: [{
+      id: 7,
+      name: 'Green Lantern Corps',
+      description: null,
+      mode: 'loose',
+      issue_count: 0,
+      updated_at: '2026-12-03T00:00:00Z',
+    }],
+  })
+  const user = userEvent.setup()
+  mount(<ReadingListIndexGallery />)
+  const search = await screen.findByLabelText('Search lists I follow')
+  await user.type(search, 'Green & Lantern #1')
+  const link = await screen.findByRole('link', { name: 'Search Discover for ‘Green & Lantern #1’' })
+  expect(link).toHaveAttribute('href', '/reading-lists?view=discover&q=Green+%26+Lantern+%231')
+  expect(screen.getByRole('button', { name: 'Clear search' })).toBeVisible()
 })
 
 it('distinguishes an unavailable summary from an actual zero-read list', async () => {
@@ -337,4 +357,57 @@ it('distinguishes an unavailable summary from an actual zero-read list', async (
   expect(within(unavailable).queryByRole('progressbar')).not.toBeInTheDocument()
   const zeroReads = screen.getByRole('link', { name: /Genuine zero reads/ })
   expect(within(zeroReads).getByText('0 / 1 read')).toBeVisible()
+})
+
+it('shows imported titles without confusing same-name runs or changing personal names', async () => {
+  const raw = '[DC] [2021-2022] Supergirl_ Woman of Tomorrow by Tom King'
+  const title = 'Supergirl: Woman of Tomorrow by Tom King'
+  const personalNote = 'My reading plan for winter'
+  const run: CustomCBLListItem = {
+    id: 71, name: raw, catalog_name: raw, description: null, mode: 'strict',
+    issue_count: 15, active_count: 15, read_count: 15, updated_at: '',
+  }
+  const lists: CustomCBLListItem[] = [
+    run,
+    { ...run, id: 72, issue_count: 106, active_count: 106, read_count: 0, mode: 'loose',
+      description: 'Preserved from existing Reading Plan 20; owned issue references only.' },
+    { ...run, id: 73, name: '[DC] My_List', catalog_name: null, description: personalNote },
+  ]
+  listResponder = () => ({ data: lists })
+  mount(<ReadingListIndexGallery />)
+  const links = await screen.findAllByRole('link', { name: /Supergirl:/ })
+  expect(links.map((link) => link.getAttribute('href'))).toEqual(['/reading-lists/71', '/reading-lists/72'])
+  for (const link of links) {
+    expect(within(link).getByRole('heading', { name: title })).toBeVisible()
+    expect(within(link).getByText('DC · 2021–2022')).toBeVisible()
+  }
+  expect(within(links[0]).getByText('15 / 15 read')).toBeVisible()
+  expect(within(links[0]).getByText('Strict order')).toBeVisible()
+  expect(within(links[1]).getByText('0 / 106 read')).toBeVisible()
+  expect(within(links[1]).getByText('Loose order')).toBeVisible()
+  expect(screen.getByRole('heading', { name: '[DC] My_List' })).toBeVisible()
+  expect(screen.getByText(personalNote)).toBeVisible()
+  expect(screen.queryByText(/Preserved from existing Reading Plan/)).not.toBeInTheDocument()
+  expect(screen.queryByText('Saved Reading List')).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Saved Reading Lists' })).not.toBeInTheDocument()
+
+  const user = userEvent.setup()
+  const search = screen.getByRole('searchbox')
+  for (const needle of ['Supergirl_', 'Supergirl:']) {
+    await user.clear(search)
+    await user.type(search, needle)
+    expect(screen.getAllByRole('link')).toHaveLength(2)
+    expect(screen.queryByText('[DC] My_List')).not.toBeInTheDocument()
+  }
+  expect(run.name).toBe(raw)
+  expect(readerCalls()).toHaveLength(0)
+})
+
+it('carries the catalog title into the detail heading without rewriting a personal rename', () => {
+  const raw = '[DC] [2021-2022] Supergirl_ Woman of Tomorrow by Tom King'
+  mount(<ReadingListHero view={reader({ name: raw, catalog_name: raw })} cardsByIssue={new Map()} />)
+  expect(screen.getByRole('heading', { name: 'Supergirl: Woman of Tomorrow by Tom King' })).toBeVisible()
+  cleanup()
+  mount(<ReadingListHero view={reader({ name: '[DC] My_List', catalog_name: null })} cardsByIssue={new Map()} />)
+  expect(screen.getByRole('heading', { name: '[DC] My_List' })).toBeVisible()
 })
