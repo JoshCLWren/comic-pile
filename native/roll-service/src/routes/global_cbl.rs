@@ -14,9 +14,6 @@ pub(crate) fn contract_routes() -> OpenApiRouter<Arc<crate::AppState>> {
             crate::global_cbl::api::list_global_cbl_definitions
         ))
         .routes(utoipa_axum::routes!(
-            crate::global_cbl::api::get_reading_list_shared_definition
-        ))
-        .routes(utoipa_axum::routes!(
             crate::global_cbl::api::get_global_cbl_definition,
             crate::global_cbl::api::edit_global_cbl_definition
         ))
