@@ -220,7 +220,7 @@ async fn v2_auth_ingress_is_canonical_and_retired_auth_aliases_are_404() {
 
 #[tokio::test]
 async fn guest_demo_ingress_needs_no_auth_or_database_state() {
-    let mut router = app();
+    let mut router = probe_ingress(test_build_info());
     let response = router
         .call(
             Request::builder()
@@ -231,16 +231,27 @@ async fn guest_demo_ingress_needs_no_auth_or_database_state() {
         .await
         .expect("guest demo response");
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.headers().get("x-comicpile-api-runtime").unwrap(),
-        "rust"
-    );
+    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
     let body: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 1024 * 1024).await.unwrap())
             .unwrap();
     assert_eq!(body["title"], "Sample: The Dark Knight Returns (Demo)");
     assert_eq!(body["result"], 4);
     assert!(body.get("user_id").is_none());
+
+    let head = router
+        .call(
+            Request::builder()
+                .method("HEAD")
+                .uri("/api/v2/demo-roll")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("guest demo HEAD response");
+    assert_eq!(head.status(), StatusCode::OK);
+    assert_eq!(head.headers()["x-comicpile-api-runtime"], "rust");
+    assert!(to_bytes(head.into_body(), 1024).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -267,10 +278,7 @@ async fn v2_issue_read_ingress_reaches_rust_and_requires_auth() {
             "{uri} must require auth and reach Rust, got {}",
             response.status()
         );
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime").unwrap(),
-            "rust"
-        );
+        assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
         let bytes = to_bytes(response.into_body(), 8192)
             .await
             .expect("body bytes");
@@ -312,10 +320,7 @@ async fn v2_issue_read_state_ingress_reaches_rust_and_requires_auth() {
             "{method} {uri} must require auth and reach Rust, got {}",
             response.status()
         );
-        assert_eq!(
-            response.headers().get("x-comicpile-api-runtime").unwrap(),
-            "rust"
-        );
+        assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
         let bytes = to_bytes(response.into_body(), 8192)
             .await
             .expect("body bytes");
@@ -401,7 +406,7 @@ async fn cbl_adoption_paths_reach_rust_ingress_and_never_hit_json_404() {
             response.status()
         );
         assert_eq!(
-            response.headers().get("x-comicpile-api-runtime").unwrap(),
+            response.headers()["x-comicpile-api-runtime"],
             "rust",
             "{method} {uri} runtime header"
         );
@@ -438,10 +443,7 @@ async fn cbl_sources_discover_ingress_reaches_rust_and_requires_auth() {
         "cbl-sources discover must reach Rust ingress, not the 404 fallback, got {}",
         response.status()
     );
-    assert_eq!(
-        response.headers().get("x-comicpile-api-runtime").unwrap(),
-        "rust"
-    );
+    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
     let bytes = to_bytes(response.into_body(), 8192)
         .await
         .expect("body bytes");

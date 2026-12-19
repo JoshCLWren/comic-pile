@@ -19,7 +19,7 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // Handler-derived contract (#6765, landed on main as #6979): the demo
     // read registers from its served handler; the schema doc keeps
     // `DemoRoll` published explicitly as the former central list did.
-    let mut doc = crate::demo::contract_routes().into_openapi();
+    let mut doc = crate::demo::contract_routes::<Arc<AppState>>().into_openapi();
     doc = doc.merge_from(<DemoDoc as utoipa::OpenApi>::openapi());
     doc
 }
