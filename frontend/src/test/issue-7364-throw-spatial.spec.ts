@@ -204,6 +204,61 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('throw-result')).toHaveAttribute('data-face', '1')
     })
 
+    test('projects a readable contact and rebound against a fixed backdrop', async ({ page }, testInfo) => {
+      test.skip(viewport.name !== 'phone')
+      await page.addInitScript(() => { Math.random = () => 0.37 })
+      const root = await openPlayground(page, { sides: 6, fixture: 'art' })
+      const shadow = root.locator('[data-die-contact-shadow]')
+      const resting = await probeSilhouetteBounds(page, root)
+      if (!resting) throw new Error('Missing resting silhouette')
+      const diameter = resting.maxY - resting.minY
+      await testInfo.attach('start', { body: await page.screenshot(), contentType: 'image/png' })
+
+      await page.clock.install()
+      const now = await page.evaluate(() => Date.now())
+      await page.clock.pauseAt(new Date(now + 60000))
+      const frames: Array<{ opacity: number; at: number; x: number; y: number }> = []
+      let contactBottom: number | undefined
+      let reboundBottom: number | undefined
+      const { settledIndex } = await runThrow(page, 1, async (sample, phase) => {
+        if (phase === 'settled' || !(await shadow.isVisible())) return
+        const opacity = Number(await shadow.evaluate((node) => getComputedStyle(node).opacity))
+        const box = await shadow.boundingBox()
+        if (box) frames.push({ at: sample.at, opacity, x: box.x, y: box.y })
+        // Retain positive evidence on a passing run; automatic video/trace
+        // retention only applies when the regression lane fails.
+        const peakSeen = frames.some((frame) => frame.opacity >= 0.86)
+        const names = testInfo.attachments.map((attachment) => attachment.name)
+        const evidence = opacity >= 0.86 && !names.includes('contact')
+          ? 'contact'
+          : peakSeen && opacity < 0.49 && !names.includes('rebound') ? 'rebound' : null
+        if (evidence) {
+          await testInfo.attach(evidence, { body: await page.screenshot(), contentType: 'image/png' })
+          const silhouette = await probeSilhouetteBounds(page, root)
+          if (evidence === 'contact') contactBottom = silhouette?.maxY
+          if (evidence === 'rebound') reboundBottom = silhouette?.maxY
+          await testInfo.attach(evidence + '-projection', {
+            body: JSON.stringify({ frameMs: sample.at, resting, silhouette, contactAnchor: box }),
+            contentType: 'application/json',
+          })
+        }
+      })
+      expect(settledIndex).toBeGreaterThan(0)
+      expect(diameter).toBeGreaterThan(20)
+      const peak = frames.reduce<(typeof frames)[number] | undefined>(
+        (best, frame) => !best || frame.opacity > best.opacity ? frame : best, undefined,
+      )
+      if (!peak) throw new Error('The rendered backdrop never receives an impact')
+      expect(peak.opacity).toBeGreaterThanOrEqual(0.86)
+      if (contactBottom === undefined || reboundBottom === undefined) throw new Error('Missing impact silhouettes')
+      expect((contactBottom - reboundBottom) / diameter).toBeGreaterThan(0.025)
+      expect(frames.some((frame) => frame.at > peak.at && frame.opacity < 0.49)).toBe(true)
+      expect(frames.every((frame) => Math.abs(frame.x - peak.x) < 1 && Math.abs(frame.y - peak.y) < 1)).toBe(true)
+      await expect(shadow).toBeHidden()
+      await expect(root).toHaveAttribute('data-settled-face', '1')
+      await testInfo.attach('rest', { body: await page.screenshot(), contentType: 'image/png' })
+    })
+
     test('special-symbol throw settles on the exact face within stage bounds', async ({ page }) => {
       await page.addInitScript(() => { Math.random = () => 0.37 })
       // Face 5 is a typed Roll Again face on the actions fixture; the special
