@@ -1,5 +1,10 @@
 //! Release follows managed from a Reading List.
 //!
+//! Following a ComicVine volume is a property of a reader-owned Reading List
+//! and an owned Thread, not of the retired Reading Plan product. These
+//! operations expose that ownership by Reading List id; no public request or
+//! response here carries a Plan id.
+//!
 //! A follow belongs to the thread (`thread_release_follows`, #7406; see
 //! `thread_follow` for following straight from a thread). These list-keyed
 //! operations create and show follows whose `append_list_id` is the list, so

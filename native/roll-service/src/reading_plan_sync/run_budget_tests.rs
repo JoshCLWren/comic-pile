@@ -376,7 +376,9 @@ async fn thread_only_follow_imports_issues_without_appending_to_any_list() {
     assert_eq!(report.successful_sources, 1);
     assert_eq!(report.created_issues, 2);
 
-    let connection = crate::db::checkout(&state).await.expect("verify connection");
+    let connection = crate::db::checkout(&state)
+        .await
+        .expect("verify connection");
     let issue_count: i64 = connection
         .query_one(
             "SELECT COUNT(*)::bigint FROM issues WHERE thread_id = 740601",

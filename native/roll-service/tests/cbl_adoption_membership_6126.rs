@@ -1,12 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Regression for #6509 (Part of #3677): CBL adoption commit must write only
-//! canonical Reading List membership with provenance and leave legacy Plan
-//! nodes and reading_plan_issues untouched.
+//! Regression for #6509 (Part of #3677): CBL adoption commit writes only
+//! canonical Reading List membership with provenance.
 //!
-//! Per #3677 and the owner directive of 2026-11-27, CBL adoption must no
-//! longer write or execute legacy Plans: adoption and released-issue sync
-//! write only canonical Reading List membership with source provenance. The
-//! legacy `reading_plan_issues` table is no longer maintained.
+//! Per #3677 and the owner directive of 2026-11-27, CBL adoption no longer
+//! writes or executes legacy Plans: adoption and released-issue sync write
+//! only canonical Reading List membership with source provenance.
 
 use axum::{
     body::{to_bytes, Body},
@@ -78,42 +76,9 @@ async fn user_id_for(state: &Arc<AppState>, username: &str) -> i32 {
     row.get(0)
 }
 
-/// Full content of the three legacy Plan tables, ordered so any insert,
-/// update, reassignment or delete shows up as a changed snapshot.
-async fn legacy_snapshot(conn: &tokio_postgres::Client) -> (String, String, String) {
-    let plans: String = conn
-        .query_one(
-            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
-             FROM continuity_plans t",
-            &[],
-        )
-        .await
-        .expect("continuity_plans snapshot")
-        .get(0);
-    let issues: String = conn
-        .query_one(
-            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.plan_id, t.occurrence_id), '[]'::jsonb)::text
-             FROM reading_plan_issues t",
-            &[],
-        )
-        .await
-        .expect("reading_plan_issues snapshot")
-        .get(0);
-    let sources: String = conn
-        .query_one(
-            "SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text
-             FROM reading_plan_sources t",
-            &[],
-        )
-        .await
-        .expect("reading_plan_sources snapshot")
-        .get(0);
-    (plans, issues, sources)
-}
-
 /// #6509: CBL adoption commit writes only canonical Reading List membership
-/// with provenance and leaves legacy Plan nodes and reading_plan_issues untouched.
-/// The canonical Reading List (custom_cbl_entries) is the sole authority.
+/// with provenance. The canonical Reading List (custom_cbl_entries) is the
+/// sole authority.
 #[tokio::test]
 async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     let (state, _db) = database().await;
@@ -169,27 +134,6 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     .await
     .expect("seed owned issue for confirmed identity");
 
-    // Legacy Plan sentinels: a successful adoption must leave every one of
-    // these rows byte-for-byte unchanged (no create, update, reassignment or
-    // membership write).
-    conn.batch_execute(&format!(
-        r#"
-        INSERT INTO continuity_plans
-          (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-        VALUES
-          (650920, {user_id}, 'Legacy sentinel', 'informational',
-           '[{{"id":"sentinel","node_type":"issue","ref_id":650911}}]'::json,
-           '[]'::json, NOW(), NOW());
-        INSERT INTO reading_plan_issues
-          (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
-        VALUES (650920, 'sentinel-occurrence', 650911, 'default', 0, 'Legacy sentinel');
-        INSERT INTO reading_plan_sources (plan_id, raw_source_path, recorded_at)
-        VALUES (650920, 'custom-cbl:650999', NOW());
-        "#
-    ))
-    .await
-    .expect("seed legacy Plan sentinels");
-    let before = legacy_snapshot(&conn).await;
     drop(conn);
 
     // Commit the adoption with both entries included.
@@ -241,14 +185,6 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
         "canonical reading list must have 2 entries: {entries:?}"
     );
 
-    // All three legacy Plan tables are untouched: no new Plan, no node update,
-    // no membership row and no source bridge.
-    let after = legacy_snapshot(&conn).await;
-    assert_eq!(
-        after, before,
-        "adoption must not create, update or reassign legacy Plan storage"
-    );
-
     // The canonical source link carries provenance and the committed issue set.
     let link = conn
         .query_one(
@@ -283,8 +219,7 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     drop(conn);
 
     // An explicit canonical update (version-guarded) excludes the second
-    // position. It must reconcile only this source's canonical entries and
-    // still leave every legacy Plan row untouched.
+    // position. It must reconcile only this source's canonical entries.
     let (update_status, updated) = authed_json(
         &state,
         "POST",
@@ -306,11 +241,6 @@ async fn cbl_adoption_commit_writes_only_canonical_list_membership_6509() {
     assert_eq!(updated["custom_cbl_list_id"], list_id, "{updated}");
     assert_eq!(updated["list_version"], 2, "{updated}");
     let conn = db::checkout(&state).await.expect("verify update");
-    assert_eq!(
-        legacy_snapshot(&conn).await,
-        before,
-        "an explicit canonical update must not touch legacy Plan storage"
-    );
     let remaining: i64 = conn
         .query_one(
             "SELECT COUNT(*)::bigint FROM custom_cbl_entries WHERE list_id = $1",

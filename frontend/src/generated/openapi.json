@@ -14311,6 +14311,7 @@
             ]
           },
           "list_id": {
+            "description": "Reading List that also receives released issues, when the follow was\nmade from a list. `None` for follows created from the thread.",
             "format": "int32",
             "type": [
               "integer",
@@ -14357,7 +14358,6 @@
         },
         "required": [
           "source_id",
-          "list_id",
           "thread_id",
           "external_identity_id",
           "provider_volume_id",

@@ -748,15 +748,6 @@ async fn group_detail_reports_canonical_linked_lists_6509() {
     )
     .await
     .unwrap();
-    // A legacy Plan node referencing the group must be ignored (#6509).
-    conn.execute(
-        "INSERT INTO continuity_plans (user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at) \
-         VALUES ($1, 'Legacy node plan', 'informational', \
-                 '[{\"node_type\":\"crossover\",\"ref_id\":424242}]'::json, '[]'::json, now(), now())",
-        &[&user_id],
-    )
-    .await
-    .unwrap();
     drop(conn);
 
     let (status, body) = send(
