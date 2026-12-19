@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   computeThrowSpatialBounds,
   createThrowSpatialLanding,
@@ -6,52 +6,58 @@ import {
   getThrowTumbleSpatialVelocity,
   sampleThrowSpatialLanding,
 } from '../../components/diceThrowSpatial'
-import { createDiceLaunchContext, resolveThrowLandingDuration, getThrowInitialVelocity } from '../../components/diceThrowMotion'
-import { quaternionFromEuler } from '../../components/diceThrowMotion'
+import {
+  createDiceLaunchContext,
+  getThrowInitialVelocity,
+  quaternionFromEuler,
+  resolveThrowLandingDuration,
+} from '../../components/diceThrowMotion'
 import { getSettledFaceRotation } from '../../components/diceMotion'
 
-describe('spatial profile diagnostic', () => {
-  it('prints the production-geometry flight for the stubbed spec seed', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.37)
-    const launch = createDiceLaunchContext(0, 0)
-    const seed = resolveThrowSeedSafe(launch)
-    console.log('launch', JSON.stringify(launch), 'resolvedSeed', seed)
+describe('spatial depth degeneracy diagnostic', () => {
+  it('counts seeds with no toward-camera or no away-camera phase', () => {
     const bounds = computeThrowSpatialBounds(1.56, 4, 1)
-    console.log('bounds', JSON.stringify(bounds))
-    const sides = 6
-    const responseAt = 144
-    const start = getThrowTumbleSpatialPosition(responseAt, sides, launch, bounds)
-    const velocity = getThrowTumbleSpatialVelocity(responseAt, sides, launch, bounds)
-    const remaining = 500 - responseAt
-    const target = getSettledFaceRotation(5, sides, null)
-    const duration = resolveThrowLandingDuration(
-      remaining,
-      quaternionFromEuler({ x: 0, y: 0, z: 0 }),
-      target,
-      getThrowInitialVelocity(sides, launch),
-      sides,
-      launch,
-    )
-    console.log('start', JSON.stringify(start), 'velocity', JSON.stringify(velocity), 'duration', duration)
-    const plan = createThrowSpatialLanding(start, velocity, duration, sides, launch, bounds)
-    console.log('waves', JSON.stringify(plan.waves), 'bounce', plan.bounce)
-    const rows: string[] = []
-    for (let t = 0; t <= 144; t += 16) {
-      const p = getThrowTumbleSpatialPosition(t, sides, launch, bounds)
-      rows.push(`tumble t=${t} x=${p.x.toFixed(4)} y=${p.y.toFixed(4)} z=${p.z.toFixed(4)}`)
+    let noToward = 0
+    let noAway = 0
+    let total = 0
+    const examples: number[] = []
+    for (let i = 0; i < 400; i += 1) {
+      const entropy = (i + 0.5) / 400
+      const launch = createDiceLaunchContext(0, 0, entropy)
+      const sides = 6
+      const responseAt = 144
+      const start = getThrowTumbleSpatialPosition(responseAt, sides, launch, bounds)
+      const velocity = getThrowTumbleSpatialVelocity(responseAt, sides, launch, bounds)
+      const target = getSettledFaceRotation(5, sides, null)
+      const duration = resolveThrowLandingDuration(
+        500 - responseAt,
+        quaternionFromEuler({ x: 0, y: 0, z: 0 }),
+        target,
+        getThrowInitialVelocity(sides, launch),
+        sides,
+        launch,
+      )
+      const plan = createThrowSpatialLanding(start, velocity, duration, sides, launch, bounds)
+      let maxZ = -Infinity
+      let minZ = Infinity
+      for (let t = 0; t <= responseAt; t += 8) {
+        const z = getThrowTumbleSpatialPosition(t, sides, launch, bounds).z
+        maxZ = Math.max(maxZ, z)
+        minZ = Math.min(minZ, z)
+      }
+      for (let t = 0; t <= duration; t += 8) {
+        const z = sampleThrowSpatialLanding(plan, t).z
+        maxZ = Math.max(maxZ, z)
+        minZ = Math.min(minZ, z)
+      }
+      total += 1
+      if (maxZ < 0.01) {
+        noToward += 1
+        if (examples.length < 8) examples.push(Number(entropy.toFixed(3)))
+      }
+      if (minZ > -0.01) noAway += 1
     }
-    for (let t = 0; t <= duration; t += 16) {
-      const p = sampleThrowSpatialLanding(plan, t)
-      rows.push(`landing t=${t} x=${p.x.toFixed(4)} y=${p.y.toFixed(4)} z=${p.z.toFixed(4)}`)
-    }
-    console.log(rows.join('\n'))
+    console.log(`total=${total} noTowardCamera=${noToward} (${((noToward / total) * 100).toFixed(1)}%) noAwayCamera=${noAway} examples=${examples.join(',')}`)
     expect(true).toBe(true)
   })
 })
-
-function resolveThrowSeedSafe(launch: ReturnType<typeof createDiceLaunchContext>): number {
-  // Local re-export to avoid an extra import cycle in the diagnostic only.
-  return resolveThrowSeedImpl(launch)
-}
-
-import { resolveThrowSeed as resolveThrowSeedImpl } from '../../components/diceThrowMotion'
