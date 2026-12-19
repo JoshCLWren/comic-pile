@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { NavigateFunction } from 'react-router-dom'
-import { queryClient } from '../../query/queryClient'
-import { applyRecoveredRollOffer } from '../../query/rollCacheEffects'
 import type { RollResponse } from '../../types'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
-import {
-  reconcileAmbiguousRollOffer,
-  seedRollPendingSelectionFromLastRoll,
-} from '../../hooks/rollMutationReconciliation'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
 import { useRollThreadActions, type RollMutations } from './useRollThreadActions'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import { ratingThreadFromPendingSelection } from './useRollPendingSession'
+import { recoverCommittedReroll, recoverPendingRollOffer } from './rollOfferRecovery'
 import type { ThreadMetadata } from './types'
 import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../components/diceTypes'
 import { createDiceLaunchContext } from '../../components/diceThrowMotion'
@@ -100,23 +95,8 @@ export function useRollActions({
   const { handleThreadClick, handleShufflePool, performShuffle, handleAction, handleSetDie } =
     useRollThreadActions({ state, pendingSelection, navigate, mutations, onSnoozeRefreshFailed })
 
-  async function recoverPendingRollConflict() {
-    // Steady state: the browser-owned selection is the pending source (#6493).
-    const current = pendingSelection?.read() ?? pendingSelection?.selection ?? null
-    if (current) {
-      enterRatingView(current.threadId, current.result, ratingThreadFromPendingSelection(current))
-      return true
-    }
-    // Ambiguous-response recovery only: refetch the scoped resources, then let
-    // the newest roll event in die-state name the winner the lost offer chose.
-    await refetchRollPool()
-    const seeded = pendingSelection
-      ? seedRollPendingSelectionFromLastRoll(queryClient, pendingSelection.userId)
-      : null
-    if (!seeded) return false
-    enterRatingView(seeded.threadId, seeded.result, ratingThreadFromPendingSelection(seeded))
-    return true
-  }
+  const recoverPendingRollConflict = () =>
+    recoverPendingRollOffer({ pendingSelection, enterRatingView }, refetchRollPool)
 
   // A native button disables after the first click re-renders, but two taps in
   // the same tick would otherwise start two roll intervals before that render.
@@ -261,9 +241,11 @@ export function useRollActions({
       token,
       launch: launchRef.current,
     })
-    if (reducedMotion) {
-      // Reduced-motion readers reach the same authoritative sequence without
-      // waiting for decorative frames (#6046).
+    if (reducedMotion && !step.isResolving) {
+      // Reduced-motion readers advance intermediate action landings without
+      // waiting for decorative frames (#6046). The resolving step still waits
+      // for the renderer settle (or the watchdog) so the readable pause before
+      // Rate runs for them too (#7388).
       handleSettled(token, step.face)
     } else {
       settleTimeoutRef.current = setTimeout(
@@ -271,6 +253,40 @@ export function useRollActions({
         ROLL_SETTLE_TIMEOUT_MS,
       )
     }
+  }
+
+  /**
+   * The renderer reported the final face: stop the rolling UI now so the die
+   * reads as settled (not "Rolling…") during the brief readable pause before
+   * the pick is revealed (#7388).
+   */
+  function acknowledgeResolvedSettle(token: number, face: number): boolean {
+    const seq = sequenceRef.current
+    if (seq == null || seq.token !== token) return false
+    const step = seq.steps[seq.stepIndex]
+    if (step == null || step.face !== face || announceTimeoutRef.current !== null) return false
+    if (!isFinalLanding(token)) return false
+    clearSettleTimeout()
+    setIsRolling(false)
+    setRolledResult(face)
+    return true
+  }
+
+  /** Open the pick for a final landing that was already acknowledged. */
+  function revealResolvedSettle(token: number, face: number) {
+    const seq = sequenceRef.current
+    if (seq == null || seq.token !== token) return
+    if (!isFinalLanding(token)) return
+    // The reveal is only valid for the settle that was acknowledged: a stale
+    // token, a different face or a superseded sequence must never open Rate.
+    if (!acknowledgeResolvedSettle(token, face)) return
+    sequenceRef.current = null
+    clearAnnounceTimeout()
+    setLandingAnnouncement(null)
+    // The resolved reroll pick is on screen now: drop the reroll presentation
+    // so the next mount reads the committed die (#7387).
+    clearRerollPresentation()
+    void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
   /**
@@ -305,13 +321,7 @@ export function useRollActions({
       return
     }
 
-    sequenceRef.current = null
-    clearAnnounceTimeout()
-    setLandingAnnouncement(null)
-    clearRerollPresentation()
-    setIsRolling(false)
-    setRolledResult(face)
-    void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
+    revealResolvedSettle(token, face)
   }
 
   interface FailOfferOptions {
@@ -339,19 +349,8 @@ export function useRollActions({
     }
   }
 
-  async function recoverReroll(passedThreadId: number) {
-    const outcome = await reconcileAmbiguousRollOffer(passedThreadId, queryClient, {
-      onCommitted: () => applyRecoveredRollOffer(queryClient),
-    })
-    if (!outcome.committed) return false
-    pendingSelection?.clearForThread(passedThreadId)
-    const winner = pendingSelection
-      ? seedRollPendingSelectionFromLastRoll(queryClient, pendingSelection.userId)
-      : null
-    if (!winner) return false
-    await enterRatingView(winner.threadId, winner.result, ratingThreadFromPendingSelection(winner))
-    return true
-  }
+  const recoverReroll = (passedThreadId: number) =>
+    recoverCommittedReroll({ pendingSelection, enterRatingView }, passedThreadId)
 
   async function playOffer(launchContext?: DiceLaunchContext, passedThreadId?: number) {
     const isReroll = passedThreadId !== undefined
@@ -491,6 +490,8 @@ export function useRollActions({
     spin,
     launch,
     handleSettled,
+    acknowledgeResolvedSettle,
+    revealResolvedSettle,
     isResolvingSettle,
     landingAnnouncement,
   }

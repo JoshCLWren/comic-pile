@@ -471,7 +471,7 @@ export default function RollPage() {
     isRatingView: state.isRatingView,
     pool: pool,
     faceArt: actions.rerollPresentation?.faceArt ?? dieFaceArt,
-    onSettledEnter: (token, face) => actions.handleSettled(token, face),
+    onSettledEnter: (token, face) => actions.revealResolvedSettle(token, face),
   })
 
   // Rolled state is derived from the pending roll itself, not tracked
@@ -725,7 +725,7 @@ export default function RollPage() {
                 isRolling: state.isRolling,
                 dieSlot: (
                   <RollDiceButton
-                    disabled={committedPool.status === 'updating' && committedPool.pool.length === 0}
+                    disabled={(committedPool.status === 'updating' && committedPool.pool.length === 0) || transition.stage === 'settled'}
                     sides={actions.rerollPresentation?.sides ?? displayDie}
                     value={Math.max(1, Math.min(state.rolledResult ?? 1, displayDie))}
                     isRolling={state.isRolling}
@@ -742,6 +742,11 @@ export default function RollPage() {
                         actions.handleSettled(token, face)
                         return
                       }
+                      // Stop the "Rolling…" state now so the settled face is
+                      // readable during the presentation pause before reveal (#7388).
+                      // A rejected settle (wrong token/face or superseded
+                      // sequence) must not start the pause or the reveal.
+                      if (!actions.acknowledgeResolvedSettle(token, face)) return
                       const signal = {
                         face,
                         issueId: actions.spin?.issueId ?? null,

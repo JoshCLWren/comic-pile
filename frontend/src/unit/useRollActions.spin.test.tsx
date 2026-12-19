@@ -5,120 +5,23 @@
  * no random winner and no network. Repeated taps, a rejected offer, a refreshed
  * pool and a missing renderer must all leave the button usable.
  */
-import { act, renderHook } from '@testing-library/react'
+import { act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KeyboardEvent } from 'react'
-import type { NavigateFunction } from 'react-router-dom'
 import {
   ROLL_ACTION_ANNOUNCE_MS,
   ROLL_SETTLE_TIMEOUT_MS,
-  useRollActions,
 } from '../pages/RollPage/useRollActions'
-import { useRollPageState } from '../pages/RollPage/useRollPageState'
-import {
-  readRollPendingSelection,
-  useRollPendingSelectionController,
-  writeRollPendingSelection,
-} from '../state/rollPendingSelection'
+import { readRollPendingSelection } from '../state/rollPendingSelection'
 import type { DiceFaceArt } from '../components/diceTypes'
 import type { RollResponse } from '../types'
 import { cast } from '../utils/cast'
-
-const faceArt: DiceFaceArt[] = Array.from({ length: 6 }, (_, index) => ({
-  face: index + 1,
-  issueId: index === 0 ? 0 : 100 + index,
-  threadId: 900 + index,
-  coverUrl: null,
-  identityLabel: `Fixture ${index + 1}`,
-}))
-
-function rollResponse(threadOffset: number, result: number): RollResponse {
-  return {
-    thread_id: 900 + threadOffset,
-    title: 'Fixture series',
-    issues_remaining: 1,
-    queue_position: 1,
-    die_size: 6,
-    result,
-    offset: 0,
-    snoozed_count: 0,
-    issue_id: threadOffset === 0 ? 0 : 100 + threadOffset,
-    issue_number: '1',
-    next_issue_id: null,
-    next_issue_number: null,
-    total_issues: 1,
-    reading_progress: null,
-  }
-}
-
-interface Harness {
-  unmount: () => void
-  result: {
-    current: {
-      state: ReturnType<typeof useRollPageState>
-      actions: ReturnType<typeof useRollActions>
-    }
-  }
-  roll: RollMock
-  enterRatingView: EnterRatingMock
-}
-
-type RollMock = ReturnType<typeof vi.fn<() => Promise<RollResponse>>>
-type EnterRatingMock = ReturnType<typeof vi.fn<() => Promise<void>>>
-
-function renderActions(
-  roll: RollMock,
-  enterRatingView: EnterRatingMock,
-  options: { reducedMotion?: boolean; pendingThreadId?: number | null; faces?: DiceFaceArt[] } = {},
-  reroll?: (passedThreadId?: number) => Promise<RollResponse>,
-): Harness {
-  // The pending shortcut reads the browser-owned selection (#6493), seeded
-  // here exactly as a prior offer in another tab/session would seed it.
-  if (options.pendingThreadId != null) {
-    writeRollPendingSelection(1, {
-      threadId: options.pendingThreadId,
-      issueId: 901,
-      title: 'Fixture series',
-    })
-  }
-  const result = renderHook(() => {
-    const state = useRollPageState()
-    const pendingSelection = useRollPendingSelectionController(1)
-    const actions = useRollActions({
-      state,
-      pendingSelection,
-      // SAFETY: routing is never invoked by the activation paths exercised here.
-      navigate: vi.fn() as NavigateFunction,
-      mutations: {
-        setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
-        rollMutation: { mutate: roll, isPending: false },
-        rerollMutation: { mutate: reroll ?? vi.fn(), isPending: false },
-        snoozeMutation: {
-          mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })),
-          isPending: false,
-        },
-        moveToFrontMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
-        moveToBackMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
-        shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
-        unsnoozeMutation: { mutate: vi.fn((_threadId: number) => Promise.resolve({ ...rollResponse(1, 1), restored: true })), isPending: false },
-      },
-      refetchRollPool: vi.fn(() => Promise.resolve()),
-      enterRatingView,
-      getFaceArt: () => options.faces ?? faceArt,
-      getDieSides: () => 6,
-      reducedMotion: options.reducedMotion ?? false,
-    })
-    return { state, actions }
-  })
-  return { result: result.result, roll, enterRatingView, unmount: result.unmount }
-}
-
-async function flushMicrotasks(): Promise<void> {
-  await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-}
+import {
+  faceArt,
+  flushMicrotasks,
+  renderActions,
+  rollResponse,
+} from './testUtils/rollActionsHarness'
 
 describe('authoritative spin activation (#6046)', () => {
   beforeEach(() => { vi.useFakeTimers(); localStorage.clear() })
@@ -212,16 +115,22 @@ describe('authoritative spin activation (#6046)', () => {
     expect(enterRatingView).toHaveBeenCalledWith(905, 1, expect.anything())
   })
 
-  it('settles immediately for reduced motion and reports the winner once', async () => {
+  it('waits for the resolving settle under reduced motion and reports the winner once', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(1, 1)))
     const { result } = renderActions(roll, enterRatingView, { reducedMotion: true })
 
     act(() => { result.current.actions.handleRoll() })
     await flushMicrotasks()
+    // The resolving step is not revealed synchronously: the renderer settle
+    // (or the watchdog) still drives the readable pause before Rate (#7388).
+    expect(enterRatingView).not.toHaveBeenCalled()
+    expect(result.current.state.isRolling).toBe(true)
+    expect(result.current.actions.spin?.face).toBe(2)
+
+    act(() => { vi.advanceTimersByTime(ROLL_SETTLE_TIMEOUT_MS) })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
     expect(result.current.state.isRolling).toBe(false)
-    expect(result.current.actions.spin?.face).toBe(2)
 
     act(() => { vi.advanceTimersByTime(ROLL_SETTLE_TIMEOUT_MS) })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
@@ -471,9 +380,19 @@ describe('authoritative spin activation (#6046)', () => {
     const { result, roll, enterRatingView } = actionSequence(true)
     await flushMicrotasks()
     expect(result.current.actions.spin).toMatchObject({ face: 2, issueId: 101 })
-    expect(result.current.actions.landingAnnouncement).toBeNull()
+    // Intermediate action landings advance synchronously; the resolving step
+    // still waits for its settle so the readable pause can run (#7388).
+    expect(result.current.state.isRolling).toBe(true)
+    expect(enterRatingView).not.toHaveBeenCalled()
+    const token = result.current.actions.spin?.token ?? 0
+    act(() => {
+      expect(result.current.actions.acknowledgeResolvedSettle(token, 2)).toBe(true)
+    })
     expect(result.current.state.isRolling).toBe(false)
+    expect(enterRatingView).not.toHaveBeenCalled()
+    act(() => { result.current.actions.revealResolvedSettle(token, 2) })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
+    expect(result.current.actions.landingAnnouncement).toBeNull()
     act(() => { vi.runOnlyPendingTimers() })
     expect(roll).toHaveBeenCalledTimes(1)
     expect(enterRatingView).toHaveBeenCalledTimes(1)
