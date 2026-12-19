@@ -1,40 +1,73 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeThrowSpatialBounds,
+  createThrowSpatialLanding,
   getThrowTumbleSpatialPosition,
+  getThrowTumbleSpatialVelocity,
+  sampleThrowSpatialLanding,
 } from '../../components/diceThrowSpatial'
-import { createDiceLaunchContext, resolveThrowSeed } from '../../components/diceThrowMotion'
+import {
+  createDiceLaunchContext,
+  getThrowInitialVelocity,
+  quaternionFromEuler,
+  resolveThrowLandingDuration,
+} from '../../components/diceThrowMotion'
+import { getSettledFaceRotation } from '../../components/diceMotion'
 
-describe('depth debug', () => {
-  it('prints the tumble depth trace for failing seeds', () => {
+describe('spatial depth degeneracy diagnostic', () => {
+  it('counts seeds with no toward-camera or no away-camera phase', () => {
     const bounds = computeThrowSpatialBounds(1.56, 4, 1)
-    for (const entropy of [0.004, 0.37, 0.5]) {
+    const thresholds = [0.01, 0.02]
+    const counts = thresholds.map(() => ({ noToward: 0, noAway: 0 }))
+    const weakest = thresholds.map(() => ({ toward: Infinity, away: Infinity }))
+    let total = 0
+    const responses = [60, 120, 200, 300, 400]
+    for (let i = 0; i < 200; i += 1) {
+      const entropy = (i + 0.5) / 200
       const launch = createDiceLaunchContext(0, 0, entropy)
-      const seed = resolveThrowSeed(launch)
-      const rows: string[] = []
-      for (let t = 0; t <= 144; t += 16) {
-        rows.push(getThrowTumbleSpatialPosition(t, 6, launch, bounds).z.toFixed(4))
+      const sides = 6
+      for (const responseAt of responses) {
+        const start = getThrowTumbleSpatialPosition(responseAt, sides, launch, bounds)
+        const velocity = getThrowTumbleSpatialVelocity(responseAt, sides, launch, bounds)
+        const target = getSettledFaceRotation(5, sides, null)
+        const remaining = 500 - responseAt
+        const duration = remaining >= 120
+          ? remaining
+          : resolveThrowLandingDuration(
+            remaining,
+            quaternionFromEuler({ x: 0, y: 0, z: 0 }),
+            target,
+            getThrowInitialVelocity(sides, launch),
+            sides,
+            launch,
+          )
+        const plan = createThrowSpatialLanding(start, velocity, duration, sides, launch, bounds)
+        let maxZ = -Infinity
+        let minZ = Infinity
+        for (let t = 0; t <= responseAt; t += 6) {
+          const z = getThrowTumbleSpatialPosition(t, sides, launch, bounds).z
+          maxZ = Math.max(maxZ, z)
+          minZ = Math.min(minZ, z)
+        }
+        for (let t = 0; t <= duration; t += 6) {
+          const z = sampleThrowSpatialLanding(plan, t).z
+          maxZ = Math.max(maxZ, z)
+          minZ = Math.min(minZ, z)
+        }
+        total += 1
+        thresholds.forEach((threshold, ti) => {
+          weakest[ti].toward = Math.min(weakest[ti].toward, maxZ)
+          weakest[ti].away = Math.min(weakest[ti].away, Math.abs(minZ))
+          if (maxZ < threshold) counts[ti].noToward += 1
+          if (minZ > -threshold) counts[ti].noAway += 1
+        })
       }
-      console.log(`entropy=${entropy} seed=${seed} depth trace: ${rows.join(' ')}`)
     }
-    // Replicate depthPhaseFor locally for verification.
-    const seedUnit = (seed: number, salt: number): number => {
-      const x = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453123
-      return x - Math.floor(x)
-    }
-    for (const entropy of [0.004, 0.37, 0.5]) {
-      const launch = createDiceLaunchContext(0, 0, entropy)
-      const seed = resolveThrowSeed(launch)
-      const position = seedUnit(seed, 117) * ((2 * Math.PI) / 3)
-      const sixth = Math.PI / 6
-      const third = Math.PI / 3
-      const phase = position < sixth
-        ? position
-        : position < sixth + third
-          ? (5 * Math.PI) / 6 + (position - sixth)
-          : (11 * Math.PI) / 6 + (position - sixth - third)
-      console.log(`entropy=${entropy} phase=${phase.toFixed(3)} sinPhase=${Math.sin(phase).toFixed(3)} cosPhase=${Math.cos(phase).toFixed(3)}`)
-    }
+    thresholds.forEach((threshold, ti) => {
+      console.log(
+        `threshold=${threshold} flights=${total} noToward=${counts[ti].noToward} (${((counts[ti].noToward / total) * 100).toFixed(2)}%) noAway=${counts[ti].noAway} (${((counts[ti].noAway / total) * 100).toFixed(2)}%) weakestToward=${weakest[ti].toward.toFixed(4)} weakestAway=${weakest[ti].away.toFixed(4)}`,
+      )
+    })
     expect(true).toBe(true)
   })
 })

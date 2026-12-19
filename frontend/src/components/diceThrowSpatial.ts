@@ -134,9 +134,10 @@ export function getThrowTumbleSpatialPosition(
     Math.sin(verticalOmega * time + verticalPhase) - Math.sin(verticalPhase)
   ) * verticalDecay
 
-  // At least one full cycle per envelope, so the anchored swing reaches both
-  // of its depth lobes inside the throw instead of stalling on one side.
-  const depthOmega = ((Math.PI * 2) / SPIN_DURATION_MS) * vary(seed, 115, 1.05, 1.4)
+  // Several cycles per envelope with a non-extreme phase, so the anchored
+  // swing reaches a meaningful lobe toward AND away from the camera inside
+  // the prompt-response tumble window instead of stalling on one side.
+  const depthOmega = ((Math.PI * 2) / SPIN_DURATION_MS) * vary(seed, 115, 2.6, 3.2)
   const depthPhase = depthPhaseFor(seed)
   const depthNormalized = 0.5 * (
     Math.sin(depthOmega * time + depthPhase) - Math.sin(depthPhase)
@@ -186,7 +187,13 @@ export function createThrowSpatialLanding(
   const coin = coinMode(sides)
   const scale = Math.max(0.25, Math.min(1, duration / SPIN_DURATION_MS))
   const waveScale = scale * scale
-  const depthRange = Math.min(bounds.zNear, bounds.zFar)
+  // The landing depth wave reverses the incoming depth direction so the
+  // flight completes its toward/away pair even when the handoff lands mid
+  // swing, and stays clamp-safe against the nearer depth bound.
+  const depthEnvelope = Math.min(2 * bounds.zNear, bounds.zFar)
+  const depthDirection = initialVelocity.z > 1e-7 ? -1
+    : initialVelocity.z < -1e-7 ? 1
+      : seedUnit(seed, 137) < 0.5 ? -1 : 1
   return {
     duration,
     start,
@@ -203,7 +210,7 @@ export function createThrowSpatialLanding(
     waves: {
       x: signedVary(seed, 131, 0.55, 0.75) * bounds.x * waveScale,
       y: 0,
-      z: signedVary(seed, 133, 0.42, 0.55) * depthRange * waveScale,
+      z: depthDirection * vary(seed, 133, 0.5, 0.7) * depthEnvelope * waveScale,
     },
     bounce: vary(seed, 135, 0.55, 0.75) * bounds.y * (coin ? 1.1 : 1) * waveScale,
     bounds,
