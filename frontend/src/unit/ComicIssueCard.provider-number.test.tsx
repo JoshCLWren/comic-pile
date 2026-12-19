@@ -58,6 +58,10 @@ describe('reader-facing card rating header provider label (#6193)', () => {
     renderMappedCard()
     expect(screen.getByRole('article', { name: 'Issue Generation X #46' })).toBeVisible()
     expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #83111')
+    expect(screen.getByRole('link', { name: 'ComicVine #83111' })).toHaveAttribute(
+      'href',
+      'https://comicvine.gamespot.com/issue/4000-83111/',
+    )
     expect(screen.queryByTestId('comic-issue-provider-number')).not.toBeInTheDocument()
     expect(screen.queryByText(/Provider #18/)).not.toBeInTheDocument()
     expect(screen.queryByText(/provider issue #18/i)).not.toBeInTheDocument()
