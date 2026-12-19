@@ -6,11 +6,32 @@ import {
   quaternionFromEuler,
   type RotationVector,
 } from '../../components/diceThrowMotion'
-import type { DiceLaunchContext } from '../../components/diceTypes'
+import { buildDieSurface } from '../../components/diceGeometry'
+import { getDiceRenderConfigForSides } from '../../components/diceRenderConfig'
+import { computeThrowSpatialBounds } from '../../components/diceThrowSpatial'
+import type { DiceLaunchContext, DiceSide } from '../../components/diceTypes'
 import { ObservedDie as Dice3D, expectedFaceRotation, diceMock } from './dice3dHarness'
 
 function magnitude(v: RotationVector): number {
   return Math.hypot(v.x, v.y, v.z)
+}
+
+/**
+ * Real depth room for a denomination at the suite's hero camera. The spatial
+ * wave amplitude is bounded by this envelope, so depth assertions scale with
+ * the actual solid: a d6 nearly fills the camera and has far less room than a
+ * d20, while a planar path is still exactly zero.
+ */
+function depthEnvelope(sides: DiceSide): number {
+  const config = getDiceRenderConfigForSides(sides)
+  const cols = Math.ceil(Math.sqrt(sides))
+  const rows = Math.ceil(sides / cols)
+  const { geometry } = buildDieSurface(sides, { ...config, cols, rows })
+  geometry.computeBoundingSphere()
+  const radius = geometry.boundingSphere?.radius ?? 1
+  geometry.dispose()
+  const bounds = computeThrowSpatialBounds(radius, 4, 1)
+  return Math.min(2 * bounds.zNear, bounds.zFar)
 }
 
 /**
@@ -194,8 +215,12 @@ export function registerDice3DThrowSpatialRegression() {
             expect(Math.max(...positions.map((p) => Math.abs(p.x)))).toBeGreaterThan(0.005)
             expect(Math.max(...positions.map((p) => Math.abs(p.y)))).toBeGreaterThan(0.005)
             const zs = positions.map((p) => p.z)
-            expect(Math.max(...zs)).toBeGreaterThan(0.05)
-            expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(0.05)
+            // Scale the depth floor to the real stage envelope. The wave is
+            // bounded by it, and a fixed size calibrated against a mocked die
+            // radius demanded more depth than the tightest solid (d6) can reach.
+            const envelope = depthEnvelope(sides)
+            expect(Math.max(...zs)).toBeGreaterThan(envelope * 0.01)
+            expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(envelope * 0.02)
             // Damped rebound: the mesh is carried both above and below its home
             // line, and the final approach decelerates far below the peak step.
             const ys = positions.map((p) => p.y)

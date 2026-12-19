@@ -455,19 +455,23 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
 
   it('keeps reduced-motion and idle-paused dice still while staying on the same face', () => {
     const frames = frameDriver()
-    const { rerender, unmount } = render(<Dice3D sides={20} value={7} />)
+    const { container, rerender, unmount } = render(<Dice3D sides={20} value={7} />)
     const mesh = diceMock.lastMesh
     frames.tick(100)
     const settled = { x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }
     frames.tick(116)
     expect({ x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }).not.toEqual(settled)
     rerender(<Dice3D sides={20} value={7} reducedMotion />)
-    const stillY = mesh?.rotation.y ?? 0
     frames.tick(200)
-    expect(mesh?.rotation.y).toBe(stillY)
+    // Reduced motion settles the commanded face in one frame instead of
+    // easing the die toward it: the settle is complete, not mid-flight.
+    expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'idle')
+    const still = { x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }
+    frames.tick(216)
+    expect({ x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }).toEqual(still)
     rerender(<Dice3D sides={20} value={7} reducedMotion={false} idlePaused />)
     frames.tick(300)
-    expect(mesh?.rotation.y).toBe(stillY)
+    expect({ x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }).toEqual(still)
     unmount()
   })
 

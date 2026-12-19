@@ -647,6 +647,10 @@ export default function Dice3D({
         // attribute and write it only on transition (no per-frame churn).
         if (containerRef.current?.getAttribute('data-motion') !== 'target') setPhase('target')
         const { x, y, z } = targetRotationRef.current;
+        // Reduced motion reaches the commanded face in the same frame: the
+        // easing below is decorative and a reader who asked for less motion
+        // should not watch the die travel there frame by frame (#6046).
+        if (reduced) currentMesh.rotation.set(x, y, z);
         const dx = x - currentMesh.rotation.x;
         const dy = y - currentMesh.rotation.y;
         const dz = z - currentMesh.rotation.z;

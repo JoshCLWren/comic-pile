@@ -4,6 +4,8 @@
     "correctness": "off"
   },
   "ignorePatterns": [
+    "node_modules/**",
+    "**/node_modules/**",
     ".agent/**",
     ".agents/**",
     ".claude/**",
