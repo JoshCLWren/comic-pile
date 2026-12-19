@@ -21,7 +21,10 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
   includeMine?: boolean
   embedded?: boolean
 }) {
-  const [open, setOpen] = useState(embedded || discoveryQuery !== undefined)
+  // The shared panel starts collapsed in every mode, including embedded
+  // Discover (#7355 / A2): the reader opens it explicitly with "Show shared
+  // lists". `embedded` only chooses the wrapper chrome, never the open state.
+  const [open, setOpen] = useState(false)
   const catalog = useCatalog(open, discoveryQuery, includeMine)
   const client = useQueryClient()
   const change = useMutation({

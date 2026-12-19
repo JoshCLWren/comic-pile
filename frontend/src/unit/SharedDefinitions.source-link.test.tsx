@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
@@ -32,7 +32,7 @@ function renderDefinitions(
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions, next_page_token: null })
-  return render(
+  const utils = render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <SharedDefinitions
@@ -43,6 +43,10 @@ function renderDefinitions(
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  // The shared panel starts collapsed in every mode (#7355 / A2): reveal it
+  // before asserting on the links it contains.
+  fireEvent.click(utils.getByRole('button', { name: 'Show shared lists' }))
+  return utils
 }
 
 afterEach(() => {
@@ -72,5 +76,33 @@ describe('SharedDefinitions source link titles', () => {
     renderDefinitions([definition({ source_cbl_source_list_id: 93, source_path: null })])
 
     expect(await screen.findByRole('link', { name: 'View original source' })).toBeInTheDocument()
+  })
+})
+
+describe('SharedDefinitions embedded Discover open state (#7355 / A2)', () => {
+  it('starts collapsed in embedded mode and opens only on request', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [definition()], next_page_token: null })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <SharedDefinitions
+            discoveryQuery="omega"
+            position="/reading-lists?view=discover"
+            embedded
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    // Collapsed by default even with a discovery query: no Adopt row, button
+    // offers to show the panel (#7355 / A2).
+    expect(screen.getByRole('button', { name: 'Show shared lists' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Adopt' })).not.toBeInTheDocument()
+
+    // The reader requests it: the panel expands and the Adopt row appears.
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+    expect(await screen.findByRole('button', { name: 'Adopt' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hide shared lists' })).toBeInTheDocument()
   })
 })
