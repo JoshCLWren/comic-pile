@@ -167,6 +167,11 @@ export function useRollActions({
   // does the same: an old offer must never reopen after its view was dismissed.
   useEffect(() => {
     const seq = sequenceRef.current
+    // Roll Again deliberately keeps the previous rating selection mounted
+    // while its new offer is animating above it. The response has a different
+    // thread id by design, so the normal stale-sequence guard must not cancel
+    // this in-flight reroll (#7435).
+    if (rerollInFlightRef.current) return
     if (seq != null && selectedThreadId != null && selectedThreadId !== seq.response.thread_id) {
       clearSequence()
       clearRerollPresentation()
