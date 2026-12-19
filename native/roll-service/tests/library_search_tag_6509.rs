@@ -171,26 +171,10 @@ async fn reading_list_tag_inherits_in_library_search_6509() {
     )
     .await
     .unwrap();
-    let plan_id: i32 = conn
-        .query_one(
-            "INSERT INTO continuity_plans (user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-             VALUES ($1, 'Legacy plan', 'informational', '[]'::json, '[]'::json, now(), now()) RETURNING id",
-            &[&owner],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO reading_plan_issues (plan_id, occurrence_id, issue_id, lane_id, display_position, label)
-         VALUES ($1, 'occ-6509-search', $2, 'main', 0, 'Legacy membership')",
-        &[&plan_id, &legacy_issue],
-    )
-    .await
-    .unwrap();
     conn.execute(
         "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
          VALUES ($1, 'ContinuityPlan', $2, now())",
-        &[&tag_id, &plan_id],
+        &[&tag_id, &legacy_issue],
     )
     .await
     .unwrap();
@@ -255,11 +239,6 @@ async fn historical_plan_batches_are_removal_only_for_the_tag_owner_6509() {
         .unwrap()
         .get(0);
     // Same numeric id across target types must not widen the delete.
-    conn.execute(
-        "INSERT INTO continuity_plans (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-         VALUES ($1, $2, 'Historical', 'informational', '[]', '[]', now(), now())",
-        &[&id, &owner],
-    ).await.unwrap();
     conn.execute(
         "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
          VALUES ($1, 'ContinuityPlan', $2, now()), ($1, 'ReadingList', $2, now())",

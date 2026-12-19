@@ -354,18 +354,32 @@ async fn release_list_backfill_preserves_subscriptions_and_requires_unambiguous_
         )
         .await
         .unwrap();
-    assert_eq!(rows.len(), 5, "migration must preserve every subscription");
-    let expected_ids = [387431, 387432, 387433, 387434, 387435];
-    let expected_lists = [None, None, None, None, Some(387411)];
-    let expected_enabled = [false, true, false, true, true];
-    for (index, row) in rows.iter().enumerate() {
-        assert_eq!(row.get::<_, i32>(0), expected_ids[index]);
-        assert_eq!(row.get::<_, Option<i32>>(1), expected_lists[index]);
-        assert_eq!(row.get::<_, bool>(2), expected_enabled[index]);
-        assert!(row.get::<_, bool>(3), "last_synced_at must be preserved");
-        assert!(row.get::<_, bool>(4), "created_at must be preserved");
-        assert!(row.get::<_, bool>(5), "updated_at must be preserved");
-    }
+    assert_eq!(
+        rows.len(),
+        1,
+        "only the canonical list-owned subscription survives final storage retirement"
+    );
+    assert_eq!(rows[0].get::<_, i32>(0), 387435);
+    assert_eq!(rows[0].get::<_, Option<i32>>(1), Some(387411));
+    assert!(rows[0].get::<_, bool>(2));
+    assert!(
+        rows[0].get::<_, bool>(3),
+        "last_synced_at must be preserved"
+    );
+    assert!(rows[0].get::<_, bool>(4), "created_at must be preserved");
+    assert!(rows[0].get::<_, bool>(5), "updated_at must be preserved");
+    let plan_column: bool = client
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns \
+             WHERE table_schema = 'public' \
+               AND table_name = 'reading_plan_release_sources' \
+               AND column_name = 'plan_id')",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(!plan_column, "legacy plan_id column must be dropped");
 
     drop(client);
     db.drop_database().await;

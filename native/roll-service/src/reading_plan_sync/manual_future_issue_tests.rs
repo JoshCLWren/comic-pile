@@ -41,11 +41,6 @@ async fn release_sync_maps_manual_future_issue_onto_same_row_without_creating() 
              INSERT INTO issues
                (id, thread_id, issue_number, status, read_at, created_at, position, on_sale_date)
              VALUES (666012, 666011, '1', 'read', '2026-12-01T00:00:00Z', NOW(), 1, '2026-12-23');
-             INSERT INTO continuity_plans
-               (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-             VALUES (666013, 666010, 'Manual plan', 'informational',
-                     '[{\"id\":\"legacy-sentinel\",\"node_type\":\"thread\",\"ref_id\":666011,\"lane_id\":\"legacy\",\"position\":0}]'::json,
-                     '[]'::json, NOW(), NOW());
              INSERT INTO custom_cbl_lists
                (id, user_id, name, description, mode, created_at, updated_at)
              VALUES (666014, 666010, 'Manual list', NULL, 'strict', NOW(), NOW());
@@ -59,9 +54,9 @@ async fn release_sync_maps_manual_future_issue_onto_same_row_without_creating() 
                (thread_id, external_identity_id, status, created_at, updated_at)
              VALUES (666011, 666015, 'confirmed', NOW(), NOW());
              INSERT INTO reading_plan_release_sources
-               (id, plan_id, custom_cbl_list_id, thread_id, external_identity_id,
+               (id, custom_cbl_list_id, thread_id, external_identity_id,
                 enabled, created_at, updated_at)
-             VALUES (666016, 666013, 666014, 666011, 666015, TRUE, NOW(), NOW());",
+             VALUES (666016, 666014, 666011, 666015, TRUE, NOW(), NOW());",
         )
         .await
         .expect("seed manual future-issue fixture");
