@@ -760,27 +760,6 @@ async fn local_edges(
             satisfaction: None,
         })
         .collect();
-    raw.extend(
-        conn.query(
-            "SELECT id, source_id, target_id, note, satisfaction_type
-             FROM continuity_rules
-             WHERE user_id = $1 AND legacy_dependency_id IS NULL
-               AND source_type = 'issue' AND target_type = 'issue'
-               AND (source_id = ANY($2) OR target_id = ANY($2))",
-            &[&user_id, &ids],
-        )
-        .await
-        .map_err(db::query_error)?
-        .iter()
-        .map(|row| RawEdge {
-            id: row.get(0),
-            kind: "continuity",
-            source_issue_id: row.get(1),
-            target_issue_id: row.get(2),
-            note: row.get(3),
-            satisfaction: row.get(4),
-        }),
-    );
     raw.sort_by(|left, right| (left.kind, left.id).cmp(&(right.kind, right.id)));
     raw.truncate(MAX_CHAIN_EDGES);
     if raw.is_empty() {

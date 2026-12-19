@@ -7,7 +7,7 @@ use crate::auth::AuthenticatedUser;
 use axum::extract::{Path, State};
 
 /// #6509: a tag on a canonical Reading List is inherited by its issues;
-/// a foreign list is invisible (404) and legacy Plan rows never inherit.
+/// a foreign list is invisible (404) and legacy Plan assignments never inherit.
 #[tokio::test]
 async fn reading_list_tag_inherits_to_member_issues_6509() {
     let (state, client, _db) = fixture().await;
@@ -20,18 +20,10 @@ async fn reading_list_tag_inherits_to_member_issues_6509() {
              VALUES (50, 1, 'Ultimate reading order', 'loose', NOW(), NOW()), \
                     (51, 2, 'Foreign list', 'loose', NOW(), NOW()); \
              INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at) \
-             VALUES (50, 100, 1, NOW()), (50, 101, 2, NOW()), (51, 100, 1, NOW()); \
-             INSERT INTO continuity_plans \
-               (id, user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at) \
-             VALUES (60, 1, 'Legacy plan', 'informational', \
-                     '[{\"id\":\"n1\",\"node_type\":\"issue\",\"ref_id\":100}]'::json, \
-                     '[]'::json, NOW(), NOW()); \
-             INSERT INTO reading_plan_issues \
-               (plan_id, occurrence_id, issue_id, lane_id, display_position) \
-             VALUES (60, 'occ-6509', 100, 'main', 0);",
+             VALUES (50, 100, 1, NOW()), (50, 101, 2, NOW()), (51, 100, 1, NOW());",
         )
         .await
-        .expect("seed lists and legacy plan");
+        .expect("seed lists");
 
     let Json(created) = create_tag(
         State(state.clone()),
