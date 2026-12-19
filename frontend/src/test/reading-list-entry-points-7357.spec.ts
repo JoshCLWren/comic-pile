@@ -112,7 +112,7 @@ for (const width of [390, 1280]) {
     await add.focus()
     await page.keyboard.press('Enter')
     await expect.poll(() => new URL(page.url()).search).toBe('?view=discover')
-    await expect(page.getByLabel('Search reading lists')).toBeFocused()
+    await expect(page.getByLabel('Search shared lists and sources')).toBeFocused()
     await page.goBack()
     await expect.poll(() => new URL(page.url()).search).toBe('?q=Green+%26+%23&page=2')
     await expect(page.getByLabel('Search lists I follow')).toHaveValue('Green & #')

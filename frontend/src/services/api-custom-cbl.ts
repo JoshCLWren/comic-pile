@@ -197,13 +197,11 @@ export function createCustomCBLApi(client: HttpClient) {
         path: { list_id: id, decision_id: decision },
         query: { expected_updated_at: version },
       }),
-    definitions: (pageToken?: string, q?: string, includeMine?: boolean) =>
+    definitions: (pageToken?: string, q?: string) =>
       client.get<Schemas['GlobalCblDefinitionList']>(definitions, {
-        params: includeMine
-          ? { page_size: 50, page_token: pageToken, q, include_mine: true }
-          : q
-            ? { page_size: 50, page_token: pageToken, q }
-            : { page_size: 50, page_token: pageToken },
+        params: q
+          ? { page_size: 50, page_token: pageToken, q }
+          : { page_size: 50, page_token: pageToken },
       }),
     definition: (id: number) => client.get<SharedDefinition>(`${definitions}/${id}`),
     sharedDefinitionForList: (listId: number) =>

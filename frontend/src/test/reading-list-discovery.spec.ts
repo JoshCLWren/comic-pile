@@ -53,7 +53,6 @@ test('two readers adopt one order, keep personal choices through edits and leave
     const path = `/api/v2/globalCblDefinitions/${id}`
     await page.goto('/reading-lists')
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
-    await page.getByLabel('Include my lists').check()
     const authorCard = page.getByRole('article', { name })
     await expect(authorCard).toContainText('Created by you')
     await expect(authorCard.getByRole('button', { name: /Adopt|Remove/ })).toHaveCount(0)
@@ -67,7 +66,6 @@ test('two readers adopt one order, keep personal choices through edits and leave
     expect(Number.isSafeInteger(first) && first > 0).toBe(true)
     await page.goto('/reading-lists')
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
-    await page.getByLabel('Include my lists').check()
     const followedAuthorCard = page.getByRole('article', { name })
     await expect(followedAuthorCard).toContainText('Following')
     await followedAuthorCard.getByRole('link', { name: 'Open my list' }).click()
@@ -120,8 +118,6 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await expect(deleteDialog).toBeHidden()
     await other.goto('/reading-lists')
     await other.getByRole('link', { name: 'Discover', exact: true }).click()
-    await other.getByLabel('Include my lists').check()
-    await other.getByRole('button', { name: 'Show shared lists' }).click()
     const card = other.getByRole('article', { name: `${name} revised` })
     await expect(card.getByRole('button', { name: 'Preview' })).toBeVisible()
     await expect(card.getByRole('link', { name: 'Open my list' })).toHaveCount(0)
@@ -447,3 +443,58 @@ test('Roll reading boundaries follow the exact Reading List id from a comic', as
   await page.goBack()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible()
 })
+
+for (const width of [390, 1440]) {
+  test(`Following and Discover share bounded, read-only navigation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.addInitScript(() => {
+      localStorage.setItem('auth_token', 'fixture')
+      Object.assign(window, { __COMIC_PILE_ACCESS_TOKEN: 'fixture' })
+    })
+    const writes: string[] = []
+    const catalogs: URL[] = []
+    await page.route('**/api/**', route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      const key = url.pathname.split('/').pop() ?? ''
+      if (request.method() !== 'GET') writes.push(request.method() + ' ' + url.pathname)
+      if (['globalCblDefinitions', 'cblSources'].includes(key)) catalogs.push(url)
+      const search = url.searchParams.get('filter') === 'q:Omega'
+      const fixtures = {
+        me: { id: 1, username: 'reader' },
+        'reading-lists': Array.from({ length: 20 }, (_, i) => ({
+          id: i + 1, name: 'List ' + (i + 1), issue_count: 1, mode: 'loose', read_count: 0, preview_issue_ids: [],
+        })),
+        globalCblDefinitions: { definitions: url.searchParams.get('q') === 'Omega' ? [{
+          id: 100, name: 'Omega adapted', source_cbl_source_list_id: 91, my_custom_cbl_list_id: 7,
+          my_adoption_id: 10, mode: 'loose', entry_count: 3,
+        }] : [] },
+        cblSources: {
+          scope: search ? 'search' : 'folder', query: search ? 'Omega' : null, folder: '', breadcrumbs: [],
+          folders: [], page: 1, page_size: 50, total: Number(search), catalog_total: 100, total_pages: 1,
+          items: search ? [{
+            id: 91, name: 'Omega fork', source_repository: 'JoshCLWren/CBL-ReadingLists',
+            source_path: 'Omega.cbl', content_hash: 'xyz', declared_issue_count: 3,
+          }] : [],
+        },
+      }
+      const body = Object.entries(fixtures).find(([entryKey]) => entryKey === key)?.[1] ?? []
+      return route.fulfill({ json: body })
+    })
+    await page.goto('/reading-lists')
+    await page.locator('#reading-list-search').fill('List 20')
+    await expect(page.getByRole('heading', { name: 'List 20' })).toBeVisible()
+    expect(catalogs).toHaveLength(0)
+    await page.getByRole('link', { name: 'Discover', exact: true }).click()
+    const input = page.getByLabel('Search shared lists and sources')
+    await input.fill('Omega')
+    await input.press('Enter')
+    await expect(page.getByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
+    await expect(page.getByRole('button', { name: /Omega fork/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    expect(catalogs).toHaveLength(4)
+    expect(catalogs.every(url => url.searchParams.get('page_size') === '50')).toBe(true)
+    expect(writes).toEqual([])
+  })
+}
