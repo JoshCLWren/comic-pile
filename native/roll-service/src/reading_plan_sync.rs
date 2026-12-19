@@ -1671,8 +1671,9 @@ fn scheduled_response(payload: ScheduledSyncResponse) -> Response {
     tag = "release-subscriptions",
     operation_id = "scheduled_release_sync_cron",
     responses(
-        (status = 200, description = "Multi-owner release sync report"),
+        (status = 200, description = "Multi-owner release sync report: every enabled source attempted, none failed"),
         (status = 401, description = "Missing or invalid CRON_SECRET bearer"),
+        (status = 500, description = "Release sync report with failed sources or owners, or deferred work"),
         (status = 503, description = "Cron secret not configured or database unavailable")
     ),
     security(("HTTPBearer" = []))

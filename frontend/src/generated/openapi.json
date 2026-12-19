@@ -23335,10 +23335,13 @@
         "operationId": "scheduled_release_sync_cron",
         "responses": {
           "200": {
-            "description": "Multi-owner release sync report"
+            "description": "Multi-owner release sync report: every enabled source attempted, none failed"
           },
           "401": {
             "description": "Missing or invalid CRON_SECRET bearer"
+          },
+          "500": {
+            "description": "Release sync report with failed sources or owners, or deferred work"
           },
           "503": {
             "description": "Cron secret not configured or database unavailable"

@@ -106,6 +106,40 @@ async fn each_source_is_stamped_on_its_own_when_another_volume_fails() {
 }
 
 #[tokio::test]
+async fn sources_run_least_recently_synced_first() {
+    let _guard = DB_LOCK.lock().await;
+    let state = test_state().await;
+    crate::test_support::reset(&state).await;
+    let connection = crate::db::checkout(&state).await.expect("seed connection");
+    seed_two_volume_owner(&connection).await;
+    // The second-created source is the stale one, so it must run first.
+    connection
+        .execute(
+            "UPDATE reading_plan_release_sources SET last_synced_at = CASE id \
+               WHEN $1 THEN NOW() ELSE NOW() - INTERVAL '1 day' END",
+            &[&TWO_VOLUME_FIRST_SOURCE],
+        )
+        .await
+        .expect("age the second source");
+    drop(connection);
+
+    let report = sync_released_issues_for_user_with_rosters(
+        &state,
+        TWO_VOLUME_USER_ID,
+        as_of(),
+        Some(serde_json::json!({"_fail_74051": "first down", "_fail_74052": "second down"})),
+    )
+    .await
+    .expect("ordered sync");
+
+    let order: Vec<i32> = report.failures.iter().map(|f| f.source_id).collect();
+    assert_eq!(
+        order,
+        vec![TWO_VOLUME_SECOND_SOURCE, TWO_VOLUME_FIRST_SOURCE]
+    );
+}
+
+#[tokio::test]
 async fn an_expired_deadline_defers_every_source_and_stamps_none() {
     let _guard = DB_LOCK.lock().await;
     let state = test_state().await;
