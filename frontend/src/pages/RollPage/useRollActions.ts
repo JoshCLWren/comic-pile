@@ -20,7 +20,6 @@ import { createDiceLaunchContext } from '../../components/diceThrowMotion'
 import {
   diceSpecialFaceLabel,
   diceSpecialFaceTargetLabel,
-  type DiceSpecialFaceKind,
 } from '../../components/diceSpecialFaces'
 import {
   getRollSettleIdentity,
@@ -30,24 +29,17 @@ import {
   type RollFaceSnapshot,
   type RollLandingStep,
 } from './rollSpin'
+import {
+  ROLL_ACTION_ANNOUNCE_MS,
+  ROLL_SETTLE_TIMEOUT_MS,
+  type RollLandingAnnouncement,
+} from './rollLandingTypes'
 
-/**
- * Recovery-only upper bound so an unavailable renderer can never spin forever.
- * Normal motion settles inside the 500 ms launch envelope (a late response
- * finishes its bounded landing well under this watchdog), so a healthy
- * renderer reports its real final frame before Rate can open.
- */
-export const ROLL_SETTLE_TIMEOUT_MS = 1600
-/** Brief lower-third pause on an action landing before the next commanded face. */
-export const ROLL_ACTION_ANNOUNCE_MS = 800
-
-/** The lower-third announcement for one intermediate action landing (#6793). */
-export interface RollLandingAnnouncement {
-  face: number
-  kind: DiceSpecialFaceKind
-  label: string
-  detail: string | null
-}
+export {
+  ROLL_ACTION_ANNOUNCE_MS,
+  ROLL_SETTLE_TIMEOUT_MS,
+  type RollLandingAnnouncement,
+} from './rollLandingTypes'
 
 interface UseRollActionsParams {
   state: RollPageState & RollPageStateSetters
@@ -373,10 +365,8 @@ export function useRollActions({
     if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
     if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
     clearSequence()
-    // A Roll Again steps the die on the server, so the mapping on screen when
-    // the command starts cannot describe the winner it draws. Keep it only as
-    // the plain-Roll presentation; the reroll snapshot is rebuilt from the
-    // committed state after the response (#7387).
+    // A reroll steps the die, so the pre-command mapping cannot depict its
+    // winner. Keep it only for a plain Roll; reroll rebuilds it after await (#7387).
     const idlePresentation = { faceArt: getFaceArt(), sides: getDieSides() }
     const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
     launchRef.current = drawLaunch
@@ -398,11 +388,9 @@ export function useRollActions({
       const response = passedThreadId === undefined
         ? await rollMutation.mutate()
         : await rerollMutation.mutate(passedThreadId)
-      // The committed reroll write has already published the stepped die and
-      // refreshed the scoped reads. Read the presentation now — never from the
-      // pre-command mapping — so a winner on a newly exposed face still lands
-      // on the committed die with the committed art (#7387). The response's own
-      // die size is authoritative even if a refetch is slow.
+      // The committed write already published the stepped die and refreshed
+      // the scoped reads: rebuild the presentation here, never from the old
+      // mapping, so a newly exposed winner still lands (#7387).
       const presentation = isReroll
         ? { faceArt: getFaceArt(), sides: response.die_size }
         : idlePresentation
@@ -413,10 +401,8 @@ export function useRollActions({
             ?? resolveCommittedRerollLanding(snapshot, response)
         : resolveRollLandingSequence(snapshot, response))
       if (sequence == null || sequence.steps.length === 0) {
-        // No face can honestly depict this offer. Never seed a pending
-        // selection from an unpresentable response: it would reopen a Rating
-        // view for a winner the die could not show. A committed reroll still
-        // keeps the passed series suppressed (#7387).
+        // Never seed pending from an unpresentable response; a committed
+        // reroll still keeps the passed series suppressed (#7387).
         failOffer('The roll result could not be matched to a die face. Please roll again.', {
           suppressPending: isReroll,
         })
@@ -455,9 +441,8 @@ export function useRollActions({
         return
       }
       console.error(isReroll ? 'Roll Again failed:' : 'Roll failed:', error)
-      // A definite request failure never committed the reroll. Reopen the
-      // retained pending rating view so the reader can retry or rate without
-      // remounting; only ambiguous/unverified offers stay suppressed (#7387).
+      // A definite failure never committed: restore the rating view so the
+      // reader can retry; only unverified offers stay suppressed (#7387).
       failOffer(detail || (isReroll ? 'Failed to roll again' : 'Failed to roll'), {
         restorePending: isReroll,
       })
