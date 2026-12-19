@@ -152,6 +152,46 @@ describe('rigid die artwork registration (#6046)', () => {
     }
   })
 
+  it('translates projected cover art with the same mesh position as the geometry (#7364)', async () => {
+    // SAFETY: the atlas painter only uses these 2D context operations.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
+      fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(),
+    }))
+    const container = document.createElement('div')
+    const layer = new DiceArtLayer(container)
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
+    camera.position.set(0, 0, CAMERA_Z)
+    camera.updateProjectionMatrix()
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial())
+    try {
+      const ready = layer.setFaces(new Map([[1, frame]]), [{
+        face: 1, issueId: 1001, state: 'art',
+        coverUrl: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E',
+      }], 6)
+      const image = layer.root.querySelector('img')
+      if (!image) throw new Error('Missing covered face')
+      image.dispatchEvent(new Event('load'))
+      await ready
+      const offset = [0.25, -0.18, 0.12]
+      mesh.position.set(offset[0], offset[1], offset[2])
+      layer.update(mesh, camera, VIEWPORT, VIEWPORT)
+      const transform = image.style.transform
+      expect(transform).toContain('matrix3d(')
+      const originX = offset[0] - RADIUS * INSET
+      const originY = offset[1] + RADIUS * INSET
+      const originZ = offset[2] + RADIUS
+      const expectedX = VIEWPORT / 2 + FOCAL * originX / (CAMERA_Z - originZ)
+      const expectedY = VIEWPORT / 2 - FOCAL * originY / (CAMERA_Z - originZ)
+      const values = transform.slice(9, -1).split(',').map(Number)
+      expect(Math.abs(values[12] / values[15] - expectedX)).toBeLessThan(1e-3)
+      expect(Math.abs(values[13] / values[15] - expectedY)).toBeLessThan(1e-3)
+    } finally {
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+      layer.dispose()
+    }
+  })
+
   it('does not retrace the entire authoritative spin backwards when landing on its starting face', () => {
     // SAFETY: the atlas painter only uses these 2D context operations.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({

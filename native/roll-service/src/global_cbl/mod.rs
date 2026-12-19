@@ -17,10 +17,10 @@
 
 pub mod adoption;
 pub mod api;
-pub mod api_docs;
 pub mod cutover;
 pub mod discovery;
 pub mod domain;
+pub mod dto;
 pub mod edit;
 pub mod participation;
 pub mod reconciliation;
