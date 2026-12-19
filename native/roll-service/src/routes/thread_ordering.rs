@@ -6,6 +6,7 @@
 //! (#6754); there is no second ingress registry to keep in sync.
 
 use crate::*;
+use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
     router
