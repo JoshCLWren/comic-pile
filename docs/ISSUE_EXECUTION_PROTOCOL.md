@@ -6,7 +6,7 @@ This document is the mandatory operating procedure for agents executing GitHub i
 
 Workers operating as part of the autonomous software-delivery factory must also read and follow [docs/AUTONOMOUS_FACTORY_POLICY.md](./AUTONOMOUS_FACTORY_POLICY.md).
 
-For autonomous factory runs, that policy is the canonical source for backlog selection, lifecycle, claim leases, exact-SHA review, gated merges, draft-PR prohibition, and CI-assisted repair loops. It overrides contradictory generic instructions in this file or `AGENTS.md`.
+For autonomous factory runs, that policy is the canonical source for backlog selection, lifecycle, claim leases, review of the current commit, gated merges, draft-PR prohibition, and CI-assisted repair loops. It overrides contradictory generic instructions in this file or `AGENTS.md`.
 
 Repository engineering rules still apply. Factory workers may not skip tests, weaken gates, bypass hooks, add linter suppressions, violate async PostgreSQL requirements, or misrepresent CI evidence as local evidence.
 
@@ -92,7 +92,7 @@ current-commit factory semantic/acceptance review and required CI gates. Existin
 actionable Greptile findings still require fixes or evidence-backed rebuttals;
 missing GitHub review data remains a retry, not evidence of no findings.
 
-Before pass, readiness, or merge, inspect the exact current head SHA, submitted reviews, and every current inline review thread. Each actionable finding must be fixed, demonstrably outdated by a specific later change, or rebutted with concrete evidence. Non-actionable status noise such as summaries, rate-limit notices, release notes, and optional finishing-touch suggestions does not block readiness.
+Before pass, readiness, or merge, inspect the current commit SHA, submitted reviews, and every current inline review thread. Each actionable finding must be fixed, demonstrably outdated by a specific later change, or rebutted with concrete evidence. Non-actionable status noise such as summaries, rate-limit notices, release notes, and optional finishing-touch suggestions does not block readiness.
 
 An unresolved actionable correctness, security, ownership, data-integrity, migration, concurrency, recovery, or test-validity finding blocks readiness and merge.
 
@@ -106,9 +106,9 @@ An unresolved actionable correctness, security, ownership, data-integrity, migra
 
 ## Merge rules
 
-Autonomous factory workers may merge after every gate in [docs/AUTONOMOUS_FACTORY_POLICY.md](./AUTONOMOUS_FACTORY_POLICY.md) is verified for the exact current head SHA.
+Autonomous factory workers may merge after every gate in [docs/AUTONOMOUS_FACTORY_POLICY.md](./AUTONOMOUS_FACTORY_POLICY.md) is verified for the current commit SHA.
 
-The worker must verify that the PR is open, non-draft, conflict-free, mergeable, green on every required check, complete for its declared scope, safe to integrate, and free of unresolved actionable review findings. The merge operation must include the exact expected head SHA.
+The worker must verify that the PR is open, non-draft, conflict-free, mergeable, green on every required check, complete for its declared scope, safe to integrate, and free of unresolved actionable review findings. The merge operation must include the expected current commit SHA.
 
 Never enable auto-merge. Never merge a moved or unverified head.
 

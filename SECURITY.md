@@ -81,7 +81,7 @@ Review Dependabot and repository CI failures before deployment. Do not treat a P
 
 1. Rotate the affected Vercel and GitHub Actions secrets.
 2. Revoke affected credentials/tokens and inspect audit logs.
-3. Redeploy the exact reviewed revision and verify health plus a real authenticated request.
+3. Redeploy the reviewed revision and verify health plus a real authenticated request.
 4. Record secret-free evidence in the existing incident/PR workflow.
 
 ### Database or deployment recovery

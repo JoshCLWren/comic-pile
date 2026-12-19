@@ -151,7 +151,7 @@ def commit_all(root: Path, message: str) -> str:
 
 
 class DependencyIntegrityGuardTests(unittest.TestCase):
-    """Exercise offline dependency validation and its CI on the current commit integration."""
+    """Exercise offline dependency validation and its CI integration for the current commit."""
 
     def temporary_root(self) -> Path:
         """Create an isolated directory cleaned up after the test."""

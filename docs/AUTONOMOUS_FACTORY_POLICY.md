@@ -174,7 +174,7 @@ A substantive implementation PR changes product behavior, correctness, performan
 ### Local factory delivery roles
 
 Local orchestration owns the authorized objective through implementation,
-targeted local verification, CI on the current commit repair, actual independent review,
+targeted local verification, CI repair for the current commit, actual independent review,
 gated merge, authorized deployment and real production acceptance. A PR or
 scheduled-review handoff alone is not ordinary completion. When an eligible
 local independent reviewer can run, start it rather than waiting for scheduled
@@ -220,7 +220,7 @@ Factory ownership is a connection-pool lock around the next action, not a perman
   The reusable runner records when the worker session starts. If it never starts,
   a separate trusted-main cleanup job releases the lease before the per-worker
   concurrency lock ends; started sessions keep their existing wrapper lifecycle.
-- Review of the current commit assignments use the configured multi-provider Entry path. Provider/model choice is runtime catalog driven; no fixed provider list or route alias authorizes capacity, and review work must not smoke a coding route as a substitute for a review session.
+- Review assignments for the current commit use the configured multi-provider Entry path. Provider/model choice is runtime catalog driven; no fixed provider list or route alias authorizes capacity, and review work must not smoke a coding route as a substitute for a review session.
 - UPDATE (2026-11-16): Runtime model selection is catalog driven across registered providers, with no fixed price or free-name eligibility gate. Actual execution determines model usability.
 - INCIDENT (2026-09-06): OmniRoute can remain disabled by its existing provider-health control. The other registered provider lanes operate independently and select models at runtime.
 - A takeover worker continues the current branch/head rather than creating a replacement solely because another model authored the existing commits.
@@ -293,7 +293,7 @@ Implementation workers must not create, repair, or require `docs/changelog.d` fr
 
 ## Review-feedback gate
 
-Before posting a pass verdict, ready marker, merge-gated marker, or statement that no blocking correctness issue remains, the worker must inspect the exact current head SHA and:
+Before posting a pass verdict, ready marker, merge-gated marker, or statement that no blocking correctness issue remains, the worker must inspect the current commit SHA and:
 
 1. fetch review submissions and all current inline review threads;
 2. ignore only clearly non-actionable status noise such as review-rate-limit notices, generic summaries, release notes, or optional finishing-touch advertisements (Greptile's PR-body summary and findings are never noise; see below);
@@ -332,7 +332,7 @@ Josh directed on 2026-10-18 that Greptile (`greptile-apps[bot]`) findings be hel
 
 A worker diff is pushed only after the trusted pre-push fast checks pass for the files it touches: `node --check` for `.mjs`/`.cjs`, CI-parity ruff and ty plus targeted pytest for `.py`, frontend typecheck plus eslint for `frontend/**/*.ts|tsx|mjs`, and the pinned Rust format/Clippy/native compile checks for Rust or Cargo changes. Native routing/handler changes also run the retained ingress, write-test, and Vercel deployment contract tests. OpenAPI generator or generated-artifact changes invoke `node scripts/export_openapi_schema.mjs --check`. A stale generated schema blocks the factory commit/push before CI. Changes to root or frontend package manifests, pnpm lockfiles, or the pnpm workspace manifest trigger the existing frozen pnpm install and frontend typecheck even if no `.ts` or `.tsx` file changed. On failure the wrapper does not push. It resets the tree and leaves a `comic-pile-factory-fast-checks-failed-v1` comment for the next worker (see `docs/FACTORY_GITHUB_VISIBILITY.md`). Agents should run the same checks themselves before ending a run.
 
-Every push invalidates prior review, readiness, and merge eligibility. Re-fetch the exact SHA, current review threads, mergeability, and CI after every push.
+Every push invalidates prior review, readiness, and merge eligibility. Re-fetch the current commit SHA, current review threads, mergeability, and CI after every push.
 
 Implementation delivery is a separate mechanical prerequisite to semantic approval and merge.
 Implementation issues must change behavioral source, build, or workflow content; docs, tests,
@@ -372,7 +372,7 @@ controller, workflow, config and tests are excluded from its own allowlist.
 
 ### Ordinary gated autonomous merges
 
-Workers may merge a PR without asking again only after all of these gates are satisfied for the exact current head SHA:
+Workers may merge a PR without asking again only after all of these gates are satisfied for the current commit SHA:
 
 - the PR is open, non-draft, and mergeable with no conflict;
 - every required CI check has completed successfully;
@@ -383,7 +383,7 @@ Workers may merge a PR without asking again only after all of these gates are sa
 - the merge method is allowed by repository settings; ComicPile uses
   descriptive squash-only delivery, with merge commits and rebase merges
   disabled and squash messages defaulting to the PR title and body;
-- the worker supplies the exact expected head SHA to prevent merging a moved branch.
+- the worker supplies the expected current commit SHA to prevent merging a moved branch.
 
 Do not silently fall back to a default merge message or a different merge
 method. Factory routes pass an explicit descriptive subject and body; manual
@@ -472,8 +472,8 @@ Rules:
 - A contributor PR, Josh-authored manual PR, or local factory PR follows the same review,
   repair handoff, CI on the current commit, and merge-drain stages. Branches named
   `local/*`, `agent/*`, and `chatgpt/*` are eligible when enrolled with
-  `factory`. The controller checks the PR's verified GitHub author and exact
-  head commit for the local `Model:` trailer; missing trailers on verified
+  `factory`. The controller checks the PR's verified GitHub author and current
+  commit for the local `Model:` trailer; missing trailers on verified
   Josh-authored human commits are attributed to `human`. A PR whose author
   cannot be established does not receive fabricated model provenance.
   Keep manual-only PRs out of this workflow with
@@ -520,7 +520,7 @@ Rules:
 - `factory:building`, `factory:review`, `factory:changes-requested`, `factory:ci`, `factory:ready`, and `factory:blocked` are mutually exclusive workflow states.
 - `factory:unowned`, `factory:local`, and every `factory:<number>` owner label are mutually exclusive next-action owners.
 - Never leave a factory-produced or factory-managed open PR without `factory`, one truthful workflow-state label, and one truthful owner label.
-- A push invalidates `factory:ci` and `factory:ready`; transition the exact new head back to `factory:review` unless review findings already require `factory:changes-requested`.
+- A push invalidates `factory:ci` and `factory:ready`; transition the new current commit back to `factory:review` unless review findings already require `factory:changes-requested`.
 - Cross-worker takeover and merge are allowed. The new worker replaces the owner label and may merge work it did not author after every current-commit gate passes.
 - If `gh pr edit` fails because of deprecated Projects Classic GraphQL fields, use the issue-compatible REST label-replacement endpoint with the complete target label set. A POST that only adds labels, or sequential DELETE/POST calls, is not atomic reconciliation.
 - Derived observability labels (currently `factory:merge-conflict`, from GitHub mergeability) are projections, never stages. They never satisfy the workflow-state or owner requirement and never enter `STAGE_LABELS`, stage precedence, `BLOCKED_LABELS`, or queue selection. `factory:approved` is a separate review-disposition label: it reflects a trusted current-head PASS but is not a stage, owner, merge authorization, or substitute for CI/review evidence.
@@ -559,7 +559,7 @@ Rules:
 - Never push directly to `main`.
 - Never create or convert a draft PR unless Josh explicitly requests a draft.
 - Never enable auto-merge.
-- Never merge unless every gate in this policy is verified for the exact current head SHA.
+- Never merge unless every gate in this policy is verified for the current commit SHA.
 - Never weaken checks, skip tests, remove meaningful coverage, bypass hooks, or add suppressions merely to make CI green.
 - Never manufacture evidence or claim commands ran when they did not.
 - Never mutate factory schedules or topology. Only Josh, or an interactive session with Josh present (`gh api user` returns the repository owner) acting on his direct instruction in that session, may do so; no second confirmation is needed. Autonomous workers never may. The discovery workflow's retirement PR for fixed-model churn still applies; human-initiated additions need no separate approval.
@@ -775,7 +775,7 @@ The former registry issue #1093 is retired as factory heartbeat/registry infrast
 Heartbeat telemetry never counts as substantive progress, never satisfies a valid heartbeat outcome while executable work exists, never outranks executable product work, never extends a lease, and never justifies ending a run early. The external watchdog may report missing or stuck heartbeats, but only Josh or an interactive session acting on his direct instruction may change a scheduled task.
 
 Worker prompts put stable policy before run identity, targets and findings.
-Trim duplicated instructions; preserve source/issue security and review of the current commit context.
+Trim duplicated instructions; preserve source/issue security and review context for the current commit.
 
 ### Kilo served-model attribution
 

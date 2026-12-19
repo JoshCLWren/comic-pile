@@ -9,7 +9,7 @@ Work on the next eligible task in this repository.
 3. For factory work, read `docs/AUTONOMOUS_FACTORY_POLICY.md` and the current canonical resume packet.
 4. Inspect `git status` and preserve all existing user changes.
 5. Inspect the open GitHub issue queue, live claims, dependencies, and PR work with the GitHub CLI/API. Apply the selection priority in the autonomous policy; this checkout has no `make next-task` or `make start-task` target.
-6. Read the selected issue, every durable comment that affects its contract, the exact PR head/CI/reviews when a PR exists, and any linked local plan.
+6. Read the selected issue, every durable comment that affects its contract, the current PR commit/CI/reviews when a PR exists, and any linked local plan.
 7. Do not create or split issues without explicit owner authorization for that exact creation. Record out-of-scope discoveries in the existing issue or PR handoff.
 
 ## While working

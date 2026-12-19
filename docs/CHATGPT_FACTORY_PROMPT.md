@@ -40,7 +40,7 @@ Keep canonical GitHub marker comments exact. Maintain `factory`, exactly one own
 
 Release notes are post-merge infrastructure. Implementation workers must not create, repair, or gate delivery on `docs/changelog.d` fragments or `/changelog.md`. The dedicated release writer publishes merged user-facing work to the database-backed release ledger and reconciliation owns missed records. A release-writer outage may become its own delivery bug, but it never turns Markdown release-note work back into an implementation merge gate.
 
-Use formal GitHub review state only when truthful and technically possible. Never fake self-approval. Before merging, inspect the exact current head, required checks, reviews, inline threads, and mergeability. Fix or resolve every actionable finding. Every push invalidates earlier conclusions.
+Use formal GitHub review state only when truthful and technically possible. Never fake self-approval. Before merging, inspect the current commit, required checks, reviews, inline threads, and mergeability. Fix or resolve every actionable finding. Every push invalidates earlier conclusions.
 
 Merge without asking again only when the current PR is open, non-draft, conflict-free, mergeable, fully green where required checks exist, complete, safe, and free of unresolved actionable findings. Never enable auto-merge or merge a moved head. Verify issue closure afterward.
 

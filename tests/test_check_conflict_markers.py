@@ -317,7 +317,7 @@ class ConflictMarkerGuardTests(unittest.TestCase):
         self.assertIn("start marker", stderr)
 
     def test_required_ci_scans_head_and_merge_candidate(self) -> None:
-        """The required summary gates both checkout content and the exact PR head."""
+        """The required summary gates both checkout content and the current PR commit."""
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)

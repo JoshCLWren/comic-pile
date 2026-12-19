@@ -16,7 +16,7 @@ Exactly one owner label identifies the worker responsible for the next action:
 Exactly one stage label describes the current state:
 
 - `factory:building`: implementation or repair is actively underway;
-- `factory:review`: the exact current pull-request head needs review or re-review;
+- `factory:review`: the current commit of the pull request needs review or re-review;
 - `factory:changes-requested`: actionable review findings block progress;
 - `factory:ci`: review passed and required checks on the current commit are being verified;
 - `factory:ready`: every current-commit merge gate is satisfied;
@@ -30,7 +30,7 @@ other workers can observe contradictory intermediate state.
 ### Derived observability labels
 
 `factory:merge-conflict` is derived, not authored. The reconciler adds it when GitHub
-reports the exact pull-request head as merge-conflicted (`mergeable` false /
+reports the current commit of the pull request as merge-conflicted (`mergeable` false /
 `CONFLICTING`, or merge state `dirty`/`DIRTY`) and removes it once GitHub reports a
 resolved mergeability. Unresolved mergeability (`null`/`UNKNOWN`, which GitHub returns
 briefly while recomputing after a push) leaves the current label untouched so the
@@ -200,9 +200,9 @@ A worker App slug (e.g., `mark-cordova`) with `OWNER`/`MEMBER`/`COLLABORATOR` as
 
 The review controller writes `comic-pile-factory-semantic-review-v1` and `comic-pile-factory-head-contributor-v1` markers as **entire comment bodies**. Together they record the current commit, reviewer/producer identity, and verdict used to establish review provenance.
 
-A native-style GitHub `APPROVE` review **does not** satisfy `head_has_authorized_approval` / `approval_can_promote` without controller marker provenance. The controller records the current commit, reviewer/producer identity, and verdict; an approval counts only for the head it reviewed.
+A native-style GitHub `APPROVE` review **does not** satisfy `head_has_authorized_approval` / `approval_can_promote` without controller marker provenance. The controller records the current commit, reviewer/producer identity, and verdict; an approval counts only for the current commit it reviewed.
 
-Reviewer eligibility excludes the model that authored the current current commit, using every matching author-model marker when they disagree. A reviewer that executed a different model remains eligible even if the same worker contributed an earlier head. A `human` record or no author record excludes no model. Contributor provenance is still the union of controller head-contributor records and the declared branch/body producer; see the 2026-11-24 owner decision in [AUTONOMOUS_FACTORY_POLICY.md](AUTONOMOUS_FACTORY_POLICY.md).
+Reviewer eligibility excludes the model that authored the current commit, using every matching author-model marker when they disagree. A reviewer that executed a different model remains eligible even if the same worker contributed an earlier head. A `human` record or no author record excludes no model. Contributor provenance is still the union of controller head-contributor records and the declared branch/body producer; see the 2026-11-24 owner decision in [AUTONOMOUS_FACTORY_POLICY.md](AUTONOMOUS_FACTORY_POLICY.md).
 
 This contract ensures that worker GitHub Apps can push and create PRs, but they cannot forge review authorization or trusted marker provenance.
 
