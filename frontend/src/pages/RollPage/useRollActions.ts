@@ -326,18 +326,10 @@ export function useRollActions({
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
+  /** `suppressPending` hides an unverified reroll's passed series;
+   * `restorePending` reopens a definite failure's retained rating view (#7387). */
   interface FailOfferOptions {
-    /**
-     * Keep the pending selection suppressed. Only an ambiguous/unverified
-     * reroll needs this: the passed series may already have been snoozed, so
-     * reopening it would resurrect a stale pick (#7387).
-     */
     suppressPending?: boolean
-    /**
-     * Restore the still-pending rating view after a definite request failure.
-     * The reroll was never committed, so the reader must be able to retry it
-     * or submit the rating without a remount (#7387).
-     */
     restorePending?: boolean
   }
 
@@ -356,8 +348,7 @@ export function useRollActions({
       const pending = pendingSelection?.read() ?? pendingSelection?.selection ?? null
       if (pending) {
         void enterRatingView(pending.threadId, pending.result, ratingThreadFromPendingSelection(pending))
-        // enterRatingView clears the message for a fresh session. Keep the
-        // failure detail in the restored view so the retry needs no remount.
+        // enterRatingView clears the error; keep this failure detail visible.
         setErrorMessage(message)
       }
     }
