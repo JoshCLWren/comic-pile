@@ -1,11 +1,14 @@
 # Historical SQL-budget registry (retired November 15, 2026)
 
+<!-- docs-path-check: historical -->
+
 The owner canceled the mandatory per-route SQL-budget and
-`pg_stat_statements` parity program. The existing
-`docs/api/sql-budget-sources.json` entries are historical route metadata retained
-for provenance (#6752 removed the generated inventory that used to merge them;
-nothing consumes this file at check time now). **They are not active performance
-requirements, test coverage targets, or grounds for new issues.**
+`pg_stat_statements` parity program. The old hand-maintained central list
+`docs/api/sql-budget-sources.json` was deleted in #7430; nothing consumed it at
+check time after #6752 removed the generated inventory that used to merge it.
+Its provenance remains in git history. **No per-route SQL-budget list is
+maintained, and its old values are not active performance requirements, test
+coverage targets, or grounds for new issues.**
 
 Do not add budgets for newly migrated routes or require a numeric query ceiling
 in CI or review. The standing engineering standard is in `AGENTS.md`:
