@@ -68,9 +68,7 @@ async def counts(connection: AsyncConnection) -> dict[str, int]:
           (SELECT count(*) FROM issues i JOIN threads t ON t.id = i.thread_id
             WHERE t.user_id = 23199) AS qa_issues,
           (SELECT count(*) FROM custom_cbl_lists WHERE user_id = 1) AS source_lists,
-          (SELECT count(*) FROM custom_cbl_lists WHERE user_id = 23199) AS qa_lists,
-          (SELECT count(*) FROM continuity_plans WHERE user_id = 1) AS source_plans,
-          (SELECT count(*) FROM continuity_plans WHERE user_id = 23199) AS qa_plans
+          (SELECT count(*) FROM custom_cbl_lists WHERE user_id = 23199) AS qa_lists
     """))
     row = result.mappings().one()
     return {key: int(value) for key, value in row.items()}

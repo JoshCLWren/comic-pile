@@ -54,7 +54,6 @@ export const ALLOWLIST = new Map([
     'bug_reports',
     'catalog_commit',
     'comicvine_resolution',
-    'continuity_rules',
     'creators',
     'demo',
     'dice_api',

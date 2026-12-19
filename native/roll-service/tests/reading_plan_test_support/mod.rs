@@ -125,30 +125,6 @@ pub async fn seed_list(
     list_id
 }
 
-pub async fn seed_plan(state: &Arc<AppState>, owner: i32, name: &str, source_list_id: i32) -> i32 {
-    let conn = state.pool.get().await.unwrap();
-    let plan_id: i32 = conn
-        .query_one(
-            "INSERT INTO continuity_plans
-               (user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at)
-             VALUES ($1,$2,'strict_sequential','[]'::json,'[]'::json,NOW(),NOW())
-             RETURNING id",
-            &[&owner, &name],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO reading_plan_sources
-           (plan_id, raw_source_path, custom_cbl_list_id, recorded_at)
-         VALUES ($1,$2,$3,NOW())",
-        &[&plan_id, &format!("fixture://{name}"), &source_list_id],
-    )
-    .await
-    .unwrap();
-    plan_id
-}
-
 /// Every canonical `dependencies` row as `(id, source_issue_id, target_issue_id, note)`.
 ///
 /// Ordered by id so a caller can compare whole snapshots: an insert, an upsert
