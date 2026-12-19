@@ -464,7 +464,7 @@ export default function DicePlayground() {
 
           <div
             data-testid="dice-playground-canvas"
-            className={`mx-auto flex items-center justify-center rounded-full bg-[var(--theme-bg-page)]/80 ${largeStage ? 'h-80 w-80' : 'h-56 w-56'}`}
+            className={`mx-auto flex items-center justify-center rounded-full bg-[var(--theme-bg-page)]/80 ${fluidStage ? 'h-[min(20rem,70vw)] w-[min(20rem,70vw)]' : largeStage ? 'h-80 w-80' : 'h-56 w-56'}`}
           >
             <LazyDice3D
               sides={sides}
@@ -475,6 +475,12 @@ export default function DicePlayground() {
               color={0xffffff}
               renderConfig={renderConfig}
               faceArt={fixtureFaceArt}
+              spin={throwSpin}
+              launch={throwLaunch}
+              onSettled={(token, face) => {
+                setThrowSettled({ token, face })
+                setIsRolling(false)
+              }}
             />
           </div>
 
@@ -520,7 +526,26 @@ export default function DicePlayground() {
             >
               {freeze ? 'Unfreeze Idle Spin' : 'Freeze Idle Spin'}
             </button>
+            <button
+              type="button"
+              data-testid="throw-die"
+              onClick={startAuthoritativeThrow}
+              title="Runs the authoritative Roll throw: seeded tumble, fixture offer, exact settle (#7364)."
+              className="rounded-lg border border-[var(--theme-comic-accent)]/60 px-3 py-2 text-xs font-black uppercase tracking-widest text-[var(--theme-comic-accent)] hover:bg-[var(--theme-comic-accent)]/20"
+            >
+              Throw to face {value}
+            </button>
           </div>
+          <p
+            data-testid="throw-result"
+            data-token={throwSettled ? String(throwSettled.token) : ''}
+            data-face={throwSettled ? String(throwSettled.face) : ''}
+            className="text-center text-xs font-semibold text-[var(--theme-text-primary)]"
+          >
+            {throwSettled
+              ? `Settled on face ${throwSettled.face} (token ${throwSettled.token})`
+              : 'No authoritative throw yet'}
+          </p>
 
           <p className="min-h-5 text-xs text-[var(--theme-comic-accent)]">{statusMessage}</p>
         </section>
