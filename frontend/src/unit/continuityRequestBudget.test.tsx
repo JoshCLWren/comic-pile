@@ -193,9 +193,9 @@ describe('/reading-lists', () => {
     await settle(1)
     // The collection read carries progress and preview ids for every visible
     // list (#6721), so the index opens no reader projection and never fetches
-    // an arbitrary list detail route. The builder's single preferred-default
-    // read (#7229) is the only other request.
-    expectExact([CUSTOM_LISTS, USER_PREFERENCES])
+    // an arbitrary list detail route. The builder is not mounted until the
+    // reader opens it, so its preferred-default read (#7229) does not fire.
+    expectExact([CUSTOM_LISTS])
   })
 })
 

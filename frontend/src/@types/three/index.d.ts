@@ -11,6 +11,8 @@ declare module 'three' {
   }
 
   export class BufferGeometry {
+    boundingSphere: { radius: number } | null
+    computeBoundingSphere(): void
     setAttribute(name: string, attribute: BufferAttribute): this
     getAttribute(name: string): BufferAttribute
     setIndex(attribute: BufferAttribute): this
@@ -58,6 +60,7 @@ declare module 'three' {
   }
 
   export class Object3D {
+    position: Vector3
     rotation: {
       x: number
       y: number
