@@ -4447,15 +4447,23 @@ mod guard_db_tests {
             .await
             .unwrap_or_else(|_| panic!("failed to materialize {size} entries"));
             assert_eq!(result.created_positions.len(), size as usize);
-            let reused_pointer: Option<i32> = tx
+            let (reused_pointer, canonical_id): (Option<i32>, i32) = tx
                 .query_one(
-                    "SELECT global_issue_mapping_id FROM issues WHERE id = $1",
+                    "SELECT i.global_issue_mapping_id, g.id
+                     FROM issues i
+                     JOIN global_comicvine_issue_mappings g
+                       ON g.identity_key = 'identity:comicvine:issue:1'
+                     WHERE i.id = $1",
                     &[&result.adopted_issue_ids[0]],
                 )
                 .await
                 .expect("read reused global pointer")
                 .get(0);
-            assert!(reused_pointer.is_some(), "bulk adoption must reuse confirmed global identity");
+            assert_eq!(
+                reused_pointer,
+                Some(canonical_id),
+                "bulk adoption must reuse the exact confirmed global identity"
+            );
             assert!(
                 counted.count() <= ADOPTION_MATERIALIZE_MAX_STATEMENTS,
                 "{size} entries took {} statements",
