@@ -1,5 +1,4 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(dead_code)]
 //! #6288: global CBL definition discovery and trusted authored edits.
 //!
 //! DB-backed HTTP tests over the canonical migration schema: two synthetic
