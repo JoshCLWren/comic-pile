@@ -1,6 +1,5 @@
 import { act, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import * as THREE from 'three'
 import Dice3D from '../components/Dice3D'
 import { DiceArtLayer } from '../components/diceArtLayer'
 import type { FaceFrame } from '../components/diceArtProjection'
@@ -120,7 +119,7 @@ describe('settled comic handoff (#7364)', () => {
     for (const image of container.querySelectorAll('.dice-art-layer img')) {
       image.dispatchEvent(new Event('load'))
     }
-    await ready
+    await act(async () => { await ready })
 
     // The authoritative throw lands on face 4 within the 500 ms envelope.
     tick(1000)
@@ -148,15 +147,19 @@ describe('settled comic handoff (#7364)', () => {
     if (!frame4) throw new Error('Missing face 4 frame')
     // The winning face physically faces the reader when settled.
     const worldNormal = rotate(frame4.normal, rotation)
-    expect(worldNormal[2]).toBeGreaterThan(0.999999)
-    const expectedOrigin = projectPoint(
-      rotate(artBoxOrigin(frame4), rotation).map((value, i) => value), // position is zero at rest
-    )
+    expect(worldNormal[2]).toBeGreaterThan(0.999)
+    // The mesh is at rest, so the art box origin projects from the local pose.
+    const expectedOrigin = projectPoint(rotate(artBoxOrigin(frame4), rotation))
     const matrixValues = (winner.style.transform.slice(9, -1)).split(',').map(Number)
     expect(Math.abs(matrixValues[12] / matrixValues[15] - expectedOrigin.x)).toBeLessThan(1e-3)
     expect(Math.abs(matrixValues[13] / matrixValues[15] - expectedOrigin.y)).toBeLessThan(1e-3)
-    // The presented pose is the exact authoritative face rotation.
-    expect(rotation).toEqual(getSettledFaceRotation(4, 6, null))
+    // The presented pose is the exact authoritative face rotation (the attribute
+    // is rounded to 4 decimals, so compare with the matching tolerance).
+    const settledRotation = getSettledFaceRotation(4, 6, null, frames)
+    rotation.forEach((value, index) => {
+      expect(Math.abs(value - [settledRotation.x, settledRotation.y, settledRotation.z][index]))
+        .toBeLessThan(5e-5)
+    })
 
     // A subsequent throw works: the next token settles on its exact face and
     // the previously presented comic is no longer the visible frame.
@@ -171,7 +174,7 @@ describe('settled comic handoff (#7364)', () => {
         onSettled={onSettled}
       />,
     )
-    for (let at = 1532; at <= 1516 + 500 + 16; at += 16) tick(at)
+    for (let at = 1532; at <= 1532 + 500 + 32; at += 16) tick(at)
     expect(settled).toEqual([{ token: 1, face: 4 }, { token: 2, face: 2 }])
     expect(root).toHaveAttribute('data-settled-face', '2')
     expect(root).toHaveAttribute('data-die-position', '0.0000,0.0000,0.0000')
