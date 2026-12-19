@@ -7,10 +7,9 @@ The owner canceled the mandatory per-route SQL-budget and
 `docs/api/sql-budget-sources.json` was deleted in #7430; nothing consumed it at
 check time after #6752 removed the generated inventory that used to merge it.
 Its provenance remains in git history. Per-operation evidence survives only in
-the `sql_budget` blocks of `docs/api/route-fragments/*.json`, which the derived
-catalogue carries through; no central list is maintained. **These values are
-not active performance requirements, test coverage targets, or grounds for new
-issues.**
+the `sql_budget` blocks of `docs/api/route-fragments/*.json` where operations
+declare them; no central list is maintained. **These values are not active
+performance requirements, test coverage targets, or grounds for new issues.**
 
 Do not add budgets for newly migrated routes or require a numeric query ceiling
 in CI or review. The standing engineering standard is in `AGENTS.md`:
