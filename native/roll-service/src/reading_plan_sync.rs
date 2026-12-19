@@ -375,27 +375,6 @@ async fn upsert_external_issue_identity(
     Ok(created.get(0))
 }
 
-async fn ensure_confirmed_issue_mapping(
-    tx: &tokio_postgres::Transaction<'_>,
-    issue_id: i32,
-    external_identity_id: i32,
-) -> Result<(), ApiError> {
-    // Avoid conflicting confirmed mapping for a different identity on same issue in a way that breaks uniqueness;
-    // best-effort upsert matching Python link semantics.
-    tx.execute(
-        "INSERT INTO issue_external_identity_mappings \
-         (issue_id, external_identity_id, status, evidence_source, evidence_json, confidence, created_at, updated_at) \
-         VALUES ($1, $2, 'confirmed', 'comicvine_issue_adoption', '{}'::jsonb, 1.0, NOW(), NOW()) \
-         ON CONFLICT (issue_id, external_identity_id) DO UPDATE \
-         SET status = 'confirmed', evidence_source = COALESCE(issue_external_identity_mappings.evidence_source, EXCLUDED.evidence_source), \
-             confidence = COALESCE(issue_external_identity_mappings.confidence, EXCLUDED.confidence), updated_at = NOW()",
-        &[&issue_id, &external_identity_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
-}
-
 async fn recalculate_thread_tracking(
     tx: &tokio_postgres::Transaction<'_>,
     thread_id: i32,
@@ -1101,6 +1080,8 @@ async fn sync_released_issues_for_user_with_rosters(
                 // Serialize with every authored Reading List/dependency/issue
                 // writer before taking any thread, issue, or list row lock.
                 crate::issue_mutation::lock_reader(&tx, user_id).await?;
+                crate::comicvine_corrections::lock_corrections(&tx).await?;
+                let mut links = Vec::new();
                 tx.execute(
                     "SELECT id FROM users WHERE id = $1 FOR UPDATE",
                     &[&user_id],
@@ -1272,9 +1253,7 @@ async fn sync_released_issues_for_user_with_rosters(
                             let metadata = issue_metadata_from_row(row);
                             let identity_id = upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
                             mapping_changed = true;
-                            if existing_by_identity.is_none() {
-                                ensure_confirmed_issue_mapping(&tx, eid, identity_id).await?;
-                            }
+                            links.push((eid, identity_id));
                             match store_date {
                                 None => {
                                     source_unknown_date_skips += 1;
@@ -1335,13 +1314,14 @@ async fn sync_released_issues_for_user_with_rosters(
                             let ext_url = external_url_from_row(&item.row, &item.cv_issue_id);
                             let metadata = issue_metadata_from_row(&item.row);
                             let identity_id = upsert_external_issue_identity(&tx, &item.cv_issue_id, ext_url.as_deref(), &metadata).await?;
-                            ensure_confirmed_issue_mapping(&tx, *issue_id, identity_id).await?;
+                            links.push((*issue_id, identity_id));
                             mapping_changed = true;
                             adopted_for_extension.push(*issue_id);
                         }
                     }
                 }
 
+                crate::comicvine_corrections::attach_batch(&tx,user_id,&links,"comicvine_issue_adoption").await?;
                 let appended_any = if !adopted_for_extension.is_empty() {
                     // Extend every enabled sibling source in one bounded, set-based
                     // pass so roster size does not multiply source/list/graph queries.

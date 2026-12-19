@@ -1443,6 +1443,7 @@ pub async fn confirm_identity(
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
+    crate::comicvine_corrections::lock_corrections(&tx).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
     let before = crate::reading_graph::write_guard::before_issue_identity_change(&tx, user).await?;
     let expected = crate::comicvine_corrections::confirm_issue_identity(
@@ -1537,6 +1538,7 @@ pub async fn replace_identity(
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
+    crate::comicvine_corrections::lock_corrections(&tx).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
     let before = crate::reading_graph::write_guard::before_issue_identity_change(&tx, user).await?;
     // Python `reason or "replaced by user"`.
@@ -1595,6 +1597,7 @@ pub async fn remove_identity(
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
     crate::queue::lock_queue(&tx, user.id()).await?;
+    crate::comicvine_corrections::lock_corrections(&tx).await?;
     lock_owned_issue(&tx, user.id(), issue_id).await?;
     let before = crate::reading_graph::write_guard::before_issue_identity_change(&tx, user).await?;
     crate::comicvine_corrections::unlink_issue_identity(&tx, user.id(), issue_id).await?;
@@ -2221,14 +2224,16 @@ pub async fn import_series(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     // Lock order: queue advisory lock first, then thread/issue row locks.
     crate::queue::lock_queue(&tx, user.id()).await?;
+    crate::comicvine_corrections::lock_corrections(&tx).await?;
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
     }
     let user_id = user.id();
-    let mut reused_thread_id = confirmed_series_threads(&tx, user_id, volume_id)
-        .await?
-        .first()
-        .copied();
+    let matches = confirmed_series_threads(&tx, user_id, volume_id).await?;
+    if matches.len() > 1 {
+        return Err(ApiError::Conflict("Multiple threads match this ComicVine series".into()));
+    }
+    let mut reused_thread_id = matches.first().copied();
     if reused_thread_id.is_none() {
         reused_thread_id =
             crate::comicvine_corrections::global_series_thread(&tx, user_id, volume_id).await?;
@@ -2539,25 +2544,9 @@ pub async fn import_series(
         .map_err(db::query_error)?;
     }
     if !links.is_empty() {
-        let mut link_issue_ids = Vec::with_capacity(links.len());
-        for (sim, cv_text) in &links {
-            let Some(issue_id) = all[*sim].id else {
-                continue;
-            };
-            let comicvine_issue_id: i32 = cv_text.parse().map_err(|_| {
-                ApiError::BadRequest(format!("invalid comicvine issue id: {cv_text}"))
-            })?;
-            crate::comicvine_corrections::attach_issue_identity(
-                &tx,
-                user_id,
-                issue_id,
-                comicvine_issue_id,
-                "comicvine_issue_adoption",
-            )
-            .await?;
-            link_issue_ids.push(issue_id);
-        }
-        crate::comicvine_corrections::link_reused_issue_mappings(&tx, &link_issue_ids).await?;
+        let identities: HashMap<String,i32> = tx.query("SELECT external_id,id FROM external_identities WHERE provider='comicvine' AND entity_type='issue' AND external_id=ANY($1)", &[&cv_texts]).await.map_err(db::query_error)?.iter().map(|r|(r.get(0),r.get(1))).collect();
+        let pairs = links.iter().map(|(sim,cv)| all[*sim].id.zip(identities.get(cv).copied()).ok_or_else(|| ApiError::Conflict("Missing ComicVine identity".into()))).collect::<Result<Vec<_>,_>>()?;
+        crate::comicvine_corrections::attach_batch(&tx,user_id,&pairs,"comicvine_issue_adoption").await?;
     }
 
     // Results, in roster order.

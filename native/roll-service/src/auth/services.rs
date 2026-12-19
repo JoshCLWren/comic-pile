@@ -322,7 +322,6 @@ impl AuthService {
         Ok(())
     }
 
-    /// Return the authenticated account profile.
     pub async fn get_user_info(&self, user_id: i32) -> AuthResult<UserResponse> {
         let connection = checkout(&self.state).await?;
         let row = connection

@@ -174,6 +174,7 @@ pub async fn import_issue(
     let tx = connection.transaction().await.map_err(db::query_error)?;
     // Lock order: queue advisory lock first, then thread/issue row locks.
     crate::queue::lock_queue(&tx, user.id()).await?;
+    crate::comicvine_corrections::lock_corrections(&tx).await?;
     let external_id = request.comicvine_issue_id.to_string();
     if let Some(order_id) = request.reading_order_id {
         owned_reading_order(&tx, user.id(), order_id).await?;
@@ -292,6 +293,9 @@ pub async fn import_issue(
             ));
         }
         let issue_id = insert_issue_in_natural_order(&tx, thread_id, &issue_number).await?;
+        if let Some(volume_id) = request.comicvine_volume_id {
+            record_series_mapping(&tx, user.id(), thread_id, volume_id).await?;
+        }
         // Hydration for the exact imported issue runs after the commit below.
         let attached = crate::comicvine_corrections::attach_issue_identity(
             &tx,
