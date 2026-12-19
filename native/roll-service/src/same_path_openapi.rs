@@ -97,28 +97,38 @@ mod tests {
             same_path_rs.contains("routes::same_path_openapi_all()"),
             "central same-path file must delegate to routes::same_path_openapi_all()"
         );
-        // No hand-maintained per-family merge list remains in the central file.
-        let hand_list = [
-            "ReadingPlanSyncApi::openapi()",
-            "UndoApplyApi::openapi()",
-            "ThreadsApi::openapi()",
-            "cbl_catalog::contract_routes().into_openapi()",
-            "issue_identity::contract_routes().into_openapi()",
-            "ThreadOrderingApi::openapi()",
-            "ThreadIssuesApi::openapi()",
-            "DependencyGroupsApi::openapi()",
+        // No hand-maintained per-family merge list remains in the central file:
+        // each family's contribution now comes only from the derived aggregate.
+        // None of these `.merge_from(crate::<family>::` patterns appear in the
+        // file, so searching own source is safe (they are not listed here).
+        let families = [
+            "reading_plan_sync", "undo_apply", "threads", "cbl_catalog",
+            "issue_identity", "thread_ordering", "thread_issues",
+            "dependency_groups",
         ];
-        for entry in hand_list {
+        for family in families {
             assert!(
-                !same_path_rs.contains(entry),
-                "central same-path file must not hand-list merge {entry}"
+                !same_path_rs.contains(&format!(".merge_from(crate::{family}::")),
+                "central same-path file must not hand-list merge {family}"
             );
         }
 
-        // Independence proof: each same-path family self-registers, and the
-        // derived aggregate publishes their same-path-only operations. A family
-        // that forgets to declare `same_path_openapi` disappears from the
-        // document and fails this test.
+        // Every same-path route family self-registers via `same_path_openapi`.
+        let src_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for family in families {
+            let path = src_root.join(format!("routes/{family}.rs"));
+            let source = std::fs::read_to_string(&path)
+                .unwrap_or_else(|_| panic!("read {path:?}"));
+            assert!(
+                source
+                    .lines()
+                    .any(|line| line.trim().starts_with("pub(crate) fn same_path_openapi")),
+                "{family} must declare pub(crate) fn same_path_openapi"
+            );
+        }
+
+        // Independence proof: the derived aggregate publishes the same-path-only
+        // operations, so a family that drops its registration disappears here.
         let doc = serde_json::to_value(same_path_openapi()).expect("same-path OpenAPI document");
         let paths = doc["paths"].as_object().expect("paths");
         assert!(
