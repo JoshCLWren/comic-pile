@@ -323,6 +323,9 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
             delete_reading_list
         ))
         .routes(utoipa_axum::routes!(read_reading_list))
+        .routes(utoipa_axum::routes!(
+            crate::global_cbl::api::get_reading_list_shared_definition
+        ))
 }
 
 /// Read one owned Reading List with its ordered entries.
@@ -1330,10 +1333,35 @@ mod tests {
                 "get /api/v2/reading-lists list_reading_lists",
                 "get /api/v2/reading-lists/{list_id} get_reading_list",
                 "get /api/v2/reading-lists/{list_id}/reader read_reading_list",
+                "get /api/v2/reading-lists/{list_id}/sharedDefinition get_reading_list_shared_definition",
                 "post /api/v2/reading-lists create_reading_list",
                 "post /api/v2/reading-lists/memberships:check check_thread_memberships",
                 "put /api/v2/reading-lists/{list_id} update_reading_list",
             ]
         );
+    }
+
+    #[test]
+    fn shared_definition_operation_is_derived_from_the_reading_list_handler() {
+        let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
+        let operation = &doc["paths"]["/api/v2/reading-lists/{list_id}/sharedDefinition"]["get"];
+        assert_eq!(
+            operation["operationId"],
+            "get_reading_list_shared_definition"
+        );
+        assert_eq!(
+            operation["summary"],
+            "Resolve the shared definition linked to one owned Reading List participation."
+        );
+        assert_eq!(operation["parameters"][0]["name"], "list_id");
+        assert_eq!(
+            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ReadingListSharedDefinition"
+        );
+        assert_eq!(
+            operation["responses"]["404"]["description"],
+            "Reading List not found for this reader"
+        );
+        assert!(doc["components"]["schemas"]["ReadingListSharedDefinition"].is_object());
     }
 }

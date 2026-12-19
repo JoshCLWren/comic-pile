@@ -15,9 +15,12 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
             "/api/v2/cblSources/{source_id}",
             get(cbl_sources_v2::get_cbl_source).post(cbl_sources_v2::post_cbl_source_action),
         )
-        .route(
-            "/api/v2/cblSources/{source_id}/adoptionPreview",
-            get(issue_identity_adoption_preview::api_cbl_adoption_preview_handler),
+        // #6760: the adoption preview is mounted from its annotated handler so
+        // the served route and the published contract are one declaration.
+        .merge(
+            issue_identity_adoption_preview::contract_routes()
+                .split_for_parts()
+                .0,
         )
         .route(
             "/api/v2/cblOccurrences",
@@ -37,6 +40,8 @@ pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     crate::cbl_sources_v2::openapi::CblSourcesApi::openapi()
+        // #6760: the adoption preview contract is published from its handler.
+        .merge_from(issue_identity_adoption_preview::contract_routes().into_openapi())
         // #6946: the mounted CBL-source Reading List relationship contract.
         .merge_from(cbl_source_relationships::contract_routes().into_openapi())
 }
