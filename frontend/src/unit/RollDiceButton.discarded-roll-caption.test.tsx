@@ -10,16 +10,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Dice3DProps, DiceFaceArt } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
 
-// Capture the renderer's `onPreviewFace` bridge through the RollDiceButton
-// renderer seam, so a test can announce the exact face the 3D die shows,
-// including the stale winner left by a discarded roll.
+// Capture the renderer's `onPreviewFace` bridge and props through the
+// RollDiceButton renderer seam, so a test can announce the exact face the
+// 3D die shows, including the stale winner left by a discarded roll.
 type PreviewBridge = { onPreviewFace: ((face: number | null) => void) | null }
 const previewBridge: PreviewBridge = {
   onPreviewFace: null,
 }
+let lastStubProps: Dice3DProps | null = null
 
-function StubDie({ onPreviewFace }: Pick<Dice3DProps, 'onPreviewFace'>) {
-  previewBridge.onPreviewFace = onPreviewFace ?? null
+function StubDie(props: Dice3DProps) {
+  lastStubProps = props
+  previewBridge.onPreviewFace = props.onPreviewFace ?? null
   return null
 }
 
@@ -36,6 +38,7 @@ function faceArt(sides: number): DiceFaceArt[] {
 describe('RollDiceButton caption after a discarded roll (#7389)', () => {
   beforeEach(() => {
     previewBridge.onPreviewFace = null
+    lastStubProps = null
   })
 
   it('drops the announced winner when Cancel roll clears the offer', () => {
@@ -56,6 +59,8 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
       <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} presentationFace={15} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
 
+    // The die renderer is told the idle face, not the discarded winner.
+    expect(lastStubProps?.value).toBe(1)
     const caption = screen.getByTestId('roll-dice-caption')
     expect(caption).not.toHaveTextContent('Face 15 of 20')
     expect(caption).toHaveTextContent('Face 1 of 20')
@@ -80,6 +85,8 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
       <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} presentationFace={15} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
 
+    // The die renderer is told the idle face, not the discarded winner.
+    expect(lastStubProps?.value).toBe(1)
     // The discarded winner and the presentation override must not name the
     // caption; the die is back at its idle showcase.
     const caption = screen.getByTestId('roll-dice-caption')
