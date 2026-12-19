@@ -135,6 +135,10 @@ mod tests {
         );
     }
 
+    /// #4549: retired auth aliases must not be published in any generated
+    /// contract, while every canonical v2 auth operation stays documented.
+    #[test]
+    fn auth_aliases_are_absent_from_the_published_contract() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
         for operation in [
