@@ -16,6 +16,7 @@ import { readingRecoveryLinks } from '../utils/recoveryActions'
 import { AuthoredOrderExplanation } from './AuthoredOrderExplanation'
 import { threadIssueRoutePath } from '../utils/threadRoutes'
 import { ReadingListCoverStrip } from './readingLists/ReadingListCoverStrip'
+import { ownedListTitle } from '../utils/cblSourceDisplay'
 import { ReadingListHero } from './readingLists/ReadingListHero'
 import { ReadingListTransitMap, type TransitViewport } from './readingLists/ReadingListTransitMap'
 import { readAppScrollOffset } from '../scroll/appScrollElement'
@@ -123,6 +124,7 @@ export function ReadingListReader({
   if (query.isPending) return <p>Loading Reading List…</p>
   if (query.isError) return <div role="alert"><p>Unable to load this Reading List.</p><button type="button" onClick={() => void query.refetch()}>Retry list</button></div>
   const view = { ...query.data, entries }
+  const { title } = ownedListTitle(view)
   const cardsByIssue = indexIssueCards(issueCards.data)
   const available = entries.filter(
     (entry) => entry.availability === 'available' && entry.status !== 'read' && !entry.skipped,
@@ -146,7 +148,7 @@ export function ReadingListReader({
     if (entry.availability === 'available') return 'Eligible'
     return 'See details'
   }
-  return <section ref={reader} aria-label={`Read ${view.name}`} className="space-y-3">
+  return <section ref={reader} aria-label={`Read ${title}`} className="space-y-3">
     <ReadingGraphProblemCard />
     <ReadingListHero view={view} cardsByIssue={cardsByIssue} totalEntryCount={allEntries.length} skippedUnreadCount={skippedUnreadCount} />
     {shared.definition && participation.data && <SharedOrder definition={shared.definition} list={participation.data} />}
@@ -160,7 +162,7 @@ export function ReadingListReader({
     )}
     <CblReadingListFinder
       listId={listId}
-      listName={view.name}
+      listName={title}
       backTo={backTo ?? '/reading-lists'}
       backLabel="Reading Lists"
       testIdPrefix="cbl-reading-list"

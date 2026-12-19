@@ -14122,6 +14122,12 @@
       },
       "ReadingListReader": {
         "properties": {
+          "catalog_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "entries": {
             "items": {
               "$ref": "#/components/schemas/ReadingListReaderEntry"
@@ -14378,6 +14384,12 @@
             "description": "Entries shown in progress: everything except issues skipped in this list.",
             "format": "int32",
             "type": "integer"
+          },
+          "catalog_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "description": {
             "type": [

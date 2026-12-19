@@ -85,6 +85,16 @@ async fn setup() -> Fixture {
                 (7204, {user_id}, 'Delta overlap', NULL, NOW(), NOW(), 'strict'),
                 (7301, 910001, 'Foreign hidden list', NULL, NOW(), NOW(), 'loose');
 
+         INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at)
+         VALUES (711001, 'gallery-fixture', 'rev', NOW(), NOW(), NOW());
+         INSERT INTO cbl_source_lists
+           (id, source_id, name, source_path, revision_sha, content_hash, active, created_at, updated_at)
+         VALUES (711002, 711001, 'Alpha authored summary', 'alpha.cbl', 'rev', 'hash', true, NOW(), NOW());
+         INSERT INTO custom_cbl_source_links
+           (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash,
+            created_at, updated_at)
+         VALUES ({user_id}, 711002, 7201, 'rev', 'hash', NOW(), NOW());
+
          INSERT INTO custom_cbl_entries
            (id, list_id, issue_id, position, created_at, is_checkpoint,
             checkpoint_target_issue_ids, gate, skipped)
@@ -165,6 +175,7 @@ async fn gallery_summary_is_bounded_owner_scoped_and_matches_the_reader() {
     assert!(lists.iter().all(|list| list.get("entries").is_none()));
 
     let alpha = list_by_id(lists, 7201);
+    assert_eq!(alpha["catalog_name"], "Alpha authored summary");
     assert_eq!(alpha["issue_count"], 7);
     assert_eq!(alpha["active_count"], 5);
     assert_eq!(alpha["read_count"], 3);
@@ -175,6 +186,7 @@ async fn gallery_summary_is_bounded_owner_scoped_and_matches_the_reader() {
     );
 
     let empty = list_by_id(lists, 7202);
+    assert_eq!(empty.get("catalog_name"), Some(&Value::Null));
     assert_eq!(empty["issue_count"], 0);
     assert_eq!(empty["active_count"], 0);
     assert_eq!(empty["read_count"], 0);
@@ -217,6 +229,7 @@ async fn gallery_summary_is_bounded_owner_scoped_and_matches_the_reader() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{reader}");
+    assert_eq!(reader["catalog_name"], alpha["catalog_name"]);
     let entries = reader["entries"].as_array().expect("reader entries");
     let active: Vec<&Value> = entries
         .iter()

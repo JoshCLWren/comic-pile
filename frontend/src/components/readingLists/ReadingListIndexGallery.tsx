@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { customCBLApi } from '../../services/api-custom-cbl'
 import { queryKeys } from '../../query/queryKeys'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
+import { ownedListTitle, readerDescription } from '../../utils/cblSourceDisplay'
 import { ReadingListCoverStrip } from './ReadingListCoverStrip'
 
 /**
@@ -39,7 +40,9 @@ export function ReadingListIndexGallery() {
   const normalizedSearch = search.trim().toLowerCase()
   const filteredLists = useMemo(() => {
     if (!normalizedSearch) return allLists
-    return allLists.filter((list) => list.name.toLowerCase().includes(normalizedSearch))
+    return allLists.filter((list) =>
+      [list.name, ownedListTitle(list).title].some((name) => name.toLowerCase().includes(normalizedSearch)),
+    )
   }, [allLists, normalizedSearch])
   const pageCount = Math.max(1, Math.ceil(filteredLists.length / INDEX_PAGE_SIZE))
   const currentPage = Math.min(page, pageCount - 1)
@@ -98,20 +101,10 @@ export function ReadingListIndexGallery() {
   }
 
   return (
-    <section aria-labelledby="reading-list-gallery-heading" data-testid="reading-list-index-gallery">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 id="reading-list-gallery-heading" className="text-lg font-black text-[var(--theme-text-primary)]">
-            Saved Reading Lists
-          </h2>
-          <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-            Saved Reading Lists, including lists not attached to a plan.
-          </p>
-        </div>
-        <p role="status" aria-live="polite" className="text-xs font-bold text-[var(--theme-text-muted)]">
-          {resultCountLabel}
-        </p>
-      </div>
+    <section aria-label="Lists you follow" data-testid="reading-list-index-gallery">
+      <p role="status" aria-live="polite" className="text-xs font-bold text-[var(--theme-text-muted)]">
+        {resultCountLabel}
+      </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label htmlFor="reading-list-search" className="sr-only">Search saved Reading Lists by name</label>
@@ -143,6 +136,8 @@ export function ReadingListIndexGallery() {
         <>
           <ul id="reading-list-results" className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {visibleLists.map((list) => {
+              const { title, context } = ownedListTitle(list)
+              const description = readerDescription(list.description)
               const activeCount = list.active_count
               const storedReadCount = list.read_count
               const summaryReady = activeCount != null && storedReadCount != null
@@ -167,21 +162,20 @@ export function ReadingListIndexGallery() {
                     <ReadingListCoverStrip
                       issueIds={(list.preview_issue_ids ?? []).slice(0, COVERS_PER_LIST)}
                       cardsByIssue={cardsByIssue}
-                      label={`Covers in ${list.name}`}
+                      label={`Covers in ${title}`}
                     />
                     <div className="mt-3 flex flex-wrap items-start justify-between gap-2">
-                      <h3 className="min-w-0 text-base font-black text-[var(--theme-text-primary)]">{list.name}</h3>
+                      <h3 className="min-w-0 max-w-full break-words text-base font-black text-[var(--theme-text-primary)]">{title}</h3>
                       <span className="rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
                         {list.mode === 'strict' ? 'Strict order' : list.mode === 'unordered' ? 'Any order' : 'Loose order'}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-xs text-[var(--theme-text-muted)]">
-                      {list.description ?? 'Saved Reading List'}
-                    </p>
+                    {context && <p className="mt-1 text-xs text-[var(--theme-text-muted)]">{context}</p>}
+                    {description && <p className="mt-1 line-clamp-2 text-xs text-[var(--theme-text-muted)]">{description}</p>}
                     {summaryReady && total > 0 ? (
                       <div
                         role="progressbar"
-                        aria-label={`${list.name} progress`}
+                        aria-label={`${title} progress`}
                         aria-valuemin={0}
                         aria-valuemax={total}
                         aria-valuenow={readCount}
