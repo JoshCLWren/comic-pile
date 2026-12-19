@@ -5,7 +5,7 @@
  * no random winner and no network. Repeated taps, a rejected offer, a refreshed
  * pool and a missing renderer must all leave the button usable.
  */
-import { act } from '@testing-library/react'
+import { act } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KeyboardEvent } from 'react'
 import {

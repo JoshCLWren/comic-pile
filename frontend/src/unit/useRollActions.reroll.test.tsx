@@ -6,7 +6,7 @@
  * These cases freeze the die plan at command time and advance it inside the
  * reroll response, exactly as a committed write does on the live page.
  */
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NavigateFunction } from 'react-router-dom'
 import { ROLL_ACTION_ANNOUNCE_MS, useRollActions } from '../pages/RollPage/useRollActions'

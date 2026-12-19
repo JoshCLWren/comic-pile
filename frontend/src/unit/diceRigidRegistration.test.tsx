@@ -1,7 +1,7 @@
-import { act, render } from '@testing-library/react'
+import { act, render } from '../test/renderWithQueryClient'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import Dice3D from '../components/Dice3D'
+import Dice3D from './testUtils/headlessDie'
 import { DiceArtLayer } from '../components/diceArtLayer'
 import type { FaceFrame } from '../components/diceArtProjection'
 import { SPIN_DURATION_MS } from '../components/diceMotion'
@@ -9,18 +9,6 @@ import { cast } from '../utils/cast'
 
 // Real Three geometry, rotations and matrices; only the GPU is substituted in
 // this unit suite. The companion Playwright probe checks actual rendered pixels.
-vi.mock('three', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('three')>()
-  class FakeWebGLRenderer {
-    domElement = document.createElement('canvas')
-    setSize() {}
-    setPixelRatio() {}
-    setClearColor() {}
-    render() {}
-    dispose() {}
-  }
-  return { ...actual, WebGLRenderer: FakeWebGLRenderer }
-})
 
 const RADIUS = 0.9
 const CAMERA_Z = 3.99

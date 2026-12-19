@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { renderHook } from '../test/renderWithQueryClient'
 import {
   BREAKPOINTS,
   MOBILE_MAX_WIDTH,

@@ -1,4 +1,4 @@
-import { render as rtlRender, screen, waitFor, within } from '@testing-library/react'
+import { render as rtlRender, screen, waitFor, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'

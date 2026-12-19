@@ -5,7 +5,7 @@
  * exact-ID refresh. Opening it must never enter the mapping dialog, start a
  * series/sibling preview, or trigger read/rating/queue/die changes.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '../services/api'
 import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'

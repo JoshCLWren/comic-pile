@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import type { AxiosAdapter } from 'axios'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'

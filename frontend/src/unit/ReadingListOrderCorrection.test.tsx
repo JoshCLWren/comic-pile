@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ReadingListOrderCorrection from '../components/ReadingListOrderCorrection'
 import type { CustomCBL, CustomCBLEntry, CustomCBLWrite } from '../services/api-custom-cbl'

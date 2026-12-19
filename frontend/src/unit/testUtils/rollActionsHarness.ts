@@ -4,7 +4,7 @@
  * Fake timers and injected promises only: no real-time waits, no random winner
  * and no network.
  */
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../../test/renderWithQueryClient'
 import { vi } from 'vitest'
 import type { NavigateFunction } from 'react-router-dom'
 import { useRollActions } from '../../pages/RollPage/useRollActions'

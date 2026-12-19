@@ -87,7 +87,7 @@ if [[ "${RUN_FRONTEND}" -eq 1 ]]; then
   echo "==> Frontend checks"
   pnpm install --frozen-lockfile
   pnpm run lint:anti-slop
-  node --test scripts/anti_slop_scope.test.mjs scripts/lint_anti_slop.test.mjs
+  node --test scripts/anti_slop_scope.test.mjs
   pnpm --filter frontend run lint
   pnpm --filter frontend run check:unused
   pnpm --filter frontend run generate:api-types

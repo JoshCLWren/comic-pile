@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { act, render } from '@testing-library/react'
+import { act, render } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'

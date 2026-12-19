@@ -2,7 +2,7 @@
  * #6107: a background Roll pool refresh is work the app does silently. The
  * committed board stays visible; only a failed refresh earns user-facing copy.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ThreadPool } from '../pages/RollPage/components/ThreadPool'

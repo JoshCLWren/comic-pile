@@ -1,5 +1,5 @@
 import '../pages/CblBrowserPage'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { customCBLApi, type CustomCBL, type SharedDefinition } from '../services/api-custom-cbl'
 import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'

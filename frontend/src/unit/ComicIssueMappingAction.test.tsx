@@ -6,7 +6,7 @@
  * runs only on demand, and provider-only entries never hit the owner-scoped
  * mapping mutation.
  */
-import { render, screen, waitFor, fireEvent, renderHook, act } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, renderHook, act } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IssueIdentityResponse, MetadataRefreshResponse } from '../services/api-comicvine'
 import { queryClient } from '../query/queryClient'
