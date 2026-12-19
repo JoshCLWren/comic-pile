@@ -48,8 +48,8 @@ async fn seed_two_volume_owner(connection: &deadpool_postgres::Client) {
                (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
              VALUES (740501, 740511, 'confirmed', 'test', 1.0, NOW(), NOW()),
                     (740502, 740512, 'confirmed', 'test', 1.0, NOW(), NOW());
-             INSERT INTO reading_plan_release_sources
-               (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+             INSERT INTO thread_release_follows
+               (id, append_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
              VALUES ({TWO_VOLUME_FIRST_SOURCE}, 740500, 740501, 740511, TRUE, NOW(), NOW()),
                     ({TWO_VOLUME_SECOND_SOURCE}, 740500, 740502, 740512, TRUE, NOW(), NOW());"
         ))
@@ -61,7 +61,7 @@ async fn synced_sources(state: &Arc<AppState>) -> Vec<i32> {
     let connection = crate::db::checkout(state).await.expect("stamp connection");
     connection
         .query(
-            "SELECT id FROM reading_plan_release_sources \
+            "SELECT id FROM thread_release_follows \
              WHERE last_synced_at IS NOT NULL ORDER BY id",
             &[],
         )
@@ -115,7 +115,7 @@ async fn sources_run_least_recently_synced_first() {
     // The second-created source is the stale one, so it must run first.
     connection
         .execute(
-            "UPDATE reading_plan_release_sources SET last_synced_at = CASE id \
+            "UPDATE thread_release_follows SET last_synced_at = CASE id \
                WHEN $1 THEN NOW() ELSE NOW() - INTERVAL '1 day' END",
             &[&TWO_VOLUME_FIRST_SOURCE],
         )
@@ -192,8 +192,8 @@ async fn seed_cron_owner(connection: &deadpool_postgres::Client, user_id: i32) {
              INSERT INTO external_identities
                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
              VALUES ({identity_id}, 'comicvine', 'series', '4050-{external_id}', '{{}}'::json, NOW(), NOW());
-             INSERT INTO reading_plan_release_sources
-               (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+             INSERT INTO thread_release_follows
+               (id, append_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
              VALUES ({source_id}, {list_id}, {thread_id}, {identity_id}, TRUE, NOW(), NOW());"
         ))
         .await
@@ -326,4 +326,76 @@ async fn scheduled_sync_reports_truncation_when_budget_exhausted() {
         .as_str()
         .expect("message")
         .contains("2 users deferred"));
+}
+
+/// A thread-only follow (append_list_id NULL, #7406) syncs issues into the
+/// thread but must not append to any Reading List. Replaces the deleted
+/// detached-legacy-source coverage: a source with no list target is still a
+/// valid thread follow, not a dead plan-era row.
+#[tokio::test]
+async fn thread_only_follow_imports_issues_without_appending_to_any_list() {
+    let _guard = DB_LOCK.lock().await;
+    let state = test_state().await;
+    crate::test_support::reset(&state).await;
+    let connection = crate::db::checkout(&state).await.expect("seed connection");
+    let user_id = 7_406;
+    connection
+        .batch_execute(&format!(
+            "INSERT INTO users (id, username) VALUES ({user_id}, 'thread-only-follow');
+             INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id, created_at)
+             VALUES (740601, 'Saga', 0, 1, 'active', {user_id}, NOW());
+             INSERT INTO external_identities
+               (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             VALUES (740611, 'comicvine', 'series', '4050-74061', '{{}}'::json, NOW(), NOW());
+             INSERT INTO thread_external_series_mappings
+               (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
+             VALUES (740601, 740611, 'confirmed', 'test', 1.0, NOW(), NOW());
+             INSERT INTO thread_release_follows
+               (id, append_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+             VALUES (740651, NULL, 740601, 740611, TRUE, NOW(), NOW());"
+        ))
+        .await
+        .expect("seed thread-only follow");
+    drop(connection);
+
+    let report = sync_released_issues_for_user_with_rosters(
+        &state,
+        user_id,
+        as_of(),
+        Some(serde_json::json!({
+            "74061": [
+                {"id": "97001", "issue_number": "1", "store_date": "2024-01-01"},
+                {"id": "97002", "issue_number": "2", "store_date": "2024-01-02"}
+            ]
+        })),
+    )
+    .await
+    .expect("thread-only sync");
+
+    assert_eq!(report.failed_sources, 0);
+    assert_eq!(report.successful_sources, 1);
+    assert_eq!(report.created_issues, 2);
+
+    let connection = crate::db::checkout(&state)
+        .await
+        .expect("verify connection");
+    let issue_count: i64 = connection
+        .query_one(
+            "SELECT COUNT(*)::bigint FROM issues WHERE thread_id = 740601",
+            &[],
+        )
+        .await
+        .expect("issue count")
+        .get(0);
+    assert_eq!(issue_count, 2, "issues imported into the followed thread");
+
+    let list_entry_count: i64 = connection
+        .query_one("SELECT COUNT(*)::bigint FROM custom_cbl_entries", &[])
+        .await
+        .expect("list entry count")
+        .get(0);
+    assert_eq!(
+        list_entry_count, 0,
+        "thread-only follow must not append to any Reading List"
+    );
 }
