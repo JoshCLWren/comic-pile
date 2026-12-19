@@ -92,7 +92,7 @@ async fn upsert_global_series_confirmed(
         )
         .await
         .map_err(db::query_error)?
-        .ok_or_else(|| lower_authority_denied())?;
+        .ok_or_else(lower_authority_denied)?;
     Ok(row.get(0))
 }
 
