@@ -18,12 +18,8 @@ mod series;
 pub use series::{attach_series_identity, global_series_thread, link_reused_issue_mappings};
 
 use issue::{
-    attach_personal_issue,
-    check_issue_conflict,
-    ensure_issue_identity,
-    finish_issue_confirmation,
-    lower_authority_denied,
-    permission_denied,
+    attach_personal_issue, check_issue_conflict, ensure_issue_identity, finish_issue_confirmation,
+    lower_authority_denied, permission_denied,
 };
 
 use tokio_postgres::Transaction;
@@ -32,8 +28,10 @@ use crate::comicvine_global_identity as gid;
 use crate::comicvine_matching::normalize_issue_label;
 use crate::{db, ApiError};
 
+// The queue lock shares this class but is keyed by a positive reader id, so a
+// negative sentinel can never serialize corrections against one reader's queue.
 const CORRECTION_LOCK_CLASS: i32 = 699001;
-const CORRECTION_LOCK_ID: i32 = 2;
+const CORRECTION_LOCK_ID: i32 = -6518;
 
 /// A personal issue attached to a canonical global identity.
 pub struct AttachedIssue {
@@ -199,7 +197,8 @@ pub async fn confirm_issue_identity(
     let (identity_id, external_id) = ensure_issue_identity(tx, comicvine_issue_id).await?;
     check_issue_conflict(tx, issue_id, identity_id).await?;
     let mapping_id =
-        upsert_global_issue_confirmed(tx, actor, identity_id, &external_id, evidence_source).await?;
+        upsert_global_issue_confirmed(tx, actor, identity_id, &external_id, evidence_source)
+            .await?;
     finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, evidence_source).await?;
     Ok(external_id)
 }
@@ -244,14 +243,9 @@ pub async fn replace_issue_identity(
     .await
     .map_err(db::query_error)?;
     let (identity_id, external_id) = ensure_issue_identity(tx, comicvine_issue_id).await?;
-    let mapping_id = upsert_global_issue_confirmed(
-        tx,
-        actor,
-        identity_id,
-        &external_id,
-        "user_confirmed",
-    )
-    .await?;
+    let mapping_id =
+        upsert_global_issue_confirmed(tx, actor, identity_id, &external_id, "user_confirmed")
+            .await?;
     finish_issue_confirmation(tx, issue_id, identity_id, mapping_id, "user_confirmed").await?;
     Ok(external_id)
 }
@@ -291,9 +285,7 @@ pub async fn unlink_issue_identity(
         )
         .await
         .map_err(db::query_error)?;
-    let decided_by = global
-        .as_ref()
-        .and_then(|row| row.get::<_, Option<i32>>(1));
+    let decided_by = global.as_ref().and_then(|row| row.get::<_, Option<i32>>(1));
     if !may_override(decided_by, actor) {
         return Err(lower_authority_denied());
     }

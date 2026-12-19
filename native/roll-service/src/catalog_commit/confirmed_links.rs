@@ -47,6 +47,11 @@ pub(super) async fn persist(
     let publisher_key = comicvine_global_identity::publisher_key(Some(&publisher_key));
 
     // Separate statements let ON CONFLICT losers see the winning row at READ COMMITTED.
+    // Re-confirming an existing global decision is authority-gated: the rank
+    // comparison mirrors comicvine_corrections::may_override. A concurrent
+    // writer that creates the row after this statement's snapshot is checked by
+    // the same predicate, so a lost race can never take over a decision (#6518).
+    let editor = crate::comicvine_corrections::is_editor(tx, user_id).await?;
     tx.execute(
         "INSERT INTO global_comicvine_series_mappings
              (identity_key, external_identity_id, edition_key, publisher_key, volume_key, status, provenance_source,
@@ -65,8 +70,11 @@ pub(super) async fn persist(
            decided_by_user_id = EXCLUDED.decided_by_user_id,
            decided_at = NOW(),
            updated_at = NOW()
-         WHERE global_comicvine_series_mappings.status IS DISTINCT FROM 'confirmed'",
-        &[&series_id, &user_id, &thread_ids, &publisher_key],
+         WHERE global_comicvine_series_mappings.status IS DISTINCT FROM 'confirmed'
+           AND $5::boolean
+           AND (global_comicvine_series_mappings.decided_by_user_id IS NULL AND $2 = 1
+                OR global_comicvine_series_mappings.decided_by_user_id >= $2)",
+        &[&series_id, &user_id, &thread_ids, &publisher_key, &editor],
     )
     .await
     .map_err(db::query_error)?;
@@ -109,8 +117,11 @@ pub(super) async fn persist(
            decided_at = NOW(),
            updated_at = NOW()
          WHERE global_comicvine_issue_mappings.status IS DISTINCT FROM 'confirmed'
-           AND global_comicvine_issue_mappings.series_mapping_id = EXCLUDED.series_mapping_id",
-        &[&series_id, &identity_ids, &issue_ids, &user_id],
+           AND global_comicvine_issue_mappings.series_mapping_id = EXCLUDED.series_mapping_id
+           AND $5::boolean
+           AND (global_comicvine_issue_mappings.decided_by_user_id IS NULL AND $4 = 1
+                OR global_comicvine_issue_mappings.decided_by_user_id >= $4)",
+        &[&series_id, &identity_ids, &issue_ids, &user_id, &editor],
     )
     .await
     .map_err(db::query_error)?;
@@ -160,6 +171,9 @@ pub(super) async fn assert_exact_links(client: &tokio_postgres::Client) {
         .get(0);
     assert_eq!(count, 1);
 }
+
+#[cfg(test)]
+mod authority_tests;
 
 #[cfg(test)]
 mod tests {

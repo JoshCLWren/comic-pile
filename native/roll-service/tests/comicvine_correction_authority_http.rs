@@ -45,8 +45,7 @@ async fn issue_mapping_counters(conn: &Conn) -> (i64, i64) {
 
 #[tokio::test]
 async fn ordinary_reader_cannot_confirm_replace_or_remove_an_identity() {
-    let (state, _token, _csrf, _admin_id, _guard) =
-        setup_user("cvcorr-ordinary-admin").await;
+    let (state, _token, _csrf, _admin_id, _guard) = setup_user("cvcorr-ordinary-admin").await;
     set_key(false);
     let (token, csrf, reader_id) = add_user(&state, "cvcorr-ordinary", false, false).await;
     let conn = state.pool.get().await.unwrap();

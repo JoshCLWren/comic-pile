@@ -4,11 +4,11 @@ use tokio_postgres::Transaction;
 
 use crate::{db, ApiError};
 
-fn permission_denied() -> ApiError {
+pub(super) fn permission_denied() -> ApiError {
     ApiError::Forbidden("ComicVine edit permission required".to_owned())
 }
 
-fn lower_authority_denied() -> ApiError {
+pub(super) fn lower_authority_denied() -> ApiError {
     ApiError::Forbidden(
         "A higher-authority editor owns this ComicVine identity decision".to_owned(),
     )
@@ -25,7 +25,7 @@ pub(super) async fn ensure_issue_identity(
     let external_id = comicvine_issue_id.to_string();
     let external_url = format!("https://comicvine.gamespot.com/issue/4000-{comicvine_issue_id}/");
     let row = tx
-        .query_opt(
+        .query_one(
             "INSERT INTO external_identities \
                 (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
              VALUES ('comicvine', 'issue', $1, $2, '{}'::json, now(), now()) \

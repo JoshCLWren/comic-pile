@@ -246,8 +246,10 @@ pub async fn import_issue(
                     .await
                     .map_err(db::query_error)?
                     .map(|row| row.get::<_, i32>(0)),
-                _ => crate::comicvine_corrections::global_series_thread(&tx, user.id(), volume_id)
-                    .await?,
+                _ => {
+                    crate::comicvine_corrections::global_series_thread(&tx, user.id(), volume_id)
+                        .await?
+                }
             }
         }
         None => None,
@@ -305,7 +307,13 @@ pub async fn import_issue(
         )
         .await?;
         settle_thread_after_issue_insert(&tx, user.id(), thread_id).await?;
-        (thread_id, issue_id, attached.identity_id, attached.external_id, attached.reused_global)
+        (
+            thread_id,
+            issue_id,
+            attached.identity_id,
+            attached.external_id,
+            attached.reused_global,
+        )
     } else {
         // No unique series mapping to join. Refuse to create a duplicate
         // thread when this user already owns the same issue in a same-titled
@@ -396,7 +404,13 @@ pub async fn import_issue(
             "user_confirmed",
         )
         .await?;
-        (thread_id, issue_id, attached.identity_id, attached.external_id, attached.reused_global)
+        (
+            thread_id,
+            issue_id,
+            attached.identity_id,
+            attached.external_id,
+            attached.reused_global,
+        )
     };
     let (thread_id, issue_id, external_identity_id, expected, reused_global) = imported;
     let mut response = ImportIssueResponse {
