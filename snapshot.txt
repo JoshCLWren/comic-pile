@@ -1,9 +1,9 @@
-utc: 2026-12-19T00:05:12Z
-uptime: 591.78s load: 0.00 0.14 0.14
+utc: 2026-12-19T00:05:29Z
+uptime: 608.20s load: 0.00 0.13 0.14
 processes: 189
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15700         957       10915          50        4209       14743
+Mem:           15700         963       10909          50        4209       14737
 Swap:           3071           0        3071
 --- disk
 Filesystem            Size  Used Avail Use% Mounted on
@@ -11,8 +11,8 @@ Filesystem            Size  Used Avail Use% Mounted on
 /dev/mapper/cow-root  145G   58G   88G  40% /
 --- top rss (KiB, name only)
 222188 Runner.Worker
-119028 provjobd3298466
-110620 Runner.Listener
+118876 provjobd3298466
+110624 Runner.Listener
 86132 dockerd
 55496 php-fpm8.5
 47928 containerd
@@ -32,8 +32,8 @@ Filesystem            Size  Used Avail Use% Mounted on
  0.2 systemd
  0.2 Runner.Listener
  0.1 pr/ttyS0
- 0.0 kworker/u16:1-events_power_efficient
  0.0 bash
+ 0.0 kworker/u16:1-writeback
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-18T23:55:44+00:00 ip-10-0-128-87 hosted-compute-agent[1795]: {"level":"INFO","ts":1797638144.7334979,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
