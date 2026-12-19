@@ -29,11 +29,12 @@
 --     Plans) keep their canonical list row; no tag, subscription, receipt or
 --     edge is guessed from the ambiguous bridge, and only associations
 --     already stored by stable canonical list id remain.
---   * Generated dependency rows (origin='converted', or null-origin inert
---     notes cbl-order:% and canonical:rule:%) are obsolete compiled/legacy
---     artifacts and are deleted. Reader-authored prerequisites (origin='reader')
---     and unknown-historical prerequisites (origin NULL with null or semantic
---     note) are preserved, so no generated edge is promoted.
+--   * Generated dependency rows (origin='converted', or null-origin
+--     compiled/legacy notes cbl-order:%, canonical:rule:% and
+--     canonical:rule-backfill:%) are obsolete artifacts and are deleted.
+--     Reader-authored prerequisites (origin='reader') and unknown-historical
+--     prerequisites (origin NULL with null or semantic note) are preserved, so
+--     no generated edge is promoted.
 --   * reading_plan_release_sources keeps canonical Reading List-owned
 --     subscriptions (same id, list, thread, volume, enabled, timestamps and
 --     last_synced_at). Rows with custom_cbl_list_id IS NULL carry only
@@ -56,7 +57,9 @@
 DELETE FROM public.dependencies
 WHERE origin = 'converted'
    OR (origin IS NULL
-       AND (note LIKE 'cbl-order:%' OR note LIKE 'canonical:rule:%'));
+       AND (note LIKE 'cbl-order:%'
+            OR note LIKE 'canonical:rule:%'
+            OR note LIKE 'canonical:rule-backfill:%'));
 
 -- 2. Historical ContinuityPlan tag targets disappear with their Plan storage.
 DELETE FROM public.tag_assignments

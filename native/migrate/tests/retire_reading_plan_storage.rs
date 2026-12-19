@@ -186,7 +186,8 @@ async fn seed_fixture(client: &Client) {
             INSERT INTO public.tags
               (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
             VALUES (700201, 'RetireTag', 'retiretag', 'private', 7000, '#DC2626', NOW(), NOW());
-            -- Explicit prerequisites remain; generated/compiled edges are removed.
+            -- Explicit prerequisites remain; generated/compiled edges,
+            -- including the canonical:rule-backfill: backfill prefix, are removed.
             INSERT INTO public.dependencies
               (id, created_at, source_issue_id, target_issue_id, note, origin, classification, provenance)
             VALUES
@@ -195,7 +196,8 @@ async fn seed_fixture(client: &Client) {
               (702003, NOW(), 701002, 701004, 'semantic historical note', NULL, NULL, NULL),
               (702004, NOW(), 701001, 701003, 'converted edge', 'converted', 'A', 'generation evidence'),
               (702005, NOW(), 701002, 701003, 'cbl-order:source:fixture', NULL, NULL, NULL),
-              (702006, NOW(), 701003, 701001, 'canonical:rule:42', NULL, NULL, NULL);
+              (702006, NOW(), 701003, 701001, 'canonical:rule:42', NULL, NULL, NULL),
+              (702007, NOW(), 701001, 701004, 'canonical:rule-backfill:legacy:7', NULL, NULL, NULL);
             -- Legacy Plan storage: two empty Plans, one bridged Plan, and one
             -- ambiguous bridge (same list reached by a second Plan with a
             -- stale legacy source label).
@@ -281,7 +283,7 @@ async fn retirement_preserves_canonical_data_and_drops_obsolete_storage() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(before, "2,5,6,2,4,1,2,1,4,1");
+    assert_eq!(before, "2,5,7,2,4,1,2,1,4,1");
     let report = run(&mut client).await.unwrap();
     assert_eq!(
         (report.applied, report.adopted),
