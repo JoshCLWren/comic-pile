@@ -59,10 +59,14 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
       <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} presentationFace={15} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
 
-    // The die renderer is told the idle face, not the discarded winner.
-    expect(lastStubProps?.value).toBe(1)
+    // The renderer must still receive the reverse-transition target face so it
+    // can orient the die for the return flight (#6031/#6638).
+    expect(lastStubProps?.value).toBe(15)
     const caption = screen.getByTestId('roll-dice-caption')
+    // The caption must not name the discarded winner / reverse target; it
+    // should fall back to the idle face.
     expect(caption).not.toHaveTextContent('Face 15 of 20')
+    expect(caption).not.toHaveTextContent('Comic 15 #15')
     expect(caption).toHaveTextContent('Face 1 of 20')
     expect(caption).toHaveTextContent('Comic 1 #1')
   })
@@ -85,8 +89,9 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
       <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} presentationFace={15} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
 
-    // The die renderer is told the idle face, not the discarded winner.
-    expect(lastStubProps?.value).toBe(1)
+    // The renderer must still receive the reverse-transition target face so it
+    // can orient the die for the return flight (#6031/#6638).
+    expect(lastStubProps?.value).toBe(15)
     // The discarded winner and the presentation override must not name the
     // caption; the die is back at its idle showcase.
     const caption = screen.getByTestId('roll-dice-caption')
@@ -111,6 +116,20 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
       previewBridge.onPreviewFace?.(7)
     })
     expect(screen.getByTestId('roll-dice-caption')).toHaveTextContent('Face 7 of 20')
+  })
+
+  it('keeps reverse-transition presentation face on the renderer when roll is not live', () => {
+    const art = faceArt(20)
+    render(
+      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} presentationFace={15} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
+    )
+
+    // Renderer must receive the reverse-transition target (#6031/#6638).
+    expect(lastStubProps?.value).toBe(15)
+    // Caption must not name the reverse-transition target.
+    const caption = screen.getByTestId('roll-dice-caption')
+    expect(caption).not.toHaveTextContent('Face 15 of 20')
+    expect(caption).not.toHaveTextContent('Comic 15 #15')
   })
 
   it('re-announced idle faces keep working after a discarded roll', () => {

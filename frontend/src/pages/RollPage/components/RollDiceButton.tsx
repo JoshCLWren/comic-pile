@@ -133,10 +133,12 @@ export function RollDiceButton({
   const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
   const hint = isCoin ? 'Tap or click to flip' : 'Tap or click to roll'
-  // `presentationFace` only drives the die renderer while the roll is
-  // live; after Cancel roll the die returns to its idle showcase, so a
-  // reverse target left over from a discarded roll must not move the die.
-  const diePresentationFace = isRolling || !hasRolled ? null : presentationFace
+  // `presentationFace` is a presentation-only reverse-transition override
+  // (orient the die to the return target after Rate). It must reach the
+  // renderer even when the roll has been discarded, but the caption must not
+  // use it — the caption uses the authoritative idle/preview face, never the
+  // reverse-transition target.
+  const diePresentationFace = isRolling ? null : presentationFace
   const boundedValue = Math.max(
     1,
     Math.min((diePresentationFace ?? value) || 1, displaySides),
