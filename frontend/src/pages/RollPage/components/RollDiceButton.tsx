@@ -99,6 +99,18 @@ export function RollDiceButton({
   const [hovered, setHovered] = useState(false)
   const [hasFocus, setHasFocus] = useState(false)
   const pointerActivationRef = useRef<{ x: number; y: number } | null>(null)
+  // `previewFace` bridges the renderer's last announced face into the idle
+  // caption. While a roll is on screen the renderer keeps that face as the
+  // winner, but Cancel roll / rate / snooze discard the offer and the die
+  // returns to its idle showcase: the stale winner would otherwise keep naming
+  // a face the die no longer shows (#7389). Drop the preview exactly when the
+  // rolled state clears so the idle caption falls back to the authoritative
+  // idle face and the renderer can re-announce the visible one.
+  const wasRolledRef = useRef(hasRolled)
+  useEffect(() => {
+    if (wasRolledRef.current && !hasRolled) setPreviewFace(null)
+    wasRolledRef.current = hasRolled
+  }, [hasRolled])
   const displaySides = isDiceSide(sides) ? sides : 6
   const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : previewFace)) ?? faceArt?.[0]
   const focusedAction = normalizeDiceSpecialFace(focused?.action)
