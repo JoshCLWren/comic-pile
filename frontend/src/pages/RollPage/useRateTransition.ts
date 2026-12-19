@@ -159,7 +159,8 @@ export function useRateTransition({
     const paintedUrl = readDieFaceCoverSrc(face)
     const paintedFeatureFallback = paintedUrl !== null && paintedUrl === coverUrlForHeroFallback(heroUrl)
     const warmUrl = paintedFeatureFallback ? paintedUrl : readyCoverUrl(heroUrl) ?? paintedUrl
-    const rect = readDieRect(face)
+    const faceRect = readDieRect(face)
+    const visibleRect = readDieVisibleRect(face)
     warmUrlRef.current = warmUrl
     originalReadyRef.current = false
     setWarmCover(warmUrl)
@@ -171,7 +172,7 @@ export function useRateTransition({
     }
 
     // If the settled face is not visible there is nothing readable to hold on.
-    if (!rect) {
+    if (!visibleRect) {
       enter(token, face)
       setStage('rating')
       return
@@ -179,10 +180,10 @@ export function useRateTransition({
 
     // Keep the settled face readable before revealing the pick (#7388). The
     // decorative cover flight is optional; the pause is not.
-    const canFly = !skipMotion && !!warmUrl
+    const canFly = !skipMotion && !!warmUrl && !!faceRect
     forwardUrlRef.current = warmUrl
-    forwardRectRef.current = rect
-    if (canFly) setFlight({ url: warmUrl, rect })
+    forwardRectRef.current = faceRect ?? visibleRect
+    if (canFly && faceRect) setFlight({ url: warmUrl, rect: faceRect })
     setStage('settled')
     timersRef.current.push(window.setTimeout(() => {
       if (canFly) {
