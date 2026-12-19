@@ -1,7 +1,7 @@
 import { refreshIssueAffinity } from './affinityCacheEffects'
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from './queryKeys'
-import { clearComicVineIssueIntelligenceMany } from './comicVineCacheEffects'
+import { clearComicVineIssueIntelligenceMany } from './cacheEffects'
 import { invalidateIssueCards } from './issueCardsCacheEffects'
 
 /**
