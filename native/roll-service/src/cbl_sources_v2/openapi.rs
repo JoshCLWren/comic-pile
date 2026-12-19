@@ -1,12 +1,13 @@
 //! OpenAPI document for the canonical v2 CBL source catalog (#5712).
+//!
+//! The read and compare operations publish from their served handlers through
+//! `cbl_sources_v2::contract_routes` (#6760). This module keeps only the two
+//! colon-action contract entries served by the shared `{source_id}` dispatcher,
+//! which cannot mount as its own Axum route, plus the shared component schemas.
 
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(
-        crate::cbl_sources_v2::list_cbl_sources_documentation,
-        crate::cbl_sources_v2::get_cbl_source_documentation,
-        crate::cbl_sources_v2::list_cbl_occurrences_documentation,
-        crate::cbl_sources_v2::compare_cbl_sources_v2_documentation,
         crate::cbl_sources_v2::plan_cbl_source_adoption_documentation,
         crate::cbl_sources_v2::preview_cbl_source_reading_graph_documentation,
     ),

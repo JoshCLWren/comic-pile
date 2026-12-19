@@ -294,6 +294,9 @@ describe('CreatorShowcaseWall (#7225)', () => {
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
 
+    expect(screen.getByRole('button', { name: 'Next creator' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause slideshow' })).toBeInTheDocument()
+
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15000)
     })
