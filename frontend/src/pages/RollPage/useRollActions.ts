@@ -257,9 +257,11 @@ export function useRollActions({
       token,
       launch: launchRef.current,
     })
-    if (reducedMotion) {
-      // Reduced-motion readers reach the same authoritative sequence without
-      // waiting for decorative frames (#6046).
+    if (reducedMotion && !step.isResolving) {
+      // Reduced-motion readers advance intermediate action landings without
+      // waiting for decorative frames (#6046). The resolving step still waits
+      // for the renderer settle (or the watchdog) so the readable pause before
+      // Rate runs for them too (#7388).
       handleSettled(token, step.face)
     } else {
       settleTimeoutRef.current = setTimeout(
@@ -267,6 +269,37 @@ export function useRollActions({
         ROLL_SETTLE_TIMEOUT_MS,
       )
     }
+  }
+
+  /**
+   * The renderer reported the final face: stop the rolling UI now so the die
+   * reads as settled (not "Rolling…") during the brief readable pause before
+   * the pick is revealed (#7388).
+   */
+  function acknowledgeResolvedSettle(token: number, face: number): boolean {
+    const seq = sequenceRef.current
+    if (seq == null || seq.token !== token) return false
+    const step = seq.steps[seq.stepIndex]
+    if (step == null || step.face !== face || announceTimeoutRef.current !== null) return false
+    if (!isFinalLanding(token)) return false
+    clearSettleTimeout()
+    setIsRolling(false)
+    setRolledResult(face)
+    return true
+  }
+
+  /** Open the pick for a final landing that was already acknowledged. */
+  function revealResolvedSettle(token: number, face: number) {
+    const seq = sequenceRef.current
+    if (seq == null || seq.token !== token) return
+    if (!isFinalLanding(token)) return
+    // The reveal is only valid for the settle that was acknowledged: a stale
+    // token, a different face or a superseded sequence must never open Rate.
+    if (!acknowledgeResolvedSettle(token, face)) return
+    sequenceRef.current = null
+    clearAnnounceTimeout()
+    setLandingAnnouncement(null)
+    void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
   /**
@@ -301,12 +334,7 @@ export function useRollActions({
       return
     }
 
-    sequenceRef.current = null
-    clearAnnounceTimeout()
-    setLandingAnnouncement(null)
-    setIsRolling(false)
-    setRolledResult(face)
-    void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
+    revealResolvedSettle(token, face)
   }
 
   function handleRoll(launchContext?: DiceLaunchContext) {
@@ -431,6 +459,8 @@ export function useRollActions({
     spin,
     launch,
     handleSettled,
+    acknowledgeResolvedSettle,
+    revealResolvedSettle,
     isResolvingSettle,
     landingAnnouncement,
   }

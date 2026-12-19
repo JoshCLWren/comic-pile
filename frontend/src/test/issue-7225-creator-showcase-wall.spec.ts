@@ -344,6 +344,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall.getByRole('link', { name: 'Creator A' })).toBeVisible()
+    await expect(wall.locator('[data-testid="ambient-cover-tile"]').first()).toBeVisible()
     const a = await readCommitted(page)
     await wall.getByTestId('showcase-next').click()
     await expect(wall.getByTestId('creator-exhibit-staging')).toHaveCount(1)
@@ -371,6 +372,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     })
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall.getByRole('link', { name: 'Creator A' })).toBeVisible()
+    await expect(wall.locator('[data-testid="ambient-cover-tile"]').first()).toBeVisible()
     const a = await readCommitted(page)
     await wall.getByTestId('showcase-next').click()
     // Wait for both failed covers to be requested, then for the skipped scene
