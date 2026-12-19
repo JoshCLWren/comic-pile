@@ -161,3 +161,150 @@ pub(super) async fn confirm(
     .map_err(failure)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+    use crate::test_support;
+
+    async fn seed_bulk_confirm_fixture(connection: &mut tokio_postgres::Client) {
+        connection
+            .batch_execute(
+                r#"INSERT INTO users (id, username, created_at, is_admin, can_edit_comicvine) VALUES
+                     (1, 'editor-1', now(), true, true),
+                     (2, 'reader-2', now(), false, false),
+                     (3, 'disabled-admin-3', now(), true, false);
+                   INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues, created_at, is_blocked, is_test, manual_creator_credits, queue_position_is_manual)
+                   VALUES (10, 2, 'Reader Thread', 1, 1, 'active', 1, now(), false, false, '[]', false),
+                          (11, 3, 'Disabled Admin Thread', 1, 1, 'active', 1, now(), false, false, '[]', false);
+                   INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+                   VALUES (100, 10, '1', 'unread', now(), 1),
+                          (101, 11, '1', 'unread', now(), 1);
+                   INSERT INTO external_identities (id, provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at)
+                   VALUES (100, 'comicvine', 'issue', '100', 'https://comicvine.example/issue/100', '{}'::json, now(), now());
+                   INSERT INTO global_comicvine_issue_mappings
+                   (identity_key, external_identity_id, edition_key, publisher_key, volume_key, status, provenance_source, confidence, evidence_json, decided_by_user_id, decided_at, created_at, updated_at)
+                   VALUES ('identity:comicvine:issue:100', 100, 'issue-edition:comicvine:100', '', '100', 'confirmed', 'manual_backfill', 1.0, '{}'::jsonb, 1, now(), now(), now());"#,
+            )
+            .await
+            .expect("seed bulk confirm fixture");
+    }
+
+    /// #6518 A7/A10: a reader can attach a personal copy to an existing shared
+    /// identity without edit permission; the global link and reader association
+    /// are persisted atomically in one transaction.
+    #[tokio::test]
+    async fn batch_confirm_attaches_personal_link_and_global_pointer() {
+        let state = test_support::test_state(1)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _db = test_support::reset_for_test(&state).await;
+        let mut connection = db::checkout(&state).await.expect("database connection");
+        seed_bulk_confirm_fixture(&mut connection).await;
+
+        let tx = connection.transaction().await.expect("transaction");
+        super::confirm(&tx, 2, &[(100, 100)]).await.expect("reader confirm");
+        tx.commit().await.expect("commit");
+
+        let count: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM issue_external_identity_mappings \
+                 WHERE issue_id = 100 AND external_identity_id = 100 AND status = 'confirmed'",
+                &[],
+            )
+            .await
+            .expect("query personal link")
+            .get(0);
+        assert_eq!(count, 1, "reader personal link");
+
+        let pointer: Option<i32> = connection
+            .query_one("SELECT global_issue_mapping_id FROM issues WHERE id = 100", &[])
+            .await
+            .expect("query pointer")
+            .get(0);
+        assert!(pointer.is_some(), "global link pointer set");
+    }
+
+    /// #6518 A8/A10: two readers attach to the same shared identity without
+    /// interfering with each other or altering the editor's authority.
+    #[tokio::test]
+    async fn batch_confirm_two_readers_share_global_without_interference() {
+        let state = test_support::test_state(1)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _db = test_support::reset_for_test(&state).await;
+        let mut connection = db::checkout(&state).await.expect("database connection");
+        seed_bulk_confirm_fixture(&mut connection).await;
+
+        // Reader attaches to the shared identity.
+        {
+            let tx = connection.transaction().await.expect("tx reader");
+            super::confirm(&tx, 2, &[(100, 100)]).await.expect("reader confirm");
+            tx.commit().await.expect("commit reader");
+        }
+        // A disabled admin (is_admin without can_edit_comicvine) can still
+        // attach a personal copy: personal links need no edit authority.
+        {
+            let tx = connection.transaction().await.expect("tx disabled admin");
+            super::confirm(&tx, 3, &[(101, 100)]).await.expect("disabled admin confirm");
+            tx.commit().await.expect("commit disabled admin");
+        }
+
+        let count: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM issue_external_identity_mappings \
+                 WHERE external_identity_id = 100 AND status = 'confirmed'",
+                &[],
+            )
+            .await
+            .expect("query")
+            .get(0);
+        assert_eq!(count, 2, "two readers share one shared identity");
+
+        // The editor's global decision is untouched.
+        let decider: Option<i32> = connection
+            .query_one(
+                "SELECT decided_by_user_id FROM global_comicvine_issue_mappings WHERE external_identity_id = 100",
+                &[],
+            )
+            .await
+            .expect("query")
+            .get(0);
+        assert_eq!(decider, Some(1), "editor's authority preserved");
+    }
+
+    /// #6518 A11: a rolled-back confirmation leaves neither a partial link nor
+    /// a divergent global pointer.
+    #[tokio::test]
+    async fn batch_confirm_rollback_leaves_no_partial_link() {
+        let state = test_support::test_state(1)
+            .await
+            .expect("disposable PostgreSQL required");
+        let _db = test_support::reset_for_test(&state).await;
+        let mut connection = db::checkout(&state).await.expect("database connection");
+        seed_bulk_confirm_fixture(&mut connection).await;
+
+        let tx = connection.transaction().await.expect("tx");
+        let result = super::confirm(&tx, 2, &[(100, 100)]).await;
+        assert!(result.is_ok(), "confirm succeeds before rollback");
+        let _ = tx.rollback().await.expect("rollback");
+
+        let count: i64 = connection
+            .query_one(
+                "SELECT count(*) FROM issue_external_identity_mappings WHERE issue_id = 100 AND external_identity_id = 100",
+                &[],
+            )
+            .await
+            .expect("query")
+            .get(0);
+        assert_eq!(count, 0, "no partial personal link after rollback");
+
+        let pointer: Option<i32> = connection
+            .query_one("SELECT global_issue_mapping_id FROM issues WHERE id = 100", &[])
+            .await
+            .expect("query")
+            .get(0);
+        assert_eq!(pointer, None, "no partial global pointer after rollback");
+    }
+}
