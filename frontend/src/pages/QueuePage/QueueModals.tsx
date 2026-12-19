@@ -37,7 +37,7 @@ interface QueueModalsProps {
   issueParseBreakdown: ParsedTokenBreakdown[]
   editingThread: Thread | ThreadListItem | null
   repositioningThread: ThreadListItem | null
-  dependencyThread: ThreadListItem | null
+  dependencyThread: Thread | ThreadListItem | null
   threadToMigrate: Thread | ThreadListItem | null
   showMigrationDialog: boolean
   reactivateThreadId: string

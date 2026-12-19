@@ -22,6 +22,8 @@ export function createMockThread(overrides: Partial<ThreadListItem> = {}): Threa
     last_activity_at: null,
     created_at: '2024-01-01T00:00:00.000Z',
     comicvine_mapping: null,
+    manual_creator_credits: [],
+    tags: [],
     ...overrides,
   }
 }
