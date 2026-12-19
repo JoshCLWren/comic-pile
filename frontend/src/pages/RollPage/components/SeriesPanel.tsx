@@ -61,7 +61,7 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
         {series.series_name ? `${series.series_name} history` : 'Series history'}
       </h4>
 
-      {series.average_rating !== null ? (
+      {series.average_rating != null ? (
         <div className="flex items-baseline gap-2">
           <span
             className="text-2xl font-black tabular-nums"
@@ -81,7 +81,7 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--theme-text-muted)]">
           <span className="font-bold">Previous:</span>{' '}
           <span>#{series.previous_issue.issue_number}</span>
-          {series.previous_issue.rating !== null ? (
+          {series.previous_issue.rating != null ? (
             <>
               <span aria-hidden="true"> &middot; </span>
               <StarRow rating={series.previous_issue.rating} />
@@ -134,15 +134,15 @@ export function SeriesPanel({ series }: SeriesPanelProps) {
         </div>
       ) : null}
 
-      {(series.highest_rating !== null || series.lowest_rating !== null) ? (
+      {(series.highest_rating != null || series.lowest_rating != null) ? (
         <div className="flex gap-4 text-[11px] text-[var(--theme-text-muted)]">
-          {series.highest_rating !== null ? (
+          {series.highest_rating != null ? (
             <div>
               <span className="font-bold">High: </span>
               <span className="tabular-nums text-[var(--theme-personal-accent)]">{series.highest_rating.toFixed(1)}</span>
             </div>
           ) : null}
-          {series.lowest_rating !== null ? (
+          {series.lowest_rating != null ? (
             <div>
               <span className="font-bold">Low: </span>
               <span className="tabular-nums text-[var(--theme-text-dim)]">{series.lowest_rating.toFixed(1)}</span>

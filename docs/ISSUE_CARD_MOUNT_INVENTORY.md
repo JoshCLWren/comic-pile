@@ -1,6 +1,6 @@
 # Comic issue / series cover render-path inventory
 
-Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issues/4445) (exact-issue actions) and [#5433](https://github.com/JoshCLWren/comic-pile/issues/5433) (covers in every view that references a comic/series). Updated November 25, 2026. **This is an implementation inventory, not proof of production browser acceptance.** Authenticated production QA remains required by #5433 before closure.
+Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issues/4445) (exact-issue actions) and [#5433](https://github.com/JoshCLWren/comic-pile/issues/5433) (covers in every view that references a comic/series). Updated November 25, 2026. **This is an implementation inventory, not proof of production browser acceptance.** See #5907 for shared verification evidence, including the production browser results.
 
 ## Shared presentation contract
 
@@ -58,4 +58,4 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 
 - Guard: `frontend/src/unit/issue-cover-render-guard.test.ts` fails on raw `<img>` outside `ImageWithLoading.tsx` and on bespoke cover-src bindings.
 - Targeted tests: cover guard, SeriesPanel cover rendering, and existing `ThreadPoolEligibleMappings`, `ManualPickerSearch`, `PlannerLanesCovers`, `CustomCBLBuilder`, `QueueThreadCard` tests.
-- Required before closing #5433: authenticated production browser QA (mapped/unmapped, missing image, mobile/zoom), and confirmation that merged deployment SHA is READY on the intended production path.
+- Reuse the authenticated navigation, blocked read, saved rating, mapping and Retry results in #5907. The direct-read panel tests cover mobile layout and keyboard focus. Keep any new regression tied to the affected behavior.
