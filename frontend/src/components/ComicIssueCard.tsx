@@ -446,7 +446,18 @@ export function ComicIssueCard({
             <ComicIssueAvailability advisory={advisory} />
             {card?.has_confirmed_identity && card.comicvine_issue_id && (
               <p className="text-[11px] text-[var(--theme-text-muted)]" data-testid="comic-issue-provider-identity">
-                ComicVine #{card.comicvine_issue_id}
+                {metadata?.comicvine_url && isSafeExternalLink(metadata.comicvine_url) ? (
+                  <a
+                    href={metadata.comicvine_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline hover:text-[var(--theme-text-primary)]"
+                  >
+                    ComicVine #{card.comicvine_issue_id}
+                  </a>
+                ) : (
+                  <>ComicVine #{card.comicvine_issue_id}</>
+                )}
               </p>
             )}
             {children}
