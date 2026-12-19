@@ -28,7 +28,6 @@ import {
   type Rect,
 } from './diceThrowProbe'
 
-const stageSelector = '[data-testid="dice-playground-canvas"]'
 const FRAME_MS = 16
 
 
