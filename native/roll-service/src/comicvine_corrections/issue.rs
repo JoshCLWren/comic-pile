@@ -1,8 +1,6 @@
 //! Issue identity helpers used by the ComicVine correction authority (#6518).
 
-use tokio_postgres::Transaction;
-
-use crate::{db, ApiError};
+use crate::{db, issue_identity::DbExec, ApiError};
 
 pub(super) fn permission_denied() -> ApiError {
     ApiError::Forbidden("ComicVine edit permission required".to_owned())
@@ -19,13 +17,13 @@ fn confirmed_conflict() -> ApiError {
 }
 
 pub(super) async fn ensure_issue_identity(
-    tx: &Transaction<'_>,
+    tx: &impl DbExec,
     comicvine_issue_id: i32,
 ) -> Result<(i32, String), ApiError> {
     let external_id = comicvine_issue_id.to_string();
     let external_url = format!("https://comicvine.gamespot.com/issue/4000-{comicvine_issue_id}/");
     let row = tx
-        .query_one(
+        .run_query_one(
             "INSERT INTO external_identities \
                 (provider, entity_type, external_id, external_url, metadata_json, created_at, updated_at) \
              VALUES ('comicvine', 'issue', $1, $2, '{}'::json, now(), now()) \
@@ -40,12 +38,12 @@ pub(super) async fn ensure_issue_identity(
 }
 
 pub(super) async fn check_issue_conflict(
-    tx: &Transaction<'_>,
+    tx: &impl DbExec,
     issue_id: i32,
     identity_id: i32,
 ) -> Result<(), ApiError> {
     let conflicting = tx
-        .query_opt(
+        .run_query_opt(
             "SELECT m.id FROM issue_external_identity_mappings m \
              JOIN external_identities e ON e.id = m.external_identity_id \
              WHERE m.issue_id = $1 AND m.status = 'confirmed' \
@@ -62,12 +60,12 @@ pub(super) async fn check_issue_conflict(
 }
 
 pub(super) async fn attach_personal_issue(
-    tx: &Transaction<'_>,
+    tx: &impl DbExec,
     issue_id: i32,
     identity_id: i32,
     evidence_source: &str,
 ) -> Result<(), ApiError> {
-    tx.execute(
+    tx.run_execute(
         "INSERT INTO issue_external_identity_mappings \
             (issue_id, external_identity_id, status, evidence_source, evidence_json, \
              confidence, rejection_reason, created_at, updated_at) \
@@ -83,14 +81,14 @@ pub(super) async fn attach_personal_issue(
 }
 
 pub(super) async fn finish_issue_confirmation(
-    tx: &Transaction<'_>,
+    tx: &impl DbExec,
     issue_id: i32,
     identity_id: i32,
     mapping_id: i32,
     evidence_source: &str,
 ) -> Result<(), ApiError> {
     attach_personal_issue(tx, issue_id, identity_id, evidence_source).await?;
-    tx.execute(
+    tx.run_execute(
         "UPDATE issues SET global_issue_mapping_id = $2 WHERE id = $1",
         &[&issue_id, &mapping_id],
     )

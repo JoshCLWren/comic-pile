@@ -110,7 +110,7 @@ async fn issue_parts(
     let series_mapping_id = if volume_id.is_empty() {
         None
     } else {
-        tx.query_opt(
+        tx.run_query_opt(
             "SELECT id FROM global_comicvine_series_mappings \
              WHERE identity_key = $1 AND status = 'confirmed'",
             &[&gid::comicvine_series_identity_key(&volume_id)],
@@ -351,7 +351,7 @@ pub async fn unlink_issue_identity(
 /// reused without edit permission or reconfirmation; a new or unlinked global
 /// decision is only created or restored by an authorized editor.
 pub async fn attach_issue_identity(
-    tx: &Transaction<'_>,
+    tx: &impl DbExec,
     actor: i32,
     issue_id: i32,
     comicvine_issue_id: i32,
@@ -362,7 +362,7 @@ pub async fn attach_issue_identity(
     check_issue_conflict(tx, issue_id, identity_id).await?;
     let identity_key = gid::comicvine_issue_identity_key(&external_id);
     let existing = tx
-        .query_opt(
+        .run_query_opt(
             "SELECT id, status, decided_by_user_id FROM global_comicvine_issue_mappings \
              WHERE identity_key = $1 FOR UPDATE",
             &[&identity_key],
