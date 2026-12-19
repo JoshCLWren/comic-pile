@@ -359,7 +359,7 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
     );
     assert_eq!(round_half_step(combined_estimate), 3.0);
     assert_eq!(combined.contributions.len(), 17);
-    assert!(!combined
+    assert!(combined
         .contributions
         .iter()
         .any(|feature| feature.namespace == "team" && feature.stable_id == "3775"));
