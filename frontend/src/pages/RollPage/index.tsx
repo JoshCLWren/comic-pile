@@ -207,6 +207,7 @@ export default function RollPage() {
   const setDieMutation = useSetDie()
   const resetDiceMutation = useResetDice()
   const rollMutation = useRoll()
+  const rerollMutation = useReroll()
   const snoozeMutation = useSnooze()
   const moveToFrontMutation = useMoveToFront()
   const moveToBackMutation = useMoveToBack()
@@ -334,6 +335,7 @@ export default function RollPage() {
     mutations: {
       setDieMutation,
       rollMutation,
+      rerollMutation,
       snoozeMutation,
       moveToFrontMutation,
       moveToBackMutation,
@@ -384,7 +386,7 @@ export default function RollPage() {
     rateMutation,
     snoozeMutation,
     rerollMutation: rollMutation,
-    onReroll: snooze.handleReroll,
+    onReroll: actions.handleReroll,
     onResetDice: () => state.setIsDieModalOpen(true),
     ratingViewTopRef,
   })
