@@ -49,6 +49,11 @@ interface UseQueueModalsResult {
   issueParseBreakdown: ParsedIssueRangeDetail['breakdown']
   editingThread: Thread | ThreadListItem | null
   repositioningThread: ThreadListItem | null
+  /**
+   * Queue rows open this with a canonical list item; after inline migration the
+   * still-open edit dialog can pass its detail `Thread`. `DependencyBuilder`
+   * reads only fields shared by both generated shapes.
+   */
   dependencyThread: Thread | ThreadListItem | null
   threadToMigrate: Thread | ThreadListItem | null
   showMigrationDialog: boolean
