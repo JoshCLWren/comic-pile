@@ -59,6 +59,12 @@ function readableDetail(value: unknown, depth = 0): string | null {
   return null
 }
 
+export function getApiErrorCode(error: unknown): string | null {
+  const detail = getApiErrorPayloadDetail(error)
+  if (!isNonNullObject(detail)) return null
+  return hasProperty(detail, 'code') && isString(detail.code) ? detail.code : null
+}
+
 export function getApiErrorStatus(error: unknown): number | null {
   if (axios.isAxiosError(error)) {
     return error.response?.status ?? null
