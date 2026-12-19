@@ -1,14 +1,13 @@
-import { act, render } from '@testing-library/react'
+import { act, render } from '../../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
-import Dice3D from '../../components/Dice3D'
-import { SPIN_DURATION_MS, getSettledFaceRotation } from '../../components/diceMotion'
+import { SPIN_DURATION_MS } from '../../components/diceMotion'
 import {
   quaternionAngleBetween,
   quaternionFromEuler,
   type RotationVector,
 } from '../../components/diceThrowMotion'
 import type { DiceLaunchContext } from '../../components/diceTypes'
-import { diceMock } from './dice3dHarness'
+import { ObservedDie as Dice3D, expectedFaceRotation, diceMock } from './dice3dHarness'
 
 function magnitude(v: RotationVector): number {
   return Math.hypot(v.x, v.y, v.z)
@@ -78,7 +77,7 @@ export function registerDice3DThrowSpatialRegression() {
         }
         expect(onSettled).toHaveBeenCalledExactlyOnceWith(51, 4)
         expect(position()).toEqual({ x: 0, y: 0, z: 0 })
-        expect(pose()).toEqual(getSettledFaceRotation(4, 6, null))
+        expect(pose()).toEqual(expectedFaceRotation(4, 6))
         expect(container.querySelector('.dice-3d')).toHaveAttribute('data-die-position', '0.0000,0.0000,0.0000')
         unmount()
         return samples
@@ -125,7 +124,7 @@ export function registerDice3DThrowSpatialRegression() {
         expect(onSettled).toHaveBeenCalledExactlyOnceWith(61, sides)
         expect(maxTravel).toBeGreaterThan(0)
         expect(position()).toEqual({ x: 0, y: 0, z: 0 })
-        expect(pose()).toEqual(getSettledFaceRotation(sides, sides, null))
+        expect(pose()).toEqual(expectedFaceRotation(sides, sides))
         unmount()
       }
     })
@@ -213,7 +212,7 @@ export function registerDice3DThrowSpatialRegression() {
             expect(maxStep).toBeGreaterThan(0)
             expect(steps.at(-1) ?? Infinity).toBeLessThan(maxStep * 0.5)
             // Final-frame boundary: exact upright winning pose at the rest point.
-            expect(pose()).toEqual(getSettledFaceRotation(face, sides, null))
+            expect(pose()).toEqual(expectedFaceRotation(face, sides))
             expect(position()).toEqual({ x: 0, y: 0, z: 0 })
             unmount()
           }
@@ -248,7 +247,7 @@ export function registerDice3DThrowSpatialRegression() {
       )
       reducedFrames.tick(1000)
       expect(position()).toEqual({ x: 0, y: 0, z: 0 })
-      expect(pose()).toEqual(getSettledFaceRotation(3, 6, null))
+      expect(pose()).toEqual(expectedFaceRotation(3, 6))
       reduced.unmount()
 
       const twiceFrames = frameDriver()

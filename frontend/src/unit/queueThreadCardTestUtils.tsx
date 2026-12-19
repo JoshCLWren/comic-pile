@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { render } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'

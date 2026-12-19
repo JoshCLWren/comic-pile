@@ -3,7 +3,7 @@
  * issues. It has no single canonical issue id, so it must not fabricate a
  * covered card from one representative issue number.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
 import ReadingListSeriesSkipControls from '../components/ReadingListSeriesSkipControls'
 import type { CustomCBLEntry } from '../services/api-custom-cbl'

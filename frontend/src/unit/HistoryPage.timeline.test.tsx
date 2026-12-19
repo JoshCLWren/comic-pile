@@ -3,7 +3,7 @@
  * with exact owned-issue covers and personal half-point ratings. Legacy events
  * without an owned identity remain visible but never gain a fabricated card.
  */
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

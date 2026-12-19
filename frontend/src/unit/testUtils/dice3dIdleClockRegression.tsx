@@ -1,7 +1,6 @@
-import { render } from '@testing-library/react'
+import { render } from '../../test/renderWithQueryClient'
 import { expect, it } from 'vitest'
-import Dice3D from '../../components/Dice3D'
-import { diceMock } from './dice3dHarness'
+import { ObservedDie as Dice3D, diceMock } from './dice3dHarness'
 
 export function registerIdleClockRegression(frameDriver: () => { tick: (timestamp: number) => void }) {
   it('advances the same idle pose at low refresh and normal refresh rates (#7233)', () => {

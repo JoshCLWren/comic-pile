@@ -6,7 +6,7 @@
  * authoritative roll outcome.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '../test/renderWithQueryClient'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { Tag } from '../services/api-tags'

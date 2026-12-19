@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import QueueMaintenanceIssues from '../pages/QueuePage/QueueMaintenanceIssues'
 import type { MetadataRefreshResponse } from '../services/api-comicvine'

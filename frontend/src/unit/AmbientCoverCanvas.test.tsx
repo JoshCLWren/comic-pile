@@ -1,5 +1,5 @@
 import { planCreatorExhibit } from '../components/ambientCoverPlan'
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
 import AmbientCoverCanvas, {
   AMBIENT_CANVAS_MAX_TILES,

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ComicVineMetadataStatus from '../components/ComicVineMetadataStatus'
 import { useComicVineMetadataHydration } from '../hooks/useComicVineMetadataHydration'
