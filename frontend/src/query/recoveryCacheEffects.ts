@@ -1,5 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { invalidateAfterIssueEdit, invalidateAfterReaderProgress, invalidateAfterUndo } from './cacheEffects'
+import { invalidateAfterIssueEdit } from './threadCacheEffects'
+import { invalidateAfterReaderProgress } from './readingProgressCacheEffects'
+import { invalidateAfterUndo } from './undoCacheEffects'
 import { notifyReaderProgressChanged } from './crossTabDataSync'
 import { queryKeys } from './queryKeys'
 
