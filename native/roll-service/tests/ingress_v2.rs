@@ -13,30 +13,91 @@ use axum::{
     body::{to_bytes, Body},
     http::{Request, StatusCode},
 };
+use comicpile_roll_service::ingress::{ingress_app_with_dispatch, BuildInfo};
 use serde_json::Value;
 use tower::Service;
 
+fn probe_ingress(build_info: BuildInfo) -> axum::Router {
+    ingress_app_with_dispatch(build_info, || async { StatusCode::IM_A_TEAPOT })
+}
+
 #[tokio::test]
-async fn metrics_aliases_are_unauthenticated_and_database_free() {
-    comicpile_roll_service::metrics::record_startup_start();
-    comicpile_roll_service::metrics::mark_startup_complete();
-    let mut first = None;
-    for path in ["/api/metrics"] {
-        let response = app()
-            .call(Request::builder().uri(path).body(Body::empty()).unwrap())
+async fn metrics_ingress_matches_the_annotated_handler_without_dispatch() {
+    let mut router = probe_ingress(test_build_info());
+    let response = router
+        .call(
+            Request::builder()
+                .uri("/api/metrics")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("metrics GET");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
+    let body: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+    let expected =
+        serde_json::to_value(comicpile_roll_service::metrics::get_metrics().await.0).unwrap();
+    assert_eq!(body, expected);
+    assert!(body["startup_time"].is_number());
+    assert!(body["startup_duration"].is_number());
+}
+
+#[tokio::test]
+async fn health_ingress_uses_each_router_build_info_without_dispatch() {
+    for revision in ["health-ingress-first", "health-ingress-second"] {
+        let build_info = BuildInfo {
+            revision,
+            ..test_build_info()
+        };
+        let response = probe_ingress(build_info)
+            .call(
+                Request::builder()
+                    .uri("/api/v2/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
-            .expect("metrics response");
+            .expect("health GET");
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
         let body: Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
-        assert_eq!(body.as_object().unwrap().len(), 2);
-        assert!(body["startup_time"].is_number());
-        assert!(body["startup_duration"].is_number());
-        if let Some(previous) = &first {
-            assert_eq!(&body, previous);
-        }
-        first = Some(body);
+        assert_eq!(body["status"], "ok");
+        assert_eq!(body["build"]["revision"], revision);
+    }
+}
+
+#[tokio::test]
+async fn health_and_metrics_preserve_head_and_reject_writes_at_ingress() {
+    let mut router = probe_ingress(test_build_info());
+    for path in ["/api/v2/health", "/api/metrics"] {
+        let head = router
+            .call(
+                Request::builder()
+                    .method("HEAD")
+                    .uri(path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("probe HEAD");
+        assert_eq!(head.status(), StatusCode::OK, "{path}");
+        assert_eq!(head.headers()["x-comicpile-api-runtime"], "rust", "{path}");
+        assert!(to_bytes(head.into_body(), 4096).await.unwrap().is_empty());
+
+        let post = router
+            .call(
+                Request::builder()
+                    .method("POST")
+                    .uri(path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("probe POST");
+        assert_eq!(post.status(), StatusCode::METHOD_NOT_ALLOWED, "{path}");
     }
 }
 
