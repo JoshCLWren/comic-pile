@@ -62,7 +62,17 @@ async fn setup(prefix: &str) -> Ctx {
 }
 
 async fn register_user(state: &Arc<AppState>, username: &str) -> (String, String, i32) {
-    comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await
+    let (token, csrf, user_id) =
+        comicpile_roll_service::test_support::seeded_user::seed_user(state, username).await;
+    let connection = state.pool.get().await.expect("editor connection");
+    connection
+        .execute(
+            "UPDATE users SET is_admin = true, can_edit_comicvine = true WHERE id = $1",
+            &[&user_id],
+        )
+        .await
+        .expect("grant test editor authority");
+    (token, csrf, user_id)
 }
 
 fn request(

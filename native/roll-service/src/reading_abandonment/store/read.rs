@@ -4,7 +4,7 @@ use super::{
     scope::{Commitment, ScopeEntry, ScopeInput, ScopeIssue},
     AbandonmentOperation,
 };
-use crate::{auth::AuthenticatedUser, db, option_inputs, ApiError};
+use crate::{db, option_inputs, ApiError};
 use deadpool_postgres::Transaction;
 use std::collections::BTreeMap;
 use tokio_postgres::Row;
@@ -65,10 +65,9 @@ pub(crate) async fn load_list(
 /// Load the canonical owner-scoped inputs used by the pure scope computation.
 pub(crate) async fn load_scope_input(
     tx: &Transaction<'_>,
-    user: AuthenticatedUser,
+    inputs: &option_inputs::OptionInputs,
     list: &ListIdentity,
 ) -> Result<ScopeInput, ApiError> {
-    let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
     let entry_rows = tx
         .query(
             "SELECT id, issue_id, position, skipped, gate \
@@ -144,7 +143,7 @@ pub(crate) async fn load_scope_input(
             .iter()
             .map(|p| (p.source_issue_id, p.target_issue_id))
             .collect(),
-        excluded_issue_ids: inputs.excluded_issue_ids,
+        excluded_issue_ids: inputs.excluded_issue_ids.clone(),
     })
 }
 

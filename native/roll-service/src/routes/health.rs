@@ -28,7 +28,7 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // Handler-derived contract (#6765): the public liveness read is
     // registered from its served handler. The schema doc keeps the build and
     // process shapes published explicitly.
-    let mut doc = crate::health::contract_routes().into_openapi();
+    let mut doc = crate::health::contract_routes::<Arc<AppState>>().into_openapi();
     doc = doc.merge_from(<HealthDoc as utoipa::OpenApi>::openapi());
     doc
 }
