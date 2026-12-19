@@ -194,6 +194,7 @@ export function registerDice3DThrowSpatialRegression() {
             expect(Math.max(...positions.map((p) => Math.abs(p.x)))).toBeGreaterThan(0.005)
             expect(Math.max(...positions.map((p) => Math.abs(p.y)))).toBeGreaterThan(0.005)
             const zs = positions.map((p) => p.z)
+            console.log(`TRACE sides=${sides} face=${face} seed=${launch.seed.toString(16)} maxZ=${Math.max(...zs).toFixed(4)} minZ=${Math.min(...zs).toFixed(4)} n=${zs.length}`)
             expect(Math.max(...zs)).toBeGreaterThan(0.05)
             expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(0.05)
             // Damped rebound: the mesh is carried both above and below its home
