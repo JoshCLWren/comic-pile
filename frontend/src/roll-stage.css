@@ -377,6 +377,30 @@
   z-index: 1;
 }
 
+/* Roll Again stays in the Rate workspace: the committed die is a compact
+   presentation layer over the comic instead of briefly remounting the whole
+   Roll stage and reflowing the page (#7435). */
+.roll-reroll-die-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--theme-bg-page) 18%, transparent);
+}
+
+.roll-reroll-die-overlay .roll-dice-zone {
+  width: min(54vw, 20rem);
+  height: min(54vw, 20rem);
+  max-width: calc(100% - 2rem);
+  max-height: 24rem;
+}
+
+.roll-reroll-die-overlay .roll-dice-button {
+  pointer-events: none;
+}
+
 .roll-cover-flight {
   position: absolute;
   z-index: 9;

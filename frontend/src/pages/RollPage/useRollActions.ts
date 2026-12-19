@@ -369,10 +369,9 @@ export function useRollActions({
     if (isReroll) {
       rerollInFlightRef.current = true
       setRerollPresentation(idlePresentation)
-      state.setSelectedThreadId(null)
-      state.setActiveRatingThread(null)
-      setRolledResult(null)
-      state.setIsRatingView(false)
+      // Keep Rate mounted while Roll Again runs. The die is rendered as a
+      // presentation layer over the current comic, so closing the workspace
+      // first cannot expose an empty/reflowed Roll stage (#7435).
     }
 
     try {

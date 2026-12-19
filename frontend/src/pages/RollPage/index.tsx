@@ -389,6 +389,7 @@ export default function RollPage() {
     rateMutation,
     snoozeMutation,
     rerollMutation,
+    rerollInFlight: actions.rerollPresentation != null,
     onReroll: () => {
       resetSettleSignal()
       return actions.handleReroll()
@@ -653,8 +654,31 @@ export default function RollPage() {
                   </span>
                   Back to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} />
-              </div>
+                 <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} />
+                 {actions.rerollPresentation && (
+                   <div className="roll-reroll-die-overlay" data-testid="roll-reroll-die">
+                     <RollDiceButton
+                       sides={actions.rerollPresentation.sides}
+                       value={Math.max(1, Math.min(state.rolledResult ?? 1, actions.rerollPresentation.sides))}
+                       isRolling={state.isRolling}
+                       hasRolled={state.rolledResult != null}
+                       faceArt={actions.rerollPresentation.faceArt}
+                       spin={actions.spin}
+                       launch={actions.launch}
+                       onSettled={(token, face) => {
+                         if (!actions.isResolvingSettle(token)) {
+                           actions.handleSettled(token, face)
+                           return
+                         }
+                         if (!actions.acknowledgeResolvedSettle(token, face)) return
+                         actions.revealResolvedSettle(token, face)
+                       }}
+                       reducedMotion={reducedMotion}
+                       onRoll={() => {}}
+                     />
+                   </div>
+                 )}
+               </div>
             ) : null}
 
             {!rateWorkspaceOpen && lastRead != null && showLastRead && (
