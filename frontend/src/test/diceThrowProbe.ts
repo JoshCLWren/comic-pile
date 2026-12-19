@@ -8,9 +8,22 @@ import { expect, type Locator, type Page } from '@playwright/test'
  * throw steps.
  */
 
+export const rootSelector = '[data-testid="dice-playground-canvas"] .dice-3d'
+
 const CAMERA_Z = 4 // the playground uses the Dice3D default, not Roll hero framing
 
-interface Rect {
+export interface PoseSample {
+  at: number
+  motion: string | null
+  settledFace: string | null
+  rotation: number[]
+  position: number[]
+  stage: Rect
+  canvas: Rect
+  artVisible: Array<{ face: number; rect: Rect }>
+}
+
+export interface Rect {
   x: number
   y: number
   width: number
@@ -68,7 +81,38 @@ export function faceOneProbeable(rotation: number[]): boolean {
   return CAMERA_Z * rotatedNormal[2] - faceDepth >= 1.1
 }
 
-async function installGridCovers(root: Locator) {
+export function samplePose(page: Page, at: number): Promise<PoseSample> {
+  return page.locator(rootSelector).evaluate((node, at) => {
+    const parse = (attribute: string | null): number[] => {
+      const values = (attribute ?? '').split(',').map(Number)
+      return values.length === 3 && values.every(Number.isFinite) ? values : []
+    }
+    const rotation = parse(node.getAttribute('data-die-rotation'))
+    const position = parse(node.getAttribute('data-die-position'))
+    if (rotation.length !== 3 || position.length !== 3) throw new Error('Missing physical pose')
+    const stage = node.closest('[data-testid="dice-playground-canvas"]')
+    const canvas = node.querySelector('canvas')
+    if (!(stage instanceof HTMLElement) || !canvas) throw new Error('Missing stage or canvas')
+    const artVisible = [...node.querySelectorAll<HTMLElement>('.dice-art-layer img')]
+      .filter((image) => image.style.visibility === 'visible')
+      .map((image) => ({
+        face: Number(image.dataset.dieFace ?? -1),
+        rect: image.getBoundingClientRect().toJSON(),
+      }))
+    return {
+      at,
+      motion: node.getAttribute('data-motion'),
+      settledFace: node.getAttribute('data-settled-face'),
+      rotation,
+      position,
+      stage: stage.getBoundingClientRect().toJSON(),
+      canvas: canvas.getBoundingClientRect().toJSON(),
+      artVisible,
+    }
+  }, at)
+}
+
+export async function installGridCovers(root: Locator) {
   await root.locator('.dice-art-layer img').evaluateAll(async (nodes, markers) => {
     for (const node of nodes) {
       if (!(node instanceof HTMLImageElement)) throw new Error('Expected cover image')
@@ -84,7 +128,7 @@ async function installGridCovers(root: Locator) {
   }, MARKERS)
 }
 
-interface PixelProbe {
+export interface PixelProbe {
   observations: Array<{ at: number; rotation: number[]; result: unknown }>
   containment: Array<{ at: number; bounds: { minX: number; minY: number; maxX: number; maxY: number } | null }>
 }
@@ -94,7 +138,7 @@ interface PixelProbe {
  * then verify the landmark dots sit on the independently projected physical
  * coordinates and the rendered die stays inside the stage rect.
  */
-async function probeRegistration(
+export async function probeRegistration(
   page: Page,
   root: Locator,
   at: number,
@@ -184,7 +228,7 @@ async function probeRegistration(
   return { marks: measured.marks, bounds: measured.bounds }
 }
 
-function expectWithinStage(bounds: PixelProbe['containment'][number]['bounds'], stage: Rect) {
+export function expectWithinStage(bounds: PixelProbe['containment'][number]['bounds'], stage: Rect) {
   expect(bounds, 'rendered die must produce geometry').not.toBeNull()
   if (bounds === null) return
   const tolerance = 2
@@ -199,7 +243,7 @@ function expectWithinStage(bounds: PixelProbe['containment'][number]['bounds'], 
  * minus an empty raster at the same frozen pose. Every rendered pixel must
  * stay inside the stage rect, so the throw never clips or shifts the chrome.
  */
-async function probeSilhouetteBounds(page: Page, root: Locator) {
+export async function probeSilhouetteBounds(page: Page, root: Locator) {
   let geometry: Buffer
   let background: Buffer
   try {

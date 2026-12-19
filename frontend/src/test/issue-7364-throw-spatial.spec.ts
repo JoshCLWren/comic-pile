@@ -16,30 +16,21 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import {
+  rootSelector,
+  type PoseSample,
   expectWithinStage,
   faceOneProbeable,
   installGridCovers,
   probeRegistration,
   probeSilhouetteBounds,
+  samplePose,
   type PixelProbe,
   type Rect,
 } from './diceThrowProbe'
 
-const rootSelector = '[data-testid="dice-playground-canvas"] .dice-3d'
 const stageSelector = '[data-testid="dice-playground-canvas"]'
 const FRAME_MS = 16
 
-
-interface PoseSample {
-  at: number
-  motion: string | null
-  settledFace: string | null
-  rotation: number[]
-  position: number[]
-  stage: Rect
-  canvas: Rect
-  artVisible: Array<{ face: number; rect: Rect }>
-}
 
 /** d6 reference from the #6046 diagnostic: face 1 is a square on z=+0.9. */
 
@@ -74,36 +65,6 @@ async function openPlayground(
 
 /** Swap every cover for a grid SVG; face 1 carries colored landmark dots. */
 
-function samplePose(page: Page, at: number): Promise<PoseSample> {
-  return page.locator(rootSelector).evaluate((node, at) => {
-    const parse = (attribute: string | null): number[] => {
-      const values = (attribute ?? '').split(',').map(Number)
-      return values.length === 3 && values.every(Number.isFinite) ? values : []
-    }
-    const rotation = parse(node.getAttribute('data-die-rotation'))
-    const position = parse(node.getAttribute('data-die-position'))
-    if (rotation.length !== 3 || position.length !== 3) throw new Error('Missing physical pose')
-    const stage = node.closest('[data-testid="dice-playground-canvas"]')
-    const canvas = node.querySelector('canvas')
-    if (!(stage instanceof HTMLElement) || !canvas) throw new Error('Missing stage or canvas')
-    const artVisible = [...node.querySelectorAll<HTMLElement>('.dice-art-layer img')]
-      .filter((image) => image.style.visibility === 'visible')
-      .map((image) => ({
-        face: Number(image.dataset.dieFace ?? -1),
-        rect: image.getBoundingClientRect().toJSON(),
-      }))
-    return {
-      at,
-      motion: node.getAttribute('data-motion'),
-      settledFace: node.getAttribute('data-settled-face'),
-      rotation,
-      position,
-      stage: stage.getBoundingClientRect().toJSON(),
-      canvas: canvas.getBoundingClientRect().toJSON(),
-      artVisible,
-    }
-  }, at)
-}
 
 async function clickByTestId(page: Page, testId: string) {
   // DOM click avoids Playwright's actionability RAF waiting on a paused clock.
