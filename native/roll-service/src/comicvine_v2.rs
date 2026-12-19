@@ -23,6 +23,7 @@
 //! (`import_comicvine_series`) under the same lock order, and the canonical
 //! v2 import-status read.
 
+mod cached_series;
 mod discovery;
 pub(crate) mod issue_import;
 
@@ -2144,6 +2145,9 @@ pub async fn import_series(
             return Err(unprocessable("Invalid reading order anchor"));
         }
     }
+    let volume_id = request.comicvine_volume_id;
+    let cached = cached_series::roster(&state, volume_id).await?;
+    let (volume,rows) = if let Some(cached) = cached {cached} else {
     let Some(key) = provider_key() else {
         return Err(series_import_error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -2151,7 +2155,6 @@ pub async fn import_series(
             "ComicVine is not configured on this server",
         ));
     };
-    let volume_id = request.comicvine_volume_id;
     let volume = state
         .comicvine_limits
         .call_fresh(
@@ -2171,6 +2174,11 @@ pub async fn import_series(
                 ),
             )
         })?;
+    let rows = provider_roster(&state, volume_id, &key, true).await.map_err(|failure| {
+        series_import_error(StatusCode::BAD_GATEWAY,"provider_failure",format!("Failed to fetch series issues: {}",provider_failure_name(&failure)))
+    })?;
+    (volume,rows)
+    };
     let Some(volume_data) = volume.get("results").filter(|value| value.is_object()) else {
         return Err(series_import_error(
             StatusCode::BAD_GATEWAY,
@@ -2190,18 +2198,6 @@ pub async fn import_series(
             "ComicVine series has no name",
         ));
     };
-    let rows = provider_roster(&state, volume_id, &key, true)
-        .await
-        .map_err(|failure| {
-            series_import_error(
-                StatusCode::BAD_GATEWAY,
-                "provider_failure",
-                format!(
-                    "Failed to fetch series issues: {}",
-                    provider_failure_name(&failure)
-                ),
-            )
-        })?;
     if rows.is_empty() {
         return Err(series_import_error(
             StatusCode::BAD_REQUEST,
@@ -2287,7 +2283,7 @@ pub async fn import_series(
         }
     };
 
-    crate::comicvine_corrections::attach_series_identity(
+    let series_identity = crate::comicvine_corrections::attach_series_identity(
         &tx,
         user_id,
         thread_id,
@@ -2295,6 +2291,7 @@ pub async fn import_series(
         "comicvine_series_import",
     )
     .await?;
+    tx.execute("UPDATE external_identities SET metadata_json=$2::jsonb || metadata_json::jsonb WHERE id=$1 AND metadata_json->>'name' IS NULL", &[&series_identity,volume_data]).await.map_err(db::query_error)?;
 
     // ---- Preload every fact the per-issue adoption decisions need. --------
     struct Roster {

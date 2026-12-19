@@ -117,7 +117,6 @@ export interface AuthUser {
   email?: string;
   /** Present when `/v2/auth/me` reports it; gates admin-only tag controls. */
   is_admin?: boolean;
-  can_edit_comicvine?: boolean;
 }
 
 export interface AuthTokens {
