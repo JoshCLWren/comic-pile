@@ -161,8 +161,16 @@ async function clickByTestId(page: Page, testId: string) {
   })
 }
 
-/** Run one authoritative throw under the controlled clock; sample every frame. */
-async function runThrow(page: Page, targetFace: number) {
+/**
+ * Run one authoritative throw under the controlled clock; sample every frame.
+ * The optional probe runs between clock steps while the pose is frozen, so
+ * screenshots register against the exact sampled frame instead of a stale one.
+ */
+async function runThrow(
+  page: Page,
+  targetFace: number,
+  probe?: (sample: PoseSample, phase: 'flight' | 'settled') => Promise<void>,
+) {
   await clickByTestId(page, 'throw-die')
   const samples: PoseSample[] = []
   let settledIndex = -1
@@ -170,12 +178,15 @@ async function runThrow(page: Page, targetFace: number) {
     await page.clock.runFor(FRAME_MS)
     const sample = await samplePose(page, step * FRAME_MS)
     samples.push(sample)
-    if (sample.motion === 'settled' && sample.settledFace === String(targetFace)) {
+    const settled = sample.motion === 'settled' && sample.settledFace === String(targetFace)
+    if (probe && !settled) await probe(sample, 'flight')
+    if (settled) {
       settledIndex = samples.length - 1
       break
     }
   }
   expect(settledIndex, `throw to face ${targetFace} must settle within the envelope`).toBeGreaterThan(0)
+  if (probe) await probe(samples[settledIndex], 'settled')
   return { samples, settledIndex }
 }
 
