@@ -84,10 +84,57 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
 mod tests {
     use super::*;
 
-    /// #4549: retired auth aliases must not be published in any generated
-    /// contract, while every canonical v2 auth operation stays documented.
+    /// #7425: same-path registration stays per-family and self-registered,
+    /// like the v2 side. The central same-path file must delegate to
+    /// `routes::same_path_openapi_all()` and must not hand-list per-family
+    /// merges. Each same-path route family owns its `same_path_openapi`
+    /// registration, and the derived aggregate publishes every same-path-only
+    /// operation.
     #[test]
-    fn auth_aliases_are_absent_from_the_published_contract() {
+    fn same_path_registration_is_not_centralized() {
+        let same_path_rs = include_str!("same_path_openapi.rs");
+        assert!(
+            same_path_rs.contains("routes::same_path_openapi_all()"),
+            "central same-path file must delegate to routes::same_path_openapi_all()"
+        );
+        // No hand-maintained per-family merge list remains in the central file.
+        let hand_list = [
+            "ReadingPlanSyncApi::openapi()",
+            "UndoApplyApi::openapi()",
+            "ThreadsApi::openapi()",
+            "cbl_catalog::contract_routes().into_openapi()",
+            "issue_identity::contract_routes().into_openapi()",
+            "ThreadOrderingApi::openapi()",
+            "ThreadIssuesApi::openapi()",
+            "DependencyGroupsApi::openapi()",
+        ];
+        for entry in hand_list {
+            assert!(
+                !same_path_rs.contains(entry),
+                "central same-path file must not hand-list merge {entry}"
+            );
+        }
+
+        // Independence proof: each same-path family self-registers, and the
+        // derived aggregate publishes their same-path-only operations. A family
+        // that forgets to declare `same_path_openapi` disappears from the
+        // document and fails this test.
+        let doc = serde_json::to_value(same_path_openapi()).expect("same-path OpenAPI document");
+        let paths = doc["paths"].as_object().expect("paths");
+        assert!(
+            paths.contains_key("/api/v1/issue-identity/cbl-sources/folders"),
+            "cbl_catalog same-path family registered"
+        );
+        assert!(
+            paths.contains_key("/api/v1/threads/{thread_id}:migrateToIssues"),
+            "thread_issues same-path family registered"
+        );
+        assert!(
+            paths.contains_key("/api/v1/threads/{thread_id}/dependency-order-check"),
+            "thread_ordering same-path family registered"
+        );
+    }
+
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
         for operation in [
