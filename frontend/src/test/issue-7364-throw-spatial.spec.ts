@@ -323,7 +323,29 @@ for (const viewport of VIEWPORTS) {
       const now = await page.evaluate(() => Date.now())
       await page.clock.pauseAt(new Date(now + 60000))
 
-      const { samples, settledIndex } = await runThrow(page, 1)
+      // Landmark registration: projected geometry and cover artwork track the
+      // same transformed mesh, from the first flight frame to the settle.
+      // Probes interleave with the clock steps so every screenshot registers
+      // against the exact sampled frame while the pose is frozen.
+      const probes: PixelProbe['observations'] = []
+      const containment: PixelProbe['containment'] = []
+      const faceDepth = D6_FACE_1.normal.reduce((sum, n, i) => sum + n * D6_FACE_1.center[i], 0)
+      let probeCount = 0
+      const probe = async (sample: PoseSample, phase: 'flight' | 'settled') => {
+        if (phase === 'flight' && probeCount >= 3) return
+        const rotatedNormal = rotate(D6_FACE_1.normal, sample.rotation)
+        if (CAMERA_Z * rotatedNormal[2] - faceDepth < 1.1) return
+        const measured = await probeRegistration(page, root, sample.at, {
+          rotation: sample.rotation,
+          position: sample.position,
+          rect: sample.canvas,
+        }, sample.stage)
+        probes.push({ at: sample.at, rotation: sample.rotation, result: measured.marks })
+        containment.push({ at: sample.at, bounds: measured.bounds })
+        probeCount += 1
+      }
+
+      const { samples, settledIndex } = await runThrow(page, 1, probe)
       const flight = samples.slice(0, settledIndex)
       expect(flight.length).toBeGreaterThanOrEqual(12)
 
@@ -349,31 +371,7 @@ for (const viewport of VIEWPORTS) {
         }
       }
 
-      // Landmark registration: projected geometry and cover artwork track the
-      // same transformed mesh, from the first flight frame to the settle.
-      const probes: PixelProbe['observations'] = []
-      const containment: PixelProbe['containment'] = []
-      const faceDepth = D6_FACE_1.normal.reduce((sum, n, i) => sum + n * D6_FACE_1.center[i], 0)
-      let probeCount = 0
-      const probeAt = async (sample: PoseSample) => {
-        const rotatedNormal = rotate(D6_FACE_1.normal, sample.rotation)
-        if (CAMERA_Z * rotatedNormal[2] - faceDepth < 1.1) return
-        const measured = await probeRegistration(page, root, sample.at, {
-          rotation: sample.rotation,
-          position: sample.position,
-          rect: sample.canvas,
-        }, sample.stage)
-        probes.push({ at: sample.at, rotation: sample.rotation, result: measured.marks })
-        containment.push({ at: sample.at, bounds: measured.bounds })
-        probeCount += 1
-      }
-      await probeAt(flight[0])
-      for (const sample of flight.slice(1, -1)) {
-        if (probeCount >= 4) break
-        await probeAt(sample)
-      }
       const settled = samples[settledIndex]
-      await probeAt(settled)
       expect(probeCount, 'probe the flight and the settle frame').toBeGreaterThanOrEqual(2)
       for (const probe of probes) {
         for (const marker of probe.result as Array<{ count: number; errorPx: number | null; onGeometry: number }>) {
