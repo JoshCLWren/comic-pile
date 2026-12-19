@@ -40,13 +40,11 @@ pub(super) fn feature_groups(
     }
     let mut by_namespace: BTreeMap<String, Accum> = BTreeMap::new();
     for (key, feature) in target {
-        let entry = by_namespace
-            .entry(key.0.clone())
-            .or_insert_with(|| Accum {
-                sources: BTreeSet::new(),
-                known: 0,
-                total: 0,
-            });
+        let entry = by_namespace.entry(key.0.clone()).or_insert_with(|| Accum {
+            sources: BTreeSet::new(),
+            known: 0,
+            total: 0,
+        });
         entry.total += 1;
         if known(key) {
             entry.known += 1;
