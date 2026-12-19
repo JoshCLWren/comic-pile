@@ -21,6 +21,7 @@
 //! typed 200 outcome (`insufficient_history` / `insufficient_evidence`
 //! with the explicit 3.5 default estimate), never a 500 or a default rating.
 
+use super::affinity_feature_group::FeatureGroupDto;
 use super::affinity_loading::load_creator_affinity_input;
 use super::{not_found, resolve_user_id};
 use crate::{
@@ -64,6 +65,8 @@ pub struct FeatureContributionDto {
     pub effect: f64,
     pub coefficient: f64,
     pub contribution: f64,
+    pub sample_size: i64,
+    pub shrinkage: f64,
 }
 
 impl From<&FeatureContribution> for FeatureContributionDto {
@@ -75,6 +78,8 @@ impl From<&FeatureContribution> for FeatureContributionDto {
             effect: value.effect,
             coefficient: value.coefficient,
             contribution: value.contribution,
+            sample_size: count(value.sample_size),
+            shrinkage: value.shrinkage,
         }
     }
 }
@@ -294,6 +299,7 @@ pub struct IssueAffinityResponse {
     pub matched_display_labels: Vec<String>,
     pub coefficients: Vec<NamespaceCoefficientDto>,
     pub contributions: Vec<FeatureContributionDto>,
+    pub feature_groups: Vec<FeatureGroupDto>,
     pub backtest: BacktestDto,
 }
 
@@ -397,6 +403,7 @@ fn response_dto(issue_id: i64, prediction: &AffinityPrediction) -> IssueAffinity
         matched_display_labels: prediction.matched_display_labels.clone(),
         coefficients: prediction.coefficients.iter().map(From::from).collect(),
         contributions: prediction.contributions.iter().map(From::from).collect(),
+        feature_groups: prediction.feature_groups.iter().map(From::from).collect(),
         backtest: backtest_dto(&prediction.backtest),
     }
 }

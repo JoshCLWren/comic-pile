@@ -1,0 +1,224 @@
+import { clampHeroCameraDistance } from './diceGeometryPrimitives'
+import type { DiceLaunchContext } from './diceTypes'
+import { SPIN_DURATION_MS } from './diceMotion'
+import { resolveThrowSeed, type RotationVector } from './diceThrowMotion'
+
+/**
+ * Seeded spatial throw motion (#7364). Offsets are relative to the die's
+ * resting position; the mesh adds them to its own home. The same launch clock
+ * and seed shape rotation and translation together, and the authoritative
+ * winner still comes only from the Roll offer response.
+ */
+export interface ThrowSpatialBounds {
+  x: number
+  y: number
+  zNear: number
+  zFar: number
+}
+
+export interface ThrowSpatialPlan {
+  duration: number
+  start: RotationVector
+  initialDelta: RotationVector
+  initialAcceleration: RotationVector
+  waves: RotationVector
+  bounce: number
+  bounds: ThrowSpatialBounds
+}
+
+const ZERO_VECTOR: RotationVector = { x: 0, y: 0, z: 0 }
+const FOV_DEGREES = 50
+const VIEW_FIT = 0.98
+
+function seedUnit(seed: number, salt: number): number {
+  const x = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453123
+  return x - Math.floor(x)
+}
+
+function vary(seed: number, salt: number, min: number, max: number): number {
+  return min + (max - min) * seedUnit(seed, salt)
+}
+
+function signedVary(seed: number, salt: number, min: number, max: number): number {
+  const magnitude = vary(seed, salt, min, max)
+  return seedUnit(seed, salt + 1) < 0.5 ? -magnitude : magnitude
+}
+
+/**
+ * Stage bounds from the real die radius and hero camera. The die's projected
+ * radius plus the center offset must stay inside the viewport at both rest and
+ * the nearest depth, so spatial travel never clips or shifts the Roll chrome.
+ */
+export function computeThrowSpatialBounds(
+  geometryRadius: number,
+  cameraDistance: number,
+  aspect = 1,
+  fovDegrees = FOV_DEGREES,
+): ThrowSpatialBounds {
+  const distance = clampHeroCameraDistance(cameraDistance)
+  const radius = Number.isFinite(geometryRadius) && geometryRadius > 0 ? geometryRadius : 1
+  const safeAspect = Number.isFinite(aspect) ? Math.max(0.5, Math.min(2.5, aspect)) : 1
+  const tanHalf = Math.tan((fovDegrees * Math.PI) / 360)
+  const restRoom = Math.max(0, VIEW_FIT * tanHalf * distance - radius)
+  const roomAt = (z: number) =>
+    VIEW_FIT * tanHalf * (distance - z) - (radius * distance) / Math.max(1e-6, distance - z)
+  const targetNearRoom = Math.max(0.02 * radius, restRoom * 0.65)
+  let zNear = 0
+  let low = 0
+  let high = Math.min(distance * 0.18, 0.5 * radius)
+  if (roomAt(high) >= targetNearRoom) {
+    zNear = high
+  } else {
+    for (let pass = 0; pass < 16; pass += 1) {
+      const mid = (low + high) * 0.5
+      if (roomAt(mid) >= targetNearRoom) low = mid
+      else high = mid
+    }
+    zNear = low
+  }
+  const nearRoom = Math.max(0, roomAt(zNear))
+  const room = Math.max(0, Math.min(restRoom, nearRoom))
+  const zFar = Math.max(0, Math.min(distance * 0.18, restRoom * 1.2))
+  return {
+    x: room * safeAspect,
+    y: room,
+    zNear,
+    zFar,
+  }
+}
+
+function coinMode(sides: number): boolean {
+  return sides === 2
+}
+
+/** Tumble offsets while the response is in flight: bounded back-and-forth travel. */
+export function getThrowTumbleSpatialPosition(
+  elapsedMs: number,
+  sides: number,
+  launch: DiceLaunchContext | null | undefined,
+  bounds: ThrowSpatialBounds,
+): RotationVector {
+  const time = Math.max(0, elapsedMs)
+  const seed = resolveThrowSeed(launch)
+  const coin = coinMode(sides)
+  const tau = time / SPIN_DURATION_MS
+  const lateralAmp = bounds.x * (coin ? vary(seed, 101, 0.35, 0.45) : vary(seed, 101, 0.45, 0.6))
+  const verticalAmp = bounds.y * (coin ? vary(seed, 103, 0.55, 0.65) : vary(seed, 103, 0.45, 0.6))
+  const lateralOmega = ((Math.PI * 2) / SPIN_DURATION_MS) * vary(seed, 107, 0.6, 0.85)
+  const lateralPhase = vary(seed, 109, 0, Math.PI * 2)
+  const lateral = 0.5 * lateralAmp * (
+    Math.sin(lateralOmega * time + lateralPhase) - Math.sin(lateralPhase)
+  ) * Math.cos(lateralPhase)
+
+  const verticalOmega = ((Math.PI * 2) / SPIN_DURATION_MS) * vary(seed, 111, 1.1, 1.5)
+  const verticalPhase = vary(seed, 113, 0.25, Math.PI * 0.75)
+  const verticalDecay = Math.exp(-1.1 * tau)
+  const vertical = 0.5 * verticalAmp * (
+    Math.sin(verticalOmega * time + verticalPhase) - Math.sin(verticalPhase)
+  ) * verticalDecay
+
+  const depthOmega = ((Math.PI * 2) / SPIN_DURATION_MS) * vary(seed, 115, 0.6, 0.8)
+  const depthPhase = vary(seed, 117, 0, Math.PI * 2)
+  const depthNormalized = 0.5 * (
+    Math.sin(depthOmega * time + depthPhase) - Math.sin(depthPhase)
+  ) * Math.cos(depthPhase)
+  const depth = depthNormalized >= 0
+    ? depthNormalized * bounds.zNear
+    : depthNormalized * bounds.zFar
+
+  return { x: lateral, y: vertical, z: depth }
+}
+
+export function getThrowTumbleSpatialVelocity(
+  elapsedMs: number,
+  sides: number,
+  launch: DiceLaunchContext | null | undefined,
+  bounds: ThrowSpatialBounds,
+): RotationVector {
+  const dt = 0.25
+  const current = getThrowTumbleSpatialPosition(elapsedMs, sides, launch, bounds)
+  const next = getThrowTumbleSpatialPosition(elapsedMs + dt, sides, launch, bounds)
+  return {
+    x: (next.x - current.x) / dt,
+    y: (next.y - current.y) / dt,
+    z: (next.z - current.z) / dt,
+  }
+}
+
+function bounceLift(progress: number): number {
+  const s = Math.max(0, Math.min(1, progress))
+  const window = Math.sin(Math.PI * s) ** 2
+  const rebounds = Math.sin(Math.PI * 3 * s)
+  return 1.35 * window * rebounds * Math.exp(-1.4 * s)
+}
+
+/** Build the spatial landing from the exact current offset and velocity to rest. */
+export function createThrowSpatialLanding(
+  start: RotationVector,
+  initialVelocity: RotationVector,
+  durationMs: number,
+  sides: number,
+  launch: DiceLaunchContext | null | undefined,
+  bounds: ThrowSpatialBounds,
+  initialAcceleration: RotationVector = ZERO_VECTOR,
+): ThrowSpatialPlan {
+  const duration = Math.max(1, durationMs)
+  const seed = resolveThrowSeed(launch)
+  const coin = coinMode(sides)
+  const scale = Math.max(0.25, Math.min(1, duration / SPIN_DURATION_MS))
+  const waveScale = scale * scale
+  const depthRange = Math.min(bounds.zNear, bounds.zFar)
+  return {
+    duration,
+    start,
+    initialDelta: {
+      x: initialVelocity.x * duration,
+      y: initialVelocity.y * duration,
+      z: initialVelocity.z * duration,
+    },
+    initialAcceleration: {
+      x: initialAcceleration.x * duration * duration,
+      y: initialAcceleration.y * duration * duration,
+      z: initialAcceleration.z * duration * duration,
+    },
+    waves: {
+      x: signedVary(seed, 131, 0.55, 0.75) * bounds.x * waveScale,
+      y: 0,
+      z: signedVary(seed, 133, 0.42, 0.55) * depthRange * waveScale,
+    },
+    bounce: vary(seed, 135, 0.55, 0.75) * bounds.y * (coin ? 1.1 : 1) * waveScale,
+    bounds,
+  }
+}
+
+/** Sample the landing offset from home at `elapsedMs` on the shared throw clock. */
+export function sampleThrowSpatialLanding(
+  plan: ThrowSpatialPlan,
+  elapsedMs: number,
+): RotationVector {
+  const progress = Math.max(0, Math.min(1, elapsedMs / plan.duration))
+  if (progress >= 1) return { x: 0, y: 0, z: 0 }
+  const s2 = progress * progress
+  const s3 = s2 * progress
+  const s4 = s3 * progress
+  const s5 = s4 * progress
+  const h10 = progress - 6 * s3 + 8 * s4 - 3 * s5
+  const h20 = 0.5 * s2 - 1.5 * s3 + 1.5 * s4 - 0.5 * s5
+  const h01 = 10 * s3 - 15 * s4 + 6 * s5
+  const baseScale = 1 - h01
+  const window = Math.sin(Math.PI * progress) ** 2
+  const x = plan.start.x * baseScale + plan.initialDelta.x * h10 + plan.initialAcceleration.x * h20
+    + plan.waves.x * Math.sin(Math.PI * 2 * progress) * window
+  const y = plan.start.y * baseScale + plan.initialDelta.y * h10 + plan.initialAcceleration.y * h20
+    + plan.bounce * bounceLift(progress)
+  // Ease incoming depth momentum out over the first quarter so it cannot mask
+  // either lobe of the seeded depth wave. The envelope preserves launch derivatives.
+  const depthCarry = Math.max(0, 1 - 16 * s2) ** 3
+  const z = plan.start.z * baseScale + depthCarry * (plan.initialDelta.z * h10 + plan.initialAcceleration.z * h20)
+    + plan.waves.z * Math.sin(Math.PI * 2 * progress) * window
+  return {
+    x: Math.max(-plan.bounds.x, Math.min(plan.bounds.x, x)),
+    y: Math.max(-plan.bounds.y, Math.min(plan.bounds.y, y)),
+    z: Math.max(-plan.bounds.zFar, Math.min(plan.bounds.zNear, z)),
+  }
+}

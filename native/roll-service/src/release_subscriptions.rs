@@ -452,3 +452,14 @@ pub fn candidates_documentation() {}
     ))
 )]
 pub struct ReleaseSubscriptionsApi;
+
+/// Register the manual reader sync operations from their actual handlers.
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(
+            crate::reading_plan_sync::get_sync_status
+        ))
+        .routes(utoipa_axum::routes!(
+            crate::reading_plan_sync::sync_released_issues_endpoint
+        ))
+}

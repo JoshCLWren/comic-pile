@@ -183,7 +183,22 @@ fn preview_from_scope(
     }
 }
 
-/// `POST /api/v2/reading-lists/{list_id}/abandonment-previews`
+/// Preview abandoning a Reading List or one selected downstream branch.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-lists/{list_id}/abandonment-previews",
+    operation_id = "reading_list_abandonment_preview",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    request_body = AbandonmentRequest,
+    responses(
+        (status = 200, description = "Exact abandonment scope", body = AbandonmentPreview),
+        (status = 400, description = "Invalid mode or anchor"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found for this reader")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn preview_abandonment(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -200,7 +215,23 @@ pub async fn preview_abandonment(
     Ok(Json(preview_from_scope(list.id, list.name, scope)))
 }
 
-/// `POST /api/v2/reading-lists/{list_id}/abandonments`
+/// Commit one atomic, reversible Reading List abandonment.
+#[utoipa::path(
+    post,
+    path = "/api/v2/reading-lists/{list_id}/abandonments",
+    operation_id = "reading_list_abandonment_commit",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    request_body = AbandonmentRequest,
+    responses(
+        (status = 200, description = "Durable abandonment operation", body = AbandonmentOperation),
+        (status = 400, description = "Invalid mode or anchor"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found for this reader"),
+        (status = 409, description = "Stale preview")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn commit_abandonment(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -218,7 +249,20 @@ pub async fn commit_abandonment(
     Ok(Json(operation))
 }
 
-/// `GET /api/v2/reading-lists/{list_id}/abandonments`
+/// List abandonment operations for one owned Reading List, newest first.
+#[utoipa::path(
+    get,
+    path = "/api/v2/reading-lists/{list_id}/abandonments",
+    operation_id = "reading_list_abandonments_list",
+    tag = "reading-lists",
+    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
+    responses(
+        (status = 200, description = "Abandonments newest first", body = AbandonmentOperationList),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Reading List not found for this reader")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn list_abandonments(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -234,83 +278,7 @@ pub async fn list_abandonments(
     Ok(Json(AbandonmentOperationList { operations }))
 }
 
-/// `DELETE /api/v2/reading-lists/{list_id}/abandonments/{operation_id}`
-///
-/// Restores the operation's future reading participation. Already-read issues,
-/// ratings, mapping evidence and history are untouched.
-pub async fn restore_abandonment(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path((list_id, operation_id)): Path<(i32, i32)>,
-) -> Result<Json<AbandonmentOperation>, ApiError> {
-    if list_id <= 0 || operation_id <= 0 {
-        return Err(ApiError::NotFound("Abandonment not found".to_string()));
-    }
-    let mut connection = db::checkout(&state).await?;
-    let transaction = connection.transaction().await.map_err(db::query_error)?;
-    queue::lock_queue(&transaction, user.id()).await?;
-    let operation = store::restore(&transaction, user, list_id, operation_id).await?;
-    transaction.commit().await.map_err(db::query_error)?;
-    Ok(Json(operation))
-}
-
-/// Documentation-only operation for the abandonment preview.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists/{list_id}/abandonment-previews",
-    operation_id = "reading_list_abandonment_preview",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    request_body = AbandonmentRequest,
-    responses(
-        (status = 200, description = "Exact abandonment scope", body = AbandonmentPreview),
-        (status = 400, description = "Invalid mode or anchor"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found for this reader")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn preview_reading_list_abandonment_documentation() {}
-
-/// Documentation-only operation for committing an abandonment.
-#[utoipa::path(
-    post,
-    path = "/api/v2/reading-lists/{list_id}/abandonments",
-    operation_id = "reading_list_abandonment_commit",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    request_body = AbandonmentRequest,
-    responses(
-        (status = 200, description = "Durable abandonment operation", body = AbandonmentOperation),
-        (status = 400, description = "Invalid mode or anchor"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found for this reader"),
-        (status = 409, description = "Stale preview")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn commit_reading_list_abandonment_documentation() {}
-
-/// Documentation-only operation for listing abandonments of one list.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists/{list_id}/abandonments",
-    operation_id = "reading_list_abandonments_list",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    responses(
-        (status = 200, description = "Abandonments newest first", body = AbandonmentOperationList),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found for this reader")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn list_reading_list_abandonments_documentation() {}
-
-/// Documentation-only operation for restoring one abandonment.
+/// Restore an abandoned Reading List or branch for future reading.
 #[utoipa::path(
     delete,
     path = "/api/v2/reading-lists/{list_id}/abandonments/{operation_id}",
@@ -328,5 +296,56 @@ pub fn list_reading_list_abandonments_documentation() {}
     ),
     security(("HTTPBearer" = []))
 )]
-#[allow(dead_code)]
-pub fn restore_reading_list_abandonment_documentation() {}
+pub async fn restore_abandonment(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path((list_id, operation_id)): Path<(i32, i32)>,
+) -> Result<Json<AbandonmentOperation>, ApiError> {
+    if list_id <= 0 || operation_id <= 0 {
+        return Err(ApiError::NotFound("Abandonment not found".to_string()));
+    }
+    let mut connection = db::checkout(&state).await?;
+    let transaction = connection.transaction().await.map_err(db::query_error)?;
+    queue::lock_queue(&transaction, user.id()).await?;
+    let operation = store::restore(&transaction, user, list_id, operation_id).await?;
+    transaction.commit().await.map_err(db::query_error)?;
+    Ok(Json(operation))
+}
+
+/// The Reading List abandonment operations, registered from their handlers (#6759).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(preview_abandonment))
+        .routes(utoipa_axum::routes!(commit_abandonment))
+        .routes(utoipa_axum::routes!(list_abandonments))
+        .routes(utoipa_axum::routes!(restore_abandonment))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn abandonment_operations_are_registered_from_their_handlers() {
+        let doc = serde_json::to_value(super::contract_routes().into_openapi()).unwrap();
+        let mut operations = Vec::new();
+        for (path, item) in doc["paths"].as_object().unwrap() {
+            for (method, operation) in item.as_object().unwrap() {
+                assert_eq!(operation["tags"][0], "reading-lists", "{method} {path}");
+                assert!(operation["security"][0].get("HTTPBearer").is_some());
+                operations.push(format!(
+                    "{method} {path} {}",
+                    operation["operationId"].as_str().unwrap()
+                ));
+            }
+        }
+        operations.sort();
+        assert_eq!(
+            operations,
+            [
+                "delete /api/v2/reading-lists/{list_id}/abandonments/{operation_id} reading_list_abandonment_restore",
+                "get /api/v2/reading-lists/{list_id}/abandonments reading_list_abandonments_list",
+                "post /api/v2/reading-lists/{list_id}/abandonment-previews reading_list_abandonment_preview",
+                "post /api/v2/reading-lists/{list_id}/abandonments reading_list_abandonment_commit",
+            ]
+        );
+    }
+}

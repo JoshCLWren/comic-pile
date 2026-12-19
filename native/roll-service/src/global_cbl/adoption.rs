@@ -13,6 +13,7 @@ use crate::{
     reading_list::{graph_preflight, list_from_row, load_entries},
     ApiError, AppState,
 };
+use axum::http::StatusCode;
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
@@ -179,7 +180,13 @@ pub(crate) async fn adopt_definition(
         if error.as_db_error().and_then(|e| e.constraint())
             == Some("uq_custom_cbl_source_link_user_source")
         {
-            ApiError::Conflict("This source is already in your Reading Lists.".into())
+            ApiError::structured(
+                StatusCode::CONFLICT,
+                serde_json::json!({
+                    "code": "duplicate_source",
+                    "message": "This source is already in your Reading Lists."
+                }),
+            )
         } else {
             db::query_error(error)
         }

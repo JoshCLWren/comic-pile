@@ -57,6 +57,27 @@
   pointer-events: auto;
 }
 
+/* Staged next creator scene: mounted off-opacity so its tiles decode before
+   the wall and caption commit together (#7225). */
+.creator-exhibit-staging {
+  opacity: 0;
+}
+
+@keyframes creator-exhibit-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.creator-exhibit-enter {
+  animation: creator-exhibit-enter 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .creator-exhibit-enter {
+    animation: none;
+  }
+}
+
 @media (min-width: 768px) {
   .roll-showcase-foreground {
     top: auto;
