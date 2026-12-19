@@ -333,7 +333,11 @@ async fn canonical_list_deletion_does_not_require_relinking_a_retired_plan() {
     assert!(row.get::<_, bool>(3));
     drop(conn);
 
+    // The thread owns the follow, so deleting the list it appended to leaves
+    // the follow counted and enabled for its owner.
     let (status, body) = get(&state, &token, "/api/v2/releases/sync/status").await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["total_sources"], 0);
+    assert_eq!(body["total_sources"], 1, "{body}");
+    assert_eq!(body["enabled_sources"], 1, "{body}");
+    assert_eq!(body["sources"][0]["thread_id"], THREAD_ID, "{body}");
 }
