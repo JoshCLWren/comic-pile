@@ -12,7 +12,6 @@
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import http from 'node:http'
 import { dirname, resolve } from 'node:path'
 import test from 'node:test'
@@ -35,10 +34,10 @@ import {
   routeSamplePath,
   validateBaselineRecord,
 } from './seo-launch-audit.mjs'
+import { DEFAULT_PRODUCTION_ORIGIN, generateRobotsTxt } from './generate-sitemap.mjs'
 
 const SCRIPT_DIRECTORY = dirname(fileURLToPath(import.meta.url))
-const ROBOTS_SOURCE = resolve(SCRIPT_DIRECTORY, '..', 'public', 'robots.txt')
-const PRODUCTION_ORIGIN = 'https://comic-pile.vercel.app'
+const PRODUCTION_ORIGIN = DEFAULT_PRODUCTION_ORIGIN
 
 const LANDING_DESCRIPTION = 'ComicPile is a dice-driven reading queue.'
 const NOINDEX_HTML = [
@@ -81,7 +80,7 @@ const LANDING_HTML = landingHtml(PRODUCTION_ORIGIN)
  * @returns {Promise<{origin: string, close: Function}>} The running server.
  */
 async function startServer(options) {
-  const policySource = readFileSync(ROBOTS_SOURCE, 'utf-8')
+  const policySource = generateRobotsTxt(PRODUCTION_ORIGIN)
   let origin = ''
 
   const server = http.createServer((request, response) => {

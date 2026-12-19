@@ -1,5 +1,5 @@
 import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { queryClient } from './query/queryClient'
@@ -11,6 +11,8 @@ import {
   resetQueryRetryBudget,
 } from './query/outageRetryBudget'
 import { lazyRoute } from './routes/routeModules'
+import { APP_ROUTES } from './routes/routeDeclarations'
+import type { ComponentRouteDeclaration, RouteDeclaration } from './routes/routeDeclaration'
 import Seo from './seo/Seo'
 import { useRoutePrefetch } from './hooks/useRoutePrefetch'
 import Navigation from './components/Navigation'
@@ -55,25 +57,25 @@ type BugReportSubmit = (
   diagnosticData: DiagnosticData | null,
 ) => Promise<BugReportReceipt>
 
-const RollPage = lazyRoute('roll')
-const QueuePage = lazyRoute('queue')
-const ThreadDetailView = lazyRoute('threadDetail')
-const CreatorDetailPage = lazyRoute('creatorDetail')
-const CreatorComparisonPage = lazyRoute('creatorComparison')
-const CreatorsPage = lazyRoute('creators')
-const HistoryPage = lazyRoute('history')
-const ReaderStatsPage = lazyRoute('readerStats')
-const ReadingListEditorPage = lazyRoute('readingListEditor')
-const CblBrowserPage = lazyRoute('cblBrowser')
-const HelpPage = lazyRoute('glossary')
-const WhatsNewPage = lazyRoute('whatsNew'); const SearchPage = lazyRoute('search'); const SettingsPage = lazyRoute('settings'); const MorePage = lazyRoute('more')
-const LoginPage = lazyRoute('login')
-const RegisterPage = lazyRoute('register')
-const ForgotPasswordPage = lazyRoute('forgotPassword')
-const ResetPasswordPage = lazyRoute('resetPassword')
-const LandingPage = lazyRoute('landing')
-const DemoRollPage = lazyRoute('demoRoll')
-const NotFoundPage = lazyRoute('notFound')
+/** Credential-form paths whose guests skip the session bootstrap probe. */
+const PUBLIC_AUTH_PATHS: ReadonlySet<string> = new Set(
+  APP_ROUTES.flatMap(route =>
+    route.kind === 'component' && route.layout === 'public' ? [route.path] : [],
+  ),
+)
+
+// Route components are built once from the collected declarations
+// (`routes/routeDeclarations.ts`); adding a page needs no new entry here.
+const routeComponents = new Map<string, ReturnType<typeof lazyRoute>>()
+
+function routedComponent(key: string) {
+  let component = routeComponents.get(key)
+  if (!component) {
+    component = lazyRoute(key)
+    routeComponents.set(key, component)
+  }
+  return component
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient()
@@ -280,11 +282,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // no stored token) is deliberately treated as a guest on these public
       // forms, exactly like /login and /register; no credential state is read
       // or written and the forms stay CSRF-exempt single-purpose POSTs.
-      const isPublicAuthPage =
-        window.location.pathname === '/login' ||
-        window.location.pathname === '/register' ||
-        window.location.pathname === '/forgot-password' ||
-        window.location.pathname === '/reset-password'
+      const isPublicAuthPage = PUBLIC_AUTH_PATHS.has(window.location.pathname)
       if (!getAccessToken() && !window.__COMIC_PILE_ACCESS_TOKEN && isPublicAuthPage) {
         resetBootstrapRetry()
         setAuthState(prev => ({
@@ -483,14 +481,17 @@ function NotFoundRoute({ children }: { children: ReactNode }) {
   return children
 }
 
-function LegacyThreadsRedirect() {
-  const { id } = useParams()
-  return <Navigate to={`/thread/${id ?? ''}`} replace />
+/** Redirect whose target fills `:param` segments from the matched route. */
+function ParamRedirect({ to }: { to: string }) {
+  const params = useParams()
+  const target = to.replace(/:([A-Za-z][\w]*)/g, (_match, name: string) => params[name] ?? '')
+  return <Navigate to={target} replace />
 }
 
 
-function RootRoute({ onBugReportSubmit, children }: { onBugReportSubmit: BugReportSubmit; children: ReactNode }) {
+function RootRoute({ onBugReportSubmit, route, children }: { onBugReportSubmit: BugReportSubmit; route: ComponentRouteDeclaration; children: ReactNode }) {
   const { authState } = useAuth()
+  const GuestPage = route.guestKey ? routedComponent(route.guestKey) : null
 
   if (authState.isLoading) {
     return <div className="flex min-h-screen items-center justify-center text-center text-[var(--theme-text-dim)]" data-app-shell-ready>Checking authentication...</div>
@@ -499,10 +500,10 @@ function RootRoute({ onBugReportSubmit, children }: { onBugReportSubmit: BugRepo
   // Only a definitively unauthenticated visitor sees the logged-out landing page.
   // Degraded states (service_unavailable/network_error) must keep the authenticated
   // shell so the "your session is still active" recovery overlay stays coherent.
-  if (authState.status === 'unauthenticated') {
+  if (authState.status === 'unauthenticated' && GuestPage) {
     return (
       <PublicLayout onBugReportSubmit={onBugReportSubmit}>
-        <LandingPage />
+        <GuestPage />
       </PublicLayout>
     )
   }
@@ -543,11 +544,55 @@ function RouteChunkPrefetcher({ enabled }: { enabled: boolean }) {
   return null
 }
 
-function AppRoutes({ rollPage = <RollPage /> }: { rollPage?: ReactNode } = {}) {
+function declaredRouteElement(
+  route: RouteDeclaration,
+  submit: BugReportSubmit,
+  isAuthenticated: boolean,
+  ServiceUnavailableWrapper: ComponentType<{ children: ReactNode }>,
+  rollPage?: ReactNode,
+): ReactNode {
+  if (route.kind === 'redirect') {
+    return route.redirectTo.includes(':')
+      ? <ParamRedirect to={route.redirectTo} />
+      : <Navigate to={route.redirectTo} replace />
+  }
+
+  const Page = routedComponent(route.key)
+  switch (route.layout) {
+    case 'root':
+      return <RootRoute onBugReportSubmit={submit} route={route}>{rollPage ?? <Page />}</RootRoute>
+    case 'demo':
+      return isAuthenticated
+        ? <AuthenticatedLayout onBugReportSubmit={submit}><Page /></AuthenticatedLayout>
+        : <PublicRoute><PublicLayout onBugReportSubmit={submit}><Page /></PublicLayout></PublicRoute>
+    case 'public':
+      return <PublicRoute><PublicLayout onBugReportSubmit={submit}><Page /></PublicLayout></PublicRoute>
+    case 'notFound':
+      return (
+        <NotFoundRoute>
+          <PublicLayout onBugReportSubmit={submit}>
+            <Page />
+          </PublicLayout>
+        </NotFoundRoute>
+      )
+    case 'private':
+      return (
+        <ProtectedRoute>
+          <ServiceUnavailableWrapper>
+            <AuthenticatedLayout onBugReportSubmit={submit}>
+              <Page />
+            </AuthenticatedLayout>
+          </ServiceUnavailableWrapper>
+        </ProtectedRoute>
+      )
+  }
+}
+
+function AppRoutes({ rollPage }: { rollPage?: ReactNode } = {}) {
   const { submit } = useBugReport()
   const { authState, ServiceUnavailableWrapper } = useAuthDegradedState()
   useScrollRestoration()
-  
+
   const isAuthenticated = authState.status === 'authenticated'
 
   return (
@@ -555,132 +600,13 @@ function AppRoutes({ rollPage = <RollPage /> }: { rollPage?: ReactNode } = {}) {
       <Seo />
       <RouteChunkPrefetcher enabled={isAuthenticated} />
       <Routes>
-        <Route path="/login" element={<PublicRoute><PublicLayout onBugReportSubmit={submit}><LoginPage /></PublicLayout></PublicRoute>} />
-        <Route path="/register" element={<PublicRoute><PublicLayout onBugReportSubmit={submit}><RegisterPage /></PublicLayout></PublicRoute>} />
-        <Route path="/forgot-password" element={<PublicRoute><PublicLayout onBugReportSubmit={submit}><ForgotPasswordPage /></PublicLayout></PublicRoute>} />
-        <Route path="/reset-password" element={<PublicRoute><PublicLayout onBugReportSubmit={submit}><ResetPasswordPage /></PublicLayout></PublicRoute>} />
-        <Route path="/demo" element={isAuthenticated ? <AuthenticatedLayout onBugReportSubmit={submit}><DemoRollPage /></AuthenticatedLayout> : <PublicRoute><PublicLayout onBugReportSubmit={submit}><DemoRollPage /></PublicLayout></PublicRoute>} />
-        <Route path="/rate" element={<Navigate to="/" replace />} />
-        <Route path="/analytics" element={<Navigate to="/" replace />} />
-        <Route path="/roll" element={<Navigate to="/" replace />} />
-        <Route path="/" element={<RootRoute onBugReportSubmit={submit}>{rollPage}</RootRoute>} />
-        <Route path="/queue" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <QueuePage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/thread/:id" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ThreadDetailView />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/threads/:id" element={<LegacyThreadsRedirect />} />
-        <Route path="/creators/compare" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CreatorComparisonPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/creators/:creatorKey" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CreatorDetailPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/history" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <HistoryPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/reader-stats" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ReaderStatsPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/creators" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CreatorsPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/reading-lists" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ReadingListEditorPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/reading-lists/:id" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <ReadingListEditorPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/cbl-sources" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <CblBrowserPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/whats-new" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <WhatsNewPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/glossary" element={
-          <ProtectedRoute>
-            <ServiceUnavailableWrapper>
-              <AuthenticatedLayout onBugReportSubmit={submit}>
-                <HelpPage />
-              </AuthenticatedLayout>
-            </ServiceUnavailableWrapper>
-          </ProtectedRoute>
-        } />
-        <Route path="/search" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><SearchPage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/settings" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><SettingsPage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/more" element={<ProtectedRoute><ServiceUnavailableWrapper><AuthenticatedLayout onBugReportSubmit={submit}><MorePage /></AuthenticatedLayout></ServiceUnavailableWrapper></ProtectedRoute>} /> <Route path="/help" element={<Navigate to="/glossary" replace />} />
-        <Route path="*" element={
-          <NotFoundRoute>
-            <PublicLayout onBugReportSubmit={submit}>
-              <NotFoundPage />
-            </PublicLayout>
-          </NotFoundRoute>
-        } />
+        {APP_ROUTES.map(route => (
+          <Route
+            key={route.path}
+            path={route.path}
+            element={declaredRouteElement(route, submit, isAuthenticated, ServiceUnavailableWrapper, rollPage)}
+          />
+        ))}
       </Routes>
     </Suspense>
   )

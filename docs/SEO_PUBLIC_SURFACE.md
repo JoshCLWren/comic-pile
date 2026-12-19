@@ -17,22 +17,25 @@ authenticated route that must never be crawled or indexed.
 | `private` | Authenticated routes; never crawl targets. | Everything else, including `/queue`, `/thread/:id`, `/creators*`, `/history`, `/crossovers*`, `/continuity-plans*`, `/cbl-sources`, `/whats-new`, `/glossary` |
 
 Unknown paths default to `private`, so a newly added route can never become indexable by
-accident. New routes must be classified in the canonical table before they are added to
-`App.tsx`.
+accident. New routes are classified once, on their declaration in
+`frontend/src/routes/*Routes.ts`; `App.tsx`, the SEO table, `robots.txt`, the sitemap, the
+prerendered HTML shells and the nav all derive from that declaration.
 
 ## Sources of truth
 
 The policy is expressed in one place per surface. None of them duplicates another.
 
-- `frontend/src/seo/routeSeo.ts` — the canonical route indexability table and the
-  `matchRouteSeo` lookup used by the client `Seo` head manager.
+- `frontend/src/routes/*Routes.ts` — one declaration per route (path, loader, layout,
+  SEO classification, nav placement), collected by
+  `frontend/src/routes/routeDeclarations.ts`.
+- `frontend/src/seo/routeSeo.ts` — the indexability table derived from those declarations
+  and the `matchRouteSeo` lookup used by the client `Seo` head manager.
 - `frontend/src/seo/Seo.tsx` — applies the table to `document.head` on navigation: one
   canonical link and `index, follow` for indexable routes; `noindex, nofollow` and no
   canonical for everything else.
-- `frontend/public/robots.txt` — the version-controlled crawler policy served at
-  `/robots.txt`. Only `/` is allowed; every private route family is `Disallow`ed.
-- `frontend/scripts/generate-sitemap.mjs` — generates `sitemap.xml` and the built
-  `robots.txt` from the canonical table and policy at build time.
+- `frontend/scripts/generate-sitemap.mjs` — generates `sitemap.xml` and `robots.txt` from
+  the declarations at build time (there is no hand-maintained `robots.txt` source). Only
+  `/` is allowed; every non-indexable route family is `Disallow`ed.
 - `frontend/scripts/generate-route-html.mjs` — prerenders per-route HTML metadata from the
   same table so crawlers see route-specific title, description, canonical, and robots tags
   without executing JavaScript.
@@ -44,9 +47,11 @@ The policy is expressed in one place per surface. None of them duplicates anothe
 The policy is enforced across artifacts, so drift fails CI rather than shipping:
 
 - `frontend/src/unit/seoRouteTable.test.ts` — the table's internal contract.
-- `frontend/src/unit/seoIndexabilityPolicy.test.ts` — cross-artifact guard: every route in
-  `App.tsx` is classified, every classified route exists in `App.tsx`, and every
-  non-indexable route is disallowed by `robots.txt` prefix rules.
+- `frontend/src/unit/seoIndexabilityPolicy.test.ts` — cross-artifact guard: every declared
+  route is classified exactly once, and every non-indexable route is disallowed by the
+  generated `robots.txt` prefix rules.
+- `scripts/check_static_vercel_routing.mjs` — the committed `vercel.json` SPA-shell route
+  enumeration must match the derived prerender path list exactly.
 - `frontend/src/unit/sitemap.test.ts` and `frontend/scripts/generate-sitemap.test.mjs` — the
   sitemap lists exactly the indexable routes and nothing else.
 - `frontend/src/unit/seoHtmlGeneration.test.ts` — the prerendered metadata generator.

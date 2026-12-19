@@ -104,13 +104,13 @@ describe('sitemap generation regression', () => {
 
   test('route table completeness - all known routes are classified', () => {
     // This test documents all known routes in the application.
-    // If a new route is added to App.tsx, it must be added here too.
-    // `seoIndexabilityPolicy.test.ts` derives the route list straight from
-    // App.tsx so the two checks stay independent: this one names the expected
-    // set, that one proves App.tsx and the table never disagree.
+    // If a new route is added to its declaration in `src/routes/*Routes.ts`,
+    // it must be added here too. `seoIndexabilityPolicy.test.ts` proves the
+    // declarations and the derived table never disagree; this one names the
+    // expected set independently.
     const knownPatterns = new Set(ROUTE_SEO_TABLE.map(e => e.pattern))
     
-    // These are all the route patterns from App.tsx
+    // These are all the route patterns declared in `src/routes/*Routes.ts`
     const appRoutes = [
       '/',
       '/login',

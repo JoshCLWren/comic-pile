@@ -144,8 +144,10 @@ program is canceled. Profile a demonstrated slow query and add a focused test.
   rather than inventing local fetch hooks.
 - Any layout, styling, dialog, sticky-chrome, icon or theme change must satisfy
   `docs/FRONTEND_VISUAL_GRAMMAR.md`.
-- Adding an `App.tsx` route requires classification in `src/seo/routeSeo.ts`,
-  `public/robots.txt`, and the SEO tests.
+- Adding a frontend route is one declaration in `frontend/src/routes/*Routes.ts`
+  (path, loader, layout, SEO classification, nav placement); `App.tsx`,
+  `routeSeo.ts`, `robots.txt`, the sitemap and the nav derive from it. The SEO
+  tests and `scripts/check_static_vercel_routing.mjs` guard the derivations.
 
 ## Commands
 
