@@ -463,7 +463,7 @@ export default function RollPage() {
     isRatingView: state.isRatingView,
     pool: pool,
     faceArt: dieFaceArt,
-    onSettledEnter: (token, face) => actions.handleSettled(token, face),
+    onSettledEnter: (token, face) => actions.revealResolvedSettle(token, face),
   })
 
   // Rolled state is derived from the pending roll itself, not tracked
@@ -734,6 +734,9 @@ export default function RollPage() {
                         actions.handleSettled(token, face)
                         return
                       }
+                      // Stop the "Rolling…" state now so the settled face is
+                      // readable during the presentation pause before reveal (#7388).
+                      actions.acknowledgeResolvedSettle(token, face)
                       const signal = {
                         face,
                         issueId: actions.spin?.issueId ?? null,

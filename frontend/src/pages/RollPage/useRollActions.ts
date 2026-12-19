@@ -270,6 +270,35 @@ export function useRollActions({
   }
 
   /**
+   * The renderer reported the final face: stop the rolling UI now so the die
+   * reads as settled (not "Rolling…") during the brief readable pause before
+   * the pick is revealed (#7388).
+   */
+  function acknowledgeResolvedSettle(token: number, face: number): boolean {
+    const seq = sequenceRef.current
+    if (seq == null || seq.token !== token) return false
+    const step = seq.steps[seq.stepIndex]
+    if (step == null || step.face !== face || announceTimeoutRef.current !== null) return false
+    if (!isFinalLanding(token)) return false
+    clearSettleTimeout()
+    setIsRolling(false)
+    setRolledResult(face)
+    return true
+  }
+
+  /** Open the pick for a final landing that was already acknowledged. */
+  function revealResolvedSettle(token: number, face: number) {
+    const seq = sequenceRef.current
+    if (seq == null || seq.token !== token) return
+    if (!isFinalLanding(token)) return
+    acknowledgeResolvedSettle(token, face)
+    sequenceRef.current = null
+    clearAnnounceTimeout()
+    setLandingAnnouncement(null)
+    void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
+  }
+
+  /**
    * Called once per commanded face by the renderer, and at most once per step
    * by the fallback clock. An intermediate landing is announced and followed
    * by the next commanded face; only the final (resolving) step reveals the
@@ -301,12 +330,7 @@ export function useRollActions({
       return
     }
 
-    sequenceRef.current = null
-    clearAnnounceTimeout()
-    setLandingAnnouncement(null)
-    setIsRolling(false)
-    setRolledResult(face)
-    void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
+    revealResolvedSettle(token, face)
   }
 
   function handleRoll(launchContext?: DiceLaunchContext) {
@@ -431,6 +455,8 @@ export function useRollActions({
     spin,
     launch,
     handleSettled,
+    acknowledgeResolvedSettle,
+    revealResolvedSettle,
     isResolvingSettle,
     landingAnnouncement,
   }
