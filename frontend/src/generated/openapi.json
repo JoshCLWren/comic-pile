@@ -17240,6 +17240,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "deferred_sources": {
+            "description": "Enabled sources not attempted because the run's deadline arrived first.\nThey are the least recently synced, so the next run starts with them.",
+            "format": "int64",
+            "type": "integer"
+          },
           "enabled_sources": {
             "format": "int64",
             "type": "integer"
@@ -17289,6 +17294,10 @@
           "total_sources": {
             "format": "int64",
             "type": "integer"
+          },
+          "truncated": {
+            "description": "True when the deadline stopped the run before every source was tried.",
+            "type": "boolean"
           },
           "unknown_date_skips": {
             "format": "int64",
@@ -23326,10 +23335,13 @@
         "operationId": "scheduled_release_sync_cron",
         "responses": {
           "200": {
-            "description": "Multi-owner release sync report"
+            "description": "Multi-owner release sync report: every enabled source attempted, none failed"
           },
           "401": {
             "description": "Missing or invalid CRON_SECRET bearer"
+          },
+          "500": {
+            "description": "Release sync report with failed sources or owners, or deferred work"
           },
           "503": {
             "description": "Cron secret not configured or database unavailable"
