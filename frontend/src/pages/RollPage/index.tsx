@@ -743,7 +743,6 @@ export default function RollPage() {
                       transition.beginSettledPresentation(token, face, signal)
                     }}
                     reducedMotion={reducedMotion}
-                    {/* The reverse target only drives the die while the roll is live (#7389). */}
                     presentationFace={hasRolled ? transition.reverseTargetFace : null}
                     announcement={actions.landingAnnouncement}
                     onRoll={(launch) => {
