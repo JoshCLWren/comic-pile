@@ -148,6 +148,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
 
   await page.goto('/reading-lists')
   await expect(page).toHaveURL(/\/reading-lists$/)
+  await page.getByRole('button', { name: 'Create custom list' }).click()
   await page.getByLabel('New custom CBL name').fill(name)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
@@ -183,13 +184,12 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
   await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
 
   await page.goto('/queue')
-  await page.goto('/reading-lists')
-  await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(firstId))
+  await page.goto(`/reading-lists/${firstId}`)
   await expect(page).toHaveURL(new RegExp(`/reading-lists/${firstId}$`))
   await expect(ordered.getByTestId('reading-list-entry').nth(0)).toContainText(series[0])
   await expect(ordered.getByTestId('reading-list-entry').nth(1)).toContainText(series[1])
   await expect(page.getByRole('radio', { name: /^Loose/ })).toBeChecked()
-  await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(secondId))
+  await page.goto(`/reading-lists/${secondId}`)
   await expect(page).toHaveURL(new RegExp(`/reading-lists/${secondId}$`))
   await expect(page.getByRole('radio', { name: /^Strict/ })).toBeChecked()
   await page.reload()
@@ -200,8 +200,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     const freshPage = await fresh.newPage()
     await freshPage.goto('/login')
     await loginUser(freshPage, reader)
-    await freshPage.goto('/reading-lists')
-    await freshPage.getByLabel('Custom CBL', { exact: true }).selectOption(String(firstId))
+    await freshPage.goto(`/reading-lists/${firstId}`)
     await expect(freshPage.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
     await expect(freshPage.getByRole('radio', { name: /^Loose/ })).toBeChecked()
     const restored = freshPage.getByRole('list', { name: 'Custom CBL ordered issues' })
@@ -221,6 +220,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     const otherPage = await isolated.newPage()
     await registerUser(otherPage, other)
     await otherPage.goto('/reading-lists')
+    await otherPage.getByRole('button', { name: 'Create custom list' }).click()
     await otherPage.getByLabel('New custom CBL name').fill(name)
     await otherPage.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(otherPage).toHaveURL(/\/reading-lists\/\d+$/)
@@ -259,6 +259,7 @@ test('comic reading-order references open the exact saved list by id', async ({ 
 
   async function createList(issueTitles: string[], mode?: 'strict'): Promise<number> {
     await page.goto('/reading-lists')
+    await page.getByRole('button', { name: 'Create custom list' }).click()
     await page.getByLabel('New custom CBL name').fill(name)
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
@@ -379,6 +380,7 @@ test('Roll reading boundaries follow the exact Reading List id from a comic', as
   const thread = await createThread(page, { title, issues_remaining: 1, total_issues: 1 })
 
   await page.goto('/reading-lists')
+  await page.getByRole('button', { name: 'Create custom list' }).click()
   await page.getByLabel('New custom CBL name').fill(name)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page).toHaveURL(/\/reading-lists\/\d+$/)

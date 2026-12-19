@@ -43,9 +43,8 @@ function renderDefinitions(
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  // The shared panel starts collapsed in every mode (#7355 / A2): reveal it
-  // before asserting on the links it contains.
-  fireEvent.click(utils.getByRole('button', { name: 'Show shared lists' }))
+  // Non-embedded discovery panels start open (#7356); embedded Discover starts
+  // collapsed and is covered below (#7355 / A2).
   return utils
 }
 
@@ -95,14 +94,14 @@ describe('SharedDefinitions embedded Discover open state (#7355 / A2)', () => {
       </QueryClientProvider>,
     )
 
-    // Collapsed by default even with a discovery query: no Adopt row, button
+    // Collapsed by default even with a discovery query: no action row, button
     // offers to show the panel (#7355 / A2).
     expect(screen.getByRole('button', { name: 'Show shared lists' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Adopt' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument()
 
-    // The reader requests it: the panel expands and the Adopt row appears.
+    // The reader requests it: the panel expands and the preview action appears.
     fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
-    expect(await screen.findByRole('button', { name: 'Adopt' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Preview' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hide shared lists' })).toBeInTheDocument()
   })
 })

@@ -278,7 +278,7 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     await expect(gallery.getByRole('link', { name: /Gotham Noir/ })).toHaveCount(0)
 
     // Search spans the whole owned collection, not only the rendered page.
-    await gallery.getByLabel('Search saved Reading Lists by name').fill('gotham')
+    await gallery.getByLabel('Search lists I follow').fill('gotham')
     await expect(gallery.getByText('1 of 13 lists match')).toBeVisible()
     await expect(cards).toHaveCount(1)
     await gallery.getByRole('button', { name: 'Clear search' }).click()
@@ -322,7 +322,7 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     // Return through the canonical list index and open the loose CBL by name.
     await page.getByRole('link', { name: 'All Reading Lists' }).click()
     await expect(page).toHaveURL(/\/reading-lists$/)
-    await gallery.getByLabel('Search saved Reading Lists by name').fill('hellboy')
+    await gallery.getByLabel('Search lists I follow').fill('hellboy')
     await gallery.getByRole('link', { name: /Hellboy Omnibus/ }).click()
     await expect(page).toHaveURL(/\/reading-lists\/308$/)
     await page.getByRole('button', { name: 'Read this list' }).click()
@@ -335,15 +335,15 @@ test('toolbar Reading Lists reaches saved CBLs beyond the first six with truthfu
     // Unattached, manual, empty and completed lists stay discoverable by name.
     await page.getByRole('link', { name: 'All Reading Lists' }).click()
     await expect(page).toHaveURL(/\/reading-lists$/)
-    await gallery.getByLabel('Search saved Reading Lists by name').fill('adopted')
+    await gallery.getByLabel('Search lists I follow').fill('adopted')
     await expect(gallery.getByText('2 of 13 lists match')).toBeVisible()
     await expect(cards).toHaveCount(2)
     await expect(gallery.getByRole('link', { name: /Adopted CBL Alpha/ })).toBeVisible()
     await expect(gallery.getByRole('link', { name: /Adopted CBL Beta/ })).toBeVisible()
-    await gallery.getByLabel('Search saved Reading Lists by name').fill('empty')
+    await gallery.getByLabel('Search lists I follow').fill('empty')
     await expect(gallery.getByText('1 of 13 lists match')).toBeVisible()
     await expect(gallery.getByRole('link', { name: /Empty List/ })).toBeVisible()
-    await gallery.getByLabel('Search saved Reading Lists by name').fill('completed')
+    await gallery.getByLabel('Search lists I follow').fill('completed')
     await expect(gallery.getByRole('link', { name: /Completed Saga/ })).toBeVisible()
     await gallery.getByRole('button', { name: 'Clear search' }).click()
     await expect(gallery.getByText('13 saved lists')).toBeVisible()

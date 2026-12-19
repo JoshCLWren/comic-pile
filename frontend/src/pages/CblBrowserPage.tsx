@@ -903,6 +903,7 @@ export default function CblBrowserPage() {
         </label>
         <input
           id="cbl-browser-search"
+          autoFocus={discover && deepLinkedListId === null}
           value={queryDraft}
           onChange={(event) => setQueryDraft(event.target.value)}
           placeholder={discover ? 'Search reading lists' : 'Search source lists'}

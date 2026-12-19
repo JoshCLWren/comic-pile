@@ -19,10 +19,10 @@ const primaryLink = 'inline-flex min-h-11 shrink-0 items-center justify-center r
  * Discovery of shared Reading List definitions.
  *
  * The catalog read is reader-initiated: browsing a page must not issue the
- * shared-definitions request on cold load (#4503 route request budgets). The
- * section starts collapsed in every mode, including embedded Discover
- * (#7355 / A2); `embedded` only chooses the wrapper chrome, never the open
- * state.
+ * shared-definitions request on cold load (#4503 route request budgets). An
+ * embedded Discover panel starts collapsed (#7355 / A2) and opens on request;
+ * elsewhere a discovery query opens it and `embedded` only chooses the wrapper
+ * chrome.
  */
 export function SharedDefinitions({ discoveryQuery, position, sources = [], includeMine = false, embedded = false }: {
   discoveryQuery?: string
@@ -31,7 +31,7 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
   includeMine?: boolean
   embedded?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(!embedded && discoveryQuery !== undefined)
   const [previewItem, setPreviewItem] = useState<DefinitionSummary | null>(null)
   const [addedLists, setAddedLists] = useState<Record<number, number>>({})
   const catalog = useCatalog(open, discoveryQuery, includeMine)
