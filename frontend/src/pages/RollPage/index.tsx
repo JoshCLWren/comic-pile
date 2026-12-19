@@ -14,6 +14,7 @@ import { useBugReportRestore } from '../../contexts/useBugReportRestore'
 import {
   useResetDice,
   useRoll,
+  useReroll,
   useUnsnooze,
   useSetDie,
 } from '../../hooks/useRoll'

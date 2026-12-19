@@ -402,6 +402,95 @@ export function useRollActions({
     })()
   }
 
+  async function handleReroll(launchContext?: DiceLaunchContext) {
+    if (isRolling || rollGuardRef.current) return
+    rollGuardRef.current = true
+    setErrorMessage('')
+    navigator.vibrate?.(15)
+
+    if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
+    if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
+    clearSequence()
+
+    // Snapshot before the command: pool refreshes and recovered offers must not
+    // retarget the spin to a face that was not mapped when the offer was made.
+    const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
+    const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
+    launchRef.current = drawLaunch
+    setLaunch(drawLaunch)
+    setSpin(null)
+    setIsRolling(true)
+
+    // Seeding the offer response below must not let the pending-session
+    // hydration open Rate before the die settles (#6493/#6046): suppress the
+    // auto-open for the duration of the spin. `enterRatingView` clears the
+    // suppression when the settle opens Rate; failure paths clear it below.
+    suppressPendingAutoOpenRef.current = true
+
+    const expectedPendingThreadId =
+      state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId ?? undefined
+
+    void (async () => {
+      try {
+        // One authoritative command per activation, issued immediately. Motion
+        // never decides the winner and never delays state correctness.
+        const response = await rerollMutation.mutate(expectedPendingThreadId)
+        const sequence = resolveRollLandingSequence(snapshot, response)
+        if (sequence == null || sequence.steps.length === 0) {
+          rollGuardRef.current = false
+          suppressPendingAutoOpenRef.current = false
+          setIsRolling(false)
+          launchRef.current = null
+          setLaunch(null)
+          setErrorMessage('The roll result could not be matched to a die face. Please roll again.')
+          return
+        }
+        // Seed the browser-owned pending selection from the offer response
+        // (#6493): this is now the restore source after a reload. Seeding
+        // only after the sequence resolved keeps an unmappable response from
+        // installing a selection the die tap would reopen instead of re-rolling.
+        pendingSelection?.seedFromOffer(response)
+        // The whole authoritative landing sequence is frozen here, at command
+        // time, and played back step by step: every action landing is announced
+        // and followed by the next commanded face without another offer call
+        // (#6791/#6793).
+        sequenceRef.current = {
+          token: 0,
+          steps: sequence.steps,
+          stepIndex: 0,
+          response,
+          snapshot,
+        }
+        commandStep(sequenceRef.current, 0)
+      } catch (error: unknown) {
+        clearSequence()
+        const status = getApiErrorStatus(error)
+        const detail = getApiErrorDetail(error)
+        if (status === 409 || isAmbiguousNetworkFailure(error)) {
+          const recovered = await recoverPendingRollConflict()
+          if (!recovered) {
+            rollGuardRef.current = false
+            suppressPendingAutoOpenRef.current = false
+            setErrorMessage(
+              detail || 'A roll is already pending. Rate, snooze, or cancel it before rolling again.',
+            )
+          }
+          setIsRolling(false)
+          launchRef.current = null
+          setLaunch(null)
+          return
+        }
+        console.error('Roll Again failed:', error)
+        rollGuardRef.current = false
+        suppressPendingAutoOpenRef.current = false
+        setErrorMessage(detail || 'Failed to roll again')
+        setIsRolling(false)
+        launchRef.current = null
+        setLaunch(null)
+      }
+    })()
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
@@ -427,6 +516,7 @@ export function useRollActions({
     handleSetDie,
     recoverPendingRollConflict,
     handleRoll,
+    handleReroll,
     handleKeyDown,
     spin,
     launch,
