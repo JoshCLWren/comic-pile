@@ -24,6 +24,8 @@ fn unique_suffix() -> u128 {
         .as_nanos()
 }
 
+#[path = "thread_issues_v1_http/migration_graph.rs"]
+mod migration_graph;
 #[path = "thread_issues_v1_http/support.rs"]
 mod support;
 

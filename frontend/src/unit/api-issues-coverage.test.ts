@@ -2,11 +2,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createIssuesApi } from '../services/api-issues'
+import { createReaderContextApi } from '../services/api-reader-context'
 import { createHttpClientStub } from './httpClientStub'
 
 const client = createHttpClientStub()
 
 const issuesApi = createIssuesApi(client)
+const readerContextApi = createReaderContextApi(client)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -84,5 +86,21 @@ describe('issuesApi', () => {
     expect(client.delete).not.toHaveBeenCalledWith('/v2/issues/4')
     expect('delete' in issuesApi).toBe(false)
     expect(client.post).toHaveBeenCalledWith('/v2/threads/5/issues', { issue_range: '1-10' })
+  })
+
+  it('reads reader context through the typed issue path and reader-context service', async () => {
+    const context = { issue_id: 7, series: {}, crossovers: [], local_chain: { issues: [], edges: [] } }
+    const controller = new AbortController()
+    client.get.mockResolvedValueOnce(context).mockResolvedValueOnce(context).mockResolvedValueOnce(context)
+
+    await expect(issuesApi.getReaderContext(7, { signal: controller.signal })).resolves.toEqual(context)
+    await expect(issuesApi.getReaderContext(8)).resolves.toEqual(context)
+    await expect(readerContextApi.get(9)).resolves.toEqual(context)
+
+    expect(client.get).toHaveBeenNthCalledWith(1, '/v2/issues/7/reader-context',
+      expect.objectContaining({ signal: controller.signal }),
+    )
+    expect(client.get).toHaveBeenNthCalledWith(2, '/v2/issues/8/reader-context', {})
+    expect(client.get).toHaveBeenNthCalledWith(3, '/v2/issues/9/reader-context', {})
   })
 })

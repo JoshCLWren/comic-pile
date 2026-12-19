@@ -4,6 +4,32 @@ Version: 4
 
 This document defines the mandatory product-acceptance stage for PRDs and epics in Comic Pile. It is the canonical source for distinguishing implementation completion from parent-level product acceptance.
 
+## Evidence and browser handoff
+
+Use the lightest reliable evidence for each requirement. The interactive
+agent owns reconciliation and closure without asking Josh to repeat tests.
+Reuse the same evidence across related issues. A parent verdict is a record
+of that assessment, not an extra round of manual testing.
+
+- Match the shipped revision or a descendant to the behavior exercised by
+  focused CI tests, integration tests, browser runs or existing observations.
+  Confirm the deployment for runtime changes. Close satisfied requirements
+  immediately. Never report a live interaction that was only tested in CI.
+- Request a fresh live check only for a specific unresolved production fact,
+  such as provider availability or a layout defect unique to the deployed app.
+  The engineering agent checks logs, revisions, isolation, retries and request
+  counts. Keep unrelated work moving. Do not create a verification-only PR.
+- If only a visible interaction remains, give Josh one copyable Muse prompt
+  with the URL, disposable QA account boundary, steps, expected behavior and
+  a short result format. Muse uses the browser UI only. Never request a token,
+  developer tools, API access, deployment details or a real reader account.
+  Restrict edits to disposable personal fixtures. Avoid shared catalog changes.
+  Report a missing fixture as untested and continue the other checks.
+- Reserve manual-only for an explicit owner hold or a concrete decision or
+  permission that is genuinely missing. A worker without a browser, an epic,
+  a deployed change or a completed child list is insufficient reason to add it.
+  Keep existing explicit holds and production data permissions intact.
+
 ## Merge-automation guard (issue #1620)
 
 Merge automation must never close an acceptance parent. [factory_post_merge_closure.py](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.github/scripts/factory_post_merge_closure.py) refuses closure for any acceptance parent and reports one of:
@@ -84,7 +110,7 @@ Integrated parent product acceptance is human/interactive controlled. Autonomous
 5. A failed criterion must reopen/retain the parent and reference an existing executable issue or record the gap in the parent. Creating a follow-up issue requires explicit owner authorization under the backlog freeze.
 6. Generated or factory metadata must not automatically close a parent solely because GitHub sub-issue completion reaches 100%.
 7. Duplicate factory PRs that attempt to close already-delivered child work must not satisfy product acceptance.
-8. The final integrated acceptance verdict and parent closure are performed by Josh or an interactive session acting on Josh's direct instruction.
+8. The final integrated acceptance verdict and parent closure are performed by Josh or the interactive agent handling the requested work.
 
 ### For factory workers
 
@@ -103,7 +129,7 @@ Integrated parent product acceptance is human/interactive controlled. Autonomous
 
 ## Acceptance workflow
 
-The following workflow is executed by Josh or an interactive session acting on Josh's direct instruction. Autonomous factories may provide supporting evidence from their completed child work, but they do not own the final verdict.
+The following workflow is executed by Josh or the interactive agent handling the requested work. Autonomous factories may provide supporting evidence from their completed child work, but they do not own the final verdict.
 
 ### Step 1: Pre-acceptance check
 
