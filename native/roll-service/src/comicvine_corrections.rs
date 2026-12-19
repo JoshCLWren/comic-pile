@@ -89,12 +89,12 @@ struct IssueParts {
 }
 
 async fn issue_parts(
-    tx: &Transaction<'_>,
+    tx: &impl DbExec,
     identity_id: i32,
     external_id: &str,
 ) -> Result<IssueParts, ApiError> {
     let row = tx
-        .query_one(
+        .run_query_one(
             "SELECT COALESCE(e.metadata_json #>> '{publisher,name}', e.metadata_json->>'publisher', ''), \
                     COALESCE(e.metadata_json #>> '{volume,id}', ''), \
                     COALESCE(e.metadata_json->>'issue_number', '') \
@@ -129,7 +129,7 @@ async fn issue_parts(
 }
 
 pub(super) async fn upsert_global_issue_confirmed(
-    tx: &Transaction<'_>,
+    tx: &impl DbExec,
     actor: i32,
     identity_id: i32,
     external_id: &str,
@@ -137,7 +137,7 @@ pub(super) async fn upsert_global_issue_confirmed(
 ) -> Result<i32, ApiError> {
     let identity_key = gid::comicvine_issue_identity_key(external_id);
     if let Some(existing) = tx
-        .query_opt(
+        .run_query_opt(
             "SELECT decided_by_user_id FROM global_comicvine_issue_mappings \
              WHERE identity_key = $1 FOR UPDATE",
             &[&identity_key],
@@ -151,7 +151,7 @@ pub(super) async fn upsert_global_issue_confirmed(
     }
     let parts = issue_parts(tx, identity_id, external_id).await?;
     let row = tx
-        .query_opt(
+        .run_query_opt(
             "INSERT INTO global_comicvine_issue_mappings \
                 (identity_key, external_identity_id, edition_key, series_mapping_id, \
                  publisher_key, volume_key, issue_number_key, status, provenance_source, \
