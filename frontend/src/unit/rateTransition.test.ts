@@ -5,6 +5,7 @@ import {
   faceForSettledIdentity,
   readDieFaceCoverSrc,
   readDieRect,
+  readDieVisibleRect,
   readRateRect,
 } from '../pages/RollPage/rateTransition'
 
@@ -77,6 +78,20 @@ describe('Rate transition geometry (#6638)', () => {
 
   it('reads the shared Rate artwork rectangle', () => {
     expect(readRateRect()).toEqual({ left: 0, top: 0, width: 900, height: 700 })
+  })
+
+  it('applies the visibility gate to the canvas fallback (#7388)', () => {
+    // No projected face image: the die canvas is the only geometry left.
+    faceImage.remove()
+    expect(readDieVisibleRect(3)).toEqual({ left: 20, top: 40, width: 320, height: 320 })
+
+    // A hidden canvas still has a layout box, but it is not a readable die.
+    canvas.style.visibility = 'hidden'
+    expect(readDieVisibleRect(3)).toBeNull()
+
+    canvas.style.visibility = 'visible'
+    canvas.style.display = 'none'
+    expect(readDieVisibleRect(3)).toBeNull()
   })
 })
 
