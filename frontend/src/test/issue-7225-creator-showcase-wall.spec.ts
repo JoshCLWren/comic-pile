@@ -270,7 +270,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     await expect(meta).toContainText('Creator B · Writer / Artist')
     await expect(meta).toContainText('Avg 4.2/5 · 15 rated comics')
     const b = await readCommitted(page)
-    expect(b.tiles.every((tile) => /\/covers\/20\d\.svg$/.test(tile.src))).toBe(true)
+    expect(b.tiles.every((tile) => /\/covers\/(20\d|21[0-4])\.svg$/.test(tile.src))).toBe(true)
     expect(new Set(b.tiles.slice(0, 15).map((tile) => tile.src)).size).toBe(15)
     expectBalanced(b.tiles, b.columns, 15)
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
@@ -290,7 +290,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     expect(requests.showcase).toHaveLength(1)
     expect(requests.ambient).toEqual([])
     expect(requests.metadata).toEqual([])
-    expect(covers.every((url) => /\/covers\/(10[0-5]|20\d|3\d\d)\.svg$/.test(url))).toBe(true)
+    expect(covers.every((url) => /\/covers\/(10[0-5]|20\d|21[0-4]|3\d\d)\.svg$/.test(url))).toBe(true)
   })
 
   test('Alan Moore caption uses full-population stats and cover-only roles render correctly', async ({ page }) => {
@@ -347,7 +347,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     release()
     await expect(wall.getByRole('link', { name: 'Creator B' })).toBeVisible()
     await expect(wall.getByRole('link', { name: 'Creator A' })).toHaveCount(0)
-    expect((await readCommitted(page)).tiles.every((tile) => /\/covers\/20\d\.svg$/.test(tile.src))).toBe(true)
+    expect((await readCommitted(page)).tiles.every((tile) => /\/covers\/(20\d|21[0-4])\.svg$/.test(tile.src))).toBe(true)
   })
 
   test('a next scene below six usable covers is skipped and never replaces the current creator', async ({

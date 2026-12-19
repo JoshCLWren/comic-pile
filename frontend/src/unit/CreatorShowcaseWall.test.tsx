@@ -370,10 +370,8 @@ describe('CreatorShowcaseWall (#7225)', () => {
       constructor(private callback: ResizeObserverCallback) {}
       observe(): void {
         resize = (width, height) => {
-          this.callback(
-            [{ contentRect: { width, height } } as ResizeObserverEntry],
-            this,
-          )
+          // SAFETY: the exhibit canvas reads only contentRect; this stub entry carries that field.
+          this.callback([{ contentRect: { width, height } } as ResizeObserverEntry], this)
         }
         resize(1200, 700)
       }

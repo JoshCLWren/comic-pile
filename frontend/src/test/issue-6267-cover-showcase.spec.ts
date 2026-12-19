@@ -270,7 +270,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     await expect(issueList).toContainText('Animal Man #1, rated 7.5')
     await expect(issueList).not.toContainText('Daredevil')
     await expect.poll(async () =>
-      (await readWallTiles(page)).every((tile) => /\/covers\/20\d\.svg$/.test(tile.src)),
+      (await readWallTiles(page)).every((tile) => /\/covers\/(20[1-9]|21[0-5])\.svg$/.test(tile.src)),
     ).toBe(true)
     const after = await Promise.all(controls.map((control) => control.boundingBox()))
     expect(after).toEqual(before)
@@ -287,7 +287,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     expect(showcaseRequests).toHaveLength(1)
     expect(ambientRequests).toEqual([])
     expect(bootstrapRequests).toHaveLength(0)
-    expect(coverRequests.every((url) => /\/covers\/(10[1-6]|20\d)\.svg$/.test(url))).toBe(true)
+    expect(coverRequests.every((url) => /\/covers\/(10[1-6]|20[1-9]|21[0-5])\.svg$/.test(url))).toBe(true)
 
     await testInfo.attach('roll-idle-showcase-1440', {
       body: await page.screenshot(),
