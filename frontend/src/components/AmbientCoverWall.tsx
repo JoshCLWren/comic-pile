@@ -1,9 +1,6 @@
-import type { FocusEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline'
-import ConnectedAmbientCoverCanvas from './ConnectedAmbientCoverCanvas'
 import type { CreatorShowcaseIssue } from '../services/api-creators'
-import type { AmbientCoverReference } from './AmbientCoverCanvas'
 
 export interface DisplayScene {
   key: string
@@ -18,88 +15,6 @@ export interface DisplayScene {
 function formatAverage(value: number | null): string | null {
   if (value == null || Number.isNaN(value)) return null
   return value.toFixed(1)
-}
-
-/** Exact issue identity and score for the Roll wall's accessible foreground. */
-function wallIssueLabel(issue: CreatorShowcaseIssue): string {
-  const base = `${issue.thread_title} #${issue.issue_number}`
-  return issue.effective_rating == null ? `${base}, unrated` : `${base}, rated ${issue.effective_rating.toFixed(1)}`
-}
-
-/**
- * The Roll wall (#6870): one shared connected cover canvas fills the whole
- * idle workspace — including the space behind the die — while the compact
- * creator caption and slideshow controls stay foreground controls in the
- * stage's existing bottom band. The retired 2×2 banks enforced a 4+4
- * same-creator layout; the canvas is bounded and pool-driven instead.
- */
-export function AmbientWall({
-  scene,
-  controls,
-  ownerId,
-  enabled,
-  suspended,
-  className,
-  spotlight,
-  announcement,
-  isPlaying,
-  onInteractionStart,
-  onInteractionEnd,
-  onFocus,
-  onBlur,
-}: {
-  scene: DisplayScene | undefined
-  controls: ReactNode
-  ownerId: number
-  enabled: boolean
-  suspended: boolean
-  className: string
-  spotlight: AmbientCoverReference[]
-  announcement: string | undefined
-  isPlaying: boolean
-  onInteractionStart: () => void
-  onInteractionEnd: () => void
-  onFocus: (event: FocusEvent<HTMLElement>) => void
-  onBlur: (event: FocusEvent<HTMLElement>) => void
-}) {
-  return (
-    <section
-      className={`roll-showcase ${className}`}
-      aria-label="Creator showcase"
-      data-testid="creator-showcase-wall"
-      onMouseEnter={onInteractionStart}
-      onMouseLeave={onInteractionEnd}
-      onFocus={onFocus}
-      onBlur={onBlur}
-    >
-      <ConnectedAmbientCoverCanvas
-        ownerId={ownerId}
-        enabled={enabled}
-        suspended={suspended}
-        spotlight={spotlight}
-      />
-      {scene ? (
-        <>
-          <div className="roll-showcase-foreground">
-            <div className="roll-showcase-meta" data-testid="creator-showcase-meta">
-              <SceneMeta scene={scene} />
-            </div>
-            {controls ? <div className="roll-showcase-controls">{controls}</div> : null}
-          </div>
-          <ul className="sr-only" data-testid="creator-showcase-issue-list">
-            {scene.issues.map((issue) => (
-              <li key={issue.issue_id}>{wallIssueLabel(issue)}</li>
-            ))}
-          </ul>
-          {announcement ? (
-            <p className="sr-only" aria-live={isPlaying ? 'off' : 'polite'}>
-              Showing {announcement}
-            </p>
-          ) : null}
-        </>
-      ) : null}
-    </section>
-  )
 }
 
 export function SceneMeta({ scene }: { scene: DisplayScene }) {
