@@ -81,7 +81,9 @@ export function readDieVisibleRect(face?: number | null): TransitionRect | null 
   if (typeof document === 'undefined') return null
   const image = projectedFaceImage(face)
   if (image != null) return visibleRectFrom(image)
-  return rectFrom(document.querySelector('#main-die-3d canvas'))
+  // The canvas fallback is subject to the same visibility contract: a hidden
+  // canvas with a layout box is not a readable settled die.
+  return visibleRectFrom(document.querySelector('#main-die-3d canvas'))
 }
 
 /**

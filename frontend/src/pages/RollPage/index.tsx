@@ -736,7 +736,9 @@ export default function RollPage() {
                       }
                       // Stop the "Rolling…" state now so the settled face is
                       // readable during the presentation pause before reveal (#7388).
-                      actions.acknowledgeResolvedSettle(token, face)
+                      // A rejected settle (wrong token/face or superseded
+                      // sequence) must not start the pause or the reveal.
+                      if (!actions.acknowledgeResolvedSettle(token, face)) return
                       const signal = {
                         face,
                         issueId: actions.spin?.issueId ?? null,

@@ -181,16 +181,22 @@ describe('authoritative spin activation (#6046)', () => {
     expect(enterRatingView).toHaveBeenCalledWith(905, 1, expect.anything())
   })
 
-  it('settles immediately for reduced motion and reports the winner once', async () => {
+  it('waits for the resolving settle under reduced motion and reports the winner once', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(1, 1)))
     const { result } = renderActions(roll, enterRatingView, { reducedMotion: true })
 
     act(() => { result.current.actions.handleRoll() })
     await flushMicrotasks()
+    // The resolving step is not revealed synchronously: the renderer settle
+    // (or the watchdog) still drives the readable pause before Rate (#7388).
+    expect(enterRatingView).not.toHaveBeenCalled()
+    expect(result.current.state.isRolling).toBe(true)
+    expect(result.current.actions.spin?.face).toBe(2)
+
+    act(() => { vi.advanceTimersByTime(ROLL_SETTLE_TIMEOUT_MS) })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
     expect(result.current.state.isRolling).toBe(false)
-    expect(result.current.actions.spin?.face).toBe(2)
 
     act(() => { vi.advanceTimersByTime(ROLL_SETTLE_TIMEOUT_MS) })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
@@ -209,6 +215,73 @@ describe('authoritative spin activation (#6046)', () => {
     expect(result.current.state.isRolling).toBe(false)
 
     act(() => { result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 1) })
+    expect(enterRatingView).toHaveBeenCalledTimes(1)
+  })
+
+  it('acknowledges the resolved settle without opening Rate', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    const token = result.current.actions.spin?.token ?? 0
+    expect(result.current.actions.isResolvingSettle(token)).toBe(true)
+    expect(result.current.state.isRolling).toBe(true)
+
+    act(() => { expect(result.current.actions.acknowledgeResolvedSettle(token, 4)).toBe(true) })
+    expect(result.current.state.isRolling).toBe(false)
+    expect(result.current.state.rolledResult).toBe(4)
+    expect(enterRatingView).not.toHaveBeenCalled()
+  })
+
+  it('rejects an acknowledgement for a wrong token or face', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    const token = result.current.actions.spin?.token ?? 0
+
+    let wrongToken = true
+    let wrongFace = true
+    act(() => {
+      wrongToken = result.current.actions.acknowledgeResolvedSettle(token + 1, 4)
+      wrongFace = result.current.actions.acknowledgeResolvedSettle(token, 5)
+    })
+    expect(wrongToken).toBe(false)
+    expect(wrongFace).toBe(false)
+    expect(result.current.state.isRolling).toBe(true)
+    expect(result.current.state.rolledResult).toBeNull()
+    expect(enterRatingView).not.toHaveBeenCalled()
+  })
+
+  it('reveals only the acknowledged settle and ends rolling before Rate opens', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(3, 2)))
+    const { result } = renderActions(roll, enterRatingView)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    const token = result.current.actions.spin?.token ?? 0
+
+    // A reveal for a face that never settled is rejected instead of opening Rate.
+    act(() => { result.current.actions.revealResolvedSettle(token, 5) })
+    expect(enterRatingView).not.toHaveBeenCalled()
+    expect(result.current.state.isRolling).toBe(true)
+
+    // The acknowledgement ends rolling without opening Rate...
+    act(() => { expect(result.current.actions.acknowledgeResolvedSettle(token, 4)).toBe(true) })
+    expect(result.current.state.isRolling).toBe(false)
+    expect(enterRatingView).not.toHaveBeenCalled()
+
+    // ...and only the later reveal (after the presentation pause) opens it.
+    act(() => { result.current.actions.revealResolvedSettle(token, 4) })
+    expect(enterRatingView).toHaveBeenCalledTimes(1)
+    expect(enterRatingView).toHaveBeenCalledWith(903, 2, expect.objectContaining({ thread_id: 903 }))
+
+    act(() => { result.current.actions.revealResolvedSettle(token, 4) })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
   })
 
@@ -440,9 +513,19 @@ describe('authoritative spin activation (#6046)', () => {
     const { result, roll, enterRatingView } = actionSequence(true)
     await flushMicrotasks()
     expect(result.current.actions.spin).toMatchObject({ face: 2, issueId: 101 })
-    expect(result.current.actions.landingAnnouncement).toBeNull()
+    // Intermediate action landings advance synchronously; the resolving step
+    // still waits for its settle so the readable pause can run (#7388).
+    expect(result.current.state.isRolling).toBe(true)
+    expect(enterRatingView).not.toHaveBeenCalled()
+    const token = result.current.actions.spin?.token ?? 0
+    act(() => {
+      expect(result.current.actions.acknowledgeResolvedSettle(token, 2)).toBe(true)
+    })
     expect(result.current.state.isRolling).toBe(false)
+    expect(enterRatingView).not.toHaveBeenCalled()
+    act(() => { result.current.actions.revealResolvedSettle(token, 2) })
     expect(enterRatingView).toHaveBeenCalledTimes(1)
+    expect(result.current.actions.landingAnnouncement).toBeNull()
     act(() => { vi.runOnlyPendingTimers() })
     expect(roll).toHaveBeenCalledTimes(1)
     expect(enterRatingView).toHaveBeenCalledTimes(1)

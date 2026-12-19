@@ -257,9 +257,11 @@ export function useRollActions({
       token,
       launch: launchRef.current,
     })
-    if (reducedMotion) {
-      // Reduced-motion readers reach the same authoritative sequence without
-      // waiting for decorative frames (#6046).
+    if (reducedMotion && !step.isResolving) {
+      // Reduced-motion readers advance intermediate action landings without
+      // waiting for decorative frames (#6046). The resolving step still waits
+      // for the renderer settle (or the watchdog) so the readable pause before
+      // Rate runs for them too (#7388).
       handleSettled(token, step.face)
     } else {
       settleTimeoutRef.current = setTimeout(
@@ -291,7 +293,9 @@ export function useRollActions({
     const seq = sequenceRef.current
     if (seq == null || seq.token !== token) return
     if (!isFinalLanding(token)) return
-    acknowledgeResolvedSettle(token, face)
+    // The reveal is only valid for the settle that was acknowledged: a stale
+    // token, a different face or a superseded sequence must never open Rate.
+    if (!acknowledgeResolvedSettle(token, face)) return
     sequenceRef.current = null
     clearAnnounceTimeout()
     setLandingAnnouncement(null)
