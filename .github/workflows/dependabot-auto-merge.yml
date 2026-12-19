@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   auto-merge:
-    name: Merge Dependabot after exact-head CI
+    name: Merge Dependabot after CI on the current commit
     if: >-
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success'
