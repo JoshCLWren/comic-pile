@@ -72,6 +72,16 @@ fn query_is_true(query: Option<&str>, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_release_sync_shares_the_cron_deadline() {
+        let default = Duration::from_secs(3);
+        assert_eq!(
+            request_timeout_for("/api/v2/releases/sync/runs", default),
+            request_timeout_for("/api/v2/cron/release-sync", default),
+            "the manual run gets the same budget as the cron, not the default (#7405)"
+        );
+    }
     use crate::config::Config;
     use crate::AppState;
     use std::sync::Arc;
