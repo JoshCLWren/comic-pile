@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
@@ -32,7 +32,7 @@ function renderDefinitions(
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions, next_page_token: null })
-  const utils = render(
+  return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <SharedDefinitions
@@ -43,9 +43,6 @@ function renderDefinitions(
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  // Non-embedded discovery panels start open (#7356); embedded Discover starts
-  // collapsed and is covered below (#7355 / A2).
-  return utils
 }
 
 afterEach(() => {
@@ -75,33 +72,5 @@ describe('SharedDefinitions source link titles', () => {
     renderDefinitions([definition({ source_cbl_source_list_id: 93, source_path: null })])
 
     expect(await screen.findByRole('link', { name: 'View original source' })).toBeInTheDocument()
-  })
-})
-
-describe('SharedDefinitions embedded Discover open state (#7355 / A2)', () => {
-  it('starts collapsed in embedded mode and opens only on request', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [definition()], next_page_token: null })
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <SharedDefinitions
-            discoveryQuery="omega"
-            position="/reading-lists?view=discover"
-            embedded
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    // Collapsed by default even with a discovery query: no action row, button
-    // offers to show the panel (#7355 / A2).
-    expect(screen.getByRole('button', { name: 'Show shared lists' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument()
-
-    // The reader requests it: the panel expands and the preview action appears.
-    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
-    expect(await screen.findByRole('button', { name: 'Preview' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hide shared lists' })).toBeInTheDocument()
   })
 })

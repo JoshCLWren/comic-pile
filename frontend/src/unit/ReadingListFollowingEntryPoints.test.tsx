@@ -94,7 +94,7 @@ describe('Following entry points', () => {
     expect(screen.getByRole('button', { name: 'Clear search' })).toBeVisible()
 
     fireEvent.click(screen.getByRole('link', { name: 'Add reading list' }))
-    const search = await screen.findByLabelText('Search reading lists')
+    const search = await screen.findByLabelText('Search shared lists and sources')
     await waitFor(() => expect(search).toHaveFocus())
     expect(screen.getByTestId('following-location')).toHaveTextContent('/reading-lists?view=discover')
 
@@ -176,7 +176,7 @@ describe('Following entry points', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create custom list' }))
     expect(await screen.findByLabelText('New custom CBL name')).toBeVisible()
     fireEvent.click(screen.getByRole('link', { name: 'Discover' }))
-    await screen.findByLabelText('Search reading lists')
+    await screen.findByLabelText('Search shared lists and sources')
     fireEvent.click(screen.getByRole('link', { name: 'Following' }))
 
     expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()

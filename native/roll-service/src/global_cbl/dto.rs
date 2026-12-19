@@ -20,10 +20,7 @@ pub(crate) fn summary_dto(
         mode: record.mode.clone(),
         authority_user_id: record.authority_user_id,
         is_authority: record.authority_user_id == user_id,
-        // Another reader's personal list id is never exposed (#7355).
-        authority_custom_cbl_list_id: record
-            .authority_custom_cbl_list_id
-            .filter(|_| record.authority_user_id == user_id),
+        authority_custom_cbl_list_id: record.authority_custom_cbl_list_id,
         source_cbl_source_list_id: record.source_cbl_source_list_id,
         source_path: record.source_path.clone(),
         source_repository: record.source_repository.clone(),

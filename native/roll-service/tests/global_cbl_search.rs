@@ -10,8 +10,76 @@
 mod global_cbl_common;
 
 use axum::http::StatusCode;
+use comicpile_roll_service::{config::Config, test_support, AppState};
 use global_cbl_common::*;
 use serde_json::Value;
+use std::sync::Arc;
+
+async fn setup() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+    let url = test_support::database_url().await;
+    let state = Arc::new(test_support::test_app_state(
+        Config::from_lookup(|key| match key {
+            "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
+            "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
+            "RUST_ROLL_POOL_SIZE" => Some("4".into()),
+            // Fixture-only budget (cf. #7068): register runs a debug-build
+            // bcrypt hash inside the request budget, which can exceed the
+            // production timeouts under CI parallel load.
+            "RUST_ROLL_POOL_TIMEOUT_MS" => Some("10000".into()),
+            "RUST_ROLL_REQUEST_TIMEOUT_MS" => Some("30000".into()),
+            _ => None,
+        })
+        .unwrap(),
+    ));
+    let guard = test_support::reset_for_test(&state).await;
+    (state, guard)
+}
+
+async fn insert_definition(
+    state: &Arc<AppState>,
+    id: i32,
+    definition_key: &str,
+    name: &str,
+    description: &str,
+    authority_user_id: i32,
+    source_cbl_source_list_id: Option<i32>,
+) {
+    let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO global_cbl_definitions \
+           (id, definition_key, name, description, mode, authority_user_id, \
+            source_cbl_source_list_id, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, 'loose', $5, $6, NOW(), NOW())",
+        &[
+            &id,
+            &definition_key,
+            &name,
+            &description,
+            &authority_user_id,
+            &source_cbl_source_list_id,
+        ],
+    )
+    .await
+    .unwrap();
+}
+
+fn definition_ids(body: &Value) -> Vec<i32> {
+    body["definitions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|definition| definition["id"].as_i64().unwrap() as i32)
+        .collect()
+}
+
+fn definition_by_id(body: &Value, id: i32) -> &Value {
+    body["definitions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|definition| definition["id"].as_i64() == Some(i64::from(id)))
+        .unwrap_or_else(|| panic!("definition {id} missing from {body}"))
+}
 
 #[tokio::test]
 async fn search_finds_a_definition_beyond_page_one_and_binds_the_cursor_to_its_query() {
@@ -348,7 +416,7 @@ async fn personal_adoption_markers_are_isolated_and_duplicate_adoptions_do_not_m
     let (status, adopter_body) = authed(
         &state,
         "GET",
-        "/api/v2/globalCblDefinitions?q=Shared%20Source&page_size=50&include_mine=true",
+        "/api/v2/globalCblDefinitions?q=Shared%20Source&page_size=50",
         &adopter,
         None,
     )
