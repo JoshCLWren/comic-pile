@@ -639,6 +639,13 @@ export default function Dice3D({
           tumble.home.z + spatial.z,
         )
       } else if (targetRotationRef.current && !hiddenRef.current) {
+        // The phase attribute must tell the truth while the die eases toward
+        // its commanded face: consumers (diagnostics, tests, the idle wait)
+        // read data-motion to know the die is at rest, and a stale 'idle'
+        // during easing let a throw start from an arbitrary mid-ease pose.
+        // The value effect can set phaseRef directly, so compare the rendered
+        // attribute and write it only on transition (no per-frame churn).
+        if (containerRef.current?.getAttribute('data-motion') !== 'target') setPhase('target')
         const { x, y, z } = targetRotationRef.current;
         const dx = x - currentMesh.rotation.x;
         const dy = y - currentMesh.rotation.y;
