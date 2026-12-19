@@ -106,6 +106,7 @@ fn token_and_profile_bodies_are_the_serialized_dtos() {
         username: "reader".into(),
         email: None,
         is_admin: false,
+        can_edit_comicvine: false,
     })
     .expect("user");
     assert_eq!(

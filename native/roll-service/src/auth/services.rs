@@ -327,7 +327,7 @@ impl AuthService {
         let connection = checkout(&self.state).await?;
         let row = connection
             .query_opt(
-                "SELECT id, username, email, is_admin FROM users WHERE id = $1 LIMIT 1",
+                "SELECT id, username, email, is_admin, is_admin AND can_edit_comicvine FROM users WHERE id = $1 LIMIT 1",
                 &[&user_id],
             )
             .await
@@ -338,6 +338,7 @@ impl AuthService {
             username: row.get(1),
             email: row.get(2),
             is_admin: row.get(3),
+            can_edit_comicvine: row.get(4),
         })
     }
 

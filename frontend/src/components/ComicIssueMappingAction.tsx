@@ -1,3 +1,4 @@
+import { useComicVineEditor } from '../hooks/useComicVineEditor'
 import ComicVineSearchDialog from './ComicVineSearchDialog'
 import ComicVineMetadataStatus from './ComicVineMetadataStatus'
 import Modal from './Modal'
@@ -88,6 +89,7 @@ export default function ComicIssueMappingAction({
     enabled: coverRefreshEnabled,
   })
 
+  const canEdit = useComicVineEditor()
   if (!isOwned) {
     return (
       <span className="inline-flex items-center gap-2" data-testid="comic-mapping-action" data-mapping-scope="provider-only">
@@ -148,7 +150,7 @@ export default function ComicIssueMappingAction({
         </button>
       )}
 
-      {!mapping.isMapped && !mapping.isLoading && (
+      {canEdit && !mapping.isMapped && !mapping.isLoading && (
         <button
           type="button"
           onClick={() => mapping.openMappingDialog('confirm')}
@@ -160,7 +162,7 @@ export default function ComicIssueMappingAction({
         </button>
       )}
 
-      {mapping.isMapped && (
+      {canEdit && mapping.isMapped && (
         <>
           <button
             type="button"
@@ -201,7 +203,7 @@ export default function ComicIssueMappingAction({
         </span>
       )}
 
-      {mapping.isSearchDialogOpen && ownedIssueId != null && (
+      {canEdit && mapping.isSearchDialogOpen && ownedIssueId != null && (
         <ComicVineSearchDialog
           isOpen
           issueId={ownedIssueId}
@@ -216,7 +218,7 @@ export default function ComicIssueMappingAction({
       )}
 
       <Modal
-        isOpen={mapping.isRemoveDialogOpen}
+        isOpen={canEdit && mapping.isRemoveDialogOpen}
         title="Remove ComicVine mapping?"
         onClose={mapping.closeRemoveDialog}
         data-testid="remove-comicvine-mapping-dialog"

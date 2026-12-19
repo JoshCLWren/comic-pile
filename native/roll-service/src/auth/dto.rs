@@ -64,6 +64,9 @@ pub struct UserResponse {
     pub username: String,
     pub email: Option<String>,
     pub is_admin: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub can_edit_comicvine: bool,
 }
 
 /// Request body for an enumeration-safe password-recovery email.

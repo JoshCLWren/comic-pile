@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import IssueCorrectionDialog from '../../../components/IssueCorrectionDialog'
 import { ComicIssueIdentity } from '../../../components/ComicIssueCard'
 import ComicIssueMappingAction from '../../../components/ComicIssueMappingAction'
+import { useComicVineEditor } from '../../../hooks/useComicVineEditor'
 import ComicVineSearchDialog from '../../../components/ComicVineSearchDialog'
 import QueueMapSeriesDialog from '../../../components/QueueMapSeriesDialog'
 import OverflowMenu, { type OverflowMenuItem } from '../../../components/OverflowMenu'
@@ -94,6 +95,7 @@ export function ComicPillar({
   // ComicIssueMappingAction renders a visible Map/Change action beside the
   // status badge, keeping advanced correction UX working without a parallel
   // mapping behavior.
+  const canEdit = useComicVineEditor()
   const correctionItems = useMemo<OverflowMenuItem[]>(() => {
     const entries: OverflowMenuItem[] = []
     if (!manual && issueNumber != null) {
@@ -107,6 +109,7 @@ export function ComicPillar({
       })
     }
 
+    if (!canEdit) return entries
     // Show "Map series" for issues whose series still lack details (missing story title)
     const seriesIsComplete = storyTitle != null
     if (activeRatingThread?.id && issueId && !seriesIsComplete) {
@@ -140,7 +143,7 @@ export function ComicPillar({
     }
 
     return entries
-  }, [activeRatingThread?.id, issueId, issueNumber, isLinked, manual, mapping, needsIdentity, storyTitle, threadTitle])
+  }, [canEdit, activeRatingThread?.id, issueId, issueNumber, isLinked, manual, mapping, needsIdentity, storyTitle, threadTitle])
 
   return (
     <div className="w-full space-y-4">

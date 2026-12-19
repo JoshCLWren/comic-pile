@@ -131,6 +131,7 @@ export default function QueueThreadCard({
     onCardClick()
   }
 
+  const canEdit = useComicVineEditor()
   const [repairOpen, setRepairOpen] = useState(false)
   const [issueCardOpen, setIssueCardOpen] = useState(false)
   const [maintenanceOpen, setMaintenanceOpen] = useState(false)
@@ -319,7 +320,7 @@ export default function QueueThreadCard({
             {thread.comicvine_mapping != null && (
               <QueueMappingHealthIndicator
                 mapping={thread.comicvine_mapping}
-                onMapSeries={() => setRepairOpen(true)}
+                onMapSeries={canEdit ? () => setRepairOpen(true) : undefined}
               />
             )}
             {hasMaintenanceMatches && maintenance && (
@@ -455,7 +456,7 @@ export default function QueueThreadCard({
       returnFocusRef={issueSheetOriginRef}
     />
     <QueueMapSeriesDialog
-      isOpen={repairOpen}
+      isOpen={canEdit && repairOpen}
       threadId={thread.id}
       threadTitle={thread.title}
       onClose={() => setRepairOpen(false)}
