@@ -1,5 +1,11 @@
 //! Generated contracts for native operations retaining their original method/path.
 //! These supplement the canonical v2 contract without retaining Python handlers.
+//!
+//! Same-path families self-register their retained contracts via
+//! `routes::same_path_openapi_all()` (derived from `src/routes/` by `build.rs`),
+//! exactly like the v2 side self-registers via `routes::openapi_all()`. Adding or
+//! changing a same-path family touches only that family's file — there is no
+//! central merge list to edit (#7425).
 use utoipa::OpenApi;
 
 #[derive(utoipa::OpenApi)]
@@ -49,18 +55,12 @@ fn alias_item(
 pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
     let mut document = crate::openapi::canonical_openapi()
         .merge_from(SamePathApi::openapi())
-        .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
-        .merge_from(crate::undo_apply::UndoApplyApi::openapi())
-        .merge_from(crate::threads::ThreadsApi::openapi())
-        .merge_from(crate::cbl_catalog::contract_routes().into_openapi())
-        .merge_from(crate::issue_identity::contract_routes().into_openapi())
-        // The remaining v1 thread-ordering compatibility reads run in Rust.
-        // Publishing their contract here keeps the generated TS client types
-        // after the shadowed Python handlers retire (#5440); #5979 retired the
-        // blocking and connected aliases once their v2 replacements landed.
-        .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
-        .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
-        .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi());
+        // Same-path families self-register their retained contracts through the
+        // build-derived `routes::same_path_openapi_all()`. The canonical v2
+        // contract is merged first, so its schemas win on any overlap and each
+        // same-path family contributes only what the v2 document does not already
+        // publish (for example the retained v1 CBL reads and thread actions).
+        .merge_from(crate::routes::same_path_openapi_all());
 
     // #4549: /api/v1/auth/* and /api/auth/* are retired at the router, the
     // Vercel ingress and here. Only /api/v2/auth/* is published to clients; do
