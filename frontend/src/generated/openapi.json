@@ -7681,34 +7681,6 @@
         ],
         "type": "object"
       },
-      "GlobalCblDefinitionListQuery": {
-        "description": "One bounded page of query parameters for definition discovery.",
-        "properties": {
-          "page_size": {
-            "description": "Definitions per page, 1..=50. Defaults to 20.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "page_token": {
-            "description": "Opaque offset token returned as `next_page_token`.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "q": {
-            "description": "Literal case-insensitive name search. Empty or omitted browses all.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "GlobalCblDefinitionSummary": {
         "description": "Shared definition summary plus the caller's adoption state.",
         "properties": {
@@ -19290,12 +19262,13 @@
     },
     "/api/v1/catalog/series-mappings/preview": {
       "post": {
+        "description": "Preview a series mapping with safe scoping and classification.\n\nThis endpoint provides a read-only preview of what issues would be mapped\nto a selected ComicVine series, with safe scoping rules and classification\nof each issue mapping status.\n\nArgs:\n    request: Preview request with origin issue, provider, and series ID.\n    current_user: Authenticated user for authorization.\n    db: Database session.\n\nReturns:\n    Preview response with scope information, counts, and classified rows.",
         "operationId": "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NativeSeriesMappingPreviewRequest"
+                "$ref": "#/components/schemas/SeriesMappingPreviewRequest"
               }
             }
           },
@@ -19306,17 +19279,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NativeSeriesMappingPreviewResponse"
+                  "$ref": "#/components/schemas/SeriesMappingPreviewResponse"
                 }
               }
             },
-            "description": "Read-only series mapping preview"
-          },
-          "401": {
-            "description": "Unauthorized"
+            "description": "Successful Response"
           },
           "422": {
-            "description": "Validation failed"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -19324,8 +19301,10 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Preview Series Mapping",
         "tags": [
-          "crate::catalog_series_mapping_preview"
+          "catalog",
+          "catalog"
         ]
       }
     },
@@ -21460,7 +21439,7 @@
     },
     "/api/v2/cblSources/{source_id}/adoptionPreview": {
       "get": {
-        "operationId": "get_cbl_source_adoption_preview_documentation",
+        "operationId": "api_cbl_adoption_preview_handler",
         "parameters": [
           {
             "description": "Shared catalog source list id",
@@ -21502,7 +21481,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only read-only adoption preview singleton on the canonical\n`cblSources` collection (#6503).",
+        "summary": "Mounted handler for `GET /api/v2/cblSources/{source_id}/adoptionPreview`.",
         "tags": [
           "cbl-sources"
         ],
@@ -23887,7 +23866,7 @@
     "/api/v2/globalCblDefinitions": {
       "get": {
         "description": "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; the page token is bound to it.",
-        "operationId": "list_global_cbl_definitions_docs",
+        "operationId": "list_global_cbl_definitions",
         "parameters": [
           {
             "description": "Definitions per page, 1..=50. Defaults to 20.",
@@ -23944,6 +23923,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Discover shared global CBL definitions with the caller's adoption state.",
         "tags": [
           "globalCblDefinitions"
         ],
@@ -23953,7 +23933,7 @@
     "/api/v2/globalCblDefinitions/{definition_id}": {
       "get": {
         "description": "Read one shared definition with authored entries, revision state, unresolved evidence, and the caller's pending references.",
-        "operationId": "get_global_cbl_definition_docs",
+        "operationId": "get_global_cbl_definition",
         "parameters": [
           {
             "description": "Shared definition identifier",
@@ -23992,6 +23972,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Read one shared definition with authored entries and unresolved evidence.",
         "tags": [
           "globalCblDefinitions"
         ],
@@ -23999,7 +23980,7 @@
       },
       "patch": {
         "description": "Trusted authored edit by the definition authority only. Updates template defaults for new adoptions only. Existing personal lists, order, and progress are unchanged.",
-        "operationId": "edit_global_cbl_definition_docs",
+        "operationId": "edit_global_cbl_definition",
         "parameters": [
           {
             "description": "Shared definition identifier",
@@ -24057,6 +24038,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Trusted authored edit by the definition authority only.",
         "tags": [
           "globalCblDefinitions"
         ],
@@ -24066,7 +24048,7 @@
     "/api/v2/globalCblDefinitions/{definition_id}/adoptions": {
       "post": {
         "description": "Adopt a shared definition. Creates only the caller's participation mapped to their own issues; unresolved entries become pending references. Idempotent per caller and definition.",
-        "operationId": "adopt_global_cbl_definition_docs",
+        "operationId": "adopt_global_cbl_definition",
         "parameters": [
           {
             "description": "Shared definition identifier",
@@ -24118,6 +24100,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Adopt a shared definition.",
         "tags": [
           "globalCblDefinitions"
         ],
@@ -24127,7 +24110,7 @@
     "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}": {
       "delete": {
         "description": "Remove only the caller's adoption. The shared definition and other readers are unchanged.",
-        "operationId": "remove_global_cbl_adoption_docs",
+        "operationId": "remove_global_cbl_adoption",
         "parameters": [
           {
             "description": "Shared definition identifier",
@@ -24172,6 +24155,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Remove only the caller's adoption.",
         "tags": [
           "globalCblDefinitions"
         ],
@@ -29536,6 +29520,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "Canonical v2 entry point: an AIP-136 stateless collection custom method.",
         "tags": [
           "catalog"
         ],
