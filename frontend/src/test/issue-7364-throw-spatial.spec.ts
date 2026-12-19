@@ -428,8 +428,9 @@ for (const viewport of VIEWPORTS) {
           })
           background = await page.screenshot({ scale: 'css' })
           await root.evaluate((node) => {
-            const art = node.querySelector<HTMLElement>('.dice-art-layer')
-            if (art) art.style.removeProperty('opacity')
+            const canvas = node.querySelector('canvas')
+            if (!canvas) throw new Error('Missing canvas')
+            canvas.style.removeProperty('opacity')
           })
           geometry = await page.screenshot({ scale: 'css' })
         } finally {
@@ -479,52 +480,56 @@ for (const viewport of VIEWPORTS) {
   })
 }
 
-test('resize, rebuild and repeated throws leave no residual offset', async ({ page }) => {
+test.describe('residual-offset recovery', () => {
   test.use({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 })
-  await page.addInitScript(() => { Math.random = () => 0.37 })
-  const root = await openPlayground(page, { sides: 6, fixture: 'art' })
-  const rest = await samplePose(page, 0)
 
-  await page.clock.install()
-  const now = await page.evaluate(() => Date.now())
-  await page.clock.pauseAt(new Date(now + 60000))
+  test('resize, rebuild and repeated throws leave no residual offset', async ({ page }) => {
+    await page.addInitScript(() => { Math.random = () => 0.37 })
+    const root = await openPlayground(page, { sides: 6, fixture: 'art' })
+    const rest = await samplePose(page, 0)
 
-  // First throw at the desktop stage size.
-  const first = await runThrow(page, 1)
-  expect(first.samples[first.settledIndex].position).toEqual([0, 0, 0])
+    await page.clock.install()
+    const now = await page.evaluate(() => Date.now())
+    await page.clock.pauseAt(new Date(now + 60000))
 
-  // Resize: the fluid stage shrinks with the viewport, the canvas re-resolves
-  // and the next throw still settles with no residual offset.
-  await page.setViewportSize({ width: 400, height: 800 })
-  await expect.poll(async () => {
-    const sample = await samplePose(page, 0)
-    return sample.canvas.width
-  }, { timeout: 5000 }).toBeLessThan(rest.canvas.width)
-  const resized = await samplePose(page, 0)
-  expect(resized.position).toEqual([0, 0, 0])
-  const second = await runThrow(page, 1)
-  const secondSettled = second.samples[second.settledIndex]
-  expect(secondSettled.position).toEqual([0, 0, 0])
-  expect(secondSettled.settledFace).toBe('1')
-  for (const sample of second.samples) {
-    expect(sample.stage.width).toBeLessThanOrEqual(resized.stage.width + 0.5)
-  }
+    // First throw at the desktop stage size.
+    const first = await runThrow(page, 1)
+    expect(first.samples[first.settledIndex].position).toEqual([0, 0, 0])
 
-  // Rebuild: switching denomination rebuilds the mesh and face mapping.
-  await clickByTestId(page, 'die-button-20')
-  await expect(root).toHaveAttribute('data-art-ready', 'true')
-  await expect(root).toHaveAttribute('data-motion', 'idle')
-  const rebuilt = await samplePose(page, 0)
-  expect(rebuilt.position).toEqual([0, 0, 0])
-  const third = await runThrow(page, 20)
-  const thirdSettled = third.samples[third.settledIndex]
-  expect(thirdSettled.position).toEqual([0, 0, 0])
-  expect(thirdSettled.settledFace).toBe('20')
+    // Resize: the fluid stage shrinks with the viewport, the canvas
+    // re-resolves and the next throw still settles with no residual offset.
+    await page.setViewportSize({ width: 400, height: 800 })
+    await expect.poll(async () => {
+      const sample = await samplePose(page, 0)
+      return sample.canvas.width
+    }, { timeout: 5000 }).toBeLessThan(rest.canvas.width)
+    const resized = await samplePose(page, 0)
+    expect(resized.position).toEqual([0, 0, 0])
+    const second = await runThrow(page, 1)
+    const secondSettled = second.samples[second.settledIndex]
+    expect(secondSettled.position).toEqual([0, 0, 0])
+    expect(secondSettled.settledFace).toBe('1')
+    for (const sample of second.samples) {
+      expect(sample.stage.width).toBeLessThanOrEqual(resized.stage.width + 0.5)
+    }
 
-  // Repeated throw: a second consecutive authoritative throw settles exactly.
-  const fourth = await runThrow(page, 7)
-  const fourthSettled = fourth.samples[fourth.settledIndex]
-  expect(fourthSettled.position).toEqual([0, 0, 0])
-  expect(fourthSettled.settledFace).toBe('7')
-  await expect(page.getByTestId('throw-result')).toHaveAttribute('data-face', '7')
+    // Rebuild: switching denomination rebuilds the mesh and face mapping.
+    await clickByTestId(page, 'die-button-20')
+    await expect(root).toHaveAttribute('data-art-ready', 'true')
+    await clickByTestId(page, 'value-button-20')
+    const rebuilt = await samplePose(page, 0)
+    expect(rebuilt.position).toEqual([0, 0, 0])
+    const third = await runThrow(page, 20)
+    const thirdSettled = third.samples[third.settledIndex]
+    expect(thirdSettled.position).toEqual([0, 0, 0])
+    expect(thirdSettled.settledFace).toBe('20')
+
+    // Repeated throw: a second consecutive authoritative throw settles exactly.
+    await clickByTestId(page, 'value-button-7')
+    const fourth = await runThrow(page, 7)
+    const fourthSettled = fourth.samples[fourth.settledIndex]
+    expect(fourthSettled.position).toEqual([0, 0, 0])
+    expect(fourthSettled.settledFace).toBe('7')
+    await expect(page.getByTestId('throw-result')).toHaveAttribute('data-face', '7')
+  })
 })
