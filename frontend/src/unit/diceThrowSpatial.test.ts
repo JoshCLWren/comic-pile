@@ -125,6 +125,31 @@ describe('denomination-aware spatial throw launch (#7364)', () => {
     }
   })
 
+  it('strikes the lower travel boundary, reverses immediately, then makes a smaller final movement', () => {
+    for (const sides of SIDES) {
+      const bounds = boundsFor(sides)
+      for (const launch of LAUNCHES) {
+        const delay = 120
+        const duration = SPIN_DURATION_MS - delay
+        const plan = createThrowSpatialLanding(
+          getThrowTumbleSpatialPosition(delay, sides, launch, bounds),
+          getThrowTumbleSpatialVelocity(delay, sides, launch, bounds),
+          duration, sides, launch, bounds,
+        )
+        const height = (fraction: number) => sampleThrowSpatialLanding(plan, duration * fraction).y
+        const contact = height(0.42)
+        expect(contact).toBeCloseTo(-bounds.y, 8)
+        expect(height(0.38) - contact).toBeGreaterThan(0.12 * bounds.y)
+        expect(height(0.46) - contact).toBeGreaterThan(0.12 * bounds.y)
+        const apex = height(0.70)
+        expect(apex).toBeGreaterThan(0.30 * bounds.y)
+        expect(height(0.85)).toBeLessThan(apex)
+        expect(height(0.98)).toBeLessThan(0.02 * apex)
+        expect(height(1)).toBe(0)
+      }
+    }
+  })
+
   it('keeps a meaningful toward-and-away depth swing for every seed and response time', () => {
     // The anchored depth swing maps its seeded phase away from the sine
     // extremes and reverses inside the flight, so no seed produces a planar
