@@ -9,6 +9,7 @@ import {
   faceForSettledIdentity,
   readDieFaceCoverSrc,
   readDieRect,
+  readDieVisibleRect,
   readRateRect,
   type SettledFaceIdentity,
   type TransitionPoolEntry,
