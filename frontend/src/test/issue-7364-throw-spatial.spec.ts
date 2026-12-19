@@ -107,10 +107,10 @@ async function openPlayground(
 
 /** Swap every cover for a grid SVG; face 1 carries colored landmark dots. */
 async function installGridCovers(root: Locator) {
-  await root.locator('.dice-art-layer img').evaluateAll(async (nodes) => {
+  await root.locator('.dice-art-layer img').evaluateAll(async (nodes, markers) => {
     for (const node of nodes) {
       if (!(node instanceof HTMLImageElement)) throw new Error('Expected cover image')
-      const dots = node.dataset.dieFace === '1' ? MARKERS.map(({ x, y, color }) =>
+      const dots = node.dataset.dieFace === '1' ? markers.map(({ x, y, color }: { x: number; y: number; color: string }) =>
         '<circle cx="' + x + '" cy="' + y + '" r="20" fill="' + color + '"/>',
       ).join('') : ''
       const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600">' +
@@ -119,7 +119,7 @@ async function installGridCovers(root: Locator) {
       node.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
       await node.decode()
     }
-  })
+  }, MARKERS)
 }
 
 function samplePose(page: Page, at: number): Promise<PoseSample> {
