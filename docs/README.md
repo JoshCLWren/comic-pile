@@ -27,6 +27,7 @@ What’s New is backed by the release API and Neon release ledger. A dedicated p
 - [Manual QA behavior inventory](manual-qa/README.md): agent-friendly workflows and expected outcomes for manual product QA.
 - [Comic-faced dice browser evidence](evidence/README-6044.md): issue #6044 Chromium WebGL fixture matrix and screenshots for the production dice renderer.
 - [Roll motion browser evidence](evidence/README-6046.md): issue #6046 Chromium idle/roll/settle matrix, exact winner contract, warm denomination switch and screenshots.
+- [Roll landing sequence browser evidence](evidence/issue-6793/README.md): issue #6793 authoritative Roll Again/action landing playback, frozen-snapshot fail-safe, ROLL-022 coverage, and the remaining production-acceptance note.
 - [Reading Lists Night Shift browser evidence](evidence/issue-6034/README.md): issue #6034 canonical Reading List and CBL adoption cover matrix, deterministic fixtures, and screenshots.
 - [Cover request budget browser evidence](evidence/issue-6725/README.md): issue #6725 integrated cover request budgets, warm A→B→A navigation guards and the read-only production repeat steps.
 - [Dice cover sharpness browser evidence](evidence/issue-7087/README.md): issue #7087 sharp cover artwork on large comic-faced dice, bounded hero-to-medium fallback and reference-basis comparison from isolated browser fixtures.
