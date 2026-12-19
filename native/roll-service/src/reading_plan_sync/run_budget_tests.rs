@@ -48,8 +48,8 @@ async fn seed_two_volume_owner(connection: &deadpool_postgres::Client) {
                (thread_id, external_identity_id, status, evidence_source, confidence, created_at, updated_at)
              VALUES (740501, 740511, 'confirmed', 'test', 1.0, NOW(), NOW()),
                     (740502, 740512, 'confirmed', 'test', 1.0, NOW(), NOW());
-             INSERT INTO reading_plan_release_sources
-               (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+             INSERT INTO thread_release_follows
+               (id, append_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
              VALUES ({TWO_VOLUME_FIRST_SOURCE}, 740500, 740501, 740511, TRUE, NOW(), NOW()),
                     ({TWO_VOLUME_SECOND_SOURCE}, 740500, 740502, 740512, TRUE, NOW(), NOW());"
         ))
@@ -61,7 +61,7 @@ async fn synced_sources(state: &Arc<AppState>) -> Vec<i32> {
     let connection = crate::db::checkout(state).await.expect("stamp connection");
     connection
         .query(
-            "SELECT id FROM reading_plan_release_sources \
+            "SELECT id FROM thread_release_follows \
              WHERE last_synced_at IS NOT NULL ORDER BY id",
             &[],
         )
@@ -115,7 +115,7 @@ async fn sources_run_least_recently_synced_first() {
     // The second-created source is the stale one, so it must run first.
     connection
         .execute(
-            "UPDATE reading_plan_release_sources SET last_synced_at = CASE id \
+            "UPDATE thread_release_follows SET last_synced_at = CASE id \
                WHEN $1 THEN NOW() ELSE NOW() - INTERVAL '1 day' END",
             &[&TWO_VOLUME_FIRST_SOURCE],
         )
@@ -192,8 +192,8 @@ async fn seed_cron_owner(connection: &deadpool_postgres::Client, user_id: i32) {
              INSERT INTO external_identities
                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
              VALUES ({identity_id}, 'comicvine', 'series', '4050-{external_id}', '{{}}'::json, NOW(), NOW());
-             INSERT INTO reading_plan_release_sources
-               (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+             INSERT INTO thread_release_follows
+               (id, append_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
              VALUES ({source_id}, {list_id}, {thread_id}, {identity_id}, TRUE, NOW(), NOW());"
         ))
         .await

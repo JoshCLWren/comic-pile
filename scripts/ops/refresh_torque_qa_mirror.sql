@@ -5,7 +5,7 @@
 -- interactive tests start with a clean QA session. Muse remains disabled.
 -- Clone IDs use a fixed +10000000 offset, allowing deterministic source-to-QA test mappings.
 -- NEXT_STATEMENT
-LOCK TABLE threads, issues, dependencies, custom_cbl_lists, custom_cbl_entries, custom_cbl_overlap_decisions, custom_cbl_source_links, continuity_plans, continuity_rules, continuity_rule_selected_members, reading_plan_issues, reading_plan_sources, reading_plan_source_placements, reading_plan_release_sources, reading_plan_dependencies, events, sessions, snapshots, thread_external_series_mappings, issue_external_identity_mappings, dependency_groups, dependency_group_memberships, collection_exclusions, reading_orders, reading_order_items, tags, tag_assignments, cbl_adoption_receipts, catalog_commit_receipts, taste_signals IN SHARE ROW EXCLUSIVE MODE-- NEXT_STATEMENT
+LOCK TABLE threads, issues, dependencies, custom_cbl_lists, custom_cbl_entries, custom_cbl_overlap_decisions, custom_cbl_source_links, continuity_plans, continuity_rules, continuity_rule_selected_members, reading_plan_issues, reading_plan_sources, reading_plan_source_placements, reading_plan_release_sources, thread_release_follows, reading_plan_dependencies, events, sessions, snapshots, thread_external_series_mappings, issue_external_identity_mappings, dependency_groups, dependency_group_memberships, collection_exclusions, reading_orders, reading_order_items, tags, tag_assignments, cbl_adoption_receipts, catalog_commit_receipts, taste_signals IN SHARE ROW EXCLUSIVE MODE-- NEXT_STATEMENT
 SELECT pg_advisory_xact_lock(23199)
 -- NEXT_STATEMENT
 DO $guard$ BEGIN
@@ -53,7 +53,7 @@ DELETE FROM dependencies WHERE source_issue_id IN (SELECT i.id FROM issues i JOI
 DELETE FROM threads WHERE user_id=23199
 -- NEXT_STATEMENT
 DO $coll$ DECLARE tab text; occupied bigint; BEGIN
- FOREACH tab IN ARRAY ARRAY['threads','issues','dependencies','custom_cbl_lists','custom_cbl_entries','continuity_plans','continuity_rules','continuity_rule_selected_members','reading_plan_sources','reading_plan_release_sources','collection_exclusions','thread_external_series_mappings','issue_external_identity_mappings','dependency_groups','dependency_group_memberships','reading_orders','reading_order_items','tags','tag_assignments','custom_cbl_source_links','custom_cbl_overlap_decisions','cbl_adoption_receipts'] LOOP
+ FOREACH tab IN ARRAY ARRAY['threads','issues','dependencies','custom_cbl_lists','custom_cbl_entries','continuity_plans','continuity_rules','continuity_rule_selected_members','reading_plan_sources','reading_plan_release_sources','thread_release_follows','collection_exclusions','thread_external_series_mappings','issue_external_identity_mappings','dependency_groups','dependency_group_memberships','reading_orders','reading_order_items','tags','tag_assignments','custom_cbl_source_links','custom_cbl_overlap_decisions','cbl_adoption_receipts'] LOOP
  EXECUTE format('SELECT count(*) FROM %I WHERE id >= 10000000',tab) INTO occupied;
  IF occupied > 0 THEN RAISE EXCEPTION 'fixed QA offset overlaps existing IDs in %',tab; END IF;
  END LOOP; END $coll$
@@ -147,6 +147,8 @@ WHERE p.user_id=1-- NEXT_STATEMENT
 INSERT INTO reading_plan_source_placements (plan_id,occurrence_id,plan_source_id,source_position) SELECT x.plan_id+10000000,x.occurrence_id,x.plan_source_id+10000000,x.source_position FROM reading_plan_source_placements x JOIN continuity_plans p ON p.id=x.plan_id WHERE p.user_id=1
 -- NEXT_STATEMENT
 INSERT INTO reading_plan_release_sources (id,plan_id,thread_id,external_identity_id,enabled,last_synced_at,created_at,updated_at) SELECT x.id+10000000,x.plan_id+10000000,x.thread_id+10000000,x.external_identity_id,x.enabled,x.last_synced_at,x.created_at,x.updated_at FROM reading_plan_release_sources x JOIN continuity_plans p ON p.id=x.plan_id WHERE p.user_id=1
+-- NEXT_STATEMENT
+INSERT INTO thread_release_follows (id,thread_id,external_identity_id,append_list_id,enabled,last_synced_at,created_at,updated_at) SELECT f.id+10000000,f.thread_id+10000000,f.external_identity_id,CASE WHEN f.append_list_id IS NULL THEN NULL ELSE f.append_list_id+10000000 END,f.enabled,f.last_synced_at,f.created_at,f.updated_at FROM thread_release_follows f JOIN threads t ON t.id=f.thread_id WHERE t.user_id=1
 -- NEXT_STATEMENT
 INSERT INTO reading_plan_dependencies (plan_id,dependency_id,explanation) SELECT x.plan_id+10000000,x.dependency_id+10000000,x.explanation FROM reading_plan_dependencies x JOIN continuity_plans p ON p.id=x.plan_id WHERE p.user_id=1
 -- NEXT_STATEMENT

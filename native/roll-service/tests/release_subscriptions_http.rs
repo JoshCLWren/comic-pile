@@ -297,9 +297,9 @@ async fn canonical_list_deletion_does_not_require_relinking_a_retired_plan() {
          VALUES (930501, {user_id}, 'Retired Plan', 'informational', '[]'::json, '[]'::json, NOW(), NOW());
          INSERT INTO reading_plan_sources (plan_id, raw_source_path, custom_cbl_list_id, recorded_at)
          VALUES (930501, 'custom-cbl:{LIST_ID}', {LIST_ID}, NOW());
-         INSERT INTO reading_plan_release_sources
-           (id, plan_id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
-         VALUES (930601, 930501, {LIST_ID}, {THREAD_ID}, {SERIES_IDENTITY}, TRUE, NOW(), NOW());"
+         INSERT INTO thread_release_follows
+           (id, append_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+         VALUES (930601, {LIST_ID}, {THREAD_ID}, {SERIES_IDENTITY}, TRUE, NOW(), NOW());"
     ))
     .await
     .expect("seed obsolete plan references");
@@ -321,8 +321,8 @@ async fn canonical_list_deletion_does_not_require_relinking_a_retired_plan() {
             "SELECT EXISTS(SELECT 1 FROM custom_cbl_lists WHERE id = $1),
                     EXISTS(SELECT 1 FROM issues WHERE id = $2),
                     EXISTS(SELECT 1 FROM continuity_plans WHERE id = 930501),
-                    EXISTS(SELECT 1 FROM reading_plan_release_sources
-                           WHERE id = 930601 AND custom_cbl_list_id IS NULL)",
+                    EXISTS(SELECT 1 FROM thread_release_follows
+                           WHERE id = 930601 AND append_list_id IS NULL AND enabled)",
             &[&LIST_ID, &ISSUE_ID],
         )
         .await
