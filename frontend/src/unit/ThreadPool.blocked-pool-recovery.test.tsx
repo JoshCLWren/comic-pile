@@ -52,6 +52,8 @@ function queueThread(id: number, status: string): ThreadListResponse['threads'][
     queue_position: id,
     status,
     title: `Series ${id}`,
+    manual_creator_credits: [],
+    tags: [],
   }
 }
 
