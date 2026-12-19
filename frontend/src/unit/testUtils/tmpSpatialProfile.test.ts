@@ -58,8 +58,14 @@ describe('spatial depth degeneracy diagnostic', () => {
         thresholds.forEach((threshold, ti) => {
           weakest[ti].toward = Math.min(weakest[ti].toward, maxZ)
           weakest[ti].away = Math.min(weakest[ti].away, Math.abs(minZ))
-          if (maxZ < threshold) counts[ti].noToward += 1
-          if (minZ > -threshold) counts[ti].noAway += 1
+          if (maxZ < threshold) {
+            counts[ti].noToward += 1
+            console.log(`FAIL toward entropy=${entropy.toFixed(3)} response=${responseAt} maxZ=${maxZ.toFixed(4)} minZ=${minZ.toFixed(4)} duration=${duration.toFixed(0)}`)
+          }
+          if (minZ > -threshold) {
+            counts[ti].noAway += 1
+            console.log(`FAIL away entropy=${entropy.toFixed(3)} response=${responseAt} maxZ=${maxZ.toFixed(4)} minZ=${minZ.toFixed(4)} duration=${duration.toFixed(0)}`)
+          }
         })
       }
     }
