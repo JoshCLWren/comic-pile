@@ -181,7 +181,6 @@ function CreatorShowcaseWallInner({
   const target = eligible[activeSlideshow.index] ?? eligible[0]
   const staging =
     !hidden &&
-    !suspended &&
     target &&
     (!committedExhibit ||
       committedExhibit.key !== target.key ||
@@ -215,7 +214,7 @@ function CreatorShowcaseWallInner({
     [committedExhibit],
   )
   const animate = activeSlideshow.isPlaying
-  const canNavigate = eligible.length > 1 || (paging !== undefined && !paging.isSinglePage)
+  const canNavigate = eligible.length > 1
   const controls =
     committedExhibit && canNavigate ? (
       <Controls

@@ -1,8 +1,6 @@
 import {
-  useEffect,
   useRef,
   useState,
-  type ComponentType,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -11,7 +9,7 @@ import {
 } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
-import type { Dice3DProps, DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../../components/diceTypes'
+import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../../components/diceTypes'
 import { createDiceLaunchContext } from '../../../components/diceThrowMotion'
 import type { RollLandingAnnouncement } from '../useRollActions'
 import {
@@ -49,8 +47,6 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
   reducedMotion?: boolean
   /** Presentation-only face override for the reverse transition (#6031). */
   presentationFace?: number | null
-  /** Renderer seam: tests inject a stub; production uses the lazy Three.js die. */
-  DieRenderer?: ComponentType<Dice3DProps>
   /**
    * Brief lower-third announcement for an intermediate action landing in the
    * authoritative sequence (#6793). Shown even while the sequence is still
@@ -96,52 +92,22 @@ export function RollDiceButton({
   reducedMotion = false,
   presentationFace = null,
   announcement = null,
-  DieRenderer = LazyDice3D,
   onRoll,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
   const [hovered, setHovered] = useState(false)
   const [hasFocus, setHasFocus] = useState(false)
   const pointerActivationRef = useRef<{ x: number; y: number } | null>(null)
-  // `previewFace` bridges the renderer's last announced face into the idle
-  // caption. While a roll is on screen the renderer keeps that face as the
-  // winner, but Cancel roll / rate / snooze discard the offer and the die
-  // returns to its idle showcase: the stale winner would otherwise keep naming
-  // a face the die no longer shows (#7389). Drop the preview exactly when the
-  // rolled state clears so the idle caption falls back to the authoritative
-  // idle face and the renderer can re-announce the visible one.
-  const wasRolledRef = useRef(hasRolled)
-  useEffect(() => {
-    if (wasRolledRef.current && !hasRolled) setPreviewFace(null)
-    wasRolledRef.current = hasRolled
-  }, [hasRolled])
   const displaySides = isDiceSide(sides) ? sides : 6
-  // The caption must name the face the renderer actually shows (#7389).
-  // `presentationFace` is a presentation-only reverse-transition override
-  // and is ignored for the caption whenever the roll is discarded or in
-  // flight; the caption source is the authoritative `value` while a roll
-  // is live, and the renderer's `onPreviewFace` report once the roll is
-  // discarded.
-  // A discarded roll's announced winner is not visible, so suppress the
-  // stale preview in the render that already sees the cleared roll (the
-  // effect above also clears the stored preview).
-  const rollDiscarded = wasRolledRef.current && !hasRolled
-  const captionPreviewFace = rollDiscarded ? null : previewFace
-  const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : captionPreviewFace)) ?? faceArt?.[0]
+  const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : previewFace)) ?? faceArt?.[0]
   const focusedAction = normalizeDiceSpecialFace(focused?.action)
   const isCoin = displaySides === 2
   const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
   const hint = isCoin ? 'Tap or click to flip' : 'Tap or click to roll'
-  // `presentationFace` is a presentation-only reverse-transition override
-  // (orient the die to the return target after Rate). It must reach the
-  // renderer even when the roll has been discarded, but the caption must not
-  // use it — the caption uses the authoritative idle/preview face, never the
-  // reverse-transition target.
-  const diePresentationFace = isRolling ? null : presentationFace
   const boundedValue = Math.max(
     1,
-    Math.min((diePresentationFace ?? value) || 1, displaySides),
+    Math.min((presentationFace ?? value) || 1, displaySides),
   )
   const focusedLabel = focused ? focused.identityLabel ?? `Face ${focused.face}` : null
   const { title: focusedTitle, issue: focusedIssue } = focusedAction
@@ -216,7 +182,7 @@ export function RollDiceButton({
         className={`${hasRolled ? 'dice-state-rolled' : 'dice-state-idle'} roll-dice-button`}
       >
         <span className="roll-dice-canvas" aria-hidden="true">
-          <DieRenderer
+          <LazyDice3D
             sides={displaySides}
             value={boundedValue}
             isRolling={isRolling}

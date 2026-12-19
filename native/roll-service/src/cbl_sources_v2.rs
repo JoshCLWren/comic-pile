@@ -236,25 +236,6 @@ async fn query_source_page(
 }
 
 /// `GET /api/v2/cblSources` — AIP-132 List over discovery and folder browse.
-#[utoipa::path(
-    get,
-    path = "/api/v2/cblSources",
-    tag = "cbl-sources",
-    params(
-        ("filter" = Option<String>, Query, description = "folder=<path> browse, q=<term>/bare term search, or all for the whole catalog"),
-        ("order_by" = Option<String>, Query, description = "Stable ordering: name (default) or path"),
-        ("page_size" = Option<String>, Query, description = "Bounded page size (1-100, default 50)"),
-        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
-    ),
-    responses(
-        (status = 200, description = "One bounded page of shared CBL sources", body = ListCblSourcesResponse),
-        (status = 400, description = "Invalid filter, ordering or token"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Folder not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn list_cbl_sources(
     _user: AuthenticatedUser,
     State(state): State<Arc<AppState>>,
@@ -379,24 +360,6 @@ pub async fn list_cbl_sources(
 }
 
 /// `GET /api/v2/cblSources/{source_id}` — AIP-121 standard Get.
-#[utoipa::path(
-    get,
-    path = "/api/v2/cblSources/{source_id}",
-    tag = "cbl-sources",
-    params(
-        ("source_id" = i32, Path, description = "Shared catalog source list id"),
-        ("offset" = Option<String>, Query, description = "Ordered entry offset"),
-        ("limit" = Option<String>, Query, description = "Bounded entry limit (1-2000, default 1000)")
-    ),
-    responses(
-        (status = 200, description = "One read-only shared source list", body = issue_identity::CblSourceListDetail),
-        (status = 400, description = "Invalid paging parameter"),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Source not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn get_cbl_source(
     _user: AuthenticatedUser,
     State(state): State<Arc<AppState>>,
@@ -417,26 +380,6 @@ pub async fn get_cbl_source(
 }
 
 /// `GET /api/v2/cblOccurrences` — bounded exact Comic Vine issue lookup.
-#[utoipa::path(
-    get,
-    path = "/api/v2/cblOccurrences",
-    tag = "cbl-sources",
-    params(
-        ("filter" = Option<String>, Query, description = "comicvine_issue_id=<id> or a bare Comic Vine issue id"),
-        ("page_size" = Option<String>, Query, description = "Bounded page size (1-200, default 50)"),
-        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor"),
-        ("offset" = Option<String>, Query, description = "Retained bounded occurrence offset"),
-        ("limit" = Option<String>, Query, description = "Bounded occurrence limit")
-    ),
-    responses(
-        (status = 200, description = "Exact Comic Vine issue occurrences", body = ListCblOccurrencesResponse),
-        (status = 400, description = "Invalid filter or token"),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Missing Comic Vine issue id"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
 pub async fn list_cbl_occurrences(
     _user: AuthenticatedUser,
     State(state): State<Arc<AppState>>,
@@ -484,13 +427,71 @@ pub async fn list_cbl_occurrences(
     }))
 }
 
-/// Contract registration for the canonical CBL source read and compare
-/// operations, mounted from their annotated handlers so the served routes
-/// and the published contract are one declaration (#6760).
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(list_cbl_sources))
-        .routes(utoipa_axum::routes!(get_cbl_source))
-        .routes(utoipa_axum::routes!(list_cbl_occurrences))
-        .routes(utoipa_axum::routes!(compare::compare_cbl_sources))
-}
+/// Documentation-only List operation for the canonical source collection.
+#[utoipa::path(
+    get,
+    path = "/api/v2/cblSources",
+    tag = "cbl-sources",
+    params(
+        ("filter" = Option<String>, Query, description = "folder=<path> browse, q=<term>/bare term search, or all for the whole catalog"),
+        ("order_by" = Option<String>, Query, description = "Stable ordering: name (default) or path"),
+        ("page_size" = Option<String>, Query, description = "Bounded page size (1-100, default 50)"),
+        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
+    ),
+    responses(
+        (status = 200, description = "One bounded page of shared CBL sources", body = ListCblSourcesResponse),
+        (status = 400, description = "Invalid filter, ordering or token"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Folder not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn list_cbl_sources_documentation() {}
+
+/// Documentation-only standard Get operation.
+#[utoipa::path(
+    get,
+    path = "/api/v2/cblSources/{source_id}",
+    tag = "cbl-sources",
+    params(
+        ("source_id" = i32, Path, description = "Shared catalog source list id"),
+        ("offset" = Option<String>, Query, description = "Ordered entry offset"),
+        ("limit" = Option<String>, Query, description = "Bounded entry limit (1-2000, default 1000)")
+    ),
+    responses(
+        (status = 200, description = "One read-only shared source list", body = issue_identity::CblSourceListDetail),
+        (status = 400, description = "Invalid paging parameter"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Source not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn get_cbl_source_documentation() {}
+
+/// Documentation-only occurrence List operation.
+#[utoipa::path(
+    get,
+    path = "/api/v2/cblOccurrences",
+    tag = "cbl-sources",
+    params(
+        ("filter" = Option<String>, Query, description = "comicvine_issue_id=<id> or a bare Comic Vine issue id"),
+        ("page_size" = Option<String>, Query, description = "Bounded page size (1-200, default 50)"),
+        ("page_token" = Option<String>, Query, description = "Opaque continuation cursor"),
+        ("offset" = Option<String>, Query, description = "Retained bounded occurrence offset"),
+        ("limit" = Option<String>, Query, description = "Bounded occurrence limit")
+    ),
+    responses(
+        (status = 200, description = "Exact Comic Vine issue occurrences", body = ListCblOccurrencesResponse),
+        (status = 400, description = "Invalid filter or token"),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Missing Comic Vine issue id"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
+#[allow(dead_code)]
+pub fn list_cbl_occurrences_documentation() {}

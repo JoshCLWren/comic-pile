@@ -21273,7 +21273,7 @@
     },
     "/api/v2/cblOccurrences": {
       "get": {
-        "operationId": "list_cbl_occurrences",
+        "operationId": "list_cbl_occurrences_documentation",
         "parameters": [
           {
             "description": "comicvine_issue_id=<id> or a bare Comic Vine issue id",
@@ -21350,7 +21350,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/cblOccurrences` — bounded exact Comic Vine issue lookup.",
+        "summary": "Documentation-only occurrence List operation.",
         "tags": [
           "cbl-sources"
         ],
@@ -21359,7 +21359,7 @@
     },
     "/api/v2/cblSources": {
       "get": {
-        "operationId": "list_cbl_sources",
+        "operationId": "list_cbl_sources_documentation",
         "parameters": [
           {
             "description": "folder=<path> browse, q=<term>/bare term search, or all for the whole catalog",
@@ -21427,7 +21427,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/cblSources` — AIP-132 List over discovery and folder browse.",
+        "summary": "Documentation-only List operation for the canonical source collection.",
         "tags": [
           "cbl-sources"
         ],
@@ -21436,7 +21436,7 @@
     },
     "/api/v2/cblSources/{source_id}": {
       "get": {
-        "operationId": "get_cbl_source",
+        "operationId": "get_cbl_source_documentation",
         "parameters": [
           {
             "description": "Shared catalog source list id",
@@ -21496,7 +21496,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`GET /api/v2/cblSources/{source_id}` — AIP-121 standard Get.",
+        "summary": "Documentation-only standard Get operation.",
         "tags": [
           "cbl-sources"
         ],
@@ -21729,7 +21729,7 @@
     },
     "/api/v2/cblSources:compare": {
       "post": {
-        "operationId": "compare_cbl_sources",
+        "operationId": "compare_cbl_sources_v2_documentation",
         "parameters": [
           {
             "description": "Maximum ranked candidates, 1-100 (default 50)",
@@ -21777,7 +21777,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "`POST /api/v2/cblSources:compare` — AIP-136 stateless collection custom\nmethod. Reuses the shared v1 comparison implementation so the ranking,\nvalidation and wire response stay identical.",
+        "summary": "Documentation-only compare custom method.",
         "tags": [
           "cbl-sources"
         ],
