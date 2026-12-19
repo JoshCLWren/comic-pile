@@ -11,6 +11,16 @@ export interface UseShowcaseSlideshowOptions {
   /** Pause auto-advance without unmounting (e.g. Roll in progress). */
   suspended?: boolean
   /**
+   * Pause only the automatic timer while a staged scene resolves, without
+   * changing the playing state shown by the controls (#7225).
+   */
+  holdAutoAdvance?: boolean
+  /**
+   * Changes when a visible scene commits; restarts the cadence so the next
+   * automatic advance waits a full interval after the commit (#7225).
+   */
+  commitKey?: string | number
+  /**
    * Scene keys in order. When given, the current scene stays current while
    * pages are added or dropped around it (#6869).
    */
@@ -84,6 +94,8 @@ export function useShowcaseSlideshow({
   intervalMs = 13000,
   reducedMotion: reducedMotionOverride,
   suspended = false,
+  holdAutoAdvance = false,
+  commitKey,
   keys,
   paging,
 }: UseShowcaseSlideshowOptions): UseShowcaseSlideshowResult {
@@ -247,11 +259,11 @@ export function useShowcaseSlideshow({
   }, [step])
 
   useEffect(() => {
-    if (!canAutoAdvance) return
+    if (!canAutoAdvance || holdAutoAdvance) return
     if (typeof window === 'undefined') return
     const id = window.setInterval(() => stepRef.current(1), intervalMs)
     return () => window.clearInterval(id)
-  }, [canAutoAdvance, intervalMs])
+  }, [canAutoAdvance, holdAutoAdvance, intervalMs, commitKey])
 
   const next = useCallback(() => step(1), [step])
   const previous = useCallback(() => step(-1), [step])

@@ -36,6 +36,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod release_sync_graph;
+
+use self::release_sync_graph::load_release_exclusions;
+
 const COMICVINE_HOST: &str = "comicvine.gamespot.com";
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY: usize = 2_000_000;
@@ -248,60 +252,6 @@ struct EnabledSourceRow {
     thread_id: i32,
     external_identity_id: i32,
     provider_volume_id: String,
-}
-
-#[derive(Debug, Default)]
-struct Exclusions {
-    volume_ids: std::collections::HashSet<i32>,
-    thread_ids: std::collections::HashSet<i32>,
-    issue_ids: std::collections::HashSet<i32>,
-}
-
-impl Exclusions {
-    fn excludes_source(&self, thread_id: i32, volume_id: i32) -> bool {
-        self.thread_ids.contains(&thread_id) || self.volume_ids.contains(&volume_id)
-    }
-}
-
-async fn load_release_exclusions(
-    connection: &deadpool_postgres::Client,
-    user_id: i32,
-) -> Result<Exclusions, ApiError> {
-    let rows = connection
-        .query(
-            "SELECT provider, external_volume_id, thread_id, issue_id \
-             FROM collection_exclusions WHERE user_id = $1 ORDER BY id",
-            &[&user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let mut out = Exclusions::default();
-    for row in &rows {
-        let provider: Option<String> = row.get(0);
-        let external_volume_id: Option<String> = row.get(1);
-        let thread_id: Option<i32> = row.get(2);
-        let issue_id: Option<i32> = row.get(3);
-        if let Some(tid) = thread_id {
-            out.thread_ids.insert(tid);
-        }
-        if let Some(iid) = issue_id {
-            out.issue_ids.insert(iid);
-        }
-        if provider.as_deref() == Some("comicvine") {
-            if let Some(vol) = external_volume_id {
-                let text = vol.trim().strip_prefix("4050-").unwrap_or(vol.trim());
-                if !text.chars().all(|c| c.is_ascii_digit()) || text.is_empty() {
-                    return Err(ApiError::Internal(
-                        "Collection exclusion has an invalid ComicVine volume identity".to_string(),
-                    ));
-                }
-                if let Ok(id) = text.parse::<i32>() {
-                    out.volume_ids.insert(id);
-                }
-            }
-        }
-    }
-    Ok(out)
 }
 
 fn issue_identity(row: &Value) -> Option<String> {
@@ -751,9 +701,9 @@ async fn extend_adopted_issues_to_subscribed_lists(
     thread_id: i32,
     external_identity_id: i32,
     issue_ids: &[i32],
-) -> Result<(), ApiError> {
+) -> Result<bool, ApiError> {
     if issue_ids.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let mut seen_issue_ids = std::collections::HashSet::new();
     let deduped: Vec<i32> = issue_ids
@@ -798,6 +748,7 @@ async fn extend_adopted_issues_to_subscribed_lists(
 
     let list_ids: std::collections::BTreeSet<i32> =
         source_rows.iter().map(|row| row.get(0)).collect();
+    let mut appended_any = false;
 
     if !list_ids.is_empty() {
         let candidate_list_ids: Vec<i32> = list_ids.into_iter().collect();
@@ -863,6 +814,7 @@ async fn extend_adopted_issues_to_subscribed_lists(
             }
 
             if !appended.is_empty() {
+                appended_any = true;
                 // #6509: backfill legacy (source-linked, unlinked) lists BEFORE
                 // the append INSERT so the fingerprint covers pre-release
                 // entries only; released issues never enter the definition.
@@ -901,32 +853,14 @@ async fn extend_adopted_issues_to_subscribed_lists(
                 )
                 .await
                 .map_err(db::query_error)?;
-
-                // Validate the complete projected graph once. Any cycle or invalid
-                // reference rolls back the caller's whole source transaction.
-                let inputs = crate::option_inputs::load_inputs_in_transaction(
-                    tx,
-                    AuthenticatedUser::from_id(user_id),
-                )
-                .await?;
-                let list_names: std::collections::BTreeMap<i32, String> = inputs
-                    .lists
-                    .iter()
-                    .map(|list| (list.list_id, list.name.clone()))
-                    .collect();
-                crate::reading_constraints::ValidatedReadingInputs::new(
-                    inputs.clone(),
-                    &list_names,
-                )
-                .map_err(|e| ApiError::Unprocessable(format!("cycle validation failed: {e:?}")))?;
             }
         }
     }
 
-    Ok(())
+    Ok(appended_any)
 }
 
-type SourceTxOutcome = Result<(i64, i64, i64, i64, i64, i64, i64, i64, bool), ApiError>;
+type SourceTxOutcome = Result<(i64, i64, i64, i64, i64, i64, i64, i64, bool, bool), ApiError>;
 
 #[utoipa::path(
     post,
@@ -1242,8 +1176,23 @@ async fn sync_released_issues_for_user_with_rosters(
                     .and_then(|r| r.get::<_, Option<bool>>(0))
                     .unwrap_or(false);
                 if !source_current {
-                    return Ok((0, 0, 0, 0, 0, 0, 0, 0, true)); // skipped
+                    return Ok((0, 0, 0, 0, 0, 0, 0, 0, true, false)); // skipped
                 }
+
+                // Re-read durable collection exclusions under the per-reader
+                // lock. A stop-reading or explicit collection exclusion committed
+                // after the pre-lock fast check above must never let this source
+                // create issues or extend its lists. Manual Queue shelving writes
+                // no collection_exclusions row and is not covered by this guard.
+                let tx_exclusions = load_release_exclusions(&tx, user_id).await?;
+                if tx_exclusions.excludes_source(source.thread_id, volume_id) {
+                    return Ok((0, 0, 0, 0, 0, 0, 0, 0, true, true));
+                }
+                let before_graph = crate::option_inputs::load_inputs_in_transaction(
+                    &tx,
+                    AuthenticatedUser::from_id(user_id),
+                )
+                .await?;
 
                 let mut source_issues_checked: i64 = 0;
                 let mut source_future_skips: i64 = 0;
@@ -1254,6 +1203,7 @@ async fn sync_released_issues_for_user_with_rosters(
                 let mut source_reused: i64 = 0;
                 let mut source_conflicts: i64 = 0;
                 let mut created_any = false;
+                let mut mapping_changed = false;
 
                 #[derive(Clone)]
                 struct ReleasableIssue {
@@ -1321,6 +1271,7 @@ async fn sync_released_issues_for_user_with_rosters(
                             let ext_url = external_url_from_row(row, &issue_id_str);
                             let metadata = issue_metadata_from_row(row);
                             let identity_id = upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
+                            mapping_changed = true;
                             if existing_by_identity.is_none() {
                                 ensure_confirmed_issue_mapping(&tx, eid, identity_id).await?;
                             }
@@ -1335,7 +1286,7 @@ async fn sync_released_issues_for_user_with_rosters(
                                 }
                                 Some(_) => {}
                             }
-                            let excluded = exclusions.issue_ids.contains(&eid) || exclusions.thread_ids.contains(&source.thread_id);
+                            let excluded = tx_exclusions.excludes_issue(eid, source.thread_id);
                             if excluded {
                                 source_excluded_issues += 1;
                             } else {
@@ -1385,12 +1336,13 @@ async fn sync_released_issues_for_user_with_rosters(
                             let metadata = issue_metadata_from_row(&item.row);
                             let identity_id = upsert_external_issue_identity(&tx, &item.cv_issue_id, ext_url.as_deref(), &metadata).await?;
                             ensure_confirmed_issue_mapping(&tx, *issue_id, identity_id).await?;
+                            mapping_changed = true;
                             adopted_for_extension.push(*issue_id);
                         }
                     }
                 }
 
-                if !adopted_for_extension.is_empty() {
+                let appended_any = if !adopted_for_extension.is_empty() {
                     // Extend every enabled sibling source in one bounded, set-based
                     // pass so roster size does not multiply source/list/graph queries.
                     extend_adopted_issues_to_subscribed_lists(
@@ -1400,15 +1352,45 @@ async fn sync_released_issues_for_user_with_rosters(
                         source.external_identity_id,
                         &adopted_for_extension,
                     )
-                    .await?;
+                    .await?
+                } else {
+                    false
+                };
+
+                if created_any || appended_any || mapping_changed {
+                    // Validate the actual before/after graph: a newly introduced
+                    // cycle rejects and rolls back this source, while an unrelated
+                    // historical cycle already present does not veto the sync.
+                    // Identity-mapping updates can change volume-exclusion
+                    // evidence even when no issue is created or appended.
+                    if let Err(error) = crate::reading_graph::write_guard::validate_transition(
+                        &tx,
+                        AuthenticatedUser::from_id(user_id),
+                        Some(before_graph),
+                    )
+                    .await
+                    {
+                        return Err(match error {
+                            ApiError::Conflict(msg) => ApiError::Unprocessable(format!(
+                                "cycle validation failed: {msg}"
+                            )),
+                            other => other,
+                        });
+                    }
                 }
 
                 if created_any || source_reused > 0 {
                     recalculate_thread_tracking(&tx, source.thread_id, user_id, created_any).await?;
-                    crate::issue_service::refresh_blocked_threads(&tx, user_id).await?;
+                }
+                if created_any || source_reused > 0 || mapping_changed {
+                    crate::stop_reading_support::refresh_blocked_containing_cycles(
+                        &tx,
+                        AuthenticatedUser::from_id(user_id),
+                    )
+                    .await?;
                 }
 
-                Ok((source_issues_checked, source_created, source_reused, source_future_skips, source_unknown_date_skips, source_conflicts, source_issue_failures, source_excluded_issues, false))
+                Ok((source_issues_checked, source_created, source_reused, source_future_skips, source_unknown_date_skips, source_conflicts, source_issue_failures, source_excluded_issues, false, false))
             }
             .await;
 
@@ -1423,6 +1405,7 @@ async fn sync_released_issues_for_user_with_rosters(
                     issue_failures,
                     excluded_issues,
                     skipped,
+                    excluded_source_skip,
                 )) => {
                     report.issues_checked += issues_checked;
                     report.created_issues += created;
@@ -1435,6 +1418,9 @@ async fn sync_released_issues_for_user_with_rosters(
                     if skipped {
                         report.successful_sources += 1;
                         report.skipped_sources += 1;
+                        if excluded_source_skip {
+                            report.excluded_sources += 1;
+                        }
                         tx.rollback().await.map_err(db::query_error)?;
                         continue;
                     }
