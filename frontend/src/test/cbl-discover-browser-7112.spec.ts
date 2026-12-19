@@ -55,7 +55,7 @@ async function openDiscover(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Reading Lists' })).toBeVisible()
   await page.getByRole('link', { name: 'Discover', exact: true }).click()
   await expectSearchParam(page, 'view', 'discover')
-  await expect(page.getByLabel('Search shared lists and sources')).toBeVisible()
+  await expect(page.getByLabel('Search reading lists')).toBeVisible()
 }
 
 test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
@@ -77,7 +77,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
       })
 
       await openDiscover(page)
-      const search = page.getByLabel('Search shared lists and sources')
+      const search = page.getByLabel('Search reading lists')
       await search.focus()
       await page.keyboard.type(SOURCE_NAME)
       await page.keyboard.press('Enter')
@@ -244,7 +244,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     const definitionName = `Relationship List ${suffix}`
 
     await openDiscover(page)
-    const search = page.getByLabel('Search shared lists and sources')
+    const search = page.getByLabel('Search reading lists')
     await search.fill(SOURCE_NAME)
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     const sourceButton = page.getByRole('button', { name: new RegExp(SOURCE_NAME) }).first()
@@ -262,14 +262,21 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
     expect(me.id).toBeGreaterThan(0)
 
     // The catalog has no public create operation: seed one global definition
-    // linked to the ingested fixture source with only its first entry, adopt it
-    // through the UI below, then ask the real relationship endpoint for evidence.
+    // linked to the ingested fixture source with only its first entry, the
+    // creator's live personal original and an adoption, then ask the real
+    // relationship endpoint for evidence.
+    const authoredListId = Number(fixtureSql(`
+      INSERT INTO custom_cbl_lists(user_id, name, mode, created_at, updated_at)
+      VALUES (${me.id}, '${definitionName}', 'strict', NOW(), NOW())
+      RETURNING id;
+    `))
+    expect(authoredListId).toBeGreaterThan(0)
     const definitionId = Number(fixtureSql(`
       INSERT INTO global_cbl_definitions(
-        definition_key, name, authority_user_id, mode, description,
+        definition_key, name, authority_user_id, authority_custom_cbl_list_id, mode, description,
         source_cbl_source_list_id, source_content_hash, source_revision_sha
       )
-      SELECT 'e2e-rel-${suffix}', '${definitionName}', ${me.id}, 'strict',
+      SELECT 'e2e-rel-${suffix}', '${definitionName}', ${me.id}, ${authoredListId}, 'strict',
              'partial overlap fixture', l.id, l.content_hash, l.revision_sha
       FROM cbl_source_lists l WHERE l.id = ${sourceId}
       RETURNING id;
@@ -282,12 +289,23 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
       WHERE e.list_id = ${sourceId} AND e.external_issue_identity_id IS NOT NULL
       ORDER BY e.position
       LIMIT 1;
+      INSERT INTO global_cbl_definition_adoptions(definition_id, user_id, custom_cbl_list_id, adopted_at)
+      VALUES (${definitionId}, ${me.id}, ${authoredListId}, NOW());
     `)
 
     await page.goto(
       `/reading-lists?view=discover&q=${encodeURIComponent(definitionName)}`,
       { waitUntil: 'domcontentloaded' },
     )
+    // The shared panel starts collapsed (#7355 / A2): reveal it before reading
+    // its empty state or adopting rows.
+    await page.getByRole('button', { name: 'Show shared lists' }).click()
+    // A followed or authored order is hidden until Include my lists. Waiting
+    // for the rendered empty state proves the filtered response arrived, so
+    // the zero-count assertion cannot pass before the catalog renders.
+    await expect(page.getByText('No matching shared lists.')).toBeVisible()
+    await expect(page.getByRole('article', { name: definitionName })).toHaveCount(0)
+    await page.getByLabel('Include my lists').check()
     const card = page.getByRole('article', { name: definitionName })
     await expect(card).toBeVisible()
     await expect(card).toContainText('Created by you')
@@ -384,7 +402,7 @@ test.describe('Reading Lists CBL discovery and reading CTA (#7112)', () => {
 
     const ledger = startRequestLedger(page)
     await openDiscover(page)
-    const search = page.getByLabel('Search shared lists and sources')
+    const search = page.getByLabel('Search reading lists')
 
     // Friendly title fallback from the source filename; raw directory, metadata
     // tags and the .cbl extension stay out of the results.
