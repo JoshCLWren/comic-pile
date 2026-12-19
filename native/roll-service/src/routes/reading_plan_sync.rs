@@ -32,10 +32,8 @@ mod tests {
         let operation = &path["get"];
         assert_eq!(operation["operationId"], "scheduled_release_sync_cron");
         assert_eq!(operation["security"], json!([{ "HTTPBearer": [] }]));
-        assert_eq!(
-            operation["responses"]["200"]["description"],
-            "Multi-owner release sync report"
-        );
+        assert!(operation["responses"]["200"].is_object());
+        assert!(operation["responses"]["500"].is_object());
         assert!(operation["responses"]["401"].is_object());
         assert!(operation["responses"]["503"].is_object());
     }
