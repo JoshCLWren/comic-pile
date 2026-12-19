@@ -134,6 +134,20 @@ async fn set_mode(state: &Arc<AppState>, user: &Reader, path: &str, mode: &str) 
     result
 }
 
+async fn roll_offers(state: &Arc<AppState>, reader: &Reader, issue_id: i32) -> bool {
+    let (status, roll) = authed(
+        state,
+        "GET",
+        "/api/v2/roll/eligible-issue-ids",
+        reader,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{roll}");
+    let eligible = roll["issue_ids"].as_array().unwrap();
+    eligible.contains(&json!(issue_id))
+}
+
 #[tokio::test]
 async fn concurrent_template_metadata_and_reader_edits_leave_both_personal_modes_independent() {
     let (state, _guard) = setup().await;
@@ -141,6 +155,21 @@ async fn concurrent_template_metadata_and_reader_edits_leave_both_personal_modes
     let adopter = register(&state, "mode-adopter").await;
     let other = register(&state, "mode-other").await;
     seed_world(&state, owner.id, adopter.id, other.id).await;
+    // Each reader's third issue is an independent series frontier in loose mode.
+    // Otherwise natural series ordering would mask a leaked strict list mode.
+    let conn = state.pool.get().await.unwrap();
+    conn.batch_execute(
+        "INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position,
+                              status, total_issues, created_at)
+         SELECT id + 3, user_id, 'Independent series', 'Comic', 1, 44, 'active', 1, NOW()
+         FROM threads WHERE id IN (6101, 6102);
+         UPDATE issues SET thread_id = thread_id + 3, position = 1 WHERE id IN (7103, 7203);
+         UPDATE threads SET total_issues = 2, issues_remaining = CASE id WHEN 6101 THEN 2 ELSE 1 END
+         WHERE id IN (6101, 6102);",
+    )
+    .await
+    .unwrap();
+    drop(conn);
     let template = format!("/api/v2/globalCblDefinitions/{SOURCE_DEF}");
     let (status, adopted) = authed(
         &state,
@@ -173,6 +202,8 @@ async fn concurrent_template_metadata_and_reader_edits_leave_both_personal_modes
         assert_eq!(status, StatusCode::OK, "{view}");
         assert_eq!(view["mode"], expected, "{view}");
     }
+    assert!(roll_offers(&state, &owner, 7103).await);
+    assert!(!roll_offers(&state, &adopter, 7203).await);
     set_mode(&state, &owner, owner_path, "strict").await;
     let (status, unchanged) = authed(&state, "GET", &path, &adopter, None).await;
     assert_eq!(status, StatusCode::OK, "{unchanged}");
@@ -182,4 +213,6 @@ async fn concurrent_template_metadata_and_reader_edits_leave_both_personal_modes
     let (status, independent) = authed(&state, "GET", owner_path, &owner, None).await;
     assert_eq!(status, StatusCode::OK, "{independent}");
     assert_eq!(independent["mode"], "strict");
+    assert!(!roll_offers(&state, &owner, 7103).await);
+    assert!(roll_offers(&state, &adopter, 7203).await);
 }
