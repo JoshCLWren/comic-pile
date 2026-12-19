@@ -239,8 +239,8 @@ pub async fn seed_sync_fixture(state: &AppState, user_id: i32, issue_two: bool) 
               INSERT INTO custom_cbl_entries \
                 (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped) \
               VALUES ({SYNC_LIST}, {SYNC_ISSUE_1}, 7, NOW(), FALSE, 'none', FALSE); \
-              INSERT INTO reading_plan_release_sources \
-                (id, custom_cbl_list_id, thread_id, external_identity_id, \
+              INSERT INTO thread_release_follows \
+                (id, append_list_id, thread_id, external_identity_id, \
                  enabled, created_at, updated_at) \
               VALUES ({SYNC_SOURCE}, {SYNC_LIST}, {SYNC_THREAD}, {SERIES_IDENTITY}, TRUE, NOW(), NOW()); \
               {issue_two_sql}"
