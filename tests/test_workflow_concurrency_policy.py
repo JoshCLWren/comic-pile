@@ -67,11 +67,13 @@ def test_deploy_production_never_cancels_an_in_flight_deploy() -> None:
     assert deploy["cancel-in-progress"] is False
 
 
-def test_status_pages_retains_queued_deploys_without_cancelling() -> None:
-    """A queued push refresh keeps its Pages deployment; running deploys stay."""
+def test_status_pages_keeps_push_deploys_and_cancels_superseded_refreshes() -> None:
+    """Every push run keeps its Pages deployment; refresh runs collapse to newest."""
     concurrency = _workflow("factory-status-pages.yml")["concurrency"]
-    assert concurrency["queue"] == "max"
-    assert concurrency["cancel-in-progress"] is False
+    group = str(concurrency["group"])
+    assert "github.event_name == 'push'" in group
+    assert "github.sha" in group
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name != 'push' }}"
 
 
 def test_reconciler_never_cancels_durable_issue_writes() -> None:
