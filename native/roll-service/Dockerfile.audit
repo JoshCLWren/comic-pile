@@ -11,6 +11,8 @@ COPY native/roll-service/Cargo.toml ./native/roll-service/
 # build.rs derives the route registration from src/routes and must be present
 # in this staged context for the crate to compile.
 COPY native/roll-service/build.rs ./native/roll-service/
+# build.rs also declares the build_module_scan module source next to it.
+COPY native/roll-service/build_module_scan.rs ./native/roll-service/
 COPY native/roll-service/src/ ./native/roll-service/src/
 # Cargo loads every workspace member's manifest and target sources before
 # building the service. The migration crate's binary/SQL are not needed here.

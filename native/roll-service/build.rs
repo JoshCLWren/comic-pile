@@ -28,6 +28,8 @@
 //! build-script convention allows expect/unwrap here (see the root build.rs).
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod build_module_scan;
+
 use std::{collections::BTreeMap, env, fs, path::Path};
 
 /// One lexical token of a route-family source file. Comments, string and
@@ -488,4 +490,9 @@ fn main() {
     fs::write(&dest, out).expect("write routes_generated.rs");
     println!("cargo:rustc-env=ROUTES_GENERATED_SRC={}", dest.display());
     println!("cargo:rerun-if-changed=src/routes");
+
+    // The same directory-scan derivation for crate-root modules (see
+    // build_module_scan.rs): `lib.rs` includes the generated list, so
+    // adding a module file under `src/` needs no edit there.
+    build_module_scan::generate_top_level_modules(Path::new(&out_dir));
 }
