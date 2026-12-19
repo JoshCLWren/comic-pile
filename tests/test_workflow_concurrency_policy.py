@@ -76,6 +76,13 @@ def test_status_pages_keeps_push_deploys_and_cancels_superseded_refreshes() -> N
     assert concurrency["cancel-in-progress"] == "${{ github.event_name != 'push' }}"
 
 
+def test_status_pages_has_no_dispatcher_completion_trigger() -> None:
+    """The 15m schedule covers freshness; the dispatcher-completion trigger was redundant."""
+    workflow = _workflow("factory-status-pages.yml")
+    triggers = workflow[True] if True in workflow else workflow["on"]
+    assert "workflow_run" not in triggers
+
+
 def test_reconciler_never_cancels_durable_issue_writes() -> None:
     """Label writes and Greptile cooldown ingests are durable, so runs never cancel."""
     concurrency = _workflow("factory-issue-pr-state-reconciler.yml")["concurrency"]
