@@ -186,6 +186,9 @@ async function runThrow(
     }
   }
   expect(settledIndex, `throw to face ${targetFace} must settle within the envelope`).toBeGreaterThan(0)
+  const firstSpin = samples.findIndex((sample) => sample.motion === 'spin')
+  const maxX = Math.max(...samples.map((sample) => Math.abs(sample.position[0])))
+  console.log(`THROWLOG face=${targetFace} firstSpinStep=${firstSpin} settledStep=${settledIndex} maxX=${maxX.toFixed(4)}`)
   if (probe) await probe(samples[settledIndex], 'settled')
   return { samples, settledIndex }
 }
