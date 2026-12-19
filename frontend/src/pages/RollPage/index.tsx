@@ -743,7 +743,7 @@ export default function RollPage() {
                       transition.beginSettledPresentation(token, face, signal)
                     }}
                     reducedMotion={reducedMotion}
-                    presentationFace={hasRolled ? transition.reverseTargetFace : null}
+                    presentationFace={transition.reverseTargetFace}
                     announcement={actions.landingAnnouncement}
                     onRoll={(launch) => {
                       resetSettleSignal()
