@@ -474,6 +474,7 @@ for (const viewport of VIEWPORTS) {
       // Face 5 is a typed Roll Again face on the actions fixture; the special
       // symbol is painted into the GPU atlas, not the DOM art layer.
       const root = await openPlayground(page, { sides: 6, face: 5, fixture: 'actions' })
+      console.log(`ENVCHK random=${await page.evaluate(() => Math.random())} restRot=${(await samplePose(page, 0)).rotation.join(',')}`)
 
       await page.clock.install()
       const now = await page.evaluate(() => Date.now())
