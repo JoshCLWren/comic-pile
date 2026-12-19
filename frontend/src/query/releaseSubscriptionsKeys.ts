@@ -6,6 +6,4 @@ export const releaseSubscriptionsKeys = {
   candidates: (listId: number) =>
     ['releaseSubscriptions', 'candidates', listId] as const,
   syncStatus: () => ['releaseSubscriptions', 'syncStatus'] as const,
-  threadFollow: (threadId: number) =>
-    ['releaseSubscriptions', 'threadFollow', threadId] as const,
 }
