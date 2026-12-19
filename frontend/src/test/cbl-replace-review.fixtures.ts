@@ -40,10 +40,19 @@ export async function getFirstIssueId(page: Page, threadId: number): Promise<num
   return data.issues[0].id
 }
 
-/** Open the Reading Lists editor, which hosts the custom CBL builder (#3678). */
+/** Open the focused new-list builder from the Reading Lists Following view (#7357). */
 export async function openReadingListEditor(page: Page): Promise<void> {
   await page.goto('/reading-lists', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: /^Reading Lists$/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Create custom list' }).click()
+  await expect(page.getByLabel('New custom CBL name')).toBeVisible()
+}
+
+/** Open the canonical editor for one existing Reading List by its exact ID. */
+export async function openReadingListDetail(page: Page, listId: number): Promise<void> {
+  await page.goto(`/reading-lists/${listId}`, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
+  await expect(page.getByLabel('Search issues for custom CBL')).toBeVisible()
 }
 
 export type ReadingListResponse = {
