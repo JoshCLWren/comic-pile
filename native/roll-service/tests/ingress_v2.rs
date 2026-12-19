@@ -405,7 +405,11 @@ async fn cbl_adoption_paths_reach_rust_ingress_and_never_hit_json_404() {
             "{method} {uri} must reach Rust dispatch, not the 404 fallback, got {}",
             response.status()
         );
-        assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust", "{method} {uri} runtime header");
+        assert_eq!(
+            response.headers()["x-comicpile-api-runtime"],
+            "rust",
+            "{method} {uri} runtime header"
+        );
         let bytes = to_bytes(response.into_body(), 8192)
             .await
             .expect("body bytes");
