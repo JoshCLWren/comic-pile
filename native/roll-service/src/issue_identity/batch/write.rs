@@ -132,5 +132,24 @@ pub(super) async fn confirm(tx: &impl DbExec, pairs: &[(i32, i32)]) -> Result<()
     )
     .await
     .map_err(failure)?;
+    // CBL adoption is a bulk writer, but it must still reuse the canonical
+    // ComicVine identity created by the shared correction/import paths.  Do
+    // not create or revive a global decision here: ordinary readers may attach
+    // an existing confirmed identity, while unresolved identities remain
+    // unresolved.  Keeping this set-based and in the caller's transaction also
+    // makes the personal mapping and canonical pointer atomic.
+    tx.run_execute(
+        "UPDATE issues i SET global_issue_mapping_id = g.id
+         FROM unnest($1::int[], $2::int[]) AS pair(issue_id, external_identity_id)
+         JOIN external_identities e ON e.id = pair.external_identity_id
+         JOIN global_comicvine_issue_mappings g
+           ON g.external_identity_id = e.id AND g.status = 'confirmed'
+         WHERE i.id = pair.issue_id
+           AND e.provider = 'comicvine' AND e.entity_type = 'issue'
+           AND i.global_issue_mapping_id IS NULL",
+        &[&ids, &external],
+    )
+    .await
+    .map_err(failure)?;
     Ok(())
 }

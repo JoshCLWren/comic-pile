@@ -4409,6 +4409,18 @@ mod guard_db_tests {
             )
             .await
             .expect("seed issue identities");
+            tx.execute(
+                "INSERT INTO global_comicvine_issue_mappings
+                 (identity_key, external_identity_id, edition_key, series_mapping_id,
+                  publisher_key, volume_key, issue_number_key, status, provenance_source,
+                  created_at, updated_at)
+                 VALUES ('identity:comicvine:issue:1', 10001,
+                         'issue-edition:comicvine:1', NULL, '', '', '1',
+                         'confirmed', 'test', NOW(), NOW())",
+                &[],
+            )
+            .await
+            .expect("seed reusable global identity");
             let planned: Vec<_> = (1..=size)
                 .map(|n| {
                     json!({
@@ -4435,6 +4447,15 @@ mod guard_db_tests {
             .await
             .unwrap_or_else(|_| panic!("failed to materialize {size} entries"));
             assert_eq!(result.created_positions.len(), size as usize);
+            let reused_pointer: Option<i32> = tx
+                .query_one(
+                    "SELECT global_issue_mapping_id FROM issues WHERE id = $1",
+                    &[&result.adopted_issue_ids[0]],
+                )
+                .await
+                .expect("read reused global pointer")
+                .get(0);
+            assert!(reused_pointer.is_some(), "bulk adoption must reuse confirmed global identity");
             assert!(
                 counted.count() <= ADOPTION_MATERIALIZE_MAX_STATEMENTS,
                 "{size} entries took {} statements",
