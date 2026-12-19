@@ -17240,6 +17240,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "deferred_sources": {
+            "description": "Enabled sources not attempted because the run's deadline arrived first.\nThey are the least recently synced, so the next run starts with them.",
+            "format": "int64",
+            "type": "integer"
+          },
           "enabled_sources": {
             "format": "int64",
             "type": "integer"
@@ -17289,6 +17294,10 @@
           "total_sources": {
             "format": "int64",
             "type": "integer"
+          },
+          "truncated": {
+            "description": "True when the deadline stopped the run before every source was tried.",
+            "type": "boolean"
           },
           "unknown_date_skips": {
             "format": "int64",
@@ -21273,7 +21282,7 @@
     },
     "/api/v2/cblOccurrences": {
       "get": {
-        "operationId": "list_cbl_occurrences_documentation",
+        "operationId": "list_cbl_occurrences",
         "parameters": [
           {
             "description": "comicvine_issue_id=<id> or a bare Comic Vine issue id",
@@ -21350,7 +21359,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only occurrence List operation.",
+        "summary": "`GET /api/v2/cblOccurrences` — bounded exact Comic Vine issue lookup.",
         "tags": [
           "cbl-sources"
         ],
@@ -21359,7 +21368,7 @@
     },
     "/api/v2/cblSources": {
       "get": {
-        "operationId": "list_cbl_sources_documentation",
+        "operationId": "list_cbl_sources",
         "parameters": [
           {
             "description": "folder=<path> browse, q=<term>/bare term search, or all for the whole catalog",
@@ -21427,7 +21436,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only List operation for the canonical source collection.",
+        "summary": "`GET /api/v2/cblSources` — AIP-132 List over discovery and folder browse.",
         "tags": [
           "cbl-sources"
         ],
@@ -21436,7 +21445,7 @@
     },
     "/api/v2/cblSources/{source_id}": {
       "get": {
-        "operationId": "get_cbl_source_documentation",
+        "operationId": "get_cbl_source",
         "parameters": [
           {
             "description": "Shared catalog source list id",
@@ -21496,7 +21505,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only standard Get operation.",
+        "summary": "`GET /api/v2/cblSources/{source_id}` — AIP-121 standard Get.",
         "tags": [
           "cbl-sources"
         ],
@@ -21729,7 +21738,7 @@
     },
     "/api/v2/cblSources:compare": {
       "post": {
-        "operationId": "compare_cbl_sources_v2_documentation",
+        "operationId": "compare_cbl_sources",
         "parameters": [
           {
             "description": "Maximum ranked candidates, 1-100 (default 50)",
@@ -21777,7 +21786,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only compare custom method.",
+        "summary": "`POST /api/v2/cblSources:compare` — AIP-136 stateless collection custom\nmethod. Reuses the shared v1 comparison implementation so the ranking,\nvalidation and wire response stay identical.",
         "tags": [
           "cbl-sources"
         ],
@@ -23326,10 +23335,13 @@
         "operationId": "scheduled_release_sync_cron",
         "responses": {
           "200": {
-            "description": "Multi-owner release sync report"
+            "description": "Multi-owner release sync report: every enabled source attempted, none failed"
           },
           "401": {
             "description": "Missing or invalid CRON_SECRET bearer"
+          },
+          "500": {
+            "description": "Release sync report with failed sources or owners, or deferred work"
           },
           "503": {
             "description": "Cron secret not configured or database unavailable"
