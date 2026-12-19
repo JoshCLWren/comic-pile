@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { test, expect, type Page } from '@playwright/test'
+import { isNumber, isObject } from '../utils/runtimeChecks'
 import { authHeaders, createThread, getAuthToken, gotoRollPage, loginUser, registerUser } from './helpers'
+import { adoptDefinition } from './sharedDefinitionAdoption.fixtures'
 
 // The catalog has no public create operation. Seed only the canonical identity
 // and definition in the isolated Chromium database; both adoptions use HTTP.
@@ -49,20 +51,26 @@ test('two readers adopt one order, keep personal choices through edits and leave
     `))
     expect(id).toBeGreaterThan(0)
     const path = `/api/v2/globalCblDefinitions/${id}`
-    async function adopt(reader: Page) {
-      await reader.goto('/reading-lists')
-      // Discovery is reader-initiated: reveal the shared catalog before reading it.
-      await reader.getByRole('link', { name: 'Discover', exact: true }).click()
-      const card = reader.getByRole('article', { name })
-      await expect(card).toContainText('Not adopted')
-      await card.getByRole('button', { name: 'Adopt' }).click()
-      await expect(card).toContainText('Adopted · 1 mapped')
-      await card.getByRole('link', { name: 'Open my list' }).click()
-      await expect(reader.getByRole('list', { name: 'Shared order' })).toBeVisible()
-      return Number(reader.url().split('/').pop())
-    }
-    const first = await adopt(page)
-    const second = await adopt(other)
+    await page.goto('/reading-lists')
+    await page.getByRole('link', { name: 'Discover', exact: true }).click()
+    const authorCard = page.getByRole('article', { name })
+    await expect(authorCard).toContainText('Created by you')
+    await expect(authorCard.getByRole('button', { name: /Adopt|Remove/ })).toHaveCount(0)
+    const authorAdoption = await page.request.post(`/api/v2/globalCblDefinitions/${id}/adoptions`, { headers: await authHeaders(page) })
+    expect(authorAdoption.ok(), await authorAdoption.text()).toBe(true)
+    // The adopt response is decoded as JSON and narrowed with runtime checks:
+    // the list id is read only after it proves to be a positive safe integer.
+    const adoptionBody: unknown = await authorAdoption.json()
+    const rawFirst = isObject(adoptionBody) ? adoptionBody.custom_cbl_list_id : null
+    const first = isNumber(rawFirst) ? rawFirst : Number.NaN
+    expect(Number.isSafeInteger(first) && first > 0).toBe(true)
+    await page.goto('/reading-lists')
+    await page.getByRole('link', { name: 'Discover', exact: true }).click()
+    const followedAuthorCard = page.getByRole('article', { name })
+    await expect(followedAuthorCard).toContainText('Following')
+    await followedAuthorCard.getByRole('link', { name: 'Open my list' }).click()
+    await expect(page.getByRole('list', { name: 'Shared order' })).toBeVisible()
+    const second = await adoptDefinition(other, name)
     expect(second).not.toBe(first)
     expect(Number.isSafeInteger(second)).toBe(true)
     await expect(other.getByText(/Only the author can edit/)).toBeVisible()
@@ -103,11 +111,16 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await expect(other.getByText(`comicvine:a-${stamp}`, { exact: false })).toBeVisible()
     expect(snapshot()).toBe(before)
     expect(await Promise.all([history(page), history(other)])).toEqual(histories)
+    await other.goto(`/reading-lists/${second}`)
+    await other.getByRole('button', { name: 'Delete', exact: true }).click()
+    const deleteDialog = other.getByTestId('delete-custom-cbl-dialog')
+    await deleteDialog.getByRole('button', { name: 'Delete custom CBL' }).click()
+    await expect(deleteDialog).toBeHidden()
     await other.goto('/reading-lists')
     await other.getByRole('link', { name: 'Discover', exact: true }).click()
     const card = other.getByRole('article', { name: `${name} revised` })
-    await card.getByText('Remove my adoption').click()
-    await expect(card).toContainText('Not adopted')
+    await expect(card.getByRole('button', { name: 'Preview' })).toBeVisible()
+    await expect(card.getByRole('link', { name: 'Open my list' })).toHaveCount(0)
     expect(await (await page.request.get(path, { headers })).json()).toMatchObject({ adopter_count: 1, my_custom_cbl_list_id: first, name: `${name} revised` })
     await page.reload()
     // A cold editor load reads no catalog page, so the reader asks for the shared view.
@@ -131,6 +144,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
 
   await page.goto('/reading-lists')
   await expect(page).toHaveURL(/\/reading-lists$/)
+  await page.getByRole('button', { name: 'Create custom list' }).click()
   await page.getByLabel('New custom CBL name').fill(name)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
@@ -166,13 +180,12 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
   await expect(page.locator('section[aria-labelledby="custom-cbl-heading"]').getByRole('status')).toContainText('Custom CBL saved.')
 
   await page.goto('/queue')
-  await page.goto('/reading-lists')
-  await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(firstId))
+  await page.goto(`/reading-lists/${firstId}`)
   await expect(page).toHaveURL(new RegExp(`/reading-lists/${firstId}$`))
   await expect(ordered.getByTestId('reading-list-entry').nth(0)).toContainText(series[0])
   await expect(ordered.getByTestId('reading-list-entry').nth(1)).toContainText(series[1])
   await expect(page.getByRole('radio', { name: /^Loose/ })).toBeChecked()
-  await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(secondId))
+  await page.goto(`/reading-lists/${secondId}`)
   await expect(page).toHaveURL(new RegExp(`/reading-lists/${secondId}$`))
   await expect(page.getByRole('radio', { name: /^Strict/ })).toBeChecked()
   await page.reload()
@@ -183,8 +196,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     const freshPage = await fresh.newPage()
     await freshPage.goto('/login')
     await loginUser(freshPage, reader)
-    await freshPage.goto('/reading-lists')
-    await freshPage.getByLabel('Custom CBL', { exact: true }).selectOption(String(firstId))
+    await freshPage.goto(`/reading-lists/${firstId}`)
     await expect(freshPage.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
     await expect(freshPage.getByRole('radio', { name: /^Loose/ })).toBeChecked()
     const restored = freshPage.getByRole('list', { name: 'Custom CBL ordered issues' })
@@ -204,6 +216,7 @@ test('standalone saved Reading Lists can be reopened by stable ID across session
     const otherPage = await isolated.newPage()
     await registerUser(otherPage, other)
     await otherPage.goto('/reading-lists')
+    await otherPage.getByRole('button', { name: 'Create custom list' }).click()
     await otherPage.getByLabel('New custom CBL name').fill(name)
     await otherPage.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(otherPage).toHaveURL(/\/reading-lists\/\d+$/)
@@ -242,6 +255,7 @@ test('comic reading-order references open the exact saved list by id', async ({ 
 
   async function createList(issueTitles: string[], mode?: 'strict'): Promise<number> {
     await page.goto('/reading-lists')
+    await page.getByRole('button', { name: 'Create custom list' }).click()
     await page.getByLabel('New custom CBL name').fill(name)
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(page).toHaveURL(/\/reading-lists\/\d+$/)
@@ -362,6 +376,7 @@ test('Roll reading boundaries follow the exact Reading List id from a comic', as
   const thread = await createThread(page, { title, issues_remaining: 1, total_issues: 1 })
 
   await page.goto('/reading-lists')
+  await page.getByRole('button', { name: 'Create custom list' }).click()
   await page.getByLabel('New custom CBL name').fill(name)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page).toHaveURL(/\/reading-lists\/\d+$/)

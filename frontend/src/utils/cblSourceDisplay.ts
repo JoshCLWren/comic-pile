@@ -13,17 +13,33 @@ function normalizedPath(value: string): string {
   return value.trim().replace(/\\/g, '/')
 }
 
-/**
- * Remove leading metadata tags such as `[Marvel] [2024-2026]` from a title.
- *
- * CBL list names often carry publisher and coverage tags before the
- * reading-order title. The default view shows the title, not the tags.
- *
- * @param value - A list title or filename.
- * @returns The title without its leading bracketed metadata tags.
- */
-function stripMetadataTags(value: string): string {
-  return value.replace(/^(\[[^\]]+\]\s*)+/, '').trim()
+/** Separate recognized catalog metadata without discarding authored volume or order variants. */
+function catalogTitleParts(value: string) {
+  const context: string[] = []
+  const title = value.replace(/^(?:\[(?:DC|Marvel|Image|Dark Horse|IDW|BOOM!|\d{4}(?:[-–]\d{4})?)\]\s*)+/i, (tags) => {
+    for (const tag of tags.trim().split(/\]\s*\[/)) {
+      context.push(tag.replace(/^\[|\]$/g, '').replace(/^(\d{4})-(\d{4})$/, '$1–$2'))
+    }
+    return ''
+  }).trim()
+  // This subtitle is known. Other underscores are not reliable punctuation.
+  return {
+    title: title.replace(/^Supergirl_ Woman of Tomorrow\b/, 'Supergirl: Woman of Tomorrow'),
+    context: context.join(' · '),
+  }
+}
+
+export function ownedListTitle(list: { name: string; catalog_name?: string | null }) {
+  if (list.catalog_name !== list.name) return { title: list.name, context: '' }
+  return {
+    title: displayCblSourceTitle(list.name, '') ?? list.name,
+    context: catalogTitleParts(list.name).context,
+  }
+}
+
+export function readerDescription(description: string | null | undefined) {
+  if (!description?.trim() || /^Preserved from existing Reading Plan \d+; owned issue references only(?:[.;,…\s]|$)/.test(description)) return null
+  return description
 }
 
 /**
@@ -56,7 +72,7 @@ export function displayCblSourceName(sourcePath: string): string | null {
 
   if (!name || name === MIRROR_NAME) return null
 
-  name = stripMetadataTags(name)
+  name = catalogTitleParts(name).title
 
   if (!name) return null
 
@@ -95,7 +111,7 @@ export function displayCblSourceTitle(
     return displayCblSourceName(supplied) ?? displayCblSourceName(sourcePath)
   }
   if (supplied) {
-    const title = stripMetadataTags(supplied.replace(/\.cbl$/i, '').trim())
+    const { title } = catalogTitleParts(supplied.replace(/\.cbl$/i, '').trim())
     if (title) return title
   }
   return displayCblSourceName(sourcePath)

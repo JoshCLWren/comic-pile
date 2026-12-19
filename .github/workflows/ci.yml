@@ -212,8 +212,11 @@ jobs:
       contents: read
     env:
       # Growth that already landed on the base branch is upstream, not PR growth
-      # (file-size-ratchet job env, now job-scoped for its folded steps only).
+      # FILE_SIZE_BASE_REF: PR's base SHA (for PR-specific growth comparison)
+      # FILE_SIZE_MAIN_REF: current main (for stale-base fix when main has grown
+      # since PR was created)
       FILE_SIZE_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+      FILE_SIZE_MAIN_REF: ${{ github.event_name == 'pull_request' && 'origin/main' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
