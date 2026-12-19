@@ -4395,7 +4395,7 @@ mod guard_db_tests {
     async fn adoption_materialization_round_trips_and_rollback() {
         let (state, _guard) = fixture().await;
         let mut conn = db::checkout(&state).await.expect("connection");
-        for size in [234, 500, 1000, 2000] {
+        for size in [234_i32, 500, 1000, 2000] {
             let tx = conn.transaction().await.expect("transaction");
             crate::queue::lock_queue(&tx, 9102)
                 .await
@@ -4447,7 +4447,7 @@ mod guard_db_tests {
             .await
             .unwrap_or_else(|_| panic!("failed to materialize {size} entries"));
             assert_eq!(result.created_positions.len(), size as usize);
-            let (reused_pointer, canonical_id): (Option<i32>, i32) = tx
+            let reused_row = tx
                 .query_one(
                     "SELECT i.global_issue_mapping_id, g.id
                      FROM issues i
@@ -4457,8 +4457,9 @@ mod guard_db_tests {
                     &[&result.adopted_issue_ids[0]],
                 )
                 .await
-                .expect("read reused global pointer")
-                .get(0);
+                .expect("read reused global pointer");
+            let reused_pointer: Option<i32> = reused_row.get(0);
+            let canonical_id: i32 = reused_row.get(1);
             assert_eq!(
                 reused_pointer,
                 Some(canonical_id),
