@@ -245,7 +245,14 @@ describe('shared participation', () => {
       .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { detail: {
         code: 'reading_list_predecessor_confirmation_required', predecessor_changes: [change],
       } } } })
-      .mockResolvedValueOnce({ ...list, mode: 'strict', updated_at: 'v2' })
+      .mockResolvedValueOnce({
+        ...list, mode: 'strict', updated_at: 'v2',
+        entries: list.entries.map((entry) => ({
+          ...entry,
+          is_checkpoint: entry.is_checkpoint ?? false,
+          checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids ?? [],
+        })),
+      })
     const authored = vi.spyOn(customCBLApi, 'editDefinition')
     authored.mockClear()
     const { client } = setup({ ...shared, is_authority: false })
