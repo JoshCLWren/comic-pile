@@ -30,6 +30,12 @@ export interface Rect {
   height: number
 }
 
+/** A projected point in viewport pixels. */
+export interface ScreenPoint {
+  x: number
+  y: number
+}
+
 const D6_FACE_1 = {
   center: [0, 0, 0.9],
   normal: [0, 0, 1],
@@ -59,7 +65,7 @@ function rotate(p: number[], rotation: number[]): number[] {
   return [qx, a * py - b * qz, b * py + a * qz]
 }
 
-function referencePoint(marker: { x: number; y: number }, pose: { rotation: number[]; position: number[]; rect: Rect }): { x: number; y: number } {
+function referencePoint(marker: { x: number; y: number }, pose: { rotation: number[]; position: number[]; rect: Rect }): ScreenPoint {
   // 400x600 portrait, CSS object-fit: cover, object-position: center top.
   const scale = Math.max(D6_FACE_1.width / 400, D6_FACE_1.height / 600)
   const u = D6_FACE_1.left + D6_FACE_1.width / 2 + (marker.x - 200) * scale
@@ -94,11 +100,12 @@ export function samplePose(page: Page, at: number): Promise<PoseSample> {
     const canvas = node.querySelector('canvas')
     if (!(stage instanceof HTMLElement) || !canvas) throw new Error('Missing stage or canvas')
     const artVisible = [...node.querySelectorAll<HTMLElement>('.dice-art-layer img')]
-      .filter((image) => image.style.visibility === 'visible')
-      .map((image) => ({
-        face: Number(image.dataset.dieFace ?? -1),
-        rect: image.getBoundingClientRect().toJSON(),
-      }))
+      .flatMap((image) => image.style.visibility === 'visible'
+        ? [{
+            face: Number(image.dataset.dieFace ?? -1),
+            rect: image.getBoundingClientRect().toJSON(),
+          }]
+        : [])
     return {
       at,
       motion: node.getAttribute('data-motion'),

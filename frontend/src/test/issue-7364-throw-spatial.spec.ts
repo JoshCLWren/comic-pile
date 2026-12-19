@@ -178,6 +178,7 @@ for (const viewport of VIEWPORTS) {
       const settled = samples[settledIndex]
       expect(probeCount, 'probe the flight and the settle frame').toBeGreaterThanOrEqual(2)
       for (const probe of probes) {
+        // SAFETY: diceThrowProbe writes one {count, errorPx, onGeometry} record per detected marker into result.
         for (const marker of probe.result as Array<{ count: number; errorPx: number | null; onGeometry: number }>) {
           expect(marker.count, JSON.stringify(probe)).toBeGreaterThan(8)
           expect(marker.errorPx, JSON.stringify(probe)).not.toBeNull()

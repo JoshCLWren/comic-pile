@@ -12,6 +12,9 @@ const VIEWPORT = 200 // jsdom gives the container no layout size
 const FOCAL = VIEWPORT / (2 * Math.tan(25 * Math.PI / 180))
 const SEAM_INSET = 0.93
 
+/** A projected point in viewport pixels. */
+type ScreenPoint = { x: number; y: number }
+
 /** Three.js XYZ Euler rotation, rightmost factor applied first. */
 function rotate(p: readonly number[], rotation: readonly number[]): number[] {
   const [x, y, z] = rotation
@@ -26,7 +29,7 @@ function rotate(p: readonly number[], rotation: readonly number[]): number[] {
 }
 
 /** Independent pinhole projection of a world point, matching the renderer's camera. */
-function projectPoint(world: readonly number[]): { x: number; y: number } {
+function projectPoint(world: readonly number[]): ScreenPoint {
   const [x, y, z] = world
   return {
     x: VIEWPORT / 2 + FOCAL * x / (CAMERA_Z - z),
@@ -134,6 +137,7 @@ export function registerDice3DSettledArtRegression() {
       )
 
       const frames = capture.mock.calls.at(-1)?.[0]
+      // SAFETY: `capture` mocks DiceArtLayer, whose last call returns the art-layer ready promise.
       const ready = capture.mock.results.at(-1)?.value as Promise<void> | undefined
       if (!frames || !ready) throw new Error('Missing art layer face set')
       for (const image of container.querySelectorAll('.dice-art-layer img')) {
