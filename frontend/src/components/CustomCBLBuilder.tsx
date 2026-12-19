@@ -63,6 +63,9 @@ interface CustomCBLBuilderProps {
   lockListSelection?: boolean
   /** Open the standalone list chooser even when no list has been selected. */
   initiallyOpen?: boolean
+  /** Focus creating one brand-new list without the existing-list picker; cancel returns to Following. */
+  newListOnly?: boolean
+  onCancel?: () => void
   /** Standalone routes own the selected list ID, including newly created lists. */
   onListSelected?: (listId: number) => void
   disabled?: boolean
@@ -85,6 +88,7 @@ export default function CustomCBLBuilder({
   initialListId,
   lockListSelection = false,
   initiallyOpen = false,
+  newListOnly = false, onCancel,
   onListSelected,
   disabled = false,
   onPendingChange,
@@ -115,7 +119,7 @@ export default function CustomCBLBuilder({
   // Canonical List routes use the URL as the source of truth so a recovery link
   // back to this same route actually closes the reader and reveals the editor.
   const readerOpen = searchParams.get('view') === 'reader'
-  const [open, setOpen] = useState(initiallyOpen || initialListId !== undefined)
+  const [open, setOpen] = useState(initiallyOpen || newListOnly || initialListId !== undefined)
   const [selectedId, setSelectedId] = useState<number | null>(initialListId ?? null)
   const stopReading = useStopReadingDialog()
   const [loadedListId, setLoadedListId] = useState<number | null>(null)
@@ -184,7 +188,7 @@ export default function CustomCBLBuilder({
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
     queryFn: customCBLApi.list,
-    enabled: open,
+    enabled: open && !newListOnly,
   })
   const detailQuery = useQuery({
     queryKey: selectedId ? queryKeys.customCBLs.detail(selectedId) : queryKeys.customCBLs.detail(0),
@@ -610,7 +614,6 @@ export default function CustomCBLBuilder({
   const searchResults = (issueQuery.trim() === submittedIssueQuery ? issueSearchQuery.data ?? [] : [])
     .filter((candidate) => !entries.some((entry) => entry.issue_id === candidate.issue_id))
     .sort((a, b) => a.series_name.localeCompare(b.series_name) || a.thread_id - b.thread_id)
-
   // Search results have exact owned issue ids. Batch their covers independently
   // of the saved-entry page so no result triggers a per-row fetch. Rows without
   // a canonical id are dropped before the batch so they cannot fabricate one.
@@ -621,9 +624,7 @@ export default function CustomCBLBuilder({
     { enabled: open },
   )
   const searchResultCardsById = indexIssueCards(searchResultCards.data)
-
   // Series IDs are always shown so same-titled series stay distinct and identifiable.
-
   const create = (event: FormEvent) => {
     event.preventDefault()
     if (!newName.trim() || disabled || isPending) return
@@ -833,7 +834,6 @@ export default function CustomCBLBuilder({
       if (url) URL.revokeObjectURL(url)
     }
   }
-
   // Save outcomes belong to the persistent save bar, beside the control that triggered them (#6924).
   const saveBarError = cycleError ?? staleWriteError
     ?? (confirmationChanges === null && saveMutation.error ? messageFor(saveMutation.error, 'Custom CBL operation failed.') : null)
@@ -910,24 +910,25 @@ export default function CustomCBLBuilder({
     <section className="rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3" aria-labelledby="custom-cbl-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 id="custom-cbl-heading" ref={customCBLHeadingRef} tabIndex={-1} className="text-sm font-black text-[var(--theme-text-primary)]">Custom CBLs</h3>
+          <h3 id="custom-cbl-heading" ref={customCBLHeadingRef} tabIndex={-1} className="text-sm font-black text-[var(--theme-text-primary)]">{newListOnly ? 'New custom list' : 'Custom CBLs'}</h3>
           <p className="mt-1 text-xs text-[var(--theme-text-muted)]">Build one personal list of real comics, choose strict, loose, or any-order reading, and add optional waits.</p>
         </div>
-        <button type="button" onClick={() => setOpen((value) => !value)} disabled={disabled || isPending} className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50" aria-expanded={open}>
+        {!newListOnly && <button type="button" onClick={() => setOpen((value) => !value)} disabled={disabled || isPending} className="min-h-10 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold text-[var(--theme-text-primary)] disabled:opacity-50" aria-expanded={open}>
           {open ? 'Close custom CBLs' : 'Create or edit custom CBL'}
-        </button>
+        </button>}
       </div>
 
       {open && (
         <div className="mt-4 space-y-4 border-t border-[var(--theme-border)] pt-4">
           <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
-            <input aria-label="New custom CBL name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="New custom CBL name" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
+            <input autoFocus={newListOnly} aria-label="New custom CBL name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="New custom CBL name" maxLength={200} disabled={disabled || isPending} className="min-h-11 flex-1 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 text-sm text-[var(--theme-text-primary)] disabled:opacity-50" />
             <button type="submit" disabled={!newName.trim() || disabled || isPending} className="min-h-11 rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] disabled:opacity-50">Create</button>
+            {newListOnly && <button type="button" onClick={onCancel} disabled={isPending} className="action-quiet min-h-11 rounded-lg px-4 text-sm font-bold">Cancel</button>}
           </form>
 
           <PreferredDefaultListMode value={preferredDefaultMode ?? DEFAULT_MODE} onChange={savePreferredDefaultMode} />
 
-          {(listsQuery.data?.length ?? 0) > 0 && (
+          {!newListOnly && (listsQuery.data?.length ?? 0) > 0 && (
             <label className="block text-sm font-medium text-[var(--theme-text-primary)]">
               Custom CBL
               <select
