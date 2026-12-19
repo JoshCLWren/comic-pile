@@ -5,9 +5,12 @@ Files over the limit that predate the rule have one record each under
 .file-size-baseline/, holding a cap. A file may never grow past its cap, and a
 new file may never exceed LIMIT. Shrinking never fails: a stale-high cap is only
 reported as a note. Caps are lowered (records deleted once a file is <= LIMIT)
-by `--lower`, run outside PRs, so PRs never edit shared records. Growth already present
-on FILE_SIZE_BASE_REF (default origin/main) is upstream, not PR growth; anything
-beyond that size still fails.
+by `--lower`, run outside PRs, so PRs never edit shared records.
+
+Growth already present on FILE_SIZE_BASE_REF (default origin/main) or
+FILE_SIZE_MAIN_REF (current main branch tip) is upstream, not PR growth;
+anything beyond that size still fails. FILE_SIZE_MAIN_REF is used to handle
+stale PR base refs when main has grown since the PR was created.
 """
 
 from __future__ import annotations
@@ -92,7 +95,7 @@ def base_line_counts(root: Path, ref: str, paths: Iterable[str]) -> dict[str, in
 
     A PR must merge the base branch, so growth that already landed there is not
     attributable to the PR. The reference is resolved once; an unavailable
-    reference yields no allowances and the recorded caps apply unchanged.
+    reference fails closed because skipping it would silently drop the ratchet.
     """
     if not (root / ".git").exists():
         return {}
@@ -102,7 +105,10 @@ def base_line_counts(root: Path, ref: str, paths: Iterable[str]) -> dict[str, in
         check=False,
     )
     if resolved.returncode != 0:
-        return {}
+        raise SystemExit(
+            f"file-size ratchet: cannot resolve ref {ref!r}; fetch the ref or "
+            "set FILE_SIZE_BASE_REF/FILE_SIZE_MAIN_REF to a valid commit"
+        )
     counts: dict[str, int] = {}
     for path in paths:
         shown = subprocess.run(
@@ -119,15 +125,29 @@ def problems(
     found: Mapping[str, int],
     baseline: Mapping[str, int],
     base: Mapping[str, int] | None = None,
+    main: Mapping[str, int] | None = None,
 ) -> list[str]:
-    """Describe every violation of the limit and the baseline ratchet."""
+    """Describe every violation of the limit and the baseline ratchet.
+
+    Args:
+        found: Current file sizes in the working tree.
+        baseline: Recorded caps from .file-size-baseline/.
+        base: Sizes at the PR base SHA (for PR-specific growth comparison).
+        main: Sizes at current main branch (for upstream growth accounting).
+
+    The cap for a file is max(baseline, base, main). This ensures:
+    - PR growth beyond its own baseline/main is detected
+    - Growth already on main (even if baseline is stale) is not attributed to the PR
+    - New files over LIMIT fail regardless of base/main growth
+    """
     upstream = base or {}
+    upstream_main = main or {}
     out: list[str] = []
     for path, lines in sorted(found.items()):
         if lines <= LIMIT:
             continue
         if path in baseline:
-            cap = max(baseline[path], upstream.get(path, 0))
+            cap = max(baseline[path], upstream.get(path, 0), upstream_main.get(path, 0))
             if lines > cap:
                 out.append(f"{path}: {lines} lines, grew past its baseline of {cap}; split it")
         else:
@@ -204,10 +224,12 @@ def main(argv: list[str] | None = None) -> int:
     base = base_line_counts(
         args.root, os.environ.get("FILE_SIZE_BASE_REF", "origin/main"), baseline
     )
+    main_ref = os.environ.get("FILE_SIZE_MAIN_REF")
+    main_counts = base_line_counts(args.root, main_ref, baseline) if main_ref else None
     current = sizes(args.root)
     for note in stale_notes(current, baseline):
         print(note)
-    found = problems(current, baseline, base)
+    found = problems(current, baseline, base, main_counts)
     for line in found:
         print(line, file=sys.stderr)
     return 1 if found else 0

@@ -238,7 +238,7 @@ test.describe('Issue #6721: Reading List index summary projection', () => {
     await expect(gallery.getByText('8 saved lists')).toBeVisible()
     await expect.poll(() => network.cardBodies.length).toBe(1)
 
-    await gallery.getByLabel('Search saved Reading Lists by name').fill('Summary List 3')
+    await gallery.getByLabel('Search lists I follow').fill('Summary List 3')
     await expect(gallery.getByText('1 of 8 lists match')).toBeVisible()
     const listThree = LISTS[2]
     await expect.poll(() => network.cardBodies.length).toBe(2)
