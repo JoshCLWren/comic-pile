@@ -61,7 +61,7 @@ pub(super) async fn lock_corrections(tx: &impl DbExec) -> Result<(), ApiError> {
 }
 
 /// Whether the user is an enabled admin with ComicVine edit authority.
-pub async fn is_editor(tx: &impl DbExec, user_id: i32) -> Result<bool, ApiError> {
+pub(crate) async fn is_editor(tx: &impl DbExec, user_id: i32) -> Result<bool, ApiError> {
     let row = tx
         .run_query_opt(
             "SELECT is_admin AND can_edit_comicvine FROM users WHERE id = $1",
@@ -350,7 +350,7 @@ pub async fn unlink_issue_identity(
 /// Attach an issue to the exact global identity. A confirmed global mapping is
 /// reused without edit permission or reconfirmation; a new or unlinked global
 /// decision is only created or restored by an authorized editor.
-pub async fn attach_issue_identity(
+pub(crate) async fn attach_issue_identity(
     tx: &impl DbExec,
     actor: i32,
     issue_id: i32,
