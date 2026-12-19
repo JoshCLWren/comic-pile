@@ -120,40 +120,44 @@ pub(super) async fn load(
 
 pub(super) async fn confirm(
     tx: &impl DbExec,
-    user_id: i32,
+    _user_id: i32,
     pairs: &[(i32, i32)],
 ) -> Result<(), CommitErr> {
     if pairs.is_empty() {
         return Ok(());
     }
-    let external: Vec<i32> = pairs.iter().map(|(_, ext)| *ext).collect();
-    let rows = tx
-        .run_query(
-            "SELECT id, external_id FROM external_identities WHERE id = ANY($1)",
-            &[&external],
-        )
-        .await
-        .map_err(failure)?;
-    let ext_by_id: HashMap<i32, String> = rows
-        .iter()
-        .map(|row| (row.get::<_, i32>(0), row.get::<_, String>(1)))
-        .collect();
-    for (issue_id, ext_id) in pairs {
-        let Some(external_id) = ext_by_id.get(ext_id) else {
-            continue;
-        };
-        let Ok(comicvine_issue_id) = external_id.parse::<i32>() else {
-            continue;
-        };
-        crate::comicvine_corrections::attach_issue_identity(
-            tx,
-            user_id,
-            *issue_id,
-            comicvine_issue_id,
-            "cbl_adoption_commit",
-        )
-        .await
-        .map_err(|e| CommitErr::Db(e))?;
-    }
+    let (ids, external): (Vec<_>, Vec<_>) = pairs.iter().copied().unzip();
+    // Attach the reader's personal copy to each shared ComicVine identity.
+    // Reuses existing confirmed links without altering authority (ON CONFLICT
+    // DO NOTHING); a reader may attach a personal copy without edit permission
+    // (#6518 A7). The same canonical row the editor created is reused.
+    tx.run_execute(
+        "INSERT INTO issue_external_identity_mappings
+        (issue_id,external_identity_id,status,evidence_source,evidence_json,created_at,updated_at)
+        SELECT DISTINCT issue,ext,'confirmed','cbl_adoption_commit','{}'::jsonb,NOW(),NOW()
+        FROM unnest($1::int[],$2::int[]) u(issue,ext) ON CONFLICT DO NOTHING",
+        &[&ids, &external],
+    )
+    .await
+    .map_err(failure)?;
+    // Atomically persist the global link alongside the reader association:
+    // point each adopted issue at the confirmed global mapping for its
+    // shared ComicVine identity, reusing the editor's canonical decision
+    // without altering authority.
+    tx.run_execute(
+        "UPDATE issues i SET global_issue_mapping_id = g.id
+         FROM issue_external_identity_mappings m
+         JOIN global_comicvine_issue_mappings g
+           ON g.external_identity_id = m.external_identity_id
+          AND g.status = 'confirmed'
+         WHERE i.id = m.issue_id AND i.id = ANY($1::int[])
+           AND m.external_identity_id = ANY($2::int[])
+           AND m.status = 'confirmed'
+           AND i.global_issue_mapping_id IS NULL
+           AND i.merged_into_issue_id IS NULL",
+        &[&ids, &external],
+    )
+    .await
+    .map_err(failure)?;
     Ok(())
 }
