@@ -21,8 +21,23 @@ use axum::{
     Json,
 };
 use std::{collections::HashMap, sync::Arc};
+use utoipa_axum::router::OpenApiRouter;
 
 /// Mounted handler for `GET /api/v2/cblSources/{source_id}/adoptionPreview`.
+#[utoipa::path(
+    get,
+    path = "/api/v2/cblSources/{source_id}/adoptionPreview",
+    tag = "cbl-sources",
+    params(("source_id" = i32, Path, description = "Shared catalog source list id")),
+    responses(
+        (status = 200, description = "Adoption preview for the active CBL list", body = crate::issue_identity::CblAdoptionPreviewResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Source not found or not active"),
+        (status = 422, description = "Invalid source id"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn api_cbl_adoption_preview_handler(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -38,4 +53,11 @@ pub async fn api_cbl_adoption_preview_handler(
     adoption_preview_for(&state, user.id(), list_id, &empty, &empty)
         .await
         .map(Json)
+}
+
+/// Contract registration for the canonical CBL adoption preview operation,
+/// mounted from its annotated handler so the served route and the published
+/// contract are one declaration (#6760).
+pub(crate) fn contract_routes() -> OpenApiRouter<Arc<crate::AppState>> {
+    OpenApiRouter::new().routes(utoipa_axum::routes!(api_cbl_adoption_preview_handler))
 }
