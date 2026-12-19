@@ -102,7 +102,7 @@ export function useRollActions({
     setRolledResult,
     isRatingView,
   } = state
-  const { rollMutation } = mutations
+  const { rollMutation, rerollMutation } = mutations
 
   const { handleThreadClick, handleShufflePool, performShuffle, handleAction, handleSetDie } =
     useRollThreadActions({ state, pendingSelection, navigate, mutations, onSnoozeRefreshFailed })
