@@ -400,3 +400,52 @@ async fn unlink_preserves_provenance_and_ordinary_reimport_does_not_restore_it()
     assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
     let _ = reader_id;
 }
+
+#[tokio::test]
+async fn disabled_admin_cannot_confirm_replace_or_unlink_an_identity() {
+    let (state, _token, _csrf, _admin_id, _guard) = setup_user("cvcorr-disabled-admin-base").await;
+    set_key(false);
+    let (token, csrf, disabled_admin_id) =
+        add_user(&state, "cvcorr-disabled-admin", true, false).await;
+    let conn = state.pool.get().await.unwrap();
+    let thread_id = thread(&conn, disabled_admin_id, "Disabled Admin Saga").await;
+    let issue_id = issue(&conn, thread_id, "1", 1).await;
+    let base = format!("/api/v2/comicvine/issues/{issue_id}");
+
+    // A disabled admin (is_admin without can_edit_comicvine) has no
+    // ComicVine edit authority: every authoritative write is refused with 403.
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("{base}/identity:confirm"),
+            &token,
+            &csrf,
+            Some(json!({"comicvine_issue_id": 1111})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
+    assert_eq!(body["detail"], "ComicVine edit permission required");
+
+    let (status, body) = send(
+        &state,
+        call(
+            "POST",
+            &format!("{base}/identity:replace"),
+            &token,
+            &csrf,
+            Some(json!({"comicvine_issue_id": 2222})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
+
+    let (status, body) = send(
+        &state,
+        call("DELETE", &format!("{base}/identity"), &token, &csrf, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
+    assert_eq!(issue_mapping_counters(&conn).await, (0, 0));
+}

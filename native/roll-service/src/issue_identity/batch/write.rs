@@ -164,7 +164,6 @@ pub(super) async fn confirm(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::db;
     use crate::test_support;
 
