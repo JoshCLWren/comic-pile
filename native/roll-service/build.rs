@@ -366,7 +366,7 @@ fn main() {
     let routes_dir = Path::new("src/routes");
     let crate_root =
         env::current_dir().expect("Cargo sets the current directory to the crate root");
-    let mut families: Vec<(String, String, bool, bool)> = fs::read_dir(routes_dir)
+    let mut families: Vec<(String, String, bool, bool, bool)> = fs::read_dir(routes_dir)
         .expect("read src/routes directory")
         .filter_map(|entry| {
             let entry = entry.expect("read an entry in src/routes");
@@ -429,7 +429,7 @@ fn main() {
     // identifier (see `normalized_family_name`) would generate the
     // same `pub(crate) mod` twice.
     let mut seen_normalized: BTreeMap<&str, &str> = BTreeMap::new();
-    for (family, _, _, _) in &families {
+    for (family, _, _, _, _) in &families {
         let normalized = normalized_family_name(family);
         if let Some(previous) = seen_normalized.get(normalized) {
             panic!(
@@ -454,7 +454,7 @@ fn main() {
     out.push_str(
         "macro_rules! for_each_mounted_route_family {\n    ($callback:ident $(, $arg:ident)*) => {\n",
     );
-    for (family, file, _, _) in &families {
+    for (family, file, _, _, _) in &families {
         out.push_str(&format!(
             "        $callback!({family}, \"{file}\" $(, $arg)*);\n"
         ));
