@@ -14,7 +14,7 @@
  * Needs the BUILD_DICE_PLAYGROUND=1 build (audit/regression lanes only); the
  * default Playwright config ignores this spec for that reason.
  */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const rootSelector = '[data-testid="dice-playground-canvas"] .dice-3d'
 const stageSelector = '[data-testid="dice-playground-canvas"]'
@@ -87,12 +87,13 @@ function referencePoint(marker: { x: number; y: number }, pose: { rotation: numb
 
 async function openPlayground(
   page: Page,
-  options: { sides?: number; fixture?: 'art' | 'actions'; stage?: 'fluid' },
+  options: { sides?: number; face?: number; fixture?: 'art' | 'actions'; stage?: 'fluid' },
 ) {
   const sides = options.sides ?? 6
+  const face = options.face ?? 1
   const fixture = options.fixture ?? 'art'
   const stage = options.stage ?? 'fluid'
-  await page.goto(`/dice-playground.html?fixture=${fixture}&sides=${sides}&face=1&pool=full&stage=${stage}`)
+  await page.goto(`/dice-playground.html?fixture=${fixture}&sides=${sides}&face=${face}&pool=full&stage=${stage}`)
   const root = page.locator(rootSelector)
   await expect(root).toHaveAttribute('data-art-ready', 'true')
   await expect(root.locator('canvas')).toBeVisible()
@@ -105,7 +106,7 @@ async function openPlayground(
 }
 
 /** Swap every cover for a grid SVG; face 1 carries colored landmark dots. */
-async function installGridCovers(root: ReturnType<Page['locator']>) {
+async function installGridCovers(root: Locator) {
   await root.locator('.dice-art-layer img').evaluateAll(async (nodes) => {
     for (const node of nodes) {
       if (!(node instanceof HTMLImageElement)) throw new Error('Expected cover image')
@@ -190,7 +191,7 @@ interface PixelProbe {
  */
 async function probeRegistration(
   page: Page,
-  root: ReturnType<Page['locator']>,
+  root: Locator,
   at: number,
   pose: { rotation: number[]; position: number[]; rect: Rect },
   stage: Rect,
@@ -341,17 +342,15 @@ for (const viewport of VIEWPORTS) {
       // same transformed mesh, from the first flight frame to the settle.
       const probes: PixelProbe['observations'] = []
       const containment: PixelProbe['containment'] = []
-      const normal = rotate(D6_FACE_1.normal, flight[0].rotation)
-      const offset = D6_FACE_1.normal.reduce((sum, n, i) => sum + n * D6_FACE_1.center[i], 0)
+      const faceDepth = D6_FACE_1.normal.reduce((sum, n, i) => sum + n * D6_FACE_1.center[i], 0)
       let probeCount = 0
-      const canvasRect = (sample: PoseSample): Rect => sample.canvas
       const probeAt = async (sample: PoseSample) => {
         const rotatedNormal = rotate(D6_FACE_1.normal, sample.rotation)
-        if (CAMERA_Z * rotatedNormal[2] - offset < 1.1) return
+        if (CAMERA_Z * rotatedNormal[2] - faceDepth < 1.1) return
         const measured = await probeRegistration(page, root, sample.at, {
           rotation: sample.rotation,
           position: sample.position,
-          rect: canvasRect(sample),
+          rect: sample.canvas,
         }, sample.stage)
         probes.push({ at: sample.at, rotation: sample.rotation, result: measured.marks })
         containment.push({ at: sample.at, bounds: measured.bounds })
@@ -393,10 +392,9 @@ for (const viewport of VIEWPORTS) {
 
     test('special-symbol throw settles on the exact face within stage bounds', async ({ page }) => {
       await page.addInitScript(() => { Math.random = () => 0.37 })
-      const root = await openPlayground(page, { sides: 6, fixture: 'actions' })
-      // Face 5 is a typed Roll Again face on the actions fixture.
-      await clickByTestId(page, 'value-button-5')
-      await expect(root).toHaveAttribute('data-motion', 'idle')
+      // Face 5 is a typed Roll Again face on the actions fixture; the special
+      // symbol is painted into the GPU atlas, not the DOM art layer.
+      const root = await openPlayground(page, { sides: 6, face: 5, fixture: 'actions' })
 
       await page.clock.install()
       const now = await page.evaluate(() => Date.now())
@@ -417,24 +415,27 @@ for (const viewport of VIEWPORTS) {
       const settled = samples[settledIndex]
       const flightSample = samples[Math.floor(settledIndex / 2)]
       for (const sample of [flightSample, settled]) {
-        const composite = await page.screenshot({ scale: 'css' })
         let geometry: Buffer
         let background: Buffer
         try {
           await root.evaluate((node) => {
+            const art = node.querySelector<HTMLElement>('.dice-art-layer')
+            if (!art) throw new Error('Missing art layer')
+            art.style.opacity = '0'
             const canvas = node.querySelector('canvas')
             if (!canvas) throw new Error('Missing canvas')
             canvas.style.opacity = '0'
           })
-          geometry = await page.screenshot({ scale: 'css' })
-          await root.evaluate((node) => {
-            node.style.backgroundColor = 'transparent'
-          })
           background = await page.screenshot({ scale: 'css' })
+          await root.evaluate((node) => {
+            const art = node.querySelector<HTMLElement>('.dice-art-layer')
+            if (art) art.style.removeProperty('opacity')
+          })
+          geometry = await page.screenshot({ scale: 'css' })
         } finally {
           await root.evaluate((node) => {
+            node.querySelector<HTMLElement>('.dice-art-layer')?.style.removeProperty('opacity')
             node.querySelector('canvas')?.style.removeProperty('opacity')
-            node.style.removeProperty('background-color')
           })
         }
         const bounds = await page.evaluate(async ({ sources }) => {
@@ -469,7 +470,6 @@ for (const viewport of VIEWPORTS) {
           return result
         }, { sources: [geometry, background].map((buffer) => buffer.toString('base64')) })
         expectWithinStage(bounds, sample.stage)
-        expect(composite.byteLength).toBeGreaterThan(0)
       }
 
       expect(settled.position).toEqual([0, 0, 0])
