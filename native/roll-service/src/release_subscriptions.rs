@@ -1,10 +1,16 @@
-//! Canonical Reading List release subscriptions.
+//! Release follows managed from a Reading List.
 //!
 //! Following a ComicVine volume is a property of a reader-owned Reading List
 //! and an owned Thread, not of the retired Reading Plan product. These
-//! operations expose that ownership by Reading List id. The durable
-//! `reading_plan_release_sources` table no longer carries any legacy Plan
-//! column; no public request or response here carries a Plan id.
+//! operations expose that ownership by Reading List id; no public request or
+//! response here carries a Plan id.
+//!
+//! A follow belongs to the thread (`thread_release_follows`, #7406; see
+//! `thread_follow` for following straight from a thread). These list-keyed
+//! operations create and show follows whose `append_list_id` is the list, so
+//! released issues are also appended to it. Following from a list still
+//! requires the thread to be part of that list, because that list is where
+//! the new issues land.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -17,6 +23,7 @@ use std::sync::Arc;
 use utoipa::ToSchema;
 
 mod metadata;
+pub mod thread_follow;
 use metadata::provider_fields;
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -27,7 +34,9 @@ pub struct ReleaseSourceListQuery {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ReadingListReleaseSource {
     pub source_id: i32,
-    pub list_id: i32,
+    /// Reading List that also receives released issues, when the follow was
+    /// made from a list. `None` for follows created from the thread.
+    pub list_id: Option<i32>,
     pub thread_id: i32,
     pub external_identity_id: i32,
     pub provider_volume_id: String,
@@ -104,14 +113,14 @@ pub async fn list_release_sources(
     let rows = conn
         .query(
             r#"
-            SELECT rps.id, rps.custom_cbl_list_id, rps.thread_id,
-                   rps.external_identity_id, ei.external_id, ei.metadata_json,
-                   rps.enabled, rps.last_synced_at::text
-            FROM reading_plan_release_sources rps
-            JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id
-            JOIN external_identities ei ON ei.id = rps.external_identity_id
-            WHERE rps.custom_cbl_list_id = $1 AND l.user_id = $2
-            ORDER BY rps.created_at, rps.id
+            SELECT f.id, f.append_list_id, f.thread_id,
+                   f.external_identity_id, ei.external_id, ei.metadata_json,
+                   f.enabled, f.last_synced_at::text
+            FROM thread_release_follows f
+            JOIN threads t ON t.id = f.thread_id
+            JOIN external_identities ei ON ei.id = f.external_identity_id
+            WHERE f.append_list_id = $1 AND t.user_id = $2
+            ORDER BY f.created_at, f.id
             "#,
             &[&query.list_id, &user.id()],
         )
@@ -215,13 +224,13 @@ pub async fn create_release_source(
     let row = tx
         .query_one(
             r#"
-            INSERT INTO reading_plan_release_sources
-              (custom_cbl_list_id, thread_id, external_identity_id,
+            INSERT INTO thread_release_follows
+              (append_list_id, thread_id, external_identity_id,
                enabled, created_at, updated_at)
             VALUES ($1, $2, $3, TRUE, NOW(), NOW())
-            ON CONFLICT (custom_cbl_list_id, thread_id, external_identity_id)
-              WHERE custom_cbl_list_id IS NOT NULL
-            DO UPDATE SET enabled = TRUE, updated_at = NOW()
+            ON CONFLICT (thread_id, external_identity_id)
+            DO UPDATE SET enabled = TRUE, append_list_id = EXCLUDED.append_list_id,
+                          updated_at = NOW()
             RETURNING id, enabled, last_synced_at::text
             "#,
             &[
@@ -240,7 +249,7 @@ pub async fn create_release_source(
         StatusCode::CREATED,
         Json(ReadingListReleaseSource {
             source_id: row.get(0),
-            list_id: payload.list_id,
+            list_id: Some(payload.list_id),
             thread_id: payload.thread_id,
             external_identity_id: payload.external_identity_id,
             provider_volume_id,
@@ -270,14 +279,14 @@ pub async fn update_release_source(
     let source = tx
         .query_opt(
             r#"
-            SELECT rps.id, rps.custom_cbl_list_id, rps.thread_id,
-                   rps.external_identity_id, ei.external_id, ei.metadata_json,
-                   rps.last_synced_at::text
-            FROM reading_plan_release_sources rps
-            JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id
-            JOIN external_identities ei ON ei.id = rps.external_identity_id
-            WHERE rps.id = $1 AND l.user_id = $2
-            FOR UPDATE OF rps
+            SELECT f.id, f.append_list_id, f.thread_id,
+                   f.external_identity_id, ei.external_id, ei.metadata_json,
+                   f.last_synced_at::text
+            FROM thread_release_follows f
+            JOIN threads t ON t.id = f.thread_id
+            JOIN external_identities ei ON ei.id = f.external_identity_id
+            WHERE f.id = $1 AND t.user_id = $2
+            FOR UPDATE OF f
             "#,
             &[&source_id, &user.id()],
         )
@@ -309,7 +318,7 @@ pub async fn update_release_source(
         }
     }
     tx.execute(
-        "UPDATE reading_plan_release_sources SET enabled = $1, updated_at = NOW() WHERE id = $2",
+        "UPDATE thread_release_follows SET enabled = $1, updated_at = NOW() WHERE id = $2",
         &[&payload.enabled, &source_id],
     )
     .await
@@ -344,11 +353,11 @@ pub async fn delete_release_source(
     let deleted = conn
         .execute(
             r#"
-            DELETE FROM reading_plan_release_sources rps
-            USING custom_cbl_lists l
-            WHERE rps.id = $1
-              AND rps.custom_cbl_list_id = l.id
-              AND l.user_id = $2
+            DELETE FROM thread_release_follows f
+            USING threads t
+            WHERE f.id = $1
+              AND f.thread_id = t.id
+              AND t.user_id = $2
             "#,
             &[&source_id, &user.id()],
         )
@@ -385,10 +394,9 @@ pub async fn list_release_candidates(
              AND ei.entity_type = 'series'
             WHERE e.list_id = $1
               AND NOT EXISTS (
-                SELECT 1 FROM reading_plan_release_sources rps
-                WHERE rps.custom_cbl_list_id = $1
-                  AND rps.thread_id = t.id
-                  AND rps.external_identity_id = tesm.external_identity_id
+                SELECT 1 FROM thread_release_follows f
+                WHERE f.thread_id = t.id
+                  AND f.external_identity_id = tesm.external_identity_id
               )
             ORDER BY t.id, tesm.external_identity_id
             "#,
@@ -460,5 +468,10 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         ))
         .routes(utoipa_axum::routes!(
             crate::reading_plan_sync::sync_released_issues_endpoint
+        ))
+        .routes(utoipa_axum::routes!(
+            thread_follow::get_thread_release_follow,
+            thread_follow::follow_thread_releases,
+            thread_follow::unfollow_thread_releases
         ))
 }
