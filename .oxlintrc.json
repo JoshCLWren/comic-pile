@@ -4,6 +4,8 @@
     "correctness": "off"
   },
   "ignorePatterns": [
+    "node_modules/**",
+    "**/node_modules/**",
     ".agent/**",
     ".agents/**",
     ".claude/**",
@@ -24,13 +26,7 @@
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" }
   ],
   "rules": {
-    // Per-rule ratchet: a rule is enforced repo-wide ("error") only once its
-    // existing backlog has been driven to zero. Each staged rule below is "off"
-    // and owned by a GitHub issue that fixes every finding for that rule and
-    // then flips it here from "off" to "error" in the same PR. Do not enable a
-    // staged rule until its category is clean (`pnpm run lint:anti-slop` green).
-
-    // --- Enforced (backlog already zero) ---
+    // Every enabled rule applies to the whole configured scope.
     "oxc/no-accumulating-spread": "error",
     "anti-slop/no-reduce-accumulator-copy": "error",
     "anti-slop/no-reflect-apply": "error",
@@ -41,7 +37,6 @@
     "anti-slop/no-array-filter-map": "error",
     "anti-slop/no-unknown-parameters": "error",
 
-    // --- Staged (fix the category, then flip to "error") ---
     "anti-slop/no-object-parameters": "error",
     "anti-slop/no-conditional-empty-object-spread": "error",
     "anti-slop/no-unsafe-dictionary-type": "error",
@@ -52,10 +47,4 @@
     "anti-slop/no-module-mocking": "error",
     "anti-slop/require-safety-comment-for-type-assertion": "error"
   }
-  // no-module-mocking is "error" repo-wide above with no stored exemption
-  // list. scripts/lint_anti_slop.mjs (the lint:anti-slop entry point)
-  // derives the legacy exempt file set from the base tree, generates a
-  // temporary override from it, and fails if HEAD introduces any finding
-  // identity (rule, file, enclosing anchor, snippet discriminator) beyond
-  // its base multiset. Burndown PRs touch only the files they convert.
 }

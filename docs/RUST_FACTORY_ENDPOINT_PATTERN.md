@@ -11,7 +11,7 @@ Use this as an implementation checklist, not an alternative API architecture. Th
 5. Switch the real caller under `frontend/src/services/`, regenerate contracts/types, and add focused frontend tests. Do not infer implementation language from an API version.
 6. For writes, use owner-scoped SQL in a transaction, serialize concurrent writers where required, preserve idempotency/locking, and assert the resulting rows. Add a disposable-PostgreSQL HTTP test for the route.
 7. Verify route precedence and wrong-method behavior with method/path lookups rather than fixed route indexes. Keep unrelated routes intact when reconciling branch drift.
-8. After exact-head CI and independent review, verify a successful authenticated production request uses the Rust entrypoint and achieves the requested behavior.
+8. After CI on the current commit and independent review, verify a successful authenticated production request uses the Rust entrypoint and achieves the requested behavior.
 
 ## Focused checks
 
@@ -26,7 +26,7 @@ node scripts/check_native_route_db_tests.mjs
 
 CI validates the static ingress contract and current Rust/Node contract tests. Nothing in this checklist regenerates tracked routing files. DB-backed tests require `RUST_ROLL_TEST_DATABASE_URL` and must use disposable PostgreSQL, never production.
 
-The retired Python endpoint-oracle scripts/tests are historical and must not be used as current gates. The current witnesses are Rust DB-backed HTTP tests, Node route tests, frontend type checks, and exact-head CI.
+The retired Python endpoint-oracle scripts/tests are historical and must not be used as current gates. The current witnesses are Rust DB-backed HTTP tests, Node route tests, frontend type checks, and CI on the current commit.
 
 ## Quality measurement
 

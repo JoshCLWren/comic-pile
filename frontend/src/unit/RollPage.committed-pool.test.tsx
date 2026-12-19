@@ -13,7 +13,7 @@
  * snoozed ids the real page sends from its snooze cookie and returns the
  * committed window for the served die.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'

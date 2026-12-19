@@ -6,7 +6,7 @@
  * anything it never committed. These cases live beside the main interaction
  * suite so each file stays inside the source-size limit.
  */
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import ComicIssueMappingAction from '../components/ComicIssueMappingAction'

@@ -1,5 +1,5 @@
 import { StrictMode, type ReactNode } from 'react'
-import { act, render } from '@testing-library/react'
+import { act, render } from '../renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AppRoutes, AuthProvider } from '../../App'
@@ -50,6 +50,7 @@ export type AuthMode = 'authenticated' | 'guest'
 
 /** Options for {@link renderAppAtRoute}. */
 export interface RenderAppOptions {
+  rollPage?: ReactNode
   /** Whether the bootstrap probe authenticates. Defaults to `authenticated`. */
   auth?: AuthMode
   /** Account returned by `/v2/auth/me` when authenticated. */
@@ -215,7 +216,7 @@ export function renderAppAtRoute(path: string, options: RenderAppOptions = {}): 
                 <NavigationBridge onReady={onReady} />
                 <AuthStatusProbe onStatus={onStatus} />
                 <LocationProbe onLocation={onLocation} />
-                <AppRoutes />
+                <AppRoutes rollPage={options.rollPage} />
               </NavCollapseProvider>
             </AuthProvider>
           </ToastProvider>

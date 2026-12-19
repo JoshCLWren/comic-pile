@@ -47,6 +47,6 @@ The active PR scan for #6046 found no other open geometry repair.
 ## Verification boundary
 
 Browser evidence supplements the focused Rust-free frontend test and typecheck
-results in the PR. Exact-head required CI, fresh independent review, and actual
+results in the PR. Current-commit required CI, fresh independent review, and actual
 production/user-device observation remain separate. No queue-flow test was
 disabled to obtain a passing result.

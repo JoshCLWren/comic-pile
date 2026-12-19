@@ -1,6 +1,6 @@
 import { createTextureAtlas } from '../components/diceAtlas'
 import type { Vec2 } from '../components/diceArtProjection'
-import { fireEvent, render } from '@testing-library/react'
+import { fireEvent, render } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Dice3D from '../components/Dice3D'
 import { DiceFallbackSurface } from '../components/DiceFallbackSurface'

@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useQueueBrowseState } from '../pages/QueuePage/useQueueBrowseState'
 

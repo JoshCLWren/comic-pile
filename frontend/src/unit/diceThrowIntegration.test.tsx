@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react'
+import { fireEvent, render } from '../test/renderWithQueryClient'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DiceLaunchContext } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'

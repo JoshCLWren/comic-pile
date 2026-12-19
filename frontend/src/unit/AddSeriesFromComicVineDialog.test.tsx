@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import AddSeriesFromComicVineDialog from '../components/AddSeriesFromComicVineDialog'

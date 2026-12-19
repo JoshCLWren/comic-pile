@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { expect, test, afterEach, beforeEach, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import type { AxiosAdapter } from 'axios'

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen } from '../test/renderWithQueryClient'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CoverFlight, type CoverFlightState } from '../pages/RollPage/components/CoverFlight'
 

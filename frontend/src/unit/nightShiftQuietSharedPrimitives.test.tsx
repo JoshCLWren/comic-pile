@@ -5,7 +5,7 @@
  * router links use the canonical quiet/focus roles instead of local filled or
  * outline-free dialects. Destructive confirmations keep danger semantics.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
 import ConfirmDialog from '../components/ConfirmDialog'
 import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'

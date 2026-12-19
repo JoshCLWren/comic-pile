@@ -12,7 +12,7 @@
  * - evaluator unavailable: seven reads
  * Both include the Follow-releases state read (#7406), which is cached per thread.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'

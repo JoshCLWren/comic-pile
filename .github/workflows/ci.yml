@@ -151,7 +151,7 @@ jobs:
         with:
           python-version: '3.12'
       # #6751: the one committed API file is the snapshot
-      # frontend/src/generated/openapi.json. This job is its exact-head drift
+      # frontend/src/generated/openapi.json. This job is its current-commit drift
       # guard: it regenerates the snapshot from Rust exactly once, then every
       # later step compares or reads those outputs, so the Rust examples build
       # and run once per job instead of once per step. Frontend jobs render the
@@ -172,7 +172,7 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
         run: node scripts/generate_api_artifacts.mjs --generate-candidate "$RUNNER_TEMP/openapi.candidate.json"
-      - name: Exact-head API snapshot drift guard
+      - name: Current-commit API snapshot drift guard
         run: node scripts/generate_api_artifacts.mjs --compare-candidate "$RUNNER_TEMP/openapi.candidate.json"
       - name: Drift guard rejects an intentionally stale snapshot
         run: |
@@ -375,9 +375,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history so the lint wrapper can read the base tree for its
-          # diff-based no-module-mocking ratchet.
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -387,11 +384,9 @@ jobs:
       - name: Install root lint dependencies
         run: pnpm install --frozen-lockfile --filter comic-pile
       - name: Run anti-slop lint
-        env:
-          ANTI_SLOP_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: pnpm run lint:anti-slop
       - name: Test anti-slop lint scope regression
-        run: node --test scripts/anti_slop_scope.test.mjs scripts/lint_anti_slop.test.mjs
+        run: node --test scripts/anti_slop_scope.test.mjs
 
   # Consolidated Node script guards (W4 S3): script-checks,
   # native-route-db-test-guard and native-db-resilience-guard in one

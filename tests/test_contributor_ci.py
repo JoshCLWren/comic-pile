@@ -289,7 +289,7 @@ def test_rust_backend_checks_run_on_fork_pull_requests() -> None:
     #5678 showed that a standalone pull_request trigger stays visible but can be
     ignored by a green CI Summary. The suite is therefore a reusable workflow
     invoked by ci.yml's native-rust-roll job; fork PRs still get read-only
-    permissions, no secrets, and an exact-head checkout.
+    permissions, no secrets, and a current-commit checkout.
     """
     workflow = _workflow(RUST_WORKFLOW)
     triggers = workflow.get(True) or workflow.get("on") or {}

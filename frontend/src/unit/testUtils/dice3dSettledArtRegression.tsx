@@ -1,6 +1,6 @@
-import { act, render } from '@testing-library/react'
+import { act, render } from '../../test/renderWithQueryClient'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import Dice3D from '../../components/Dice3D'
+import Dice3D from './headlessDie'
 import { DiceArtLayer } from '../../components/diceArtLayer'
 import type { FaceFrame } from '../../components/diceArtProjection'
 import { getSettledFaceRotation } from '../../components/diceMotion'

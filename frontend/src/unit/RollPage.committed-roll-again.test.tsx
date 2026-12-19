@@ -14,7 +14,7 @@ import { affinityInsufficientHistory } from './affinityFixtures'
  * and an offer can be answered with a lost-response timeout or an unmatched
  * landing.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import RollPage from '../pages/RollPage'

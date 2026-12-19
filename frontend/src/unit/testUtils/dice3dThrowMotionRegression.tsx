@@ -1,21 +1,20 @@
-import { act, render } from '@testing-library/react'
+import { act, render } from '../../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
-import Dice3D from '../../components/Dice3D'
 import { DiceArtLayer } from '../../components/diceArtLayer'
-import { SPIN_DURATION_MS, getSettledFaceRotation } from '../../components/diceMotion'
+import { SPIN_DURATION_MS } from '../../components/diceMotion'
 import {
   MIN_THROW_LANDING_MS,
   quaternionAngleBetween,
   quaternionFromEuler,
 } from '../../components/diceThrowMotion'
 import type { DiceLaunchContext } from '../../components/diceTypes'
-import { diceMock } from './dice3dHarness'
+import { ObservedDie as Dice3D, expectedFaceRotation, diceMock } from './dice3dHarness'
 import { registerDice3DThrowSpatialRegression } from './dice3dThrowSpatialRegression'
 
 /**
  * Pointer-seeded continuous throw regression (#7234). Registered from
- * Dice3D.test.tsx so the throw suites observe the same shared Three.js double
- * as the component suite without adding a second module mock to a new file.
+ * Dice3D.test.tsx so the throw suites use the same observable die resources
+ * as the component suite.
  */
 export function registerDice3DThrowMotionRegression() {
   registerDice3DThrowSpatialRegression()
@@ -89,7 +88,7 @@ export function registerDice3DThrowMotionRegression() {
         const mid = poseQuaternion()
         for (let at = 1216; at <= 1050 + SPIN_DURATION_MS + 16; at += 16) frames.tick(at)
         expect(onSettled).toHaveBeenCalledExactlyOnceWith(5, 3)
-        const target = getSettledFaceRotation(3, 6, null)
+        const target = expectedFaceRotation(3, 6)
         expect(pose()).toEqual(target)
         expect(container.querySelector('.dice-3d')).toHaveAttribute('data-settled-face', '3')
         unmount()
@@ -201,14 +200,14 @@ export function registerDice3DThrowMotionRegression() {
           frames.tick(1000)
           for (let at = 1016; at <= 1000 + SPIN_DURATION_MS + 16; at += 16) frames.tick(at)
           expect(onSettled).toHaveBeenCalledExactlyOnceWith(face, face)
-          expect(pose()).toEqual(getSettledFaceRotation(face, sides, null))
+          expect(pose()).toEqual(expectedFaceRotation(face, sides))
           unmount()
         }
       }
     })
 
     it('settles prompt responses at the 500 ms launch deadline within one frame', () => {
-      const target = getSettledFaceRotation(4, 6, null)
+      const target = expectedFaceRotation(4, 6)
 
       // Response available before the first render.
       const beforeFrames = frameDriver()
@@ -330,14 +329,14 @@ export function registerDice3DThrowMotionRegression() {
       expect(steps[0]).toBeGreaterThan(0)
       expect(Math.max(...steps)).toBeLessThan(0.65)
       expect(steps.at(-1) ?? 0).toBeLessThan(steps[0])
-      expect(pose()).toEqual(getSettledFaceRotation(5, 6, null))
+      expect(pose()).toEqual(expectedFaceRotation(5, 6))
       unmount()
     })
 
     it('updates the final rendered pose and art before the settle callback', () => {
       const frames = frameDriver()
       const updateSpy = vi.spyOn(DiceArtLayer.prototype, 'update')
-      const target = getSettledFaceRotation(4, 6, null)
+      const target = expectedFaceRotation(4, 6)
       let checkedInsideCallback = false
       const onSettled = vi.fn(() => {
         const mesh = diceMock.lastMesh

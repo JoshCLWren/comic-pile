@@ -2,9 +2,18 @@ import { defineConfig, devices } from '@playwright/test'
 
 const isCI = !!process.env.CI
 
+const coldPhone = process.env.UI_AUDIT_COLD_PHONE_QUEUE === '1'
+if (coldPhone && (
+  process.env.GITHUB_ACTIONS !== 'true' ||
+  process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+  process.env.BASE_URL !== 'http://127.0.0.1:9000'
+)) {
+  throw new Error('Cold phone measurements require a manual dispatch against the disposable CI ingress.')
+}
+
 export default defineConfig({
   testDir: './src/test',
-  testMatch: '**/*.audit.ts',
+  testMatch: coldPhone ? '**/cold-queue.phone-profile.ts' : '**/*.audit.ts',
   fullyParallel: false,
   forbidOnly: isCI,
   retries: 0,
@@ -29,8 +38,10 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'chromium-ui-audit',
-      use: { ...devices['Desktop Chrome'] },
+      name: coldPhone ? 'cold-phone-queue' : 'chromium-ui-audit',
+      use: coldPhone
+        ? { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }
+        : { ...devices['Desktop Chrome'] },
     },
   ],
 })

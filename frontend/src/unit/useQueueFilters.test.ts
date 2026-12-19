@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react'
+import { renderHook } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
 import { useQueueFilters } from '../pages/QueuePage/useQueueFilters'
 import type { ThreadListItem } from '../types'
