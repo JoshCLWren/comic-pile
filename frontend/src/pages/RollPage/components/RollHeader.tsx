@@ -58,9 +58,8 @@ interface RollHeaderProps {
  *
  * Rating chrome (issue #2712): the rating workspace is the visual contract, so
  * the header resolves to the same bounded shell and the same Comic/Decision
- * tracks as `RatingView`. That is what lets the accent rule belong to the
- * Comic region and stop at the division instead of running beneath the queue
- * action, and what keeps the header edges aligned with the composition.
+ * tracks as `RatingView`. The queue actions sit in the Decision track; the
+ * redundant title block was removed in #7412.
  *
  * Die-state convention: the die is one event-derived value, not a pinned mode,
  * so the trigger shows the current die as its label, the menu marks it
@@ -108,9 +107,9 @@ export function RollHeader({
   const effectiveLadder =
     dieState?.ladder && dieState.ladder.length > 0 ? dieState.ladder : DICE_LADDER
 
-  // The page title, its supporting copy, and the die-context notices share one
-  // block so the die view keeps its existing header copy and the rating view can
-  // anchor the accent rule to the same edges as the workspace.
+  // The page title and the die-context notices share one block on the die
+  // view. The rating header omits the title block (#7412): only the actions
+  // remain above the workspace.
   const identityBlock = (
     <div className="min-w-0">
       {/* Semantic heading stays for every reader; the label is visually quiet
@@ -118,14 +117,6 @@ export function RollHeader({
       <h1 className="sr-only text-xl font-black tracking-tighter text-glow md:not-sr-only md:text-2xl">
         Roll
       </h1>
-      {isRatingView ? (
-        <span
-          data-testid="roll-header-subtitle"
-          className="block text-xs text-[var(--theme-text-muted)]"
-        >
-          {manualRead ? 'A comic you chose from your library' : 'A random comic from your library'}
-        </span>
-      ) : null}
     </div>
   )
 
@@ -135,23 +126,14 @@ export function RollHeader({
       className={`shrink-0 z-10 ${isRatingView ? 'px-3 py-1 md:px-4 md:py-4' : 'px-2 py-1 md:px-3 md:py-2'}`}
     >
       {isRatingView ? (
-        // The same tracks and shell as `RatingView`: the title/subtitle sit on
-        // the Comic side, the queue action sits on the Decision side, and the
-        // accent rule spans the Comic track and stops at the division.
+        // The same tracks and shell as `RatingView`: the queue actions sit on
+        // the Decision side (#7412 removes the redundant title block).
         <div
           data-testid="roll-header-workspace"
           className={`grid w-full items-start ${ROLL_WORKSPACE_MAX_WIDTH} ${ROLL_WORKSPACE_GUTTER} ${ROLL_WORKSPACE_TRACKS}`}
         >
-          <div className="min-w-0">
-            {identityBlock}
-            <div
-              aria-hidden="true"
-              data-testid="roll-header-accent-rule"
-              className="mt-2 h-px w-full bg-[var(--theme-comic-accent)] opacity-60"
-            />
-          </div>
           {onBackToQueue && (
-            <div className="flex min-w-0 flex-wrap items-start gap-2">
+            <div className="flex min-w-0 flex-wrap items-start gap-2 lg:col-start-2">
               {!manualRead && (
                 <button type="button" onClick={onOpenOverride} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold">
                   Pick manually
