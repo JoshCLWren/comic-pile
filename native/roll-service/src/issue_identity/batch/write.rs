@@ -118,19 +118,42 @@ pub(super) async fn load(
     Ok(result)
 }
 
-pub(super) async fn confirm(tx: &impl DbExec, pairs: &[(i32, i32)]) -> Result<(), CommitErr> {
+pub(super) async fn confirm(
+    tx: &impl DbExec,
+    user_id: i32,
+    pairs: &[(i32, i32)],
+) -> Result<(), CommitErr> {
     if pairs.is_empty() {
         return Ok(());
     }
-    let (ids, external): (Vec<_>, Vec<_>) = pairs.iter().copied().unzip();
-    tx.run_execute(
-        "INSERT INTO issue_external_identity_mappings
-        (issue_id,external_identity_id,status,evidence_source,evidence_json,created_at,updated_at)
-        SELECT DISTINCT issue,ext,'confirmed','cbl_adoption_commit','{}'::jsonb,NOW(),NOW()
-        FROM unnest($1::int[],$2::int[]) u(issue,ext) ON CONFLICT DO NOTHING",
-        &[&ids, &external],
-    )
-    .await
-    .map_err(failure)?;
+    let external: Vec<i32> = pairs.iter().map(|(_, ext)| *ext).collect();
+    let rows = tx
+        .run_query(
+            "SELECT id, external_id FROM external_identities WHERE id = ANY($1)",
+            &[&external],
+        )
+        .await
+        .map_err(failure)?;
+    let ext_by_id: HashMap<i32, String> = rows
+        .iter()
+        .map(|row| (row.get::<_, i32>(0), row.get::<_, String>(1)))
+        .collect();
+    for (issue_id, ext_id) in pairs {
+        let Some(external_id) = ext_by_id.get(ext_id) else {
+            continue;
+        };
+        let Ok(comicvine_issue_id) = external_id.parse::<i32>() else {
+            continue;
+        };
+        crate::comicvine_corrections::attach_issue_identity(
+            tx,
+            user_id,
+            *issue_id,
+            comicvine_issue_id,
+            "cbl_adoption_commit",
+        )
+        .await
+        .map_err(|e| CommitErr::Db(e))?;
+    }
     Ok(())
 }

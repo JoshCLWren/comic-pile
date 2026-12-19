@@ -152,6 +152,6 @@ pub(super) async fn materialize_adoption_entries_tx(
         }
         result.adopted_issue_ids.push(id);
     }
-    write::confirm(tx, &pairs).await?;
+    write::confirm(tx, ctx.user_id, &pairs).await?;
     Ok(result)
 }
