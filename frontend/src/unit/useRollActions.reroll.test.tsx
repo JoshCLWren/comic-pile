@@ -66,6 +66,7 @@ function renderReroll(
     const actions = useRollActions({
       state,
       pendingSelection,
+      // SAFETY: test double stands in for NavigateFunction in this hook harness.
       navigate: vi.fn() as NavigateFunction,
       mutations: {
         setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },

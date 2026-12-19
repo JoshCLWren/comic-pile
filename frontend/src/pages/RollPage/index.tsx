@@ -474,9 +474,7 @@ export default function RollPage() {
     onSettledEnter: (token, face) => actions.revealResolvedSettle(token, face),
   })
 
-  // Rolled state is derived from the pending roll itself, not tracked
-  // separately. Clearing the pending roll (rate/snooze/cancel/reset-dice)
-  // nulls `rolledResult`, so the die falls back to its idle state.
+  // Rolled state is derived from the pending roll; clearing it resets the die.
   const hasRolled = state.rolledResult != null
   const winner = state.isRatingView && !state.isRolling && hasRolled ? state.activeRatingThread : null
   const winnerIssue = winner?.issue_number ?? winner?.next_issue_number
@@ -698,11 +696,7 @@ export default function RollPage() {
               isRatingView={state.isRatingView}
               selectedThreadId={state.selectedThreadId}
               candidatesTriggerRef={candidatesTriggerRef}
-              // Empty-pool explanation migration (#4719): the scoped eligible
-              // resource carries the server-computed reason from the same
-              // canonical eligibility inputs, so it is authoritative once
-              // settled. The copy and CTA stay exactly the same four-way
-              // variants `ThreadPool` already renders.
+              // Empty-pool explanation migration (#4719): server-computed reason is authoritative once settled.
               emptyPoolReason={poolReason}
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
               filteredOutAction={<RollTagFiltersClearButton />}
@@ -735,17 +729,13 @@ export default function RollPage() {
                     spin={actions.spin}
                     launch={actions.launch}
                     onSettled={(token, face) => {
-                      // Only the resolving step of the authoritative landing
-                      // sequence opens the Rate presentation; intermediate
-                      // action landings advance the sequence in place (#6793).
+                      // Only the resolving landing opens Rate; intermediate landings advance in place (#6793).
                       if (!actions.isResolvingSettle(token)) {
                         actions.handleSettled(token, face)
                         return
                       }
-                      // Stop the "Rolling…" state now so the settled face is
-                      // readable during the presentation pause before reveal (#7388).
-                      // A rejected settle (wrong token/face or superseded
-                      // sequence) must not start the pause or the reveal.
+                      // Stop "Rolling…" now so the settled face is readable before reveal (#7388).
+                      // Rejected settles (wrong token/face or superseded sequence) must not start pause/reveal.
                       if (!actions.acknowledgeResolvedSettle(token, face)) return
                       const signal = {
                         face,
