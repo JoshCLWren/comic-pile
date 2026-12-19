@@ -1,0 +1,44 @@
+utc: 2026-12-19T15:33:39Z
+uptime: 467.06s load: 2.05 0.70 0.27
+processes: 164
+--- memory (MiB)
+               total        used        free      shared  buff/cache   available
+Mem:           15982        1854       10313          50        4203       14127
+Swap:           3071           0        3071
+--- disk
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   61G   84G  42% /
+/dev/root       145G   61G   84G  42% /
+--- top rss (KiB, name only)
+421664 hosted-compute-
+231044 Runner.Worker
+116696 provjobd3543060
+109604 Runner.Listener
+80204 dockerd
+56028 php-fpm8.5
+46352 containerd
+43932 ExtHandler
+36876 Daemon
+30280 networkd-dispat
+21456 php-fpm8.5
+21456 php-fpm8.5
+17928 systemd-journal
+17140 systemd
+14940 udisksd
+--- top cpu (name only)
+10.4 Runner.Worker
+ 7.6 bash
+ 1.5 Runner.Listener
+ 1.3 provjobd3543060
+ 1.0 hosted-compute-
+ 0.6 systemd
+ 0.4 hv_kvp_daemon
+ 0.2 ExtHandler
+--- kernel oom/kill
+--- shutdown/session signals
+2026-12-19T15:26:04+00:00 runnervmee2he python3[1480]: 2026-12-19T15:26:04.322680Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=e8931977-d5ed-4329-9ca2-a56cb39e1597, current=ef9cd68b-d72b-4485-9a40-7e83adf4062a). Resetting timestamp watermark due to reboot.
+2026-12-19T15:26:04+00:00 runnervmee2he systemd[1]: Stopping docker.service - Docker Application Container Engine...
+2026-12-19T15:26:04+00:00 runnervmee2he dockerd[1511]: time="2026-12-19T15:26:04.411202292Z" level=info msg="stopping event stream following graceful shutdown" error="<nil>" module=libcontainerd namespace=moby
+2026-12-19T15:26:04+00:00 runnervmee2he dockerd[1511]: time="2026-12-19T15:26:04.411634323Z" level=info msg="Daemon shutdown complete"
+2026-12-19T15:26:04+00:00 runnervmee2he systemd[1]: Stopping systemd-resolved.service - Network Name Resolution...
+2026-12-19T15:26:05+00:00 runnervmee2he hosted-compute-agent[2557]: {"level":"INFO","ts":1797693965.166786,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
