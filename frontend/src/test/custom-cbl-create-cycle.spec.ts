@@ -34,6 +34,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       } }) })
     })
     await page.goto('/reading-lists')
+    await page.getByRole('button', { name: 'Create custom list' }).click()
     const attemptedName = `My new list ${suffix}`
     await page.getByLabel('New custom CBL name').fill(attemptedName)
     await page.getByRole('button', { name: 'Create', exact: true }).click()

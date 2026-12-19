@@ -5,7 +5,7 @@ import {
   authHeaders,
   confirmComicVineIssue,
   createReadingList,
-  openReadingListEditor,
+  openReadingListDetail,
   getFirstIssueId,
   getReadingList,
 } from './cbl-replace-review.fixtures'
@@ -49,9 +49,8 @@ test.describe('CBL replacement review safety', () => {
       }
     })
 
-    await openReadingListEditor(page)
+    await openReadingListDetail(page, listId)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Optout')
     await page.getByRole('button', { name: 'Find CBLs' }).click()
@@ -141,9 +140,8 @@ test.describe('CBL replacement review safety', () => {
     // real v2 replacement preview resolves it.
     await confirmComicVineIssue(page, firstIssueId, 99600301)
 
-    await openReadingListEditor(page)
+    await openReadingListDetail(page, listId)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
-    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     // Capture the guard tokens from the real UI preview, then commit against
     // a revision_sha that no longer matches the ingested source.
