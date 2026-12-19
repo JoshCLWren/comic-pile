@@ -1,9 +1,12 @@
 //! Authenticated series-mapping preview handlers (v1 alias + canonical v2).
+//!
+//! The canonical v2 handler is annotated with its wire contract so the served
+//! route and the published OpenAPI operation are one declaration (#6760).
 
 use super::{
     count, issue_preview_token, parse_request, typed_provider_series, typed_row, PreviewError,
-    SeriesMappingPreviewCounts, SeriesMappingPreviewResponse, SeriesMappingPreviewScope,
-    PREVIEW_TOKEN_TTL_SECONDS,
+    SeriesMappingPreviewCounts, SeriesMappingPreviewRequest, SeriesMappingPreviewResponse,
+    SeriesMappingPreviewScope, PREVIEW_TOKEN_TTL_SECONDS,
 };
 use crate::{auth::AuthenticatedUser, catalog_commit, db, AppState};
 use axum::{body::Bytes, extract::State, Json};
@@ -111,6 +114,20 @@ pub async fn preview_series_mapping_handler(
 /// digest stay identical. Preview never writes mappings, receipts, reading
 /// history or provider cache entries; the durable commit remains
 /// `POST /api/v2/series-mapping-commits`.
+#[utoipa::path(
+    post,
+    path = "/api/v2/seriesMappings:preview",
+    operation_id = "preview_series_mappings",
+    tag = "catalog",
+    description = "Stateless AIP-136 collection custom method: build a read-only series-mapping preview and a signed idempotency token for the durable commit. No mappings, receipts, history or provider state are written.",
+    request_body = SeriesMappingPreviewRequest,
+    responses(
+        (status = 200, description = "Read-only series mapping preview", body = SeriesMappingPreviewResponse),
+        (status = 401, description = "Unauthorized"),
+        (status = 422, description = "Validation failed"),
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn preview_series_mappings_v2(
     state: State<Arc<AppState>>,
     user: AuthenticatedUser,
