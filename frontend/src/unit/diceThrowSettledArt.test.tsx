@@ -78,24 +78,53 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function installFrameDriver() {
+  let nextId = 0
+  const callbacks = new Map<number, FrameRequestCallback>()
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    callbacks.set(++nextId, callback)
+    return nextId
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => { callbacks.delete(id) })
+  return (timestamp: number) => {
+    const batch = [...callbacks.values()]
+    callbacks.clear()
+    act(() => { batch.forEach((callback) => callback(timestamp)) })
+  }
+}
+
 describe('settled comic handoff (#7364)', () => {
+  it('announces the target phase while easing to a commanded face (#7364)', () => {
+    // SAFETY: the atlas painter only uses these 2D context operations.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
+      fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(),
+    }))
+    const tick = installFrameDriver()
+    const { container, rerender, unmount } = render(<Dice3D sides={6} value={1} />)
+    const root = container.querySelector('.dice-3d')
+    if (!root) throw new Error('Missing die container')
+    // Face 1 is the identity pose, so the initial mount rests immediately.
+    tick(1000)
+    expect(root).toHaveAttribute('data-motion', 'idle')
+    // A commanded face with a real, non-identity frame eases over many
+    // frames: the phase attribute must say 'target' instead of a stale
+    // 'idle', so diagnostics and tests never mistake mid-ease for rest.
+    rerender(<Dice3D sides={6} value={4} />)
+    tick(1016)
+    expect(root).toHaveAttribute('data-motion', 'target')
+    tick(1032)
+    expect(root).toHaveAttribute('data-motion', 'target')
+    for (let at = 1048; at <= 1000 + 2400; at += 16) tick(at)
+    // The ease completes and the die returns to the idle showcase.
+    expect(root).toHaveAttribute('data-motion', 'idle')
+    unmount()
+  })
   it('presents the selected comic as the final visible frame before the settle handoff, then throws again', async () => {
     // SAFETY: the atlas painter only uses these 2D context operations.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
       fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(),
     }))
-    let nextId = 0
-    const callbacks = new Map<number, FrameRequestCallback>()
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      callbacks.set(++nextId, callback)
-      return nextId
-    })
-    vi.stubGlobal('cancelAnimationFrame', (id: number) => { callbacks.delete(id) })
-    const tick = (timestamp: number) => {
-      const batch = [...callbacks.values()]
-      callbacks.clear()
-      act(() => { batch.forEach((callback) => callback(timestamp)) })
-    }
+    const tick = installFrameDriver()
 
     const capture = vi.spyOn(DiceArtLayer.prototype, 'setFaces')
     const settled: Array<{ token: number; face: number }> = []

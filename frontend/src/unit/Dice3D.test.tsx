@@ -454,26 +454,6 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     unmount()
   })
 
-  it('announces the target phase while easing to a commanded face (#7364)', () => {
-    const frames = frameDriver()
-    const { container, rerender, unmount } = render(<Dice3D sides={6} value={3} />)
-    const root = container.querySelector('.dice-3d')
-    if (!root) throw new Error('Missing die container')
-    frames.tick(1000)
-    // Face 3 is not the identity pose, so the die is visibly easing toward it:
-    // the phase attribute must say 'target' instead of a stale 'idle', so
-    // diagnostics and tests never mistake mid-ease for rest.
-    expect(root).toHaveAttribute('data-motion', 'target')
-    for (let at = 1016; at <= 1000 + 2400; at += 16) frames.tick(at)
-    // The ease completes and the die returns to the idle showcase.
-    expect(root).toHaveAttribute('data-motion', 'idle')
-    // A later commanded face re-announces the target phase from idle.
-    rerender(<Dice3D sides={6} value={5} />)
-    frames.tick(3500)
-    expect(root).toHaveAttribute('data-motion', 'target')
-    unmount()
-  })
-
   it('keeps reduced-motion and idle-paused dice still while staying on the same face', () => {
     const frames = frameDriver()
     const { rerender, unmount } = render(<Dice3D sides={20} value={7} />)
