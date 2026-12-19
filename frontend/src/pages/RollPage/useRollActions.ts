@@ -318,8 +318,7 @@ export function useRollActions({
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
   }
 
-  /** `suppressPending` hides an unverified reroll's passed series;
-   * `restorePending` reopens a definite failure's retained rating view (#7387). */
+  /** Unverified rerolls suppress the passed series; definite failures restore Rate (#7387). */
   interface FailOfferOptions {
     suppressPending?: boolean
     restorePending?: boolean
