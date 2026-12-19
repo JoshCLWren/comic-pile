@@ -204,7 +204,9 @@ mod tests {
         seed_bulk_confirm_fixture(&mut connection).await;
 
         let tx = connection.transaction().await.expect("transaction");
-        super::confirm(&tx, 2, &[(100, 100)]).await.expect("reader confirm");
+        super::confirm(&tx, 2, &[(100, 100)])
+            .await
+            .unwrap_or_else(|e| panic!("reader confirm: {e}"));
         tx.commit().await.expect("commit");
 
         let count: i64 = connection
@@ -240,14 +242,18 @@ mod tests {
         // Reader attaches to the shared identity.
         {
             let tx = connection.transaction().await.expect("tx reader");
-            super::confirm(&tx, 2, &[(100, 100)]).await.expect("reader confirm");
+            super::confirm(&tx, 2, &[(100, 100)])
+                .await
+                .unwrap_or_else(|e| panic!("reader confirm: {e}"));
             tx.commit().await.expect("commit reader");
         }
         // A disabled admin (is_admin without can_edit_comicvine) can still
         // attach a personal copy: personal links need no edit authority.
         {
             let tx = connection.transaction().await.expect("tx disabled admin");
-            super::confirm(&tx, 3, &[(101, 100)]).await.expect("disabled admin confirm");
+            super::confirm(&tx, 3, &[(101, 100)])
+                .await
+                .unwrap_or_else(|e| panic!("disabled admin confirm: {e}"));
             tx.commit().await.expect("commit disabled admin");
         }
 
@@ -287,7 +293,11 @@ mod tests {
 
         let tx = connection.transaction().await.expect("tx");
         let result = super::confirm(&tx, 2, &[(100, 100)]).await;
-        assert!(result.is_ok(), "confirm succeeds before rollback");
+        assert!(
+            result.is_ok(),
+            "confirm succeeds before rollback: {}",
+            result.err().map(|e| e.to_string()).unwrap_or_default()
+        );
         let _ = tx.rollback().await.expect("rollback");
 
         let count: i64 = connection
