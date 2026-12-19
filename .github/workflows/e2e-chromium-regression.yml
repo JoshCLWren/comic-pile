@@ -30,6 +30,11 @@ on:
           - p1-p2
           - p0
           - all
+      cold_phone_queue:
+        description: 'Measure first Queue render on an emulated phone against the disposable CI stack'
+        type: boolean
+        required: false
+        default: false
       workers:
         description: 'Playwright worker count'
         required: false
@@ -173,6 +178,22 @@ jobs:
         env:
           E2E_REGRESSION_SELECTION: ${{ github.workspace }}/frontend/test-results/regression/selection.json
           REGRESSION_WORKERS: ${{ github.event.inputs.workers || '2' }}
+
+      - name: Measure cold phone Queue on the disposable ingress
+        if: github.event_name == 'workflow_dispatch' && inputs.cold_phone_queue
+        run: pnpm --filter frontend exec playwright test --config=playwright.audit.config.ts
+        env:
+          UI_AUDIT_COLD_PHONE_QUEUE: '1'
+          UI_AUDIT_PLAYWRIGHT_OUTPUT_DIR: test-results/cold-phone-queue
+
+      - name: Upload cold phone Queue measurement
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.cold_phone_queue
+        uses: actions/upload-artifact@v7
+        with:
+          name: cold-phone-queue-${{ github.run_id }}-${{ github.run_attempt }}
+          path: frontend/test-results/cold-phone-queue/**/sample.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Collect backend log evidence
         if: always()
