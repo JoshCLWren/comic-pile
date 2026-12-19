@@ -799,6 +799,30 @@ bootstrapSession();
 </script>
 <script>
 "use strict";
+/* Thin entry for the control-room script. web.py and
+   factory/scripts/build_hosted_control_room.py collect these modules, in
+   this order, into the single /web_ui.js asset. Add a new view as a module
+   file under src/rotisserie/web_ui/ and list it here. */
+const WEB_UI_MODULES = [
+  "web_ui/core.js",
+  "web_ui/store.js",
+  "web_ui/actions.js",
+  "web_ui/workers.js",
+  "web_ui/overview.js",
+  "web_ui/queue.js",
+  "web_ui/models.js",
+  "web_ui/settings.js",
+  "web_ui/outcomes.js",
+  "web_ui/workbench.js",
+  "web_ui/item_tracker.js",
+  "web_ui/switches.js",
+  "web_ui/jobs.js",
+  "web_ui/unstick.js",
+  "web_ui/launcher.js",
+  "web_ui/bindings.js",
+  "web_ui/diagnostics.js",
+  "web_ui/boot.js"
+];
 const el=id=>document.getElementById(id);
 const h=x=>String(x==null?"":x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const link=(url,label)=>{try{const u=new URL(url);if(u.protocol!=="https:"||u.hostname!=="github.com")return h(label);return '<a href="'+h(u.href)+'" target="_blank" rel="noopener noreferrer">'+h(label)+'</a>'}catch{return h(label)}};
@@ -914,6 +938,7 @@ function loadStatus(){
  })();
  return statusRequest;
 }
+async function loadLeases(){try{const d=ok(await get("leases"));el("leases-content").innerHTML=sourceNote(d)+'<div class="hint" style="margin-bottom:12px">Source: '+h(d.source==="neon"?"factory store":d.source==="labels"?"owner labels (the factory store was not read)":"unavailable")+(d.note?' · '+h(d.note):"")+(d.bridge&&d.bridge.url?' · '+link(d.bridge.url,"store read run"):"")+'</div>'+(d.rows||[]).map(x=>'<div class="item"><div class="item-head"><div><div class="item-title">'+h(x.target)+' · '+h(x.holder)+'</div><div class="meta">Expires '+h(x.expires_at?fmtDate(x.expires_at):"not recorded")+(x.owner_run?' · '+h(x.owner_run):"")+'</div></div>'+badge(x.active?"Active":"Expired",x.active?"good":"")+'</div></div>').join("")||empty("No lease rows found.")}catch(err){el("leases-content").innerHTML=empty(err.message)}}
 async function loadReport(){try{const d=await get("report",{since:"12h"});state.report=d;setText("k-merged",(d.merged||[]).length);el("overview-merged").innerHTML=asOf(d)+((d.merged||[]).slice(0,3).map(x=>'<div class="item"><div class="item-title">'+link("https://github.com/"+REPO+"/pull/"+x.number,"#"+x.number)+" "+h(x.title)+"</div></div>").join("")||empty("No recent merges."))}catch(err){setText("k-merged","?");el("overview-merged").innerHTML=empty(err.message)}}
 function renderFindings(d){if(!Array.isArray(d.findings))return raw(d);return d.findings.map(f=>'<div class="item"><div class="item-head"><div><div class="item-title">'+h(f.check)+'</div><div class="meta">'+h(f.check==="work turning"?decorate(f.text):(f.text||f.hint||""))+'</div></div>'+badge(f.status,f.status==="ok"?"good":f.status==="fail"?"bad":"")+'</div></div>').join("")||empty("No diagnostic findings.")}
 const recapPart=(title,rows)=>rows.length?'<h3 class="recap-h">'+h(title)+'</h3>'+rows.join(""):"";
@@ -946,7 +971,6 @@ function renderTurning(d){const e=d.evidence||{},p=e.dispatcher_passes||[],f=e.c
  +(e.holds?recapRow("⏰ Expired holds: "+(e.holds.expired==null?"not readable here":e.holds.expired),e.holds.note||""):"")
  +recapRow("🗄️ Store: last dispatcher pass "+(s.dispatcher_store_step||"unknown"),"db usage "+(s.db_usage_status||"unknown")+", published "+fmtDate(s.db_usage_checked_at)+(s.blocked?" · Turso reports BLOCKED":""))}
 async function loadTurning(){loading("overview-turning","Checking whether the factory is turning…","turning");try{const d=await get("turning");el("overview-turning").innerHTML=renderTurning(d)}catch(err){el("overview-turning").innerHTML=empty(err.message)}}
-async function loadDoctor(){try{const d=await get("doctor");state.doctor=d;setText("k-health",(d.findings||[]).filter(x=>x.status!=="ok").length);el("overview-health").innerHTML=renderFindings({...d,findings:(d.findings||[]).filter(x=>x.status!=="ok").slice(0,5)});if(!(d.findings||[]).some(x=>x.status!=="ok"))el("overview-health").innerHTML=empty("All checked systems healthy.");el("overview-health").insertAdjacentHTML("afterbegin",asOf(d));el("health-content").innerHTML=asOf(d)+renderFindings(d)}catch(err){setText("k-health","?");el("overview-health").innerHTML=empty(err.message);el("health-content").innerHTML=empty(err.message)}}
 async function loadIncidents(){try{const d=await get("incident");const rows=d.incidents||[];el("incidents-content").innerHTML=asOf(d)+(rows.length?'<div class="table-wrap"><table class="table"><thead><tr><th>Issue</th><th>Attempts</th><th>State</th><th>Reason</th><th>Action</th></tr></thead><tbody>'+rows.map(i=>'<tr><td>#'+h(i.issue)+'</td><td>'+h(i.attempts)+'</td><td>'+badge(i.active?"active":"ended",i.active?"bad":"good")+'</td><td>'+h(i.reason||"")+'</td><td><button class="button small" data-incident-stop="'+h(i.issue)+'">Stop</button></td></tr>').join("")+'</tbody></table></div>':empty("No incident. Normal intake."))}catch(err){el("incidents-content").innerHTML=empty(err.message)}}
 async function loadQueue(){loading("queue-content","Evaluating the current work graph…","why");try{const d=await get("why");state.queue=d;setText("k-ready",(d.ready||[]).length);renderQueue()}catch(err){setText("k-ready","?");el("queue-content").innerHTML=empty(err.message)}}
 function renderQueue(){
@@ -1106,7 +1130,6 @@ const switchAttrs=(provider,model)=>' data-provider="'+h(provider)+'"'+(model?' 
 const switchButton=(off,provider,model)=>off?'<button class="button small"'+switchAttrs(provider,model)+' data-switch-on="1">Turn on</button>':'<button class="button small danger"'+switchAttrs(provider,model)+' data-switch-off="1">Turn off</button>';
 function switchBody(b,enabled,reason){const body={operation:b.dataset.model?"model_switch":"provider_switch",provider:b.dataset.provider,enabled,reason};if(b.dataset.model)body.model=b.dataset.model;return body}
 function renderSwitches(){el("provider-switches").innerHTML=state.providers.length?'<div class="table-wrap"><table class="table"><thead><tr><th>Provider</th><th>Setup</th><th>Switch</th><th>Working</th><th>Action</th></tr></thead><tbody>'+state.providers.map(p=>'<tr><td>'+h(p.provider)+'<small>'+h(p.name)+'</small></td><td>'+h(p.setup)+'</td><td>'+badge(switchText(p.disabled,p.disabled_reason),p.disabled?"bad":"good")+'</td><td>'+h(p.working_now??"")+'</td><td>'+switchButton(p.disabled,p.provider)+'</td></tr>').join("")+'</tbody></table></div>':empty("No providers found.")}
-async function loadLeases(){try{const d=ok(await get("leases"));el("leases-content").innerHTML=sourceNote(d)+'<div class="hint" style="margin-bottom:12px">Source: '+h(d.source==="neon"?"factory store":d.source==="labels"?"owner labels (the factory store was not read)":"unavailable")+(d.note?' · '+h(d.note):"")+(d.bridge&&d.bridge.url?' · '+link(d.bridge.url,"store read run"):"")+'</div>'+(d.rows||[]).map(x=>'<div class="item"><div class="item-head"><div><div class="item-title">'+h(x.target)+' · '+h(x.holder)+'</div><div class="meta">Expires '+h(x.expires_at?fmtDate(x.expires_at):"not recorded")+(x.owner_run?' · '+h(x.owner_run):"")+'</div></div>'+badge(x.active?"Active":"Expired",x.active?"good":"")+'</div></div>').join("")||empty("No lease rows found.")}catch(err){el("leases-content").innerHTML=empty(err.message)}}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const secs=v=>{const s=Math.round(Number(v)||0);return s<60?s+" s":Math.floor(s/60)+" min "+String(s%60).padStart(2,"0")+" s"};
 function remember(job,kind){try{sessionStorage.setItem(JOB_KEY,JSON.stringify({job,kind}))}catch{}}
@@ -1241,6 +1264,7 @@ el("incidents-refresh").onclick=fresh(loadIncidents);
 el("pr-allow-self-review").onclick=()=>{const number=el("pr-number").value;if(!/^[1-9][0-9]*$/.test(number)){notice("Enter a valid PR number.",true);return}if(window.confirm("Let the model that wrote PR #"+number+"'s current head review it?\nThis adds factory:allow-self-review as you, for this head only. Every other merge gate still applies."))act({operation:"allow_self_review",target:"pr:"+number},el("pr-allow-self-review"))};
 el("pr-approve").onclick=()=>{const number=el("pr-number").value;if(!/^[1-9][0-9]*$/.test(number)){notice("Enter a valid PR number.",true);return}const model=(window.prompt("Reviewer model id (must differ from the head author):","opencode-go/subq-savant-1.4-free")||"").trim();if(!model){notice("Give a reviewer model id.",true);return}const note=(window.prompt("Review note (optional). The head SHA is added automatically.")||"").trim();act({operation:"approve",target:"pr:"+number,model,note},el("pr-approve"))};
 el("pr-close").onclick=()=>{const number=el("pr-number").value;if(!/^[1-9][0-9]*$/.test(number)){notice("Enter a valid PR number.",true);return}const reason=(window.prompt("Why close PR #"+number+"? The reason is posted as the closing comment, and the issue it delivers closes as not planned.")||"").trim();if(!reason){notice("Give a reason before closing.",true);return}if(window.confirm("Close PR #"+number+" and the issue it delivers?\nReason: "+reason))act({operation:"close",target:"pr:"+number,reason},el("pr-close"))};el("pr-reopen").onclick=()=>{const number=el("pr-number").value;if(!/^[1-9][0-9]*$/.test(number)){notice("Enter a valid PR number.",true);return}if(window.confirm("Reopen PR #"+number+"?\nThis releases its self-heal park, resets its no-progress attempts, reopens the pull request and returns its labels to factory/factory:review/factory:unowned."))act({operation:"reopen",target:"pr:"+number},el("pr-reopen"))};
+async function loadDoctor(){try{const d=await get("doctor");state.doctor=d;setText("k-health",(d.findings||[]).filter(x=>x.status!=="ok").length);el("overview-health").innerHTML=renderFindings({...d,findings:(d.findings||[]).filter(x=>x.status!=="ok").slice(0,5)});if(!(d.findings||[]).some(x=>x.status!=="ok"))el("overview-health").innerHTML=empty("All checked systems healthy.");el("overview-health").insertAdjacentHTML("afterbegin",asOf(d));el("health-content").innerHTML=asOf(d)+renderFindings(d)}catch(err){setText("k-health","?");el("overview-health").innerHTML=empty(err.message);el("health-content").innerHTML=empty(err.message)}}
 el("failures-read").onclick=async()=>{el("outcomes-content").innerHTML=empty("Reading failed worker runs from the last 10 hours…");try{const d=ok(await get("failures",{since:"10h"}));el("outcomes-content").innerHTML=sourceNote(d)+raw(d)}catch(err){el("outcomes-content").innerHTML=empty(err.message)}};
 el("backoffs-read").onclick=async()=>{el("limits-content").innerHTML=empty("Reading backoffs through the trusted workflow…");try{const d=ok(await get("backoffs"));el("limits-content").innerHTML=sourceNote(d)+raw(d)}catch(err){el("limits-content").innerHTML=empty(err.message)}};
 const usageRows=d=>{const m=d.metrics||{};return Object.entries({rows_read:"Rows read",rows_written:"Rows written",storage_bytes:"Storage (bytes)",bytes_synced:"Sync (bytes)"}).filter(([k])=>m[k]).map(([k,n])=>'<tr><td>'+h(n)+'</td><td>'+h(Number(m[k].organization).toLocaleString())+' of '+h(Number(m[k].allowance).toLocaleString())+'</td><td>'+h(m[k].share_used==null?"?":(m[k].share_used*100).toFixed(1)+"%")+'</td><td>'+h(Number(m[k].projected_organization).toLocaleString())+'</td></tr>').join("")};
