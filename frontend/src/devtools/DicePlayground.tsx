@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import LazyDice3D from '../components/LazyDice3D'
 import Tooltip from '../components/Tooltip'
 import { DICE_LADDER } from '../components/diceLadder'
@@ -8,12 +8,15 @@ import {
   getDiceRenderConfigForSides,
 } from '../components/diceRenderConfig'
 import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../components/diceSpecialFaces'
+import { createDiceLaunchContext } from '../components/diceThrowMotion'
 import { isDiceSide } from '../components/diceTypes'
 import type {
+  DiceLaunchContext,
   DiceRenderConfig,
   DiceRenderGlobalConfig,
   DiceRenderSideConfig,
   DiceSide,
+  DiceSpinCommand,
 } from '../components/diceTypes'
 import {
   buildFixtureFaceArt,
@@ -22,6 +25,12 @@ import {
 } from './dicePlaygroundFixtures'
 
 const STORAGE_KEY = 'comic-pile:dice-render-config'
+/**
+ * Fixture "server" latency for the authoritative throw preview (#7364): the
+ * offer answer lands inside the 500 ms throw envelope, like a prompt Roll
+ * response, so the landing keeps the remaining launch budget.
+ */
+const THROW_RESPONSE_DELAY_MS = 120
 const FONT_FAMILIES = [
   'Arial',
   'Helvetica',
@@ -261,7 +270,11 @@ export default function DicePlayground() {
   const poolMode: FixturePoolMode = requestedPool === 'partial' || requestedPool === 'missing' || requestedPool === 'zero' || requestedPool === 'empty'
     ? requestedPool
     : 'full'
-  const largeStage = searchParams.get('stage') === 'large'
+  const stageMode = searchParams.get('stage')
+  const largeStage = stageMode === 'large'
+  // A viewport-relative stage lets diagnostic specs exercise the real
+  // ResizeObserver/canvas-resize path by changing the viewport (#7364).
+  const fluidStage = stageMode === 'fluid'
 
   const [sides, setSides] = useState<DiceSide>(initialSides)
   const [value, setValue] = useState(initialValue)
@@ -271,6 +284,33 @@ export default function DicePlayground() {
   const [jsonDraft, setJsonDraft] = useState(() => JSON.stringify(DEFAULT_DICE_RENDER_CONFIG, null, 2))
   const [statusMessage, setStatusMessage] = useState('')
   const [isTuning, setIsTuning] = useState(false)
+  // Authoritative throw preview state (#7364). Mirrors the Roll page handoff:
+  // one activation starts the seeded throw, the fixture offer commands the
+  // exact face with its own token, and the renderer reports the settle back.
+  const [throwSpin, setThrowSpin] = useState<DiceSpinCommand | null>(null)
+  const [throwLaunch, setThrowLaunch] = useState<DiceLaunchContext | null>(null)
+  const [throwSettled, setThrowSettled] = useState<{ token: number; face: number } | null>(null)
+  const throwTokenRef = useRef(0)
+  const throwTimerRef = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (throwTimerRef.current !== null) window.clearTimeout(throwTimerRef.current)
+  }, [])
+
+  function startAuthoritativeThrow() {
+    if (throwTimerRef.current !== null) window.clearTimeout(throwTimerRef.current)
+    const token = ++throwTokenRef.current
+    const target = value
+    const drawLaunch = createDiceLaunchContext(0, 0)
+    setThrowLaunch(drawLaunch)
+    setThrowSpin(null)
+    setThrowSettled(null)
+    setIsRolling(true)
+    throwTimerRef.current = window.setTimeout(() => {
+      throwTimerRef.current = null
+      setThrowSpin({ token, face: target, launch: drawLaunch })
+    }, THROW_RESPONSE_DELAY_MS)
+  }
 
   const values = useMemo(() => buildValueList(sides), [sides])
   const effectiveConfig = useMemo(
