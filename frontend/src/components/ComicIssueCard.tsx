@@ -406,7 +406,9 @@ export function ComicIssueCard({
 
   const identityForMapping = buildIdentity(card, resolvedTitle)
   const horizontal = variant !== 'featured'
-  const { metadata } = useComicVineIssueIntelligence(issueId)
+  const { metadata } = useComicVineIssueIntelligence(issueId, {
+    enabled: !!card?.has_confirmed_identity && !!card.comicvine_issue_id,
+  })
   // The series-level stop targets the exact owned thread the batch names;
   // without a card there is no canonical thread to stop.
   const stopThreadId = isOwned && showStopReading ? card?.thread_id ?? null : null
