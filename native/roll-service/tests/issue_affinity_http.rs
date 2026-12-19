@@ -14,6 +14,8 @@ use tower::ServiceExt;
 
 #[path = "fixtures/affinity/effective_tags.rs"]
 mod effective_tags;
+#[path = "fixtures/affinity/feature_groups.rs"]
+mod feature_groups;
 #[path = "fixtures/affinity/semantic_provider_metadata.rs"]
 mod semantic_provider_metadata;
 #[path = "fixtures/affinity/tag_backtest.rs"]

@@ -9,6 +9,7 @@ import {
   invalidateAfterReaderProgress,
   invalidateAfterIssueMappingChange,
   invalidateAfterQueueMovement,
+  invalidateAfterTagMutation,
   invalidateAfterResumeRecovery,
   invalidateAfterThreadMetadataEdit,
   invalidateAfterUndo,
@@ -679,6 +680,14 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
   })
 
+  it('cancels and refreshes the affinity cache after tag mutations (#7172)', async () => {
+    const { client, cancelQueries, invalidateQueries } = createSpiedClient()
+    await invalidateAfterTagMutation(client)
+    expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.tags.all })
+  })
+
   it('cancels stale issue intelligence before clearing and refetching the exact owned issue (#5695)', async () => {
     const { client, cancelQueries, setQueryData, invalidateQueries } = createSpiedClient()
     const filter = { queryKey: queryKeys.comicVine.issueIntelligence(77), exact: true }
@@ -814,8 +823,12 @@ describe('targeted cache effects', () => {
       created_at: '2026-08-03T00:00:00Z',
       updated_at: '2026-08-03T00:00:00Z',
       entries: [
-        { id: 1, position: 0, issue_id: 100, thread_id: 7, series_name: 'Batman', issue_number: '#1', status: 'read', is_checkpoint: false, gate: 'none', skipped: false },
-        { id: 2, position: 1, issue_id: 101, thread_id: 8, series_name: 'Superman', issue_number: '#1', status: 'unread', is_checkpoint: false, gate: 'none', skipped: false },
+        { id: 1, position: 0, issue_id: 100, thread_id: 7, series_name: 'Batman', issue_number: '#1', status: 'read', is_checkpoint: false,
+      // SAFETY: Type assertion is safe for test data
+      checkpoint_target_issue_ids: [] as number[], gate: 'none', skipped: false },
+        { id: 2, position: 1, issue_id: 101, thread_id: 8, series_name: 'Superman', issue_number: '#1', status: 'unread', is_checkpoint: false,
+      // SAFETY: Type assertion is safe for test data
+      checkpoint_target_issue_ids: [] as number[], gate: 'none', skipped: false },
       ],
     }
 
