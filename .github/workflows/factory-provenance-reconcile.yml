@@ -7,7 +7,7 @@ on:
         required: true
         type: string
       head:
-        description: Expected current commit SHA (optional guard)
+        description: Exact head SHA you believe is current (optional guard)
         required: false
         type: string
 permissions:
