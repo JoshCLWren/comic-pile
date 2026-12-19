@@ -119,16 +119,20 @@ export default function CreatorExhibitCanvas({
     [planKey, planSrcs],
   )
 
-  useEffect(() => {
-    if (plan.state !== 'ready' || !planKey || failed.size > 0) return
+  const artReady = useMemo(() => {
+    if (plan.state !== 'ready' || !planKey || failed.size > 0) return false
     const unique = new Set(plan.tiles.map((tile) => tile.src))
     for (const src of unique) {
-      if (!loaded.has(src)) return
+      if (!loaded.has(src)) return false
     }
-    if (readyFiredRef.current === planKey) return
+    return true
+  }, [plan, planKey, loaded, failed])
+
+  useEffect(() => {
+    if (!artReady || readyFiredRef.current === planKey) return
     readyFiredRef.current = planKey
     onReadyRef.current?.()
-  }, [plan, planKey, loaded, failed])
+  }, [artReady, planKey])
 
   const state = plan.state === 'ready' ? 'ready' : 'empty'
 
@@ -138,6 +142,7 @@ export default function CreatorExhibitCanvas({
       className={className ? `ambient-cover-canvas ${className}` : 'ambient-cover-canvas'}
       data-testid={testId}
       data-state={state}
+      data-art-ready={artReady ? 'true' : 'false'}
       aria-hidden="true"
     >
       {plan.state === 'ready' ? (
