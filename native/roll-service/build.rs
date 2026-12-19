@@ -419,7 +419,13 @@ fn main() {
             // relative to `src/routes/`, so it must never grow a checkout
             // prefix.
             let file = name.replace('\\', "\\\\").replace('"', "\\\"");
-            Some((family, file, has_openapi, has_undocumented, has_same_path_openapi))
+            Some((
+                family,
+                file,
+                has_openapi,
+                has_undocumented,
+                has_same_path_openapi,
+            ))
         })
         .collect();
     families.sort_by(|a, b| a.0.cmp(&b.0));
@@ -486,7 +492,9 @@ fn main() {
         if !*has_same_path_openapi {
             continue;
         }
-        out.push_str(&format!("    doc = doc.merge_from({family}::same_path_openapi());\n"));
+        out.push_str(&format!(
+            "    doc = doc.merge_from({family}::same_path_openapi());\n"
+        ));
     }
     out.push_str("    doc\n}\n\n");
     out.push_str("#[cfg(test)]\n#[allow(unused_mut)]\n");
