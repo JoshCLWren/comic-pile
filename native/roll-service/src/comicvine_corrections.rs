@@ -26,7 +26,7 @@ use tokio_postgres::Transaction;
 
 use crate::comicvine_global_identity as gid;
 use crate::comicvine_matching::normalize_issue_label;
-use crate::{db, ApiError};
+use crate::{db, issue_identity::DbExec, ApiError};
 
 // The queue lock shares this class but is keyed by a positive reader id, so a
 // negative sentinel can never serialize corrections against one reader's queue.
@@ -50,8 +50,8 @@ pub fn may_override(previous: Option<i32>, actor: i32) -> bool {
     }
 }
 
-pub(super) async fn lock_corrections(tx: &Transaction<'_>) -> Result<(), ApiError> {
-    tx.execute(
+pub(super) async fn lock_corrections(tx: &impl DbExec) -> Result<(), ApiError> {
+    tx.run_execute(
         "SELECT pg_advisory_xact_lock($1, $2)",
         &[&CORRECTION_LOCK_CLASS, &CORRECTION_LOCK_ID],
     )
@@ -61,9 +61,9 @@ pub(super) async fn lock_corrections(tx: &Transaction<'_>) -> Result<(), ApiErro
 }
 
 /// Whether the user is an enabled admin with ComicVine edit authority.
-pub async fn is_editor(tx: &Transaction<'_>, user_id: i32) -> Result<bool, ApiError> {
+pub async fn is_editor(tx: &impl DbExec, user_id: i32) -> Result<bool, ApiError> {
     let row = tx
-        .query_opt(
+        .run_query_opt(
             "SELECT is_admin AND can_edit_comicvine FROM users WHERE id = $1",
             &[&user_id],
         )
