@@ -123,30 +123,32 @@ pub(super) async fn confirm(tx: &impl DbExec, pairs: &[(i32, i32)]) -> Result<()
         return Ok(());
     }
     let (ids, external): (Vec<_>, Vec<_>) = pairs.iter().copied().unzip();
-    tx.run_execute(
-        "INSERT INTO issue_external_identity_mappings
-        (issue_id,external_identity_id,status,evidence_source,evidence_json,created_at,updated_at)
-        SELECT DISTINCT issue,ext,'confirmed','cbl_adoption_commit','{}'::jsonb,NOW(),NOW()
-        FROM unnest($1::int[],$2::int[]) u(issue,ext) ON CONFLICT DO NOTHING",
-        &[&ids, &external],
-    )
-    .await
-    .map_err(failure)?;
     // CBL adoption is a bulk writer, but it must still reuse the canonical
     // ComicVine identity created by the shared correction/import paths.  Do
     // not create or revive a global decision here: ordinary readers may attach
     // an existing confirmed identity, while unresolved identities remain
-    // unresolved.  Keeping this set-based and in the caller's transaction also
-    // makes the personal mapping and canonical pointer atomic.
+    // unresolved.  The mapping insert and global-pointer attach stay in one
+    // statement so the personal mapping and canonical pointer remain atomic
+    // without adding a separate adoption-materialization round trip.
     tx.run_execute(
-        "UPDATE issues i SET global_issue_mapping_id = g.id
-         FROM unnest($1::int[], $2::int[]) AS pair(issue_id, external_identity_id)
-         JOIN external_identities e ON e.id = pair.external_identity_id
-         JOIN global_comicvine_issue_mappings g
-           ON g.external_identity_id = e.id AND g.status = 'confirmed'
-         WHERE i.id = pair.issue_id
-           AND e.provider = 'comicvine' AND e.entity_type = 'issue'
-           AND i.global_issue_mapping_id IS NULL",
+        "WITH pairs(issue, ext) AS (
+            SELECT DISTINCT issue, ext
+            FROM unnest($1::int[], $2::int[]) AS u(issue, ext)
+        ), ins AS (
+            INSERT INTO issue_external_identity_mappings
+                (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at)
+            SELECT issue, ext, 'confirmed', 'cbl_adoption_commit', '{}'::jsonb, NOW(), NOW()
+            FROM pairs
+            ON CONFLICT DO NOTHING
+        )
+        UPDATE issues i SET global_issue_mapping_id = g.id
+        FROM pairs
+        JOIN external_identities e ON e.id = pairs.ext
+        JOIN global_comicvine_issue_mappings g
+          ON g.external_identity_id = e.id AND g.status = 'confirmed'
+        WHERE i.id = pairs.issue
+          AND e.provider = 'comicvine' AND e.entity_type = 'issue'
+          AND i.global_issue_mapping_id IS NULL",
         &[&ids, &external],
     )
     .await
