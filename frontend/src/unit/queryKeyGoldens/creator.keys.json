@@ -1,0 +1,17 @@
+{
+  "all": [
+    "creator"
+  ],
+  "detail": {
+    "samples": [
+      [
+        "creator",
+        "detail",
+        "alan-moore",
+        {
+          "limit": 20
+        }
+      ]
+    ]
+  }
+}

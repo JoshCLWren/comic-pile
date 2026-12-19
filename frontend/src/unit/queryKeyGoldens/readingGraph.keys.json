@@ -1,0 +1,33 @@
+{
+  "all": [
+    "readingGraph"
+  ],
+  "status": [
+    "readingGraph",
+    "status"
+  ],
+  "preview": {
+    "samples": [
+      [
+        "readingGraph",
+        "preview",
+        4,
+        [
+          1,
+          2,
+          3
+        ],
+        [
+          [
+            "a",
+            "adopt"
+          ],
+          [
+            "b",
+            "skip"
+          ]
+        ]
+      ]
+    ]
+  }
+}

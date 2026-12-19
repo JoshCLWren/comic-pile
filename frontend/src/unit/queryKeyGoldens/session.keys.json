@@ -1,0 +1,43 @@
+{
+  "all": [
+    "session"
+  ],
+  "list": {
+    "samples": [
+      [
+        "session",
+        "list",
+        {
+          "pageSize": 20
+        }
+      ]
+    ]
+  },
+  "detail": {
+    "samples": [
+      [
+        "session",
+        "detail",
+        9
+      ]
+    ]
+  },
+  "snapshots": {
+    "samples": [
+      [
+        "session",
+        "snapshots",
+        9
+      ],
+      [
+        "session",
+        "snapshots",
+        "current"
+      ]
+    ]
+  },
+  "snapshotsAll": [
+    "session",
+    "snapshots"
+  ]
+}

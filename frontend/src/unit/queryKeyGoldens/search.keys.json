@@ -1,0 +1,43 @@
+{
+  "all": [
+    "search"
+  ],
+  "threads": {
+    "samples": [
+      [
+        "search",
+        "threads",
+        "active",
+        "Saga"
+      ],
+      [
+        "search",
+        "threads",
+        "completed",
+        "Saga"
+      ]
+    ]
+  },
+  "readingListsAll": [
+    "search",
+    "reading-lists"
+  ],
+  "readingLists": {
+    "samples": [
+      [
+        "search",
+        "reading-lists",
+        "Crisis"
+      ]
+    ]
+  },
+  "creators": {
+    "samples": [
+      [
+        "search",
+        "creators",
+        "Moore"
+      ]
+    ]
+  }
+}

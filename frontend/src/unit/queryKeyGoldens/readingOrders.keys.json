@@ -1,0 +1,14 @@
+{
+  "all": [
+    "readingOrders"
+  ],
+  "forThread": {
+    "samples": [
+      [
+        "readingOrders",
+        "thread",
+        7
+      ]
+    ]
+  }
+}

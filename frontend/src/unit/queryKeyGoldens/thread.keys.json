@@ -1,0 +1,152 @@
+{
+  "all": [
+    "thread"
+  ],
+  "duplicateChecks": [
+    "thread",
+    "potential-duplicates"
+  ],
+  "potentialDuplicates": {
+    "samples": [
+      [
+        "thread",
+        "potential-duplicates",
+        {
+          "title": "Saga",
+          "comicvine_volume_id": null,
+          "exclude_thread_id": null
+        }
+      ],
+      [
+        "thread",
+        "potential-duplicates",
+        {
+          "title": "Saga",
+          "comicvine_volume_id": 41,
+          "exclude_thread_id": 7
+        }
+      ]
+    ]
+  },
+  "list": [
+    "thread",
+    "list"
+  ],
+  "summaries": [
+    "thread",
+    "summary"
+  ],
+  "summary": {
+    "samples": [
+      [
+        "thread",
+        "summary",
+        7
+      ]
+    ]
+  },
+  "details": [
+    "thread",
+    "detail"
+  ],
+  "detail": {
+    "samples": [
+      [
+        "thread",
+        "detail",
+        7
+      ]
+    ]
+  },
+  "issuePages": {
+    "samples": [
+      [
+        "thread",
+        7,
+        "issues"
+      ]
+    ]
+  },
+  "nextUnreadIssue": {
+    "samples": [
+      [
+        "thread",
+        7,
+        "issues",
+        "next-unread"
+      ]
+    ]
+  },
+  "manualIssue": {
+    "samples": [
+      [
+        "thread",
+        "manual-issue",
+        12
+      ]
+    ]
+  },
+  "directReadBrowse": {
+    "samples": [
+      [
+        "thread",
+        7,
+        "issues",
+        "manual-browse"
+      ]
+    ]
+  },
+  "issuePagesPaged": {
+    "samples": [
+      [
+        "thread",
+        7,
+        "issues",
+        "paged"
+      ]
+    ]
+  },
+  "issuePagesAll": {
+    "samples": [
+      [
+        "thread",
+        7,
+        "issues",
+        "all"
+      ]
+    ]
+  },
+  "issueCreators": {
+    "samples": [
+      [
+        "thread",
+        7,
+        "issue-creators"
+      ]
+    ]
+  },
+  "issuePage": {
+    "samples": [
+      [
+        "thread",
+        7,
+        "issues",
+        {
+          "pageToken": null,
+          "pageSize": 30,
+          "status": null
+        }
+      ],
+      [
+        "thread",
+        7,
+        "issues",
+        {
+          "pageToken": "issues-2",
+          "pageSize": 15,
+          "status": "unread"
+        }
+      ]
+    ]
+  }
+}

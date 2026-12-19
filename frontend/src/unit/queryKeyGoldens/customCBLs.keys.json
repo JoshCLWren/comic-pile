@@ -1,0 +1,130 @@
+{
+  "definitions": [
+    "customCBLs",
+    "definitions"
+  ],
+  "overlaps": {
+    "samples": [
+      [
+        "customCBLs",
+        "overlaps",
+        4
+      ]
+    ]
+  },
+  "definition": {
+    "samples": [
+      [
+        "customCBLs",
+        "definitions",
+        4
+      ]
+    ]
+  },
+  "sharedDefinitionForList": {
+    "samples": [
+      [
+        "customCBLs",
+        "sharedDefinitionForList",
+        4
+      ]
+    ]
+  },
+  "readers": [
+    "customCBLs",
+    "reader"
+  ],
+  "reader": {
+    "samples": [
+      [
+        "customCBLs",
+        "reader",
+        4
+      ]
+    ]
+  },
+  "all": [
+    "customCBLs"
+  ],
+  "list": [
+    "customCBLs",
+    "list"
+  ],
+  "detail": {
+    "samples": [
+      [
+        "customCBLs",
+        "detail",
+        4
+      ]
+    ]
+  },
+  "replacementPreview": {
+    "samples": [
+      [
+        "customCBLs",
+        "replacementPreview",
+        4,
+        8
+      ]
+    ]
+  },
+  "replacementUndo": {
+    "samples": [
+      [
+        "customCBLs",
+        "replacementUndo",
+        4
+      ]
+    ]
+  },
+  "issueSearch": {
+    "samples": [
+      [
+        "customCBLs",
+        "issueSearch",
+        "Crisis"
+      ]
+    ]
+  },
+  "threadMemberships": {
+    "samples": [
+      [
+        "customCBLs",
+        "thread-memberships",
+        [
+          3,
+          9
+        ],
+        null
+      ],
+      [
+        "customCBLs",
+        "thread-memberships",
+        [
+          3,
+          9
+        ],
+        4
+      ]
+    ]
+  },
+  "abandonmentPreview": {
+    "samples": [
+      [
+        "customCBLs",
+        "abandonment-preview",
+        4
+      ]
+    ]
+  },
+  "abandonments": {
+    "samples": [
+      [
+        "customCBLs",
+        "abandonments",
+        4
+      ]
+    ]
+  }
+}

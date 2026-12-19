@@ -1,0 +1,125 @@
+{
+  "all": [
+    "cblSources"
+  ],
+  "search": {
+    "samples": [
+      [
+        "cblSources",
+        "search",
+        "Crisis"
+      ]
+    ]
+  },
+  "browse": {
+    "samples": [
+      [
+        "cblSources",
+        "browse",
+        "DC",
+        "Crisis",
+        2
+      ]
+    ]
+  },
+  "detail": {
+    "samples": [
+      [
+        "cblSources",
+        "detail",
+        4,
+        100
+      ]
+    ]
+  },
+  "comicvineIssue": {
+    "samples": [
+      [
+        "cblSources",
+        "comicvineIssue",
+        "4000-12"
+      ]
+    ]
+  },
+  "comparison": {
+    "samples": [
+      [
+        "cblSources",
+        "comparison",
+        [
+          "4000-12",
+          "4000-3"
+        ]
+      ]
+    ]
+  },
+  "readingListCandidates": {
+    "samples": [
+      [
+        "cblSources",
+        "readingListCandidates",
+        4
+      ]
+    ]
+  },
+  "preview": {
+    "samples": [
+      [
+        "cblSources",
+        "preview",
+        4
+      ]
+    ]
+  },
+  "readingListRelationships": {
+    "samples": [
+      [
+        "cblSources",
+        "readingListRelationships",
+        4
+      ]
+    ]
+  },
+  "adoptionTargets": {
+    "samples": [
+      [
+        "cblSources",
+        "adoptionTargets",
+        4
+      ]
+    ]
+  },
+  "previewAll": [
+    "cblSources",
+    "preview"
+  ],
+  "adoptionPlan": {
+    "samples": [
+      [
+        "cblSources",
+        "adoptionPlan",
+        4,
+        [
+          [
+            "a",
+            false
+          ],
+          [
+            "b",
+            true
+          ]
+        ],
+        [
+          [
+            "1",
+            false
+          ],
+          [
+            "2",
+            true
+          ]
+        ]
+      ]
+    ]
+  }
+}

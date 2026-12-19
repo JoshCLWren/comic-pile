@@ -1,0 +1,17 @@
+{
+  "all": [
+    "issueCards"
+  ],
+  "list": {
+    "samples": [
+      [
+        "issueCards",
+        "list",
+        [
+          3,
+          9
+        ]
+      ]
+    ]
+  }
+}

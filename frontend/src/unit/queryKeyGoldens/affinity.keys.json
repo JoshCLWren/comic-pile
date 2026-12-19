@@ -1,0 +1,19 @@
+{
+  "all": [
+    "affinity"
+  ],
+  "detail": {
+    "samples": [
+      [
+        "affinity",
+        12,
+        "<undefined>"
+      ],
+      [
+        "affinity",
+        12,
+        5
+      ]
+    ]
+  }
+}

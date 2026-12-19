@@ -1,0 +1,46 @@
+{
+  "all": [
+    "completed"
+  ],
+  "pages": [
+    "completed",
+    "pages"
+  ],
+  "list": {
+    "samples": [
+      [
+        "completed",
+        "pages",
+        {
+          "search": null,
+          "sort": "created",
+          "pageSize": 25
+        }
+      ]
+    ]
+  },
+  "page": {
+    "samples": [
+      [
+        "completed",
+        "pages",
+        {
+          "search": null,
+          "sort": "created",
+          "pageToken": null,
+          "pageSize": 25
+        }
+      ],
+      [
+        "completed",
+        "pages",
+        {
+          "search": "Saga",
+          "sort": "created",
+          "pageToken": "page-2",
+          "pageSize": 50
+        }
+      ]
+    ]
+  }
+}

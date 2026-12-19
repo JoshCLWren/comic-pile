@@ -1,0 +1,92 @@
+{
+  "all": [
+    "comicVine"
+  ],
+  "issueIntelligence": {
+    "samples": [
+      [
+        "comicVine",
+        "issueIntelligence",
+        12
+      ]
+    ]
+  },
+  "issueIdentity": {
+    "samples": [
+      [
+        "comicVine",
+        "issueIdentity",
+        12
+      ]
+    ]
+  },
+  "seriesMappingPreview": {
+    "samples": [
+      [
+        "comicVine",
+        "seriesMappingPreview",
+        {
+          "originIssueId": 12,
+          "provider": "comicvine",
+          "providerSeriesExternalId": "4050-41"
+        }
+      ]
+    ]
+  },
+  "queueSeriesOrigin": {
+    "samples": [
+      [
+        "comicVine",
+        "queueSeriesOrigin",
+        7
+      ]
+    ]
+  },
+  "importStatus": {
+    "samples": [
+      [
+        "comicVine",
+        "importStatus",
+        41
+      ]
+    ]
+  },
+  "search": {
+    "samples": [
+      [
+        "comicvine",
+        "series",
+        "search",
+        "Batman",
+        {
+          "pageSize": 20,
+          "issueId": null
+        }
+      ],
+      [
+        "comicvine",
+        "series",
+        "search",
+        "Batman",
+        {
+          "pageSize": 20,
+          "issueId": 9
+        }
+      ]
+    ]
+  },
+  "page": {
+    "samples": [
+      [
+        "comicvine",
+        "series",
+        "search",
+        "Batman",
+        {
+          "offset": 40,
+          "pageSize": 20
+        }
+      ]
+    ]
+  }
+}
