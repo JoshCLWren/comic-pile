@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { AUDITED_ROUTES, readAppRoutePaths, specStatus } from './routeInventory'
 import { publicBudget, auxBudget } from './routeBudgets'
 
-describe('route inventory parity with App.tsx', () => {
+describe('route inventory parity with declared routes', () => {
   const appPaths = readAppRoutePaths()
   const inventoryPaths = AUDITED_ROUTES.map(route => route.path)
 
@@ -10,7 +10,7 @@ describe('route inventory parity with App.tsx', () => {
     expect(new Set(inventoryPaths).size).toBe(inventoryPaths.length)
   })
 
-  test('inventory exactly matches every App.tsx route', () => {
+  test('inventory exactly matches every declared app route', () => {
     expect([...inventoryPaths].sort()).toEqual([...appPaths].sort())
   })
 
