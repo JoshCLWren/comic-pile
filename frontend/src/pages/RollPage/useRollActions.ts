@@ -422,10 +422,10 @@ export function useRollActions({
             ?? resolveCommittedRerollLanding(snapshot, response)
         : resolveRollLandingSequence(snapshot, response))
       if (sequence == null || sequence.steps.length === 0) {
-        // The offer still committed (we have a 200 response), so the passed
-        // series was snoozed even though no face can be depicted. Keep it
-        // suppressed; a broken response must not resurrect a stale pick.
-        pendingSelection?.seedFromOffer(response)
+        // No face can honestly depict this offer. Never seed a pending
+        // selection from an unpresentable response: it would reopen a Rating
+        // view for a winner the die could not show. A committed reroll still
+        // keeps the passed series suppressed (#7387).
         failOffer('The roll result could not be matched to a die face. Please roll again.', {
           suppressPending: isReroll,
         })
