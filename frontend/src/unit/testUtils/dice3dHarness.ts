@@ -120,6 +120,7 @@ export function createThreeMock() {
     position: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> }
     aspect: number
     updateProjectionMatrix: ReturnType<typeof vi.fn>
+    updateMatrixWorld: ReturnType<typeof vi.fn>
 
     constructor() {
       this.position = {
@@ -134,6 +135,7 @@ export function createThreeMock() {
       }
       this.aspect = 1
       this.updateProjectionMatrix = vi.fn()
+      this.updateMatrixWorld = vi.fn()
       diceMock.lastCamera = this
     }
   }
@@ -227,7 +229,26 @@ export function createThreeMock() {
     normalize() {
       return this
     }
-    add() {
+    set(x: number, y: number, z: number) {
+      this.x = x
+      this.y = y
+      this.z = z
+      return this
+    }
+    applyQuaternion(q: { x: number; y: number; z: number; w: number }) {
+      const { x, y, z } = this
+      const crossX = q.y * z - q.z * y
+      const crossY = q.z * x - q.x * z
+      const crossZ = q.x * y - q.y * x
+      this.x = x + 2 * (q.w * crossX + (q.y * crossZ - q.z * crossY))
+      this.y = y + 2 * (q.w * crossY + (q.z * crossX - q.x * crossZ))
+      this.z = z + 2 * (q.w * crossZ + (q.x * crossY - q.y * crossX))
+      return this
+    }
+    add(vector: { x: number; y: number; z: number }) {
+      this.x += vector.x
+      this.y += vector.y
+      this.z += vector.z
       return this
     }
     divideScalar() {

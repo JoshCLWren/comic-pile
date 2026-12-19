@@ -367,6 +367,7 @@ export default function Dice3D({
     if (!rendererRef.current) return;
 
     let animationFrameId: number | null = null
+    const contactShadowEl = contactShadowRef.current
     lastFrameAtRef.current = null
 
     const setPhase = (phase: DiceMotionPhase) => {
@@ -749,7 +750,7 @@ export default function Dice3D({
         cancelAnimationFrame(animationFrameId);
       }
       document.removeEventListener('visibilitychange', handleVisibility)
-      if (contactShadowRef.current) contactShadowRef.current.hidden = true
+      if (contactShadowEl) contactShadowEl.hidden = true
       if (rendererRef.current?.domElement) {
         rendererRef.current.domElement.style.transform = 'translate(-50%, -50%)';
       }
