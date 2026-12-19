@@ -4,7 +4,8 @@ import { typedOperation } from './typedOperation'
 /** One ComicVine volume followed by a Reading List. */
 export interface ReadingListReleaseSource {
   source_id: number
-  list_id: number
+  /** Reading List that also receives released issues, when followed from a list. */
+  list_id: number | null
   thread_id: number
   external_identity_id: number
   provider_volume_id: string

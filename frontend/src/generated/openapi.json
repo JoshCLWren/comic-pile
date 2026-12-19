@@ -14312,7 +14312,10 @@
           },
           "list_id": {
             "format": "int32",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "provider_issue_count": {
             "format": "int32",

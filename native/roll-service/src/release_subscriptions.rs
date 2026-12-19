@@ -29,7 +29,9 @@ pub struct ReleaseSourceListQuery {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ReadingListReleaseSource {
     pub source_id: i32,
-    pub list_id: i32,
+    /// Reading List that also receives released issues, when the follow was
+    /// made from a list. `None` for follows created from the thread.
+    pub list_id: Option<i32>,
     pub thread_id: i32,
     pub external_identity_id: i32,
     pub provider_volume_id: String,
@@ -242,7 +244,7 @@ pub async fn create_release_source(
         StatusCode::CREATED,
         Json(ReadingListReleaseSource {
             source_id: row.get(0),
-            list_id: payload.list_id,
+            list_id: Some(payload.list_id),
             thread_id: payload.thread_id,
             external_identity_id: payload.external_identity_id,
             provider_volume_id,
