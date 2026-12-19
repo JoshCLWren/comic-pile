@@ -176,8 +176,7 @@ pub async fn import_issue(
 
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
-    // Lock order: queue advisory lock first, then thread/issue row locks; it
-    // also serializes the duplicate check and queue-position assignment.
+    // Lock order: queue advisory lock first, then thread/issue row locks.
     crate::queue::lock_queue(&tx, user.id()).await?;
     let external_id = request.comicvine_issue_id.to_string();
     if let Some(order_id) = request.reading_order_id {
@@ -442,13 +441,9 @@ pub async fn import_issue(
             request.anchor_after_thread_id,
             items.len(),
         );
-        // Appending resolves to one past the end; an existing member already
-        // occupies a slot, so its move target cannot exceed the item count.
-        let target = if already_member {
-            target.min(items.len() as i32)
-        } else {
-            target
-        };
+        // An existing member already occupies a slot, so its move target
+        // cannot exceed the item count; appending resolves one past the end.
+        let target = if already_member { target.min(items.len() as i32) } else { target };
         insert_into_reading_order(&tx, order_id, thread_id, target).await?;
         // Count after the write: a joined thread already in the order is
         // moved, not duplicated.
@@ -466,9 +461,8 @@ pub async fn import_issue(
     }
     crate::reading_graph::write_guard::validate_transition(&tx, user, before).await?;
     tx.commit().await.map_err(db::query_error)?;
-    // One bounded, awaited provider fetch for this exact issue only. It runs
-    // after the commit, outside any transaction or lock, and a failure never
-    // undoes the import. (Series import deliberately does not fan out.)
+    // One bounded post-commit provider fetch for this exact issue only; a
+    // failure never undoes the import.
     drop(connection);
     // Reusing a confirmed global identity uses cached metadata: no provider
     // call and no reconfirmation. A fresh identity keeps the bounded hydration.
