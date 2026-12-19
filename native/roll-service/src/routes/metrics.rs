@@ -20,7 +20,7 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     // read registers from its served handler. The retired
     // `/api/v2/analytics/metrics` alias has no mount (inner fallback answers
     // the JSON 404, #6754), so this family declares no exemption for it.
-    let mut doc = crate::metrics::contract_routes().into_openapi();
+    let mut doc = crate::metrics::contract_routes::<Arc<AppState>>().into_openapi();
     doc = doc.merge_from(<MetricsDoc as utoipa::OpenApi>::openapi());
     doc
 }

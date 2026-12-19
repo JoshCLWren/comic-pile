@@ -1,5 +1,6 @@
 import type { DiceLaunchContext } from './diceTypes'
 import type { FaceRotation } from './diceProjection'
+import { SPIN_DURATION_MS } from './diceMotion'
 
 /**
  * Continuous seeded throw motion (#7234). The launch context is created once
@@ -32,6 +33,12 @@ export interface ThrowLandingPlan {
 
 const ZERO_VECTOR: RotationVector = { x: 0, y: 0, z: 0 }
 const THROW_ACCEL_MS = 220
+/** Shortest late landing that still reads as continuous motion, not a snap. */
+export const MIN_THROW_LANDING_MS = 120
+/** Peak angular-speed budget for a late landing, in radians per ms. */
+const THROW_LANDING_PEAK_SPEED = 0.03
+/** Peak derivative of the quintic landing progress curve. */
+const THROW_HERMITE_PEAK = 1.875
 
 /** Deterministic seed -> [0, 1) values used only to shape the path (not per frame). */
 function seedUnit(seed: number, salt: number): number {
@@ -78,7 +85,7 @@ export function createDiceLaunchContext(
   return { x: nx, y: ny, seed: mixSeed(qe, qx, qy) }
 }
 
-function resolveLaunchSeed(launch: DiceLaunchContext | null | undefined): number {
+export function resolveThrowSeed(launch: DiceLaunchContext | null | undefined): number {
   // A neutral fallback seed still throws forward on every axis for callers
   // that do not supply a launch context (for example direct renderer tests).
   if (!launch) return 19
@@ -196,7 +203,7 @@ export function getThrowInitialVelocity(
   sides: number,
   launch: DiceLaunchContext | null | undefined,
 ): RotationVector {
-  const seed = resolveLaunchSeed(launch)
+  const seed = resolveThrowSeed(launch)
   if (sides === 2) {
     return { x: 0.0045 + 0.0025 * throwUnit(seed, 15), y: 0, z: 0 }
   }
@@ -242,7 +249,7 @@ export function getThrowTumbleRotationVector(
   initialVelocity?: RotationVector,
 ): RotationVector {
   const time = Math.max(0, elapsedMs)
-  const seed = resolveLaunchSeed(launch)
+  const seed = resolveThrowSeed(launch)
   const startVelocity = initialVelocity ?? getThrowInitialVelocity(sides, launch)
   const cruise = seededCruiseVelocity(sides, seed)
   const ramp = smoothRampIntegral(time, THROW_ACCEL_MS)
@@ -355,7 +362,7 @@ export function createThrowLanding(
     y: initialAcceleration.y * duration * duration,
     z: initialAcceleration.z * duration * duration,
   }
-  const seed = resolveLaunchSeed(launch)
+  const seed = resolveThrowSeed(launch)
   let totalRotation: RotationVector
   if (theta < 1e-9) {
     const speed = Math.hypot(initialDelta.x, initialDelta.y, initialDelta.z)
@@ -396,6 +403,43 @@ export function createThrowLanding(
     initialAcceleration: initialAccelerationScaled,
     totalRotation,
   }
+}
+
+/**
+ * Choose the landing duration from the launch clock's remaining budget.
+ * A response with enough remaining time lands at the 500 ms launch deadline.
+ * When the remaining budget is too small (or already spent), finish at the
+ * earliest smooth bounded landing instead of restarting a full envelope. If
+ * the peak-speed bound cannot be met inside the envelope, keep the shortest
+ * attempt found rather than clamping to a full-envelope landing.
+ */
+export function resolveThrowLandingDuration(
+  remainingMs: number,
+  start: Quaternion,
+  goalEuler: FaceRotation,
+  initialVelocity: RotationVector,
+  sides: number,
+  launch: DiceLaunchContext | null | undefined,
+  initialAcceleration: RotationVector = ZERO_VECTOR,
+): number {
+  const requested = Math.min(SPIN_DURATION_MS, Math.max(0, remainingMs))
+  if (requested >= MIN_THROW_LANDING_MS) return requested
+  let duration = MIN_THROW_LANDING_MS
+  for (let pass = 0; pass < 4; pass++) {
+    const plan = createThrowLanding(
+      start, goalEuler, initialVelocity, duration, sides, launch, initialAcceleration,
+    )
+    const total = Math.hypot(plan.totalRotation.x, plan.totalRotation.y, plan.totalRotation.z)
+    const smooth = (total * THROW_HERMITE_PEAK) / THROW_LANDING_PEAK_SPEED
+    const next = Math.max(MIN_THROW_LANDING_MS, requested, smooth)
+    // The envelope is a ceiling, never a target: once the bound needs more than
+    // the full envelope, stop at the shortest attempt instead of returning a
+    // full 500 ms restart that bypasses the peak-speed bound.
+    if (next >= SPIN_DURATION_MS) return duration
+    if (next <= duration + 0.5) return next
+    duration = next
+  }
+  return duration
 }
 
 export function sampleThrowLandingQuaternion(
