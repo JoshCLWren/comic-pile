@@ -219,7 +219,10 @@ mod tests {
         assert_eq!(count, 1, "reader personal link");
 
         let pointer: Option<i32> = connection
-            .query_one("SELECT global_issue_mapping_id FROM issues WHERE id = 100", &[])
+            .query_one(
+                "SELECT global_issue_mapping_id FROM issues WHERE id = 100",
+                &[],
+            )
             .await
             .expect("query pointer")
             .get(0);
@@ -303,7 +306,10 @@ mod tests {
         assert_eq!(count, 0, "no partial personal link after rollback");
 
         let pointer: Option<i32> = connection
-            .query_one("SELECT global_issue_mapping_id FROM issues WHERE id = 100", &[])
+            .query_one(
+                "SELECT global_issue_mapping_id FROM issues WHERE id = 100",
+                &[],
+            )
             .await
             .expect("query")
             .get(0);
