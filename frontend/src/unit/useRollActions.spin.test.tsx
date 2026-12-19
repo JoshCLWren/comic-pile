@@ -91,6 +91,7 @@ function renderActions(
       mutations: {
         setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         rollMutation: { mutate: roll, isPending: false },
+        rerollMutation: { mutate: vi.fn(), isPending: false },
         snoozeMutation: {
           mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })),
           isPending: false,
