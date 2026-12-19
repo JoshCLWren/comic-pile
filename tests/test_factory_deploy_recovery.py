@@ -35,31 +35,37 @@ def _run(*, job_conclusion="success", steps=()) -> dict:
 
 
 def test_successful_smokes_true_when_both_probes_pass() -> None:
+    """Both required smoke probes passing on a successful deploy returns True."""
     run = _run(steps=[(HEALTH, "success"), (UNKNOWN, "success")])
     assert recovery.successful_smokes(run) is True
 
 
 def test_successful_smokes_fails_when_one_probe_missing() -> None:
+    """A missing health smoke probe fails even on a successful deploy."""
     run = _run(steps=[(HEALTH, "success")])
     assert recovery.successful_smokes(run) is False
 
 
 def test_successful_smokes_fails_when_probe_failed() -> None:
+    """A failed unknown-route smoke probe fails even when health passes."""
     run = _run(steps=[(HEALTH, "success"), (UNKNOWN, "failure")])
     assert recovery.successful_smokes(run) is False
 
 
 def test_successful_smokes_fails_when_deploy_job_failed() -> None:
+    """A failed deploy job fails regardless of smoke probe results."""
     run = _run(job_conclusion="failure", steps=[(HEALTH, "success"), (UNKNOWN, "success")])
     assert recovery.successful_smokes(run) is False
 
 
 def test_successful_smokes_fails_when_no_deploy_job() -> None:
+    """A run without the deploy job fails even if unrelated steps passed."""
     run = {"jobs": [{"name": "preflight", "conclusion": "success", "steps": []}]}
     assert recovery.successful_smokes(run) is False
 
 
 def test_successful_smokes_ignores_non_deploy_jobs() -> None:
+    """Only the deploy job's smoke steps count; unrelated jobs are ignored."""
     run = {
         "jobs": [
             {"name": "preflight", "conclusion": "success", "steps": []},
