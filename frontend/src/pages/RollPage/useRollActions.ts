@@ -443,14 +443,14 @@ export function useRollActions({
     void playOffer(launchContext)
   }
 
-  function handleReroll() {
+  async function handleReroll(): Promise<void> {
     if (!isRatingView || isRolling || rerollInFlightRef.current) return
     const passedThreadId = state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId
     if (passedThreadId == null) return
     rollGuardRef.current = true
     setErrorMessage('')
     navigator.vibrate?.(15)
-    return playOffer(undefined, passedThreadId)
+    await playOffer(undefined, passedThreadId)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {

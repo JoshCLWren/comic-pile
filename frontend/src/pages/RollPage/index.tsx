@@ -465,7 +465,7 @@ export default function RollPage() {
     reducedMotion,
     isRatingView: state.isRatingView,
     pool: pool,
-    faceArt: actions.rerollPresentation ? actions.rerollPresentation.faceArt : dieFaceArt,
+    faceArt: actions.rerollPresentation?.faceArt ?? dieFaceArt,
     onSettledEnter: (token, face) => actions.handleSettled(token, face),
   })
 

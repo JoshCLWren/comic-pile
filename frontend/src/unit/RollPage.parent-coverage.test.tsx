@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
+import { SPIN_DURATION_MS } from '../components/diceMotion'
+import { ROLL_SETTLE_TIMEOUT_MS } from '../pages/RollPage/useRollActions'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
@@ -23,6 +25,9 @@ import type { IssueCard } from '../services/issueCardsApi'
 import type { DieStateResponse } from '../services/rollResourcesApi'
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
+/** A commanded landing settles on the renderer spin clock (SPIN_DURATION_MS),
+ * backed by the ROLL_SETTLE_TIMEOUT_MS fallback; bound both production clocks. */
+const SETTLE_SEQUENCE_TIMEOUT_MS = SPIN_DURATION_MS + ROLL_SETTLE_TIMEOUT_MS
 interface PoolThread { id: number; title: string; issueId: number; issueNumber?: string }
 
 let transport: ReadingListTransport
@@ -654,14 +659,21 @@ describe('RollPage parent handlers', () => {
     await waitRating()
     setRating('1')
     // The rating view's real forward motion past a pending offer is Roll
-    // Again (the offer records the snooze); a failed offer surfaces its
-    // detail in the rating error notice and keeps the workspace.
+    // Again (the offer records the snooze). It closes Rate for the mounted die
+    // landing; a failed offer reports on the board and keeps the browser-owned
+    // pending selection, so the rating view can be re-entered without
+    // resurrecting a stale pick.
     offerMode = 'fail'
     await user.click(screen.getByTestId('reroll-offer'))
     await waitFor(() => expect(screen.getByText(/server down/)).toBeInTheDocument())
     offerMode = 'ok'
+    enterPendingRating()
+    await waitRating()
     await user.click(screen.getByTestId('reroll-offer'))
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    await waitFor(
+      () => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(),
+      { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
+    )
     expect(offers().length).toBeGreaterThanOrEqual(2)
     // Unsnooze from the pool restores through the native endpoint.
     await user.click(screen.getByTestId('cancel-roll'))
@@ -1007,10 +1019,14 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     enterPendingRating()
     await waitRating()
-    // Roll Again is the rating view's real snooze-and-replace motion; the
-    // replacement rating opens at the top of the workspace.
+    // Roll Again is the rating view's real snooze-and-replace motion; it plays
+    // the mounted die landing before the replacement rating opens at the top
+    // of the workspace.
     await userEvent.setup().click(screen.getByTestId('reroll-offer'))
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    await waitFor(
+      () => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(),
+      { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
+    )
     expect(offers()).toHaveLength(1)
     await userEvent.setup().click(screen.getByTestId('cancel-roll'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
