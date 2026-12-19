@@ -3,7 +3,7 @@ import { queryKeys } from './queryKeys'
 import {
   invalidateAfterIssueMappingChange,
   invalidateComicVineHydrationProjections,
-} from './cacheEffects'
+} from './comicVineCacheEffects'
 
 /**
  * Reconcile a deliberate exact-issue cover refresh started from the Queue
