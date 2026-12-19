@@ -144,12 +144,15 @@ export function registerDice3DThrowSpatialRegression() {
             const { rerender, unmount } = render(
               <Dice3D sides={sides} value={1} isRolling launch={launch} onSettled={onSettled} />,
             )
-            // The die starts and ends at the same resting position.
+            // The die starts and ends at the same resting position. Sample the
+            // whole flight: the pre-response tumble is part of the trajectory.
             expect(position()).toEqual({ x: 0, y: 0, z: 0 })
             frames.tick(launchAt)
+            const positions: Array<{ x: number; y: number; z: number }> = [position()]
             frames.tick(launchAt + responseAtMs)
             const beforeResponsePose = poseQuaternion()
             const beforeResponsePosition = position()
+            positions.push(beforeResponsePosition)
             rerender(
               <Dice3D
                 sides={sides}
@@ -165,8 +168,6 @@ export function registerDice3DThrowSpatialRegression() {
             // spatial offset of the in-flight throw, with no jump or restart.
             expect(quaternionAngleBetween(beforeResponsePose, poseQuaternion())).toBeLessThan(1e-6)
             expect(position()).toEqual(beforeResponsePosition)
-
-            const positions: Array<{ x: number; y: number; z: number }> = [beforeResponsePosition]
             let settledAt: number | null = null
             for (
               let at = launchAt + responseAtMs + 16
@@ -187,10 +188,10 @@ export function registerDice3DThrowSpatialRegression() {
             expect(settledAt ?? 0).toBeLessThanOrEqual(launchAt - 16 + SPIN_DURATION_MS + 16)
 
             // Nontrivial lateral, vertical and depth travel of the physical
-            // mesh. The full-envelope sampler in diceThrowSpatial.test.ts pins
-            // both depth signs per seed; this flight window asserts the mesh
-            // genuinely travels in depth (toward/away envelope range), not a
-            // constant-z planar path.
+            // mesh across the complete flight. The multi-seed sampler in
+            // diceThrowSpatial.test.ts pins the toward/away depth structure;
+            // this asserts the mesh genuinely travels in depth (a toward
+            // lobe plus envelope range), not a constant-z planar path.
             expect(Math.max(...positions.map((p) => Math.abs(p.x)))).toBeGreaterThan(0.005)
             expect(Math.max(...positions.map((p) => Math.abs(p.y)))).toBeGreaterThan(0.005)
             const zs = positions.map((p) => p.z)
