@@ -300,6 +300,69 @@ function expectWithinStage(bounds: PixelProbe['containment'][number]['bounds'], 
   expect(bounds.maxY).toBeLessThanOrEqual(stage.y + stage.height + tolerance)
 }
 
+/**
+ * Bounding box of the rendered die: GPU raster with the DOM art layer hidden,
+ * minus an empty raster at the same frozen pose. Every rendered pixel must
+ * stay inside the stage rect, so the throw never clips or shifts the chrome.
+ */
+async function probeSilhouetteBounds(page: Page, root: Locator) {
+  let geometry: Buffer
+  let background: Buffer
+  try {
+    await root.evaluate((node) => {
+      const art = node.querySelector<HTMLElement>('.dice-art-layer')
+      if (!art) throw new Error('Missing art layer')
+      art.style.opacity = '0'
+      const canvas = node.querySelector('canvas')
+      if (!canvas) throw new Error('Missing canvas')
+      canvas.style.opacity = '0'
+    })
+    background = await page.screenshot({ scale: 'css' })
+    await root.evaluate((node) => {
+      const canvas = node.querySelector('canvas')
+      if (!canvas) throw new Error('Missing canvas')
+      canvas.style.removeProperty('opacity')
+    })
+    geometry = await page.screenshot({ scale: 'css' })
+  } finally {
+    await root.evaluate((node) => {
+      node.querySelector<HTMLElement>('.dice-art-layer')?.style.removeProperty('opacity')
+      node.querySelector('canvas')?.style.removeProperty('opacity')
+    })
+  }
+  return page.evaluate(async ({ sources }) => {
+    const pixels = await Promise.all(sources.map(async (source) => {
+      const img = new Image()
+      img.src = 'data:image/png;base64,' + source
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('Cannot inspect screenshot pixels')
+      ctx.drawImage(img, 0, 0)
+      return ctx.getImageData(0, 0, canvas.width, canvas.height)
+    }))
+    const [geometryData, backgroundData] = pixels
+    let result: { minX: number; minY: number; maxX: number; maxY: number } | null = null
+    for (let y = 0; y < Math.min(geometryData.height, backgroundData.height); y++) {
+      for (let x = 0; x < Math.min(geometryData.width, backgroundData.width); x++) {
+        const offset = (y * geometryData.width + x) * 4
+        if (![0, 1, 2].some((i) => Math.abs(geometryData.data[offset + i] - backgroundData.data[offset + i]) > 8)) continue
+        result = result === null
+          ? { minX: x, minY: y, maxX: x, maxY: y }
+          : {
+            minX: Math.min(result.minX, x),
+            minY: Math.min(result.minY, y),
+            maxX: Math.max(result.maxX, x),
+            maxY: Math.max(result.maxY, y),
+          }
+      }
+    }
+    return result
+  }, { sources: [geometry, background].map((buffer) => buffer.toString('base64')) })
+}
+
 const VIEWPORTS = [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'phone', width: 390, height: 844 },
