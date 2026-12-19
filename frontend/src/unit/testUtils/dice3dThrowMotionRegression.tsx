@@ -10,6 +10,7 @@ import {
 } from '../../components/diceThrowMotion'
 import type { DiceLaunchContext } from '../../components/diceTypes'
 import { diceMock } from './dice3dHarness'
+import { registerDice3DThrowSpatialRegression } from './dice3dThrowSpatialRegression'
 
 /**
  * Pointer-seeded continuous throw regression (#7234). Registered from
@@ -17,6 +18,8 @@ import { diceMock } from './dice3dHarness'
  * as the component suite without adding a second module mock to a new file.
  */
 export function registerDice3DThrowMotionRegression() {
+  registerDice3DThrowSpatialRegression()
+
   function frameDriver() {
     let nextFrame: FrameRequestCallback | undefined
     vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {

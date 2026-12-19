@@ -49,6 +49,7 @@ const inset = 0.93
 
 interface Pose {
   rotation: number[]
+  position: number[]
   rect: { x: number; y: number; width: number; height: number }
 }
 
@@ -71,7 +72,8 @@ function referencePoint(marker: typeof markers[number], pose: Pose, solid: Solid
   const u = solid.left + solid.width / 2 + (marker.x - 200) * scale
   const v = solid.top - marker.y * scale
   const local = solid.center.map((c, i) => c + inset * (solid.u[i] * u + solid.v[i] * v))
-  const [x, y, z] = rotate(local, pose.rotation)
+  const [rx, ry, rz] = rotate(local, pose.rotation)
+  const [x, y, z] = [rx + pose.position[0], ry + pose.position[1], rz + pose.position[2]]
   const focal = pose.rect.height / (2 * Math.tan(25 * Math.PI / 180))
   return {
     x: pose.rect.x + pose.rect.width / 2 + focal * x / (cameraZ - z),
@@ -108,11 +110,14 @@ async function poseAt(page: Page): Promise<Pose> {
   return page.locator(rootSelector).evaluate((node) => {
     const canvas = node.querySelector('canvas')
     const rotation = node.getAttribute('data-die-rotation')?.split(',').map(Number)
+    const rawPosition = node.getAttribute('data-die-position')?.split(',').map(Number)
+    const position = rawPosition && rawPosition.length === 3 && rawPosition.every(Number.isFinite)
+      ? rawPosition : [0, 0, 0]
     if (!canvas || !rotation || rotation.length !== 3 || !rotation.every(Number.isFinite)) {
       throw new Error('Missing physical pose')
     }
     const { x, y, width, height } = canvas.getBoundingClientRect()
-    return { rotation, rect: { x, y, width, height } }
+    return { rotation, position, rect: { x, y, width, height } }
   })
 }
 

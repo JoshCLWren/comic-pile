@@ -32,7 +32,7 @@ export const diceMock = {
   // SAFETY: pixel-ratio calls are recorded verbatim as numbers (#7129).
   setPixelRatioCalls: [] as number[],
   // SAFETY: prefixed mesh slot stays null until a Mesh is constructed, so the union is only read post-assignment.
-  lastMesh: null as { rotation: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> } } | null,
+  lastMesh: null as { rotation: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> }; position: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> } } | null,
   // SAFETY: the camera double is created once per mount; tests read the last one after a frame.
   lastCamera: null as { position: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> } } | null,
 }
@@ -49,6 +49,7 @@ export function createThreeMock() {
       }
     >
     index: { count: number; getX: (idx: number) => number }
+    boundingSphere: { radius: number } | null = null
 
     constructor() {
       this.attributes = {
@@ -85,6 +86,7 @@ export function createThreeMock() {
       if (name === 'uv') diceMock.uvBuffers.push(attribute.array)
     }
     setIndex() {}
+    computeBoundingSphere() { this.boundingSphere = { radius: 1.2 } }
     computeVertexNormals() {}
     dispose() { diceMock.geometryDisposals += 1 }
   }
@@ -179,6 +181,7 @@ export function createThreeMock() {
     material: unknown
     castShadow: boolean
     rotation: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> }
+    position: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn> }
 
     constructor(geometry: unknown, material: unknown) {
       this.geometry = diceMock.noGeometry ? undefined : geometry
@@ -192,6 +195,16 @@ export function createThreeMock() {
           this.rotation.x = x
           this.rotation.y = y
           this.rotation.z = z
+        }),
+      }
+      this.position = {
+        x: 0,
+        y: 0,
+        z: 0,
+        set: vi.fn((x: number, y: number, z: number) => {
+          this.position.x = x
+          this.position.y = y
+          this.position.z = z
         }),
       }
       diceMock.lastMesh = this
