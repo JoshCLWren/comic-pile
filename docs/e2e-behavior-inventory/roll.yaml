@@ -227,3 +227,12 @@ behaviors:
     status: covered
     specs: ["issue-7301-save-return-position.spec.ts"]
     mobile: "At 390x844 and under reduced motion the die, stage, mosaic and Candidates control stay in the viewport with zero scroller offsets on the first frame and after delayed pool data arrives."
+
+  # Spatial Roll throw on the real renderer (#7364).
+  - id: ROLL-028
+    area: roll
+    behavior: "The authoritative 500 ms Roll throw moves the physical die laterally, vertically and in depth on the real renderer: projected geometry and cover artwork track the same transformed mesh throughout the throw, stay within the stage bounds without shifting the stage or canvas, settle on the exact commanded comic or special-symbol face at the original resting size, and resize, denomination rebuild and repeated throws leave no residual offset"
+    priority: P1
+    status: covered
+    specs: ["issue-7364-throw-spatial.spec.ts"]
+    mobile: "At the 390x844 phone stage size the same throw tracks, bounds and settles as on desktop, on the smaller viewport-relative stage."

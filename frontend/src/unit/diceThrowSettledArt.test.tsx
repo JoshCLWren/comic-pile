@@ -127,6 +127,7 @@ describe('settled comic handoff (#7364)', () => {
     expect(settled).toEqual([{ token: 1, face: 4 }])
 
     const root = container.querySelector('.dice-3d')
+    if (!root) throw new Error('Missing die container')
     expect(root).toHaveAttribute('data-motion', 'settled')
     expect(root).toHaveAttribute('data-settled-face', '4')
     expect(root).toHaveAttribute('data-die-position', '0.0000,0.0000,0.0000')
