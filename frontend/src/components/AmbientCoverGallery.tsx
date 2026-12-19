@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type FocusEvent } from 'react'
 import ImageWithLoading from './ImageWithLoading'
-import { AmbientWall, Controls, SceneMeta, type DisplayScene } from './AmbientCoverWall'
+import { Controls, SceneMeta, type DisplayScene } from './AmbientCoverWall'
+import { CreatorShowcaseWall } from './CreatorShowcaseWall'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import { useShowcaseSlideshow } from '../hooks/useShowcaseSlideshow'
 import { coverUrlForDisplay } from '../utils/coverImageSource'
 import { matchesMediaQuery, subscribeMediaQuery } from '../utils/mediaQuery'
 import type { CreatorShowcaseIssue, CreatorShowcaseResponse } from '../services/api-creators'
-import type { AmbientCoverReference } from './AmbientCoverCanvas'
 
 type GalleryVariant = 'strip' | 'mosaic' | 'wall'
 
@@ -19,7 +19,7 @@ interface AmbientCoverGalleryProps {
   enabled?: boolean
   /** Pause rotation without unmounting (e.g. Roll in progress or rating). */
   suspended?: boolean
-  /** Authenticated reader whose ambient pool fills the wall (wall variant only). */
+  /** Authenticated reader whose creator exhibit fills the Roll wall (wall only). */
   ownerId?: number
 }
 
@@ -27,12 +27,6 @@ type ShowcaseIssueWithCover = CreatorShowcaseIssue & { cover_url: string }
 
 const DESKTOP_LIMIT = 12
 const MOBILE_LIMIT = 6
-/**
- * Covers one scene may prioritize on the Roll wall. The connected canvas fills
- * the rest of the wall from the reader's ambient pool, so this is a priority
- * bound, never a same-creator-only requirement (#6870).
- */
-const WALL_SPOTLIGHT_LIMIT = 8
 /** The compact strip shows fewer covers than the background mosaic. */
 const STRIP_DESKTOP_LIMIT = 6
 const STRIP_MOBILE_LIMIT = 3
@@ -48,9 +42,9 @@ function hasCover(issue: CreatorShowcaseIssue): issue is ShowcaseIssueWithCover 
 }
 
 /**
- * One exhibit per ranked creator scene. A slideshow step is a creator, never a
- * single highlighted issue. The unranked mixed fallback is not a creator: it is
- * only an exhibit when no creator scene has a usable cover.
+ * One exhibit per ranked creator scene for the compact strip/mosaic surfaces.
+ * The unranked mixed fallback is not a creator: it is only an exhibit when no
+ * creator scene has a usable cover.
  */
 function pickScenes(data: CreatorShowcaseResponse | null | undefined): DisplayScene[] {
   if (!data) return []
@@ -117,13 +111,27 @@ function CoverImage({
   )
 }
 
-export function AmbientCoverGallery({
+export function AmbientCoverGallery(props: AmbientCoverGalleryProps) {
+  if (props.variant === 'wall') {
+    return (
+      <CreatorShowcaseWall
+        showcase={props.showcase}
+        className={props.className}
+        enabled={props.enabled}
+        suspended={props.suspended}
+        ownerId={props.ownerId}
+      />
+    )
+  }
+  return <CompactAmbientCoverGallery {...props} />
+}
+
+function CompactAmbientCoverGallery({
   variant,
   showcase,
   className = '',
   enabled = true,
   suspended = false,
-  ownerId = 0,
 }: AmbientCoverGalleryProps) {
   const query = useCreatorShowcase(undefined, { enabled: enabled && showcase === undefined })
   const data = showcase !== undefined ? showcase : query.data
@@ -131,8 +139,7 @@ export function AmbientCoverGallery({
   const isDesktop = useMediaMinWidth('(min-width: 768px)')
   const limit = isDesktop ? DESKTOP_LIMIT : MOBILE_LIMIT
   const stripLimit = isDesktop ? STRIP_DESKTOP_LIMIT : STRIP_MOBILE_LIMIT
-  const sceneLimit =
-    variant === 'wall' ? WALL_SPOTLIGHT_LIMIT : variant === 'strip' ? Math.min(limit, stripLimit) : limit
+  const sceneLimit = variant === 'strip' ? Math.min(limit, stripLimit) : limit
   const [brokenIds, setBrokenIds] = useState<Set<number>>(() => new Set())
 
   const visibleScenes = useMemo(
@@ -167,11 +174,6 @@ export function AmbientCoverGallery({
     paging,
   })
   const scene = visibleScenes[slideshow.index] ?? visibleScenes[0]
-  /** Current scene's covers, prioritized among the wall's tile references. */
-  const spotlightRefs = useMemo<AmbientCoverReference[]>(
-    () => (scene?.issues ?? []).map((issue) => ({ id: issue.issue_id, coverUrl: issue.cover_url })),
-    [scene],
-  )
   const canNavigate = visibleScenes.length > 1
 
   const markBroken = (issueId: number) => {
@@ -223,29 +225,6 @@ export function AmbientCoverGallery({
       controlsId={`showcase-controls-${scene.key}`}
     />
   ) : null
-
-  // The wall keeps painting the shared ambient canvas without a scene: the
-  // reader's pool is the wall's source of truth, so a missing or failed
-  // creator page only removes the foreground caption, never the background.
-  if (variant === 'wall') {
-    return (
-      <AmbientWall
-        scene={scene}
-        controls={controls}
-        ownerId={ownerId}
-        enabled={enabled}
-        suspended={suspended}
-        className={className}
-        spotlight={spotlightRefs}
-        announcement={scene ? sceneAnnouncement(scene) : undefined}
-        isPlaying={slideshow.isPlaying}
-        onInteractionStart={slideshow.onInteractionStart}
-        onInteractionEnd={slideshow.onInteractionEnd}
-        onFocus={onFocus}
-        onBlur={onBlur}
-      />
-    )
-  }
 
   if (!scene) {
     // Every cover of the current page failed (or the page had nothing
