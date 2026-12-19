@@ -356,7 +356,9 @@ pub async fn load_reconciliation_report(
         mode: detail.summary.mode.clone(),
         authority_user_id: detail.summary.authority_user_id,
         // Another reader's personal list id is never exposed (#7355).
-        authority_custom_cbl_list_id: detail.summary.authority_custom_cbl_list_id
+        authority_custom_cbl_list_id: detail
+            .summary
+            .authority_custom_cbl_list_id
             .filter(|_| detail.summary.authority_user_id == user_id),
         source_cbl_source_list_id: detail.summary.source_cbl_source_list_id,
         source_revision_sha: detail.summary.source_revision_sha.clone(),
