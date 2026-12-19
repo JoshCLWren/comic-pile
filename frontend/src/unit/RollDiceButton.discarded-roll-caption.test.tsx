@@ -50,15 +50,48 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
     })
     expect(screen.getByTestId('roll-dice-caption')).toHaveTextContent('Face 15 of 20')
 
-    // Cancel roll: the offer is discarded and the die resets to its idle face.
+    // Cancel roll: the offer is discarded. The page still carries the
+    // reverse target (presentationFace=15) while hasRolled is false.
     rerender(
-      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
+      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} presentationFace={15} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
 
     const caption = screen.getByTestId('roll-dice-caption')
     expect(caption).not.toHaveTextContent('Face 15 of 20')
     expect(caption).toHaveTextContent('Face 1 of 20')
     expect(caption).toHaveTextContent('Comic 1 #1')
+  })
+
+  it('post-Cancel caption follows the renderer's re-announced visible face, not presentationFace', () => {
+    const art = faceArt(20)
+    const { rerender } = render(
+      <RollDiceButton sides={20} value={15} isRolling={false} hasRolled faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
+    )
+
+    // The renderer announces the winning face while the offer is on screen.
+    act(() => {
+      previewBridge.onPreviewFace?.(15)
+    })
+    expect(screen.getByTestId('roll-dice-caption')).toHaveTextContent('Face 15 of 20')
+
+    // Cancel roll: hasRolled is false, isRolling is false, and
+    // presentationFace still carries the discarded winner (15).
+    rerender(
+      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} presentationFace={15} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
+    )
+
+    // The discarded winner and the presentation override must not name the
+    // caption; the die is back at its idle showcase.
+    const caption = screen.getByTestId('roll-dice-caption')
+    expect(caption).not.toHaveTextContent('Face 15 of 20')
+    expect(caption).not.toHaveTextContent('Comic 15 #15')
+
+    // The stub renderer re-announces a different visible face (5).
+    act(() => {
+      previewBridge.onPreviewFace?.(5)
+    })
+    expect(caption).toHaveTextContent('Face 5 of 20')
+    expect(caption).toHaveTextContent('Comic 5 #5')
   })
 
   it('still tracks the live idle preview when no roll was discarded', () => {
