@@ -20,6 +20,8 @@ describe('spatial depth degeneracy diagnostic', () => {
     let noToward = 0
     let noAway = 0
     let total = 0
+    let minMaxZ = Infinity
+    let absMinZ = Infinity
     const examples: number[] = []
     for (let i = 0; i < 400; i += 1) {
       const entropy = (i + 0.5) / 400
@@ -51,13 +53,15 @@ describe('spatial depth degeneracy diagnostic', () => {
         minZ = Math.min(minZ, z)
       }
       total += 1
+      minMaxZ = Math.min(minMaxZ, maxZ)
+      absMinZ = Math.min(absMinZ, Math.abs(minZ))
       if (maxZ < 0.01) {
         noToward += 1
         if (examples.length < 8) examples.push(Number(entropy.toFixed(3)))
       }
       if (minZ > -0.01) noAway += 1
     }
-    console.log(`total=${total} noTowardCamera=${noToward} (${((noToward / total) * 100).toFixed(1)}%) noAwayCamera=${noAway} examples=${examples.join(',')}`)
+    console.log(`total=${total} noTowardCamera=${noToward} (${((noToward / total) * 100).toFixed(1)}%) noAwayCamera=${noAway} (${((noAway / total) * 100).toFixed(1)}%) weakestToward=${minMaxZ.toFixed(4)} weakestAway=${absMinZ.toFixed(4)} examples=${examples.join(',')}`)
     expect(true).toBe(true)
   })
 })

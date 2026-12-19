@@ -45,6 +45,23 @@ function signedVary(seed: number, salt: number, min: number, max: number): numbe
 }
 
 /**
+ * Depth phase for the anchored tumble swing (#7364). The swing is
+ * `sin(omega*t + phase) - sin(phase)`, which collapses toward a planar throw
+ * when `sin(phase)` pins the sine near an extreme: one lobe vanishes and the
+ * die stops dollying toward or away from the camera. Mapping the seeded phase
+ * onto three bands where `|sin(phase)| <= 0.5` keeps a meaningful lobe in
+ * both depth directions for every seed, with fresh variation between throws.
+ */
+function depthPhaseFor(seed: number): number {
+  const position = seedUnit(seed, 117) * ((2 * Math.PI) / 3)
+  const sixth = Math.PI / 6
+  const third = Math.PI / 3
+  if (position < sixth) return position
+  if (position < sixth + third) return (5 * Math.PI) / 6 + (position - sixth)
+  return (11 * Math.PI) / 6 + (position - sixth - third)
+}
+
+/**
  * Stage bounds from the real die radius and hero camera. The die's projected
  * radius plus the center offset must stay inside the viewport at both rest and
  * the nearest depth, so spatial travel never clips or shifts the Roll chrome.
@@ -117,11 +134,13 @@ export function getThrowTumbleSpatialPosition(
     Math.sin(verticalOmega * time + verticalPhase) - Math.sin(verticalPhase)
   ) * verticalDecay
 
-  const depthOmega = ((Math.PI * 2) / SPIN_DURATION_MS) * vary(seed, 115, 0.6, 0.8)
-  const depthPhase = vary(seed, 117, 0, Math.PI * 2)
+  // At least one full cycle per envelope, so the anchored swing reaches both
+  // of its depth lobes inside the throw instead of stalling on one side.
+  const depthOmega = ((Math.PI * 2) / SPIN_DURATION_MS) * vary(seed, 115, 1.05, 1.4)
+  const depthPhase = depthPhaseFor(seed)
   const depthNormalized = 0.5 * (
     Math.sin(depthOmega * time + depthPhase) - Math.sin(depthPhase)
-  ) * Math.cos(depthPhase)
+  )
   const depth = depthNormalized >= 0
     ? depthNormalized * bounds.zNear
     : depthNormalized * bounds.zFar
