@@ -241,7 +241,7 @@ class ConflictMarkerGuardTests(unittest.TestCase):
         write(root / "README.md", "# Title\n\nHeading\n=======\n\nBody\n")
         self.assertEqual(guard.scan_paths(root, ["README.md"]), [])
 
-    def test_exact_head_invalidation(self) -> None:
+    def test_current_commit_invalidation(self) -> None:
         """A new commit cannot reuse the clean result from its parent commit."""
         root = self.temporary_root()
         init_repository(root)
@@ -317,7 +317,7 @@ class ConflictMarkerGuardTests(unittest.TestCase):
         self.assertIn("start marker", stderr)
 
     def test_required_ci_scans_head_and_merge_candidate(self) -> None:
-        """The required summary gates both checkout content and the exact PR head."""
+        """The required summary gates both checkout content and the current PR commit."""
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)

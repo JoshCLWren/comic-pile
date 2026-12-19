@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { resumeQueriesAfterOutage } from './cacheEffects'
+import { resumeQueriesAfterOutage } from './outageCacheEffects'
 import {
   noteSuccessfulQuery,
   queryRetryDelay,
