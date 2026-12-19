@@ -403,7 +403,7 @@ async fn unlink_preserves_provenance_and_ordinary_reimport_does_not_restore_it()
 
 #[tokio::test]
 async fn disabled_admin_cannot_confirm_replace_or_unlink_an_identity() {
-    let (state, _token, _csrf, _admin_id, _guard) = setup_user("cvcorr-disabled-admin-base").await;
+    let (state, _token, _csrf, _admin_id, _guard) = setup_user("x").await;
     set_key(false);
     let (token, csrf, disabled_admin_id) =
         add_user(&state, "cvcorr-disabled-admin", true, false).await;
