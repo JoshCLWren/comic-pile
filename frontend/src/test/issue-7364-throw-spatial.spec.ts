@@ -30,7 +30,6 @@ interface Rect {
 
 interface PoseSample {
   at: number
-  now: number
   motion: string | null
   settledFace: string | null
   rotation: number[]
@@ -101,8 +100,15 @@ async function openPlayground(
   expect(await root.locator('canvas').evaluate((node) =>
     node instanceof HTMLCanvasElement && node.getContext('webgl2') !== null,
   ), 'the regression requires a real GPU canvas, not the fallback').toBe(true)
-  // The initial value eases to its upright pose; wait for the renderer to rest.
+  // The initial value eases to its upright pose; wait for the renderer to
+  // report rest AND hold a stable pose, so a throw never starts mid-ease.
   await expect(root).toHaveAttribute('data-motion', 'idle')
+  await expect.poll(async () => {
+    const first = (await samplePose(page, 0)).rotation.join(',')
+    await page.waitForTimeout(120)
+    const second = (await samplePose(page, 0)).rotation.join(',')
+    return first === second ? first : ''
+  }, { timeout: 10000 }).not.toBe('')
   return root
 }
 
@@ -143,7 +149,6 @@ function samplePose(page: Page, at: number): Promise<PoseSample> {
       }))
     return {
       at,
-      now: Date.now(),
       motion: node.getAttribute('data-motion'),
       settledFace: node.getAttribute('data-settled-face'),
       rotation,
@@ -180,7 +185,6 @@ async function runThrow(
     await page.clock.runFor(FRAME_MS)
     const sample = await samplePose(page, step * FRAME_MS)
     samples.push(sample)
-    console.log(`FRAME step=${step} now=${sample.now} motion=${sample.motion} pos=${sample.position.map((v) => v.toFixed(3)).join(',')} rot0=${sample.rotation[0].toFixed(3)}`)
     const settled = sample.motion === 'settled' && sample.settledFace === String(targetFace)
     if (probe && !settled) await probe(sample, 'flight')
     if (settled) {
@@ -189,9 +193,6 @@ async function runThrow(
     }
   }
   expect(settledIndex, `throw to face ${targetFace} must settle within the envelope`).toBeGreaterThan(0)
-  const firstSpin = samples.findIndex((sample) => sample.motion === 'spin')
-  const maxX = Math.max(...samples.map((sample) => Math.abs(sample.position[0])))
-  console.log(`THROWLOG face=${targetFace} firstSpinStep=${firstSpin} settledStep=${settledIndex} maxX=${maxX.toFixed(4)}`)
   if (probe) await probe(samples[settledIndex], 'settled')
   return { samples, settledIndex }
 }
@@ -476,8 +477,6 @@ for (const viewport of VIEWPORTS) {
       // Face 5 is a typed Roll Again face on the actions fixture; the special
       // symbol is painted into the GPU atlas, not the DOM art layer.
       const root = await openPlayground(page, { sides: 6, face: 5, fixture: 'actions' })
-      console.log(`ENVCHK random=${await page.evaluate(() => Math.random())} restRot=${(await samplePose(page, 0)).rotation.join(',')}`)
-
       await page.clock.install()
       const now = await page.evaluate(() => Date.now())
       await page.clock.pauseAt(new Date(now + 60000))
