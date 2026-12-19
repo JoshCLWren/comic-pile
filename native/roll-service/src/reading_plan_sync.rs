@@ -130,6 +130,18 @@ fn format_synced_at(value: DateTime<Utc>) -> String {
     value.to_rfc3339_opts(precision, true)
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v2/releases/sync/status",
+    tag = "release-subscriptions",
+    operation_id = "release_sync_status",
+    responses(
+        (status = 200, description = "Sync state for every release source owned by the caller", body = SyncStatusResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_sync_status(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -916,6 +928,20 @@ async fn extend_adopted_issues_to_subscribed_lists(
 
 type SourceTxOutcome = Result<(i64, i64, i64, i64, i64, i64, i64, i64, bool), ApiError>;
 
+#[utoipa::path(
+    post,
+    path = "/api/v2/releases/sync/runs",
+    tag = "release-subscriptions",
+    operation_id = "release_sync",
+    request_body = SyncRequest,
+    responses(
+        (status = 200, description = "User-triggered sync report", body = SyncResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 422, description = "Invalid request"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn sync_released_issues_endpoint(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -1448,43 +1474,11 @@ async fn sync_released_issues_for_user_with_rosters(
     Ok(report)
 }
 
-#[utoipa::path(
-    post,
-    path = "/api/v2/releases/sync/runs",
-    tag = "release-subscriptions",
-    operation_id = "release_sync",
-    request_body = SyncRequest,
-    responses(
-        (status = 200, description = "User-triggered sync report", body = SyncResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 422, description = "Invalid request"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn sync_released_issues_documentation() {}
-
-#[utoipa::path(
-    get,
-    path = "/api/v2/releases/sync/status",
-    tag = "release-subscriptions",
-    operation_id = "release_sync_status",
-    responses(
-        (status = 200, description = "Sync state for every release source owned by the caller", body = SyncStatusResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn get_sync_status_documentation() {}
-
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(
-        sync_released_issues_documentation,
-        get_sync_status_documentation
+        get_sync_status,
+        sync_released_issues_endpoint,
     ),
     components(schemas(SyncRequest, SyncResponse, SyncReport, SourceSyncFailure, SyncStatusSource, SyncStatusResponse)),
     modifiers(&ReadingPlanSyncSecurityAddon)
