@@ -8,8 +8,9 @@
  * The owner-scoped graph health read is shared with the other reading surfaces.
  * Two deployment shapes are asserted because the legacy blocking fallback only
  * runs when the canonical evaluator reports `unavailable`:
- * - canonical available: five reads
- * - evaluator unavailable: six reads
+ * - canonical available: six reads
+ * - evaluator unavailable: seven reads
+ * Both include the Follow-releases state read (#7406), which is cached per thread.
  */
 import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
@@ -187,6 +188,7 @@ describe('Thread detail request budget', () => {
       'POST /v2/reading-boundaries': 1,
       'GET /v2/threads/42': 1,
       'GET /v2/threads/42/connections': 1,
+      'GET /v2/threads/42/release-follow': 1,
       'GET /v2/reading-graph': 1,
       'GET /v2/tags/effective/threads/42': 1,
       'POST /v2/threads:explainEligibility': 1,
@@ -209,7 +211,7 @@ describe('Thread detail request budget', () => {
     expect(calls).toHaveLength(callCount)
   })
 
-  it('canonical available: five reads, no legacy blocking probe', async () => {
+  it('canonical available: six reads, no legacy blocking probe', async () => {
     const { calls, client } = createRequestRecorder(makeHandler('available'))
     setDefaultHttpClient(client)
 
@@ -219,6 +221,7 @@ describe('Thread detail request budget', () => {
       'POST /v2/reading-boundaries': 1,
       'GET /v2/threads/42': 1,
       'GET /v2/threads/42/connections': 1,
+      'GET /v2/threads/42/release-follow': 1,
       'GET /v2/reading-graph': 1,
       'GET /v2/tags/effective/threads/42': 1,
     }

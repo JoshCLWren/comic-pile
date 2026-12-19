@@ -53,8 +53,8 @@ async fn release_sync_maps_manual_future_issue_onto_same_row_without_creating() 
              INSERT INTO thread_external_series_mappings
                (thread_id, external_identity_id, status, created_at, updated_at)
              VALUES (666011, 666015, 'confirmed', NOW(), NOW());
-             INSERT INTO reading_plan_release_sources
-               (id, custom_cbl_list_id, thread_id, external_identity_id,
+             INSERT INTO thread_release_follows
+               (id, append_list_id, thread_id, external_identity_id,
                 enabled, created_at, updated_at)
              VALUES (666016, 666014, 666011, 666015, TRUE, NOW(), NOW());",
         )
