@@ -54,6 +54,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
       // Discovery is reader-initiated: reveal the shared catalog before reading it.
       await reader.getByRole('link', { name: 'Discover', exact: true }).click()
       await reader.getByLabel('Include my lists').check()
+      await reader.getByRole('button', { name: 'Show shared lists' }).click()
       const card = reader.getByRole('article', { name })
       await expect(card).toContainText('Not adopted')
       await card.getByRole('button', { name: 'Adopt' }).click()
@@ -107,6 +108,7 @@ test('two readers adopt one order, keep personal choices through edits and leave
     await other.goto('/reading-lists')
     await other.getByRole('link', { name: 'Discover', exact: true }).click()
     await other.getByLabel('Include my lists').check()
+    await other.getByRole('button', { name: 'Show shared lists' }).click()
     const card = other.getByRole('article', { name: `${name} revised` })
     await card.getByText('Remove my adoption').click()
     await expect(card).toContainText('Not adopted')
@@ -474,6 +476,9 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('heading', { name: 'List 20' })).toBeVisible()
     expect(catalogs).toHaveLength(0)
     await page.getByRole('link', { name: 'Discover', exact: true }).click()
+    // The shared panel starts collapsed (#7355 / A2): reveal it once so the
+    // bounded request counts below describe the same navigation as before.
+    await page.getByRole('button', { name: 'Show shared lists' }).click()
     const input = page.getByLabel('Search reading lists')
     await input.fill('Omega')
     await input.press('Enter')

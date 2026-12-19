@@ -411,7 +411,9 @@ describe('Reading List discovery', () => {
     fireEvent.change(input, { target: { value: ' Omega ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     expect(await screen.findByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
-    expect(screen.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    // The shared panel starts collapsed (#7355 / A2): reveal it to read the catalog.
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+    expect(await screen.findByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
     expect(browse).toHaveBeenLastCalledWith({ folder: '', query: 'Omega', page: 1, pageSize: 50 })
     expect(catalog).toHaveBeenLastCalledWith(undefined, 'Omega')
     expect(adopt).not.toHaveBeenCalled()
