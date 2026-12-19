@@ -110,7 +110,7 @@ async fn release_sync_reloads_exclusions_under_reader_lock() {
         texts(
             &ctx.state,
             &format!(
-                "SELECT (last_synced_at IS NULL)::text FROM reading_plan_release_sources WHERE id = {}",
+                "SELECT (last_synced_at IS NULL)::text FROM thread_release_follows WHERE id = {}",
                 sync_source()
             )
         )
@@ -187,7 +187,7 @@ async fn release_sync_allows_unrelated_historical_cycle_and_refreshes_canonical_
         texts(
             &ctx.state,
             &format!(
-                "SELECT (last_synced_at IS NOT NULL)::text FROM reading_plan_release_sources WHERE id = {}",
+                "SELECT (last_synced_at IS NOT NULL)::text FROM thread_release_follows WHERE id = {}",
                 sync_source()
             )
         )
@@ -254,7 +254,7 @@ async fn release_sync_rejects_new_cycle_and_rolls_back_source() {
         texts(
             &ctx.state,
             &format!(
-                "SELECT (last_synced_at IS NULL)::text FROM reading_plan_release_sources WHERE id = {}",
+                "SELECT (last_synced_at IS NULL)::text FROM thread_release_follows WHERE id = {}",
                 sync_source()
             )
         )
