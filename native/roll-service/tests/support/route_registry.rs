@@ -100,7 +100,7 @@ pub fn inner_route_registrations() -> (RouteSet, RouteSet) {
 
 /// Follow `.merge(<module>::contract_routes()` in one family file and resolve
 /// the `utoipa_axum::routes!(handler...)` lists in that module.
-fn contract_routes(family_source: &str) -> RouteSet {
+pub fn contract_routes(family_source: &str) -> RouteSet {
     // Comments mention contract routers too; only code mounts them.
     let code: String = family_source
         .lines()

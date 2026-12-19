@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { IssueCard } from '../../services/issueCardsApi'
 import type { ReadingListReader as ReadingListView } from '../../services/api-custom-cbl'
+import { ownedListTitle } from '../../utils/cblSourceDisplay'
 import { ReadingListCoverStrip } from './ReadingListCoverStrip'
 
 interface ReadingListHeroProps {
@@ -23,6 +24,7 @@ interface ReadingListHeroProps {
  * a blocked strict entry is not advertised as the next required issue.
  */
 export function ReadingListHero({ view, cardsByIssue, totalEntryCount, skippedUnreadCount }: ReadingListHeroProps) {
+  const { title, context } = ownedListTitle(view)
   const entries = view.entries ?? []
   const active = entries.filter((entry) => !entry.skipped)
   const savedTotal = totalEntryCount ?? entries.length
@@ -54,8 +56,9 @@ export function ReadingListHero({ view, cardsByIssue, totalEntryCount, skippedUn
             Reading List progress
           </p>
           <h5 id="reading-list-hero-heading" className="mt-1 text-xl font-black text-[var(--theme-text-primary)]">
-            {view.name}
+            {title}
           </h5>
+          {context && <p className="mt-1 text-xs text-[var(--theme-text-muted)]">{context}</p>}
         </div>
         <span className="rounded-full border border-[var(--theme-continuity-accent)] px-3 py-1 text-xs font-bold text-[var(--theme-continuity-accent)]">
           {modeLabel}
@@ -65,7 +68,7 @@ export function ReadingListHero({ view, cardsByIssue, totalEntryCount, skippedUn
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <div
           role="progressbar"
-          aria-label={`${view.name} progress`}
+          aria-label={`${title} progress`}
           aria-valuemin={0}
           aria-valuemax={active.length}
           aria-valuenow={readCount}
