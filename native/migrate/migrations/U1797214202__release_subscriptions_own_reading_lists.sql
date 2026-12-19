@@ -2,19 +2,8 @@
 -- Reading Plan product. The legacy plan_id column remains as storage until the
 -- storage-retirement issue removes it, but a canonical subscription does not
 -- need a Plan row.
-DO $$
-BEGIN
-    IF EXISTS (
-        SELECT 1
-        FROM information_schema.columns
-        WHERE table_schema = 'public'
-          AND table_name = 'reading_plan_release_sources'
-          AND column_name = 'plan_id'
-    ) THEN
-        ALTER TABLE public.reading_plan_release_sources
-            ALTER COLUMN plan_id DROP NOT NULL;
-    END IF;
-END $$;
+ALTER TABLE public.reading_plan_release_sources
+    ALTER COLUMN plan_id DROP NOT NULL;
 
 ALTER TABLE public.reading_plan_release_sources
     DROP CONSTRAINT IF EXISTS uq_release_source_once_per_plan_thread_volume;

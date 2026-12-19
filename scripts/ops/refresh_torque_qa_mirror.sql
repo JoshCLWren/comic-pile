@@ -36,6 +36,8 @@ DELETE FROM custom_cbl_source_links WHERE user_id=23199
 -- NEXT_STATEMENT
 DELETE FROM custom_cbl_overlap_decisions WHERE user_id=23199
 -- NEXT_STATEMENT
+DELETE FROM cbl_adoption_receipts WHERE user_id=23199
+-- NEXT_STATEMENT
 DELETE FROM custom_cbl_lists WHERE user_id=23199
 -- NEXT_STATEMENT
 DELETE FROM collection_exclusions WHERE user_id=23199
