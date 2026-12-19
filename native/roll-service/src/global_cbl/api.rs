@@ -7,7 +7,8 @@ use crate::{
     auth::AuthenticatedUser,
     global_cbl::{
         adoption, discovery,
-        domain::{self, AuthoredEntryWrite, DefinitionDetailRecord, DefinitionSummaryRecord},
+        domain::{self, AuthoredEntryWrite},
+        dto::{detail_dto, summary_dto, unresolved_dto},
         edit, reconciliation,
     },
     reading_list::ReadingList,
@@ -217,113 +218,21 @@ pub struct GlobalCblDefinitionEdit {
     pub propagated_adoption_count: i32,
 }
 
-fn summary_dto(record: &DefinitionSummaryRecord, user_id: i32) -> GlobalCblDefinitionSummary {
-    GlobalCblDefinitionSummary {
-        id: record.id,
-        definition_key: record.definition_key.clone(),
-        name: record.name.clone(),
-        description: record.description.clone(),
-        mode: record.mode.clone(),
-        authority_user_id: record.authority_user_id,
-        is_authority: record.authority_user_id == user_id,
-        // Another reader's personal list id is never exposed (#7355).
-        authority_custom_cbl_list_id: record
-            .authority_custom_cbl_list_id
-            .filter(|_| record.authority_user_id == user_id),
-        source_cbl_source_list_id: record.source_cbl_source_list_id,
-        source_path: record.source_path.clone(),
-        source_repository: record.source_repository.clone(),
-        source_revision_sha: record.source_revision_sha.clone(),
-        source_content_hash: record.source_content_hash.clone(),
-        revision: record.revision.clone(),
-        created_at: record.created_at.clone(),
-        updated_at: record.updated_at.clone(),
-        entry_count: record.entry_count,
-        adopter_count: record.adopter_count,
-        my_adoption_id: record.my_adoption_id,
-        my_custom_cbl_list_id: record.my_custom_cbl_list_id,
-        my_resolved_entry_count: record.my_resolved_entry_count,
-        my_unresolved_reference_count: record.my_unresolved_reference_count,
-    }
-}
-
-fn unresolved_dto(record: &domain::UnresolvedReferenceRecord) -> GlobalCblUnresolvedReference {
-    GlobalCblUnresolvedReference {
-        id: record.id,
-        definition_id: record.definition_id,
-        custom_cbl_list_id: record.custom_cbl_list_id,
-        position: record.position,
-        external_issue_identity_id: record.external_issue_identity_id,
-        external_series_identity_id: record.external_series_identity_id,
-        series_name: record.series_name.clone(),
-        issue_number: record.issue_number.clone(),
-        volume_year: record.volume_year,
-        publication_year: record.publication_year,
-        evidence: record.evidence_json.clone(),
-    }
-}
-
-fn detail_dto(record: &DefinitionDetailRecord, user_id: i32) -> GlobalCblDefinitionDetail {
-    let summary = summary_dto(&record.summary, user_id);
-    GlobalCblDefinitionDetail {
-        id: summary.id,
-        definition_key: summary.definition_key,
-        name: summary.name,
-        description: summary.description,
-        mode: summary.mode,
-        authority_user_id: summary.authority_user_id,
-        is_authority: summary.is_authority,
-        authority_custom_cbl_list_id: summary.authority_custom_cbl_list_id,
-        source_cbl_source_list_id: summary.source_cbl_source_list_id,
-        source_path: summary.source_path,
-        source_repository: summary.source_repository,
-        source_revision_sha: summary.source_revision_sha,
-        source_content_hash: summary.source_content_hash,
-        revision: summary.revision,
-        created_at: summary.created_at,
-        updated_at: summary.updated_at,
-        entry_count: summary.entry_count,
-        adopter_count: summary.adopter_count,
-        my_adoption_id: summary.my_adoption_id,
-        my_custom_cbl_list_id: summary.my_custom_cbl_list_id,
-        my_resolved_entry_count: summary.my_resolved_entry_count,
-        my_unresolved_reference_count: summary.my_unresolved_reference_count,
-        entries: record
-            .entries
-            .iter()
-            .map(|entry| GlobalCblDefinitionEntry {
-                id: entry.id,
-                position: entry.position,
-                issue_id: entry.issue_id,
-                my_issue_id: entry.my_issue_id,
-                external_issue_identity_id: entry.external_issue_identity_id,
-                is_checkpoint: entry.is_checkpoint,
-                checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids.clone(),
-                gate: entry.gate.clone(),
-            })
-            .collect(),
-        unresolved_references: record
-            .unresolved_references
-            .iter()
-            .map(unresolved_dto)
-            .collect(),
-        my_unresolved_references: record
-            .my_unresolved_references
-            .iter()
-            .map(unresolved_dto)
-            .collect(),
-        authored_fields: domain::AUTHORED_FIELDS
-            .iter()
-            .map(|field| (*field).to_string())
-            .collect(),
-        personal_fields: domain::PERSONAL_FIELDS
-            .iter()
-            .map(|field| (*field).to_string())
-            .collect(),
-    }
-}
-
-/// `GET /api/v2/globalCblDefinitions`
+/// Discover shared global CBL definitions with the caller's adoption state.
+#[utoipa::path(
+    get,
+    path = "/api/v2/globalCblDefinitions",
+    tag = "globalCblDefinitions",
+    description = "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; `include_mine` reveals the caller's followed or authored lists. The page token is bound to both.",
+    params(GlobalCblDefinitionListQuery),
+    responses(
+        (status = 200, description = "Shared definitions", body = GlobalCblDefinitionList),
+        (status = 400, description = "Invalid pagination, search, or page token for this query"),
+        (status = 401, description = "Not authenticated"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn list_global_cbl_definitions(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -389,7 +298,21 @@ pub async fn get_reading_list_shared_definition(
     }))
 }
 
-/// `GET /api/v2/globalCblDefinitions/{definition_id}`
+/// Read one shared definition with authored entries and unresolved evidence.
+#[utoipa::path(
+    get,
+    path = "/api/v2/globalCblDefinitions/{definition_id}",
+    tag = "globalCblDefinitions",
+    description = "Read one shared definition with authored entries, revision state, unresolved evidence, and the caller's pending references.",
+    params(("definition_id" = i32, Path, description = "Shared definition identifier")),
+    responses(
+        (status = 200, description = "Shared definition", body = GlobalCblDefinitionDetail),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Definition not found"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn get_global_cbl_definition(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -399,7 +322,25 @@ pub async fn get_global_cbl_definition(
     Ok(Json(detail_dto(&detail, user.id())))
 }
 
-/// `PATCH /api/v2/globalCblDefinitions/{definition_id}`
+/// Trusted authored edit by the definition authority only.
+#[utoipa::path(
+    patch,
+    path = "/api/v2/globalCblDefinitions/{definition_id}",
+    tag = "globalCblDefinitions",
+    description = "Trusted authored edit by the definition authority only. Updates template defaults for new adoptions only. Existing personal lists, order, and progress are unchanged.",
+    params(("definition_id" = i32, Path, description = "Shared definition identifier")),
+    request_body = GlobalCblDefinitionWrite,
+    responses(
+        (status = 200, description = "Edited definition", body = GlobalCblDefinitionEdit),
+        (status = 400, description = "Invalid authored fields or entries"),
+        (status = 401, description = "Not authenticated"),
+        (status = 403, description = "Caller is not the definition authority"),
+        (status = 404, description = "Definition not found"),
+        (status = 409, description = "Stale expected_revision"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn edit_global_cbl_definition(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -443,7 +384,23 @@ pub async fn edit_global_cbl_definition(
     }))
 }
 
-/// `POST /api/v2/globalCblDefinitions/{definition_id}/adoptions`
+/// Adopt a shared definition.
+#[utoipa::path(
+    post,
+    path = "/api/v2/globalCblDefinitions/{definition_id}/adoptions",
+    tag = "globalCblDefinitions",
+    description = "Adopt a shared definition. Creates only the caller's participation mapped to their own issues; unresolved entries become pending references. Idempotent per caller and definition.",
+    params(("definition_id" = i32, Path, description = "Shared definition identifier")),
+    responses(
+        (status = 201, description = "Adoption created", body = GlobalCblAdoption),
+        (status = 200, description = "Already adopted; existing participation returned", body = GlobalCblAdoption),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Definition not found"),
+        (status = 409, description = "Source already in the reader's Reading Lists, or participation would cycle the reader's graph"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn adopt_global_cbl_definition(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -473,7 +430,25 @@ pub async fn adopt_global_cbl_definition(
     ))
 }
 
-/// `DELETE /api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}`
+/// Remove only the caller's adoption.
+#[utoipa::path(
+    delete,
+    path = "/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}",
+    tag = "globalCblDefinitions",
+    description = "Remove only the caller's adoption. The shared definition and other readers are unchanged.",
+    params(
+        ("definition_id" = i32, Path, description = "Shared definition identifier"),
+        ("adoption_id" = i32, Path, description = "The caller's adoption identifier")
+    ),
+    responses(
+        (status = 204, description = "Adoption removed"),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Definition or caller's adoption not found"),
+        (status = 409, description = "Removing the adoption would introduce a reading cycle; nothing changed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn remove_global_cbl_adoption(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,

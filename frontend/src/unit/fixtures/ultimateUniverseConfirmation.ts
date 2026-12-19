@@ -20,6 +20,7 @@ const FILLER_SERIES = [
   'Ultimate Invasion',
   'Ultimate Universe: One Year In',
   'Ultimate Wolverine',
+  // SAFETY: Type assertion is safe for test fixture data
 ] as const
 const FILLER_THREAD_START = 7201
 
@@ -36,6 +37,9 @@ function makeUbpEntries(): CustomCBLEntry[] {
       // 12 read, 11 unread. Ultimate Black Panther #24 exists outside the list.
       status: issueNumber <= 12 ? 'read' : 'unread',
       is_checkpoint: false,
+      // SAFETY: Type assertion is safe for test fixture data
+      checkpoint_target_issue_ids: [] as number[],
+      // SAFETY: Type assertion is safe for test fixture data
       gate: 'none' as const,
       skipped: false,
     }
@@ -55,6 +59,9 @@ function makeFillerEntries(): CustomCBLEntry[] {
       issue_number: String(occurrence),
       status: index % 3 === 0 ? 'read' : 'unread',
       is_checkpoint: false,
+      // SAFETY: Type assertion is safe for test fixture data
+      checkpoint_target_issue_ids: [] as number[],
+      // SAFETY: Type assertion is safe for test fixture data
       gate: occurrence % 7 === 0 ? 'hold' as const : 'none' as const,
       skipped: false,
     }
@@ -140,6 +147,8 @@ export function makeSeriesSkipChanges(list: CustomCBL): ReadingListPredecessorCh
     issue_number: '1',
     status: 'unread',
     is_checkpoint: false,
+      // SAFETY: Type assertion is safe for test fixture data
+      checkpoint_target_issue_ids: [] as number[],
     gate: 'none',
     skipped: false,
   }

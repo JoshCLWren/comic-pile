@@ -12,7 +12,6 @@ use utoipa::OpenApi;
     crate::threads::get_bare_thread_detail_documentation,
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
-    crate::catalog_series_mapping_preview::documentation,
 ))]
 struct SamePathApi;
 
@@ -322,16 +321,13 @@ mod tests {
     }
 
     /// The generated frontend client declares one property per operation id, so
-    /// reusing a function name (for example `documentation`) for several preview
-    /// handlers would produce duplicate TypeScript identifiers. Keep each
-    /// preview operation id unique and identical to the Python wire contract.
+    /// the canonical v2 preview operation must keep a unique operation id
+    /// identical to the wire contract after the retired v1 `documentation`
+    /// alias was dropped (#6760).
     #[test]
     fn preview_operations_keep_unique_python_operation_ids() {
         let document = same_path_openapi();
-        let expected = [(
-            "/api/v1/catalog/series-mappings/preview",
-            "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
-        )];
+        let expected = [("/api/v2/seriesMappings:preview", "preview_series_mappings")];
         let mut seen = std::collections::HashSet::new();
         for (path, operation_id) in expected {
             let item = document

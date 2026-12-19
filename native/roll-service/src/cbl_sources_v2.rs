@@ -7,13 +7,11 @@
 //! page size and limit before it can affect an offset.
 
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
-mod adoption_preview;
 mod compare;
 mod filter;
 pub(crate) mod loaders;
 pub mod openapi;
 mod plan_preview;
-pub use adoption_preview::*;
 pub use compare::*;
 pub use plan_preview::*;
 #[cfg(test)]

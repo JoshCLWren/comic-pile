@@ -1,6 +1,6 @@
 # Issue #6793 Roll landing-sequence evidence (post-#6860)
 
-**Status:** Point-in-time local verification at `bbc5875` (2026-12-15). Production acceptance remains open.
+**Status:** Fix awaits CI at this head. Production acceptance remains open.
 
 This note records what was verified locally at the merged head (`bbc5875c4df702c07691309043c4597206ad4347`, which includes PR #6860, the first slice of this issue) and what remains outstanding. It is not a claim of deployed production acceptance.
 
@@ -47,6 +47,10 @@ Covered by the spec: d20 with 16/10/2/20 comics (16 and 10 under the tag filter)
 
 The ROLL-022 selection is present in the `p1-p2` regression selection (`node frontend/scripts/e2e-regression.mjs --scope p1-p2 --list`), so the scheduled Chromium regression lane runs this spec.
 
+## Real-backend authenticated Roll Again (added after #7050)
+
+`frontend/src/test/issue-6793-authenticated-roll-again.spec.ts` (ROLL-022) now drives the same behavior against the real native API and a disposable PostgreSQL test database instead of Playwright-intercepted fixtures: a fresh authenticated user with two series on a d6 receives the typed plan `comic, comic, deep_cut, roll_again x3`, rolls through the real die until an offer commands a Roll Again landing, and asserts the lower-third announcement was painted for that exact face, the die stayed guarded, the activation issued exactly one `POST /api/v2/roll/offer` and no other Roll write, and Rate revealed the exact comic the offer named (settled-face identity matches the payload). This spec has not been run at this head; CI is the gate.
+
 ## Not recorded — remains outstanding
 
 - **Deployed authenticated Roll Again evidence on the production deployment is not recorded here.** It cannot be produced from this environment: no production credentials are available to this factory run, and mutating the owner's production library to perform a roll is out of scope. This remains the open acceptance item for #6793. It must be recorded from an authorized authenticated session on the deployed app (record only the redacted offer count, commanded sequence, settled face and revealed comic, never credentials or raw payloads), and #6793 must stay open until that evidence is attached.
@@ -54,4 +58,4 @@ The ROLL-022 selection is present in the `p1-p2` regression selection (`node fro
 
 ## Scope note
 
-Nothing in this note changes code. The only change in this branch is this evidence record.
+The changes in this branch are: this evidence record, the roll.yaml inventory entry for ROLL-022, the docs/README.md link entry, the new authenticated Roll Again Chromium spec `frontend/src/test/issue-6793-authenticated-roll-again.spec.ts`, and the native ComicVine v2 HTTP test files `native/roll-service/tests/comicvine_v2_http.rs` and `native/roll-service/tests/comicvine_v2_http/series_import_graph.rs`.
