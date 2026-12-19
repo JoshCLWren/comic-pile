@@ -29,7 +29,7 @@ Work on the next eligible task in this repository.
 - Run the required focused local checks from `AGENTS.md` and the selected issue; leave full suites and aggregate coverage to CI.
 - Reconcile the issue and PR labels atomically for the truthful review, CI, changes-requested, ready, or blocked state.
 - Add a GitHub verification comment listing changed files, acceptance-criteria evidence, commands and results, and only owner-authorized follow-up issue numbers.
-- Follow the applicable delivery process: commit and push implementation work, open or update a ready-for-review PR linked to the issue, inspect the new exact head and every review thread, and repair findings. Use a draft PR only when the user explicitly requests one.
+- Follow the applicable delivery process: commit and push implementation work, open or update a ready-for-review PR linked to the issue, inspect the new current commit and every review thread, and repair findings. Use a draft PR only when the user explicitly requests one.
 - Leave the issue in review while its PR is open. Mark it `ralph-status:done` and close it only after the PR merges and the issue acceptance criteria and closure are verified.
 
 Begin by inspecting the GitHub queue and current factory claims.

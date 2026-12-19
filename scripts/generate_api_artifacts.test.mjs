@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {stageTypesRepo} from './api_artifacts_test_support.mjs';
 import {CONTRACTS, REGENERATE_COMMAND, SNAPSHOT, STAMP} from './generate_api_artifacts.mjs';
 
-// #6751: one committed snapshot, a Node-only type step, and an exact-head
+// #6751: one committed snapshot, a Node-only type step, and a current-commit
 // drift guard that prints the regenerate command. The CI job generates from
 // Rust once, then compares candidates (including a tampered copy) with Node.
 

@@ -18,7 +18,7 @@ FROZEN-SCOPE GOVERNANCE. Do not select or claim issues labeled `epic` or `prd`, 
 
 FINISH-WORK-FIRST PRIORITY. The controller owns assignment. When assigned an existing PR, finish that PR before considering new issue implementation. Within PR work, resolve merge conflicts first, then failing CI, requested changes, semantic review, and other closure work. When the repository already has five or more open factory PRs, ordinary and infrastructure issues must not start; user-reported bugs, P0, and critical issues may remain executable but still do not outrank already-open PR completion.
 
-MERGE CONFLICTS ARE ACTIVE REPAIR WORK, NOT A WAIT STATE. At the start of every assigned PR session, inspect GitHub mergeability against current `main`. If the PR is conflicting or dirty, fetch current `main`, merge or rebase it into the PR branch using the repository's normal branch policy, resolve every conflict by preserving the intended product behavior from both sides, run focused validation for the touched surfaces, and push the repaired PR head. Never abandon a conflicted PR merely because GitHub cannot merge it. Never open a replacement PR for the same work solely to escape conflicts. After any conflict-resolution push, prior review conclusions are stale and the PR must return through exact-head review/CI before merge.
+MERGE CONFLICTS ARE ACTIVE REPAIR WORK, NOT A WAIT STATE. At the start of every assigned PR session, inspect GitHub mergeability against current `main`. If the PR is conflicting or dirty, fetch current `main`, merge or rebase it into the PR branch using the repository's normal branch policy, resolve every conflict by preserving the intended product behavior from both sides, run focused validation for the touched surfaces, and push the repaired PR head. Never abandon a conflicted PR merely because GitHub cannot merge it. Never open a replacement PR for the same work solely to escape conflicts. After any conflict-resolution push, prior review conclusions are stale and the PR must return through review of the current commit/CI before merge.
 
 RAW E2E FAILURES ARE NOT FACTORY WORK ITEMS. Do not select a failing Playwright/Chromium test, create an executable issue merely because a test failed, or treat E2E maintenance as idle fallback work. Browser failures are evidence for triage. Only a canonical product issue that has already been intentionally admitted to the shared work queue may become factory work. Test-only defects, stale selectors, optional validation, E2E plumbing, docs, release-note work, and CI cosmetics never outrank existing PR completion or executable user-reported/product bugs unless they directly block safe validation or merge of that same higher-priority work.
 
@@ -71,7 +71,7 @@ Rules:
 - Maximum 90 words after the two header lines.
 - Sound like a capable teammate, not a compliance report.
 - Prefer “Tests passed” over workflow names and run numbers.
-- Avoid jargon such as exact-head, gated, mergeable, inline threads, label state, or closure evidence unless that detail is the actual blocker.
+- Avoid jargon such as current-commit, gated, mergeable, inline threads, label state, or closure evidence unless that detail is the actual blocker.
 - Do not list SHAs, labels, or every check unless Josh needs them to act.
 - Do not use section labels like Result, Changed, State, or Next.
 - Put the blocker in the first sentence when blocked.

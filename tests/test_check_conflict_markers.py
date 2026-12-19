@@ -241,7 +241,7 @@ class ConflictMarkerGuardTests(unittest.TestCase):
         write(root / "README.md", "# Title\n\nHeading\n=======\n\nBody\n")
         self.assertEqual(guard.scan_paths(root, ["README.md"]), [])
 
-    def test_exact_head_invalidation(self) -> None:
+    def test_current_commit_invalidation(self) -> None:
         """A new commit cannot reuse the clean result from its parent commit."""
         root = self.temporary_root()
         init_repository(root)

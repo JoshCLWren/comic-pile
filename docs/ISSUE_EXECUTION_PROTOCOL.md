@@ -88,7 +88,7 @@ Every push invalidates prior review and readiness.
 Greptile is optional and may be disabled when OSS credits are unavailable.
 Its absence, quota notices, confidence score, or acknowledgement must not block
 delivery or trigger repeated review requests. Use the canonical independent
-exact-head factory semantic/acceptance review and required CI gates. Existing
+current-commit factory semantic/acceptance review and required CI gates. Existing
 actionable Greptile findings still require fixes or evidence-backed rebuttals;
 missing GitHub review data remains a retry, not evidence of no findings.
 
@@ -117,8 +117,8 @@ Non-factory agents require Josh's explicit authorization before merging unless h
 ## Issue lifecycle
 
 1. **In progress**: implementation is actively advancing.
-2. **Validation**: focused checks and exact-head CI are running or complete.
-3. **Integration ready**: exact-head review, required checks, feedback accounting, mergeability, and metadata are complete.
+2. **Validation**: focused checks and CI on the current commit are running or complete.
+3. **Integration ready**: review of the current commit, required checks, feedback accounting, mergeability, and metadata are complete.
 4. **Done (issue)**: the PR has merged, the issue's acceptance criteria are verified, and it is truthfully closed. **Done (original user objective)** requires deployed/active functionality proven end-to-end on the intended real path; a completed child issue or merged PR alone never closes a broader objective.
 
 A green or ready PR must not monopolize a worker. When another executable issue exists, preserve state and return to backlog selection.
