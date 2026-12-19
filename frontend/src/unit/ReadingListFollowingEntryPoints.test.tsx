@@ -155,7 +155,8 @@ describe('Following entry points', () => {
     await waitFor(() => expect(screen.getByTestId('following-location')).toHaveTextContent('/reading-lists/12'))
     fireEvent.click(screen.getByRole('link', { name: 'All Reading Lists' }))
 
-    expect(await screen.findByTestId('reading-list-index-gallery')).toBeVisible()
+    expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Following' })).toBeVisible()
     expect(screen.getByTestId('following-location')).toHaveTextContent(/^\/reading-lists$/)
     expect(screen.queryByLabelText('New custom CBL name')).not.toBeInTheDocument()
   })
@@ -178,7 +179,9 @@ describe('Following entry points', () => {
     await screen.findByLabelText('Search shared lists and sources')
     fireEvent.click(screen.getByRole('link', { name: 'Following' }))
 
-    expect(await screen.findByTestId('reading-list-index-gallery')).toBeVisible()
+    expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Following' })).toBeVisible()
+    expect(screen.getByTestId('following-location')).toHaveTextContent(/^\/reading-lists$/)
     expect(screen.queryByLabelText('New custom CBL name')).not.toBeInTheDocument()
   })
 
