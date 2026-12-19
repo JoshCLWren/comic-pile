@@ -18,13 +18,13 @@ use axum::{
     Json,
 };
 use serde_json::Value;
+use std::sync::Arc;
+use utoipa_axum::router::OpenApiRouter;
 
 #[cfg(test)]
 use crate::AppState;
 #[cfg(test)]
 use axum::{body::Bytes, extract::State};
-#[cfg(test)]
-use std::sync::Arc;
 
 mod handler;
 mod request;
@@ -159,35 +159,43 @@ fn issue_preview_token(
     Ok(serde_json::json!({ "payload": payload, "signature": signature }).to_string())
 }
 
-#[utoipa::path(
-    post,
-    path = "/api/v1/catalog/series-mappings/preview",
-    operation_id = "preview_series_mapping_api_v1_catalog_series_mappings_preview_post",
-    request_body = SeriesMappingPreviewRequest,
-    responses(
-        (status = 200, description = "Read-only series mapping preview", body = SeriesMappingPreviewResponse),
-        (status = 401, description = "Unauthorized"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub fn documentation() {}
+/// Mounts the canonical v2 series-mapping preview from its annotated handler,
+/// so the served route and the published contract are one declaration (#6760).
+pub(crate) fn contract_routes() -> OpenApiRouter<Arc<crate::AppState>> {
+    OpenApiRouter::new().routes(utoipa_axum::routes!(
+        crate::catalog_series_mapping_preview::handler::preview_series_mappings_v2
+    ))
+}
 
-#[utoipa::path(
-    post,
-    path = "/api/v2/seriesMappings:preview",
-    operation_id = "preview_series_mappings",
-    tag = "catalog",
-    description = "Stateless AIP-136 collection custom method: build a read-only series-mapping preview and a signed idempotency token for the durable commit. No mappings, receipts, history or provider state are written.",
-    request_body = SeriesMappingPreviewRequest,
-    responses(
-        (status = 200, description = "Read-only series mapping preview", body = SeriesMappingPreviewResponse),
-        (status = 401, description = "Unauthorized"),
-        (status = 422, description = "Validation failed"),
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub fn preview_series_mappings_v2_documentation() {}
+#[cfg(test)]
+mod contract_registration {
+    use super::*;
+    #[test]
+    fn surviving_operation_is_registered_from_its_handler() {
+        let doc = serde_json::to_value(contract_routes().into_openapi()).expect("contract json");
+        let paths = doc["paths"].as_object().expect("paths");
+        assert!(
+            paths.contains_key("/api/v2/seriesMappings:preview"),
+            "v2 series-mapping preview must be published from its handler"
+        );
+        let operation = paths["/api/v2/seriesMappings:preview"]["post"].clone();
+        assert_eq!(
+            operation["operationId"].as_str(),
+            Some("preview_series_mappings"),
+            "operation id must match the handler's contract"
+        );
+        assert_eq!(
+            operation["security"],
+            serde_json::json!([{"HTTPBearer": []}]),
+            "preview must require bearer auth"
+        );
+        // The retired v1 alias must not be published from this module.
+        assert!(
+            !paths.contains_key("/api/v1/catalog/series-mappings/preview"),
+            "retired v1 preview alias must not be published"
+        );
+    }
+}
 
 #[cfg(test)]
 mod tests {

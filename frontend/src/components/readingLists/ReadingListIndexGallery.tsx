@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { customCBLApi } from '../../services/api-custom-cbl'
 import { queryKeys } from '../../query/queryKeys'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
+import { ownedListTitle, readerDescription } from '../../utils/cblSourceDisplay'
 import { ReadingListCoverStrip } from './ReadingListCoverStrip'
 
 /**
@@ -28,8 +29,10 @@ const COVERS_PER_LIST = 5
  * page. Search and pagination always operate on the whole owned collection.
  */
 export function ReadingListIndexGallery() {
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(0)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const search = searchParams.get('q') ?? ''
+  const requestedPage = Number.parseInt(searchParams.get('page') ?? '', 10)
+  const page = Number.isInteger(requestedPage) && requestedPage > 1 ? requestedPage - 1 : 0
   const listsQuery = useQuery({
     queryKey: queryKeys.customCBLs.list(),
     queryFn: () => customCBLApi.list(),
@@ -39,7 +42,9 @@ export function ReadingListIndexGallery() {
   const normalizedSearch = search.trim().toLowerCase()
   const filteredLists = useMemo(() => {
     if (!normalizedSearch) return allLists
-    return allLists.filter((list) => list.name.toLowerCase().includes(normalizedSearch))
+    return allLists.filter((list) =>
+      [list.name, ownedListTitle(list).title].some((name) => name.toLowerCase().includes(normalizedSearch)),
+    )
   }, [allLists, normalizedSearch])
   const pageCount = Math.max(1, Math.ceil(filteredLists.length / INDEX_PAGE_SIZE))
   const currentPage = Math.min(page, pageCount - 1)
@@ -82,7 +87,7 @@ export function ReadingListIndexGallery() {
   if (allLists.length === 0) {
     return (
       <p className="surface-panel rounded-xl p-4 text-sm text-[var(--theme-text-muted)]">
-        No saved Reading Lists yet. Create one with the builder below; lists are standalone.
+        No saved Reading Lists yet. Add a catalog list or create a custom list.
       </p>
     )
   }
@@ -92,35 +97,38 @@ export function ReadingListIndexGallery() {
   const resultCountLabel = normalizedSearch
     ? `${filteredLists.length} of ${allLists.length} ${allLists.length === 1 ? 'list' : 'lists'} match “${search.trim()}”`
     : `${allLists.length} saved ${allLists.length === 1 ? 'list' : 'lists'}`
-  const changeSearch = (next: string) => {
-    setSearch(next)
-    setPage(0)
+  const setFollowingQuery = (nextSearch: string, nextPage: number) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      if (nextSearch) next.set('q', nextSearch)
+      else next.delete('q')
+      if (nextPage > 0) next.set('page', String(nextPage + 1))
+      else next.delete('page')
+      return next
+    }, { replace: true })
   }
+  const changeSearch = (next: string) => {
+    setFollowingQuery(next, 0)
+  }
+  const changePage = (next: number) => {
+    setFollowingQuery(search, Math.max(0, Math.min(pageCount - 1, next)))
+  }
+  const discoverParams = new URLSearchParams({ view: 'discover', q: search.trim() })
 
   return (
-    <section aria-labelledby="reading-list-gallery-heading" data-testid="reading-list-index-gallery">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 id="reading-list-gallery-heading" className="text-lg font-black text-[var(--theme-text-primary)]">
-            Saved Reading Lists
-          </h2>
-          <p className="mt-1 text-sm text-[var(--theme-text-muted)]">
-            Saved Reading Lists, including lists not attached to a plan.
-          </p>
-        </div>
-        <p role="status" aria-live="polite" className="text-xs font-bold text-[var(--theme-text-muted)]">
-          {resultCountLabel}
-        </p>
-      </div>
+    <section aria-label="Lists you follow" data-testid="reading-list-index-gallery">
+      <p role="status" aria-live="polite" className="text-xs font-bold text-[var(--theme-text-muted)]">
+        {resultCountLabel}
+      </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label htmlFor="reading-list-search" className="sr-only">Search saved Reading Lists by name</label>
+        <label htmlFor="reading-list-search" className="sr-only">Search lists I follow</label>
         <input
           id="reading-list-search"
           type="search"
           value={search}
           onChange={(event) => changeSearch(event.target.value)}
-          placeholder="Search saved Reading Lists by name"
+          placeholder="Search lists I follow"
           autoComplete="off"
           className="min-h-11 w-full rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-sm text-[var(--theme-text-primary)] placeholder:text-[var(--theme-text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:w-auto md:min-w-72 md:flex-1"
         />
@@ -136,13 +144,23 @@ export function ReadingListIndexGallery() {
       </div>
 
       {filteredLists.length === 0 ? (
-        <p className="surface-panel mt-3 rounded-xl p-4 text-sm text-[var(--theme-text-muted)]">
-          No saved Reading Lists match “{search.trim()}”. Clear the search to browse every saved list.
-        </p>
+        <div className="surface-panel mt-3 rounded-xl p-4">
+          <p className="text-sm text-[var(--theme-text-muted)]">
+            No saved Reading Lists match “{search.trim()}”. Clear the search to browse every saved list.
+          </p>
+          <Link
+            to={`/reading-lists?${discoverParams.toString()}`}
+            className="action-quiet mt-3 inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-bold"
+          >
+            Search Discover for ‘{search.trim()}’
+          </Link>
+        </div>
       ) : (
         <>
           <ul id="reading-list-results" className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {visibleLists.map((list) => {
+              const { title, context } = ownedListTitle(list)
+              const description = readerDescription(list.description)
               const activeCount = list.active_count
               const storedReadCount = list.read_count
               const summaryReady = activeCount != null && storedReadCount != null
@@ -167,21 +185,20 @@ export function ReadingListIndexGallery() {
                     <ReadingListCoverStrip
                       issueIds={(list.preview_issue_ids ?? []).slice(0, COVERS_PER_LIST)}
                       cardsByIssue={cardsByIssue}
-                      label={`Covers in ${list.name}`}
+                      label={`Covers in ${title}`}
                     />
                     <div className="mt-3 flex flex-wrap items-start justify-between gap-2">
-                      <h3 className="min-w-0 text-base font-black text-[var(--theme-text-primary)]">{list.name}</h3>
+                      <h3 className="min-w-0 max-w-full break-words text-base font-black text-[var(--theme-text-primary)]">{title}</h3>
                       <span className="rounded-full border border-[var(--theme-continuity-accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--theme-continuity-accent)]">
                         {list.mode === 'strict' ? 'Strict order' : list.mode === 'unordered' ? 'Any order' : 'Loose order'}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-xs text-[var(--theme-text-muted)]">
-                      {list.description ?? 'Saved Reading List'}
-                    </p>
+                    {context && <p className="mt-1 text-xs text-[var(--theme-text-muted)]">{context}</p>}
+                    {description && <p className="mt-1 line-clamp-2 text-xs text-[var(--theme-text-muted)]">{description}</p>}
                     {summaryReady && total > 0 ? (
                       <div
                         role="progressbar"
-                        aria-label={`${list.name} progress`}
+                        aria-label={`${title} progress`}
                         aria-valuemin={0}
                         aria-valuemax={total}
                         aria-valuenow={readCount}
@@ -206,7 +223,7 @@ export function ReadingListIndexGallery() {
           >
             <button
               type="button"
-              onClick={() => setPage((value) => Math.max(0, value - 1))}
+              onClick={() => changePage(currentPage - 1)}
               disabled={currentPage === 0}
               className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-40"
             >
@@ -217,7 +234,7 @@ export function ReadingListIndexGallery() {
             </p>
             <button
               type="button"
-              onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
+              onClick={() => changePage(currentPage + 1)}
               disabled={currentPage >= pageCount - 1}
               className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-40"
             >
