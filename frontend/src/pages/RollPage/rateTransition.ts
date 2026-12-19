@@ -65,12 +65,15 @@ function projectedFaceImage(face?: number | null): HTMLImageElement | null {
  * Source geometry for a flight is the visible projected face artwork in the
  * live renderer (#6638), never the full canvas or die container: both are much
  * larger than the comic face, so expanding from them made the cover appear to
- * zoom out. A hidden or absent face has no honest geometry, so the caller skips
- * the decorative transport and enters Rate directly.
+ * zoom out. A hidden face image has no honest geometry. When no face image is
+ * projected (no cover art), fall back to the die canvas so the settled face can
+ * still be held readable before reveal (#7388).
  */
 export function readDieRect(face?: number | null): TransitionRect | null {
   if (typeof document === 'undefined') return null
-  return visibleRectFrom(projectedFaceImage(face))
+  const image = projectedFaceImage(face)
+  if (image != null) return visibleRectFrom(image)
+  return rectFrom(document.querySelector('#main-die-3d canvas'))
 }
 
 /**

@@ -130,8 +130,9 @@ describe('Rate transition (#6031)', () => {
 
   it('skips the decorative flight when cover art is missing but keeps the settled pause (#7388)', () => {
     const missing = setup({ art: [{ face: 4, issueId: 404, threadId: 44, coverUrl: null }] })
-    // No painted face image and no cover art: the die face is still visible
-    // (rect exists from canvas), so the pause must remain readable.
+    // No painted face image and no cover art, but the die canvas is visible:
+    // the settled face is still readable, so hold the pause without a flight.
+    geometry.faceImages.get(4)?.remove()
     act(() => { missing.hook.result.current.beginSettledPresentation(3, 4, identity) })
     expect(missing.onSettledEnter).not.toHaveBeenCalled()
     expect(missing.hook.result.current.stage).toBe('settled')
