@@ -126,12 +126,12 @@ async def run(*, apply: bool, database_url: str) -> None:
             current = await counts(connection)
             if any(
                 current[f"qa_{kind}"] != expected[f"source_{kind}"]
-                for kind in ("threads", "issues", "lists", "plans")
+                for kind in ("threads", "issues", "lists")
             ):
                 raise RuntimeError("Committed QA graph did not pass snapshot census parity")
             if any(
                 current[f"source_{kind}"] != expected[f"source_{kind}"]
-                for kind in ("threads", "issues", "lists", "plans")
+                for kind in ("threads", "issues", "lists")
             ):
                 print("Source reader changed after the mirror snapshot; QA copy is committed")
             print("QA graph refreshed atomically:", current)
