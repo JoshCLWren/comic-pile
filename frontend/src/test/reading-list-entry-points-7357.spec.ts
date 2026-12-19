@@ -44,8 +44,11 @@ for (const width of [390, 1280]) {
           page: 1, total: 0, catalog_total: 0, page_size: 50, total_pages: 1,
           has_next: false, has_previous: false,
         },
-      } satisfies Record<string, unknown>
-      return route.fulfill({ json: key in fixtures ? fixtures[key] : [] })
+      }
+      function isFixtureKey(name: string): name is keyof typeof fixtures {
+        return Object.hasOwn(fixtures, name)
+      }
+      return route.fulfill({ json: isFixtureKey(key) ? fixtures[key] : [] })
     })
 
     await page.goto('/reading-lists')
