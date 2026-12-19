@@ -333,6 +333,22 @@ async fn wolverine_65_raw_loader_pins_narrow_reference_predictions() {
     assert_eq!(custom[0].display_label, "x-men");
     assert_eq!(custom[0].stable_id, "tag:x-men");
     assert_eq!(input.target_features.len(), 18);
+    // The explicit `character:wolverine` tag (3303) and provider character
+    // 1440 are one proven identity: one feature with merged provenance, and
+    // no separate custom/tag Wolverine entity.
+    let wolverine: Vec<_> = input
+        .target_features
+        .iter()
+        .filter(|feature| feature.display_label.eq_ignore_ascii_case("wolverine"))
+        .collect();
+    assert_eq!(wolverine.len(), 1, "one Wolverine identity");
+    assert_eq!(wolverine[0].namespace, "character");
+    assert_eq!(wolverine[0].stable_id, "1440");
+    assert!(wolverine[0].source.contains("tag:3303"));
+    assert!(wolverine[0].origin.is_provider() && wolverine[0].origin.is_tag());
+    assert!(!input.target_features.iter().any(|feature| {
+        feature.namespace == "custom" && feature.display_label.eq_ignore_ascii_case("wolverine")
+    }));
 
     let config = AffinityConfig::default();
     let combined = input.predict(config.clone());
