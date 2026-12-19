@@ -130,23 +130,30 @@ describe('shared participation', () => {
   })
 
   it('explains a duplicate source conflict without implying that retrying will help', async () => {
-    const detail = 'This source is already in your Reading Lists.'
-    const adopt = vi.spyOn(customCBLApi, 'adopt').mockRejectedValue({ response: { status: 409, data: { detail } } })
-    setup({ ...shared, my_adoption_id: null, my_custom_cbl_list_id: null }, true)
+    const message = 'This source is already in your Reading Lists.'
+    const adopt = vi.spyOn(customCBLApi, 'adopt').mockRejectedValue({
+      response: { status: 409, data: { detail: { code: 'duplicate_source', message } } },
+    })
+    setup({ ...shared, my_adoption_id: null, my_custom_cbl_list_id: null, is_authority: false }, true)
     fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Adopt' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }))
+    const preview = await screen.findByRole('dialog', { name: shared.name })
+    fireEvent.click(await within(preview).findByRole('button', { name: 'Add to my reading lists' }))
+    const confirm = await screen.findByRole('dialog', { name: 'Add to my reading lists?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Add to my reading lists' }))
+    expect(await within(preview).findByRole('alert')).toHaveTextContent(message)
     expect(adopt).toHaveBeenCalledExactlyOnceWith(42)
     expect(screen.queryByRole('link', { name: 'Open my list' })).not.toBeInTheDocument()
   })
 
-  it('uses the adoption id rather than deleting the list or definition', async () => {
+  it('shows Following and Open my list without removal from discovery', async () => {
     const remove = vi.spyOn(customCBLApi, 'removeAdoption').mockResolvedValue(undefined)
     setup(shared, true)
     fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
-    expect(await screen.findByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
-    fireEvent.click(screen.getByText('Remove my adoption'))
-    await waitFor(() => expect(remove).toHaveBeenCalledWith(42, 11))
+    expect(await screen.findByText('Following')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    expect(screen.queryByRole('button', { name: /Remove|Adopt|Preview/ })).not.toBeInTheDocument()
+    expect(remove).not.toHaveBeenCalled()
   })
 
   it('keeps unmapped positions, personal progress and permission boundaries visible', async () => {

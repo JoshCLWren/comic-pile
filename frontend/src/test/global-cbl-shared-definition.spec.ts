@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { isNumber, isObject } from '../utils/runtimeChecks'
 import { authHeaders, createThread, registerUser } from './helpers'
+import { adoptDefinition, openAuthorDefinition } from './sharedDefinitionAdoption.fixtures'
 
 function isLoopbackHost(hostname: string): boolean {
   if (hostname === 'localhost' || hostname === '::1' || hostname === '[::1]') return true
@@ -86,20 +87,6 @@ async function renderShared(page: Page, listId: number): Promise<void> {
   await check.or(sharedOrder).first().waitFor({ state: 'visible' })
   if (await check.isVisible()) await check.click()
   await expect(sharedOrder).toBeVisible()
-}
-
-async function adoptDefinition(page: Page, name: string): Promise<number> {
-  await page.goto('/reading-lists')
-  await page.getByRole('link', { name: 'Discover', exact: true }).click()
-  const card = page.getByRole('article', { name })
-  await expect(card).toContainText('Not adopted')
-  await card.getByRole('button', { name: 'Adopt' }).click()
-  await expect(card).toContainText(/Adopted/)
-  await card.getByRole('link', { name: 'Open my list' }).click()
-  await expect(page.getByRole('list', { name: 'Shared order' })).toBeVisible()
-  const listId = Number(page.url().split('/').pop())
-  expect(Number.isSafeInteger(listId) && listId > 0).toBe(true)
-  return listId
 }
 
 function listEntries(listId: number): string {
@@ -338,10 +325,10 @@ test('two synthetic readers share global CBL definitions with independent person
     expect(customDefId).toBeGreaterThan(0)
     expect(sourceDefId).toBeGreaterThan(0)
 
-    const authorCustomList = await adoptDefinition(page, customName)
+    const authorCustomList = await openAuthorDefinition(page, customDefId, customName)
     const adopterCustomList = await adoptDefinition(other, customName)
     expect(adopterCustomList).not.toBe(authorCustomList)
-    const authorSourceList = await adoptDefinition(page, sourceName)
+    const authorSourceList = await openAuthorDefinition(page, sourceDefId, sourceName)
     const adopterSourceList = await adoptDefinition(other, sourceName)
     expect(adopterSourceList).not.toBe(authorSourceList)
 
@@ -475,11 +462,15 @@ test('two synthetic readers share global CBL definitions with independent person
 
     // Safe removal: one adoption disappears; definition + other reader remain intact.
     await renderShared(other, adopterCustomList)
+    await other.getByRole('button', { name: 'Delete', exact: true }).click()
+    const deleteDialog = other.getByTestId('delete-custom-cbl-dialog')
+    await deleteDialog.getByRole('button', { name: 'Delete custom CBL' }).click()
+    await expect(deleteDialog).toBeHidden()
     await other.goto('/reading-lists')
     await other.getByRole('link', { name: 'Discover', exact: true }).click()
     const card = other.getByRole('article', { name: `${customName} revised` })
-    await card.getByRole('button', { name: 'Remove my adoption' }).click()
-    await expect(card).toContainText('Not adopted')
+    await expect(card.getByRole('button', { name: 'Preview' })).toBeVisible()
+    await expect(card.getByRole('link', { name: 'Open my list' })).toHaveCount(0)
     const afterRemoval = await apiJson<{ adopter_count: number; my_custom_cbl_list_id: number | null }>(page, `/api/v2/globalCblDefinitions/${customDefId}`)
     expect(afterRemoval.adopter_count).toBe(1)
     expect(afterRemoval.my_custom_cbl_list_id).toBe(authorCustomList)
