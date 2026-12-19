@@ -154,7 +154,7 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     expect(offers).toHaveLength(1)
   })
 
-  test('reduced motion skips both decorative flights but keeps the winner', async ({ page }) => {
+  test('reduced motion keeps the readable pause but skips both decorative flights', async ({ page }) => {
     const winner = 3
     const { offers } = await installFixtures(page, { die: 6, winner })
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -163,8 +163,11 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     const workspace = page.getByTestId('roll-workspace')
     await expect(workspace).toHaveAttribute('data-roll-settled-face', String(winner))
     await expect(page.locator('.roll-rate-stage')).toBeVisible()
-    expect(await stages(page)).not.toContain('settled')
-    expect(await stages(page)).not.toContain('expanding')
+    const sequence = await stages(page)
+    // The settled face is held readable before Rate; only the expansion flight
+    // is decorative and must stay absent.
+    expect(sequence).toContain('settled')
+    expect(sequence).not.toContain('expanding')
     await expect(page.getByTestId('roll-cover-flight')).toHaveCount(0)
     expect(offers).toHaveLength(1)
   })
