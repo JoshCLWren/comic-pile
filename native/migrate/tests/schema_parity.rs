@@ -171,9 +171,8 @@ async fn column_type(client: &Client, table: &str, column: &str) -> String {
     row.get::<_, String>(0)
 }
 
-/// Seed representative rows at the pre-`V22` production schema, in the
-/// tables the recent migrations touch (`users` for `V22`'s FK, `issues` for
-/// `V23`/`V24`, `threads` for `V24`).
+/// Seed rows that are valid before V22 and on the current schema, including
+/// a strict personal adoption of a shared loose definition.
 async fn seed_pre_v22_rows(client: &Client) {
     client
         .batch_execute(
@@ -185,16 +184,50 @@ async fn seed_pre_v22_rows(client: &Client) {
              INSERT INTO public.issues \
                (id, thread_id, issue_number, status, position, read_at, created_at) \
              VALUES (910101, 910100, '1', 'unread', 1, NULL, NOW()), \
-                    (910102, 910100, '2', 'read', 2, NOW(), NOW());",
+                    (910102, 910100, '2', 'read', 2, NOW(), NOW()); \
+             INSERT INTO public.custom_cbl_lists (id, user_id, name, mode, created_at, updated_at) \
+             VALUES (910110, 9101, 'Owner copy', 'loose', NOW(), NOW()), \
+                    (910210, 9102, 'Reader copy', 'strict', NOW(), NOW()); \
+             INSERT INTO public.global_cbl_definitions \
+               (id, definition_key, name, mode, authority_user_id, authority_custom_cbl_list_id) \
+             VALUES (910120, 'parity:shared', 'Shared template', 'loose', 9101, 910110); \
+             INSERT INTO public.global_cbl_definition_adoptions \
+               (id, definition_id, user_id, custom_cbl_list_id) \
+             VALUES (910121, 910120, 9101, 910110), (910122, 910120, 9102, 910210);",
         )
         .await
         .unwrap();
 }
 
+async fn assert_shared_adoption_modes(client: &Client) {
+    let modes: Vec<(i32, i32, String, String)> = client
+        .query(
+            "SELECT p.user_id, p.id, p.mode, d.mode \
+             FROM public.custom_cbl_lists p \
+             JOIN public.global_cbl_definition_adoptions a \
+               ON a.custom_cbl_list_id = p.id AND a.user_id = p.user_id \
+             JOIN public.global_cbl_definitions d ON d.id = a.definition_id \
+             WHERE d.id = 910120 ORDER BY p.user_id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
+        .collect();
+    assert_eq!(
+        modes,
+        [
+            (9101, 910110, "loose".to_owned(), "loose".to_owned()),
+            (9102, 910210, "strict".to_owned(), "loose".to_owned()),
+        ],
+    );
+}
+
 #[tokio::test]
 async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
     let versions = embedded_versions();
-    for recent in [PRE_V22_THROUGH, 22, 23, 24] {
+    for recent in [PRE_V22_THROUGH, 22, 23, 24, 1_797_433_493, 1_797_536_572] {
         assert!(
             versions.contains(&recent),
             "parity split expects migration V{recent} to be embedded"
@@ -211,6 +244,8 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
     let mut client = fresh.client().await;
     let fresh_report = run(&mut client).await.unwrap();
     assert_eq!(fresh_report.applied, versions);
+    seed_pre_v22_rows(&client).await;
+    assert_shared_adoption_modes(&client).await;
     drop(client);
     let fresh_schema = normalize_schema_dump(&pg_dump_schema(&fresh.url));
     fresh.drop_database().await;
@@ -237,6 +272,7 @@ async fn fresh_install_and_incremental_upgrade_reach_parity_schema() {
     );
 
     // (3) Data preservation: seeded rows survive semantically.
+    assert_shared_adoption_modes(&client).await;
     let user_count: i64 = client
         .query_one(
             "SELECT count(*) FROM public.users WHERE id IN (9101, 9102)",
