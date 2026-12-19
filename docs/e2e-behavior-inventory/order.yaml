@@ -79,10 +79,3 @@ behaviors:
     priority: P1
     status: covered
     specs: ["issue-4657-recovery-journey-remaining.spec.ts"]
-
-  - id: LIST-011
-    area: order
-    behavior: "The Following view places Add reading list and Create custom list above search and results, keeps the builder and existing-list picker hidden until requested, opens a focused new-list builder that cancels back to Following, offers the same two actions when empty, labels search Search lists I follow, offers a safely encoded Discover search when no followed list matches, pages 25 lists, and returns from Discover to the same Following search, page and invoking control without writes or editor-only reads at phone and desktop widths"
-    priority: P1
-    status: covered
-    specs: ["reading-list-entry-points-7357.spec.ts"]

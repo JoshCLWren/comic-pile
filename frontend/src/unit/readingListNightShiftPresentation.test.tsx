@@ -282,7 +282,7 @@ it('pages and searches the whole saved collection beyond the bounded first summa
   await waitFor(() => expect(cardCalls()).toHaveLength(1))
   expect(jsonBody<{ issue_ids: number[] }>(cardCalls()[0]!)).toEqual({ issue_ids: [10, 20, 30, 40] })
 
-  const search = screen.getByLabelText('Search lists I follow')
+  const search = screen.getByLabelText('Search saved Reading Lists by name')
   await user.type(search, 'hellboy')
   expect(await screen.findByText(/1 of 13 lists match/)).toBeVisible()
   expect(screen.queryByRole('link', { name: /Gotham Noir CBL/ })).not.toBeInTheDocument()
@@ -293,26 +293,6 @@ it('pages and searches the whole saved collection beyond the bounded first summa
   expect(await screen.findByText('13 saved lists')).toBeVisible()
   expect(screen.queryByRole('link', { name: /Hellboy Omnibus CBL/ })).not.toBeInTheDocument()
   expect(screen.getAllByRole('link')).toHaveLength(6)
-})
-
-it('offers a safely encoded Discover search when no followed list matches', async () => {
-  listResponder = () => ({
-    data: [{
-      id: 7,
-      name: 'Green Lantern Corps',
-      description: null,
-      mode: 'loose',
-      issue_count: 0,
-      updated_at: '2026-12-03T00:00:00Z',
-    }],
-  })
-  const user = userEvent.setup()
-  mount(<ReadingListIndexGallery />)
-  const search = await screen.findByLabelText('Search lists I follow')
-  await user.type(search, 'Green & Lantern #1')
-  const link = await screen.findByRole('link', { name: 'Search Discover for ‘Green & Lantern #1’' })
-  expect(link).toHaveAttribute('href', '/reading-lists?view=discover&q=Green+%26+Lantern+%231')
-  expect(screen.getByRole('button', { name: 'Clear search' })).toBeVisible()
 })
 
 it('distinguishes an unavailable summary from an actual zero-read list', async () => {

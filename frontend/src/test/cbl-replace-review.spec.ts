@@ -16,7 +16,6 @@ import {
   getActivityHistory,
   isThreadBlocked,
   openReadingListEditor,
-  openReadingListDetail,
   saveOverlapDecision,
   seedThreadSeriesVolume,
 } from './cbl-replace-review.fixtures'
@@ -152,9 +151,12 @@ test.describe('CBL replacement review', () => {
     // ComicVine id; the real v2 replacement preview resolves them.
     await confirmComicVineIssue(page, replacementIssueId, 99600201)
 
-    // Open the canonical editor for the first exact list ID.
-    await openReadingListDetail(page, firstListId)
+    // Open the editor after the API writes so its list picker includes them.
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    const select = page.getByLabel('Custom CBL', { exact: true })
+    await expect(select).toBeVisible()
+    await select.selectOption(String(firstListId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Same Name')
@@ -219,9 +221,10 @@ test.describe('CBL replacement review', () => {
     // ComicVine id; the real v2 replacement preview resolves them.
     await confirmComicVineIssue(page, firstIssueId, 99600301)
 
-    // Open the canonical editor for this exact list ID.
-    await openReadingListDetail(page, listId)
+    // Open the editor after the API writes so its list picker includes them.
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Stale')
@@ -314,9 +317,10 @@ test.describe('CBL replacement review', () => {
     // ComicVine id; the real v2 replacement preview resolves them.
     await confirmComicVineIssue(page, ratedIssueId, 99600401)
 
-    // Open the canonical editor for this exact list ID.
-    await openReadingListDetail(page, listId)
+    // Open the editor after the API writes so its list picker includes them.
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     await builder.getByRole('button', { name: 'Replace using CBL' }).click()
     await page.getByLabel('Search global CBL sources').fill('E2E Replace Review Rated')
@@ -407,9 +411,10 @@ test.describe('CBL replacement review', () => {
       }),
     )
     expect(await isThreadBlocked(page, second.id)).toBe(false)
-    // Open the canonical editor for this exact list ID.
-    await openReadingListDetail(page, listId)
+    // Open the editor after the API writes so its list picker includes them.
+    await openReadingListEditor(page)
     const builder = page.locator('section[aria-labelledby="custom-cbl-heading"]')
+    await page.getByLabel('Custom CBL', { exact: true }).selectOption(String(listId))
 
     const previewResponse = page.waitForResponse(
       (response) =>
