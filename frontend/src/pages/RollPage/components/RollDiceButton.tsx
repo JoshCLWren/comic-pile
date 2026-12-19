@@ -116,30 +116,15 @@ export function RollDiceButton({
     wasRolledRef.current = hasRolled
   }, [hasRolled])
   const displaySides = isDiceSide(sides) ? sides : 6
-  // The caption must name the face the renderer actually shows (#7389).
-  // `presentationFace` is a presentation-only reverse-transition override
-  // and is ignored for the caption whenever the roll is discarded or in
-  // flight; the caption source is the authoritative `value` while a roll
-  // is live, and the renderer's `onPreviewFace` report once the roll is
-  // discarded.
-  // A discarded roll's announced winner is not visible, so suppress the
-  // stale preview in the render that already sees the cleared roll (the
-  // effect above also clears the stored preview).
-  const rollDiscarded = wasRolledRef.current && !hasRolled
-  const captionPreviewFace = rollDiscarded ? null : previewFace
-  const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : captionPreviewFace)) ?? faceArt?.[0]
+  const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : previewFace)) ?? faceArt?.[0]
   const focusedAction = normalizeDiceSpecialFace(focused?.action)
   const isCoin = displaySides === 2
   const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
   const hint = isCoin ? 'Tap or click to flip' : 'Tap or click to roll'
-  // `presentationFace` only drives the die renderer while the roll is
-  // live; after Cancel roll the die returns to its idle showcase, so a
-  // reverse target left over from a discarded roll must not move the die.
-  const diePresentationFace = isRolling || !hasRolled ? null : presentationFace
   const boundedValue = Math.max(
     1,
-    Math.min((diePresentationFace ?? value) || 1, displaySides),
+    Math.min((presentationFace ?? value) || 1, displaySides),
   )
   const focusedLabel = focused ? focused.identityLabel ?? `Face ${focused.face}` : null
   const { title: focusedTitle, issue: focusedIssue } = focusedAction

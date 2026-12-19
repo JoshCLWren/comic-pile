@@ -743,11 +743,7 @@ export default function RollPage() {
                       transition.beginSettledPresentation(token, face, signal)
                     }}
                     reducedMotion={reducedMotion}
-                    {/* The reverse target is a presentation override for
-                        the die only while the roll is live; after Cancel
-                        roll the die returns to its idle showcase, so the
-                        discarded winner must not drive it (#7389). */}
-                    presentationFace={hasRolled ? transition.reverseTargetFace : null}
+                    presentationFace={transition.reverseTargetFace}
                     announcement={actions.landingAnnouncement}
                     onRoll={(launch) => {
                       resetSettleSignal()

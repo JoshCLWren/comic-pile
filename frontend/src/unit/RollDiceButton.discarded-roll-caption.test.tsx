@@ -62,7 +62,7 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
     expect(caption).toHaveTextContent('Comic 1 #1')
   })
 
-  it('post-Cancel caption follows the renderer's re-announced visible face, not presentationFace', () => {
+  it("post-Cancel caption follows the renderer's re-announced visible face, not presentationFace", () => {
     const art = faceArt(20)
     const { rerender } = render(
       <RollDiceButton sides={20} value={15} isRolling={false} hasRolled faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
