@@ -29,6 +29,14 @@ export interface ThrowSpatialPlan {
 const ZERO_VECTOR: RotationVector = { x: 0, y: 0, z: 0 }
 const FOV_DEGREES = 50
 const VIEW_FIT = 0.98
+export const THROW_CONTACT_PROGRESS = 0.42
+export const THROW_REBOUND_PROGRESS = 0.7
+
+/** Front-load the spin without moving its start, finish, or handoff velocity. */
+export function impactAngularTime(elapsed: number, duration: number): number {
+  const t = Math.max(0, Math.min(1, elapsed / duration))
+  return duration * (t + 0.7 * t ** 3 * (1 - t))
+}
 
 function seedUnit(seed: number, salt: number): number {
   const x = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453123
@@ -169,8 +177,8 @@ export function getThrowTumbleSpatialVelocity(
 function sampleImpactHeight(progress: number, carry: number, floorDistance: number, apex: number): number {
   // Preserve the handoff's first two derivatives. Accelerate into the lower
   // travel boundary rather than letting a clamp flatten an overshooting wave.
-  const contact = 0.42
-  const reboundTop = 0.7
+  const contact = THROW_CONTACT_PROGRESS
+  const reboundTop = THROW_REBOUND_PROGRESS
   if (progress <= contact) {
     const u = progress / contact
     const drop = u ** 3
