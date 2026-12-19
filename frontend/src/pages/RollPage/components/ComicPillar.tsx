@@ -158,7 +158,19 @@ export function ComicPillar({
           <div className="space-y-2">
             {identityState?.has_confirmed_identity && identityState.comicvine_issue_id && (
               <div className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-comic-accent)' }}>
-                COMICVINE #{identityState.comicvine_issue_id}
+                {metadata?.comicvine_url && isSafeExternalLink(metadata.comicvine_url) ? (
+                  <a
+                    href={metadata.comicvine_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[10px] font-black uppercase tracking-[0.18em]"
+                    style={{ color: 'var(--theme-comic-accent)' }}
+                  >
+                    COMICVINE #{identityState.comicvine_issue_id}
+                  </a>
+                ) : (
+                  <>COMICVINE #{identityState.comicvine_issue_id}</>
+                )}
               </div>
             )}
             <div className="flex flex-col gap-2">
