@@ -16,6 +16,14 @@ const Browse = lazy(() => import('./CblBrowserPage'))
 /** Route an owned rule's editor target into the existing Reading List authoring UI. */
 export default function ReadingListEditorPage() {
   const { id } = useParams<{ id: string }>()
+  // App renders this same component type for /reading-lists and /reading-lists/:id,
+  // so key the page by route identity to reset local state such as the open
+  // Following builder when navigation leaves and returns to the route.
+  return <ReadingListEditorPageContent key={id ?? 'index'} />
+}
+
+function ReadingListEditorPageContent() {
+  const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const discover = params.get('view') === 'discover'
@@ -60,6 +68,12 @@ export default function ReadingListEditorPage() {
     }
     previousDiscoverRef.current = discover
   }, [discover, id])
+
+  useEffect(() => {
+    // Leaving Following for Discover unmounts the builder, so returning to
+    // Following must show the gallery instead of a stale open builder.
+    if (discover) setCreatingCustomList(false)
+  }, [discover])
 
   useEffect(() => {
     if (creatingCustomList || !restoreCreateFocusRef.current) return

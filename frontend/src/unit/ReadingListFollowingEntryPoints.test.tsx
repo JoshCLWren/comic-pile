@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ReadingListEditorPage from '../pages/ReadingListEditorPage'
 import { customCBLApi } from '../services/api-custom-cbl'
@@ -103,6 +103,83 @@ describe('Following entry points', () => {
     expect(await screen.findByLabelText('Search lists I follow')).toHaveValue('Gotham & #')
     await waitFor(() => expect(screen.getByRole('link', { name: 'Add reading list' })).toHaveFocus())
     expect(transport.ledger.requests().filter((request) => request.method !== 'GET')).toEqual([])
+  })
+
+  function renderRoutedFollowing(path = '/reading-lists') {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    function Probe() {
+      const location = useLocation()
+      return <output data-testid="following-location">{location.pathname}{location.search}</output>
+    }
+    return render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[path]}>
+          <Probe />
+          <Routes>
+            <Route path="/reading-lists" element={<ReadingListEditorPage />} />
+            <Route path="/reading-lists/:id" element={<ReadingListEditorPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('returns to the Following gallery after creating a list and opening All Reading Lists again', async () => {
+    const created = {
+      id: 12, name: 'New list', description: '', mode: 'strict', issue_count: 0,
+      updated_at: 'v1', created_at: 'v1', user_id: 1, entries: [],
+    }
+    transport = installReadingListTransport({
+      'GET /api/v2/reading-lists': () => ({ data: [] }),
+      'POST /api/v2/reading-lists': () => ({ data: created }),
+      'GET /api/v2/reading-lists/12': () => ({ data: created }),
+      'GET /api/v2/reading-lists/12/reader': () => ({ data: { entries: [] } }),
+      'GET /api/v2/reading-lists/12/abandonments': () => ({ data: { operations: [] } }),
+      'GET /api/v2/reading-lists/12/replacement-snapshots/latest': () => ({
+        status: 404, data: { detail: 'No reversible replacement' },
+      }),
+      'POST /api/v2/queue-exclusions/status:check': () => ({ data: { excluded_thread_ids: [], active_thread_ids: [6] } }),
+      'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
+      'GET /api/v2/releases/sources': () => ({ data: [] }),
+      'GET /api/v2/releases/sources/candidates': () => ({ data: { candidates: [] } }),
+      'GET /api/v2/releases/sync/status': () => ({ data: {} }),
+    })
+    renderRoutedFollowing()
+
+    expect(await screen.findByText(/No saved Reading Lists yet/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Create custom list' }))
+    fireEvent.change(await screen.findByLabelText('New custom CBL name'), { target: { value: 'New list' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(await screen.findByRole('heading', { name: 'Edit Reading List' })).toBeVisible()
+    await waitFor(() => expect(screen.getByTestId('following-location')).toHaveTextContent('/reading-lists/12'))
+    fireEvent.click(screen.getByRole('link', { name: 'All Reading Lists' }))
+
+    expect(await screen.findByTestId('reading-list-index-gallery')).toBeVisible()
+    expect(screen.getByTestId('following-location')).toHaveTextContent(/^\/reading-lists$/)
+    expect(screen.queryByLabelText('New custom CBL name')).not.toBeInTheDocument()
+  })
+
+  it('shows the Following gallery after opening the builder and visiting Discover', async () => {
+    transport = installReadingListTransport({
+      'GET /api/v2/reading-lists': () => ({ data: [] }),
+    })
+    const sources = await import('../services/api-cbl-sources')
+    vi.spyOn(sources.cblSourcesApi, 'browse').mockResolvedValue({
+      scope: 'folder', folder: '', query: null, breadcrumbs: [], folders: [], items: [],
+      page: 1, total: 0, catalog_total: 0, page_size: 50, total_pages: 1, has_next: false, has_previous: false,
+    })
+    vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [] })
+    renderRoutedFollowing()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create custom list' }))
+    expect(await screen.findByLabelText('New custom CBL name')).toBeVisible()
+    fireEvent.click(screen.getByRole('link', { name: 'Discover' }))
+    await screen.findByLabelText('Search shared lists and sources')
+    fireEvent.click(screen.getByRole('link', { name: 'Following' }))
+
+    expect(await screen.findByTestId('reading-list-index-gallery')).toBeVisible()
+    expect(screen.queryByLabelText('New custom CBL name')).not.toBeInTheDocument()
   })
 
   it('shows page two of 25 followed lists with the encoded search state preserved', async () => {
