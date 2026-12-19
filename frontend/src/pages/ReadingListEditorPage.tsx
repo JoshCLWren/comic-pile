@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ContainerQueueActions from '../components/ContainerQueueActions'
@@ -16,22 +16,9 @@ const Browse = lazy(() => import('./CblBrowserPage'))
 /** Route an owned rule's editor target into the existing Reading List authoring UI. */
 export default function ReadingListEditorPage() {
   const { id } = useParams<{ id: string }>()
-  // App renders this same component type for /reading-lists and /reading-lists/:id,
-  // so key the page by route identity to reset local state such as the open
-  // Following builder when navigation leaves and returns to the route.
-  return <ReadingListEditorPageContent key={id ?? 'index'} />
-}
-
-function ReadingListEditorPageContent() {
-  const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const discover = params.get('view') === 'discover'
-  const [creatingCustomList, setCreatingCustomList] = useState(false)
-  const addReadingListRef = useRef<HTMLAnchorElement>(null)
-  const createCustomListRef = useRef<HTMLButtonElement>(null)
-  const previousDiscoverRef = useRef(discover)
-  const restoreCreateFocusRef = useRef(false)
   const openList = (nextId: number) => navigate(`/reading-lists/${nextId}`)
   const listId = Number(id)
   const valid = Boolean(id && /^\d+$/.test(id) && Number.isSafeInteger(listId) && listId > 0)
@@ -61,25 +48,6 @@ function ReadingListEditorPageContent() {
       setAbandonError(getApiErrorDetail(reason) || 'Could not restore this abandonment.')
     },
   })
-
-  useEffect(() => {
-    if (previousDiscoverRef.current && !discover && id === undefined) {
-      addReadingListRef.current?.focus()
-    }
-    previousDiscoverRef.current = discover
-  }, [discover, id])
-
-  useEffect(() => {
-    // Leaving Following for Discover unmounts the builder, so returning to
-    // Following must show the gallery instead of a stale open builder.
-    if (discover) setCreatingCustomList(false)
-  }, [discover])
-
-  useEffect(() => {
-    if (creatingCustomList || !restoreCreateFocusRef.current) return
-    restoreCreateFocusRef.current = false
-    createCustomListRef.current?.focus()
-  }, [creatingCustomList])
 
   const memberThreads = useMemo(() => {
     const entries = listQuery.data?.entries ?? []
@@ -128,39 +96,8 @@ function ReadingListEditorPageContent() {
           <Suspense fallback={<p role="status">Opening Discover…</p>}><Browse /></Suspense>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-black text-[var(--theme-text-primary)]">Following</h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  ref={addReadingListRef}
-                  to="/reading-lists?view=discover"
-                  className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--theme-continuity-accent)] px-4 text-sm font-black text-[var(--theme-primary-action-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-                >
-                  Add reading list
-                </Link>
-                <button
-                  ref={createCustomListRef}
-                  type="button"
-                  onClick={() => setCreatingCustomList(true)}
-                  className="action-quiet min-h-11 rounded-lg px-4 text-sm font-bold"
-                >
-                  Create custom list
-                </button>
-              </div>
-            </div>
-            {creatingCustomList ? (
-              <CustomCBLBuilder
-                key="new"
-                newListOnly
-                onListSelected={openList}
-                onCancel={() => {
-                  restoreCreateFocusRef.current = true
-                  setCreatingCustomList(false)
-                }}
-              />
-            ) : (
-              <ReadingListIndexGallery />
-            )}
+            <ReadingListIndexGallery />
+            <CustomCBLBuilder key="index" initiallyOpen onListSelected={openList} />
           </>
         )}
       </div>

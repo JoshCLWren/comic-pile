@@ -42,9 +42,6 @@ pub struct GlobalCblDefinitionListQuery {
     /// Literal case-insensitive name search. Empty or omitted browses all.
     #[serde(default)]
     pub q: Option<String>,
-    /// Include lists the caller already follows or authored. Defaults to false.
-    #[serde(default)]
-    pub include_mine: Option<bool>,
 }
 
 /// One ordered canonical comic reference inside a shared definition.
@@ -223,7 +220,7 @@ pub struct GlobalCblDefinitionEdit {
     get,
     path = "/api/v2/globalCblDefinitions",
     tag = "globalCblDefinitions",
-    description = "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; `include_mine` reveals the caller's followed or authored lists. The page token is bound to both.",
+    description = "Discover shared global CBL definitions with the caller's adoption state, bounded and paginated. `q` is a literal case-insensitive name search; the page token is bound to it.",
     params(GlobalCblDefinitionListQuery),
     responses(
         (status = 200, description = "Shared definitions", body = GlobalCblDefinitionList),
@@ -242,14 +239,12 @@ pub async fn list_global_cbl_definitions(
         query.page_size,
         query.page_token.as_deref(),
         query.q.as_deref(),
-        query.include_mine,
     )?;
     // Fetch one extra row so `next_page_token` is exact, never a guess.
     let mut records = domain::load_summaries(
         &state,
         user.id(),
         request.search.as_deref(),
-        request.include_mine,
         request.offset,
         request.page_size.saturating_add(1),
     )
@@ -260,9 +255,7 @@ pub async fn list_global_cbl_definitions(
         .then(|| request.offset.checked_add(i64::from(request.page_size)))
         .flatten()
         .filter(|offset| *offset <= discovery::MAX_PAGE_OFFSET)
-        .map(|offset| {
-            discovery::encode_cursor(offset, request.search.as_deref(), request.include_mine)
-        });
+        .map(|offset| discovery::encode_cursor(offset, request.search.as_deref()));
     Ok(Json(GlobalCblDefinitionList {
         definitions: records.iter().map(|r| summary_dto(r, user.id())).collect(),
         next_page_token,

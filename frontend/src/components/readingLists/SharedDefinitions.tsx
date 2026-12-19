@@ -19,32 +19,22 @@ const primaryLink = 'inline-flex min-h-11 shrink-0 items-center justify-center r
  * Discovery of shared Reading List definitions.
  *
  * The catalog read is reader-initiated: browsing a page must not issue the
- * shared-definitions request on cold load (#4503 route request budgets). An
- * embedded Discover panel starts collapsed (#7355 / A2) and opens on request;
- * elsewhere a discovery query opens it and `embedded` only chooses the wrapper
- * chrome.
+ * shared-definitions request on cold load (#4503 route request budgets), so
+ * the section starts collapsed and reads the catalog on the first explicit
+ * reveal.
  */
-export function SharedDefinitions({ discoveryQuery, position, sources = [], includeMine = false, embedded = false }: {
+export function SharedDefinitions({ discoveryQuery, position, sources = [] }: {
   discoveryQuery?: string
   position?: string
   sources?: readonly { id: number; name: string | null; source_path?: string | null }[]
-  includeMine?: boolean
-  embedded?: boolean
 }) {
-  const [open, setOpen] = useState(!embedded && discoveryQuery !== undefined)
+  const [open, setOpen] = useState(discoveryQuery !== undefined)
   const [previewItem, setPreviewItem] = useState<DefinitionSummary | null>(null)
   const [addedLists, setAddedLists] = useState<Record<number, number>>({})
-  const catalog = useCatalog(open, discoveryQuery, includeMine)
+  const catalog = useCatalog(open, discoveryQuery)
   const client = useQueryClient()
   const adopt = useMutation({
     mutationFn: async (item: DefinitionSummary) => {
-      if (item.my_adoption_id != null) {
-        await customCBLApi.removeAdoption(item.id, item.my_adoption_id)
-        return null
-      }
-      // A live authored original already belongs to the reader; adopting it
-      // would create a duplicate personal list (#7355).
-      if (item.is_authority && item.my_custom_cbl_list_id != null) return null
       const result = await recoverAmbiguousAdoption(() => customCBLApi.adopt(item.id))
       if (livePersonalListId(result.custom_cbl_list_id) === null) {
         throw new Error('The server did not return the new Reading List ID.')
@@ -52,11 +42,9 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
       return result
     },
     onSuccess: async (result, item) => {
-      if (result !== null) {
-        const listId = livePersonalListId(result.custom_cbl_list_id)
-        if (listId !== null) {
-          setAddedLists((current) => ({ ...current, [item.id]: listId }))
-        }
+      const listId = livePersonalListId(result.custom_cbl_list_id)
+      if (listId !== null) {
+        setAddedLists((current) => ({ ...current, [item.id]: listId }))
       }
       await invalidateAfterReaderProgress(client)
     },
@@ -81,12 +69,9 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
     setPreviewItem(item)
   }
   return <>
-    <section
-      aria-label="Shared Reading Lists"
-      className={embedded ? 'space-y-2' : 'surface-panel space-y-2 rounded-xl p-3'}
-    >
+    <section aria-label="Shared Reading Lists" className="surface-panel space-y-2 rounded-xl p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={embedded ? 'text-base font-bold' : 'font-bold'}>Shared Reading Lists</h2>
+        <h2 className="font-bold">Shared Reading Lists</h2>
         <button className={action} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           {open ? 'Hide shared lists' : 'Show shared lists'}
         </button>

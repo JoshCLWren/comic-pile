@@ -22,8 +22,7 @@ permissions:
 
 concurrency:
   group: production-deploy-recovery
-  # A superseded recovery run reconciles the same deploy state; keep the newest.
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   reconcile:
