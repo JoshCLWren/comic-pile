@@ -69,7 +69,7 @@ Review Dependabot and repository CI failures before deployment. Do not treat a P
 
 - [ ] Production secrets are stored only in Vercel/GitHub secret stores.
 - [ ] The database URL requires TLS and the application and migration runner target the same database.
-- [ ] Required exact-head CI and independent review pass.
+- [ ] Required CI on the current commit and independent review pass.
 - [ ] `/api/v2/health` reports the expected Rust source revision.
 - [ ] A real authenticated request succeeds; liveness alone is not database proof.
 - [ ] The previous READY production deployment remains available as the rollback candidate.
@@ -81,7 +81,7 @@ Review Dependabot and repository CI failures before deployment. Do not treat a P
 
 1. Rotate the affected Vercel and GitHub Actions secrets.
 2. Revoke affected credentials/tokens and inspect audit logs.
-3. Redeploy the exact reviewed revision and verify health plus a real authenticated request.
+3. Redeploy the reviewed revision and verify health plus a real authenticated request.
 4. Record secret-free evidence in the existing incident/PR workflow.
 
 ### Database or deployment recovery
