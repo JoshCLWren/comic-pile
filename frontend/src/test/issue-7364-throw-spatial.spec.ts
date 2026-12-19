@@ -409,7 +409,15 @@ for (const viewport of VIEWPORTS) {
       const now = await page.evaluate(() => Date.now())
       await page.clock.pauseAt(new Date(now + 60000))
 
-      const { samples, settledIndex } = await runThrow(page, 5)
+      // Pixel containment while the symbol throws and after it settles, with
+      // the probes interleaved into the frozen clock steps.
+      const containment: PixelProbe['containment'] = []
+      const probe = async (sample: PoseSample, phase: 'flight' | 'settled') => {
+        if (phase === 'flight' && containment.length >= 2) return
+        containment.push({ at: sample.at, bounds: await probeSilhouetteBounds(page, root) })
+      }
+
+      const { samples, settledIndex } = await runThrow(page, 5, probe)
       const positions = samples.map((sample) => sample.position)
       expect(Math.max(...positions.map((p) => Math.abs(p[0])))).toBeGreaterThan(0.02)
       expect(Math.max(...positions.map((p) => Math.abs(p[1])))).toBeGreaterThan(0.02)
@@ -420,68 +428,9 @@ for (const viewport of VIEWPORTS) {
         expect(sample.canvas).toEqual(samples[0].canvas)
       }
 
-      // Pixel containment while the symbol throws and after it settles.
       const settled = samples[settledIndex]
-      const flightSample = samples[Math.floor(settledIndex / 2)]
-      for (const sample of [flightSample, settled]) {
-        let geometry: Buffer
-        let background: Buffer
-        try {
-          await root.evaluate((node) => {
-            const art = node.querySelector<HTMLElement>('.dice-art-layer')
-            if (!art) throw new Error('Missing art layer')
-            art.style.opacity = '0'
-            const canvas = node.querySelector('canvas')
-            if (!canvas) throw new Error('Missing canvas')
-            canvas.style.opacity = '0'
-          })
-          background = await page.screenshot({ scale: 'css' })
-          await root.evaluate((node) => {
-            const canvas = node.querySelector('canvas')
-            if (!canvas) throw new Error('Missing canvas')
-            canvas.style.removeProperty('opacity')
-          })
-          geometry = await page.screenshot({ scale: 'css' })
-        } finally {
-          await root.evaluate((node) => {
-            node.querySelector<HTMLElement>('.dice-art-layer')?.style.removeProperty('opacity')
-            node.querySelector('canvas')?.style.removeProperty('opacity')
-          })
-        }
-        const bounds = await page.evaluate(async ({ sources }) => {
-          const pixels = await Promise.all(sources.map(async (source) => {
-            const img = new Image()
-            img.src = 'data:image/png;base64,' + source
-            await img.decode()
-            const canvas = document.createElement('canvas')
-            canvas.width = img.naturalWidth
-            canvas.height = img.naturalHeight
-            const ctx = canvas.getContext('2d')
-            if (!ctx) throw new Error('Cannot inspect screenshot pixels')
-            ctx.drawImage(img, 0, 0)
-            return ctx.getImageData(0, 0, canvas.width, canvas.height)
-          }))
-          const [geometryData, backgroundData] = pixels
-          let result: { minX: number; minY: number; maxX: number; maxY: number } | null = null
-          for (let y = 0; y < Math.min(geometryData.height, backgroundData.height); y++) {
-            for (let x = 0; x < Math.min(geometryData.width, backgroundData.width); x++) {
-              const offset = (y * geometryData.width + x) * 4
-              if (![0, 1, 2].some((i) => Math.abs(geometryData.data[offset + i] - backgroundData.data[offset + i]) > 8)) continue
-              result = result === null
-                ? { minX: x, minY: y, maxX: x, maxY: y }
-                : {
-                  minX: Math.min(result.minX, x),
-                  minY: Math.min(result.minY, y),
-                  maxX: Math.max(result.maxX, x),
-                  maxY: Math.max(result.maxY, y),
-                }
-            }
-          }
-          return result
-        }, { sources: [geometry, background].map((buffer) => buffer.toString('base64')) })
-        expectWithinStage(bounds, sample.stage)
-      }
-
+      expect(containment.length, 'probe the flight and the settle frame').toBeGreaterThanOrEqual(2)
+      for (const entry of containment) expectWithinStage(entry.bounds, settled.stage)
       expect(settled.position).toEqual([0, 0, 0])
       expect(settled.settledFace).toBe('5')
       await expect(page.getByTestId('throw-result')).toHaveAttribute('data-face', '5')
