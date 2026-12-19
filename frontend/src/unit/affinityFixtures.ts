@@ -16,6 +16,7 @@ export function affinityInsufficientHistory(issueId: number) {
     matched_display_labels: [],
     coefficients: [],
     contributions: [],
+    feature_groups: [],
     backtest: {
       status: 'insufficient_history',
       model: 'fallback_equal_namespaces',

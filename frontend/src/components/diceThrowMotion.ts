@@ -85,7 +85,7 @@ export function createDiceLaunchContext(
   return { x: nx, y: ny, seed: mixSeed(qe, qx, qy) }
 }
 
-function resolveLaunchSeed(launch: DiceLaunchContext | null | undefined): number {
+export function resolveThrowSeed(launch: DiceLaunchContext | null | undefined): number {
   // A neutral fallback seed still throws forward on every axis for callers
   // that do not supply a launch context (for example direct renderer tests).
   if (!launch) return 19
@@ -203,7 +203,7 @@ export function getThrowInitialVelocity(
   sides: number,
   launch: DiceLaunchContext | null | undefined,
 ): RotationVector {
-  const seed = resolveLaunchSeed(launch)
+  const seed = resolveThrowSeed(launch)
   if (sides === 2) {
     return { x: 0.0045 + 0.0025 * throwUnit(seed, 15), y: 0, z: 0 }
   }
@@ -249,7 +249,7 @@ export function getThrowTumbleRotationVector(
   initialVelocity?: RotationVector,
 ): RotationVector {
   const time = Math.max(0, elapsedMs)
-  const seed = resolveLaunchSeed(launch)
+  const seed = resolveThrowSeed(launch)
   const startVelocity = initialVelocity ?? getThrowInitialVelocity(sides, launch)
   const cruise = seededCruiseVelocity(sides, seed)
   const ramp = smoothRampIntegral(time, THROW_ACCEL_MS)
@@ -362,7 +362,7 @@ export function createThrowLanding(
     y: initialAcceleration.y * duration * duration,
     z: initialAcceleration.z * duration * duration,
   }
-  const seed = resolveLaunchSeed(launch)
+  const seed = resolveThrowSeed(launch)
   let totalRotation: RotationVector
   if (theta < 1e-9) {
     const speed = Math.hypot(initialDelta.x, initialDelta.y, initialDelta.z)
