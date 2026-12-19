@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { SPIN_DURATION_MS } from '../components/diceMotion'
-import { MIN_THROW_LANDING_MS, type RotationVector } from '../components/diceThrowMotion'
+import {
+  MIN_THROW_LANDING_MS,
+  createDiceLaunchContext,
+  type RotationVector,
+} from '../components/diceThrowMotion'
 import {
   computeThrowSpatialBounds,
   createThrowSpatialLanding,
@@ -117,6 +121,54 @@ describe('denomination-aware spatial throw launch (#7364)', () => {
         expect(magnitude({
           x: last.x - before.x, y: last.y - before.y, z: last.z - before.z,
         })).toBeLessThan(maxStep * 0.25)
+      }
+    }
+  })
+
+  it('keeps a meaningful toward-and-away depth swing for every seed and response time', () => {
+    // The anchored depth swing maps its seeded phase away from the sine
+    // extremes and reverses inside the flight, so no seed produces a planar
+    // (depth-collapsed) throw and the die always travels toward AND away
+    // from the camera (#7364 acceptance). d6 has the tightest stage room of
+    // the ladder, so it bounds the worst case for every denomination.
+    const sides = 6
+    const bounds = boundsFor(sides)
+    for (let index = 0; index < 16; index += 1) {
+      const entropy = (index + 0.5) / 16
+      const launch = createDiceLaunchContext(0, 0, entropy)
+      for (const responseAt of [60, 120, 250, 400]) {
+        const start = getThrowTumbleSpatialPosition(responseAt, sides, launch, bounds)
+        const velocity = getThrowTumbleSpatialVelocity(responseAt, sides, launch, bounds)
+        const remaining = SPIN_DURATION_MS - responseAt
+        const duration = remaining >= MIN_THROW_LANDING_MS ? remaining : MIN_THROW_LANDING_MS
+        const plan = createThrowSpatialLanding(start, velocity, duration, sides, launch, bounds)
+        const trace: number[] = []
+        for (let t = 0; t <= responseAt; t += 4) {
+          trace.push(getThrowTumbleSpatialPosition(t, sides, launch, bounds).z)
+        }
+        for (let t = 0; t <= duration; t += 4) {
+          trace.push(sampleThrowSpatialLanding(plan, t).z)
+        }
+        const maxZ = Math.max(...trace)
+        const minZ = Math.min(...trace)
+        // Nontrivial depth range for the complete flight.
+        expect(maxZ - minZ, `entropy=${entropy} response=${responseAt}`).toBeGreaterThan(0.04)
+        // A genuine direction reversal after the first depth extremum: the
+        // flight moves toward and away, not a one-sided dolly.
+        let reversal = 0
+        for (let k = 1; k < trace.length - 1; k += 1) {
+          if ((trace[k] - trace[k - 1]) * (trace[k + 1] - trace[k]) <= 0) {
+            const after = trace.slice(k)
+            reversal = Math.max(...after) - Math.min(...after)
+            break
+          }
+        }
+        expect(reversal, `entropy=${entropy} response=${responseAt}`).toBeGreaterThan(0.04)
+        // Responses from 100 ms on cross both depth signs outright.
+        if (responseAt >= 100) {
+          expect(maxZ, `entropy=${entropy} response=${responseAt}`).toBeGreaterThan(0.005)
+          expect(minZ, `entropy=${entropy} response=${responseAt}`).toBeLessThan(-0.005)
+        }
       }
     }
   })
