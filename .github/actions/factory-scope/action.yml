@@ -1,0 +1,59 @@
+name: Factory Scope
+description: CI steps for the factory-scope job in ci.yml
+outputs:
+  fast_only:
+    description: Whether the change set is factory-only
+    value: ${{ steps.paths.outputs.fast_only }}
+  scope:
+    description: Classified CI path scope
+    value: ${{ steps.paths.outputs.scope }}
+runs:
+  using: composite
+  steps:
+    - name: Validate factory-only path classifier
+      shell: bash
+      run: python3 -m unittest discover -s scripts -p test_factory_ci_scope.py
+    - name: Classify complete changed-file set
+      id: paths
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      run: |
+        set -Eeuo pipefail
+        changed="$RUNNER_TEMP/factory-ci-changed-paths"
+        emit_scope() {
+          echo "scope=$1" >> "$GITHUB_OUTPUT"
+          if [[ "$1" == "factory_only" ]]; then
+            echo 'fast_only=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'fast_only=false' >> "$GITHUB_OUTPUT"
+          fi
+          echo "CI path scope: $1"
+        }
+        if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
+           [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+          emit_scope full
+          echo 'Full CI: no authoritative comparison base'
+          exit 0
+        fi
+        git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
+        git diff --no-renames --name-only -z "$BASE_SHA" "$HEAD_SHA" > "$changed"
+        # Classification policy MUST come from the trusted base, not the PR.
+        # Otherwise a PR could modify this script to report itself as fast.
+        trusted="$RUNNER_TEMP/trusted-factory-ci-scope.py"
+        if ! git show "$BASE_SHA:scripts/factory_ci_scope.py" > "$trusted"; then
+          emit_scope full
+          echo 'Full CI: trusted base has no approved factory scope classifier'
+          exit 0
+        fi
+        selected="$(python3 "$trusted" "$changed")"
+        case "$selected" in
+          factory_only|frontend_only|rust_only|docs_only|full) scope="$selected" ;;
+          # A trusted base predating scope tokens prints a bare boolean:
+          # true is the factory fast path, anything else is full CI. This
+          # keeps the first PR carrying this wiring safe on an old base.
+          true) scope=factory_only ;;
+          *) scope=full ;;
+        esac
+        emit_scope "$scope"

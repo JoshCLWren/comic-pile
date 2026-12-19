@@ -319,22 +319,34 @@ class ConflictMarkerGuardTests(unittest.TestCase):
     def test_required_ci_scans_head_and_merge_candidate(self) -> None:
         """The required summary gates both checkout content and the current PR commit."""
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        guards = (
+            ROOT / ".github" / "actions" / "workflow-guards" / "action.yml"
+        ).read_text(encoding="utf-8")
+        summary_action = (
+            ROOT / ".github" / "actions" / "ci-summary" / "action.yml"
+        ).read_text(encoding="utf-8")
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)
 
         self.assertIn("  workflow-guards:\n", workflow)
         self.assertIn("workflow-guards", needs_line)
-        self.assertIn('"${{ needs.workflow-guards.result }}"', summary)
-        self.assertIn('[ "${{ needs.workflow-guards.result }}" != "success" ]', summary)
-        self.assertIn("python3 scripts/check_conflict_markers.py\n", workflow)
-        self.assertIn('git archive "$HEAD_SHA"', workflow)
+        self.assertIn(
+            "workflow_guards_result: ${{ needs.workflow-guards.result }}", summary
+        )
+        self.assertIn('"${{ inputs.workflow_guards_result }}"', summary_action)
+        self.assertIn(
+            '[ "${{ inputs.workflow_guards_result }}" != "success" ]',
+            summary_action,
+        )
+        self.assertIn("python3 scripts/check_conflict_markers.py\n", guards)
+        self.assertIn('git archive "$HEAD_SHA"', guards)
         self.assertIn(
             'python3 scripts/check_conflict_markers.py --root "$head_tree"',
-            workflow,
+            guards,
         )
         self.assertIn(
             "python3 -m unittest discover -s tests -p test_check_conflict_markers.py",
-            workflow,
+            guards,
         )
 
 

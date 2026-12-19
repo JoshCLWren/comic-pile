@@ -1,0 +1,164 @@
+name: Workflow Guards
+description: CI steps for the workflow-guards job in ci.yml
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+
+    - uses: actions/setup-go@v7
+      with:
+        go-version: '1.26.x'
+        cache: false
+    # Upstream v1.7.11 rejects GitHub's supported concurrency.queue field.
+
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.14"
+
+    - uses: astral-sh/setup-uv@v7
+      with:
+        enable-cache: true
+
+    - name: Check out Rotisserie overlay manifest
+      uses: actions/checkout@v7
+      with:
+        repository: JoshCLWren/rotisserie
+        ref: 6e5cdcbf1621ce7115e24a3bff51d65bedfe5bb1
+        path: .rotisserie/runtime
+        persist-credentials: false
+        fetch-depth: 1
+
+    - name: Fetch PR base and head revisions
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        set -euo pipefail
+        git fetch --no-tags origin \
+          "${{ github.event.pull_request.base.sha }}" \
+          "${{ github.event.pull_request.head.sha }}"
+
+    - name: Reject unexempted new action-shaped v2 routes
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: >-
+        python3 scripts/check_route_fragment_guard.py
+        --base "${{ github.event.pull_request.base.sha }}"
+        --head "${{ github.event.pull_request.head.sha }}"
+
+    - name: Test conflict-marker guard
+      shell: bash
+      run: python3 -m unittest discover -s tests -p test_check_conflict_markers.py
+
+    - name: Check effective candidate tree
+      shell: bash
+      run: python3 scripts/check_conflict_markers.py
+
+    - name: Check exact pull request head
+      if: github.event_name == 'pull_request'
+      env:
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      shell: bash
+      run: |
+        set -Eeuo pipefail
+        head_tree="$RUNNER_TEMP/conflict-marker-head"
+        mkdir -p "$head_tree"
+        git archive "$HEAD_SHA" | tar -x -C "$head_tree"
+        python3 scripts/check_conflict_markers.py --root "$head_tree"
+
+    - name: Fetch PR base revision
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
+
+    - name: Test file size ratchet
+      shell: bash
+      run: python3 -m unittest discover -s tests -p test_check_file_size.py
+
+    - name: Check file sizes
+      shell: bash
+      run: python3 scripts/check_file_size.py
+
+    - name: Install PyYAML
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/policy-venv"
+        "$RUNNER_TEMP/policy-venv/bin/pip" install --quiet pyyaml==6.0.4
+
+    - name: Test actions policy guard
+      shell: bash
+      run: '"$RUNNER_TEMP/policy-venv/bin/python" -m unittest discover -s tests -p test_actions_policy_check.py'
+
+    - name: Lint actions policy against workflows
+      shell: bash
+      run: '"$RUNNER_TEMP/policy-venv/bin/python" scripts/actions_policy_check.py lint'
+
+    - name: Test dependency-integrity guard
+      shell: bash
+      run: python3 -m unittest discover -s tests -p test_dependency_integrity.py
+
+    - name: Check effective candidate manifests and lockfile
+      shell: bash
+      run: |
+        set -Eeuo pipefail
+        python3 scripts/check_dependency_integrity.py --root .
+        bash scripts/check_nested_lockfiles.sh
+        corepack enable
+        pinned="$(python3 -c 'import json; print(json.load(open("package.json"))["packageManager"].split("@", 1)[1].split("+", 1)[0])')"
+        actual="$(pnpm --version)"
+        if [[ "$actual" != "$pinned" ]]; then
+          echo "::error::pnpm $actual does not match pinned version $pinned"
+          exit 1
+        fi
+        pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
+        git diff --exit-code -- pnpm-lock.yaml
+
+    - name: Check exact pull request head
+      if: github.event_name == 'pull_request'
+      env:
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      shell: bash
+      run: |
+        set -Eeuo pipefail
+        head_tree="$RUNNER_TEMP/dependency-integrity-head"
+        mkdir -p "$head_tree"
+        git archive "$HEAD_SHA" | tar -x -C "$head_tree"
+        python3 scripts/check_dependency_integrity.py --root "$head_tree"
+        (
+          cd "$head_tree"
+          pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
+        )
+
+    - name: Install maintained, queue-aware actionlint
+      shell: bash
+      run: go install actionlint.kjanat.dev/cmd/actionlint@v1.17.1
+
+    - name: Validate all GitHub Actions workflows
+      shell: bash
+      run: '"$(go env GOPATH)/bin/actionlint" -color'
+    # The installed factory workflows' contract with Rotisserie (track main,
+    # no secrets in runtime checkouts, no ticket-creating health checks).
+
+    - name: Rotisserie adopter contract
+      shell: bash
+      run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py tests/test_rotisserie_factory_boundary.py
+    # The contributor fork CI guards must actually gate CI, not merely be
+    # linted/type-checked. This job is required on both the full and the
+    # factory-only fast path, so the assertions run for every pull request.
+
+    - name: Contributor fork CI boundary guards
+      shell: bash
+      run: uv run --frozen python -m pytest -q --no-cov tests/test_contributor_ci.py
+
+    - name: Check syntax of every maintained shell script
+      shell: bash
+      run: |
+        set -euo pipefail
+        find .github/scripts scripts -type f \( -name '*.sh' -o -path 'scripts/factory-run' \) -print0 | xargs -0 -r -n 1 bash -n
+
+    - name: Shellcheck maintained shell scripts
+      shell: bash
+      run: |
+        set -euo pipefail
+        find .github/scripts scripts -type f \( -name '*.sh' -o -path 'scripts/factory-run' \) -print0 | xargs -0 -r shellcheck --severity=error
