@@ -12,12 +12,18 @@ export const action = 'min-h-11 rounded-lg border border-[var(--theme-border)] p
  * Shared Reading List definitions, read through the shared paginator so the
  * opaque catalog cursor never leaves `pageParam` (#2570).
  */
-export function useCatalog(enabled = true, query = '') {
+export function useCatalog(enabled = true, query = '', includeMine = false) {
   return useInfiniteCollection<DefinitionSummary, DefinitionSummaryPage, string | null>({
-    queryKey: query ? [...queryKeys.customCBLs.definitions, query] : queryKeys.customCBLs.definitions,
-    queryFn: ({ pageParam }) => query
-      ? customCBLApi.definitions(pageParam ?? undefined, query)
-      : customCBLApi.definitions(pageParam ?? undefined),
+    queryKey: includeMine
+      ? [...queryKeys.customCBLs.definitions, query, 'include-mine']
+      : query
+        ? [...queryKeys.customCBLs.definitions, query]
+        : queryKeys.customCBLs.definitions,
+    queryFn: ({ pageParam }) => includeMine
+      ? customCBLApi.definitions(pageParam ?? undefined, query || undefined, true)
+      : query
+        ? customCBLApi.definitions(pageParam ?? undefined, query)
+        : customCBLApi.definitions(pageParam ?? undefined),
     initialPageParam: null,
     getNextPageParam: page => page.next_page_token ?? null,
     selectPage: page => page.definitions,
