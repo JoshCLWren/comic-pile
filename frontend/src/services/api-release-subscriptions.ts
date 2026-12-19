@@ -1,4 +1,5 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
+import { typedOperation } from './typedOperation'
 
 /** One ComicVine volume followed by a Reading List. */
 export interface ReadingListReleaseSource {
@@ -38,36 +39,6 @@ export interface ReleaseSourceCreateRequest {
   external_identity_id: number
 }
 
-export interface ReleaseSyncStatusSource {
-  id: number
-  reading_list_id: number | null
-  thread_id: number
-  external_identity_id: number
-  provider_volume_id: string
-  enabled: boolean
-  last_synced_at: string | null
-}
-
-export interface ReleaseSyncStatus {
-  total_sources: number
-  enabled_sources: number
-  sources: ReleaseSyncStatusSource[]
-}
-
-export interface ReleaseSyncReport {
-  total_sources: number
-  enabled_sources: number
-  created_issues: number
-  reused_issues: number
-  failed_sources: number
-}
-
-export interface ReleaseSyncResponse {
-  success: boolean
-  message: string
-  result: ReleaseSyncReport
-}
-
 /**
  * Build the release-subscription service bound to an HTTP client.
  *
@@ -89,9 +60,11 @@ export function createReleaseSubscriptionsApi(client: HttpClient) {
     setEnabled: (sourceId: number, enabled: boolean) =>
       client.patch<ReadingListReleaseSource>(`/v2/releases/sources/${sourceId}`, { enabled }),
     remove: (sourceId: number) => client.delete<void>(`/v2/releases/sources/${sourceId}`),
-    syncStatus: () => client.get<ReleaseSyncStatus>('/v2/releases/sync/status'),
+    syncStatus: () => typedOperation(client, 'get', '/api/v2/releases/sync/status', {}),
     runSync: (asOf: string) =>
-      client.post<ReleaseSyncResponse>('/v2/releases/sync/runs', { as_of: asOf, refresh: true }),
+      typedOperation(client, 'post', '/api/v2/releases/sync/runs', {
+        body: { as_of: asOf, refresh: true },
+      }),
   }
 }
 

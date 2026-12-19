@@ -240,6 +240,14 @@ Every native route module also requires a DB-backed HTTP test, enforced by
 
 ## Edits that would restore an invalid order
 
+Committing a Reading List abandonment compares the graph before and after the
+change under the owner lock. Skipping the last strict member can bring back a
+natural-series edge. If that creates a new cycle, the commit returns HTTP 409
+with the conflicting comics and leaves queue positions, exclusions, list entries
+and the operation receipt unchanged. Queue shelving alone does not bypass an
+unread prerequisite; durable abandonment preserves the upstream wait through the
+excluded issue.
+
 Restoring a Reading List abandonment checks the projected final graph under the
 same owner lock used by authoring. A conflict returns HTTP 409 with the named
 issues and orders. The abandonment, history, exclusions and queue positions

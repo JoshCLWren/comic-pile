@@ -45,7 +45,8 @@ pub async fn create_reader(state: &Arc<AppState>, label: &str) -> (String, Strin
     let connection = state.pool.get().await.unwrap();
     connection
         .execute(
-            "INSERT INTO users (username, created_at) VALUES ($1, NOW())",
+            "INSERT INTO users (username, created_at, is_admin, can_edit_comicvine) \
+             VALUES ($1, NOW(), true, true)",
             &[&username],
         )
         .await

@@ -9,6 +9,7 @@ import {
   invalidateAfterReaderProgress,
   invalidateAfterIssueMappingChange,
   invalidateAfterQueueMovement,
+  invalidateAfterTagMutation,
   invalidateAfterResumeRecovery,
   invalidateAfterThreadMetadataEdit,
   invalidateAfterUndo,
@@ -677,6 +678,14 @@ describe('targeted cache effects', () => {
       queryKey: queryKeys.roll.issueCardsAll(),
     })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
+  })
+
+  it('cancels and refreshes the affinity cache after tag mutations (#7172)', async () => {
+    const { client, cancelQueries, invalidateQueries } = createSpiedClient()
+    await invalidateAfterTagMutation(client)
+    expect(cancelQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.affinity.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.tags.all })
   })
 
   it('cancels stale issue intelligence before clearing and refetching the exact owned issue (#5695)', async () => {

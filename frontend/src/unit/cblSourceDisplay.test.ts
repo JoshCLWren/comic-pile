@@ -145,3 +145,10 @@ describe('owned Reading List names', () => {
     expect(displayReadingListName('', 'Marvel/Alpha Flight.cbl')).toBe('Alpha Flight')
   })
 })
+
+it('recognizes the catalog subtitle but preserves ambiguous punctuation, volumes and credits', () => {
+  expect(displayCblSourceTitle('[DC] [2021-2022] Supergirl_ Woman of Tomorrow by Tom King', 'source.cbl'))
+    .toBe('Supergirl: Woman of Tomorrow by Tom King')
+  expect(displayCblSourceTitle('[DC] [Volume 2] Crisis_Order B by Doe', 'source.cbl'))
+    .toBe('[Volume 2] Crisis_Order B by Doe')
+})

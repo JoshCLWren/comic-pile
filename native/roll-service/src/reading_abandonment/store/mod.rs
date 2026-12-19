@@ -9,7 +9,7 @@ use super::{
     scope::{self, ComputedScope},
     AbandonmentOperation, AbandonmentRequest, MAX_ABANDONMENT_ISSUES,
 };
-use crate::{auth::AuthenticatedUser, db, queue_exclusions, ApiError};
+use crate::{auth::AuthenticatedUser, db, option_inputs, queue_exclusions, ApiError};
 use deadpool_postgres::Transaction;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,15 +19,26 @@ pub(crate) async fn preview(
     list_id: i32,
     request: &AbandonmentRequest,
 ) -> Result<(ListIdentity, ComputedScope), ApiError> {
+    let (list, scope, _) = preview_with_inputs(tx, user, list_id, request).await?;
+    Ok((list, scope))
+}
+
+async fn preview_with_inputs(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    list_id: i32,
+    request: &AbandonmentRequest,
+) -> Result<(ListIdentity, ComputedScope, option_inputs::OptionInputs), ApiError> {
     let list = load_list(tx, user.id(), list_id).await?;
-    let input = load_scope_input(tx, user, &list).await?;
+    let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
+    let input = load_scope_input(tx, &inputs, &list).await?;
     let scope = scope::compute(&input, &request.mode, request.anchor_issue_id)?;
     if scope.unread_issue_count() as usize > MAX_ABANDONMENT_ISSUES {
         return Err(ApiError::BadRequest(format!(
             "abandonment scope exceeds {MAX_ABANDONMENT_ISSUES} unread issues"
         )));
     }
-    Ok((list, scope))
+    Ok((list, scope, inputs))
 }
 
 fn scope_json(scope: &ComputedScope) -> serde_json::Value {
@@ -58,7 +69,7 @@ pub(crate) async fn commit(
             }
         }
     }
-    let (list, scope) = preview(tx, user, list_id, request).await?;
+    let (list, scope, inputs) = preview_with_inputs(tx, user, list_id, request).await?;
     if let Some(expected) = request.expected_scope_hash.as_deref() {
         if expected != scope.scope_hash {
             return Err(ApiError::Conflict(
@@ -72,6 +83,7 @@ pub(crate) async fn commit(
         return load_operation(tx, user.id(), list_id, operation_id, true).await;
     }
 
+    let before = option_inputs::validated_contained(inputs)?;
     let series_threads: Vec<i32> = scope
         .series
         .iter()
@@ -277,10 +289,9 @@ pub(crate) async fn commit(
     }
 
     queue_exclusions::renormalize_active_queue(tx, user.id()).await?;
-    // List participation and queue status changed, so refresh the denormalized
-    // blocked flag from the one canonical evaluator instead of leaving stale
-    // state on the surviving active threads.
-    crate::stop_reading_support::refresh_blocked_containing_cycles(tx, user).await?;
+    // Skipping the last strict member can reactivate natural-series edges.
+    // Reject newly cyclic edges before exposing the exclusion or its receipt.
+    crate::stop_reading_support::validate_transition_and_refresh_blocked(tx, user, &before).await?;
     load_operation(tx, user.id(), list_id, operation_id, false).await
 }
 

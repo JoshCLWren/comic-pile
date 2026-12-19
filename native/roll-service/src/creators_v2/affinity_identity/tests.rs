@@ -88,6 +88,7 @@ fn policy_table_classifies_semantic_admin_and_unknown() {
         ("character:", TagClass::Unknown),
         // Bare operational labels are excluded even though colonless
         // content otherwise participates as custom.
+        ("physical", TagClass::Unknown),
         ("physical comics", TagClass::Unknown),
         ("unreleased comics", TagClass::Unknown),
         // Genuine unprefixed content is preserved, including a label

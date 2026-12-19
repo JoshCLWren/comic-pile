@@ -110,6 +110,7 @@ pub struct ReadingListReaderEntry {
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ReadingListReader {
+    pub catalog_name: Option<String>,
     pub list_id: i32,
     pub name: String,
     pub mode: String,
@@ -245,24 +246,7 @@ pub(crate) async fn load_list(
     list_id: i32,
     user_id: i32,
 ) -> Result<Option<ReadingListRow>, ApiError> {
-    let row = conn
-        .query_opt(
-            "SELECT l.id, l.name, l.description, l.mode, l.created_at::text, l.updated_at::text,
-                    count(e.id)::int,
-                    COALESCE(sl.list_version, 0), sl.source_revision_sha, sl.source_content_hash,
-                    sl.selections_json::text, sl.overlap_decisions_json::text
-             FROM custom_cbl_lists l
-             LEFT JOIN custom_cbl_entries e ON e.list_id=l.id
-             LEFT JOIN custom_cbl_source_links sl
-                    ON sl.custom_cbl_list_id=l.id AND sl.user_id=l.user_id
-             WHERE l.id=$1 AND l.user_id=$2
-             GROUP BY l.id, sl.list_version, sl.source_revision_sha, sl.source_content_hash,
-                      sl.selections_json, sl.overlap_decisions_json",
-            &[&list_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(row.map(|row| {
+    Ok(query_list_row(conn, list_id, user_id).await?.map(|row| {
         (
             row.get(0),
             row.get(1),
@@ -278,6 +262,19 @@ pub(crate) async fn load_list(
             row.get(11),
         )
     }))
+}
+
+async fn query_list_row(
+    conn: &impl deadpool_postgres::GenericClient,
+    list_id: i32,
+    user_id: i32,
+) -> Result<Option<tokio_postgres::Row>, ApiError> {
+    conn.query_opt(
+        crate::reading_list_summary::LIST_METADATA_SQL,
+        &[&list_id, &user_id],
+    )
+    .await
+    .map_err(db::query_error)
 }
 
 fn parse_json_or_none(value: Option<String>) -> Option<serde_json::Value> {
@@ -1010,7 +1007,7 @@ pub async fn read_reading_list(
     Path(list_id): Path<i32>,
 ) -> Result<Json<ReadingListReader>, ApiError> {
     let conn = db::checkout(&state).await?;
-    let Some(row) = load_list(&conn, list_id, user.id()).await? else {
+    let Some(row) = query_list_row(&conn, list_id, user.id()).await? else {
         return Err(ApiError::NotFound("Reading List not found".to_string()));
     };
     let entries = load_entries_conn(&conn, list_id).await?;
@@ -1140,9 +1137,10 @@ pub async fn read_reading_list(
         });
     }
     Ok(Json(ReadingListReader {
-        list_id: row.0,
-        name: row.1,
-        mode: row.3,
+        catalog_name: row.get(12),
+        list_id: row.get(0),
+        name: row.get(1),
+        mode: row.get(3),
         entries: projected,
     }))
 }

@@ -173,6 +173,15 @@ async fn graph_repair_can_remove_one_cycle_without_touching_an_unrelated_cycle()
 #[tokio::test(flavor = "multi_thread")]
 async fn comicvine_remap_and_remove_cannot_unhide_conflicting_orders() {
     let ctx = setup("identity-exclusion-cycle").await;
+    {
+        let conn = ctx.state.pool.get().await.unwrap();
+        conn.execute(
+            "UPDATE users SET is_admin = true, can_edit_comicvine = true WHERE id = $1",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap();
+    }
     let fx = seed_small(&ctx).await;
     let read = insert_issue(&ctx, fx.thread_a, 2, "read").await;
     let reverse = insert_list(&ctx, ctx.user_id, "Reverse of the small list", "strict").await;
@@ -247,6 +256,15 @@ async fn comicvine_remap_and_remove_cannot_unhide_conflicting_orders() {
 #[tokio::test(flavor = "multi_thread")]
 async fn identity_removal_without_a_new_cycle_keeps_seeded_order() {
     let ctx = setup("identity-exclusion-safe").await;
+    {
+        let conn = ctx.state.pool.get().await.unwrap();
+        conn.execute(
+            "UPDATE users SET is_admin = true, can_edit_comicvine = true WHERE id = $1",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap();
+    }
     let fx = seed_small(&ctx).await;
     let conn = ctx.state.pool.get().await.unwrap();
     let identity: i32 = conn

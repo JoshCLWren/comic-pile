@@ -78,7 +78,8 @@ const ADMINISTRATIVE_PREFIXES: &[&str] = &[
 /// `ADMINISTRATIVE_PREFIXES`; these are the bare colonless forms that
 /// `classify_tag` would otherwise admit as custom content. Genuine
 /// unprefixed content such as `Moody` or `physical comedy` is preserved.
-const UNPREFIXED_OPERATIONAL_LABELS: &[&str] = &["physical comics", "unreleased comics"];
+const UNPREFIXED_OPERATIONAL_LABELS: &[&str] =
+    &["physical", "physical comics", "unreleased comics"];
 
 /// Semantic single-word prefixes mapped to their feature namespace.
 const SEMANTIC_PREFIXES: &[(&str, &str)] = &[
