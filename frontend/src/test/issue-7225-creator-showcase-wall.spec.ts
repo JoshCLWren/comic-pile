@@ -100,6 +100,12 @@ interface Tile {
 }
 
 async function readCommitted(page: Page): Promise<{ tiles: Tile[]; columns: number }> {
+  const canvas = page.locator(
+    '[data-testid="creator-showcase-wall"] [data-testid="ambient-cover-canvas"]',
+  )
+  await expect(canvas).toHaveAttribute('data-state', 'ready')
+  await expect(canvas).toHaveAttribute('data-art-ready', 'true')
+  await expect(canvas.getByTestId('ambient-cover-tile').first()).toBeVisible()
   return page.evaluate(() => {
     const canvas = document.querySelector(
       '[data-testid="creator-showcase-wall"] [data-testid="ambient-cover-canvas"]',
@@ -359,7 +365,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     // Seven covers with two failures leaves five usable covers: below the
     // six-cover exhibition floor, so the whole scene must be skipped.
     const shortScene = { ...SCENE_B, ratingsCount: 7, count: 7 }
-    await installCoverRoutes(page, { failIds: [200, 201] })
+    const covers = await installCoverRoutes(page, { failIds: [200, 201] })
     await openRollPage(page, { width: 1920, height: 927 }, { value: 20 }, {
       showcase: makeShowcase([SCENE_A, shortScene]),
     })
@@ -367,7 +373,17 @@ test.describe('Creator showcase wall (#7225)', () => {
     await expect(wall.getByRole('link', { name: 'Creator A' })).toBeVisible()
     const a = await readCommitted(page)
     await wall.getByTestId('showcase-next').click()
-    await page.waitForTimeout(1000)
+    // Wait for both failed covers to be requested, then for the skipped scene
+    // to leave staging: the real signal that the six-cover floor rejected it.
+    await expect
+      .poll(() => {
+        const ids = new Set(
+          covers.map((url) => url.match(/\/covers\/(\d+)\.svg$/)?.[1]).filter(Boolean),
+        )
+        return ids.has('200') && ids.has('201')
+      })
+      .toBe(true)
+    await expect(wall.getByTestId('creator-exhibit-staging')).toHaveCount(0)
     await expect(wall.getByRole('link', { name: 'Creator A' })).toBeVisible()
     await expect(wall.getByRole('link', { name: 'Creator B' })).toHaveCount(0)
     expect((await readCommitted(page)).tiles).toEqual(a.tiles)
