@@ -417,11 +417,14 @@ describe('Reading List discovery', () => {
     expect(catalog).not.toHaveBeenCalled()
     expect(browse).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('link', { name: 'Discover' }))
-    const input = await screen.findByLabelText('Search shared lists and sources')
+    const input = await screen.findByLabelText('Search reading lists')
     fireEvent.change(input, { target: { value: ' Omega ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    // The shared panel starts collapsed (#7355 / A2): reveal it before reading
+    // the catalog-backed source link and adoption.
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
     expect(await screen.findByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
-    expect(screen.getByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
+    expect(await screen.findByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
     expect(browse).toHaveBeenLastCalledWith({ folder: '', query: 'Omega', page: 1, pageSize: 50 })
     expect(catalog).toHaveBeenLastCalledWith(undefined, 'Omega')
     expect(adopt).not.toHaveBeenCalled()
@@ -470,7 +473,7 @@ describe('Reading List discovery', () => {
     await waitFor(() => expect(screen.queryByTestId('cbl-source-detail')).not.toBeInTheDocument())
     const location = screen.getByTestId('discover-location').textContent ?? ''
     expect(location).toBe('/reading-lists?view=discover&q=Omega&page=2')
-    expect(screen.getByLabelText('Search shared lists and sources')).toHaveValue('Omega')
+    expect(screen.getByLabelText('Search reading lists')).toHaveValue('Omega')
   })
 })
 
