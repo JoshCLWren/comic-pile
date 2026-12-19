@@ -10,18 +10,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DiceFaceArt } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
 
-// Capture the renderer's `onPreviewFace` bridge so a test can announce the exact
-// face the 3D die shows, including the stale winner left by a discarded roll.
-const previewBridge = vi.hoisted(() => ({
-  onPreviewFace: null as ((face: number | null) => void) | null,
-}))
+// Capture the renderer's `onPreviewFace` bridge through the RollDiceButton
+// renderer seam, so a test can announce the exact face the 3D die shows,
+// including the stale winner left by a discarded roll.
+type PreviewBridge = { onPreviewFace: ((face: number | null) => void) | null }
+const previewBridge: PreviewBridge = {
+  onPreviewFace: null,
+}
 
-vi.mock('../components/LazyDice3D', () => ({
-  default: (props: { onPreviewFace?: (face: number | null) => void }) => {
-    previewBridge.onPreviewFace = props.onPreviewFace ?? null
-    return null
-  },
-}))
+function StubDie({ onPreviewFace }: { onPreviewFace?: (face: number | null) => void }) {
+  previewBridge.onPreviewFace = onPreviewFace ?? null
+  return null
+}
 
 function faceArt(sides: number): DiceFaceArt[] {
   return Array.from({ length: sides }, (_, index) => ({
@@ -41,7 +41,7 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
   it('drops the announced winner when Cancel roll clears the offer', () => {
     const art = faceArt(20)
     const { rerender } = render(
-      <RollDiceButton sides={20} value={15} isRolling={false} hasRolled faceArt={art} onRoll={vi.fn()} />,
+      <RollDiceButton sides={20} value={15} isRolling={false} hasRolled faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
 
     // The renderer announces the winning face while the offer is on screen.
@@ -52,7 +52,7 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
 
     // Cancel roll: the offer is discarded and the die resets to its idle face.
     rerender(
-      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} faceArt={art} onRoll={vi.fn()} />,
+      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
 
     const caption = screen.getByTestId('roll-dice-caption')
@@ -64,7 +64,7 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
   it('still tracks the live idle preview when no roll was discarded', () => {
     const art = faceArt(20)
     render(
-      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} faceArt={art} onRoll={vi.fn()} />,
+      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
 
     act(() => {
@@ -76,14 +76,14 @@ describe('RollDiceButton caption after a discarded roll (#7389)', () => {
   it('re-announced idle faces keep working after a discarded roll', () => {
     const art = faceArt(20)
     const { rerender } = render(
-      <RollDiceButton sides={20} value={15} isRolling={false} hasRolled faceArt={art} onRoll={vi.fn()} />,
+      <RollDiceButton sides={20} value={15} isRolling={false} hasRolled faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
     act(() => {
       previewBridge.onPreviewFace?.(15)
     })
 
     rerender(
-      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} faceArt={art} onRoll={vi.fn()} />,
+      <RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false} faceArt={art} DieRenderer={StubDie} onRoll={vi.fn()} />,
     )
     // The renderer re-announces the visible idle face after the reset.
     act(() => {

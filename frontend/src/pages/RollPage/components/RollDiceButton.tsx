@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentType,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -10,7 +11,7 @@ import {
 } from 'react'
 import LazyDice3D from '../../../components/LazyDice3D'
 import { isDiceSide } from '../../../components/diceTypes'
-import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../../components/diceTypes'
+import type { Dice3DProps, DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../../components/diceTypes'
 import { createDiceLaunchContext } from '../../../components/diceThrowMotion'
 import type { RollLandingAnnouncement } from '../useRollActions'
 import {
@@ -48,6 +49,8 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
   reducedMotion?: boolean
   /** Presentation-only face override for the reverse transition (#6031). */
   presentationFace?: number | null
+  /** Renderer seam: tests inject a stub; production uses the lazy Three.js die. */
+  DieRenderer?: ComponentType<Dice3DProps>
   /**
    * Brief lower-third announcement for an intermediate action landing in the
    * authoritative sequence (#6793). Shown even while the sequence is still
@@ -93,6 +96,7 @@ export function RollDiceButton({
   reducedMotion = false,
   presentationFace = null,
   announcement = null,
+  DieRenderer = LazyDice3D,
   onRoll,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
@@ -195,7 +199,7 @@ export function RollDiceButton({
         className={`${hasRolled ? 'dice-state-rolled' : 'dice-state-idle'} roll-dice-button`}
       >
         <span className="roll-dice-canvas" aria-hidden="true">
-          <LazyDice3D
+          <DieRenderer
             sides={displaySides}
             value={boundedValue}
             isRolling={isRolling}
