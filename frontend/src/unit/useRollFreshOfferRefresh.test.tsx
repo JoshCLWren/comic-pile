@@ -21,34 +21,32 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 it.each([
-  { name: 'fresh tap returns before refresh', expected: undefined, fresh: true },
-  { name: 'passing a series waits for refresh', expected: 7, fresh: false },
-])('$name', async ({ expected, fresh }) => {
+  { name: 'a fresh tap', expected: undefined, passed: null },
+  { name: 'a roll that passes a series', expected: 7, passed: 42 },
+])('$name returns from the offer and starts no read before the result (#7511)', async ({ expected, passed }) => {
   const key = queryKeys.roll.eligibleIssueIdsAll()
-  const pool = [601]
-  queryClient.setQueryData(key, pool)
-  let release!: (ids: number[]) => void
-  const pending = new Promise<number[]>((resolve) => { release = resolve })
-  const read = vi.fn(() => pending)
+  queryClient.setQueryData(key, [601])
+  const read = vi.fn(() => new Promise<number[]>(() => {}))
   const observer = new QueryObserver(queryClient, { queryKey: key, queryFn: read, staleTime: Infinity })
   const unsubscribe = observer.subscribe(() => {})
-  const roll = vi.fn().mockResolvedValue(committed)
+  const offer = { ...committed, snoozed_thread_id: passed }
+  const roll = vi.fn().mockResolvedValue(offer)
   const { result, unmount } = renderHook(() => useRoll({ ...rollApi, roll }), { wrapper })
-  let returned: RollResponse | undefined
   try {
+    let returned: RollResponse | undefined
     await act(async () => {
-      // Start the command without making act wait for the held pool request.
-      void result.current.mutate(expected).then((offer) => { returned = offer })
+      returned = await result.current.mutate(expected)
     })
-    await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
-    if (fresh) await waitFor(() => expect(returned).toBe(committed))
-    else expect(returned).toBeUndefined()
+    expect(returned).toBe(offer)
     expect(roll).toHaveBeenCalledTimes(1)
-    release(pool)
-    await waitFor(() => expect(returned).toBe(committed))
-    expect(roll).toHaveBeenCalledTimes(1)
+    // Every other read may hang: the offer alone carries the die and event.
+    expect(read).not.toHaveBeenCalled()
+    expect(queryClient.getQueryData(queryKeys.roll.dieState())).toMatchObject({
+      die: 6,
+      last_roll: { thread_id: 42, issue_id: 601, result: 1, rolled_at: null },
+    })
+    await waitFor(() => expect(read).not.toHaveBeenCalled())
   } finally {
-    release(pool)
     unsubscribe()
     unmount()
     queryClient.clear()

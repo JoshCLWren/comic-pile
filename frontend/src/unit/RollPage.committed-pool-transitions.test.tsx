@@ -157,7 +157,8 @@ function Board({ server }: { server: ReturnType<typeof fakeServer> }) {
       <button
         type="button"
         disabled={committed.status === 'updating' && committed.pool.length === 0}
-        onClick={() => void rollAgain.mutate()}
+        // The page reads the pool once, after the result shows (#7511).
+        onClick={() => void rollAgain.mutate().then(() => rollAgain.refreshPoolAfterResult())}
       >
         Roll
       </button>

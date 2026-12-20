@@ -47,4 +47,10 @@ export const rollKeys = {
    * without clobbering a newer rate.
    */
   lastRead: () => ['roll', 'last-read'] as const,
+  /**
+   * Cache-only result screen data of one offered issue (#7511). A successful
+   * offer seeds it from the response's `result_view`, so the result screen
+   * renders without another request. Nothing fetches this key.
+   */
+  resultView: (issueId: number) => ['roll', 'result-view', issueId] as const,
 }

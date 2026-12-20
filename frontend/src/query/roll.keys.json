@@ -74,5 +74,14 @@
   "lastRead": [
     "roll",
     "last-read"
-  ]
+  ],
+  "resultView": {
+    "samples": [
+      [
+        "roll",
+        "result-view",
+        401
+      ]
+    ]
+  }
 }

@@ -1,4 +1,5 @@
 import type { Tag } from '../services/api-tags'
+import type { components } from '../generated/openapi'
 
 /**
  * Why the Roll pool has no in-play faces. One minimal reason derived from the
@@ -87,6 +88,9 @@ export interface RollFaceSequence {
   direct_face?: number
 }
 
+/** Display data for the offered comic, from stored data only (#7497). */
+export type RollResultView = components['schemas']['RollResultView']
+
 /**
  * Response data from the dice roll endpoint
  */
@@ -123,6 +127,11 @@ export interface RollResponse extends RollFaceSequence {
   explanation?: string | null;
   /** Last rolled result for active thread context (when present) */
   last_rolled_result?: number | null;
+  /**
+   * Result screen data the offer carries (#7497). The result screen renders
+   * from it alone, so no card or die-state read runs before it shows (#7511).
+   */
+  result_view?: RollResultView | null;
 }
 
 /**

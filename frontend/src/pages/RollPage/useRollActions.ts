@@ -292,6 +292,8 @@ export function useRollActions({
     // so the next mount reads the committed die (#7387).
     clearRerollPresentation()
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
+    // The one pool read runs once the result has rendered (#7511, #7492).
+    requestAnimationFrame(() => rollMutation.refreshPoolAfterResult?.())
   }
 
   /**
@@ -393,6 +395,7 @@ export function useRollActions({
         failOffer('The roll result could not be matched to a die face. Please roll again.', {
           suppressPending: isReroll,
         })
+        rollMutation.refreshPoolAfterResult?.()
         return
       }
       pendingSelection?.seedFromOffer(response)
