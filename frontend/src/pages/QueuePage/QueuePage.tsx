@@ -135,19 +135,22 @@ export default function QueuePage() {
 
   const handleRepositionConfirm = useCallback(
     async (targetPosition: number) => {
-      if (!modals.repositioningThread) return
+      const repositioningThread = modals.repositioningThread
+      if (!repositioningThread) return
       if (targetPosition < 1 || targetPosition > authoritativeActiveCount) {
         showToast('Invalid position specified. Please choose a valid position.', 'error')
         return
       }
+      // Close before the PATCH settles: the request already carries the shared
+      // preview/commit target, and keeping the dialog open over a refetching
+      // queue let a second drag compute from a stale position (#7625).
+      modals.closeRepositionModal()
       try {
         await moveToPositionMutation.mutate({
-          id: modals.repositioningThread.id,
+          id: repositioningThread.id,
           position: targetPosition,
         })
-        modals.closeRepositionModal()
       } catch {
-        modals.closeRepositionModal()
         showToast('Failed to reposition thread. Please try again.', 'error')
       }
     },

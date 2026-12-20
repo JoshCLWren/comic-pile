@@ -1,0 +1,114 @@
+/**
+ * #7625 browser audit: Queue reposition preview and one-step moves.
+ *
+ * A fresh reader gets five series. Opening Reposition on the first series and
+ * moving the slider down one must:
+ * - render that series at position 2 in the Preview list,
+ * - send `{ position: 2 }` to PATCH /api/v2/queue-entries/{thread_id},
+ * - close the dialog before that held PATCH answers,
+ * - leave the queue in B, A, C, D, E order.
+ *
+ * Moving it back up one does the same in reverse. Everything is asserted on
+ * the real screen at 390 px and 1440 px widths; no wall-clock sleeps decide a
+ * result.
+ */
+import type { Page } from '@playwright/test'
+import { expect, test } from './fixtures'
+import {
+  authHeaders,
+  createThread,
+  gotoQueue,
+  waitForQueueReady,
+} from './helpers'
+
+const VIEWPORTS = [
+  { name: 'phone-390x844', width: 390, height: 844 },
+  { name: 'desktop-1440x900', width: 1440, height: 900 },
+] as const
+
+const TITLES = ['Reposition A', 'Reposition B', 'Reposition C', 'Reposition D', 'Reposition E'] as const
+/** Held PATCH: the dialog must close well before this answers. */
+const PATCH_HOLD_MS = 1500
+
+async function queueOrder(page: Page): Promise<string[]> {
+  const headers = await authHeaders(page)
+  const response = await page.request.get('/api/v2/threads?sort=position&page_size=50', { headers })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  const data = (await response.json()) as { threads: Array<{ title: string }> }
+  return data.threads
+    .map((thread) => thread.title)
+    .filter((title) => (TITLES as readonly string[]).includes(title))
+}
+
+for (const viewport of VIEWPORTS) {
+  test(`#7625 reposition previews and lands one step at ${viewport.name}`, async ({ authenticatedPage: page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height })
+    for (const title of TITLES) {
+      await createThread(page, { title, issues_remaining: 1, total_issues: 1 })
+    }
+    await gotoQueue(page)
+    await waitForQueueReady(page)
+    expect(await queueOrder(page)).toEqual([...TITLES])
+
+    // Hold every reposition PATCH so "closes immediately" is observable.
+    await page.route('**/api/v2/queue-entries/**', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback()
+      await new Promise((resolve) => setTimeout(resolve, PATCH_HOLD_MS))
+      await route.continue()
+    })
+
+    const openReposition = async (title: string) => {
+      const row = page.getByTestId('queue-thread-item').filter({ hasText: title })
+      await expect(row).toBeVisible()
+      await row.locator('button[aria-label="Series actions"]').click()
+      const menu = page.getByRole('menu')
+      await expect(menu).toBeVisible()
+      await menu.getByRole('menuitem', { name: 'Reposition series' }).click()
+      const modal = page.getByTestId('position-slider-modal')
+      await expect(modal).toBeVisible()
+      return modal
+    }
+
+    // Down one: A moves from 1 to 2.
+    let modal = await openReposition(TITLES[0])
+    let slider = modal.getByRole('slider')
+    await expect(slider).toHaveValue('0')
+    await slider.press('ArrowRight')
+    await expect(slider).toHaveValue('1')
+    await expect(
+      modal.getByTestId('position-preview-row').filter({ hasText: TITLES[0] }),
+    ).toHaveAttribute('data-position', '2')
+
+    let patchResponse = page.waitForResponse(
+      (response) => response.request().method() === 'PATCH'
+        && response.url().includes('/api/v2/queue-entries/'),
+    )
+    await modal.getByTestId('position-slider-confirm').click()
+    await expect(modal).toBeHidden({ timeout: PATCH_HOLD_MS / 2 })
+    const downRequest = (await patchResponse).request()
+    expect(downRequest.postDataJSON()).toEqual({ position: 2 })
+    await expect.poll(() => queueOrder(page), { timeout: 15_000 }).toEqual([
+      TITLES[1], TITLES[0], TITLES[2], TITLES[3], TITLES[4],
+    ])
+
+    // Up one: A moves from 2 back to 1.
+    modal = await openReposition(TITLES[0])
+    slider = modal.getByRole('slider')
+    await expect(slider).toHaveValue('1')
+    await slider.press('ArrowLeft')
+    await expect(slider).toHaveValue('0')
+    await expect(
+      modal.getByTestId('position-preview-row').filter({ hasText: TITLES[0] }),
+    ).toHaveAttribute('data-position', '1')
+
+    patchResponse = page.waitForResponse(
+      (response) => response.request().method() === 'PATCH'
+        && response.url().includes('/api/v2/queue-entries/'),
+    )
+    await modal.getByTestId('position-slider-confirm').click()
+    await expect(modal).toBeHidden({ timeout: PATCH_HOLD_MS / 2 })
+    const upRequest = (await patchResponse).request()
+    expect(upRequest.postDataJSON()).toEqual({ position: 1 })
+    await expect.poll(() => queueOrder(page), { timeout: 15_000 }).toEqual([...TITLES])
+  })
+}
