@@ -21,6 +21,8 @@ interface ComicPillarProps {
   /** Die size the current roll used, so the winning face can be named on the card (issue #3126). */
   currentDie?: number
   onRefreshThread: (options?: { forceRefresh?: boolean }) => Promise<void> | void
+  /** True while a Roll is in flight or its result is still settling (#7491). */
+  rollPending?: boolean
 }
 
 // A non-breaking space before the separator glues it to the item it follows, so
@@ -33,6 +35,7 @@ export function ComicPillar({
   manual = false,
   currentDie,
   onRefreshThread,
+  rollPending = false,
 }: ComicPillarProps) {
   const [isCorrectionDialogOpen, setIsCorrectionDialogOpen] = useState(false)
   const [isSeriesMappingDialogOpen, setIsSeriesMappingDialogOpen] = useState(false)
@@ -156,7 +159,7 @@ export function ComicPillar({
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(11rem,1fr)_minmax(10rem,1fr)] xl:grid-cols-[minmax(17rem,1fr)_minmax(10rem,1fr)] gap-4 items-start">
         {/* Cover rail */}
         <div className="flex-shrink-0 w-full lg:w-auto">
-          <ComicIdentity quietCreatorStatus showPrediction issueId={issueId} coverUrl={coverUrl} />
+          <ComicIdentity quietCreatorStatus showPrediction issueId={issueId} coverUrl={coverUrl} rollPending={rollPending} />
         </div>
 
         {/* Issue identity and details */}

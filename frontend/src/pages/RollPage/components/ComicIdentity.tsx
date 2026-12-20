@@ -28,6 +28,11 @@ interface ComicIdentityProps {
   showCover?: boolean
   showPrediction?: boolean
   quietCreatorStatus?: boolean
+  /**
+   * True while a Roll is in flight or its result is still settling. Gates the
+   * heavy creator-summaries and affinity reads to the settled result (#7491).
+   */
+  rollPending?: boolean
 }
 
 function formatDate(value: string | null): string | null {
@@ -76,7 +81,7 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
   )
 }
 
-export function ComicIdentity({ issueId, coverUrl, showCover = true, showPrediction = false, quietCreatorStatus = false }: ComicIdentityProps) {
+export function ComicIdentity({ issueId, coverUrl, showCover = true, showPrediction = false, quietCreatorStatus = false, rollPending = false }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
   const [requestedDiscovery, setRequestedDiscovery] = useState<string | null>(null)
   const discoveryKey = metadata ? `${issueId}:${metadata.comicvine_issue_id}` : null
@@ -218,6 +223,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
 
   const { data: creatorSummaries } = useCreatorSummaries(
     creatorKeys.length > 0 ? creatorKeys : undefined,
+    { rollPending },
   )
   const summaries = creatorSummaries?.summaries ?? {}
   const coverage = creatorSummaries?.coverage ?? null
@@ -346,7 +352,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
     // No ComicVine identity surface to show, but the affinity panel is
     // reader-owned data — manual creator credits exist precisely for
     // unmapped issues — so it still renders on its own (#7023).
-    return showPrediction ? <IssueAffinityPanel issueId={issueId} /> : null
+    return showPrediction ? <IssueAffinityPanel issueId={issueId} rollPending={rollPending} /> : null
   }
 
   const cover = !showCover ? null : imageUrl || metadata ? (
@@ -461,7 +467,7 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
           </button>
         </div>
       )}
-      {showPrediction && <IssueAffinityPanel issueId={issueId} />}
+      {showPrediction && <IssueAffinityPanel issueId={issueId} rollPending={rollPending} />}
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>

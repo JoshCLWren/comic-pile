@@ -232,9 +232,12 @@ SQLAlchemy URL prefixes. Both paths share the bounded pool/timeout settings.
 
 `CORS_ORIGINS` and `SESSION_GAP_HOURS` are not read by the current native
 configuration. The reading-session gap is fixed by `SessionPolicy::default()`.
-The dice ladder is `[2, 4, 6, 8, 10, 12, 20]`, with d6 as the default; native Roll
-rating steps use the 4.0 threshold. See
-`native/roll-service/src/config.rs` for the exact settings.
+The dice ladder is `[2, 4, 6, 8, 10, 12, 20]`, with d6 as the default. A native
+Roll rating at or above the reader's liked threshold steps the die down and moves
+the series to the front. The threshold is a per-reader preference
+(`liked_threshold` on `GET`/`PATCH /api/v2/users/me/preferences`, 0.5 to 5.0 in
+steps of 0.5, default 4.0). See `native/roll-service/src/config.rs` for the
+exact settings.
 
 ## Regeneration and validation
 

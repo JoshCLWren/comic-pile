@@ -173,6 +173,7 @@ pub async fn serve(
         let _ = shutdown_send.send(true);
     });
     let mut graceful_receive = shutdown_receive.clone();
+    let app = app.layer(middleware::from_fn(ingress::log_completion));
     let server = axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             let _ = graceful_receive.changed().await;
@@ -224,7 +225,6 @@ async fn bound_request(
     request: Request,
     next: Next,
 ) -> Response {
-    let method = request.method().clone();
     let started = Instant::now();
     // Cron drains are explicitly awaited, and bounded by the Vercel invocation.
     let timeout = request_timeout_for_uri(request.uri(), state.request_timeout);
@@ -236,19 +236,15 @@ async fn bound_request(
         Some(deadline) => deadline,
         None => started,
     };
-    let response =
-        tokio::time::timeout(timeout, REQUEST_DEADLINE.scope(deadline, next.run(request)))
-            .await
-            .unwrap_or_else(|e| {
-                tracing::debug!(
-                    error_kind = crate::error_kind(&e),
-                    "preserved underlying error before mapping"
-                );
-                ApiError::RequestTimeout.into_response()
-            });
-    // No URI, query, headers, credentials, SQL or upstream error strings in request logs.
-    tracing::info!(method = %method, status = response.status().as_u16(), elapsed_ms = started.elapsed().as_millis() as u64, "request completed");
-    response
+    tokio::time::timeout(timeout, REQUEST_DEADLINE.scope(deadline, next.run(request)))
+        .await
+        .unwrap_or_else(|e| {
+            tracing::debug!(
+                error_kind = crate::error_kind(&e),
+                "preserved underlying error before mapping"
+            );
+            ApiError::RequestTimeout.into_response()
+        })
 }
 
 /// Replace Rust's default panic hook in production with a payload-free signal.
