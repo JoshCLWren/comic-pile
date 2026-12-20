@@ -77,9 +77,13 @@ describe('retired session/undo callers (#4839)', () => {
   })
 
   it('no longer ships the retired session index/current wire types', () => {
-    const typeSource = readFileSync(resolve(srcRoot, 'types/index.ts'), 'utf-8')
-
-    expect(RETIRED_SESSION_WIRE_TYPES.test(typeSource)).toBe(false)
+    // The types barrel re-exports one file per area (#7424), so scan every file.
+    const typeFiles = readdirSync(resolve(srcRoot, 'types')).filter((name) => name.endsWith('.ts'))
+    expect(typeFiles).toContain('index.ts')
+    for (const name of typeFiles) {
+      const typeSource = readFileSync(resolve(srcRoot, 'types', name), 'utf-8')
+      expect(RETIRED_SESSION_WIRE_TYPES.test(typeSource), name).toBe(false)
+    }
   })
 
   it('no longer ships the read-only session client, hooks or page (#5886)', () => {

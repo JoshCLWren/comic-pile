@@ -267,9 +267,9 @@ async fn canonical_list_reads_preserve_progress_ratings_history_and_subscription
         INSERT INTO external_identities
           (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
           VALUES (425513, 'comicvine', 'series', '4255-volume', '{{}}'::json, NOW(), NOW());
-        INSERT INTO reading_plan_release_sources
+        INSERT INTO thread_release_follows
           (id, thread_id, external_identity_id, enabled, last_synced_at,
-           custom_cbl_list_id, created_at, updated_at)
+           append_list_id, created_at, updated_at)
           VALUES (4255003, {thread}, 425513, FALSE, '2026-11-27T00:00:00Z',
                   {list}, NOW(), NOW());
         INSERT INTO collection_exclusions (id, user_id, provider, external_volume_id, created_at)
@@ -373,8 +373,8 @@ async fn canonical_list_reads_preserve_progress_ratings_history_and_subscription
             .collect::<Vec<_>>();
         let subscription = conn
             .query(
-                "SELECT enabled, last_synced_at::text, custom_cbl_list_id
-                 FROM reading_plan_release_sources WHERE custom_cbl_list_id=$1 ORDER BY id",
+                "SELECT enabled, last_synced_at::text, append_list_id
+                 FROM thread_release_follows WHERE append_list_id=$1 ORDER BY id",
                 &[&list],
             )
             .await
@@ -443,8 +443,8 @@ async fn canonical_list_reads_preserve_progress_ratings_history_and_subscription
     assert_eq!(events, 1, "rating history survives canonical reads");
     let subscription: Option<bool> = conn
         .query_opt(
-            "SELECT enabled FROM reading_plan_release_sources
-             WHERE custom_cbl_list_id=$1 ORDER BY id LIMIT 1",
+            "SELECT enabled FROM thread_release_follows
+             WHERE append_list_id=$1 ORDER BY id LIMIT 1",
             &[&list],
         )
         .await

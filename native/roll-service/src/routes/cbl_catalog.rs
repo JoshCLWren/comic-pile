@@ -18,6 +18,12 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
     utoipa::openapi::OpenApi::default()
 }
 
+/// Same-path registration for the retained v1 CBL catalog reads.
+/// Published from their annotated handlers (#7425).
+pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
+    cbl_catalog::contract_routes().into_openapi()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
