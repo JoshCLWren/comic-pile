@@ -269,29 +269,42 @@ pub(crate) fn not_found() -> ApiError {
 /// and case-insensitively. Unless `include_mine` is true, definitions the
 /// caller follows (an adoption row) or has a live personal original (a
 /// relationship resolved by owner independently of the adoption join) are
-/// excluded before OFFSET/LIMIT so the caller sees new-to-them orders with no
+/// excluded before the page bound so the caller sees new-to-them orders with no
 /// stale page count or empty first page (#7355). Administrative authority or
 /// having imported a public source alone does not mark a list as theirs.
-/// Ordering is stable (name, then id) for token paging.
+/// Ordering is `(lower(name), id)`; `after` continues strictly past the last
+/// served row, and the unique id makes the order total (#7605).
 pub(crate) async fn load_summaries(
     state: &Arc<AppState>,
     user_id: i32,
     search: Option<&str>,
     include_mine: bool,
-    offset: i64,
+    after: Option<(&str, i32)>,
     limit: i32,
 ) -> Result<Vec<DefinitionSummaryRecord>, ApiError> {
     let conn = db::checkout(state).await?;
     let limit = i64::from(limit);
+    let (after_name, after_id) = match after {
+        Some((name, id)) => (Some(name.to_string()), id),
+        None => (None, 0),
+    };
     let rows = conn
         .query(
             &format!(
                 "{SUMMARY_SELECT} \
                  WHERE ($2::text IS NULL OR strpos(lower(d.name), lower($2::text)) > 0) \
                    AND ($5::bool OR NOT (my.id IS NOT NULL OR authored.id IS NOT NULL)) \
-                 ORDER BY lower(d.name), d.id OFFSET $3 LIMIT $4"
+                   AND ($6::text IS NULL OR (lower(d.name), d.id) > (lower($6::text), $7::int)) \
+                 ORDER BY lower(d.name), d.id LIMIT $3"
             ),
-            &[&user_id, &search, &offset, &limit, &include_mine],
+            &[
+                &user_id,
+                &search,
+                &limit,
+                &include_mine,
+                &after_name,
+                &after_id,
+            ],
         )
         .await
         .map_err(db::query_error)?;

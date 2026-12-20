@@ -60,10 +60,73 @@ pub struct ReadingListCblCandidatesResponse {
 }
 
 /// Opaque cursor for CBL candidates pagination.
+///
+/// `k` is the total-ordered key of the last served candidate:
+/// `(score desc, matched_input_count desc, source_coverage_percentage desc,
+/// list_name asc, list_id asc)`. The unique `list_id` tie-break makes the
+/// order total, so a row inserted between requests can never shift a row
+/// across the cursor. `d` requests the page before `k`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct CblCandidatesPageCursor {
     p: i64,
     s: i64,
+    k: Vec<String>,
+    #[serde(default)]
+    d: bool,
+}
+
+/// The exact order `compute_source_comparison` sorts candidates by, with the
+/// descending fields negated so ordinary ascending `Ord` matches the response.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct CandidateOrderKey {
+    neg_score: i32,
+    neg_matched_input_count: i32,
+    neg_source_coverage_percentage: i32,
+    list_name: String,
+    list_id: i32,
+}
+
+impl CandidateOrderKey {
+    fn of(candidate: &issue_identity::CblSourceComparisonMatch) -> Self {
+        Self {
+            neg_score: -candidate.score,
+            neg_matched_input_count: -candidate.matched_input_count,
+            neg_source_coverage_percentage: -candidate.source_coverage_percentage,
+            list_name: candidate.list_name.clone(),
+            list_id: candidate.list_id,
+        }
+    }
+
+    fn values(&self) -> Vec<String> {
+        vec![
+            (-self.neg_score).to_string(),
+            (-self.neg_matched_input_count).to_string(),
+            (-self.neg_source_coverage_percentage).to_string(),
+            self.list_name.clone(),
+            self.list_id.to_string(),
+        ]
+    }
+
+    fn parse(values: &[String]) -> Result<Self, ApiError> {
+        let invalid = || ApiError::BadRequest("Invalid CBL candidates page token".to_string());
+        if values.len() != 5 {
+            return Err(invalid());
+        }
+        let parse = |raw: &String| raw.parse::<i32>().map_err(|_| invalid());
+        Ok(Self {
+            neg_score: parse(&values[0])?
+                .checked_neg()
+                .ok_or_else(|| invalid())?,
+            neg_matched_input_count: parse(&values[1])?
+                .checked_neg()
+                .ok_or_else(|| invalid())?,
+            neg_source_coverage_percentage: parse(&values[2])?
+                .checked_neg()
+                .ok_or_else(|| invalid())?,
+            list_name: values[3].clone(),
+            list_id: parse(&values[4])?,
+        })
+    }
 }
 
 /// Pagination constants for CBL candidates.
@@ -317,7 +380,9 @@ pub async fn get_reading_list_cbl_candidates(
     let comparison =
         issue_identity::compute_source_comparison(&conn, &comparison_input, i64::MAX).await?;
 
-    // Paginate the ranked candidates.
+    // Paginate the ranked candidates with a keyset cursor. Ranking is computed
+    // in memory by the shared comparison, so the page is a bounded range over
+    // that ranked collection: never an offset skip.
     let all_candidates = comparison.candidates;
     let total = all_candidates.len() as i64;
     let total_pages = if total == 0 {
@@ -326,31 +391,49 @@ pub async fn get_reading_list_cbl_candidates(
         (total + page_size - 1) / page_size
     };
     let requested_page = cursor.as_ref().map_or(1, |c| c.p);
-    let effective_page = if total > 0 && requested_page > total_pages {
-        total_pages
-    } else {
-        requested_page
-    };
-    let offset = page_offset(effective_page, page_size)?;
+    let cursor_key = cursor
+        .as_ref()
+        .map(|c| CandidateOrderKey::parse(&c.k))
+        .transpose()?;
+    let backwards = cursor.as_ref().is_some_and(|c| c.d);
 
-    let candidates_page: Vec<issue_identity::CblSourceComparisonMatch> = all_candidates
+    let mut filtered: Vec<issue_identity::CblSourceComparisonMatch> = all_candidates
         .into_iter()
-        .skip(offset as usize)
-        .take(page_size as usize)
+        .filter(|candidate| match &cursor_key {
+            None => true,
+            Some(key) if backwards => CandidateOrderKey::of(candidate) < *key,
+            Some(key) => CandidateOrderKey::of(candidate) > *key,
+        })
         .collect();
+    let (candidates_page, has_next) = if backwards {
+        let start = filtered.len().saturating_sub(page_size as usize);
+        let page = filtered.split_off(start);
+        let has_next = !page.is_empty();
+        (page, has_next)
+    } else {
+        let has_next = filtered.len() > page_size as usize;
+        filtered.truncate(page_size as usize);
+        (filtered, has_next)
+    };
 
-    let next_page_token = (effective_page < total_pages).then(|| {
+    let next_page_token = candidates_page.last().filter(|_| has_next).map(|last| {
         encode_cbl_candidates_cursor(&CblCandidatesPageCursor {
-            p: effective_page + 1,
+            p: requested_page + 1,
             s: page_size,
+            k: CandidateOrderKey::of(last).values(),
+            d: false,
         })
     });
-    let previous_page_token = (effective_page > 1).then(|| {
-        encode_cbl_candidates_cursor(&CblCandidatesPageCursor {
-            p: effective_page - 1,
-            s: page_size,
-        })
-    });
+    let previous_page_token = candidates_page.first().filter(|_| requested_page > 1).map(
+        |first| {
+            encode_cbl_candidates_cursor(&CblCandidatesPageCursor {
+                p: requested_page - 1,
+                s: page_size,
+                k: CandidateOrderKey::of(first).values(),
+                d: true,
+            })
+        },
+    );
 
     Ok(Json(ReadingListCblCandidatesResponse {
         list_id,
@@ -362,12 +445,12 @@ pub async fn get_reading_list_cbl_candidates(
         input_ids,
         entries,
         candidates: candidates_page,
-        page: effective_page,
+        page: requested_page,
         page_size,
         total,
         total_pages,
-        has_next: effective_page < total_pages,
-        has_previous: effective_page > 1,
+        has_next,
+        has_previous: requested_page > 1,
         next_page_token,
         previous_page_token,
     }))
@@ -413,6 +496,7 @@ fn parse_cbl_candidates_cursor(
             "Invalid CBL candidates page token".to_string(),
         ));
     }
+    CandidateOrderKey::parse(&cursor.k)?;
     Ok(Some(cursor))
 }
 
@@ -429,13 +513,6 @@ fn decode_cbl_candidates_cursor(token: &str) -> Result<CblCandidatesPageCursor, 
         .map_err(|_| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))?;
     serde_json::from_slice(&bytes)
         .map_err(|_| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))
-}
-
-/// Calculate the SQL OFFSET for a 1-based page number.
-fn page_offset(page: i64, page_size: i64) -> Result<i64, ApiError> {
-    page.checked_sub(1)
-        .and_then(|value| value.checked_mul(page_size))
-        .ok_or_else(|| ApiError::BadRequest("Invalid CBL candidates page token".to_string()))
 }
 
 /// Same-path native contract document for the CBL candidates endpoint.
