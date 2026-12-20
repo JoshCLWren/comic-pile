@@ -19,7 +19,7 @@ The workflow listens for a direct `main` push and also retains factory-completio
 
 ### Factory merges and deployment wakeup
 
-Factory Ready Merge Drain and the fixed-model dispatcher's ready drain may merge only after the exact-head gates pass. Their shared dispatch helper calls `gh workflow run deploy-production.yml --ref main -f source=factory-merge` once after a run that actually merged a PR. Local/worker merges are also permitted by `docs/AUTONOMOUS_FACTORY_POLICY.md` only after the same gates.
+Factory Ready Merge Drain and the fixed-model dispatcher's ready drain may merge only after the gates on the current commit pass. Their shared dispatch helper calls `gh workflow run deploy-production.yml --ref main -f source=factory-merge` once after a run that actually merged a PR. Local/worker merges are also permitted by `docs/AUTONOMOUS_FACTORY_POLICY.md` only after the same gates.
 
 `Production Deploy Wakeup` observes completed Fixed Model Factory Entry runs and dispatches Deploy Production when `main` advanced while the worker ran. That HEAD comparison is trigger-dedup only: repo HEAD is never deployment evidence. Deployed-revision truth is owned by `deployed_revision_verdict` in `scripts/deployed_revision.py` (Vercel alias API = deployment truth, `/api/v2/health` build identity = content truth), consumed by both Deploy Production verification (`.github/scripts/verify_vercel_production.py`) and the release-recovery publication gate. The current wakeup workflow calls `gh workflow run` directly without `source=factory-merge`; Deploy Production therefore treats it as a manual force redeploy. This is a known integration discrepancy: the wakeup path does not use the shared helper's factory-merge input. Do not change the workflow or schedule as part of documentation repair; record and repair it through the existing authorized factory/automation process.
 
@@ -257,10 +257,10 @@ During an unsettled production rollout, pruning temporarily retains READY produc
 A real attempted release failure opens or refreshes one GitHub repair issue,
 including the failed run and step. Updates preserve active factory leases.
 The issue enters the ordinary factory queue as a critical `deploy-fix`; fixes
-retain normal exact-head CI and independent review requirements.
+retain normal CI on the current commit and independent review requirements.
 
 A failed release is reported as a reviewed `deploy-fix` repair issue. Repairs
-use the ordinary exact-head CI, independent review, and production deployment
+use the ordinary CI on the current commit, independent review, and production deployment
 gates; there is no red-deploy freeze or override path.
 Preflight publishes a run-attempt-specific `deployment-attempt-N` artifact with the
 selected checkout SHA before dependency setup. Recovery incidents use that evidence;

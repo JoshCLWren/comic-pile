@@ -18,7 +18,7 @@
  *   --ensure          What the frontend pnpm pre-hooks run (Node only): the
  *                     --types step, skipped when a stamp shows the outputs
  *                     already match the snapshot and generators.
- *   --check-contract  Exact-head drift guard (needs cargo). Regenerates the
+ *   --check-contract  Current-commit drift guard (needs cargo). Regenerates the
  *                     snapshot from Rust into a temporary directory, without
  *                     reading the tracked file, and fails unless the committed
  *                     snapshot matches byte for byte. Kept for deploy/local

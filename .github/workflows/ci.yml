@@ -151,7 +151,7 @@ jobs:
         with:
           python-version: '3.12'
       # #6751: the one committed API file is the snapshot
-      # frontend/src/generated/openapi.json. This job is its exact-head drift
+      # frontend/src/generated/openapi.json. This job is its current-commit drift
       # guard: it regenerates the snapshot from Rust exactly once, then every
       # later step compares or reads those outputs, so the Rust examples build
       # and run once per job instead of once per step. Frontend jobs render the
@@ -172,7 +172,7 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
         run: node scripts/generate_api_artifacts.mjs --generate-candidate "$RUNNER_TEMP/openapi.candidate.json"
-      - name: Exact-head API snapshot drift guard
+      - name: Current-commit API snapshot drift guard
         run: node scripts/generate_api_artifacts.mjs --compare-candidate "$RUNNER_TEMP/openapi.candidate.json"
       - name: Drift guard rejects an intentionally stale snapshot
         run: |

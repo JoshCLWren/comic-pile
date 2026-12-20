@@ -117,7 +117,7 @@ class RequiredRustGateTests(unittest.TestCase):
     """
 
     def test_native_suite_is_a_required_same_run_dependency(self) -> None:
-        """CI Summary must require this run's exact-head Rust suite."""
+        """CI Summary must require this run's current-commit Rust suite."""
         # Editing the Rust suite itself must force full CI, not the fast path.
         self.assertFalse(factory_only([".github/workflows/rust-roll.yml"]))
         workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
@@ -144,7 +144,7 @@ class RequiredRustGateTests(unittest.TestCase):
             summary,
         )
 
-        # A reusable same-run call with an exact-head checkout prevents an
+        # A reusable same-run call with a current-commit checkout prevents an
         # earlier green run at another SHA from authorizing this candidate.
         self.assertIn("workflow_call:", rust)
         self.assertIn("github.event.pull_request.head.sha || github.sha", rust)

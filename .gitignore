@@ -234,7 +234,7 @@ openapi.json
 
 # Factory Greptile outcome file (generated, never committed)
 .factory-greptile-outcomes.json
-# Factory acceptance record (regenerated per exact head, never committed)
+# Factory acceptance record (regenerated per current commit, never committed)
 FACTORY_ACCEPTANCE_V1.json
 docs/typing/mypy-inventory.json
 

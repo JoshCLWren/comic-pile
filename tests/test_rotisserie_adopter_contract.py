@@ -407,7 +407,7 @@ def test_check_completion_wakeup_coalesces_superseded_runs() -> None:
 
     The projection reads current check/lease state, so an older completion for
     the same PR is superseded by a newer one. Review-failure completions stay in
-    their own group and are not cancelled: they persist an exact-head cooldown
+    their own group and are not cancelled: they persist a cooldown for the current commit
     before waking. Other workflow_run consumers must not cancel side effects.
 
     The concurrency expressions are evaluated for concrete events, so flipping
@@ -417,7 +417,7 @@ def test_check_completion_wakeup_coalesces_superseded_runs() -> None:
     assert concurrency["queue"] == "single"
 
     # (workflow_run name, conclusion, PR, expected group, expected cancel).
-    # The durable exact-head cooldown is written only for a failed review run:
+    # The durable cooldown for the current commit is written only for a failed review run:
     # those runs are never cancelled and never share a group with state runs.
     cases = (
         ("PR-Agent Advisory Review", "failure", 42, "factory-check-projection-42-review-failure", False),

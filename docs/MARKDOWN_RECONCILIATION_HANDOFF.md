@@ -80,7 +80,7 @@ Checks actually run in this checkout:
 - `git diff --check` — clean.
 - Tree scope: this handoff, the seven corrected active documents, the `docs/README.md` navigation link, the Markdown guard extension, and focused documentation tests are the only files changed relative to the audited head. A temporary-index `git write-tree` plus `git merge-tree --write-tree` against that head exits 0 with no conflict sections, because the changes are documentation, validation and test files only.
 
-Not executed locally: `uv`-driven pytest, Ruff, ty, `bash scripts/lint.sh` (it exits early because Ruff is absent from this worker runtime), pnpm, a clean-checkout `make dev`/browser flow, and any credentialed production request. Exact-head CI and independent review remain required before delivery; this record does not claim either as complete.
+Not executed locally: `uv`-driven pytest, Ruff, ty, `bash scripts/lint.sh` (it exits early because Ruff is absent from this worker runtime), pnpm, a clean-checkout `make dev`/browser flow, and any credentialed production request. CI on the current commit and independent review remain required before delivery; this record does not claim either as complete.
 
 ## Remaining discrepancies (recorded, not changed here)
 
@@ -113,5 +113,5 @@ Carried forward from the PR #5759 handoff; these are outside the documentation-o
 | Reading/Roll/ComicVine | `docs/READING_LIST_RUNTIME.md`, `docs/COMICVINE_RUNTIME_FALLBACK.md`, reconciled by PRs #5759 and #5846 |
 | Factory guidance | `AGENTS.md`, `docs/AUTONOMOUS_FACTORY_POLICY.md`, `docs/ISSUE_EXECUTION_PROTOCOL.md`, `docs/FACTORY_GITHUB_VISIBILITY.md` |
 | Links, anchors, code paths | `scripts/check_markdown_docs.py`, `scripts/check_doc_code_paths.mjs`, PR #5827 |
-| Validation | Commands and results in A28 above; exact-head CI and independent review still gated |
+| Validation | Commands and results in A28 above; CI on the current commit and independent review still gated |
 | Delivery handoff | This record plus the pull-request body; no policy, automation or production change |
