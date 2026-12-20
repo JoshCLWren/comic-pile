@@ -2,7 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Controls } from '../components/AmbientCoverWall'
 
-describe('Roll cover controls', () => {
+// #7536: the Roll Ready wall no longer renders this controls trio; the
+// component remains in use by the compact gallery surfaces, where it still
+// needs visible action labels instead of icon-only buttons.
+describe('Ambient cover controls', () => {
   it('shows what each action affects without relying on icons or hover', () => {
     const props = {
       isPlaying: true, isExplicitlyPaused: false, controlsId: 'stage-cover-controls',

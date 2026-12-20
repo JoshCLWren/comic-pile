@@ -24,9 +24,7 @@ const scenes = ['First Creator', 'Second Creator'].map((displayName, index) => (
 }))
 
 for (const viewport of viewports) {
-  test(`#7536: creator controls explain their actions on a delayed Roll at ${viewport.width}px`, async ({ page }) => {
-    // The audit project defaults to reduced motion, which starts this slideshow paused.
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
+  test(`#7536: the Ready wall keeps prev/pause/next off screen and offers one labelled Browse the pool control at ${viewport.width}px`, async ({ page }) => {
     await page.route('https://cdn.example.test/covers/**', (route) => route.fulfill({
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#334455"/></svg>',
@@ -35,13 +33,20 @@ for (const viewport of viewports) {
     const wall = page.getByTestId('creator-showcase-wall')
     const meta = wall.getByTestId('creator-showcase-meta')
     const die = page.getByTestId('main-die-3d')
-    const prev = wall.getByRole('button', { name: 'Previous creator' })
-    const next = wall.getByRole('button', { name: 'Next creator' })
-    const toggle = wall.getByTestId('showcase-toggle')
     await expect(meta).toContainText('First Creator')
-    await expect(prev.getByText('Previous creator', { exact: true })).toBeVisible()
-    await expect(toggle.getByText('Pause slideshow', { exact: true })).toBeVisible()
-    await expect(next.getByText('Next creator', { exact: true })).toBeVisible()
+
+    // Approved spec v1 (issue 7496 comment 7888854041), State 1 Ready:
+    // "Not on screen: ... ‹ ⏸ › controls". Issue 7536 allows "a clearly
+    // labelled 'Browse the pool' control" instead, so that is the only one.
+    for (const name of ['Previous creator', 'Pause slideshow', 'Play slideshow', 'Next creator']) {
+      await expect(wall.getByRole('button', { name })).toHaveCount(0)
+    }
+    const browse = wall.getByRole('button', { name: 'Browse the pool' })
+    await expect(browse).toHaveCount(1)
+    const browseBox = await browse.boundingBox()
+    expect(browseBox).not.toBeNull()
+    expect(browseBox!.x).toBeGreaterThanOrEqual(0)
+    expect(browseBox!.x + browseBox!.width).toBeLessThanOrEqual(viewport.width)
 
     let offers = 0
     let releaseOffer!: () => void
@@ -57,21 +62,8 @@ for (const viewport of viewports) {
     })
 
     try {
-      const bounds = () => Promise.all([prev, toggle, next, die].map((target) => target.boundingBox()))
-      const readyBounds = await bounds()
-      expect(readyBounds.every((box) => box !== null)).toBe(true)
-      for (const box of readyBounds.slice(0, 3)) {
-        expect(box!.x).toBeGreaterThanOrEqual(0)
-        expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width)
-      }
-
-      await toggle.click()
-      await expect(toggle.getByText('Play slideshow', { exact: true })).toBeVisible()
-      await next.click()
+      await browse.click()
       await expect(meta).toContainText('Second Creator')
-      await prev.click()
-      await expect(meta).toContainText('First Creator')
-      expect(await bounds()).toEqual(readyBounds)
       expect(offers).toBe(0)
 
       const request = page.waitForRequest((value) =>
@@ -80,9 +72,7 @@ for (const viewport of viewports) {
       await die.click()
       await request
       await expect(wall).toBeVisible()
-      await expect(prev).toBeVisible()
-      await expect(next).toBeVisible()
-      await expect(toggle.getByText('Play slideshow', { exact: true })).toBeVisible()
+      await expect(browse).toBeVisible()
       await expect(page.locator('#rating-input')).toBeHidden()
 
       releaseOffer()

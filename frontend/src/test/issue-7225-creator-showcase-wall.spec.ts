@@ -271,7 +271,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     })
 
     const dieBefore = await page.locator('#main-die-3d').boundingBox()
-    await wall.getByTestId('showcase-next').click()
+    await wall.getByTestId('showcase-browse').click()
     await expect(wall.getByRole('link', { name: 'Creator B' })).toBeVisible()
     await expect(meta).toContainText('Creator B · Writer / Artist')
     await expect(meta).toContainText('Avg 4.2/5 · 15 rated comics')
@@ -285,7 +285,7 @@ test.describe('Creator showcase wall (#7225)', () => {
       contentType: 'image/png',
     })
 
-    await wall.getByTestId('showcase-next').click()
+    await wall.getByTestId('showcase-browse').click()
     await expect(wall.getByRole('link', { name: 'Creator C' })).toBeVisible()
     const c = await readCommitted(page)
     expect(c.tiles.length).toBeLessThanOrEqual(64)
@@ -328,7 +328,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     await expect(meta).toContainText('Alan Moore · Writer / Artist')
     await expect(meta).toContainText('Avg 4.8/5 · 56 rated comics')
     await expect(meta).toContainText('Your ratings of these comics')
-    await wall.getByTestId('showcase-next').click()
+    await wall.getByTestId('showcase-browse').click()
     await expect(wall.getByRole('link', { name: 'Cover Artist' })).toBeVisible()
     await expect(meta).toContainText('Cover Artist · Cover artist')
   })
@@ -346,7 +346,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     await expect(wall.getByRole('link', { name: 'Creator A' })).toBeVisible()
     await expect(wall.locator('[data-testid="ambient-cover-tile"]').first()).toBeVisible()
     const a = await readCommitted(page)
-    await wall.getByTestId('showcase-next').click()
+    await wall.getByTestId('showcase-browse').click()
     await expect(wall.getByTestId('creator-exhibit-staging')).toHaveCount(1)
     await expect(wall.getByRole('link', { name: 'Creator A' })).toBeVisible()
     await expect(wall.getByRole('link', { name: 'Creator B' })).toHaveCount(0)
@@ -374,7 +374,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     await expect(wall.getByRole('link', { name: 'Creator A' })).toBeVisible()
     await expect(wall.locator('[data-testid="ambient-cover-tile"]').first()).toBeVisible()
     const a = await readCommitted(page)
-    await wall.getByTestId('showcase-next').click()
+    await wall.getByTestId('showcase-browse').click()
     // Wait for both failed covers to be requested, then for the skipped scene
     // to leave staging: the real signal that the six-cover floor rejected it.
     await expect
@@ -391,7 +391,7 @@ test.describe('Creator showcase wall (#7225)', () => {
     expect((await readCommitted(page)).tiles).toEqual(a.tiles)
   })
 
-  test('phone Roll keeps the creator wall, controls and die geometry without overflow', async ({ page }) => {
+  test('phone Roll keeps the creator wall, browse control and die geometry without overflow', async ({ page }) => {
     await installCoverRoutes(page)
     await openRollPage(page, { width: 390, height: 844 }, { value: 20 }, {
       showcase: makeShowcase([SCENE_A, SCENE_B]),
@@ -399,12 +399,14 @@ test.describe('Creator showcase wall (#7225)', () => {
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall.getByRole('link', { name: 'Creator A' })).toBeVisible()
     const dieBefore = await page.locator('#main-die-3d').boundingBox()
-    await wall.getByTestId('showcase-next').click()
+    await wall.getByTestId('showcase-browse').click()
     await expect(wall.getByRole('link', { name: 'Creator B' })).toBeVisible()
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391)
-    await expect(wall.getByTestId('showcase-prev')).toBeVisible()
-    await expect(wall.getByTestId('showcase-toggle')).toBeVisible()
-    await expect(wall.getByTestId('showcase-next')).toBeVisible()
+    // #7536: prev/pause/next are off the Ready screen; only the single
+    // labelled browse control remains.
+    await expect(wall.getByTestId('showcase-browse')).toBeVisible()
+    await expect(wall.getByTestId('showcase-prev')).toHaveCount(0)
+    await expect(wall.getByTestId('showcase-toggle')).toHaveCount(0)
   })
 })

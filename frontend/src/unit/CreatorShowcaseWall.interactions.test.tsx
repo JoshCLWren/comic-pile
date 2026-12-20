@@ -167,30 +167,23 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
   })
 
-  it('supports rapid next/previous and manual advance while explicitly paused', async () => {
+  it('supports rapid browsing and wraps the pool', async () => {
+    // #7536: the Ready wireframe keeps prev/pause/next off screen. The single
+    // allowed "Browse the pool" control advances the slideshow; the pause
+    // semantics it used to expose live in useShowcaseSlideshow.test.tsx.
     vi.useFakeTimers()
     renderWall(makeShowcase([SCENE_A, SCENE_B, SCENE_C]))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('link', { name: 'Creator C' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Previous creator' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }))
-    act(() => {
-      vi.advanceTimersByTime(30000)
-    })
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
-    await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator C' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Play slideshow' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
   })
 
   it('pauses on hover and focus and resumes after leaving', async () => {
@@ -231,7 +224,7 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
       vi.advanceTimersByTime(30000)
     })
     expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
     expect(screen.getByTestId('ambient-cover-canvas')).not.toHaveClass('creator-exhibit-enter')

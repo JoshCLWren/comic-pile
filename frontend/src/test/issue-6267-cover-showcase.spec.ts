@@ -247,11 +247,9 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     ]
 
     const dieBefore = await page.locator('#main-die-3d').boundingBox()
-    const controls = [
-      wall.getByTestId('showcase-prev'),
-      wall.getByTestId('showcase-toggle'),
-      wall.getByTestId('showcase-next'),
-    ]
+    // #7536: prev/pause/next are off the Ready screen; the single labelled
+    // browse control replaces them.
+    const controls = [wall.getByTestId('showcase-browse')]
     const before = await Promise.all(controls.map((control) => control.boundingBox()))
     const metaBox = await meta.boundingBox()
     const foreground = [
@@ -262,7 +260,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
       for (const other of reserved) expect(intersects(box, other)).toBe(false)
     }
 
-    await controls[2]!.click()
+    await controls[0]!.click()
     await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
     await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toHaveCount(0)
     await expect(meta).toContainText('Jeff Lemire · Writer')
@@ -276,12 +274,8 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     expect(after).toEqual(before)
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
 
-    await controls[0]!.click()
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
-    await expect(meta).toContainText('Avg 9.2/5 · 14 rated comics')
-    await expect(issueList).toContainText('Daredevil #1, rated 9.5')
-    await expect(issueList).not.toContainText('Animal Man')
-    expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
+    // #7536 removes the reverse/pause controls, so the prior scene has no
+    // on-screen way back; the browse control's stable box is asserted above.
 
     await page.waitForTimeout(1500)
     expect(showcaseRequests).toHaveLength(1)
@@ -329,7 +323,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     await assertNoHorizontalOverflow(page)
 
     const dieBefore = await page.locator('#main-die-3d').boundingBox()
-    await wall.getByTestId('showcase-next').click()
+    await wall.getByTestId('showcase-browse').click()
     await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
     await assertNoHorizontalOverflow(page)
