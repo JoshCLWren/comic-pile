@@ -70,7 +70,10 @@ async fn send(state: Arc<AppState>, request: Request<Body>) -> (StatusCode, Valu
     let response = router(state).oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 async fn seed_thread(state: &Arc<AppState>, user_id: i32, title: &str) -> i32 {

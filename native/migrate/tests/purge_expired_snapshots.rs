@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! DB-backed regression for the #7588 snapshot purge migration
-//! (`U1797791714__purge_expired_snapshots`): every expired row and every
+//! (`U1797795459__purge_expired_snapshots`): every expired row and every
 //! retired `session_start`/`legacy_full` row is deleted, live `delta` evidence
 //! survives, and a re-run is a no-op because refinery records the version.
 //!
@@ -153,10 +153,7 @@ async fn purge_keeps_only_unexpired_delta_evidence() {
         )
         .await
         .unwrap();
-    let remaining: Vec<(i32, String)> = rows
-        .iter()
-        .map(|row| (row.get(0), row.get(1)))
-        .collect();
+    let remaining: Vec<(i32, String)> = rows.iter().map(|row| (row.get(0), row.get(1))).collect();
     assert_eq!(
         remaining,
         vec![(758806, "delta".to_string())],
@@ -168,7 +165,10 @@ async fn purge_keeps_only_unexpired_delta_evidence() {
     let mut runner = Runner::new(&all);
     runner.set_migration_table_name("public.refinery_schema_history");
     let replay = runner.run_async(&mut client).await.unwrap();
-    assert!(replay.applied_migrations().is_empty(), "a re-run is a no-op");
+    assert!(
+        replay.applied_migrations().is_empty(),
+        "a re-run is a no-op"
+    );
     let count: i64 = client
         .query_one("SELECT count(*) FROM public.snapshots", &[])
         .await
