@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { openRollPage } from './rollStageFixtures'
 
 const OFFER = '**/api/v2/roll/offer'
@@ -23,6 +23,13 @@ const scenes = ['First Creator', 'Second Creator'].map((displayName, index) => (
   })),
 }))
 
+function documentBounds(target: Locator) {
+  return target.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return { x: x + window.scrollX, y: y + window.scrollY, width, height }
+  })
+}
+
 for (const viewport of viewports) {
   test(`#7536: the Ready wall keeps prev/pause/next off screen and offers one labelled Browse the pool control at ${viewport.width}px`, async ({ page }) => {
     await page.route('https://cdn.example.test/covers/**', (route) => route.fulfill({
@@ -41,12 +48,14 @@ for (const viewport of viewports) {
     for (const name of ['Previous creator', 'Pause slideshow', 'Play slideshow', 'Next creator']) {
       await expect(wall.getByRole('button', { name })).toHaveCount(0)
     }
-    const browse = wall.getByRole('button', { name: 'Browse the pool' })
-    await expect(browse).toHaveCount(1)
-    const browseBox = await browse.boundingBox()
-    expect(browseBox).not.toBeNull()
-    expect(browseBox!.x).toBeGreaterThanOrEqual(0)
-    expect(browseBox!.x + browseBox!.width).toBeLessThanOrEqual(viewport.width)
+    const browse = wall.getByRole('button', { name: 'Browse the pool', exact: true })
+    await expect(wall.getByRole('button')).toHaveCount(1)
+    await expect(browse).toBeVisible()
+    await expect(die).toBeVisible()
+    const browseBounds = await documentBounds(browse)
+    const dieBounds = await documentBounds(die)
+    expect(browseBounds.x).toBeGreaterThanOrEqual(0)
+    expect(browseBounds.x + browseBounds.width).toBeLessThanOrEqual(viewport.width)
 
     let offers = 0
     let releaseOffer!: () => void
@@ -64,13 +73,15 @@ for (const viewport of viewports) {
     try {
       await browse.click()
       await expect(meta).toContainText('Second Creator')
+      expect(await documentBounds(browse)).toEqual(browseBounds)
+      expect(await documentBounds(die)).toEqual(dieBounds)
       expect(offers).toBe(0)
 
       const request = page.waitForRequest((value) =>
         value.method() === 'POST' && new URL(value.url()).pathname === '/api/v2/roll/offer',
       )
       await die.click()
-      await request
+      const offer = await request
       await expect(wall).toBeVisible()
       await expect(browse).toBeVisible()
       await expect(page.locator('#rating-input')).toBeHidden()
@@ -79,6 +90,12 @@ for (const viewport of viewports) {
       await expect(page.locator('#rating-input')).toBeVisible()
       await expect(wall).toBeHidden()
       expect(offers).toBe(1)
+      // Measure the fetch from the page's clock; runner polling and render time
+      // do not count toward the injected offer latency.
+      await expect.poll(() => page.evaluate((url) => {
+        const entry = performance.getEntriesByName(url, 'resource').at(-1)
+        return entry instanceof PerformanceResourceTiming ? entry.responseEnd - entry.startTime : 0
+      }, offer.url())).toBeGreaterThanOrEqual(OFFER_DELAY_MS)
     } finally {
       releaseOffer()
     }
