@@ -3,8 +3,6 @@ import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 
-test.use({ video: 'on' })
-
 const issues = Array.from({ length: 6 }, (_, index) => ({
   issue_id: index + 1,
   issue_number: String(index + 1),
@@ -47,7 +45,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(scrim).toHaveCSS('pointer-events', 'none')
     const die = page.locator('#main-die-3d')
     await expect(die).toHaveCSS('backdrop-filter', 'none')
-    await die.click()
+    await Promise.all([
+      page.waitForResponse((response) =>
+        new URL(response.url()).pathname === '/api/v2/roll/offer' &&
+        response.request().method() === 'POST' && response.ok(),
+      ),
+      die.click(),
+    ])
     await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', { timeout: 15000 })
   })
 }
