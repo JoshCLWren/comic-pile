@@ -191,6 +191,12 @@ afterEach(() => {
 })
 
 describe('RollPage post-rate copy prompt', () => {
+  function pickRating(value = '4') {
+    fireEvent.change(screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5'), {
+      target: { value },
+    })
+  }
+
   it('shows a copy prompt after rating and copies the title + issue string', async () => {
     const user = userEvent.setup()
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
@@ -241,6 +247,7 @@ describe('RollPage post-rate copy prompt', () => {
     renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
+    pickRating()
     await userEvent.click(screen.getByTestId('save-and-continue'))
 
     await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
@@ -254,6 +261,7 @@ describe('RollPage post-rate copy prompt', () => {
     renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
+    pickRating()
     await user.click(screen.getByTestId('save-and-continue'))
 
     await waitFor(() => expect(screen.getByTestId('last-read-strip')).toBeInTheDocument())
@@ -266,6 +274,7 @@ describe('RollPage post-rate copy prompt', () => {
     renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
+    pickRating()
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
 
@@ -278,6 +287,7 @@ describe('RollPage post-rate copy prompt', () => {
     renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
+    pickRating()
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
 
@@ -293,6 +303,7 @@ describe('RollPage post-rate copy prompt', () => {
     renderRollPage()
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 
+    pickRating()
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
 

@@ -433,6 +433,7 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Saga')
     // Saving through the rating transition is the real metadata refresh: the
     // rate response carries the next unread issue and the workspace stays usable.
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
   })
@@ -587,6 +588,7 @@ describe('RollPage parent handlers', () => {
     await waitFor(() => expect(patches()).toHaveLength(2))
     enterPendingRating()
     await waitRating()
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
     expect(errorSpy).toHaveBeenCalled()
@@ -822,6 +824,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     enterPendingRating({ issuesRemaining: 0 })
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
     expect(rateCalls()).toHaveLength(1)
@@ -833,6 +836,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     enterPendingRating({ totalIssues: null })
     await waitRating()
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     expect(await screen.findByTestId('simple-migration-dialog')).toBeInTheDocument()
     const eligibleBefore = transport.calls('GET /api/v2/roll/eligible-issue-ids').length
@@ -856,6 +860,7 @@ describe('RollPage parent handlers', () => {
     enterPendingRating()
     await waitRating()
     const ledgerBefore = transport.ledger.requests().length
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
     expect(rateCalls()).toHaveLength(1)
@@ -905,6 +910,7 @@ describe('RollPage parent handlers', () => {
     seedPending({ threadId: 1, title: 'Pending Saga', issueId: 101, result: 4, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '4', nextIssueId: 201, nextIssueNumber: '5' })
     renderRollPage()
     await waitRating()
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
   })
@@ -920,6 +926,7 @@ describe('RollPage parent handlers', () => {
     await waitRating()
     expect(await screen.findByText('Complete pending')).toBeInTheDocument()
     expect(screen.getByText(/#4|issue 4/i)).toBeInTheDocument()
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
     expect(rateCalls()).toHaveLength(1)
@@ -932,6 +939,7 @@ describe('RollPage parent handlers', () => {
     await waitRating()
     // Without an issue id to rate, Save cannot commit: the rating workspace
     // stays available instead of being silently dismissed.
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
     expect(rateCalls()).toEqual([])
@@ -957,6 +965,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     enterPendingRating()
     await waitRating()
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
     expect(rateCalls()).toHaveLength(1)
@@ -1018,6 +1027,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     enterPendingRating()
     await waitRating()
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
     // A committed save anchors instantly so the first visible Roll frame is

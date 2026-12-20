@@ -201,6 +201,8 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await page.getByTestId('main-die-3d').click()
       await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
+      // A fresh rating starts empty (#7506): pick one before saving.
+      await page.locator('#rating-input').press('ArrowRight')
 
       // Optional Rate detail makes the workspace taller than 1440x900 so the
       // desktop bounded scroller (and #root on mobile) can hold a real offset.
@@ -252,6 +254,8 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
     await expect(page.getByTestId('roll-stage')).toBeVisible()
     await page.getByTestId('main-die-3d').click()
     await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
+    // A fresh rating starts empty (#7506): pick one before saving.
+    await page.locator('#rating-input').press('ArrowRight')
 
     await page.getByRole('button', { name: 'Show context' }).click()
     await page.getByRole('button', { name: 'Show boundaries' }).click()
