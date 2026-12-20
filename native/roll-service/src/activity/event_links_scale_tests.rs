@@ -30,14 +30,26 @@ async fn activity_page_at_scale_does_not_scan_rolls_per_snooze() {
                1, 6, 8, 10, 100000 + g,
                json_build_object('dice_command_key', 'scale-offer-' || g || '-snooze')
           FROM generate_series(1, 400) g;
-        -- The bulk seed above bypasses autovacuum; without fresh statistics the
-        -- planner estimates each CTE at one row and nested-loops the page over
-        -- millions of join pairs. Analyze the fixture so the timing measures the
-        -- query, not a stale estimate.
-        ANALYZE events;
         "#,
     )
     .await;
+    // The bulk seed above bypasses autovacuum, and the DML-only test role
+    // cannot ANALYZE a table it does not own (PostgreSQL only warns and skips
+    // it): without fresh statistics the planner estimates each CTE at one row
+    // and nested-loops the page over millions of join pairs. Analyze as the
+    // schema owner so the timing measures the query, not a stale estimate.
+    let (admin, admin_connection) =
+        tokio_postgres::connect(&crate::test_support::process_admin_url(), tokio_postgres::NoTls)
+            .await
+            .expect("admin connection");
+    tokio::spawn(async move {
+        let _ = admin_connection.await;
+    });
+    admin
+        .batch_execute("ANALYZE events")
+        .await
+        .expect("analyze events");
+    drop(admin);
     let connection = db::checkout(&state).await.expect("test connection");
     let after: Option<DateTime<Utc>> = None;
     let after_id: Option<i32> = None;
