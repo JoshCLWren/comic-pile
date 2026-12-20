@@ -210,7 +210,7 @@ export function DecisionCard({
         </div>
         {onReroll && (
           <p id={snoozeDescriptionId} className="text-xs text-[var(--theme-text-muted)]">
-            Snoozing leaves this series out of rolls for the rest of this reading period.
+            This series stays out of rolls until tomorrow.
           </p>
         )}
       </div>

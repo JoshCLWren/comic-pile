@@ -306,7 +306,7 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(onSubmitRating).toHaveBeenCalledWith(false)
 
     const snooze = screen.getByRole('button', { name: 'Snooze & roll again' })
-    expect(snooze).toHaveAccessibleDescription('Snoozing leaves this series out of rolls for the rest of this reading period.')
+    expect(snooze).toHaveAccessibleDescription('This series stays out of rolls until tomorrow.')
     await user.click(snooze)
     expect(onReroll).toHaveBeenCalled()
 
