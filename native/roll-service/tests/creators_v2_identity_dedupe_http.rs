@@ -118,6 +118,39 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str) -> i32 {
     .get(0)
 }
 
+/// An owned but not-yet-read issue, the shape release adoption creates.
+async fn unread_issue(conn: &Conn, thread_id: i32, number: &str) -> i32 {
+    conn.query_one(
+        "INSERT INTO issues (thread_id, issue_number, status, created_at, position) \
+         VALUES ($1, $2, 'unread', NOW(), $3) RETURNING id",
+        &[&thread_id, &number, &1],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+/// Shared catalog row whose canonical identity is the ComicVine issue.
+async fn catalog_issue(conn: &Conn, identity_id: i32) -> i64 {
+    conn.query_one(
+        "INSERT INTO catalog_issues (canonical_external_identity_id, created_at, updated_at) \
+         VALUES ($1, NOW(), NOW()) RETURNING id",
+        &[&identity_id],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+async fn link_catalog(conn: &Conn, issue_id: i32, catalog_issue_id: i64) {
+    conn.execute(
+        "UPDATE issues SET catalog_issue_id = $1 WHERE id = $2",
+        &[&catalog_issue_id, &issue_id],
+    )
+    .await
+    .unwrap();
+}
+
 /// One ComicVine issue identity credited to the same writer in every copy.
 async fn identity(conn: &Conn, external_id: &str) -> i32 {
     let credits = json!([{"id": 42534, "name": "Todd Dezago", "role": "writer"}]);
@@ -288,6 +321,82 @@ async fn rated_duplicate_evidence_is_carried_to_canonical() {
     assert_eq!(issue_ids(&body, "rated_issues"), vec![canonical as i64]);
     assert_eq!(body["coverage"]["rated_issues_total"], 1);
     assert_eq!(body["coverage"]["read_unrated_issues_total"], 0);
+}
+
+/// #7630: a release-adopted copy can carry only the shared catalog link
+/// (`issues.catalog_issue_id` -> `catalog_issues.canonical_external_identity_id`)
+/// instead of a direct ComicVine mapping. It is still the same comic as the
+/// directly mapped owned copy, so the creator page shows one row: the rating
+/// and read state are carried to the canonical issue, which is never listed as
+/// both "read, not rated" and "upcoming".
+#[tokio::test]
+async fn catalog_linked_copy_is_the_same_comic() {
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-7630-catalog").await;
+    let conn = state.pool.get().await.unwrap();
+
+    let shared_thread = thread(&conn, user_id, "Tom Strong").await;
+    let shared = identity(&conn, "cv-tom-strong-3").await;
+    // The release-adopted copy is older, so it is the surviving canonical row.
+    let release = unread_issue(&conn, shared_thread, "3").await;
+    let catalog = catalog_issue(&conn, shared).await;
+    link_catalog(&conn, release, catalog).await;
+    // The owned copy is the one the reader actually read and rated.
+    let owned = issue(&conn, shared_thread, "3").await;
+    map_identity(&conn, owned, shared).await;
+    rate(&conn, user_id, shared_thread, owned, 3.5).await;
+
+    let body = detail(&state, &token, &csrf).await;
+    assert_eq!(body["summary"]["ratings_count"], 1, "{body:?}");
+    assert_eq!(body["summary"]["read_unrated_count"], 0, "{body:?}");
+    assert_eq!(body["summary"]["upcoming_count"], 0, "{body:?}");
+    assert_eq!(
+        issue_ids(&body, "rated_issues"),
+        vec![release as i64],
+        "{body:?}"
+    );
+    assert_eq!(body["rated_issues"][0]["effective_rating"], 3.5, "{body:?}");
+    assert_eq!(body["rated_issues"][0]["status"], "read", "{body:?}");
+    assert!(
+        issue_ids(&body, "read_unrated_issues").is_empty(),
+        "{body:?}"
+    );
+    assert!(issue_ids(&body, "upcoming_issues").is_empty(), "{body:?}");
+    assert_eq!(body["coverage"]["rated_issues_total"], 1, "{body:?}");
+    assert_eq!(
+        body["coverage"]["read_unrated_issues_total"], 0,
+        "{body:?}"
+    );
+}
+
+/// #7630: one issue is one row. An unread issue that already carries a rating
+/// is listed under Rated with its true unread state, not repeated as Upcoming.
+#[tokio::test]
+async fn unread_rated_issue_is_listed_once() {
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-7630-partition").await;
+    let conn = state.pool.get().await.unwrap();
+
+    let rated_thread = thread(&conn, user_id, "Supreme").await;
+    let rated = unread_issue(&conn, rated_thread, "63").await;
+    map_identity(&conn, rated, identity(&conn, "cv-supreme-63").await).await;
+    rate(&conn, user_id, rated_thread, rated, 3.5).await;
+
+    let upcoming_thread = thread(&conn, user_id, "Supreme").await;
+    let upcoming = unread_issue(&conn, upcoming_thread, "64").await;
+    map_identity(&conn, upcoming, identity(&conn, "cv-supreme-64").await).await;
+
+    let body = detail(&state, &token, &csrf).await;
+    assert_eq!(
+        issue_ids(&body, "rated_issues"),
+        vec![rated as i64],
+        "{body:?}"
+    );
+    assert_eq!(body["rated_issues"][0]["status"], "unread", "{body:?}");
+    assert_eq!(
+        issue_ids(&body, "upcoming_issues"),
+        vec![upcoming as i64],
+        "{body:?}"
+    );
+    assert_eq!(body["summary"]["upcoming_count"], 1, "{body:?}");
 }
 
 /// Deduplication is by confirmed identity only: two different ComicVine issues

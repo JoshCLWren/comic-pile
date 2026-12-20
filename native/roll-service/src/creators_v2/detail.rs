@@ -149,10 +149,15 @@ pub(super) fn build_detail(
         if rated {
             headline_rated.insert(issue_id);
         }
-        if issue.status == "read" && !library.ratings.contains_key(&issue_id) {
+        // One row per issue: an issue is listed once, in precedence order
+        // rated > read-not-rated > upcoming. A rated issue owns its row (the
+        // row still carries its true read state), so an unread rated issue is
+        // never repeated under Upcoming.
+        let unrated = !library.ratings.contains_key(&issue_id);
+        if issue.status == "read" && unrated {
             read_unrated.insert(issue_id);
         }
-        if issue.status == "unread" {
+        if issue.status == "unread" && unrated {
             upcoming.insert(issue_id);
         }
     }

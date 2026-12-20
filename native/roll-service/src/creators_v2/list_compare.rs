@@ -45,6 +45,9 @@ pub(super) fn summary_item(
                 && !library.ratings.contains_key(id)
         })
         .count() as i64;
+    // Same one-row-per-issue precedence as creator detail (#7630): a rated
+    // unread issue is reported by the rating collections, not repeated as
+    // upcoming.
     let upcoming = attribution
         .issue_ids
         .iter()
@@ -53,6 +56,7 @@ pub(super) fn summary_item(
                 .issue(**id)
                 .map(|issue| issue.status == "unread")
                 .unwrap_or(false)
+                && !library.ratings.contains_key(id)
         })
         .count() as i64;
     CreatorSummaryItem {
