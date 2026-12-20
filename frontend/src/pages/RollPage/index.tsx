@@ -137,7 +137,9 @@ export default function RollPage() {
   // ordered thread ids for the current die, with the browser snooze cookie
   // passed exactly as Roll's offer sends it.
   const browserSnoozedThreadIds = readRollSnoozes()
-  const eligibleRead = useRollEligibleIssueIds(browserSnoozedThreadIds)
+  // The hook reads the same browser snooze cookie at request time, so every
+  // consumer shares one canonical pool query (#7492).
+  const eligibleRead = useRollEligibleIssueIds()
   const scopedEligibleIssueIds = eligibleRead.data
   // All-blocked empty state (#6156): name the first readable comic and its
   // blocker from one bounded Queue page and boundary batch, only while blocked.

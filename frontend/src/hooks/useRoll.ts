@@ -39,7 +39,7 @@ export function useRoll(api?: RollApi) {
   const mutation = useMutation({
     mutationFn: (expectedPendingThreadId?: number) =>
       offerWithLostResponseReplay(() => rollApiInstance.roll(expectedPendingThreadId)),
-    onSuccess: (response, expectedPendingThreadId) => {
+    onSuccess: (response) => {
       // Roll Again commits the stepped die; publish it before the refetch so a
       // slow or failed die-state read can never show the pre-roll die (#6029).
       applyCommittedRollDie(queryClient, response.die_size)
@@ -53,11 +53,11 @@ export function useRoll(api?: RollApi) {
       if (passedSeries == null) markRollSilentRefresh(queryClient)
       // The Rust offer moves the event-derived die and pending pointer, so the
       // retained bootstrap projection must refresh instead of showing the
-      // pre-roll die until the next navigation.
-      const refresh = invalidateAfterRollDieModeUpdate(queryClient)
-      // A fresh tap lands from its frozen faces and the committed response.
-      // Only a passed series needs to wait for the changed pool.
-      return expectedPendingThreadId != null || passedSeries != null ? refresh : undefined
+      // pre-roll die until the next navigation. The landed comic renders from
+      // the committed response; the refresh reconciles in the background and
+      // never delays the result (#7492). Its query error state is Roll's retry
+      // surface, so the background rejection adds nothing here.
+      void invalidateAfterRollDieModeUpdate(queryClient).catch(() => undefined)
     },
   })
 
@@ -129,9 +129,13 @@ export function useReroll(api?: RollApi) {
   const mutation = useMutation({
     mutationFn: (expectedPendingThreadId?: number) =>
       offerWithLostResponseReplay(() => rollApiInstance.reroll(expectedPendingThreadId)),
-    onSuccess: async (response) => {
+    onSuccess: (response) => {
       applyCommittedRollDie(queryClient, response.die_size)
-      await invalidateAfterRollDieModeUpdate(queryClient)
+      // Roll Again's next comic renders from the offer response; the scoped
+      // pool reads reconcile in the background instead of holding the landing
+      // sequence for seconds (#7492). A failed read stays visible through the
+      // query error state Roll already retries from.
+      void invalidateAfterRollDieModeUpdate(queryClient).catch(() => undefined)
     },
   })
 
