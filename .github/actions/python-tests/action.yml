@@ -10,9 +10,15 @@ runs:
     # pyproject.toml, so a new test file or test directory runs here with no
     # workflow edit. Before this step 18 test files ran in no workflow, and two
     # of them were red on main unnoticed.
+    # Each --ignore file needs a tool that another required job installs, and
+    # that job runs it: the Rotisserie overlay (workflow-guards) and the pinned
+    # Vale binary (docs-code-paths). tests/test_python_tests_action.py checks it.
     - name: Run every collected Python test
       shell: bash
-      run: uv run --frozen python -m pytest -q --no-cov
+      run: >-
+        uv run --frozen python -m pytest -q --no-cov
+        --ignore=tests/test_rotisserie_factory_boundary.py
+        --ignore=tests/test_ste_tier1_text.py
       # The CI checkout is shallow and has no origin/main. The File Size job
       # owns the PR-against-main ratchet, so here the file-size test checks
       # the tree against its own records, as file-size-lower.yml does.
