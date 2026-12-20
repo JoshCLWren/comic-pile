@@ -13,15 +13,15 @@ import type {
 const LIMIT_COPY =
   'Following a volume adds its issues after ComicVine reports their release date. It does not import future solicitations or track purchases.'
 
-function volumeTitle(title: string | null, volumeId: string): string {
+function volumeTitle(title: string | null | undefined, volumeId: string): string {
   const trimmed = title?.trim()
   return trimmed ? trimmed : `ComicVine volume ${volumeId}`
 }
 
 function volumeMeta(
-  publisher: string | null,
-  startYear: number | null,
-  issueCount: number | null,
+  publisher: string | null | undefined,
+  startYear: number | null | undefined,
+  issueCount: number | null | undefined,
 ): string {
   return [
     publisher,
@@ -32,7 +32,7 @@ function volumeMeta(
     .join(' · ')
 }
 
-function formatLastSync(value: string | null): string {
+function formatLastSync(value: string | null | undefined): string {
   if (!value) return 'Never synced'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? 'Never synced' : date.toLocaleString()
