@@ -281,7 +281,8 @@ export default function QueueThreadCard({
                 <span className="sr-only">Series metadata: </span>
                 {thread.series_metadata.year == null &&
                 thread.series_metadata.volume == null &&
-                thread.series_metadata.publisher == null ? (
+                thread.series_metadata.publisher == null &&
+                thread.series_metadata.publication == null ? (
                   <span className="text-xs text-[var(--theme-text-dim)]">
                     No confirmed metadata
                   </span>
