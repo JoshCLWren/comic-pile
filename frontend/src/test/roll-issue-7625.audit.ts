@@ -34,7 +34,13 @@ async function queueOrder(page: Page): Promise<string[]> {
   const headers = await authHeaders(page)
   const response = await page.request.get('/api/v2/threads?sort=position&page_size=50', { headers })
   expect(response.ok(), await response.text()).toBeTruthy()
+  // SAFETY: response.json() is untyped; this audit reads only threads[].title from
+  // the v2 list it just populated, and an absent title would drop that thread from
+  // the filtered order below, failing the assertion instead of passing it.
   const data = (await response.json()) as { threads: Array<{ title: string }> }
+  // SAFETY: title is an arbitrary string from that untyped JSON, so the literal
+  // TITLES tuple widens to readonly string[] only for the membership test; the
+  // runtime array is unchanged and every element is a string.
   return data.threads
     .map((thread) => thread.title)
     .filter((title) => (TITLES as readonly string[]).includes(title))
