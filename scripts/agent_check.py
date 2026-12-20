@@ -23,6 +23,11 @@ FRONTEND_PREFIXES: Final = ("frontend/",)
 PYTHON_PREFIXES: Final = ("scripts/", "tests/", ".github/scripts/")
 RUST_PREFIXES: Final = ("native/",)
 DOC_SUFFIXES: Final = (".md",)
+# Paths the CI "Anti-slop lint" job (oxlint) can fail on: any JS/TS source plus
+# the lint config and the repo plugin that defines its rules.
+ANTI_SLOP_SUFFIXES: Final = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+ANTI_SLOP_PATHS: Final = (".oxlintrc.json", "tools/oxlint/")
+ANTI_SLOP_COMMAND: Final = ("pnpm", "run", "lint:anti-slop")
 
 
 @dataclass(frozen=True)
@@ -53,7 +58,8 @@ def classify(path: str) -> set[str]:
         path: Repository-relative path.
 
     Returns:
-        Set containing any of ``python``, ``rust``, ``frontend``, ``docs``.
+        Set containing any of ``python``, ``rust``, ``frontend``, ``docs``,
+        ``anti-slop``.
     """
     groups: set[str] = set()
     if path.endswith(PYTHON_SUFFIXES) or path.startswith(PYTHON_PREFIXES):
@@ -64,6 +70,8 @@ def classify(path: str) -> set[str]:
         groups.add("frontend")
     if path.endswith(DOC_SUFFIXES):
         groups.add("docs")
+    if path.endswith(ANTI_SLOP_SUFFIXES) or path.startswith(ANTI_SLOP_PATHS):
+        groups.add("anti-slop")
     return groups
 
 
@@ -114,12 +122,17 @@ def groups_for(changed: list[str]) -> list[Group]:
             Group(
                 "frontend",
                 (
+                    ANTI_SLOP_COMMAND,
                     ("pnpm", "--dir", "frontend", "run", "lint"),
                     ("pnpm", "--dir", "frontend", "run", "typecheck"),
                     ("pnpm", "--dir", "frontend", "run", "build"),
                 ),
             )
         )
+    elif "anti-slop" in selected:
+        # JS/TS outside frontend/ (for example scripts/*.mjs) is still linted
+        # by the CI Anti-slop job, so run the same command here.
+        groups.append(Group("anti-slop", (ANTI_SLOP_COMMAND,)))
     return groups
 
 
