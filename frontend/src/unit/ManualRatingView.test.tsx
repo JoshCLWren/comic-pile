@@ -87,7 +87,7 @@ describe('manual Rate workspace', () => {
     expect(screen.getByTestId('rating-pillars-grid')).toBeVisible()
     expect(screen.getByTestId('rating-region-comic')).toHaveTextContent('Saga #3')
     expect(screen.getByTestId('rating-region-decision')).toHaveTextContent('d12 stays unchanged')
-    expect(screen.queryByRole('button', { name: 'Roll again' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /roll again/i })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
     expect(onClose).toHaveBeenCalledOnce()
     expect(patch).not.toHaveBeenCalled()
