@@ -10,6 +10,7 @@ import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi
 import type { IssueIdentityResponse } from '../services/api-comicvine'
 import { getApiErrorDetail } from '../utils/apiError'
 import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
+import { comicVineIssueUrl } from '../utils/comicVineIssueLink'
 import { DIRECT_RATING_DEFAULT } from './comicIssueRatingScale'
 import { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
 import StopReadingSeriesAction from './StopReadingSeriesAction'
@@ -404,6 +405,9 @@ export function ComicIssueCard({
 
   const identityForMapping = buildIdentity(card, resolvedTitle)
   const horizontal = variant !== 'featured'
+  const providerIdentityUrl = card?.has_confirmed_identity
+    ? comicVineIssueUrl(card.comicvine_issue_id)
+    : null
   // The series-level stop targets the exact owned thread the batch names;
   // without a card there is no canonical thread to stop.
   const stopThreadId = isOwned && showStopReading ? card?.thread_id ?? null : null
@@ -441,7 +445,18 @@ export function ComicIssueCard({
             <ComicIssueAvailability advisory={advisory} />
             {card?.has_confirmed_identity && card.comicvine_issue_id && (
               <p className="text-[11px] text-[var(--theme-text-muted)]" data-testid="comic-issue-provider-identity">
-                ComicVine #{card.comicvine_issue_id}
+                {providerIdentityUrl ? (
+                  <a
+                    href={providerIdentityUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline hover:text-[var(--theme-text-primary)]"
+                  >
+                    ComicVine #{card.comicvine_issue_id}
+                  </a>
+                ) : (
+                  <>ComicVine #{card.comicvine_issue_id}</>
+                )}
               </p>
             )}
             {children}

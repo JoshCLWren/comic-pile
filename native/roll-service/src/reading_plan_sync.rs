@@ -102,13 +102,13 @@ pub struct SyncResponse {
     pub result: SyncReport,
 }
 
-const STATUS_SQL: &str = "SELECT rps.id, rps.custom_cbl_list_id, rps.thread_id, \
-     rps.external_identity_id, ei.external_id, rps.enabled, rps.last_synced_at \
-     FROM reading_plan_release_sources rps \
-     JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
-     JOIN external_identities ei ON ei.id = rps.external_identity_id \
-     WHERE l.user_id = $1 \
-     ORDER BY rps.created_at";
+const STATUS_SQL: &str = "SELECT f.id, f.append_list_id, f.thread_id, \
+     f.external_identity_id, ei.external_id, f.enabled, f.last_synced_at \
+     FROM thread_release_follows f \
+     JOIN threads t ON t.id = f.thread_id \
+     JOIN external_identities ei ON ei.id = f.external_identity_id \
+     WHERE t.user_id = $1 \
+     ORDER BY f.created_at, f.id";
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct SyncStatusSource {
@@ -263,7 +263,8 @@ pub(crate) fn parse_store_date(value: Option<&Value>) -> Option<DateTime<Utc>> {
 #[derive(Debug, Clone)]
 struct EnabledSourceRow {
     source_id: i32,
-    custom_cbl_list_id: Option<i32>,
+    /// Reading List that also receives released issues, if any (#7406).
+    append_list_id: Option<i32>,
     thread_id: i32,
     external_identity_id: i32,
     provider_volume_id: String,
@@ -750,12 +751,12 @@ async fn extend_adopted_issues_to_subscribed_lists(
     // Only canonical owned Reading Lists receive released issues.
     let source_rows = tx
         .query(
-            "SELECT DISTINCT rps.custom_cbl_list_id \
-             FROM reading_plan_release_sources rps \
-             JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
-             WHERE rps.thread_id = $1 AND rps.external_identity_id = $2 \
-               AND rps.enabled = TRUE AND l.user_id = $3 \
-             ORDER BY rps.custom_cbl_list_id",
+            "SELECT DISTINCT f.append_list_id \
+             FROM thread_release_follows f \
+             JOIN custom_cbl_lists l ON l.id = f.append_list_id \
+             WHERE f.thread_id = $1 AND f.external_identity_id = $2 \
+               AND f.enabled = TRUE AND l.user_id = $3 \
+             ORDER BY f.append_list_id",
             &[&thread_id, &external_identity_id, &user_id],
         )
         .await
@@ -950,12 +951,12 @@ async fn sync_released_issues_for_user_until(
     // its deadline resumes with the sources it did not reach.
     let all_rows = connection
         .query(
-            "SELECT rps.id, rps.custom_cbl_list_id, rps.thread_id, rps.external_identity_id, ei.external_id, rps.enabled \
-             FROM reading_plan_release_sources rps \
-             JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
-             JOIN external_identities ei ON ei.id = rps.external_identity_id \
-             WHERE l.user_id = $1 \
-             ORDER BY rps.last_synced_at ASC NULLS FIRST, rps.created_at, rps.id",
+            "SELECT f.id, f.append_list_id, f.thread_id, f.external_identity_id, ei.external_id, f.enabled \
+             FROM thread_release_follows f \
+             JOIN threads t ON t.id = f.thread_id \
+             JOIN external_identities ei ON ei.id = f.external_identity_id \
+             WHERE t.user_id = $1 \
+             ORDER BY f.last_synced_at ASC NULLS FIRST, f.created_at, f.id",
             &[&user_id],
         )
         .await
@@ -968,7 +969,7 @@ async fn sync_released_issues_for_user_until(
         if enabled {
             enabled_rows.push(EnabledSourceRow {
                 source_id: row.get(0),
-                custom_cbl_list_id: row.get(1),
+                append_list_id: row.get(1),
                 thread_id: row.get(2),
                 external_identity_id: row.get(3),
                 provider_volume_id: row.get(4),
@@ -996,7 +997,7 @@ async fn sync_released_issues_for_user_until(
                     parse_volume_id(&source.provider_volume_id, source.source_id).unwrap_or(-1);
                 failures.push(SourceSyncFailure {
                     source_id: source.source_id,
-                    reading_list_id: source.custom_cbl_list_id,
+                    reading_list_id: source.append_list_id,
                     thread_id: source.thread_id,
                     volume_id,
                     error: error.clone(),
@@ -1028,7 +1029,7 @@ async fn sync_released_issues_for_user_until(
                 report.failed_sources += 1;
                 report.failures.push(SourceSyncFailure {
                     source_id: source.source_id,
-                    reading_list_id: source.custom_cbl_list_id,
+                    reading_list_id: source.append_list_id,
                     thread_id: source.thread_id,
                     volume_id: -1,
                     error,
@@ -1074,7 +1075,7 @@ async fn sync_released_issues_for_user_until(
                     report.failed_sources += 1;
                     report.failures.push(SourceSyncFailure {
                         source_id: source.source_id,
-                        reading_list_id: source.custom_cbl_list_id,
+                        reading_list_id: source.append_list_id,
                         thread_id: source.thread_id,
                         volume_id,
                         error: message.clone(),
@@ -1143,18 +1144,14 @@ async fn sync_released_issues_for_user_until(
                     )));
                 }
 
-                let thread_ok = if let Some(list_id) = source.custom_cbl_list_id {
-                    tx.query_opt(
-                        "SELECT 1 FROM threads t JOIN custom_cbl_lists l ON l.id = $2 \
-                         WHERE t.id = $1 AND t.user_id = $3 AND l.user_id = $3 FOR UPDATE OF t",
-                        &[&source.thread_id, &list_id, &user_id],
+                let thread_ok = tx
+                    .query_opt(
+                        "SELECT 1 FROM threads t WHERE t.id = $1 AND t.user_id = $2 FOR UPDATE OF t",
+                        &[&source.thread_id, &user_id],
                     )
                     .await
                     .map_err(db::query_error)?
-                    .is_some()
-                } else {
-                    false
-                };
+                    .is_some();
                 if !thread_ok {
                     return Err(ApiError::Unprocessable(format!(
                         "Thread {} is not owned by the source's user",
@@ -1165,14 +1162,12 @@ async fn sync_released_issues_for_user_until(
                 // Re-check source is still enabled/current.
                 let source_current = tx
                     .query_opt(
-                        "SELECT rps.enabled FROM reading_plan_release_sources rps \
-                         JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
-                         WHERE rps.id = $1 AND rps.custom_cbl_list_id = $2 \
-                           AND rps.thread_id = $3 AND rps.external_identity_id = $4 \
-                           AND l.user_id = $5",
+                        "SELECT f.enabled FROM thread_release_follows f \
+                         JOIN threads t ON t.id = f.thread_id \
+                         WHERE f.id = $1 AND f.thread_id = $2 \
+                           AND f.external_identity_id = $3 AND t.user_id = $4",
                         &[
                             &source.source_id,
-                            &source.custom_cbl_list_id,
                             &source.thread_id,
                             &source.external_identity_id,
                             &user_id,
@@ -1400,7 +1395,7 @@ async fn sync_released_issues_for_user_until(
                 // The stamp commits atomically with this source's adoption, so
                 // a source is marked synced exactly when its work is durable.
                 tx.execute(
-                    "UPDATE reading_plan_release_sources SET last_synced_at = NOW() WHERE id = $1",
+                    "UPDATE thread_release_follows SET last_synced_at = NOW() WHERE id = $1",
                     &[&source.source_id],
                 )
                 .await
@@ -1475,7 +1470,7 @@ async fn sync_released_issues_for_user_until(
                     report.failed_sources += 1;
                     report.failures.push(SourceSyncFailure {
                         source_id: source.source_id,
-                        reading_list_id: source.custom_cbl_list_id,
+                        reading_list_id: source.append_list_id,
                         thread_id: source.thread_id,
                         volume_id,
                         error: message,
@@ -1739,10 +1734,10 @@ async fn run_scheduled_release_sync(
 
     let owner_rows = lock_transaction
         .query(
-            "SELECT DISTINCT l.user_id \
-             FROM reading_plan_release_sources rps \
-             JOIN custom_cbl_lists l ON l.id = rps.custom_cbl_list_id \
-             WHERE rps.enabled = TRUE ORDER BY l.user_id",
+            "SELECT DISTINCT t.user_id \
+             FROM thread_release_follows f \
+             JOIN threads t ON t.id = f.thread_id \
+             WHERE f.enabled = TRUE ORDER BY t.user_id",
             &[],
         )
         .await
@@ -2032,8 +2027,8 @@ mod tests {
                  INSERT INTO issue_external_identity_mappings
                    (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
                  VALUES ({LIST_SYNC_FIRST_ISSUE_ID}, 387411, 'confirmed', '{{}}'::json, NOW(), NOW());
-                 INSERT INTO reading_plan_release_sources
-                   (id, custom_cbl_list_id, thread_id, external_identity_id,
+                 INSERT INTO thread_release_follows
+                   (id, append_list_id, thread_id, external_identity_id,
                     enabled, created_at, updated_at)
                  VALUES ({LIST_SYNC_SOURCE_ID}, {LIST_SYNC_LIST_ID},
                          {LIST_SYNC_THREAD_ID}, 387410, TRUE, NOW(), NOW());"
@@ -2154,8 +2149,8 @@ mod tests {
         );
         let source_row = connection
             .query_one(
-                "SELECT custom_cbl_list_id, last_synced_at IS NOT NULL \
-                 FROM reading_plan_release_sources WHERE id = $1",
+                "SELECT append_list_id, last_synced_at IS NOT NULL \
+                 FROM thread_release_follows WHERE id = $1",
                 &[&LIST_SYNC_SOURCE_ID],
             )
             .await
@@ -2361,12 +2356,14 @@ mod tests {
         let connection = crate::db::checkout(&state).await.expect("seed connection");
         seed_list_sync_fixture(&connection, false).await;
         connection
-            .execute(
-                "UPDATE reading_plan_release_sources SET custom_cbl_list_id = NULL WHERE id = $1",
-                &[&LIST_SYNC_SOURCE_ID],
-            )
+            .batch_execute(&format!(
+                "DELETE FROM thread_release_follows WHERE id = {LIST_SYNC_SOURCE_ID};
+                 INSERT INTO reading_plan_release_sources
+                   (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
+                 VALUES ({LIST_SYNC_SOURCE_ID}, NULL, {LIST_SYNC_THREAD_ID}, 387410, TRUE, NOW(), NOW());"
+            ))
             .await
-            .expect("detach legacy source");
+            .expect("seed detached legacy source");
         drop(connection);
 
         let report = sync_released_issues_for_user_with_rosters(
@@ -2548,7 +2545,7 @@ mod tests {
         assert_eq!(entries[0].get::<_, i32>(1), 7);
         let unsynced: bool = connection
             .query_one(
-                "SELECT last_synced_at IS NULL FROM reading_plan_release_sources WHERE id = $1",
+                "SELECT last_synced_at IS NULL FROM thread_release_follows WHERE id = $1",
                 &[&LIST_SYNC_SOURCE_ID],
             )
             .await
