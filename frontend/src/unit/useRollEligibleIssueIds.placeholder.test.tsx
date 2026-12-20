@@ -1,10 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
+import { renderHook, waitFor } from '../test/renderWithQueryClient'
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 import { useRollEligibleIssueIds } from '../hooks/useRollResources'
-import { queryKeys } from '../query/queryKeys'
-import { writeRollSnoozes } from '../services/api-roll'
 import { rollResourcesApi, type EligibleIssueIdsResponse, type RollResourcesApi } from '../services/rollResourcesApi'
 
 function eligible(threadIds: number[]): EligibleIssueIdsResponse {
@@ -46,30 +44,29 @@ describe('useRollEligibleIssueIds (#6778)', () => {
         return new Promise<EligibleIssueIdsResponse>((resolve) => pending.push(resolve))
       },
     }
-    writeRollSnoozes([2])
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     )
 
-    const { result } = renderHook(() => useRollEligibleIssueIds(api), { wrapper })
+    const { result, rerender } = renderHook(
+      ({ snoozed }: { snoozed: number[] }) => useRollEligibleIssueIds(snoozed, api),
+      { wrapper, initialProps: { snoozed: [2] } },
+    )
     await waitFor(() => expect(pending).toHaveLength(1))
     pending[0](eligible([1, 3]))
     await waitFor(() => expect(result.current.data?.thread_ids).toEqual([1, 3]))
 
-    // Unsnoozing series 2 clears it from the browser list and invalidates the
-    // one canonical pool key: the previous read stays on screen while the
-    // refetch runs instead of dropping Roll to its full-page loader.
-    writeRollSnoozes([])
-    await act(async () => {
-      void client.invalidateQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
-    })
+    // Unsnoozing series 2 clears it from the browser list: a new query key.
+    rerender({ snoozed: [] })
     await waitFor(() => expect(pending).toHaveLength(2))
     expect(calls).toEqual([[2], []])
     expect(result.current.isPending).toBe(false)
+    expect(result.current.isPlaceholderData).toBe(true)
     expect(result.current.data?.thread_ids).toEqual([1, 3])
 
     pending[1](eligible([1, 2, 3]))
-    await waitFor(() => expect(result.current.data?.thread_ids).toEqual([1, 2, 3]))
+    await waitFor(() => expect(result.current.isPlaceholderData).toBe(false))
+    expect(result.current.data?.thread_ids).toEqual([1, 2, 3])
   })
 })

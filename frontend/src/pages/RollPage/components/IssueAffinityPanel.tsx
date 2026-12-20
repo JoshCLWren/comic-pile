@@ -15,8 +15,8 @@ function provenance(data: IssueAffinityResponse): string {
   return [`${data.matching_evidence_issues} matching rated comics`, ...categories].join(' · ')
 }
 
-export function IssueAffinityPanel({ issueId, rollPending = false }: { issueId: number; rollPending?: boolean }) {
-  const { data: result, isPending, isError } = useIssueAffinity(issueId, { rollPending })
+export function IssueAffinityPanel({ issueId }: { issueId: number }) {
+  const { data: result, isPending, isError } = useIssueAffinity(issueId)
   // The server resolves an owned suppressed duplicate to its canonical ID.
   // Match this result to the selection that requested it, not to the returned ID.
   const data = result?.requestedIssueId === issueId ? result.prediction : undefined

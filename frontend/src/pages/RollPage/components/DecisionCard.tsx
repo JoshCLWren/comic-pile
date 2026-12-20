@@ -17,7 +17,7 @@ interface DecisionCardProps {
   manual?: boolean
   alreadyRead?: boolean
   currentDie: number
-  rating: number | null
+  rating: number
   predictedDie: number
   errorMessage: string
   rateIsPending: boolean
@@ -125,7 +125,7 @@ export function DecisionCard({
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <p id="rating-value" className={`font-black max-md:text-sm md:text-5xl ${getRatingColorClass(rating)}`}>
-            {rating === null ? '–' : rating.toFixed(1)}
+            {rating.toFixed(1)}
           </p>
           <p className="text-[11px] font-bold text-[var(--theme-text-muted)]">
             {manual ? `d${currentDie} stays unchanged` : <GlossaryLink id="die-size">d{currentDie} → d{predictedDie}</GlossaryLink>}
@@ -140,16 +140,13 @@ export function DecisionCard({
         describedBy="rating-value queue-effect"
         showScaleNote={false}
         showValue={false}
-        emptyStartValue={RATING_THRESHOLD}
         phoneStars
       />
 
       <p id="queue-effect" className="text-[11px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
-        {rating === null
-          ? 'Pick a rating first.'
-          : manual ? 'Keeps your queue position and any pending roll unchanged.' : rating >= RATING_THRESHOLD
-            ? 'Moves this series to the front of the queue.'
-            : 'Moves this series beyond the next roll range.'}
+        {manual ? 'Keeps your queue position and any pending roll unchanged.' : rating >= RATING_THRESHOLD
+          ? 'Moves this series to the front of the queue.'
+          : 'Moves this series beyond the next roll range.'}
       </p>
 
       {isLastIssue && (
@@ -169,8 +166,7 @@ export function DecisionCard({
         <button
           type="button"
           onClick={() => onSubmitRating(false)}
-          disabled={rateIsPending || rating === null}
-          aria-describedby={rating === null ? 'queue-effect' : undefined}
+          disabled={rateIsPending}
           data-testid="save-and-continue"
           className={rollPrimaryActionClass}
         >

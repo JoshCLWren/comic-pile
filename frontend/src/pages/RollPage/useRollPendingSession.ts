@@ -81,9 +81,7 @@ export function useRollPendingSession({ state, pendingSelection, rollPool }: Use
       issue_number: pendingSelection.issueNumber ?? pooled?.issue_number ?? null,
     })
     if (shouldInitializeRatingView) {
-      // A pending read reopens with no picked rating: the reader must choose
-      // one before Save can submit (#7506).
-      setRating(null)
+      setRating(3.0)
       setErrorMessage('')
       setIsRatingView(true)
     }

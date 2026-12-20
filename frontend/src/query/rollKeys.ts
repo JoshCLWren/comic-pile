@@ -17,14 +17,12 @@ export const rollKeys = {
    * writes must withhold them (#6029/#6107).
    */
   silentRefreshAt: () => ['roll', 'silent-refresh-at'] as const,
+  eligibleIssueIds: (snoozedThreadIds: readonly number[] = []) =>
+    ['roll', 'eligible-issue-ids', [...new Set(snoozedThreadIds)].sort((a, b) => a - b)] as const,
   /**
-   * The one canonical eligible-pool key (#7492).
-   *
-   * The browser snooze list is an input read when the request is made, not
-   * part of the key identity: a snooze used to move the observer to a second
-   * key while the invalidation of the old one was still refetching it, so each
-   * roll fired the same endpoint twice. One key also means two consumers can
-   * never mount two observers for the same pool.
+   * Prefix of every scoped eligible-pool query. Die commands can change the
+   * bounded pool without changing the snooze list, so invalidation must span
+   * every snoozed-value variant rather than one exact key.
    */
   eligibleIssueIdsAll: () => ['roll', 'eligible-issue-ids'] as const,
   /** Saved reader-owned Roll tag filters (#6512). */
@@ -49,10 +47,4 @@ export const rollKeys = {
    * without clobbering a newer rate.
    */
   lastRead: () => ['roll', 'last-read'] as const,
-  /**
-   * Cache-only result screen data of one offered issue (#7511). A successful
-   * offer seeds it from the response's `result_view`, so the result screen
-   * renders without another request. Nothing fetches this key.
-   */
-  resultView: (issueId: number) => ['roll', 'result-view', issueId] as const,
 }

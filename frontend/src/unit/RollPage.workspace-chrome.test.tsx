@@ -16,6 +16,7 @@ import { render, screen, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import { RollFooter } from '../pages/RollPage/components/RollFooter'
 import { RollHeader } from '../pages/RollPage/components/RollHeader'
 import { resolveRollSelectedDie } from '../pages/RollPage/selectedDie'
 import {
@@ -249,5 +250,28 @@ describe('Roll rating header chrome (#2712)', () => {
     expect(container.querySelector('[data-roll-die-selector="primary"]')).not.toBeNull()
     // The die is event-derived, so there is no Auto/Manual segment (#4353).
     expect(screen.queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Roll rating footer (#2712)', () => {
+  it('shows the dice encouragement and brand tagline at desktop widths only', () => {
+    render(<RollFooter />)
+
+    const footer = screen.getByTestId('roll-footer')
+    // Desktop-only: a stacked or stacked-over-actions footer at constrained
+    // widths would push the rating actions out of the task view.
+    expect(footer.className).toContain('hidden')
+    expect(footer.className).toContain('lg:block')
+    expect(footer.className).toContain('border-t')
+
+    expect(screen.getByText('Enjoy the next adventure.')).toBeInTheDocument()
+    expect(screen.getByText('Read more comics.')).toBeInTheDocument()
+    expect(screen.getByText('Comic Pile')).toBeInTheDocument()
+    expect(
+      screen.getByText('Your collection. New discoveries. Greater stories.'),
+    ).toBeInTheDocument()
+
+    const content = footer.firstElementChild!
+    expect(content.className).toContain(ROLL_WORKSPACE_MAX_WIDTH)
   })
 })

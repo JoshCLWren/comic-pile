@@ -322,7 +322,6 @@ async fn insert_edit_undo_snapshot(
         )
         .await
         .map_err(db::query_error)?;
-    crate::undo_apply::purge_expired_snapshots(tx, user_id).await?;
     Ok(snapshot.get(0))
 }
 

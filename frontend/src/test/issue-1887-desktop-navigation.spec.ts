@@ -35,6 +35,7 @@ const DESTINATIONS = [
   // #6886: the More entry is gone; its destinations sit in the sidebar.
   'Reading Plans page',
   'Glossary page',
+  'Public demo page',
 ]
 
 async function openAuthenticatedDesktop(page: Page): Promise<void> {
@@ -56,8 +57,6 @@ test.describe('Desktop navigation redesign (#1887)', () => {
     for (const name of DESTINATIONS) {
       await expect(desktopNav.getByRole('link', { name })).toBeVisible()
     }
-
-    await expect(desktopNav.getByRole('link', { name: 'Public demo page' })).toHaveCount(0)
 
     // Iconography is consistent inline SVG, never OS-rendered emoji glyphs.
     const linkIcons = await desktopNav.locator('a').evaluateAll((links) =>

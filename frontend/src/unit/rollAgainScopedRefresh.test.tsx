@@ -71,10 +71,11 @@ function renderRollAgain(server: ReturnType<typeof fakeServer>) {
   )
   return renderHook(
     () => {
-      // The pool hook reads the browser snooze cookie at request time.
+      // The page reads the cookie on every render and keys the pool by it.
+      const snoozed = readRollSnoozes()
       return {
         die: useRollDieState(server.resources),
-        eligible: useRollEligibleIssueIds(server.resources),
+        eligible: useRollEligibleIssueIds(snoozed, server.resources),
         snooze: useSnooze({ protectedApi: server.protectedApi }),
       }
     },

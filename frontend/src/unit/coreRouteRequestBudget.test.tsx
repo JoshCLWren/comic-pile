@@ -179,7 +179,7 @@ let rollMoveHandle: {
 function RollMoveBudgetProbe() {
   const state = useRollPageState()
   // Keep the scoped pool active so the move invalidation actually refetches it.
-  useRollEligibleIssueIds()
+  useRollEligibleIssueIds([])
   const moveToFrontMutation = useMoveToFront()
   const refetchRollPool = useCallback(
     () => refetchRollScopedResources(sharedQueryClient),
@@ -563,7 +563,7 @@ describe('core route request budgets', () => {
 
     // Seed the shared client as a roll:active page would hold it, so this
     // budget counts only the refresh the move action owns.
-    sharedQueryClient.setQueryData(queryKeys.roll.eligibleIssueIdsAll(), eligible)
+    sharedQueryClient.setQueryData(queryKeys.roll.eligibleIssueIds([]), eligible)
     sharedQueryClient.setQueryData(queryKeys.roll.issueCards([440]), { items: [card] })
     sharedQueryClient.setQueryData(queryKeys.roll.dieState(), {
       die: 6, ladder: [2, 4, 6, 8, 10, 12, 20], default_die: 6, last_roll: null,

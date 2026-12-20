@@ -26,11 +26,12 @@ const MOBILE_VIEWPORT = { width: 390, height: 844 };
  */
 // The retired three-pillar layout exposed "Crossovers", "Continuity
 // Correction" and "Your Reading Boundaries" headings. Those pillars are no
-// longer mounted; the live rating view exposes one Reading order disclosure
+// longer mounted; the live rating view exposes the two optional disclosures
 // instead. Assert the accessible regions that actually ship (#3507).
 const REGION_NAMES = [
   'Your rating',
-  'Reading order',
+  'Reading Context (optional)',
+  'Reading Boundaries (optional)',
 ] as const;
 
 async function getCsrfToken(request: APIRequestContext, token: string): Promise<string> {
@@ -156,10 +157,12 @@ async function assertExactlyOneInstancePerRegion(page: Page): Promise<void> {
 
   // Optional disclosures must open into exactly one content surface, so no
   // retired duplicate region can reappear beside the live card.
-  await page.getByTestId('reading-order-button').click();
+  await page.getByTestId('reading-context-button').click();
   await expect(page.getByTestId('reading-context-content')).toHaveCount(1);
-  await expect(page.getByTestId('reading-order-button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('reading-context-button')).toHaveAttribute('aria-expanded', 'true');
+  await page.getByTestId('reading-boundaries-button').click();
   await expect(page.getByTestId('reading-boundaries-content')).toHaveCount(1);
+  await expect(page.getByTestId('reading-boundaries-button')).toHaveAttribute('aria-expanded', 'true');
 
   // The active regions must keep their accessible names and remain reachable
   // in the focus order rather than hiding behind inert duplicates.

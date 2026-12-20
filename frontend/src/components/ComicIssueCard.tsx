@@ -11,6 +11,7 @@ import type { IssueIdentityResponse } from '../services/api-comicvine'
 import { getApiErrorDetail } from '../utils/apiError'
 import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
 import { comicVineIssueUrl } from '../utils/comicVineIssueLink'
+import { DIRECT_RATING_DEFAULT } from './comicIssueRatingScale'
 import { ComicIssueRatingSlider } from './ComicIssueRatingSlider'
 import StopReadingSeriesAction from './StopReadingSeriesAction'
 
@@ -341,9 +342,8 @@ export function ComicIssueCard({
   const baseId = useId()
   const ratingInputId = `${baseId}-input`
   const ratingValueId = `${baseId}-value`
-  const ratingReasonId = `${baseId}-rating-reason`
   const actions = useComicIssueActions(issueId, { onMutated })
-  const [editor, setEditor] = useState<{ mode: 'read' | 'edit'; draftRating: number | null } | null>(null)
+  const [editor, setEditor] = useState<{ mode: 'read' | 'edit'; draftRating: number } | null>(null)
 
   const card = suppliedCard?.issue_id === issueId ? suppliedCard : undefined
   const coverPending = isOwned && card == null
@@ -362,14 +362,12 @@ export function ComicIssueCard({
   function openEditor(mode: 'read' | 'edit') {
     actions.reset()
     onReadingDetailsRequest?.()
-    setEditor({ mode, draftRating: resolvedRating })
+    setEditor({ mode, draftRating: resolvedRating ?? DIRECT_RATING_DEFAULT })
   }
 
   /** Commit the editor as one direct write (read+rate or rating correction). */
   async function handleSave() {
-    // Save is disabled while no rating is picked; the write path refuses too,
-    // so no default can ever reach the mutation.
-    if (!editor || editor.draftRating === null || actions.isPending) return
+    if (!editor || actions.isPending) return
     try {
       if (editor.mode === 'edit') {
         await actions.updateRating(editor.draftRating)
@@ -536,8 +534,7 @@ export function ComicIssueCard({
             <button
               type="button"
               onClick={() => void handleSave()}
-              disabled={actions.isPending || editor.draftRating === null}
-              aria-describedby={editor.draftRating === null ? ratingReasonId : undefined}
+              disabled={actions.isPending}
               className={actionButtonClass(primaryClass)}
             >
               {actions.isPending ? 'Saving…' : editor.mode === 'edit' ? 'Save rating' : 'Mark read & save'}
@@ -552,9 +549,6 @@ export function ComicIssueCard({
             </button>
           </div>
           <p className="text-xs text-[var(--theme-text-dim)]">Direct read only — no die or queue change.</p>
-          {editor.draftRating === null && (
-            <p id={ratingReasonId} className="text-xs font-bold text-[var(--theme-text-muted)]">Pick a rating first.</p>
-          )}
         </div>
       )}
       {showMapping && (

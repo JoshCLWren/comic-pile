@@ -233,7 +233,6 @@ describe('Reading List editing progress', () => {
     expect(entry).toHaveAttribute('aria-current', 'step')
 
     await user.click(within(card).getByRole('button', { name: 'Read now' }))
-    fireEvent.change(within(card).getByRole('slider'), { target: { value: '3.5' } })
     await user.click(within(card).getByRole('button', { name: 'Mark read & save' }))
     expect(await screen.findByText('Current position: all issues in this list are read or skipped.')).toBeVisible()
     expect(patchIssue).toHaveBeenCalledWith(9001, expect.objectContaining({ status: 'unread' }))

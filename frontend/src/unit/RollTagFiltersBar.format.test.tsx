@@ -68,7 +68,7 @@ function eligibleQueryFn() {
 function observeEligible() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const observer = new QueryObserver(queryClient, {
-    queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+    queryKey: queryKeys.roll.eligibleIssueIds([]),
     queryFn: eligibleQueryFn(),
   })
   const unsubscribe = observer.subscribe(() => undefined)
