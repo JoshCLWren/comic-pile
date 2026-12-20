@@ -220,6 +220,9 @@ async fn backfill_copies_the_legacy_matching_rules_and_is_rerunnable() {
         r#"
         INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
         INSERT INTO threads (id, user_id, title, issues_remaining, status, queue_position, total_issues, reading_progress) VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%'), (11, 1, 'Paper Girls', 3, 'active', 2, 12, '25%');
+        -- The events below carry issue_id 100/101, so the issue parents must
+        -- exist first (fk_events_issue_id).
+        INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES (100, 10, '1', 'read', now(), 1), (101, 11, '1', 'read', now(), 1);
         -- Snooze 10 matches offer-tie. Candidates: 19 (older), 20 and 21 (same
         -- timestamp; the DISTINCT ON tie-break takes the highest id), 22 (after
         -- the snooze: excluded), 23 (same key, other owner: excluded).
@@ -463,6 +466,11 @@ async fn activity_page_at_scale_does_not_scan_rolls_per_snooze() {
                1, 6, 8, 10, 100000 + g,
                json_build_object('dice_command_key', 'scale-offer-' || g || '-snooze')
           FROM generate_series(1, 400) g;
+        -- The bulk seed above bypasses autovacuum; without fresh statistics the
+        -- planner estimates each CTE at one row and nested-loops the page over
+        -- millions of join pairs. Analyze the fixture so the timing measures the
+        -- query, not a stale estimate.
+        ANALYZE events;
         "#,
     )
     .await;
