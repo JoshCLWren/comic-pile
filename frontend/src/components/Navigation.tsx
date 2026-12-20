@@ -8,6 +8,9 @@ import { authApi } from '../services/api-auth'
 import type { DiagnosticData } from '../hooks/useDiagnostics'
 import { useResponsive } from '../utils/responsive'
 import OverlayPortal from './OverlayPortal'
+import { navItemsForGroup } from '../routes/routeDeclarations'
+import type { DerivedNavItem } from '../routes/routeDeclarations'
+import type { NavIconName } from '../routes/routeDeclaration'
 
 type BugReportSubmit = (
   reportType: ReportType,
@@ -20,62 +23,31 @@ interface NavigationProps {
   onBugReportSubmit: BugReportSubmit
 }
 
-type NavIconName =
-  | 'roll'
-  | 'queue'
-  | 'history'
-  | 'lists'
-  | 'creators'
-  | 'search'
-  | 'settings'
-  | 'more'
-  | 'new'
-  | 'glossary'
-  | 'demo'
-
-interface NavItem {
-  path: string
-  label: string
-  mobileLabel?: string
-  icon: NavIconName
-  ariaLabel: string
-}
+type NavItem = DerivedNavItem
 
 interface MoreGroup {
   title: string
   items: NavItem[]
 }
 
-const READING_NAV_ITEMS: NavItem[] = [
-  { path: '/', label: 'Roll', icon: 'roll', ariaLabel: 'Roll page' },
-  { path: '/queue', label: 'Queue', icon: 'queue', ariaLabel: 'Queue page' },
-  { path: '/reading-lists', label: 'Reading Lists', mobileLabel: 'Lists', icon: 'lists', ariaLabel: 'Reading Lists page' },
-  { path: '/history', label: 'History', icon: 'history', ariaLabel: 'History page' },
-]
-
-const EXPLORE_NAV_ITEMS: NavItem[] = [
-  { path: '/creators', label: 'Creators', icon: 'creators', ariaLabel: 'Creators page' },
-  { path: '/search', label: 'Search', icon: 'search', ariaLabel: 'Search page' },
-]
-
-const WHATS_NEW_NAV_ITEM: NavItem = {
-  path: '/whats-new',
-  label: "What's New",
-  icon: 'new',
-  ariaLabel: "What's new page",
-}
-
-const ACCOUNT_NAV_ITEMS: NavItem[] = [
-  { path: '/settings', label: 'Settings', icon: 'settings', ariaLabel: 'Settings page' },
-  WHATS_NEW_NAV_ITEM,
-  { path: '/glossary', label: 'Glossary & help', icon: 'glossary', ariaLabel: 'Glossary page' },
-  { path: '/demo', label: 'Public demo', icon: 'demo', ariaLabel: 'Public demo page' },
-]
+// Nav placement is declared on each route (`routes/*Routes.ts`); this
+// component only projects it into its desktop/mobile lists. Icon artwork
+// below is keyed by the declaration's icon name.
+const READING_NAV_ITEMS: NavItem[] = navItemsForGroup('reading')
+const EXPLORE_NAV_ITEMS: NavItem[] = navItemsForGroup('explore')
+const ACCOUNT_NAV_ITEMS: NavItem[] = navItemsForGroup('account')
 
 const MORE_GROUPS: MoreGroup[] = [
   { title: 'Explore', items: EXPLORE_NAV_ITEMS },
   { title: 'Account & help', items: ACCOUNT_NAV_ITEMS },
 ]
+
+/** Declared extra paths that highlight a nav item (e.g. /cbl-sources → Reading Lists). */
+const NAV_ALSO_ACTIVE_FOR: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  [...READING_NAV_ITEMS, ...EXPLORE_NAV_ITEMS, ...ACCOUNT_NAV_ITEMS].flatMap(item =>
+    item.alsoActiveFor?.length ? [[item.path, item.alsoActiveFor] as const] : [],
+  ),
+)
 
 const MORE_PATHS = MORE_GROUPS.flatMap((group) => group.items.map((item) => item.path)).concat(['/more'])
 
@@ -179,8 +151,7 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
   const moreMenuRef = useRef<HTMLElement>(null)
 
   const isActive = useCallback((path: string) =>
-    // The retained /cbl-sources deep link is part of Reading Lists (Discover).
-    (path === '/reading-lists' && location.pathname === '/cbl-sources') ||
+    (NAV_ALSO_ACTIVE_FOR[path]?.includes(location.pathname) ?? false) ||
     location.pathname === path || (path !== '/' && location.pathname.startsWith(`${path}/`)), [location.pathname])
 
   const isMoreRoute = location.pathname === '/more' || MORE_PATHS.some((p) => isActive(p))

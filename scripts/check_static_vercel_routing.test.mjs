@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {checkRepository, checkVercelConfig, isApiRouteSrc} from './check_static_vercel_routing.mjs';
+import {checkRepository, checkVercelConfig, EXPECTED_SPA_PRERENDER_SRC, isApiRouteSrc} from './check_static_vercel_routing.mjs';
 import {deriveInventory} from './route_inventory.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,6 +78,28 @@ test('an explicit API rewrite, second Rust build, or method restriction fails cl
   const wrongDest = repoConfig();
   wrongDest.routes.find(route => route.src === '/api(?:/.*)?').dest = '/api/other.rs';
   assert.ok(checkVercelConfig(wrongDest, operations).some(message => message.includes('must target /api/native_api.rs')));
+});
+
+test('SPA prerender enumeration must match the frontend route declarations', () => {
+  const operations = [{method: 'GET', path: '/api/v2/health'}];
+  const drifted = repoConfig();
+  const prerender = drifted.routes.find(route => route.dest === '/$1.html');
+  assert.ok(prerender, 'repository vercel.json keeps the SPA prerender route');
+  assert.equal(prerender.src, EXPECTED_SPA_PRERENDER_SRC);
+
+  prerender.src = '/(login|queue)(\\.html)?';
+  const failures = checkVercelConfig(drifted, operations);
+  const drift = failures.find(message => message.includes('SPA prerender route src drifted'));
+  assert.ok(drift, `expected a drift failure, got: ${failures.join('; ')}`);
+  assert.ok(
+    drift.includes(EXPECTED_SPA_PRERENDER_SRC),
+    'the failure must print the exact expected src so the hand edit is a copy-paste',
+  );
+  assert.ok(drift.includes('/(login|queue)(\\.html)?'));
+
+  const missing = repoConfig();
+  missing.routes = missing.routes.filter(route => route.dest !== '/$1.html');
+  assert.ok(checkVercelConfig(missing, operations).some(message => message.includes('exactly one SPA prerender route')));
 });
 
 test('derived catalogue preserves the pre-change operation counts and retired records', () => {
