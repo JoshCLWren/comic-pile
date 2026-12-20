@@ -132,8 +132,8 @@ async fn release_sync_after_stop_refuses_excluded_volume_and_imports_unrelated()
     exec(
         &ctx.state,
         &format!(
-            "INSERT INTO reading_plan_release_sources \
-             (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at) VALUES \
+            "INSERT INTO thread_release_follows \
+             (id, append_list_id, thread_id, external_identity_id, enabled, created_at, updated_at) VALUES \
              (6745902, {LIST}, {BP}, 6744201, true, NOW(), NOW()),\
              (6745903, {LIST}, {PRIEST}, 6744208, true, NOW(), NOW());"
         ),

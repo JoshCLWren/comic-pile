@@ -91,7 +91,23 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
         <section aria-label="Roll result" className="surface-panel p-6 space-y-4">
           <p className="text-sm text-[var(--theme-text-muted)]">Sample data — nothing is saved.</p>
 
-          <h2 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight">{data.title}</h2>
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-[var(--theme-text-muted)]">Your sample roll picked</p>
+            <h2 className="text-xl font-black text-[var(--theme-text-primary)] tracking-tight">{data.title}</h2>
+          </div>
+
+          <section aria-label="Sample reading order">
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              <div className="rounded-xl border border-[var(--theme-border)] p-3">
+                <dt className="text-xs text-[var(--theme-text-muted)]">Issue to read</dt>
+                <dd className="font-bold text-[var(--theme-text-primary)]">{data.issue_number ?? 'Not listed'}</dd>
+              </div>
+              <div className="rounded-xl border border-[var(--theme-border)] p-3">
+                <dt className="text-xs text-[var(--theme-text-muted)]">Next in this series</dt>
+                <dd className="font-bold text-[var(--theme-text-primary)]">{data.next_issue_number ?? 'Not listed'}</dd>
+              </div>
+            </dl>
+          </section>
 
           <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
             <div>
@@ -141,7 +157,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
               }}
             />
 
-            <p id="demo-rating-effect" className="text-xs text-[var(--theme-text-muted)]">
+            <p id="demo-rating-effect" className="text-sm text-[var(--theme-text-primary)]">
               {rating >= QUEUE_PROMOTION_THRESHOLD
                 ? 'In a real library this rating moves the series to the front of your queue and steps your die down.'
                 : 'In a real library this rating slides the series past the next roll and steps your die up.'}
@@ -153,9 +169,20 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
                   {`Rated ${rating.toFixed(1)} — held in this demo session only, never saved.`}
                 </span>
               ) : (
-                'Move the slider to see how a rating changes tomorrow’s roll.'
+                'Try a rating below 4, then try 4 or higher to compare the effects.'
               )}
             </p>
+
+            <button
+              type="button"
+              className="action-quiet inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-bold"
+              onClick={() => {
+                setRating(DEFAULT_RATING)
+                setRated(false)
+              }}
+            >
+              Reset sample rating
+            </button>
           </section>
 
           {!signedIn && (

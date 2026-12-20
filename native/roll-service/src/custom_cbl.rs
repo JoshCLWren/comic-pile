@@ -1410,12 +1410,10 @@ pub async fn save_overlap_decision(
     let mut projected: std::collections::HashMap<i32, Vec<(String, String)>> =
         std::collections::HashMap::new();
     for d in &all_decisions {
-        if d.list_id != list_id {
-            projected
-                .entry(d.list_id)
-                .or_default()
-                .push((d.continuing_volume_id.clone(), d.waiting_volume_id.clone()));
-        }
+        projected
+            .entry(d.list_id)
+            .or_default()
+            .push((d.continuing_volume_id.clone(), d.waiting_volume_id.clone()));
     }
     // Add the new decision, superseding opposite direction
     let list_decisions = projected.entry(list_id).or_default();

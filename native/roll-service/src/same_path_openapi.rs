@@ -1,5 +1,11 @@
 //! Generated contracts for native operations retaining their original method/path.
 //! These supplement the canonical v2 contract without retaining Python handlers.
+//!
+//! Same-path families self-register their retained contracts via
+//! `routes::same_path_openapi_all()` (derived from `src/routes/` by `build.rs`),
+//! exactly like the v2 side self-registers via `routes::openapi_all()`. Adding or
+//! changing a same-path family touches only that family's file — there is no
+//! central merge list to edit (#7425).
 use utoipa::OpenApi;
 
 #[derive(utoipa::OpenApi)]
@@ -9,7 +15,6 @@ use utoipa::OpenApi;
 // taste discovery read/dismiss contract retired with the dead Roll taste
 // surface in #6284. Keep these removals; those operations have no live surface.
 #[openapi(paths(
-    crate::threads::get_bare_thread_detail_documentation,
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
 ))]
@@ -49,18 +54,12 @@ fn alias_item(
 pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
     let mut document = crate::openapi::canonical_openapi()
         .merge_from(SamePathApi::openapi())
-        .merge_from(crate::reading_plan_sync::ReadingPlanSyncApi::openapi())
-        .merge_from(crate::undo_apply::UndoApplyApi::openapi())
-        .merge_from(crate::threads::ThreadsApi::openapi())
-        .merge_from(crate::cbl_catalog::contract_routes().into_openapi())
-        .merge_from(crate::issue_identity::contract_routes().into_openapi())
-        // The remaining v1 thread-ordering compatibility reads run in Rust.
-        // Publishing their contract here keeps the generated TS client types
-        // after the shadowed Python handlers retire (#5440); #5979 retired the
-        // blocking and connected aliases once their v2 replacements landed.
-        .merge_from(crate::thread_ordering::ThreadOrderingApi::openapi())
-        .merge_from(crate::thread_issues::ThreadIssuesApi::openapi())
-        .merge_from(crate::dependency_groups::DependencyGroupsApi::openapi());
+        // Same-path families self-register their retained contracts through the
+        // build-derived `routes::same_path_openapi_all()`. The canonical v2
+        // contract is merged first, so its schemas win on any overlap and each
+        // same-path family contributes only what the v2 document does not already
+        // publish (for example the retained v1 CBL reads and thread actions).
+        .merge_from(crate::routes::same_path_openapi_all());
 
     // #4549: /api/v1/auth/* and /api/auth/* are retired at the router, the
     // Vercel ingress and here. Only /api/v2/auth/* is published to clients; do
@@ -83,6 +82,82 @@ pub fn same_path_openapi() -> utoipa::openapi::OpenApi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #7425: same-path registration stays per-family and self-registered,
+    /// like the v2 side. The central same-path file must delegate to
+    /// `routes::same_path_openapi_all()` and must not hand-list per-family
+    /// merges. Each same-path route family owns its `same_path_openapi`
+    /// registration, and the derived aggregate publishes every same-path-only
+    /// operation.
+    #[test]
+    fn same_path_registration_is_not_centralized() {
+        let same_path_rs = include_str!("same_path_openapi.rs");
+        assert!(
+            same_path_rs.contains("routes::same_path_openapi_all()"),
+            "central same-path file must delegate to routes::same_path_openapi_all()"
+        );
+        // No hand-maintained per-family merge list remains in the central file:
+        // each family's contribution now comes only from the derived aggregate.
+        // Derive the declaring families from src/routes so a newly added or
+        // removed same_path_openapi family is picked up without editing this
+        // test (the hand-maintained list was the #7425 review gap).
+        let src_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let routes_dir = src_root.join("routes");
+        let mut families: Vec<String> = std::fs::read_dir(&routes_dir)
+            .unwrap_or_else(|error| panic!("read {routes_dir:?}: {error}"))
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                let name = entry.file_name().to_string_lossy().to_string();
+                let family = name.strip_suffix(".rs")?.to_string();
+                let source = std::fs::read_to_string(entry.path()).ok()?;
+                source
+                    .lines()
+                    .any(|line| line.trim().starts_with("pub(crate) fn same_path_openapi"))
+                    .then_some(family)
+            })
+            .collect();
+        families.sort();
+        assert!(
+            !families.is_empty(),
+            "expected at least one route family to declare same_path_openapi"
+        );
+        for family in &families {
+            assert!(
+                !same_path_rs.contains(&format!(".merge_from(crate::{family}::")),
+                "central same-path file must not hand-list merge {family}"
+            );
+        }
+
+        // Every discovered same-path route family self-registers via `same_path_openapi`.
+        for family in &families {
+            let path = routes_dir.join(format!("{family}.rs"));
+            let source = std::fs::read_to_string(&path)
+                .unwrap_or_else(|_| panic!("read {path:?}"));
+            assert!(
+                source
+                    .lines()
+                    .any(|line| line.trim().starts_with("pub(crate) fn same_path_openapi")),
+                "{family} must declare pub(crate) fn same_path_openapi"
+            );
+        }
+
+        // Independence proof: the derived aggregate publishes the same-path-only
+        // operations, so a family that drops its registration disappears here.
+        let doc = serde_json::to_value(same_path_openapi()).expect("same-path OpenAPI document");
+        let paths = doc["paths"].as_object().expect("paths");
+        assert!(
+            paths.contains_key("/api/v1/issue-identity/cbl-sources/folders"),
+            "cbl_catalog same-path family registered"
+        );
+        assert!(
+            paths.contains_key("/api/v1/threads/{thread_id}:migrateToIssues"),
+            "thread_issues same-path family registered"
+        );
+        assert!(
+            paths.contains_key("/api/v1/threads/{thread_id}/dependency-order-check"),
+            "thread_ordering same-path family registered"
+        );
+    }
 
     /// #4549: retired auth aliases must not be published in any generated
     /// contract, while every canonical v2 auth operation stays documented.
@@ -260,8 +335,10 @@ mod tests {
     /// native JSON 404 (`retired_unowned_legacy_routes_return_404_in_inner_router`
     /// plus the tombstones in `routes/retired_aliases.rs`), so documenting them
     /// would keep a wire authority no deployment serves. The still-mounted
-    /// dependency order check, the #5707 migration actions and the unversioned
-    /// thread detail alias keep their contract.
+    /// dependency order check and the #5707 migration actions keep their
+    /// contract. The unversioned GET /api/threads/{thread_id} detail alias is
+    /// a plain mounted route (the handler can carry only one OpenAPI path) and
+    /// is intentionally not published here.
     #[test]
     fn same_path_contract_drops_retired_v1_thread_operations() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
@@ -287,7 +364,6 @@ mod tests {
         for (path, method) in [
             ("/api/v1/threads/{thread_id}/dependency-order-check", "get"),
             ("/api/v1/threads/{thread_id}:migrateToIssues", "post"),
-            ("/api/threads/{thread_id}", "get"),
             ("/api/v2/threads", "get"),
             ("/api/v2/threads/{thread_id}", "get"),
         ] {

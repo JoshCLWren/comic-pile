@@ -639,6 +639,10 @@ describe('dual issue numbering (#4652)', () => {
       { wrapper },
     )
     expect(screen.getByTestId('comic-issue-provider-identity')).toHaveTextContent('ComicVine #4000-999')
+    expect(screen.getByRole('link', { name: 'ComicVine #4000-999' })).toHaveAttribute(
+      'href',
+      'https://comicvine.gamespot.com/issue/4000-999/',
+    )
     expect(screen.getByRole('article', { name: 'Issue Cable #3 (100)' })).toBeVisible()
   })
   it.each([

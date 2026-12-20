@@ -14311,8 +14311,12 @@
             ]
           },
           "list_id": {
+            "description": "Reading List that also receives released issues, when the follow was\nmade from a list. `None` for follows created from the thread.",
             "format": "int32",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "provider_issue_count": {
             "format": "int32",
@@ -14354,7 +14358,6 @@
         },
         "required": [
           "source_id",
-          "list_id",
           "thread_id",
           "external_identity_id",
           "provider_volume_id",
@@ -18459,6 +18462,79 @@
         },
         "required": [
           "reading_orders"
+        ],
+        "type": "object"
+      },
+      "ThreadReleaseFollow": {
+        "description": "Follow state of one thread.",
+        "properties": {
+          "append_list_id": {
+            "description": "Reading List that also receives released issues, when the follow was\nmade from a list.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "eligible": {
+            "description": "True when the thread has exactly one confirmed ComicVine series mapping.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "external_identity_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "follow_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "last_synced_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_issue_count": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "provider_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_volume_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread_id": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id",
+          "eligible",
+          "following",
+          "enabled"
         ],
         "type": "object"
       },
@@ -31941,6 +32017,118 @@
         "summary": "Serve `GET /api/v2/threads/{thread_id}/readingOrders`.",
         "tags": [
           "reading-orders"
+        ],
+        "x-comicpile-native-v2": true
+      }
+    },
+    "/api/v2/threads/{thread_id}/release-follow": {
+      "delete": {
+        "operationId": "thread_release_follow_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Thread is no longer followed"
+          },
+          "404": {
+            "description": "Thread not found"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
+        ],
+        "x-comicpile-native-v2": true
+      },
+      "get": {
+        "operationId": "thread_release_follow_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadReleaseFollow"
+                }
+              }
+            },
+            "description": "Follow state of the thread"
+          },
+          "404": {
+            "description": "Thread not found"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
+        ],
+        "x-comicpile-native-v2": true
+      },
+      "put": {
+        "operationId": "thread_release_follow_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadReleaseFollow"
+                }
+              }
+            },
+            "description": "Thread is followed"
+          },
+          "404": {
+            "description": "Thread not found"
+          },
+          "422": {
+            "description": "Thread has no single confirmed ComicVine series"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "tags": [
+          "release-subscriptions"
         ],
         "x-comicpile-native-v2": true
       }
