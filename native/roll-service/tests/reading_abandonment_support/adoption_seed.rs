@@ -89,23 +89,16 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
     )
     .await
     .unwrap();
-    let plan_id: i32 = conn
-        .query_one(
-            "INSERT INTO continuity_plans (user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at) \
-             VALUES ($1, $2, 'informational', '[]'::json, '[]'::json, NOW(), NOW()) RETURNING id",
-            &[&ctx.user_id, &format!("{prefix}-plan")],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    // continuity_plans was retired (U1797683255 dropped table + plan_id column
+    // from cbl_adoption_receipts). Receipt schema now uses custom_cbl_list_id.
     conn.execute(
         "INSERT INTO cbl_adoption_receipts \
-             (user_id, cbl_source_list_id, plan_id, request_fingerprint, created_at, response_json) \
+             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at, response_json) \
          VALUES ($1, $2, $3, $4, NOW(), $5::jsonb)",
         &[
             &ctx.user_id,
             &source_list_id,
-            &plan_id,
+            &list_id,
             &format!("{prefix}-fp"),
             &json!({"selections":{"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}}),
         ],
@@ -265,23 +258,16 @@ pub async fn seed_personal_adoption_for(ctx: &CtxRef<'_>, prefix: &str) -> Adopt
     )
     .await
     .unwrap();
-    let plan_id: i32 = conn
-        .query_one(
-            "INSERT INTO continuity_plans (user_id, name, ordering_mode, nodes_json, lanes_json, created_at, updated_at) \
-             VALUES ($1, $2, 'informational', '[]'::json, '[]'::json, NOW(), NOW()) RETURNING id",
-            &[&ctx.user_id, &format!("{prefix}-plan")],
-        )
-        .await
-        .unwrap()
-        .get(0);
+    // continuity_plans was retired (U1797683255 dropped table + plan_id column
+    // from cbl_adoption_receipts). Receipt schema now uses custom_cbl_list_id.
     conn.execute(
         "INSERT INTO cbl_adoption_receipts \
-             (user_id, cbl_source_list_id, plan_id, request_fingerprint, created_at, response_json) \
+             (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at, response_json) \
          VALUES ($1, $2, $3, $4, NOW(), $5::jsonb)",
         &[
             &ctx.user_id,
             &source_list_id,
-            &plan_id,
+            &list_id,
             &format!("{prefix}-fp"),
             &json!({"selections":{"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}}),
         ],

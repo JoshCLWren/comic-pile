@@ -61,11 +61,21 @@ async fn unstarted_personal_adoption_discards_and_started_adoption_keeps_reversi
 
     // Adoption/list removed from Following/list.
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM custom_cbl_lists WHERE id = $1", &[&unstarted.list_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM custom_cbl_lists WHERE id = $1",
+            &[&unstarted.list_id]
+        )
+        .await,
         0
     );
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1", &[&unstarted.list_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
+            &[&unstarted.list_id]
+        )
+        .await,
         0
     );
     assert_eq!(
@@ -134,11 +144,21 @@ async fn unstarted_personal_adoption_discards_and_started_adoption_keeps_reversi
     );
     // Created unread issue/thread removed (proven by receipt, no other refs).
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM issues WHERE id = $1", &[&unstarted.issue_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM issues WHERE id = $1",
+            &[&unstarted.issue_id]
+        )
+        .await,
         0
     );
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM threads WHERE id = $1", &[&unstarted.thread_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM threads WHERE id = $1",
+            &[&unstarted.thread_id]
+        )
+        .await,
         0
     );
 
@@ -189,7 +209,9 @@ async fn unstarted_personal_adoption_discards_and_started_adoption_keeps_reversi
             &started_commit_path,
             &ctx.token,
             &ctx.csrf,
-            Some(json!({"mode": "whole_list", "expected_scope_hash": started_preview["scope_hash"]})),
+            Some(
+                json!({"mode": "whole_list", "expected_scope_hash": started_preview["scope_hash"]}),
+            ),
         ),
     )
     .await;
@@ -198,7 +220,12 @@ async fn unstarted_personal_adoption_discards_and_started_adoption_keeps_reversi
     assert_eq!(started_body["status"], "committed", "{started_body:?}");
     // Started adoption/list untouched by discard (still present).
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM custom_cbl_lists WHERE id = $1", &[&started.list_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM custom_cbl_lists WHERE id = $1",
+            &[&started.list_id]
+        )
+        .await,
         1
     );
     assert_eq!(
@@ -231,7 +258,12 @@ async fn unstarted_personal_adoption_discards_and_started_adoption_keeps_reversi
 
     // Other reader's adoption unaffected.
     assert_eq!(
-        scalar_i64(&ctx, "SELECT count(*) FROM custom_cbl_lists WHERE id = $1", &[&other_seed.list_id]).await,
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM custom_cbl_lists WHERE id = $1",
+            &[&other_seed.list_id]
+        )
+        .await,
         1
     );
     assert_eq!(
