@@ -13,6 +13,8 @@
 //! without provider calls, reconfirmation or a new authoritative write.
 
 mod issue;
+#[cfg(test)]
+mod rank_guard_tests;
 mod series;
 
 pub use series::{attach_series_identity, global_series_thread, link_reused_issue_mappings};
@@ -150,8 +152,9 @@ pub(super) async fn upsert_global_issue_confirmed(
         }
     }
     let parts = issue_parts(tx, identity_id, external_id).await?;
-    let row = tx
-        .query_opt(
+    // #7474: a concurrent writer can win on the other unique key; retry once.
+    let row = gid::query_opt_mapping_upsert(
+            tx,
             "INSERT INTO global_comicvine_issue_mappings \
                 (identity_key, external_identity_id, edition_key, series_mapping_id, \
                  publisher_key, volume_key, issue_number_key, status, provenance_source, \

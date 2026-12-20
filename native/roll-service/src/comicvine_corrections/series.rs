@@ -33,7 +33,7 @@ async fn ensure_series_identity(
     Ok((row.get(0), external_id))
 }
 
-async fn upsert_global_series_confirmed(
+pub(super) async fn upsert_global_series_confirmed(
     tx: &Transaction<'_>,
     actor: i32,
     identity_id: i32,
@@ -63,8 +63,11 @@ async fn upsert_global_series_confirmed(
         .await
         .map_err(db::query_error)?
         .get(0);
-    let row = tx
-        .query_opt(
+    let edition_key = format!("series-edition:comicvine:{external_id}");
+    let publisher_key = gid::publisher_key(Some(&publisher));
+    // #7474: a concurrent writer can win on the other unique key; retry once.
+    let row = gid::query_opt_mapping_upsert(
+            tx,
             "INSERT INTO global_comicvine_series_mappings \
                 (identity_key, external_identity_id, edition_key, publisher_key, volume_key, \
                  status, provenance_source, confidence, evidence_json, decided_by_user_id, \
@@ -83,8 +86,8 @@ async fn upsert_global_series_confirmed(
             &[
                 &identity_key,
                 &identity_id,
-                &format!("series-edition:comicvine:{external_id}"),
-                &gid::publisher_key(Some(&publisher)),
+                &edition_key,
+                &publisher_key,
                 &external_id,
                 &evidence_source,
                 &actor,
