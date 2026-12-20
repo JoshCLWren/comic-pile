@@ -58,13 +58,9 @@ export function RatingView({
     isReaderContextLoading,
     ratingViewTopRef,
   } = data
-  // Local component state (identity, tags, mapping, cards) resets with each
-  // offered issue so no frame can pair the new title with the old issue's
-  // ComicVine identity, cover or controls (#7519).
-  const optionalCardsKey = data.activeRatingThread?.issue_id
-    ?? data.activeRatingThread?.next_issue_id
-    ?? data.activeRatingThread?.id
-    ?? 'none'
+  // Local card open state resets with each rated issue so an opened surface
+  // can never leak into the next rating session.
+  const optionalCardsKey = data.activeRatingThread?.issue_id ?? data.activeRatingThread?.id ?? 'none'
 
     return (
       <div
@@ -80,7 +76,6 @@ export function RatingView({
         {!embedded && (
           <div className="min-w-0" data-testid="rating-region-comic">
             <ComicPillar
-              key={`comic-${optionalCardsKey}`}
               activeRatingThread={activeRatingThread}
               coverUrl={coverUrl}
               currentDie={currentDie}
@@ -93,7 +88,6 @@ export function RatingView({
 
         <div className="min-w-0 space-y-4 w-full lg:w-auto lg:sticky lg:top-4" data-testid="rating-region-decision">
           <DecisionCard
-            key={`decision-${optionalCardsKey}`}
             activeRatingThread={activeRatingThread}
             currentDie={currentDie}
             manual={manual}
@@ -111,7 +105,7 @@ export function RatingView({
           />
 
           <OptionalReadingCards
-            key={`reading-${optionalCardsKey}`}
+            key={optionalCardsKey}
             activeRatingThread={data.activeRatingThread}
             readerContext={readerContext}
             isReaderContextLoading={isReaderContextLoading}

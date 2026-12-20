@@ -75,9 +75,7 @@ pub struct CBLCatalogBrowseResponse {
     pub breadcrumbs: Vec<CBLBreadcrumb>,
     pub folders: Vec<CBLSourceFolder>,
     pub items: Vec<CBLCatalogListItem>,
-    /// Keyset cursor for the next page: the last served row id plus one, or
-    /// the requested position when the page is empty. Kept as a number so the
-    /// published v1 shape is unchanged; it is not a page ordinal.
+    /// Echoed requested page number; preserved for extreme values (e.g. 2^63).
     #[schema(value_type = i64)]
     pub page: serde_json::Number,
     pub page_size: i64,
@@ -459,16 +457,6 @@ pub(crate) async fn read_folder(
     })
 }
 
-/// Preserve an extreme page cursor in the JSON echo without overflowing i64.
-fn i128_page_number(page: i128) -> serde_json::Number {
-    if let Ok(value) = i64::try_from(page) {
-        return serde_json::Number::from(value);
-    }
-    page.to_string()
-        .parse::<serde_json::Number>()
-        .unwrap_or_else(|_| serde_json::Number::from(i64::MAX))
-}
-
 pub(crate) fn map_item(row: &Row) -> CBLCatalogListItem {
     let repository: String = row.get(3);
     CBLCatalogListItem {
@@ -482,21 +470,22 @@ pub(crate) fn map_item(row: &Row) -> CBLCatalogListItem {
     }
 }
 
-/// Read one keyset page of the catalog.
-///
-/// `after_id` is the last row id already served (0 starts at the beginning).
-/// The order is `(name, source_path, id)`: the predicate resolves the cursor
-/// row's key with a primary-key point lookup, so the range scan starts exactly
-/// after it and an inserted row can never duplicate or skip a neighbor.
-/// Returns `(items, total, catalog_total, has_next)`.
+fn page_offset(page: i128, page_size: i64) -> Option<i64> {
+    let offset = (page - 1).checked_mul(i128::from(page_size))?;
+    if offset > i128::from(i64::MAX) {
+        None
+    } else {
+        Some(offset as i64)
+    }
+}
+
 async fn browse_items(
     conn: &deadpool_postgres::Object,
     folder: &str,
     query_text: Option<&str>,
-    after_id: i64,
+    page: i128,
     page_size: i64,
-) -> Result<(Vec<CBLCatalogListItem>, i64, i64, bool), tokio_postgres::Error> {
-    let fetch = page_size.saturating_add(1);
+) -> Result<(Vec<CBLCatalogListItem>, i64, i64, i128), tokio_postgres::Error> {
     if let Some(term) = query_text {
         let pattern = format!("%{}%", escape_like(term));
         let count_row = conn
@@ -513,6 +502,23 @@ async fn browse_items(
             .await?;
         let total: i64 = count_row.get(0);
         let catalog_total: i64 = count_row.get(1);
+        let effective_page = if total <= 0 {
+            1
+        } else {
+            let total_pages =
+                (i128::from(total) + i128::from(page_size) - 1) / i128::from(page_size);
+            if page > total_pages {
+                total_pages
+            } else {
+                page
+            }
+        };
+        if total <= 0 {
+            return Ok((Vec::new(), total, catalog_total, 1));
+        }
+        let Some(offset) = page_offset(effective_page, page_size) else {
+            return Ok((Vec::new(), total, catalog_total, effective_page));
+        };
         let rows = conn
             .query(
                 "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
@@ -521,20 +527,16 @@ async fn browse_items(
              JOIN cbl_sources s ON s.id = l.source_id
              WHERE l.active IS TRUE
                AND (l.name ILIKE $1 ESCAPE '\\' OR l.source_path ILIKE $1 ESCAPE '\\')
-               AND ($3::bigint = 0 OR (l.name, l.source_path, l.id) >
-                    (SELECT name, source_path, id
-                     FROM cbl_source_lists WHERE id = $3))
              ORDER BY l.name ASC, l.source_path ASC, l.id ASC
-             LIMIT $2::bigint",
-                &[&pattern, &fetch, &after_id],
+             LIMIT $2::bigint OFFSET $3::bigint",
+                &[&pattern, &page_size, &offset],
             )
             .await?;
-        let has_next = rows.len() > page_size as usize;
         Ok((
-            rows.iter().take(page_size as usize).map(map_item).collect(),
+            rows.iter().map(map_item).collect(),
             total,
             catalog_total,
-            has_next,
+            effective_page,
         ))
     } else {
         let (folder_like, prefix_len): (Option<String>, i32) = if folder.is_empty() {
@@ -559,6 +561,23 @@ async fn browse_items(
             .await?;
         let total: i64 = count_row.get(0);
         let catalog_total: i64 = count_row.get(1);
+        let effective_page = if total <= 0 {
+            1
+        } else {
+            let total_pages =
+                (i128::from(total) + i128::from(page_size) - 1) / i128::from(page_size);
+            if page > total_pages {
+                total_pages
+            } else {
+                page
+            }
+        };
+        if total <= 0 {
+            return Ok((Vec::new(), total, catalog_total, 1));
+        }
+        let Some(offset) = page_offset(effective_page, page_size) else {
+            return Ok((Vec::new(), total, catalog_total, effective_page));
+        };
         let rows = conn
             .query(
                 "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
@@ -568,20 +587,16 @@ async fn browse_items(
              WHERE l.active IS TRUE
                AND ($1::text IS NULL OR l.source_path LIKE $1 ESCAPE '\\')
                AND strpos(substr(l.source_path, $2::int + 1), '/') = 0
-               AND ($3::bigint = 0 OR (l.name, l.source_path, l.id) >
-                    (SELECT name, source_path, id
-                     FROM cbl_source_lists WHERE id = $3))
              ORDER BY l.name ASC, l.source_path ASC, l.id ASC
-             LIMIT $4::bigint",
-                &[&folder_like, &prefix_len, &after_id, &fetch],
+             LIMIT $3::bigint OFFSET $4::bigint",
+                &[&folder_like, &prefix_len, &page_size, &offset],
             )
             .await?;
-        let has_next = rows.len() > page_size as usize;
         Ok((
-            rows.iter().take(page_size as usize).map(map_item).collect(),
+            rows.iter().map(map_item).collect(),
             total,
             catalog_total,
-            has_next,
+            effective_page,
         ))
     }
 }
@@ -676,9 +691,6 @@ pub async fn browse_cbl_source_catalog(
         let query_text = normalize_query(params.q.as_deref())?;
         let page = parse_page(params.page.as_deref())?;
         let page_size = parse_page_size(params.page_size.as_deref())?;
-        // Page 1 starts at the beginning; later pages resume after the row id
-        // the previous response put in `page`.
-        let after_id = i64::try_from(page.saturating_sub(1)).unwrap_or(i64::MAX);
 
         let conn = db::checkout(&state).await?;
 
@@ -702,19 +714,20 @@ pub async fn browse_cbl_source_catalog(
             )
         };
 
-        let (items, total, catalog_total, has_next) =
-            browse_items(&conn, &folder, query_text.as_deref(), after_id, page_size).await?;
+        let (items, total, catalog_total, effective_page) =
+            browse_items(&conn, &folder, query_text.as_deref(), page, page_size).await?;
         let total_pages = if total == 0 {
             0
         } else {
             (total + page_size - 1) / page_size
         };
-        // `page` is now a keyset position, not an ordinal: the value the client
-        // sends back is `last served id + 1`. It stays a JSON number so the
-        // published v1 shape is unchanged.
-        let page_number = match items.last() {
-            Some(item) => serde_json::Number::from(i64::from(item.id) + 1),
-            None => i128_page_number(page),
+        let page_number = if let Ok(n) = i64::try_from(effective_page) {
+            serde_json::Number::from(n)
+        } else {
+            effective_page
+                .to_string()
+                .parse::<serde_json::Number>()
+                .unwrap_or_else(|_| serde_json::Number::from(i64::MAX))
         };
 
         Ok(Json(CBLCatalogBrowseResponse {
@@ -729,8 +742,8 @@ pub async fn browse_cbl_source_catalog(
             total,
             catalog_total,
             total_pages,
-            has_next,
-            has_previous: after_id > 0,
+            has_next: effective_page < i128::from(total_pages),
+            has_previous: effective_page > 1,
         }))
     }
 

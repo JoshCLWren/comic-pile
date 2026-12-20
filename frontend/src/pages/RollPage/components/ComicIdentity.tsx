@@ -27,7 +27,6 @@ interface ComicIdentityProps {
    */
   showCover?: boolean
   showPrediction?: boolean
-  quietCreatorStatus?: boolean
   /**
    * True while a Roll is in flight or its result is still settling. Gates the
    * heavy creator-summaries and affinity reads to the settled result (#7491).
@@ -81,7 +80,7 @@ function ArrowTopRightOnSquareIcon({ className }: { className?: string }) {
   )
 }
 
-export function ComicIdentity({ issueId, coverUrl, showCover = true, showPrediction = false, quietCreatorStatus = false, rollPending = false }: ComicIdentityProps) {
+export function ComicIdentity({ issueId, coverUrl, showCover = true, showPrediction = false, rollPending = false }: ComicIdentityProps) {
   const { metadata, isLoading, isError, error, refetch } = useComicVineIssueIntelligence(issueId)
   const [requestedDiscovery, setRequestedDiscovery] = useState<string | null>(null)
   const discoveryKey = metadata ? `${issueId}:${metadata.comicvine_issue_id}` : null
@@ -548,9 +547,11 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
           </>
         )}
 
+        {/* Shared exact-issue presentation/action contract: truthful state and
+            one explicit Retry, never a queued spinner or a polling loop. */}
         {metadata.creators.length === 0 && (
           <div className="pl-6 pr-2 pb-2 border-l border-[var(--theme-border)]">
-            <ComicVineMetadataStatus state={metadataHydration} reading={quietCreatorStatus} />
+            <ComicVineMetadataStatus state={metadataHydration} />
           </div>
         )}
 

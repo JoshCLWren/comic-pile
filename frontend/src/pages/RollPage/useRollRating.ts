@@ -196,7 +196,7 @@ export function useRollRating({
   }, [setShowMigrationDialog, setThreadToMigrate])
 
   const handleSimpleMigrationComplete = useCallback(
-    (issueNumber: string, offerIssueId?: number | null) => {
+    (issueNumber: string) => {
       // Save is disabled while no rating is picked (#7506); this guard keeps
       // the migration completion from submitting a value the reader never
       // chose even if it is reached another way.
@@ -206,9 +206,7 @@ export function useRollRating({
       // state, so this handler consumes that snapshot instead of issuing a
       // second bootstrap request.
       setShowSimpleMigration(false)
-      const issueId = offerIssueId !== undefined
-        ? offerIssueId
-        : activeRatingThread!.issue_id ?? activeRatingThread!.next_issue_id
+      const issueId = activeRatingThread!.issue_id ?? activeRatingThread!.next_issue_id
       if (issueId == null) {
         setErrorMessage('Unable to determine issue ID for rating')
         return
@@ -282,7 +280,7 @@ export function useRollRating({
   // nor that flag, and no caller requests it, so the parameter stays to keep
   // the rating-view contract intact without pretending the rating can finish a
   // session.
-  async function handleSubmitRating(_finishSession = false, offerIssueId?: number | null) {
+  async function handleSubmitRating(_finishSession = false) {
     // Save is disabled while no rating is picked (#7506); the submit path
     // itself refuses too, so no default can ever reach the mutation.
     if (rating === null) return
@@ -315,11 +313,7 @@ export function useRollRating({
     // bootstrap refetch.
 
     try {
-      // The result screen passes the exact issue id of the offer it rendered
-      // (#7519); never fall back to another issue or the current pending offer.
-      const ratedIssueId = offerIssueId !== undefined
-        ? offerIssueId
-        : activeRatingThread.issue_id ?? activeRatingThread.next_issue_id
+      const ratedIssueId = activeRatingThread.issue_id ?? activeRatingThread.next_issue_id
       if (ratedIssueId == null) {
         submitGuardRef.current = false
         setErrorMessage('Unable to determine issue ID for rating')
@@ -416,17 +410,8 @@ export function useRollRating({
    * decision card's cancel (issue #2712).
    */
   const handleCancelRating = useCallback(
-    async (
-      offer?: { threadId: number | null; issueId: number | null } | null,
-    ) => {
-      if (offer) {
-        // A cancelled result screen only clears the offer it was rendered
-        // from; a newer pending offer stays intact (#7519).
-        if (offer.issueId != null) pendingSelection?.clearForIssue(offer.issueId)
-        else if (offer.threadId != null) pendingSelection?.clearForThread(offer.threadId)
-      } else {
-        pendingSelection?.clear()
-      }
+    async () => {
+      pendingSelection?.clear()
       suppressPendingAutoOpenRef.current = true
       submitGuardRef.current = false
       setIsRatingView(false)
