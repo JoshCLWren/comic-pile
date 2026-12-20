@@ -2,8 +2,8 @@
 //! #7474). They do not depend on timing: each test runs its writers one after
 //! the other, in both orders, on both tables.
 
-use super::series::upsert_global_series_confirmed;
-use super::upsert_global_issue_confirmed;
+use super::series::{upsert_global_series_confirmed, upsert_global_series_confirmed_sql};
+use super::{upsert_global_issue_confirmed, upsert_global_issue_confirmed_sql};
 use crate::ApiError;
 
 
@@ -134,4 +134,48 @@ async fn issue_rank_guard_user_5_then_user_1() {
 #[tokio::test]
 async fn issue_rank_guard_user_1_then_user_5() {
     assert_user_5_cannot_follow_user_1(Table::Issue).await;
+}
+
+/// User 1 decides first, then a lower-rank user 5 reaches the production SQL
+/// upsert (bypassing the application pre-check, as a lost race would) and the
+/// ON CONFLICT rank predicate leaves the row unchanged.
+async fn assert_sql_predicate_rejects_lower_rank(table: Table) {
+    let state = crate::test_support::test_state(1)
+        .await
+        .expect("disposable PostgreSQL required");
+    let _db = crate::test_support::reset_for_test(&state).await;
+    let mut client = state.pool.get().await.expect("database connection");
+    seed(&client).await;
+
+    upsert(&mut client, table, 1)
+        .await
+        .expect("user 1 creates the decision");
+    assert_eq!(decider(&client, table).await, Some(1));
+
+    let tx = client.transaction().await.expect("transaction");
+    let denied = match table {
+        Table::Series => {
+            upsert_global_series_confirmed_sql(&tx, 5, 100, "10", "user_confirmed").await
+        }
+        Table::Issue => {
+            upsert_global_issue_confirmed_sql(&tx, 5, 200, "issue-200", "user_confirmed").await
+        }
+    };
+    assert!(
+        matches!(denied, Err(ApiError::Forbidden(_))),
+        "SQL rank predicate must reject lower-rank writer"
+    );
+    tx.rollback().await.expect("rollback denied attempt");
+
+    assert_eq!(decider(&client, table).await, Some(1));
+}
+
+#[tokio::test]
+async fn series_rank_guard_sql_predicate_rejects_lower_rank() {
+    assert_sql_predicate_rejects_lower_rank(Table::Series).await;
+}
+
+#[tokio::test]
+async fn issue_rank_guard_sql_predicate_rejects_lower_rank() {
+    assert_sql_predicate_rejects_lower_rank(Table::Issue).await;
 }

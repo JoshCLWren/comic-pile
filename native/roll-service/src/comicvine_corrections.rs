@@ -151,6 +151,21 @@ pub(super) async fn upsert_global_issue_confirmed(
             return Err(lower_authority_denied());
         }
     }
+    upsert_global_issue_confirmed_sql(tx, actor, identity_id, external_id, evidence_source).await
+}
+
+/// Executes the global issue mapping upsert SQL without the application-level
+/// rank pre-check. Production callers use `upsert_global_issue_confirmed`,
+/// which performs the pre-check first. Exposed for fixed-order tests that must
+/// reach the ON CONFLICT rank predicate (#7474).
+pub(super) async fn upsert_global_issue_confirmed_sql(
+    tx: &Transaction<'_>,
+    actor: i32,
+    identity_id: i32,
+    external_id: &str,
+    evidence_source: &str,
+) -> Result<i32, ApiError> {
+    let identity_key = gid::comicvine_issue_identity_key(external_id);
     let parts = issue_parts(tx, identity_id, external_id).await?;
     // #7474: a concurrent writer can win on the other unique key; retry once.
     let row = gid::query_opt_mapping_upsert(

@@ -54,6 +54,21 @@ pub(super) async fn upsert_global_series_confirmed(
             return Err(lower_authority_denied());
         }
     }
+    upsert_global_series_confirmed_sql(tx, actor, identity_id, external_id, evidence_source).await
+}
+
+/// Executes the global series mapping upsert SQL without the application-level
+/// rank pre-check. Production callers use `upsert_global_series_confirmed`,
+/// which performs the pre-check first. Exposed for fixed-order tests that must
+/// reach the ON CONFLICT rank predicate (#7474).
+pub(super) async fn upsert_global_series_confirmed_sql(
+    tx: &Transaction<'_>,
+    actor: i32,
+    identity_id: i32,
+    external_id: &str,
+    evidence_source: &str,
+) -> Result<i32, ApiError> {
+    let identity_key = gid::comicvine_series_identity_key(external_id);
     let publisher: String = tx
         .query_one(
             "SELECT COALESCE(metadata_json #>> '{publisher,name}', metadata_json->>'publisher', '') \
