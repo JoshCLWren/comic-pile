@@ -3,27 +3,57 @@ import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
 
-test.use({ video: 'on' })
-
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
-  test(`the die owns the Ready action at ${viewport.width}px with a slow offer`, async ({ page }) => {
-    await openRollPage(page, viewport, { value: 20 })
-    let offers = 0
-    await page.route('**/roll/offer', async route => {
-      offers += 1
-      await delay(2000)
-      await route.fallback()
+  const phone = viewport.width === 390
+
+  test.describe(`Ready die at ${viewport.width}px`, () => {
+    test.use({ hasTouch: phone, reducedMotion: phone ? 'reduce' : 'no-preference' })
+
+    test('is the sole Roll action and stays readable before a slow offer', async ({ page }) => {
+      await openRollPage(page, viewport, { value: 20 })
+      let offers = 0
+      await page.route('**/roll/offer', async route => {
+        if (route.request().method() === 'POST') {
+          offers += 1
+          await delay(2000)
+        }
+        await route.fallback()
+      })
+
+      const die = page.getByRole('button', { name: 'Roll the d20', exact: true })
+      const hint = page.getByText('Tap the die to roll', { exact: true })
+      await expect(die).toBeVisible()
+      await expect(page.locator('[data-roll-primary-action="roll"]')).toHaveCount(1)
+      await expect(hint).toBeVisible()
+      expect(await hint.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
+      const bounds = await die.boundingBox()
+      expect(bounds?.width).toBeGreaterThanOrEqual(44)
+      expect(bounds?.height).toBeGreaterThanOrEqual(44)
+
+      await page.getByTestId('roll-candidates-trigger').click()
+      await expect(page.getByRole('dialog', { name: 'Roll candidates' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog', { name: 'Roll candidates' })).toBeHidden()
+      expect(offers).toBe(0)
+
+      if (phone) {
+        await die.tap()
+        await expect(page.getByText('Waiting for the result…', { exact: true })).toBeVisible()
+      } else {
+        // Tab through the page's real focus order; other chrome may precede the die.
+        for (let step = 0; step < 30 && !(await die.evaluate(el => el === document.activeElement)); step += 1) {
+          await page.keyboard.press('Tab')
+        }
+        await expect(die).toBeFocused()
+        await expect(die).toHaveCSS('outline-style', 'solid')
+        await expect(die).toHaveCSS('outline-width', '2px')
+        await page.keyboard.press('Enter')
+      }
+
+      await expect(hint).toBeHidden()
+      await expect(die).toBeDisabled()
+      await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+      expect(offers).toBe(1)
     })
-    const die = page.getByRole('button', { name: 'Roll the d20', exact: true })
-    const hint = page.getByText('Tap the die to roll', { exact: true })
-    await expect(die).toHaveCount(1)
-    await expect(hint).toBeVisible()
-    expect(await hint.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
-    await die.focus()
-    await die.press('Enter')
-    await expect(hint).toBeHidden()
-    await expect(die).toBeDisabled()
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
-    expect(offers).toBe(1)
   })
 }

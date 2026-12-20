@@ -27,7 +27,7 @@ behaviors:
     behavior: "Roll primary action hierarchy and roll-mode grammar stay unambiguous"
     priority: P1
     status: covered
-    specs: ["issue-2197-roll-primary-action.spec.ts", "issue-2304-roll-mode-control.spec.ts"]
+    specs: ["issue-2197-roll-primary-action.spec.ts", "issue-2304-roll-mode-control.spec.ts", "issue-7532-ready-die.spec.ts"]
 
   - id: ROLL-004
     area: roll
