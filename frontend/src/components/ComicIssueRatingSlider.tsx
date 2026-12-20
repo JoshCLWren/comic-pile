@@ -12,8 +12,10 @@ export function ComicIssueRatingSlider({
   showScaleNote = true,
   showValue = true,
   phoneStars = false,
+  emptyStartValue = 3,
 }: {
-  value: number
+  /** Null means the reader has not picked a rating yet. */
+  value: number | null
   onChange: (value: string) => void
   disabled?: boolean
   inputId?: string
@@ -24,15 +26,22 @@ export function ComicIssueRatingSlider({
   /** Hosts that render their own big rating readout set this to false. */
   showValue?: boolean
   phoneStars?: boolean
+  /**
+   * Keyboard seed while nothing is picked. The range input needs a real
+   * position, so the first arrow key starts here (Roll passes its liked line).
+   */
+  emptyStartValue?: number
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const fillPct = Math.min(100, Math.max(0, ((value - 0.5) / (5.0 - 0.5)) * 100))
+  const isEmpty = value === null
+  const sliderValue = value ?? emptyStartValue
+  const fillPct = isEmpty ? 0 : Math.min(100, Math.max(0, ((sliderValue - 0.5) / (5.0 - 0.5)) * 100))
   const resolvedDescribedBy = describedBy ?? (showValue ? valueId : undefined)
   return (
     <div className={`min-w-0 flex-1 space-y-1 ${phoneStars ? 'relative' : ''}`}>
       {showValue && (
         <p className="text-3xl font-black leading-none text-[var(--theme-personal-accent)]" id={valueId}>
-          {value.toFixed(1)}
+          {isEmpty ? '–' : sliderValue.toFixed(1)}
         </p>
       )}
       <input
@@ -43,8 +52,10 @@ export function ComicIssueRatingSlider({
         min="0.5"
         max="5.0"
         step="0.5"
-        value={value}
+        value={sliderValue}
         disabled={disabled}
+        data-empty={isEmpty ? 'true' : undefined}
+        aria-valuetext={isEmpty ? 'No rating yet' : undefined}
         className={`rating-slider h-4 w-full disabled:opacity-50 ${phoneStars ? 'peer max-md:pointer-events-none max-md:absolute max-md:inset-0 max-md:h-full max-md:opacity-0' : ''}`}
         // SAFETY: the custom property is read by the slider fill gradient, not by React's CSSProperties
         style={{ '--slider-fill': `${fillPct}%` } as CSSProperties}
@@ -52,6 +63,11 @@ export function ComicIssueRatingSlider({
         aria-describedby={resolvedDescribedBy}
         onChange={(event) => onChange(event.target.value)}
       />
+      {isEmpty && (
+        <p className="text-[11px] font-bold text-[var(--theme-text-dim)]" data-testid="rating-empty-prompt">
+          Tap to rate
+        </p>
+      )}
       {phoneStars && (
         <div
           aria-hidden="true"
@@ -67,7 +83,7 @@ export function ComicIssueRatingSlider({
           }}
         >
           {[0, 1, 2, 3, 4].map((offset) => {
-            const fill = Math.min(1, Math.max(0, value - offset))
+            const fill = Math.min(1, Math.max(0, (value ?? 0) - offset))
             return (
               <span key={offset} className="flex justify-center">
                 <span className="relative">

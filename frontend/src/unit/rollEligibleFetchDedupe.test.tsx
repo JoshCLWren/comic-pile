@@ -84,6 +84,12 @@ it('one eligible-issue-ids fetch per reroll that moves the browser snooze list (
   await act(async () => {
     await result.current.reroll.mutate(7)
   })
+  // The offer itself reads nothing; the page reads the pool once the result
+  // shows (#7511).
+  expect(count()).toBe(before)
+  act(() => {
+    result.current.reroll.refreshPoolAfterResult()
+  })
 
   await waitFor(() => expect(count()).toBe(before + 1))
   // Give any superseded key or second observer a turn to fetch; none may.

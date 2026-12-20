@@ -207,11 +207,25 @@ and `threads.next_unread_issue_id` (`thread_issues.rs:597`).
 deleted them (#7588). `revoked_tokens`, `issue_read_operations` and
 `issue_duplicate_reconciliations` have the same shape today (Appendix E).
 
-**Enforcement.** No mechanical guard is filed for retention yet. The review
-checklist below applies immediately; #7588 fixes the largest case. A future
-guard can scan migrations for `expires_at` additions without a matching purge,
-but filing that issue is the owner's call (AGENTS.md forbids workers creating
-issues).
+**Enforcement.** #7592 extends its schema guard to retention; no separate
+issue is required. For every table in the migrated test catalog that has an
+`expires_at` column, or a column its table comment declares as
+`retention: <column>`, the guard requires one of:
+
+1. a write-time sweep: a `DELETE FROM <table>` under `native/roll-service/src`
+   whose statement also names the retention column (the #7588 pattern: delete
+   expired rows inside the writer's transaction);
+2. a scheduled purge: a table comment `retention: scheduled <owner> <schedule>`
+   naming the job owner and cadence; or
+3. a temporary `legacy: #<open purge issue>` comment on the retention column,
+   which the existing closed-issue check removes when the purge lands.
+
+A migration that adds a retention column without one of these fails in the same
+PR. #7588 supplies the first write-time sweep (`snapshots`). Existing tables in
+Appendix E without a real purge carry `legacy: #7590` until the owner assigns a
+fix lane. The guard derives the table set from the catalog and the purge set
+from the code; it is not a new allowlist, so parallel lanes do not edit one
+shared file.
 
 ## Exceptions and amendments
 
@@ -259,6 +273,15 @@ test execution. Spot checks against the raw DDL were done by hand for
 `collection_exclusions`, `reading_order_items`, `performance_metrics`,
 `reading_abandonment_entries` and `thread_release_follows`. A reviewer can
 confirm the counts against a migrated database with the queries below.
+
+One migration landed after the snapshot: `U1797783292__user_special_faces_enabled.sql`
+(#7528) adds `user_preferences.special_faces_enabled boolean NOT NULL DEFAULT
+false`, so the current catalog is 44 migration files and 638 columns; no table,
+FK, index, JSON column or retention column changed. The three sampled findings
+(JSON column read relationally, `*_id` without FK, FK without a leading index)
+were re-verified unchanged at merged main
+`ca1ab4527f39205ee82d65125850100658e7db15`. #7592's guard, not this table, is the
+living check.
 
 | Measure | Count |
 | --- | --- |
