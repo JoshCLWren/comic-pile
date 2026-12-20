@@ -5,7 +5,7 @@
  * every width; choosing a size calls the existing set-die handler once and
  * never opens the Reset Dice dialog.
  */
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'

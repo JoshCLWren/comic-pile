@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -9,7 +9,7 @@ import { useQueueThreadActions } from '../pages/QueuePage/useQueueThreadActions'
 import type { UseQueueThreadActionsDeps } from '../pages/QueuePage/useQueueThreadActions'
 import { readRollPendingSelection } from '../state/rollPendingSelection'
 import { queryClient as sharedQueryClient } from '../query/queryClient'
-import type { Thread } from '../types'
+import type { ThreadListItem } from '../types'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
 let transport: ReadingListTransport
@@ -27,7 +27,7 @@ function mutationStubs() {
   }
 }
 
-function makeThread(overrides: Partial<Thread>): Thread {
+function makeThread(overrides: Partial<ThreadListItem>): ThreadListItem {
   return {
     id: 1,
     title: 'Saga',
@@ -38,9 +38,9 @@ function makeThread(overrides: Partial<Thread>): Thread {
     is_blocked: false,
     blocking_reasons: [],
     last_activity_at: null,
-    last_rating: null,
     notes: null,
-    is_test: false,
+    manual_creator_credits: [],
+    tags: [],
     created_at: '2024-01-01T00:00:00Z',
     ...overrides,
   }

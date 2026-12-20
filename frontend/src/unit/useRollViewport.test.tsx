@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { act, fireEvent, render } from '@testing-library/react'
+import { act, fireEvent, render } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRollViewport } from '../pages/RollPage/useRollViewport'
 import type { RatingExitIntent } from '../pages/RollPage/rateTransition'

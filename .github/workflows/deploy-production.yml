@@ -198,7 +198,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # #6751: the API snapshot frontend/src/generated/openapi.json is
-      # committed. Prove it matches this exact head's Rust router, then render
+      # committed. Prove it matches this current commit's Rust router, then render
       # the gitignored TypeScript types and client from it with Node only.
       # .vercelignore drops root scripts/, so `vercel deploy` uploads these
       # outputs and the frontend pre-build hook only verifies them.

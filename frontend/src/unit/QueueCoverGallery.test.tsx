@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
 import { QueueList } from '../pages/QueuePage/QueueList'
 import VirtualizedThreadList, {
@@ -42,6 +42,12 @@ function queueThreads(
       format: 'Comic',
       issues_remaining: 2,
       status: 'active',
+      is_blocked: false,
+      blocking_reasons: [],
+      created_at: '2024-01-01T00:00:00Z',
+      last_activity_at: null,
+      manual_creator_credits: [],
+      tags: [],
       ...entry,
       queue_position: entry.queue_position ?? index + 1,
     }),

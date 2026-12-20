@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { render } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
@@ -22,6 +22,8 @@ export function createMockThread(overrides: Partial<ThreadListItem> = {}): Threa
     last_activity_at: null,
     created_at: '2024-01-01T00:00:00.000Z',
     comicvine_mapping: null,
+    manual_creator_credits: [],
+    tags: [],
     ...overrides,
   }
 }

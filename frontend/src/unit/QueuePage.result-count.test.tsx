@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PropsWithChildren } from 'react'
@@ -52,6 +52,13 @@ const queueThread = (id: number, title: string, position: number) => ({
   status: 'active',
   queue_position: position,
   issues_remaining: 5,
+  total_issues: null,
+  is_blocked: false,
+  blocking_reasons: [],
+  created_at: '2024-01-01T00:00:00Z',
+  last_activity_at: null,
+  manual_creator_credits: [],
+  tags: [],
 })
 
 let transport: ReadingListTransport

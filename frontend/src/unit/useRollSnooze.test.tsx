@@ -1,4 +1,4 @@
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act } from '../test/renderWithQueryClient'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRollSnooze } from '../pages/RollPage/useRollSnooze'
 import { useRollPageState } from '../pages/RollPage/useRollPageState'

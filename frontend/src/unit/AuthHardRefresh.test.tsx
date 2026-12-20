@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, render, waitFor } from '@testing-library/react'
+import { act, render, waitFor } from '../test/renderWithQueryClient'
 import { useEffect } from 'react'
 import { AxiosError, type AxiosAdapter } from 'axios'
 import { AuthProvider, useAuth, type AuthContextValue } from '../App'

@@ -489,7 +489,7 @@ function LegacyThreadsRedirect() {
 }
 
 
-function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }) {
+function RootRoute({ onBugReportSubmit, children }: { onBugReportSubmit: BugReportSubmit; children: ReactNode }) {
   const { authState } = useAuth()
 
   if (authState.isLoading) {
@@ -511,7 +511,7 @@ function RootRoute({ onBugReportSubmit }: { onBugReportSubmit: BugReportSubmit }
     <ProtectedRoute>
       <ServiceUnavailableWrapper>
         <AuthenticatedLayout wide roll onBugReportSubmit={onBugReportSubmit}>
-          <RollPage />
+          {children}
         </AuthenticatedLayout>
       </ServiceUnavailableWrapper>
     </ProtectedRoute>
@@ -543,7 +543,7 @@ function RouteChunkPrefetcher({ enabled }: { enabled: boolean }) {
   return null
 }
 
-function AppRoutes() {
+function AppRoutes({ rollPage = <RollPage /> }: { rollPage?: ReactNode } = {}) {
   const { submit } = useBugReport()
   const { authState, ServiceUnavailableWrapper } = useAuthDegradedState()
   useScrollRestoration()
@@ -563,7 +563,7 @@ function AppRoutes() {
         <Route path="/rate" element={<Navigate to="/" replace />} />
         <Route path="/analytics" element={<Navigate to="/" replace />} />
         <Route path="/roll" element={<Navigate to="/" replace />} />
-        <Route path="/" element={<RootRoute onBugReportSubmit={submit} />} />
+        <Route path="/" element={<RootRoute onBugReportSubmit={submit}>{rollPage}</RootRoute>} />
         <Route path="/queue" element={
           <ProtectedRoute>
             <ServiceUnavailableWrapper>

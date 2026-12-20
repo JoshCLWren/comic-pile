@@ -54,7 +54,7 @@ import {
   type ThrowSpatialBounds,
   type ThrowSpatialPlan,
 } from './diceThrowSpatial'
-
+import { browserDiceResources } from './diceSceneResources'
 const FRAME_FALLBACK_MS = 16
 
 interface TumbleState {
@@ -90,7 +90,7 @@ function restPositionOf(mesh: THREE.Mesh | null): RotationVector {
 }
 
 export default function Dice3D({
-  sides = 6,
+  resources = browserDiceResources, sides = 6,
   value = 1,
   isRolling = false,
   freeze = false,
@@ -106,7 +106,7 @@ export default function Dice3D({
   reducedMotion,
   idlePaused = false,
   onPreviewFace = null,
-}: Dice3DProps) {
+}: Dice3DProps & { resources?: typeof browserDiceResources }) {
   const [showArtFallback, setShowArtFallback] = useState(false)
   const [artReady, setArtReady] = useState(false)
   const [settledFace, setSettledFace] = useState<number | null>(null)
@@ -177,13 +177,13 @@ export default function Dice3D({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 1000);
+    const camera = resources.camera(w / h);
     camera.position.set(0, 0, clampHeroCameraDistance(cameraDistanceRef.current));
     cameraRef.current = camera;
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer = resources.renderer();
     } catch (e) {
       console.error('WebGL initialization failed:', e);
       sceneRef.current = null;
@@ -273,7 +273,7 @@ export default function Dice3D({
       }
       renderer.dispose();
     };
-  }, []);
+  }, [resources]);
 
   // Hero framing can change when the reader switches denomination. Camera
   // distance is presentation only: geometry, face mapping and the authoritative
@@ -346,7 +346,7 @@ export default function Dice3D({
       roughness: sides === 2 ? 0.25 : 0.4
     });
 
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = resources.mesh(geometry, material);
     mesh.castShadow = true;
     if (carriedRotation && !lockMotion) {
       mesh.rotation.set(carriedRotation.x, carriedRotation.y, carriedRotation.z)
@@ -361,7 +361,7 @@ export default function Dice3D({
     meshRef.current = mesh;
 
     previousSidesRef.current = sides;
-  }, [sides, color, renderConfig, faceArtSignature]);
+  }, [resources, sides, color, renderConfig, faceArtSignature]);
 
   useEffect(() => {
     if (!rendererRef.current) return;
@@ -661,6 +661,10 @@ export default function Dice3D({
         // attribute and write it only on transition (no per-frame churn).
         if (containerRef.current?.getAttribute('data-motion') !== 'target') setPhase('target')
         const { x, y, z } = targetRotationRef.current;
+        // Reduced motion reaches the commanded face in the same frame: the
+        // easing below is decorative and a reader who asked for less motion
+        // should not watch the die travel there frame by frame (#6046).
+        if (reduced) currentMesh.rotation.set(x, y, z);
         const dx = x - currentMesh.rotation.x;
         const dy = y - currentMesh.rotation.y;
         const dz = z - currentMesh.rotation.z;

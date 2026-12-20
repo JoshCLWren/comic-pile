@@ -118,8 +118,7 @@ async fn me_id(state: &Arc<AppState>, token: &str) -> i32 {
 }
 
 /// Row counts over every state class #6503 says a preview must not touch:
-/// lists, entries, reading history, graph, plans, adoption receipts and
-/// exclusions.
+/// lists, entries, reading history, graph, adoption receipts and exclusions.
 async fn row_counts(state: &Arc<AppState>) -> Value {
     let conn = state.pool.get().await.unwrap();
     let row = conn
@@ -127,8 +126,6 @@ async fn row_counts(state: &Arc<AppState>) -> Value {
             "SELECT (SELECT count(*) FROM custom_cbl_lists),
                     (SELECT count(*) FROM custom_cbl_entries),
                     (SELECT count(*) FROM reading_orders),
-                    (SELECT count(*) FROM continuity_plans),
-                    (SELECT count(*) FROM reading_plan_sources),
                     (SELECT count(*) FROM cbl_adoption_receipts),
                     (SELECT count(*) FROM threads),
                     (SELECT count(*) FROM issues),
@@ -143,14 +140,12 @@ async fn row_counts(state: &Arc<AppState>) -> Value {
         "custom_cbl_lists": row.get::<_, i64>(0),
         "custom_cbl_entries": row.get::<_, i64>(1),
         "reading_orders": row.get::<_, i64>(2),
-        "continuity_plans": row.get::<_, i64>(3),
-        "reading_plan_sources": row.get::<_, i64>(4),
-        "cbl_adoption_receipts": row.get::<_, i64>(5),
-        "threads": row.get::<_, i64>(6),
-        "issues": row.get::<_, i64>(7),
-        "sessions": row.get::<_, i64>(8),
-        "snapshots": row.get::<_, i64>(9),
-        "collection_exclusions": row.get::<_, i64>(10),
+        "cbl_adoption_receipts": row.get::<_, i64>(3),
+        "threads": row.get::<_, i64>(4),
+        "issues": row.get::<_, i64>(5),
+        "sessions": row.get::<_, i64>(6),
+        "snapshots": row.get::<_, i64>(7),
+        "collection_exclusions": row.get::<_, i64>(8),
     })
 }
 

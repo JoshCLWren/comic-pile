@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -52,6 +52,8 @@ function queueThread(id: number, status: string): ThreadListResponse['threads'][
     queue_position: id,
     status,
     title: `Series ${id}`,
+    manual_creator_credits: [],
+    tags: [],
   }
 }
 

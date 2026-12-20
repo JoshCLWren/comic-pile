@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ComicVineSearchDialog from '../components/ComicVineSearchDialog'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'

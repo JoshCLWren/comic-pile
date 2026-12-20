@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import PositionMenu from '../components/PositionMenu'
@@ -18,6 +18,8 @@ const mockThread = {
   blocking_reasons: [],
   is_blocked: false,
   last_activity_at: null,
+  manual_creator_credits: [],
+  tags: [],
   created_at: '2024-01-01T00:00:00Z',
 }
 

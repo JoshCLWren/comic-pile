@@ -52,7 +52,7 @@ gated merge, deployment and real acceptance. Do not wait for scheduled review
 when an eligible local reviewer can run: follow
 [the Codex Crouton adapter](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.agents/skills/crouton-factory-codex/SKILL.md) and
 [the executable ACP review path](https://github.com/JoshCLWren/rotisserie/blob/main/factory/docs/LOCAL_FACTORY_REVIEW.md).
-Record the actual independent reviewer/model/session and exact head; manually
+Record the actual independent reviewer/model/session and current commit; manually
 use the canonical `factory:review` + `factory:local` lease only during active
 local review, then release it. Never invent a controller approval. Read only
 ACP checkpoints/model-selection metadata and final reports/verdicts, not logs.

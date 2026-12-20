@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CblAdoptionCoverStrip } from '../components/CblAdoptionCoverStrip'
 import type { CBLAdoptionPreviewEntry } from '../services/api-cbl-sources'

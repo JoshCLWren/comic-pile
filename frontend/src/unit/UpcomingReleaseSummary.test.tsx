@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
 import UpcomingReleaseSummary from '../pages/QueuePage/UpcomingReleaseSummary'
 import type { ThreadUpcomingSummary } from '../types'

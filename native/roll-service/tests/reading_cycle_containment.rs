@@ -19,7 +19,7 @@ use axum::http::StatusCode;
 use comicpile_roll_service::{config::Config, test_support, AppState};
 use reading_plan_test_support::{
     bprd_list_order, cycle_edges, mark_read_and_rate, position_order, register, seed_list,
-    seed_plan, seed_thread, send,
+    seed_thread, send,
 };
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -572,7 +572,6 @@ async fn retired_issue_delete_changes_nothing_and_readding_label_does_not_heal()
         &[su["1"], su["2"], su["3"], ba["1"], ba["2"]],
     )
     .await;
-    let plan = seed_plan(&state, owner, "QA Destructive A", list).await;
     let original_two = su["2"];
     let history = mark_read_and_rate(&state, owner, su["1"], Some(4.5)).await;
 
@@ -588,7 +587,7 @@ async fn retired_issue_delete_changes_nothing_and_readding_label_does_not_heal()
     .await;
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{rejected}");
 
-    // Nothing was mutated: issue, list entry, plan source and history survive.
+    // Nothing was mutated: issue, list entry and history survive.
     let conn = state.pool.get().await.unwrap();
     let count: i64 = conn
         .query_one("SELECT count(*) FROM issues WHERE id=$1", &[&original_two])
@@ -605,15 +604,6 @@ async fn retired_issue_delete_changes_nothing_and_readding_label_does_not_heal()
         .unwrap()
         .get(0);
     assert_eq!(entries, 1);
-    let plan_sources: i64 = conn
-        .query_one(
-            "SELECT count(*) FROM reading_plan_sources WHERE plan_id=$1 AND custom_cbl_list_id=$2",
-            &[&plan, &list],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(plan_sources, 1);
     let history_exists: bool = conn
         .query_one(
             "SELECT EXISTS(SELECT 1 FROM events WHERE id=$1)",
@@ -708,9 +698,6 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
     .await;
     let (_other_unrelated, other_ids) =
         seed_thread(&state, other, "Other owner healthy series", 1, &["1"]).await;
-    let plan_new = seed_plan(&state, owner, "QA Destructive C plan", list_a).await;
-    let plan_prior = seed_plan(&state, owner, "QA Destructive A plan", list_b).await;
-    let plan_linked = seed_plan(&state, owner, "QA Destructive C linked view", list_a).await;
     let history = mark_read_and_rate(&state, owner, su["1"], Some(4.0)).await;
 
     // The exact four-edge cycle exists in the stored graph.
@@ -799,29 +786,7 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{cross_owner}");
 
-    // Deleting the observed plan does not delete list provenance.
     let conn = state.pool.get().await.unwrap();
-    conn.execute("DELETE FROM continuity_plans WHERE id=$1", &[&plan_new])
-        .await
-        .unwrap();
-    let list_still_exists: bool = conn
-        .query_one(
-            "SELECT EXISTS(SELECT 1 FROM custom_cbl_lists WHERE id=$1)",
-            &[&list_a],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(list_still_exists);
-    let prior_exists: bool = conn
-        .query_one(
-            "SELECT EXISTS(SELECT 1 FROM continuity_plans WHERE id=$1)",
-            &[&plan_prior],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(prior_exists);
 
     // Repair the specific constraint first. The
     // Batman #2 -> Superman #2 edge belongs to this entry of list B.
@@ -848,10 +813,7 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
     assert_eq!(status, StatusCode::OK, "{applied}");
     assert_eq!(applied["status_after"], "ok");
 
-    // The retired Plan relationship is storage-only history (#3678): the
-    // canonical list can now be deleted even though a Plan's source bridge
-    // points at it. The bridge detaches in the same transaction
-    // (ON DELETE SET NULL); the plan row remains as history.
+    // The repaired canonical list can be deleted.
     let (status, _) = send(
         &state,
         auth,
@@ -861,37 +823,6 @@ async fn evening_four_edge_cycle_is_repairable_and_two_owners_stay_isolated() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-
-    // All original Plan source identities remain intact.
-    let prior_source: Option<i32> = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1",
-            &[&plan_prior],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(prior_source, Some(list_b));
-    // Deleting list A detached its retired Plan bridge in the same
-    // transaction; the plan row and its source identity remain as history.
-    let linked_source: Option<i32> = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1",
-            &[&plan_linked],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(linked_source, None);
-    let linked_plan_exists: bool = conn
-        .query_one(
-            "SELECT EXISTS(SELECT 1 FROM continuity_plans WHERE id=$1)",
-            &[&plan_linked],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(linked_plan_exists);
 
     let (_, graph) = send(&state, auth, "GET", "/api/v2/reading-graph", None).await;
     assert_eq!(graph["status"], "ok");
@@ -1538,85 +1469,4 @@ async fn reading_graph_repair_confirm_is_idempotent_after_success() {
         .unwrap()
         .get(0);
     assert_eq!(receipt_count, 1, "retry must not write another receipt");
-}
-
-#[tokio::test]
-async fn current_authority_deletable_and_bridge_detaches() {
-    let Some((state, _db)) = database().await else {
-        return;
-    };
-    let (token, csrf, owner) = register(&state, "del-current").await;
-    let auth = (token.as_str(), csrf.as_str());
-    let list = seed_list(&state, owner, "Current", "loose", &[]).await;
-    let plan = seed_plan(&state, owner, "Plan", list).await;
-    let path = format!("/api/v2/reading-lists/{list}");
-    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    // The retired Plan bridge detaches in the same transaction; the plan
-    // row and its source provenance survive as history (#3678, #3679 owns
-    // the eventual physical schema retirement).
-    let conn = state.pool.get().await.unwrap();
-    let plan_exists: bool = conn
-        .query_one(
-            "SELECT EXISTS(SELECT 1 FROM continuity_plans WHERE id=$1)",
-            &[&plan],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(plan_exists);
-    let bridge: Option<i32> = conn
-        .query_one(
-            "SELECT custom_cbl_list_id FROM reading_plan_sources WHERE plan_id=$1",
-            &[&plan],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(bridge, None);
-}
-
-#[tokio::test]
-async fn superseded_list_deletable() {
-    let Some((state, _db)) = database().await else {
-        return;
-    };
-    let (token, csrf, owner) = register(&state, "del-super").await;
-    let auth = (token.as_str(), csrf.as_str());
-    let conn = state.pool.get().await.unwrap();
-    let list = seed_list(&state, owner, "S", "loose", &[]).await;
-    let other = seed_list(&state, owner, "O", "loose", &[]).await;
-    let plan = seed_plan(&state, owner, "Plan", other).await;
-    let retired = format!("custom-cbl:{list}");
-    let current = format!("custom-cbl:{other}");
-    conn.execute("UPDATE reading_plan_sources SET raw_source_path=$1, custom_cbl_list_id=$2 WHERE plan_id=$3 AND raw_source_path='fixture://Plan'", &[&current, &other, &plan]).await.unwrap();
-    conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,NULL,NOW())", &[&plan, &retired]).await.unwrap();
-    let path = format!("/api/v2/reading-lists/{list}");
-    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-}
-
-#[tokio::test]
-async fn legacy_orphan_deletable_and_bridge_detaches() {
-    let Some((state, _db)) = database().await else {
-        return;
-    };
-    let (token, csrf, owner) = register(&state, "del-orphan").await;
-    let auth = (token.as_str(), csrf.as_str());
-    let conn = state.pool.get().await.unwrap();
-    let list: i32 = conn.query_one("INSERT INTO custom_cbl_lists (user_id,name,mode,created_at,updated_at) VALUES ($1,'X','loose',NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
-    let plan: i32 = conn.query_one("INSERT INTO continuity_plans (user_id,name,ordering_mode,nodes_json,lanes_json,created_at,updated_at) VALUES ($1,'P','strict_sequential','[]'::json,'[]'::json,NOW(),NOW()) RETURNING id", &[&owner]).await.unwrap().get(0);
-    conn.execute("INSERT INTO reading_plan_sources (plan_id,raw_source_path,custom_cbl_list_id,recorded_at) VALUES ($1,$2,NULL,NOW())", &[&plan, &format!("custom-cbl:{list}")]).await.unwrap();
-    let path = format!("/api/v2/reading-lists/{list}");
-    let (status, _) = send(&state, auth, "DELETE", &path, None).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    let plan_exists: bool = conn
-        .query_one(
-            "SELECT EXISTS(SELECT 1 FROM continuity_plans WHERE id=$1)",
-            &[&plan],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(plan_exists);
 }

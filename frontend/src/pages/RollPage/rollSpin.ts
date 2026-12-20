@@ -227,6 +227,37 @@ export function resolveRollLandingSequence(
 }
 
 /**
+ * Last-resort landing for a committed Roll Again (#7387). A reroll steps the
+ * die on the server and may expose faces the pre-command mapping never had.
+ * The normal path rebuilds the snapshot from the committed plan before calling
+ * `resolveRollLandingSequence`; if a partially refreshed card batch still
+ * cannot name the returned identity, the die's own result remains the physical
+ * face it landed on. One bounded settle on the committed die preserves the
+ * required bounce/tumble instead of silently skipping to Rate. The winner is
+ * always the authoritative response, never this numeric face. A plain Roll
+ * never uses this path: it fails safe instead.
+ */
+export function resolveCommittedRerollLanding(
+  snapshot: RollFaceSnapshot,
+  response: RollOfferSequence,
+): RollLandingSequence | null {
+  const count = getDiceFaceCount(snapshot.sides)
+  const face = isPositiveInteger(response.resolving_face)
+    ? Math.min(response.resolving_face, count)
+    : isPositiveInteger(response.result)
+      ? Math.min(response.result, count)
+      : null
+  if (face == null) return null
+  return {
+    steps: [stepFromFace(snapshot, face, true)],
+    resolvingFace: face,
+    directFace: isPositiveInteger(response.direct_face)
+      ? Math.min(response.direct_face, count)
+      : null,
+  }
+}
+
+/**
  * Resolve the face the renderer must settle on. Identity wins over the numeric
  * result: the pool may have been reordered or partially refreshed between the
  * command and its response. When the response supplies an identity, only an

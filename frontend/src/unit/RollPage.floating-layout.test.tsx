@@ -7,7 +7,7 @@
  * rendered structure rather than pixels: the summary is portaled outside
  * `roll-workspace`, and the die remains inside it in every state.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

@@ -3,7 +3,7 @@
  * URL-backed comparison selection intact. Keys are re-validated at each hop so
  * a malformed URL cannot be echoed back into navigation.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import CreatorsPage from '../pages/CreatorsPage'

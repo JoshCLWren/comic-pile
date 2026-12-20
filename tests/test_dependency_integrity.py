@@ -144,14 +144,14 @@ def git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 
 
 def commit_all(root: Path, message: str) -> str:
-    """Commit every file and return the resulting exact head SHA."""
+    """Commit every file and return the resulting current commit SHA."""
     git(root, "add", "-A")
     git(root, "commit", "--quiet", "-m", message)
     return git(root, "rev-parse", "HEAD").stdout.strip()
 
 
 class DependencyIntegrityGuardTests(unittest.TestCase):
-    """Exercise offline dependency validation and its exact-head CI integration."""
+    """Exercise offline dependency validation and its CI integration for the current commit."""
 
     def temporary_root(self) -> Path:
         """Create an isolated directory cleaned up after the test."""
@@ -273,7 +273,7 @@ class DependencyIntegrityGuardTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn("invalid package.json", stderr)
 
-    def test_exact_head_and_merge_candidate_trees_are_validated_separately(self) -> None:
+    def test_current_commit_and_merge_candidate_trees_are_validated_separately(self) -> None:
         """A clean base does not validate a malformed PR head or its merge tree."""
         root = self.temporary_root()
         init = root / "repo"
@@ -319,7 +319,7 @@ class DependencyIntegrityGuardTests(unittest.TestCase):
                 result, _, stderr = run_guard(tree)
                 self.assertEqual(result, expected, stderr)
 
-    def test_required_ci_gate_covers_fast_path_summary_and_exact_head(self) -> None:
+    def test_required_ci_gate_covers_fast_path_summary_and_current_commit(self) -> None:
         """The required job runs on every event and CI Summary rejects every non-success result."""
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         job_block = workflow.split("  workflow-guards:\n", 1)[1].split(

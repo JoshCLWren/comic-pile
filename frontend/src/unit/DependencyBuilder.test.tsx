@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import DependencyBuilder from '../components/DependencyBuilder'
 import { ToastProvider } from '../contexts/ToastProvider'
 import type { DependencyBuilderApiDeps } from '../hooks/useDependencies'
-import type { Issue, IssueListResponse, Thread } from '../types'
+import type { Dependency, Issue, IssueListResponse, Thread, ThreadListItem } from '../types'
 
 const dependenciesApi = {
   listThreadDependencies: vi.fn(),
@@ -88,7 +88,24 @@ const PREREQ_THREAD = makeThread({
   total_issues: 5,
 })
 
-function renderBuilder() {
+const LIST_TARGET: ThreadListItem = {
+  id: 1,
+  title: 'List Target Thread',
+  issues_remaining: 1,
+  total_issues: 1,
+  next_unread_issue_number: '1',
+  queue_position: 1,
+  status: 'active',
+  is_blocked: false,
+  blocking_reasons: [],
+  last_activity_at: null,
+  notes: null,
+  created_at: '2026-01-01T00:00:00Z',
+  manual_creator_credits: [],
+  tags: [],
+}
+
+function renderBuilder(thread: Thread | ThreadListItem = TARGET_THREAD) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -96,7 +113,7 @@ function renderBuilder() {
     <QueryClientProvider client={client}>
       <ToastProvider>
         <DependencyBuilder
-          thread={TARGET_THREAD}
+          thread={thread}
           isOpen
           onClose={() => {}}
           api={builderApi}
@@ -136,6 +153,41 @@ describe('DependencyBuilder issue selection', () => {
     expect(
       await screen.findByText(/blocks only when the target issue becomes next unread/i)
     ).toBeInTheDocument()
+  })
+
+  it('handles a canonical list-item target without detail-only fields', async () => {
+    const listDependency: Dependency = {
+      id: 9,
+      source_thread_id: PREREQ_THREAD.id,
+      target_thread_id: LIST_TARGET.id,
+      source_issue_id: null,
+      target_issue_id: null,
+      is_issue_level: false,
+      source_label: 'Prereq Thread',
+      target_label: 'List Target Thread',
+      created_at: '2026-01-01T00:00:00Z',
+      target_issue_thread_id: LIST_TARGET.id,
+    }
+    mockedListThreadDependencies.mockResolvedValue({ blocking: [listDependency], blocked_by: [] })
+    mockedListIssues.mockResolvedValue(
+      buildListResponse([
+        makeIssue({ id: 201, thread_id: PREREQ_THREAD.id, issue_number: '1' }),
+        makeIssue({ id: 101, thread_id: LIST_TARGET.id, issue_number: '1' }),
+      ]),
+    )
+
+    renderBuilder(LIST_TARGET)
+
+    expect(
+      await screen.findByRole('dialog', { name: /Dependencies: List Target Thread/i }),
+    ).toBeInTheDocument()
+    await userEvent.setup().click(
+      await screen.findByRole('button', { name: /view reading order/i }),
+    )
+    expect(await screen.findByText(/Reading position/i)).toBeInTheDocument()
+    await selectPrerequisiteThread()
+    expect(await screen.findByLabelText(/Prerequisite issue/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Target issue/i)).toBeInTheDocument()
   })
 
   it('fetches source and target issues with status=unread filter', async () => {

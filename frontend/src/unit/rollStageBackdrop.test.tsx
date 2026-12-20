@@ -9,7 +9,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
 import type { RollPoolThread } from '../types/roll'
 import { RollStage } from '../pages/RollPage/components/RollStage'

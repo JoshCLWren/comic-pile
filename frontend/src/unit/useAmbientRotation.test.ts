@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAmbientRotation } from '../hooks/useAmbientRotation'
 

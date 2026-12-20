@@ -6,7 +6,7 @@
  * `useRateTransition` and are covered by its unit and Chromium specs; these
  * cases keep the remaining contract and its DOM-boundary fallbacks tested.
  */
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useRollDieMedia } from '../pages/RollPage/useRollDieMedia'
 import { cast } from '../utils/cast'

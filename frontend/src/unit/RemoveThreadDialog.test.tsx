@@ -1,8 +1,8 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'
-import type { Thread } from '../types'
+import type { ThreadListItem } from '../types'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 
 let transport: ReadingListTransport
@@ -19,7 +19,7 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
-function makeThread(overrides: Partial<Thread> = {}): Thread {
+function makeThread(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
   return {
     id: 1,
     title: 'Saga',
@@ -30,9 +30,9 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
     is_blocked: false,
     blocking_reasons: [],
     last_activity_at: null,
-    last_rating: null,
     notes: null,
-    is_test: false,
+    manual_creator_credits: [],
+    tags: [],
     created_at: '2024-01-01T00:00:00Z',
     ...overrides,
   }

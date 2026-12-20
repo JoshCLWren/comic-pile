@@ -1,13 +1,8 @@
-use super::{adoption_body, authed_json, legacy_snapshot, AppState, StatusCode};
+use super::{adoption_body, authed_json, AppState, StatusCode};
 use comicpile_roll_service::{db, test_support::seeded_user::seed_user};
 use std::sync::Arc;
 
-pub(super) async fn assert_mixed_race(
-    state: &Arc<AppState>,
-    url: &str,
-    def_d: i32,
-    before: (String, String, String),
-) {
+pub(super) async fn assert_mixed_race(state: &Arc<AppState>, url: &str, def_d: i32) {
     // Race a customized plain Add against the full shared definition.
     let (token, csrf, user_id) = seed_user(state, "cp-6509-mixed").await;
     let shared_url = format!("/api/v2/globalCblDefinitions/{def_d}/adoptions");
@@ -76,5 +71,4 @@ pub(super) async fn assert_mixed_race(
         );
     }
     assert_eq!(provenance.get::<_, i32>(3), if shared_won { 2 } else { 1 });
-    assert_eq!(legacy_snapshot(&conn).await, before);
 }

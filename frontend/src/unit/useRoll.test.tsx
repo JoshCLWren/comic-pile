@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'

@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, render } from '../test/renderWithQueryClient'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'

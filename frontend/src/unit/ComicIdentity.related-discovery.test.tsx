@@ -1,5 +1,5 @@
 import { registerComicIdentityUnsafeUrlCases } from './ComicIdentity.unsafe-url.cases'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import type { ReactElement, ReactNode } from 'react'
 import { AxiosError } from 'axios'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

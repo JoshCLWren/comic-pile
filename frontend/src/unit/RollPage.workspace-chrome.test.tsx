@@ -12,7 +12,7 @@
  * unmount the die-size selector or the manual-pick entry, which is what lets the die
  * view and its coverage stay intact.
  */
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -57,12 +57,12 @@ async function openDieMenu() {
 }
 
 describe('Roll rating header chrome (#2712)', () => {
-  it('anchors the title, subtitle, and accent rule to the workspace comic track', () => {
+  it('removes the redundant rating title block and keeps the queue actions in the Decision track (#7412)', () => {
     renderHeader({ isRatingView: true, onBackToQueue: vi.fn() })
 
-    expect(screen.getByTestId('roll-header-subtitle')).toHaveTextContent(
-      'A random comic from your library',
-    )
+    expect(screen.queryByTestId('roll-header-subtitle')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('roll-header-accent-rule')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Roll' })).not.toBeInTheDocument()
 
     const workspace = screen.getByTestId('roll-header-workspace')
     // Same bounded shell and same two-region split as the workspace itself, so
@@ -70,14 +70,10 @@ describe('Roll rating header chrome (#2712)', () => {
     expect(workspace.className).toContain(ROLL_WORKSPACE_MAX_WIDTH)
     expect(workspace.className).toContain(ROLL_WORKSPACE_TRACKS)
 
-    const rule = screen.getByTestId('roll-header-accent-rule')
-    const comicCell = workspace.firstElementChild!
-    // The rule belongs to the comic side: it shares the first track with the
-    // title and stops at the division instead of running beneath the queue
-    // action.
-    expect(comicCell.contains(rule)).toBe(true)
-    expect(comicCell.contains(screen.getByRole('heading', { name: 'Roll' }))).toBe(true)
-    expect(comicCell.contains(screen.getByRole('button', { name: 'Back to queue' }))).toBe(false)
+    const actions = workspace.firstElementChild!
+    expect(actions.className).toContain('lg:col-start-2')
+    expect(actions.contains(screen.getByRole('button', { name: 'Pick manually' }))).toBe(true)
+    expect(actions.contains(screen.getByRole('button', { name: 'Back to queue' }))).toBe(true)
   })
 
   it('keeps the page heading accessible while hiding the oversized title on mobile (#6664)', () => {

@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
-import { act, render as rtlRender, screen, within } from '@testing-library/react'
+import { act, render as rtlRender, screen, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -77,6 +77,8 @@ const EDITING_THREAD = {
   is_blocked: false,
   last_activity_at: null,
   status: 'active',
+  manual_creator_credits: [],
+  tags: [],
 } as ThreadListItem
 
 function Harness({ onEditSubmit, onCloseEdit = () => undefined }: {

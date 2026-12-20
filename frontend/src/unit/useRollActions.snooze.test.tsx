@@ -8,7 +8,7 @@
  */
 import type { RollUnsnoozeResponse } from '../services/apiTypes'
 import { writeRollSnoozes } from '../services/api-roll'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NavigateFunction } from 'react-router-dom'
 import { useRollActions } from '../pages/RollPage/useRollActions'
@@ -75,6 +75,7 @@ function renderActionSheet(options: HarnessOptions = {}) {
       mutations: {
         setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         rollMutation: { mutate: vi.fn(), isPending: false },
+        rerollMutation: { mutate: vi.fn(), isPending: false },
         snoozeMutation: { mutate: snoozeMutate, isPending: false },
         moveToFrontMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         moveToBackMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },

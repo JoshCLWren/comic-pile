@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import SimpleMigrationDialog from '../components/SimpleMigrationDialog'

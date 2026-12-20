@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PropsWithChildren } from 'react'
 import userEvent from '@testing-library/user-event'
@@ -38,7 +38,7 @@ let unsnoozeRestored: boolean, servedCreateId: number
 let servedCreatedIssues: Array<{ id: number; issue_number?: string }>
 
 function threadRow(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
-  return { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, is_blocked: false, blocking_reasons: [], created_at: '2024-01-01T00:00:00Z', last_activity_at: null, ...overrides }
+  return { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, is_blocked: false, blocking_reasons: [], created_at: '2024-01-01T00:00:00Z', last_activity_at: null, manual_creator_credits: [], tags: [], ...overrides }
 }
 type QueueLocationState = { openCreate?: boolean; editThreadId?: number }
 function renderQueue(state?: QueueLocationState) {

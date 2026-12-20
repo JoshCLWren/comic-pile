@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render } from '@testing-library/react'
+import { fireEvent, render } from '../test/renderWithQueryClient'
 import ImageWithLoading, { WarmCoverImage } from '../components/ImageWithLoading'
 import {
   rememberLoadedCoverImage,

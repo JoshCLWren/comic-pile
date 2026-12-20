@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import { affinityInsufficientHistory } from './affinityFixtures'

@@ -1,9 +1,9 @@
-import { renderHook } from '@testing-library/react'
+import { renderHook } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
 import { useQueueFilters } from '../pages/QueuePage/useQueueFilters'
-import type { Thread } from '../types'
+import type { ThreadListItem } from '../types'
 
-function makeThread(overrides: Partial<Thread>): Thread {
+function makeThread(overrides: Partial<ThreadListItem>): ThreadListItem {
   return {
     id: 1,
     title: 'Saga',
@@ -14,9 +14,9 @@ function makeThread(overrides: Partial<Thread>): Thread {
     is_blocked: false,
     blocking_reasons: [],
     last_activity_at: null,
-    last_rating: null,
     notes: null,
-    is_test: false,
+    manual_creator_credits: [],
+    tags: [],
     created_at: '2024-01-01T00:00:00Z',
     ...overrides,
   }

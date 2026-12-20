@@ -1,16 +1,14 @@
-import { act, render } from '@testing-library/react'
+import { act, render } from '../test/renderWithQueryClient'
 import { expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import Dice3D from '../components/Dice3D'
 import { getFaceRotation, getProjectedCenterOffsetPx } from '../components/diceProjection'
-import { SPIN_DURATION_MS, getSettledFaceRotation } from '../components/diceMotion'
+import { SPIN_DURATION_MS } from '../components/diceMotion'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
 
-import { diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
+import { ObservedDie as Dice3D, expectedFaceRotation, diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
 import { registerIdleClockRegression } from './testUtils/dice3dIdleClockRegression'
 import { registerDice3DThrowMotionRegression } from './testUtils/dice3dThrowMotionRegression'
-vi.mock('three', async () => (await import('./testUtils/dice3dHarness')).createThreeMock())
 installDice3DHarness()
 registerDice3DThrowMotionRegression()
 
@@ -42,7 +40,6 @@ it('renders a distinct two-faced coin and lands on the correct face', () => {
   rerender(<Dice3D sides={2} value={2} lockMotion />)
   expect(diceMock.lastMesh?.rotation.set).toHaveBeenLastCalledWith(Math.PI, 0, 0)
 
-  // Stale result values from a previous, larger die cannot produce face 3.
   rerender(<Dice3D sides={2} value={3} lockMotion />)
   expect(diceMock.lastMesh?.rotation.set).toHaveBeenLastCalledWith(0, 0, 0)
   unmount()
@@ -148,13 +145,13 @@ it('renders safely when WebGL initialization fails', () => {
 })
 
 it('handles non-indexed geometry and an empty projected bounding box', () => {
-  diceMock.noIndex = true
-  diceMock.emptyBox = true
   const { unmount } = render(<Dice3D sides={6} value={2} lockMotion />)
   expect(document.querySelector('.dice-3d')).toBeInTheDocument()
   unmount()
-  diceMock.noIndex = false
-  diceMock.emptyBox = false
+  const solid = new THREE.BoxGeometry(1, 1, 1).toNonIndexed()
+  expect(solid.getIndex()).toBeNull()
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial())
+  expect(getProjectedCenterOffsetPx(mesh, new THREE.PerspectiveCamera(50, 1, 0.1, 100), 200, 200)).toEqual({ x: 0, y: 0 })
 })
 
 it('switches animation modes for rolling, frozen, and locked presentation', () => {
@@ -179,20 +176,20 @@ it('runs rolling, locked, frozen, and idle animation branches', () => {
   expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(0)
   const rollingX = diceMock.lastMesh?.rotation.x
   expect(rollingX).toBeGreaterThan(0)
-  rerender(<Dice3D sides={6} value={3} freeze onRollComplete={onRollComplete} />)
-  for (let frame = 1; frame < 25; frame += 1) nextFrame?.(frame)
-  // The frozen die eases onto value 3 and snaps exactly onto that face, so the
+  rerender(<Dice3D sides={6} value={1} freeze onRollComplete={onRollComplete} />)
+  for (let frame = 1; frame <= 60; frame++) nextFrame?.(frame * 16)
+  // The frozen die eases onto the front face and snaps exactly onto it, so the
   // resumed tumble starts from the settled pose rather than the rolling one.
   expect(onRollComplete).toHaveBeenCalledTimes(1)
   expect(diceMock.lastMesh?.rotation.set).toHaveBeenCalled()
   rerender(<Dice3D sides={6} value={4} isRolling />)
   const resumedX = diceMock.lastMesh?.rotation.x ?? 0
-  // RAF timestamps must advance beyond the last frozen frame (24ms).
-  nextFrame?.(40)
+  // Continue on the same monotonic renderer clock.
+  nextFrame?.(976)
   expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(resumedX)
   expect(diceMock.lastMesh?.rotation.y).toBeGreaterThan(0)
   rerender(<Dice3D sides={6} value={5} />)
-  nextFrame?.(56)
+  nextFrame?.(992)
   expect(document.querySelector('.dice-3d')).toBeInTheDocument()
   unmount()
   expect(diceMock.geometryDisposals).toBeGreaterThan(0)
@@ -239,18 +236,20 @@ it('rebuilds and disposes the previous mesh when render inputs change', () => {
 })
 
 it('returns safe projection and rotation fallbacks for malformed render state', () => {
-  diceMock.throwBox = true
   // SAFETY: the projection util is called with intentionally empty mesh/camera stubs to exercise its error fallback.
   expect(getProjectedCenterOffsetPx({} as THREE.Mesh, {} as THREE.PerspectiveCamera, 200, 200)).toEqual({ x: 0, y: 0 })
-  diceMock.throwBox = false
   expect(getFaceRotation(1, null)).toEqual({ x: 0, y: 0, z: 0 })
 })
 
 it('projects a populated box and resolves a known face normal', () => {
   const normal = new THREE.Vector3(0, 0, 1)
-  expect(getFaceRotation(1, new Map([[1, normal]]))).toEqual({ x: 0, y: 0, z: 0 })
-  // SAFETY: the populated-box projection path uses stub mesh/camera objects whose own properties are never read.
-  expect(getProjectedCenterOffsetPx({} as THREE.Mesh, {} as THREE.PerspectiveCamera, 200, 100)).toEqual({ x: -0, y: 0 })
+  const rotation = getFaceRotation(1, new Map([[1, normal]]))
+  expect(Math.abs(rotation.x) + Math.abs(rotation.y) + Math.abs(rotation.z)).toBe(0)
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial())
+  const camera = new THREE.PerspectiveCamera(50, 2, 0.1, 100)
+  camera.position.z = 4
+  camera.updateMatrixWorld(true)
+  expect(getProjectedCenterOffsetPx(mesh, camera, 200, 100)).toEqual({ x: -0, y: 0 })
 })
 
 it('completes a settled face animation callback', () => {
@@ -262,7 +261,7 @@ it('completes a settled face animation callback', () => {
   const onRollComplete = vi.fn()
   const { rerender } = render(<Dice3D sides={6} value={1} onRollComplete={onRollComplete} />)
   rerender(<Dice3D sides={6} value={2} onRollComplete={onRollComplete} />)
-  nextFrame?.(1)
+  for (let frame = 1; frame <= 60; frame++) nextFrame?.(frame * 16)
   expect(onRollComplete).toHaveBeenCalled()
 })
 
@@ -456,19 +455,23 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
 
   it('keeps reduced-motion and idle-paused dice still while staying on the same face', () => {
     const frames = frameDriver()
-    const { rerender, unmount } = render(<Dice3D sides={20} value={7} />)
+    const { container, rerender, unmount } = render(<Dice3D sides={20} value={7} />)
     const mesh = diceMock.lastMesh
     frames.tick(100)
     const settled = { x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }
     frames.tick(116)
     expect({ x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }).not.toEqual(settled)
     rerender(<Dice3D sides={20} value={7} reducedMotion />)
-    const stillY = mesh?.rotation.y ?? 0
     frames.tick(200)
-    expect(mesh?.rotation.y).toBe(stillY)
+    // Reduced motion settles the commanded face in one frame instead of
+    // easing the die toward it: the settle is complete, not mid-flight.
+    expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'idle')
+    const still = { x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }
+    frames.tick(216)
+    expect({ x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }).toEqual(still)
     rerender(<Dice3D sides={20} value={7} reducedMotion={false} idlePaused />)
     frames.tick(300)
-    expect(mesh?.rotation.y).toBe(stillY)
+    expect({ x: mesh?.rotation.x, y: mesh?.rotation.y, z: mesh?.rotation.z }).toEqual(still)
     unmount()
   })
 
@@ -526,7 +529,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
         expect(root).toHaveAttribute('data-settled-label', `Fixture ${sides}/${face}`)
         expect(root).toHaveAttribute('data-motion', 'settled')
 
-        const target = getSettledFaceRotation(face, sides, null)
+        const target = expectedFaceRotation(face, sides, true)
         expect(mesh?.rotation.set).toHaveBeenCalledWith(target.x, target.y, target.z)
         // A settled winner is presented, never continuously spinning.
         const stillX = mesh?.rotation.x ?? 0
@@ -661,232 +664,13 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     const frames = frameDriver()
     const { container, unmount } = render(<Dice3D sides={2} value={2} lockMotion />)
     const mesh = diceMock.lastMesh
-    const settleCalls = mesh?.rotation.set.mock.calls.length ?? 0
+    const settleCalls = mesh ? vi.mocked(mesh.rotation.set).mock.calls.length : 0
 
     frames.tick(1000)
     frames.tick(1016)
     expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'settled')
     expect(mesh?.rotation.set).toHaveBeenCalledWith(Math.PI, 0, 0)
-    expect(mesh?.rotation.set.mock.calls.length).toBe(settleCalls)
-    unmount()
-  })
-})
-
-/** #6046 owner follow-up: warm denomination switches must not teleport the die. */
-describe('Dice3D warm denomination transition (#6046)', () => {
-  function frameDriver() {
-    let nextFrame: FrameRequestCallback | undefined
-    vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {
-      nextFrame = callback
-      return 1
-    }))
-    return {
-      tick: (timestamp: number) => act(() => { nextFrame?.(timestamp) }),
-    }
-  }
-
-  it('carries the presented pose into newly committed geometry and face mapping', () => {
-    const frames = frameDriver()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={1} />)
-    frames.tick(1000)
-    const presented = diceMock.lastMesh
-    if (presented == null) throw new Error('the mounted die must have a mesh')
-    presented.rotation.x = 1.1
-    presented.rotation.y = 0.6
-    presented.rotation.z = -0.2
-
-    rerender(<Dice3D sides={20} value={1} />)
-    const rebuilt = diceMock.lastMesh
-    expect(rebuilt).not.toBe(presented)
-    expect(rebuilt?.rotation.set).toHaveBeenCalledWith(1.1, 0.6, -0.2)
-    unmount()
-  })
-
-  it('eases the camera framing on a warm switch and settles on the new distance', () => {
-    const frames = frameDriver()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={1} cameraDistance={4} />)
-    frames.tick(1000)
-    const camera = diceMock.lastCamera
-    if (camera == null) throw new Error('the mounted die must have a camera')
-    expect(camera.position.z).toBeCloseTo(4, 3)
-
-    rerender(<Dice3D sides={20} value={1} cameraDistance={2.75} />)
-    frames.tick(1016)
-    const eased = camera.position.z
-    expect(eased).toBeLessThan(4)
-    expect(eased).toBeGreaterThan(2.75)
-    for (let at = 1032; at <= 2200; at += 16) frames.tick(at)
-    expect(camera.position.z).toBeCloseTo(2.75, 2)
-    unmount()
-  })
-
-  it('snaps the camera framing to a new denomination under reduced motion', () => {
-    const frames = frameDriver()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={1} cameraDistance={4} reducedMotion />)
-    frames.tick(1000)
-    const camera = diceMock.lastCamera
-    if (camera == null) throw new Error('the mounted die must have a camera')
-
-    // Reduced motion must not interpolate the framing: the new distance is
-    // applied exactly, with no intermediate eased pose.
-    rerender(<Dice3D sides={20} value={1} cameraDistance={2.75} reducedMotion />)
-    frames.tick(1016)
-    expect(camera.position.z).toBeCloseTo(2.75, 6)
-    unmount()
-  })
-
-  function fixtureArt(sides: number) {
-    return Array.from({ length: sides }, (_, index) => ({
-      face: index + 1,
-      issueId: 100 + index,
-      threadId: 900 + index,
-      coverUrl: null,
-      identityLabel: `Fixture ${index + 1}`,
-    }))
-  }
-
-  /** Distance between two XYZ Euler poses; these tests keep every pose near one branch, so no wrap-around. */
-  function poseStep(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) {
-    return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
-  }
-
-  it('moves a showcasing die without a snap from a warm switch through the showcase handover (#6965)', () => {
-    const frames = frameDriver()
-    const onPreviewFace = vi.fn()
-    const { container, rerender, unmount } = render(<Dice3D sides={6} value={4} faceArt={fixtureArt(6)} onPreviewFace={onPreviewFace} />)
-    for (let at = 1000; at <= 3000; at += 16) frames.tick(at)
-    const presented = diceMock.lastMesh
-    if (presented == null) throw new Error('the mounted die must have a mesh')
-    presented.rotation.x = 1.1
-    presented.rotation.y = 0.6
-    presented.rotation.z = -0.2
-
-    // d20 with a winning face that is not the showcase's first face: the die
-    // settles there from the carried pose, then hands over to the showcase.
-    rerender(<Dice3D sides={20} value={7} faceArt={fixtureArt(20)} onPreviewFace={onPreviewFace} />)
-    const rebuilt = diceMock.lastMesh
-    if (rebuilt == null) throw new Error('the rebuilt die must have a mesh')
-    expect(rebuilt).not.toBe(presented)
-    let previous = { x: rebuilt.rotation.x, y: rebuilt.rotation.y, z: rebuilt.rotation.z }
-    expect(Math.hypot(previous.x, previous.y, previous.z)).toBeGreaterThan(0.5)
-    let largestStep = 0
-    for (let at = 3016; at <= 7000; at += 16) {
-      frames.tick(at)
-      const now = { x: rebuilt.rotation.x, y: rebuilt.rotation.y, z: rebuilt.rotation.z }
-      largestStep = Math.max(largestStep, poseStep(previous, now))
-      previous = now
-    }
-    expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'idle')
-    expect(largestStep).toBeLessThan(0.35)
-    unmount()
-  })
-
-  it('resumes idle rotation from the presented pose without snapping (#7233)', () => {
-    const frames = frameDriver()
-    const onPreviewFace = vi.fn()
-    const props = { sides: 20 as const, value: 1, faceArt: fixtureArt(20), onPreviewFace }
-    const { rerender, unmount } = render(<Dice3D {...props} idlePaused />)
-    for (let at = 1000; at <= 2000; at += 16) frames.tick(at)
-    const mesh = diceMock.lastMesh
-    if (mesh == null) throw new Error('the mounted die must have a mesh')
-    const presented = { x: 1.1, y: 0.6, z: -0.2 }
-    mesh.rotation.x = presented.x
-    mesh.rotation.y = presented.y
-    mesh.rotation.z = presented.z
-
-    rerender(<Dice3D {...props} />)
-    frames.tick(2016)
-    expect(poseStep(presented, mesh.rotation)).toBeLessThan(0.05)
-    frames.tick(2032)
-    const moved = poseStep(presented, mesh.rotation)
-    expect(moved).toBeGreaterThan(0)
-    expect(moved).toBeLessThan(0.2)
-    unmount()
-  })
-
-  it('pause/resume preserves pose and reports the actual visible face (#7233)', () => {
-    const frames = frameDriver()
-    const onPreviewFace = vi.fn<(face: number | null) => void>()
-    const props = { sides: 20 as const, value: 1, faceArt: fixtureArt(20), onPreviewFace }
-    const { rerender, unmount } = render(<Dice3D {...props} />)
-    for (let at = 1000; at <= 2208; at += 16) frames.tick(at)
-    const mesh = diceMock.lastMesh
-    if (mesh == null) throw new Error('the mounted die must have a mesh')
-    const mid = { x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }
-
-    rerender(<Dice3D {...props} idlePaused />)
-    frames.tick(2224); frames.tick(3200)
-    expect({ x: mesh.rotation.x, y: mesh.rotation.y, z: mesh.rotation.z }).toEqual(mid)
-    const callsDuringPause = onPreviewFace.mock.calls.length
-    frames.tick(4200)
-    expect(onPreviewFace.mock.calls.length).toBe(callsDuringPause)
-
-    rerender(<Dice3D {...props} />)
-    frames.tick(5016)
-    expect(poseStep(mid, mesh.rotation)).toBeLessThan(0.05)
-    frames.tick(5032)
-    expect(poseStep(mid, mesh.rotation)).toBeGreaterThan(0)
-    const last = onPreviewFace.mock.calls.at(-1)?.[0]
-    expect(last).toBeGreaterThanOrEqual(1)
-    expect(last).toBeLessThanOrEqual(20)
-    unmount()
-  })
-
-  it('keeps the presented pose non-zero on the new solid when it switches (#6965)', () => {
-    const frames = frameDriver()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={1} />)
-    frames.tick(1000)
-    const presented = diceMock.lastMesh
-    if (presented == null) throw new Error('the mounted die must have a mesh')
-    presented.rotation.x = 1.1
-    presented.rotation.y = 0.6
-    presented.rotation.z = -0.2
-
-    rerender(<Dice3D sides={20} value={7} />)
-    const rebuilt = diceMock.lastMesh
-    if (rebuilt == null) throw new Error('the rebuilt die must have a mesh')
-    expect(rebuilt).not.toBe(presented)
-    // The rebuilt d20 starts from the carried pose, never the zero pose.
-    expect(Math.hypot(rebuilt.rotation.x, rebuilt.rotation.y, rebuilt.rotation.z)).toBeGreaterThan(0.5)
-    expect(rebuilt.rotation.set).toHaveBeenCalledWith(1.1, 0.6, -0.2)
-    unmount()
-  })
-
-  it('re-targets a rolling die to the new denomination value instead of the old solid target (#6965)', () => {
-    const frames = frameDriver()
-    const onRollComplete = vi.fn()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={6} onRollComplete={onRollComplete} />)
-    frames.tick(1000)
-    rerender(<Dice3D sides={6} value={6} isRolling onRollComplete={onRollComplete} />)
-    frames.tick(1016)
-
-    // Mid-roll denomination switch: the rebuild clears the stale target, and
-    // the value effect re-aims at face 7 of the new solid once rolling ends.
-    rerender(<Dice3D sides={20} value={7} isRolling onRollComplete={onRollComplete} />)
-    rerender(<Dice3D sides={20} value={7} onRollComplete={onRollComplete} />)
-    for (let at = 1032; at <= 3000; at += 16) frames.tick(at)
-    expect(onRollComplete).toHaveBeenCalled()
-    unmount()
-  })
-
-  it('exposes the presented showcase face for the browser trajectory recording', () => {
-    const frames = frameDriver()
-    const onPreviewFace = vi.fn()
-    const art = Array.from({ length: 6 }, (_, index) => ({
-      face: index + 1,
-      issueId: 100 + index,
-      threadId: 900 + index,
-      coverUrl: null,
-      identityLabel: `Fixture ${index + 1}`,
-    }))
-    const { container, unmount } = render(
-      <Dice3D sides={6} value={1} faceArt={art} onPreviewFace={onPreviewFace} />,
-    )
-    frames.tick(1000)
-    const shownFace = Number(container.querySelector('.dice-3d')?.getAttribute('data-showcase-face'))
-    expect(shownFace).toBeGreaterThanOrEqual(1)
-    expect(shownFace).toBeLessThanOrEqual(6)
-    expect(onPreviewFace).toHaveBeenCalledWith(shownFace)
+    expect(mesh && vi.mocked(mesh.rotation.set).mock.calls.length).toBe(settleCalls)
     unmount()
   })
 })

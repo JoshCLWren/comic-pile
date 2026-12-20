@@ -11,7 +11,7 @@
  * - canonical available: five reads
  * - evaluator unavailable: six reads
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'

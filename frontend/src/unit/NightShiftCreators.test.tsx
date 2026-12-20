@@ -2,7 +2,7 @@
  * Issue #6035: creator exploration uses real scoped data for its cover strip
  * and an accessible, aligned comparison matrix. No fabricated art or metrics.
  */
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'

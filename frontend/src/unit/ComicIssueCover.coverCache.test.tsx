@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ComicIssueCard, ComicIssueCover } from '../components/ComicIssueCard'
 import type { IssueCard } from '../services/issueCardsApi'

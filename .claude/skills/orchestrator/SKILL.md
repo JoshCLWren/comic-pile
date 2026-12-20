@@ -39,7 +39,7 @@ Model: <resolved model id>
 <what has already been done; current state of the repo/PR/CI>
 
 ## What done looks like
-<specific, verifiable completion criteria — e.g. "focused checks pass", "required exact-head CI is green", "PR merged">
+<specific, verifiable completion criteria — e.g. "focused checks pass", "required CI on the current commit is green", "PR merged">
 
 ## Key files
 <files most relevant to the task>

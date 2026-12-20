@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,7 +17,7 @@ import type {
   TagAssignment,
   TagUsage,
 } from '../services/api-tags'
-import { renderHook } from '@testing-library/react'
+import { renderHook } from '../test/renderWithQueryClient'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { renderHook, waitFor } from '../test/renderWithQueryClient'
 import type { PropsWithChildren } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AxiosAdapter } from 'axios'
@@ -18,7 +18,7 @@ import {
   type LedgerResponse,
   type NetworkLedger,
 } from '../test/network-budget/requestLedger'
-import type { Thread } from '../types'
+import type { ThreadListItem } from '../types'
 
 const LIST = 'GET /api/v2/threads'
 const EXCLUDE = 'POST /api/v2/queue-exclusions'
@@ -42,7 +42,7 @@ const restoreApi: RestoreThreadApi = {
   restoreExclusionGroup: mockRestoreGroup,
 }
 
-function makeThread(overrides: Partial<Thread> = {}): Thread {
+function makeThread(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
   return {
     id: 7,
     title: 'Descender',
@@ -53,10 +53,10 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
     is_blocked: false,
     blocking_reasons: [],
     last_activity_at: null,
-    last_rating: null,
     notes: null,
-    is_test: false,
     created_at: '2024-01-01T00:00:00Z',
+    manual_creator_credits: [],
+    tags: [],
     ...overrides,
   }
 }
@@ -70,7 +70,7 @@ function createWrapper() {
   }
 }
 
-function excludedPage(threads: Thread[]): LedgerResponse {
+function excludedPage(threads: ThreadListItem[]): LedgerResponse {
   const page: ThreadListResponse = { active_count: threads.length, threads, next_page_token: null }
   return { data: page }
 }

@@ -1,9 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! DB-backed regression for the release-subscription list-ownership
-//! migration (U1797214202, PR #6726): duplicate (list, thread, volume) rows
-//! produced by the V3 backfill keep one list link and preserve the
-//! detached rows' plan provenance. Split out of `runner.rs` so that
-//! file stays within its ratcheted size cap.
+//! migration (U1797214202, PR #6726) through final storage retirement
+//! (#3679): duplicate (list, thread, volume) rows produced by the V3 backfill
+//! keep one canonical list link, detached legacy-only rows are removed, and
+//! the legacy plan_id column is gone. Split out of `runner.rs` so that file
+//! stays within its ratcheted size cap.
 
 use comicpile_migrate::{
     connect, embedded_versions, run, BASELINE_ALEMBIC_HEAD, BASELINE_SCHEMA_ALEMBIC_HEAD,
@@ -199,27 +200,38 @@ async fn release_list_duplicate_subscriptions_keep_one_list_and_preserve_detache
         (versions_after(2), versions_through(2))
     );
 
-    // V3 links every row through its plan, then the Reading List ownership migration keeps the enabled,
-    // most recently updated row on the list and detaches the duplicates
-    // without deleting their plan provenance.
+    // V3 links every row through its plan, the Reading List ownership
+    // migration keeps the enabled, most recently updated row on the list and
+    // detaches the duplicates, then final storage retirement removes detached
+    // legacy-only rows and the legacy plan_id column.
     let rows = client
         .query(
-            "SELECT id, custom_cbl_list_id, plan_id, enabled \
+            "SELECT id, custom_cbl_list_id, enabled \
              FROM reading_plan_release_sources ORDER BY id",
             &[],
         )
         .await
         .unwrap();
-    assert_eq!(rows.len(), 3, "migration must preserve every subscription");
-    assert_eq!(rows[0].get::<_, Option<i32>>(1), None);
-    assert_eq!(rows[0].get::<_, Option<i32>>(2), Some(387601));
-    assert!(rows[0].get::<_, bool>(3));
-    assert_eq!(rows[1].get::<_, Option<i32>>(1), Some(387611));
-    assert_eq!(rows[1].get::<_, Option<i32>>(2), Some(387602));
-    assert!(rows[1].get::<_, bool>(3));
-    assert_eq!(rows[2].get::<_, Option<i32>>(1), None);
-    assert_eq!(rows[2].get::<_, Option<i32>>(2), Some(387603));
-    assert!(!rows[2].get::<_, bool>(3));
+    assert_eq!(
+        rows.len(),
+        1,
+        "only the canonical list-owned subscription survives"
+    );
+    assert_eq!(rows[0].get::<_, i32>(0), 387632);
+    assert_eq!(rows[0].get::<_, Option<i32>>(1), Some(387611));
+    assert!(rows[0].get::<_, bool>(2));
+    let plan_column: bool = client
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns \
+             WHERE table_schema = 'public' \
+               AND table_name = 'reading_plan_release_sources' \
+               AND column_name = 'plan_id')",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(!plan_column, "legacy plan_id column must be dropped");
 
     let unique_index: bool = client
         .query_one(

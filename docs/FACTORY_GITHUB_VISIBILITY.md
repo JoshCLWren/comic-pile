@@ -16,10 +16,10 @@ Exactly one owner label identifies the worker responsible for the next action:
 Exactly one stage label describes the current state:
 
 - `factory:building`: implementation or repair is actively underway;
-- `factory:review`: the exact current pull-request head needs review or re-review;
+- `factory:review`: the current commit of the pull request needs review or re-review;
 - `factory:changes-requested`: actionable review findings block progress;
-- `factory:ci`: review passed and required exact-head checks are being verified;
-- `factory:ready`: every exact-head merge gate is satisfied;
+- `factory:ci`: review passed and required checks on the current commit are being verified;
+- `factory:ready`: every current-commit merge gate is satisfied;
 - `factory:blocked`: a genuine human, credential, or external blocker remains.
 
 Every transition replaces the complete label set atomically. Preserve unrelated labels, remove all
@@ -30,7 +30,7 @@ other workers can observe contradictory intermediate state.
 ### Derived observability labels
 
 `factory:merge-conflict` is derived, not authored. The reconciler adds it when GitHub
-reports the exact pull-request head as merge-conflicted (`mergeable` false /
+reports the current commit of the pull request as merge-conflicted (`mergeable` false /
 `CONFLICTING`, or merge state `dirty`/`DIRTY`) and removes it once GitHub reports a
 resolved mergeability. Unresolved mergeability (`null`/`UNKNOWN`, which GitHub returns
 briefly while recomputing after a push) leaves the current label untouched so the
@@ -61,7 +61,7 @@ trusted actionable changes-required feedback removes it.
 
 **`factory:changes-requested`** is the blocking repair stage, **`factory:ci`**
 means review passed and required checks are being verified, and **`factory:ready`**
-means every exact-head merge gate is satisfied. `factory:approved` cannot approve
+means every current-commit merge gate is satisfied. `factory:approved` cannot approve
 a self-authored PR, satisfy issue acceptance, authorize merging, or prove
 deployment. `factory:merge-conflict` remains independent observability.
 
@@ -69,7 +69,7 @@ The labels are synchronized automatically from existing factory claim, progress,
 
 Only marker comments from the repository owner, members, or collaborators are trusted, and only `github-actions[bot]` is a trusted App actor. Greptile findings may route repair work but can never author factory markers, ownership, review verdicts, or readiness. Public commenters and untrusted fork branches cannot spoof factory ownership or stage labels.
 
-Labels are visibility metadata, not merge evidence. A label-only change never counts as substantive factory progress and never overrides exact-head CI, review threads, mergeability, issue scope, or the canonical autonomous factory policy.
+Labels are visibility metadata, not merge evidence. A label-only change never counts as substantive factory progress and never overrides CI on the current commit, review threads, mergeability, issue scope, or the canonical autonomous factory policy.
 
 ## GitHub review filters
 
@@ -100,7 +100,7 @@ Greptile (`greptile-apps[bot]`) submits `COMMENTED` reviews whose actionable fin
 
   `FACTORY_GATE_READY` is downgraded to a repair verdict when any open finding lacks a valid outcome or a reply cannot be posted. The reason is appended to the review log. When new findings arrived during the run, the PR is released as `factory:changes-requested` for re-dispatch instead. An incomplete fetch releases it to `factory:review` for another attempt. A repair push that leaves open findings without outcomes is released as `factory:changes-requested` rather than `factory:review`. A repair-stage "no change, ready" handoff is gated the same way. The wrapper never resolves threads.
 - **Worker context.** Before every PR-mode agent run, each worker wrapper (OmniRoute, NVIDIA, free-model/Kilo via the shared primitives) calls the trusted [.github/scripts/factory-review-findings.sh](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.github/scripts/factory-review-findings.sh) helper, staged from `main` at startup. It fetches unresolved review threads across every page (author, path, line, body, `isOutdated`, replies, with a notice when replies or pages are truncated), Greptile's top-level review body, the Greptile PR-body summary, and current-head PR-Agent check output, writes them to `/tmp/factory-review-findings-<worker>-pr<number>.md`, and injects that file into the PR mission. Greptile items are listed first and labeled HIGH PRIORITY, each tagged `[OPEN: outcome entry required]` or `[ANSWERED: awaiting Greptile]`, and the mission lists the required thread ids for the outcome file (see the Greptile outcome gate above). The mission build also clears any stale outcome file and snapshots the open findings to `<findings file>.open-before.json`. Other unresolved threads follow the normal fix-or-rebut rule. PR-Agent output (`PR Agent - Review` / `PR-Agent advisory review` check runs) is lower-priority advisory input.
-- **Semantic verdict.** The semantic-verdict recovery reviewer must confirm that every Greptile finding was fixed or concretely rebutted and must return `FACTORY_GATE_BLOCKED`, never `FACTORY_GATE_READY`, otherwise. The existing exact-head merge gate still blocks on any unresolved review thread.
+- **Semantic verdict.** The semantic-verdict recovery reviewer must confirm that every Greptile finding was fixed or concretely rebutted and must return `FACTORY_GATE_BLOCKED`, never `FACTORY_GATE_READY`, otherwise. The existing current-commit merge gate still blocks on any unresolved review thread.
 - **Pre-push fast checks.** Before committing an agent diff, both persistence paths in [free-model-factory-worker-primitives.sh](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.github/scripts/free-model-factory-worker-primitives.sh) run `factory_run_fast_checks` from the trusted [.github/scripts/factory-fast-checks.sh](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.github/scripts/factory-fast-checks.sh), staged from `main` at startup. Each touched file type gets its checks: `node --check` for `.mjs`/`.cjs`; CI-parity `ruff check .` and `ty check --error-on-warning` plus targeted pytest for `.py`, covering touched `test_*.py` files and `tests/test_<stem>.py` for each touched module; `pnpm --filter frontend run typecheck` plus `eslint` on touched frontend files, and pinned Rust format/Clippy/native compile checks for Rust or Cargo changes. Native routing/handler changes also run the retained ingress, write-test, and Vercel deployment contract tests. Added, modified, and deleted paths all count (renames count as both paths), so deleting a still-imported module still runs the whole-project checks. The toolchain (uv, pnpm) is installed on demand. When a check or the toolchain setup fails, the diff is not committed or pushed: the tree is reset, a `comic-pile-factory-fast-checks-failed-v1` comment with the log tail is posted for the next worker, and an approval from that run is downgraded to repair. A targeted-test failure whose only error is a database connection error does not block, because worker runners have no PostgreSQL (CI still runs those tests). OpenAPI generator or generated-artifact changes also run `node scripts/export_openapi_schema.mjs --check`. Root/frontend package manifests, lockfiles, and workspace manifests trigger the existing frozen install and frontend typecheck. The wrapper exposes `FACTORY_FAST_CHECKS=off` for incidents. That switch is not a passing check and does not authorize merge or readiness; ordinary failures must be repaired rather than bypassed. The agent timeout reserves `FACTORY_FAST_CHECK_RESERVE_SECONDS` (default 240) for these checks.
 - **Live wrapper scope.** The tracked dispatcher calls the reusable [Fixed Model Factory Entry workflow](../.github/workflows/free-model-factory-entry.yml), which runs the current Rotisserie shared worker primitives. The outcome gate and fast checks live in that upstream wrapper path; there is no tracked `free-model-factory-run.yml` caller. <!-- docs-path-check: ignore -->
 - **Fail-closed pagination.** Every review-thread lookup reads every page. The wrappers' `current_head_review_blockers` gate uses `factory_count_unresolved_review_threads`, which fails the gate when a page is missing, unparseable, or still reports `hasNextPage`. The findings helper also pages through the comments nested in each unresolved thread. A thread whose comments cannot all be fetched is marked INCOMPLETE, and the mission is told not to emit `FACTORY_GATE_READY` until the agent has inspected the threads directly. Repair routing throws, leaving the reconciler run red, rather than treating a truncated listing with no findings seen as "no Greptile findings". It reads each thread's first comment (`comments(first:1)`) plus its 20 most recent comments. Only the comments after Greptile's latest one decide the rule, so that window is exact whenever it contains Greptile's latest comment or a trusted reply. The outcome gate fails closed (no `.open.json`) when thread or comment pagination is incomplete. The review controller already fails closed (`retry`) on truncated thread or comment pages.
@@ -198,11 +198,11 @@ A worker App slug (e.g., `mark-cordova`) with `OWNER`/`MEMBER`/`COLLABORATOR` as
 
 ### Controller provenance remains authoritative
 
-The review controller writes `comic-pile-factory-semantic-review-v1` and `comic-pile-factory-head-contributor-v1` markers as **entire comment bodies**. Together they record the exact head, reviewer/producer identity, and verdict used to establish review provenance.
+The review controller writes `comic-pile-factory-semantic-review-v1` and `comic-pile-factory-head-contributor-v1` markers as **entire comment bodies**. Together they record the current commit, reviewer/producer identity, and verdict used to establish review provenance.
 
-A native-style GitHub `APPROVE` review **does not** satisfy `head_has_authorized_approval` / `approval_can_promote` without controller marker provenance. The controller records the exact head, reviewer/producer identity, and verdict; an approval counts only for the head it reviewed.
+A native-style GitHub `APPROVE` review **does not** satisfy `head_has_authorized_approval` / `approval_can_promote` without controller marker provenance. The controller records the current commit, reviewer/producer identity, and verdict; an approval counts only for the current commit it reviewed.
 
-Reviewer eligibility excludes the model that authored the current exact head, using every matching author-model marker when they disagree. A reviewer that executed a different model remains eligible even if the same worker contributed an earlier head. A `human` record or no author record excludes no model. Contributor provenance is still the union of controller head-contributor records and the declared branch/body producer; see the 2026-11-24 owner decision in [AUTONOMOUS_FACTORY_POLICY.md](AUTONOMOUS_FACTORY_POLICY.md).
+Reviewer eligibility excludes the model that authored the current commit, using every matching author-model marker when they disagree. A reviewer that executed a different model remains eligible even if the same worker contributed an earlier head. A `human` record or no author record excludes no model. Contributor provenance is still the union of controller head-contributor records and the declared branch/body producer; see the 2026-11-24 owner decision in [AUTONOMOUS_FACTORY_POLICY.md](AUTONOMOUS_FACTORY_POLICY.md).
 
 This contract ensures that worker GitHub Apps can push and create PRs, but they cannot forge review authorization or trusted marker provenance.
 

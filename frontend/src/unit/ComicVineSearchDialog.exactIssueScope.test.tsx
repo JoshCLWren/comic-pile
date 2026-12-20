@@ -6,7 +6,7 @@
  * touch read, rating, queue or die state. These cases exercise the reported
  * unread non-frontier X-Men #96 and an already-read remap.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AxiosAdapter } from 'axios'
 import type { ReactElement, ReactNode } from 'react'

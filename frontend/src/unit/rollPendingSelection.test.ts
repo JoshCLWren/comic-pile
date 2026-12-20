@@ -6,7 +6,7 @@
  * partitioned by signed-in user id, and cleared only for the exact pending
  * issue/thread, a cancel, or an explicit Reset.
  */
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearRollPendingSelection,

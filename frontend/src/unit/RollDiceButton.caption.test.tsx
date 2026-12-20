@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
 import type { DiceFaceArt } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'

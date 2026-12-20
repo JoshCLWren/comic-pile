@@ -7,7 +7,7 @@
  * browser-owned selection (#6493), so the Roll page and a second tab stop
  * offering it too. Every other direct write leaves the selection alone.
  */
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'

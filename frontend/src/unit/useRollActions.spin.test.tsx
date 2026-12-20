@@ -5,118 +5,23 @@
  * no random winner and no network. Repeated taps, a rejected offer, a refreshed
  * pool and a missing renderer must all leave the button usable.
  */
-import { act, renderHook } from '@testing-library/react'
+import { act } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KeyboardEvent } from 'react'
-import type { NavigateFunction } from 'react-router-dom'
 import {
   ROLL_ACTION_ANNOUNCE_MS,
   ROLL_SETTLE_TIMEOUT_MS,
-  useRollActions,
 } from '../pages/RollPage/useRollActions'
-import { useRollPageState } from '../pages/RollPage/useRollPageState'
-import {
-  readRollPendingSelection,
-  useRollPendingSelectionController,
-  writeRollPendingSelection,
-} from '../state/rollPendingSelection'
+import { readRollPendingSelection } from '../state/rollPendingSelection'
 import type { DiceFaceArt } from '../components/diceTypes'
 import type { RollResponse } from '../types'
 import { cast } from '../utils/cast'
-
-const faceArt: DiceFaceArt[] = Array.from({ length: 6 }, (_, index) => ({
-  face: index + 1,
-  issueId: index === 0 ? 0 : 100 + index,
-  threadId: 900 + index,
-  coverUrl: null,
-  identityLabel: `Fixture ${index + 1}`,
-}))
-
-function rollResponse(threadOffset: number, result: number): RollResponse {
-  return {
-    thread_id: 900 + threadOffset,
-    title: 'Fixture series',
-    issues_remaining: 1,
-    queue_position: 1,
-    die_size: 6,
-    result,
-    offset: 0,
-    snoozed_count: 0,
-    issue_id: threadOffset === 0 ? 0 : 100 + threadOffset,
-    issue_number: '1',
-    next_issue_id: null,
-    next_issue_number: null,
-    total_issues: 1,
-    reading_progress: null,
-  }
-}
-
-interface Harness {
-  unmount: () => void
-  result: {
-    current: {
-      state: ReturnType<typeof useRollPageState>
-      actions: ReturnType<typeof useRollActions>
-    }
-  }
-  roll: RollMock
-  enterRatingView: EnterRatingMock
-}
-
-type RollMock = ReturnType<typeof vi.fn<() => Promise<RollResponse>>>
-type EnterRatingMock = ReturnType<typeof vi.fn<() => Promise<void>>>
-
-function renderActions(
-  roll: RollMock,
-  enterRatingView: EnterRatingMock,
-  options: { reducedMotion?: boolean; pendingThreadId?: number | null; faces?: DiceFaceArt[] } = {},
-): Harness {
-  // The pending shortcut reads the browser-owned selection (#6493), seeded
-  // here exactly as a prior offer in another tab/session would seed it.
-  if (options.pendingThreadId != null) {
-    writeRollPendingSelection(1, {
-      threadId: options.pendingThreadId,
-      issueId: 901,
-      title: 'Fixture series',
-    })
-  }
-  const result = renderHook(() => {
-    const state = useRollPageState()
-    const pendingSelection = useRollPendingSelectionController(1)
-    const actions = useRollActions({
-      state,
-      pendingSelection,
-      // SAFETY: routing is never invoked by the activation paths exercised here.
-      navigate: vi.fn() as NavigateFunction,
-      mutations: {
-        setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
-        rollMutation: { mutate: roll, isPending: false },
-        snoozeMutation: {
-          mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })),
-          isPending: false,
-        },
-        moveToFrontMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
-        moveToBackMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
-        shuffleQueueMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
-        unsnoozeMutation: { mutate: vi.fn((_threadId: number) => Promise.resolve({ ...rollResponse(1, 1), restored: true })), isPending: false },
-      },
-      refetchRollPool: vi.fn(() => Promise.resolve()),
-      enterRatingView,
-      getFaceArt: () => options.faces ?? faceArt,
-      getDieSides: () => 6,
-      reducedMotion: options.reducedMotion ?? false,
-    })
-    return { state, actions }
-  })
-  return { result: result.result, roll, enterRatingView, unmount: result.unmount }
-}
-
-async function flushMicrotasks(): Promise<void> {
-  await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-}
+import {
+  faceArt,
+  flushMicrotasks,
+  renderActions,
+  rollResponse,
+} from './testUtils/rollActionsHarness'
 
 describe('authoritative spin activation (#6046)', () => {
   beforeEach(() => { vi.useFakeTimers(); localStorage.clear() })
@@ -147,6 +52,35 @@ describe('authoritative spin activation (#6046)', () => {
     expect(result.current.state.rolledResult).toBe(4)
     expect(enterRatingView).toHaveBeenCalledTimes(1)
     expect(enterRatingView).toHaveBeenCalledWith(903, 2, expect.objectContaining({ thread_id: 903 }))
+  })
+
+  it('leaves Rate for one reroll spin and opens only the settled replacement', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(0, 1)))
+    const reroll = vi.fn(() => Promise.resolve(rollResponse(2, 3)))
+    const { result } = renderActions(roll, enterRatingView, {}, reroll)
+
+    act(() => { result.current.actions.handleRoll() })
+    await flushMicrotasks()
+    act(() => {
+      result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 1)
+      result.current.state.setIsRatingView(true)
+    })
+    enterRatingView.mockClear()
+
+    act(() => {
+      void result.current.actions.handleReroll()
+      void result.current.actions.handleReroll()
+    })
+    expect(reroll.mock.calls).toEqual([[900]])
+    expect(result.current.state.isRatingView).toBe(false)
+    await flushMicrotasks()
+    expect(result.current.actions.spin).toMatchObject({ face: 3, threadId: 902, issueId: 102 })
+    expect(enterRatingView).not.toHaveBeenCalled()
+
+    act(() => { result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 3) })
+    expect(enterRatingView).toHaveBeenCalledTimes(1)
+    expect(enterRatingView).toHaveBeenCalledWith(902, 3, expect.objectContaining({ thread_id: 902 }))
   })
 
   it('keeps one launch context through the draw and clears it when the offer ends', async () => {

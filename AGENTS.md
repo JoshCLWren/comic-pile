@@ -87,8 +87,8 @@ implementation PR.
 
 Land a rule and its necessary fixes together. No new baselines, generated
 exemptions, waivers, or per-file cleanup campaigns. A green comparison
-against old debt cannot establish zero findings. For #2397 remove the
-temporary module-mocking comparison with the last violations in one PR.
+against old debt cannot establish zero findings. Run the committed Oxlint
+configuration directly across the repository.
 Keep unrelated product work independent of this cleanup.
 
 ## Design for parallel work

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, expect, it, vi } from 'vitest'
 import ConnectedAmbientCoverCanvas, { type ConnectedAmbientCoverCanvasProps } from '../components/ConnectedAmbientCoverCanvas'
 import api from '../services/api'

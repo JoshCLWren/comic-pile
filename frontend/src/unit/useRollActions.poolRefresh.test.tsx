@@ -15,7 +15,7 @@
  * the failure would be silently missed, and the reader would be told the move
  * succeeded.
  */
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
@@ -139,6 +139,7 @@ function renderActionSheet(): Harness {
       mutations: {
         setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         rollMutation: { mutate: vi.fn(), isPending: false },
+        rerollMutation: { mutate: vi.fn(), isPending: false },
         snoozeMutation: {
           mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })),
           isPending: false,

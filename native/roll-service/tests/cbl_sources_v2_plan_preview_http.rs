@@ -128,8 +128,6 @@ async fn row_counts(state: &Arc<AppState>) -> Value {
                 (SELECT count(*) FROM custom_cbl_overlap_decisions),
                 (SELECT count(*) FROM dependencies),
                 (SELECT count(*) FROM reading_orders),
-                (SELECT count(*) FROM continuity_plans),
-                (SELECT count(*) FROM reading_plan_sources),
                 (SELECT count(*) FROM cbl_adoption_receipts),
                 (SELECT count(*) FROM threads), (SELECT count(*) FROM issues),
                 (SELECT count(*) FROM sessions), (SELECT count(*) FROM snapshots),
@@ -140,11 +138,10 @@ async fn row_counts(state: &Arc<AppState>) -> Value {
         .unwrap();
     json!({"lists": row.get::<_, i64>(0), "entries": row.get::<_, i64>(1),
         "overlap_decisions": row.get::<_, i64>(2), "dependencies": row.get::<_, i64>(3),
-        "reading_orders": row.get::<_, i64>(4), "plans": row.get::<_, i64>(5),
-        "plan_sources": row.get::<_, i64>(6), "receipts": row.get::<_, i64>(7),
-        "threads": row.get::<_, i64>(8), "issues": row.get::<_, i64>(9),
-        "sessions": row.get::<_, i64>(10), "snapshots": row.get::<_, i64>(11),
-        "exclusions": row.get::<_, i64>(12)})
+        "reading_orders": row.get::<_, i64>(4), "receipts": row.get::<_, i64>(5),
+        "threads": row.get::<_, i64>(6), "issues": row.get::<_, i64>(7),
+        "sessions": row.get::<_, i64>(8), "snapshots": row.get::<_, i64>(9),
+        "exclusions": row.get::<_, i64>(10)})
 }
 
 /// Beta #1 precedes Alpha #1/#2 in the source. Alpha #2 supports a loose-list

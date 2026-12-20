@@ -239,10 +239,14 @@ fn no_numbered_migration_is_added_after_the_unversioned_cutover() {
 
 /// Incremental-upgrade pin: a database already at the current state (every
 /// other migration applied, including the large-numbered `U` ones) still
-/// applies the migration under test. Run for the first and the last migration
-/// above the numbered history, so both a numbered migration minted after the
-/// cutover (it becomes the first) and the newest migration are exercised
-/// exactly as production would fail them.
+/// applies the newest migration. This is the real late-landing case:
+/// production has every other migration recorded and must apply the one that
+/// just landed. The "numbered migration minted after the cutover becomes the
+/// first `U`" hazard this test originally also covered is now enforced
+/// structurally by `no_numbered_migration_is_added_after_the_unversioned_cutover`,
+/// and replaying the chronologically oldest `U` migration on top of a schema a
+/// later destructive migration legitimately changed is not a production path
+/// (that old migration is already applied and refinery never re-runs it).
 #[tokio::test]
 async fn late_landing_migrations_apply_on_top_of_the_current_state() {
     let versions: Vec<i32> = real_migrations()
@@ -250,12 +254,8 @@ async fn late_landing_migrations_apply_on_top_of_the_current_state() {
         .map(|(version, _, _)| version)
         .filter(|version| *version > LAST_NUMBERED_MIGRATION)
         .collect();
-    let first = *versions.first().expect("an unversioned migration exists");
-    let last = *versions.last().unwrap();
-    assert_applies_after_current_state(first).await;
-    if last != first {
-        assert_applies_after_current_state(last).await;
-    }
+    let last = *versions.last().expect("an unversioned migration exists");
+    assert_applies_after_current_state(last).await;
 }
 
 async fn assert_applies_after_current_state(version: i32) {

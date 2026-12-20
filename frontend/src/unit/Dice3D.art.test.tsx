@@ -1,6 +1,6 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Dice3D from '../components/Dice3D'
+import Dice3D from './testUtils/headlessDie'
 import type { DiceFaceArt, DiceSide } from '../components/diceTypes'
 import { coverUrlForDisplay, isCoverImageWarm, resetCoverImageCacheForTests } from '../utils/coverImageSource'
 import { cast } from '../utils/cast'
@@ -13,18 +13,6 @@ import { registerDice3DSettledArtRegression } from './testUtils/dice3dSettledArt
  * camera); only the WebGL renderer is faked, so every projection is the real
  * one and no cover pixels are ever read.
  */
-vi.mock('three', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('three')>()
-  class FakeWebGLRenderer {
-    domElement = document.createElement('canvas')
-    setSize() {}
-    setPixelRatio() {}
-    setClearColor() {}
-    render() {}
-    dispose() {}
-  }
-  return { ...actual, WebGLRenderer: FakeWebGLRenderer }
-})
 
 registerDice3DSettledArtRegression()
 

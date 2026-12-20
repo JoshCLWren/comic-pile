@@ -1,12 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { screen, fireEvent } from '@testing-library/react'
 
-// The authenticated redirect target is the Roll home, which is peer-owned and
-// has its own request suite. Stub only that page so this spec measures the
-// credential-form redirect and shell, not Roll bootstrap internals.
-vi.mock('../../pages/RollPage', () => ({
-  default: () => <div data-testid="roll-page-stub" />,
-}))
 import { setAccessToken } from '../../services/api'
 import { TEST_USER, renderAppAtRoute } from './appNetworkHarness'
 import { GUEST_AUTH_PROBE, publicBudget } from './routeBudgets'
@@ -114,9 +108,10 @@ describe('public route network budgets', () => {
 
   test('a stored token still validates and redirects an authenticated visitor', async () => {
     setAccessToken('stored-access-token')
-    const app = renderAppAtRoute('/forgot-password', { auth: 'authenticated' })
+    const app = renderAppAtRoute('/forgot-password', { auth: 'authenticated', rollPage: <div data-testid="roll-page-stub" /> })
     await app.settle()
     expect(app.currentPath()).toBe('/')
+    expect(screen.getByTestId('roll-page-stub')).toBeInTheDocument()
     expect(app.rows()).toContain('GET /api/v2/auth/me x1')
     expect(app.rows()).not.toContain('GET /api/v2/users/me/preferences x1')
     expect(screen.queryByLabelText('Email')).not.toBeInTheDocument()

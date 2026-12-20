@@ -615,8 +615,7 @@ async fn create_v2_returns_201_with_location_and_owner_scoped_thread() {
     let side_effects: i64 = conn
         .query_one(
             "SELECT (SELECT count(*) FROM issues WHERE thread_id = $1)
-                  + (SELECT count(*) FROM dependencies)
-                  + (SELECT count(*) FROM continuity_plans)",
+                  + (SELECT count(*) FROM dependencies)",
             &[&id],
         )
         .await
@@ -624,7 +623,7 @@ async fn create_v2_returns_201_with_location_and_owner_scoped_thread() {
         .get(0);
     assert_eq!(
         side_effects, 0,
-        "v2 create must not create issues, Plans or dependencies"
+        "v2 create must not create issues or dependencies"
     );
 }
 

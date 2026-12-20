@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import type { InvalidateQueryFilters } from '@tanstack/react-query'
 import ResumeRecovery from '../components/ResumeRecovery'
 import { queryClient } from '../query/queryClient'

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import ExcludedThreadsSection from '../pages/QueuePage/ExcludedThreadsSection'
@@ -18,6 +18,8 @@ function makeExcluded(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
     notes: null,
     created_at: '2024-01-01T00:00:00Z',
     queue_exclusion_group: null,
+    manual_creator_credits: [],
+    tags: [],
     ...overrides,
   }
 }

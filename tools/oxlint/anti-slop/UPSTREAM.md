@@ -53,33 +53,12 @@ requires for copies of substantial portions of the software.
   `openapi-typescript` ("Do not make direct changes"); linting or hand-editing
   generated output is incorrect.
 
-## Enforcement — per-rule ratchet
+## Enforcement
 
-Rules are enabled one category at a time. A rule is enforced repo-wide
-(`"error"` in `.oxlintrc.json`) only once its entire backlog has been driven to
-zero; until then it is staged `"off"`. CI runs the full-repo gate
-(`pnpm run lint:anti-slop`, wired into the "Frontend Lint + Typecheck" job in
-`.github/workflows/ci.yml`), which fails on any enforced rule. Because staged
-rules are `"off"`, `main` stays green while their backlogs exist.
+The Anti-slop lint job and local CI both run `pnpm run lint:anti-slop`.
+It invokes Oxlint directly on the repository with the committed
+`.oxlintrc.json`; no git history or generated overrides are needed.
 
-Each staged rule is owned by a GitHub issue (label `code-debt` + `ralph-task`)
-that:
-
-1. fixes every finding for that one rule across `frontend/`,
-2. flips the rule from `"off"` to `"error"` in `.oxlintrc.json` in the same PR,
-3. leaves `pnpm run lint:anti-slop` green.
-
-To measure a staged rule's backlog, temporarily set it to `"error"` in
-`.oxlintrc.json` and run `pnpm run lint:anti-slop` (the CLI `-D` flag does not
-override a config `"off"`, and the config must stay at the repo root so the
-vendored plugin path resolves).
-
-`no-module-mocking` is the exception to the stored-backlog pattern: it is
-`"error"` repo-wide with no exemption list in `.oxlintrc.json`. The
-`lint:anti-slop` wrapper (`scripts/lint_anti_slop.mjs`) derives the legacy
-exempt files from the base tree, generates a temporary override for
-exactly those files, and fails if HEAD introduces any finding identity
-(rule, file, enclosing anchor, whitespace-normalized snippet discriminator)
-beyond its base multiset — swaps fail even when the total count drops.
-Burndown PRs touch only the test files they convert; there is no list to
-edit.
+Add a rule only for a concrete defect. Ship its regression and all fixes
+necessary for enforcement together. Module substitution is prohibited in
+existing tests as well as new ones; use explicit dependencies instead.

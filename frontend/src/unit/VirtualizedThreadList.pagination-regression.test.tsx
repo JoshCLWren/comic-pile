@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import type {
   QueueVirtualizer,
@@ -28,6 +28,8 @@ function createMockThread(id: number): ThreadListItem {
     notes: null,
     last_activity_at: null,
     created_at: '2024-01-01T00:00:00.000Z',
+    manual_creator_credits: [],
+    tags: [],
   }
 }
 

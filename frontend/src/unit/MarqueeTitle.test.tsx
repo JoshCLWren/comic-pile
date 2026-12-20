@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { expect, it } from 'vitest'
 import { MarqueeTitle } from '../components/MarqueeTitle'
 

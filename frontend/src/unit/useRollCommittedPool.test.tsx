@@ -2,7 +2,7 @@
  * #6029 review P1: a Roll face is the (series, issue) pair the committed pool
  * names, and its identity comes from the scoped card projection.
  */
-import { renderHook } from '@testing-library/react'
+import { renderHook } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
 import { useRollCommittedPool, type UseRollCommittedPoolParams } from '../pages/RollPage/useRollCommittedPool'
 import type { IssueCard } from '../services/issueCardsApi'

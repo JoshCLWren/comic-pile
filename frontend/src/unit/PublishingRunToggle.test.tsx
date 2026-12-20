@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { PublishingRunToggle } from '../components/PublishingRunToggle'
 import { queryClient } from '../query/queryClient'

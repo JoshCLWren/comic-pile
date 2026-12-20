@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { expect, it, vi } from 'vitest'
 import { useActiveSeriesCount } from '../hooks/useQueue'
 import ShuffleQueueDialog from '../pages/QueuePage/ShuffleQueueDialog'

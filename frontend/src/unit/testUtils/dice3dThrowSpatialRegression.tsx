@@ -1,17 +1,37 @@
-import { act, render } from '@testing-library/react'
+import { act, render } from '../../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
-import Dice3D from '../../components/Dice3D'
-import { SPIN_DURATION_MS, getSettledFaceRotation } from '../../components/diceMotion'
+import { SPIN_DURATION_MS } from '../../components/diceMotion'
 import {
   quaternionAngleBetween,
   quaternionFromEuler,
   type RotationVector,
 } from '../../components/diceThrowMotion'
-import type { DiceLaunchContext } from '../../components/diceTypes'
-import { diceMock } from './dice3dHarness'
+import { buildDieSurface } from '../../components/diceGeometry'
+import { getDiceRenderConfigForSides } from '../../components/diceRenderConfig'
+import { computeThrowSpatialBounds } from '../../components/diceThrowSpatial'
+import type { DiceLaunchContext, DiceSide } from '../../components/diceTypes'
+import { ObservedDie as Dice3D, expectedFaceRotation, diceMock } from './dice3dHarness'
 
 function magnitude(v: RotationVector): number {
   return Math.hypot(v.x, v.y, v.z)
+}
+
+/**
+ * Real depth room for a denomination at the suite's hero camera. The spatial
+ * wave amplitude is bounded by this envelope, so depth assertions scale with
+ * the actual solid: a d6 nearly fills the camera and has far less room than a
+ * d20, while a planar path is still exactly zero.
+ */
+function depthEnvelope(sides: DiceSide): number {
+  const config = getDiceRenderConfigForSides(sides)
+  const cols = Math.ceil(Math.sqrt(sides))
+  const rows = Math.ceil(sides / cols)
+  const { geometry } = buildDieSurface(sides, { ...config, cols, rows })
+  geometry.computeBoundingSphere()
+  const radius = geometry.boundingSphere?.radius ?? 1
+  geometry.dispose()
+  const bounds = computeThrowSpatialBounds(radius, 4, 1)
+  return Math.min(2 * bounds.zNear, bounds.zFar)
 }
 
 /**
@@ -78,7 +98,7 @@ export function registerDice3DThrowSpatialRegression() {
         }
         expect(onSettled).toHaveBeenCalledExactlyOnceWith(51, 4)
         expect(position()).toEqual({ x: 0, y: 0, z: 0 })
-        expect(pose()).toEqual(getSettledFaceRotation(4, 6, null))
+        expect(pose()).toEqual(expectedFaceRotation(4, 6))
         expect(container.querySelector('.dice-3d')).toHaveAttribute('data-die-position', '0.0000,0.0000,0.0000')
         unmount()
         return samples
@@ -125,7 +145,7 @@ export function registerDice3DThrowSpatialRegression() {
         expect(onSettled).toHaveBeenCalledExactlyOnceWith(61, sides)
         expect(maxTravel).toBeGreaterThan(0)
         expect(position()).toEqual({ x: 0, y: 0, z: 0 })
-        expect(pose()).toEqual(getSettledFaceRotation(sides, sides, null))
+        expect(pose()).toEqual(expectedFaceRotation(sides, sides))
         unmount()
       }
     })
@@ -195,8 +215,12 @@ export function registerDice3DThrowSpatialRegression() {
             expect(Math.max(...positions.map((p) => Math.abs(p.x)))).toBeGreaterThan(0.005)
             expect(Math.max(...positions.map((p) => Math.abs(p.y)))).toBeGreaterThan(0.005)
             const zs = positions.map((p) => p.z)
-            expect(Math.max(...zs)).toBeGreaterThan(0.05)
-            expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(0.05)
+            // Scale the depth floor to the real stage envelope. The wave is
+            // bounded by it, and a fixed size calibrated against a mocked die
+            // radius demanded more depth than the tightest solid (d6) can reach.
+            const envelope = depthEnvelope(sides)
+            expect(Math.max(...zs)).toBeGreaterThan(envelope * 0.01)
+            expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(envelope * 0.02)
             // Damped rebound: the mesh is carried both above and below its home
             // line, and the final approach decelerates far below the peak step.
             const ys = positions.map((p) => p.y)
@@ -213,7 +237,7 @@ export function registerDice3DThrowSpatialRegression() {
             expect(maxStep).toBeGreaterThan(0)
             expect(steps.at(-1) ?? Infinity).toBeLessThan(maxStep * 0.5)
             // Final-frame boundary: exact upright winning pose at the rest point.
-            expect(pose()).toEqual(getSettledFaceRotation(face, sides, null))
+            expect(pose()).toEqual(expectedFaceRotation(face, sides))
             expect(position()).toEqual({ x: 0, y: 0, z: 0 })
             unmount()
           }
@@ -248,7 +272,7 @@ export function registerDice3DThrowSpatialRegression() {
       )
       reducedFrames.tick(1000)
       expect(position()).toEqual({ x: 0, y: 0, z: 0 })
-      expect(pose()).toEqual(getSettledFaceRotation(3, 6, null))
+      expect(pose()).toEqual(expectedFaceRotation(3, 6))
       reduced.unmount()
 
       const twiceFrames = frameDriver()

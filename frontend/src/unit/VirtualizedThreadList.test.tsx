@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '../test/renderWithQueryClient'
 import { expect, it, vi, beforeAll, beforeEach } from 'vitest'
 import VirtualizedThreadList from '../pages/QueuePage/VirtualizedThreadList'
 import type {

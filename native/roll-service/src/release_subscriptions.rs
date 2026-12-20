@@ -2,10 +2,9 @@
 //!
 //! Following a ComicVine volume is a property of a reader-owned Reading List
 //! and an owned Thread, not of the retired Reading Plan product. These
-//! operations expose that ownership by Reading List id. The existing
-//! `reading_plan_release_sources` table is reused as durable storage until the
-//! storage-retirement issue removes the legacy Plan columns; no public request
-//! or response here carries a Plan id.
+//! operations expose that ownership by Reading List id. The durable
+//! `reading_plan_release_sources` table no longer carries any legacy Plan
+//! column; no public request or response here carries a Plan id.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -217,9 +216,9 @@ pub async fn create_release_source(
         .query_one(
             r#"
             INSERT INTO reading_plan_release_sources
-              (plan_id, custom_cbl_list_id, thread_id, external_identity_id,
+              (custom_cbl_list_id, thread_id, external_identity_id,
                enabled, created_at, updated_at)
-            VALUES (NULL, $1, $2, $3, TRUE, NOW(), NOW())
+            VALUES ($1, $2, $3, TRUE, NOW(), NOW())
             ON CONFLICT (custom_cbl_list_id, thread_id, external_identity_id)
               WHERE custom_cbl_list_id IS NOT NULL
             DO UPDATE SET enabled = TRUE, updated_at = NOW()

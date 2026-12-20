@@ -2565,10 +2565,10 @@ async fn store_cbl_adoption_receipt(
     let response_json =
         serde_json::to_value(response).map_err(|e| CommitErr::Unexpected(e.to_string()))?;
     tx.run_execute(
-        "INSERT INTO cbl_adoption_receipts (user_id, cbl_source_list_id, plan_id, custom_cbl_list_id, request_fingerprint, created_at, response_json)
-         VALUES ($1,$2,NULL,$3,$4,NOW(),$5)
+        "INSERT INTO cbl_adoption_receipts (user_id, cbl_source_list_id, custom_cbl_list_id, request_fingerprint, created_at, response_json)
+         VALUES ($1,$2,$3,$4,NOW(),$5)
          ON CONFLICT (user_id, cbl_source_list_id)
-         DO UPDATE SET plan_id = NULL, custom_cbl_list_id = EXCLUDED.custom_cbl_list_id, request_fingerprint = EXCLUDED.request_fingerprint, response_json = EXCLUDED.response_json, created_at = NOW()",
+         DO UPDATE SET custom_cbl_list_id = EXCLUDED.custom_cbl_list_id, request_fingerprint = EXCLUDED.request_fingerprint, response_json = EXCLUDED.response_json, created_at = NOW()",
         &[&user_id, &list_id, &custom_cbl_list_id, &fingerprint, &response_json],
     )
     .await

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it } from 'vitest'
 import { ReadingListCoverStrip } from '../components/readingLists/ReadingListCoverStrip'
 import type { IssueCard } from '../services/issueCardsApi'

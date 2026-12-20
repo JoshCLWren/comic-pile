@@ -6,7 +6,7 @@
  * the reader to count the face-mapping list by hand. These cases pin the
  * result-card surface that closes that loop.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

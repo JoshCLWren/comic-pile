@@ -5,7 +5,7 @@
  * router links use the canonical quiet/focus roles instead of local filled or
  * outline-free dialects. Destructive confirmations keep danger semantics.
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen } from '../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
 import ConfirmDialog from '../components/ConfirmDialog'
 import RemoveThreadDialog from '../pages/QueuePage/RemoveThreadDialog'
@@ -20,6 +20,12 @@ const thread = {
   status: 'active',
   queue_position: 1,
   issues_remaining: 1,
+  blocking_reasons: [],
+  is_blocked: false,
+  last_activity_at: null,
+  created_at: '2024-01-01T00:00:00Z',
+  manual_creator_credits: [],
+  tags: [],
 } as ThreadListItem
 
 describe('quiet shared dialogs (#6043)', () => {

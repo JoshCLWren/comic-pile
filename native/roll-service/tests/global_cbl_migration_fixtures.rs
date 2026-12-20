@@ -275,18 +275,13 @@ async fn migration_fixture_preserves_identity_order_customizations_and_source_re
     // be rewritten or dropped by the shared-definition backfill.
     let receipt = conn
         .query_one(
-            "SELECT plan_id, response_json->>'plan_id' \
+            "SELECT response_json->>'plan_id' \
              FROM public.cbl_adoption_receipts WHERE cbl_source_list_id = 628981",
             &[],
         )
         .await
         .unwrap();
-    assert_eq!(
-        receipt.get::<_, i32>(0),
-        629010,
-        "receipt plan reference is stable"
-    );
-    assert_eq!(receipt.get::<_, String>(1), "629010");
+    assert_eq!(receipt.get::<_, String>(0), "629010");
 }
 
 #[tokio::test]

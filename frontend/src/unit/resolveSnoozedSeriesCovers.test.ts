@@ -20,6 +20,8 @@ function thread(id: number, cover: string | null): ThreadListItem {
     created_at: '2026-11-19T00:00:00Z',
     comicvine_mapping: null,
     series_cover_image_url: cover,
+    manual_creator_credits: [],
+    tags: [],
   }
 }
 

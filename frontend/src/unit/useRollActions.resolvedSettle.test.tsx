@@ -4,7 +4,7 @@
  * These cases verify that acknowledgement and reveal only accept the live
  * token and landed face, and that Rate opens only on the later reveal.
  */
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NavigateFunction } from 'react-router-dom'
 import { useRollActions } from '../pages/RollPage/useRollActions'
@@ -83,6 +83,7 @@ function renderActions(
       mutations: {
         setDieMutation: { mutate: vi.fn(() => Promise.resolve()), isPending: false },
         rollMutation: { mutate: roll, isPending: false },
+        rerollMutation: { mutate: vi.fn(), isPending: false },
         snoozeMutation: {
           mutate: vi.fn(() => Promise.resolve({ response: undefined, refreshed: true, refreshError: null })),
           isPending: false,

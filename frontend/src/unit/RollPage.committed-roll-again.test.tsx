@@ -14,7 +14,7 @@ import { affinityInsufficientHistory } from './affinityFixtures'
  * and an offer can be answered with a lost-response timeout or an unmatched
  * landing.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import RollPage from '../pages/RollPage'
@@ -337,9 +337,15 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // fails. The page stays on Roll and keeps series 2: the stale read still
     // names series 1 pending and must not reopen it.
     fireEvent.click(screen.getByTestId('reroll-offer'))
+    expect(screen.queryByTestId('reroll-offer')).not.toBeInTheDocument()
+    expect(screen.getByTestId('main-die-3d')).toHaveAttribute('aria-busy', 'true')
     await waitFor(() => expect(serverState.pending).toBe(2))
     await waitFor(() => expect(readRollSnoozes()).toEqual([1]))
-    await waitFor(() => expect(screen.getAllByText('Series 2').length).toBeGreaterThan(0))
+    await waitFor(
+      () => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Series 2'),
+      { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
+    )
+    expect(serverState.rolls).toBe(2)
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
     await drainSettledWork()
     expect(screen.queryAllByText('Series 1')).toHaveLength(0)

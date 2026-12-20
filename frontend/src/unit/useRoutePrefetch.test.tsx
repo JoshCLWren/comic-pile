@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import type { Mock } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { queueThreadsQueryOptions } from '../hooks/useQueue'

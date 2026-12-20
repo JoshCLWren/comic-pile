@@ -26,7 +26,7 @@
     "audit:ui": "bash scripts/run_ui_audit.sh",
     "lint": "pnpm --filter frontend run lint",
     "lint:fix": "pnpm --filter frontend exec eslint . --fix",
-    "lint:anti-slop": "node scripts/lint_anti_slop.mjs",
+    "lint:anti-slop": "oxlint -c .oxlintrc.json .",
     "dice:playground": "pnpm --filter frontend run dice:playground",
     "test:dice-playground": "pnpm --filter frontend run test:dice-playground",
     "test:dice-playground:update": "pnpm --filter frontend run test:dice-playground:update",

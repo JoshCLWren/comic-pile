@@ -1,8 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! DB-backed regression for the tag target migration (U1797322897, #6509):
-//! legacy ContinuityPlan assignments move to the one bridged canonical
-//! Reading List, ambiguous duplicates collapse to the earliest assignment,
-//! and unbridged legacy rows stay historical.
+//! DB-backed regression for the tag target migration (U1797322897, #6509)
+//! through final storage retirement (#3679): legacy ContinuityPlan
+//! assignments move to the one bridged canonical Reading List, ambiguous
+//! duplicates collapse to the earliest assignment, and the remaining
+//! unbridged legacy rows are removed with their Plan storage.
 
 use comicpile_migrate::{
     connect, embedded_versions, run, BASELINE_ALEMBIC_HEAD, BASELINE_SCHEMA_ALEMBIC_HEAD,
@@ -186,8 +187,8 @@ async fn legacy_plan_tags_move_to_the_one_bridged_reading_list() {
     );
 
     // The two bridged plans collapse to one ReadingList assignment (the
-    // earliest), the unbridged and ambiguous plans stay historical, and the
-    // thread assignment is untouched.
+    // earliest); final storage retirement removes the remaining historical
+    // ContinuityPlan assignments, and the thread assignment is untouched.
     let rows = client
         .query(
             "SELECT target_type, target_id, created_at::text \
@@ -204,8 +205,6 @@ async fn legacy_plan_tags_move_to_the_one_bridged_reading_list() {
         got,
         vec![
             ("ReadingList".to_string(), 650911),
-            ("ContinuityPlan".to_string(), 650903),
-            ("ContinuityPlan".to_string(), 650904),
             ("Thread".to_string(), 650900),
         ]
     );

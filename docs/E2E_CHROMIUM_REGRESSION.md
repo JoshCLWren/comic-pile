@@ -16,6 +16,12 @@ This is the inventory-driven Chromium regression lane. It runs daily and by expl
 
 The selector reports unmapped specs and skipped behaviors so inventory drift stays visible. Never edit statuses speculatively or delete a spec to get green.
 
+## Optional cold phone Queue sample
+
+On a manual **E2E Chromium Regression** dispatch, select **cold_phone_queue**. After the selected inventory suite succeeds, one additional Chromium context opens `/queue` at 390 × 844 with mobile and touch emulation. The disposable CI account has one seeded issue; setup uses the API before the timed browser navigation.
+
+The separate `cold-phone-queue-<run_id>-<attempt>` artifact contains `sample.json`: time from navigation start to the document's first byte, DOMContentLoaded, and the runner's first successful observation of the seeded card. The last value is an upper bound, not a paint timestamp. “Cold” means a fresh browser context, not a cold backend. This is a single reduced-motion loopback observation without CPU or network throttling, not a physical-phone or production benchmark. Scheduled runs and normal desktop audits do not collect it.
+
 ## Local runtime contract
 
 The application runtime is native Rust. Python is used only for repository tooling and the same-origin static/API ingress script; there is no FastAPI backend.

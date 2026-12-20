@@ -8,7 +8,7 @@
  * - the story title reads as a subtitle of the main issue title instead of
  *   floating under the cover.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '../services/api'
 import { installNetworkLedger, type NetworkLedger } from '../test/network-budget/requestLedger'

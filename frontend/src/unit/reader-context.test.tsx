@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SeriesPanel } from '../pages/RollPage/components/SeriesPanel'
 import type { IssueCard } from '../services/issueCardsApi'

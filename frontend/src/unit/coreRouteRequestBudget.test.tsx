@@ -14,7 +14,7 @@
 import { StrictMode, useCallback, useEffect, type ReactNode } from 'react'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import type { InternalAxiosRequestConfig } from 'axios'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
@@ -86,6 +86,7 @@ const queueThreads = [1, 2].map((id) => ({
   blocking_reasons: [],
   created_at: '2026-01-01T00:00:00Z',
   last_activity_at: null,
+  manual_creator_credits: [],
 }))
 
 /**
@@ -190,6 +191,7 @@ function RollMoveBudgetProbe() {
     mutations: {
       setDieMutation: { mutate: () => Promise.resolve(undefined), isPending: false },
       rollMutation: { mutate: () => Promise.resolve(stubRollResponse), isPending: false },
+      rerollMutation: { mutate: () => Promise.resolve(stubRollResponse), isPending: false },
       snoozeMutation: { mutate: () => Promise.resolve(stubSnoozeOutcome), isPending: false },
       moveToFrontMutation: {
         mutate: moveToFrontMutation.mutate,

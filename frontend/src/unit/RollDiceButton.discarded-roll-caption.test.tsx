@@ -5,7 +5,7 @@
  * returns to its idle showcase. The stale winner must not survive the cleared
  * roll and contradict the visible die and its label.
  */
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen } from '../test/renderWithQueryClient'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Dice3DProps, DiceFaceArt } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'

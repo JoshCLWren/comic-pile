@@ -120,17 +120,8 @@ async fn reader_context_reports_series_crossovers_local_chain_and_edges() {
     )
     .await
     .unwrap();
-    // Edges: a dependency into the current issue, a continuity rule out of it.
+    // Edges: one dependency into the current issue.
     let dep = dependency(&conn, s[0], m[2], Some("read first")).await;
-    let rule: i32 = conn
-        .query_one(
-            "INSERT INTO continuity_rules (user_id, source_type, source_id, target_type, target_id, satisfaction_type, created_at, updated_at)
-             VALUES ($1, 'issue', $2, 'issue', $3, 'item_read', NOW(), NOW()) RETURNING id",
-            &[&user_id, &m[2], &s[1]],
-        )
-        .await
-        .unwrap()
-        .get(0);
 
     let (status, body) = send(
         &state,
@@ -211,26 +202,13 @@ async fn reader_context_reports_series_crossovers_local_chain_and_edges() {
     );
 
     let edges = body["local_chain"]["edges"].as_array().unwrap();
-    assert_eq!(edges.len(), 2);
-    // "continuity" sorts before "dependency".
-    assert_eq!(
-        edges[0],
-        json!({
-            "id": rule, "kind": "continuity",
-            "source_issue_id": m[2], "target_issue_id": s[1],
-            "source_thread_id": main, "target_thread_id": side,
-            "source_label": "Saga #3", "target_label": "Side Story #2",
-            "source_issue_number": "3", "target_issue_number": "2",
-            "source_thread_title": "Saga", "target_thread_title": "Side Story",
-            "source_status": "unread", "target_status": "unread",
-            "note": null,
-            "explanation": "Saga #3 must be read before Side Story #2"
-        })
-    );
-    assert_eq!(edges[1]["id"], dep);
-    assert_eq!(edges[1]["kind"], "dependency");
-    assert_eq!(edges[1]["note"], "read first");
-    assert_eq!(edges[1]["explanation"], "You must read Side Story #1 first");
+    assert_eq!(edges.len(), 1);
+    assert_eq!(edges[0]["id"], dep);
+    assert_eq!(edges[0]["kind"], "dependency");
+    assert_eq!(edges[0]["source_issue_id"], s[0]);
+    assert_eq!(edges[0]["target_issue_id"], m[2]);
+    assert_eq!(edges[0]["note"], "read first");
+    assert_eq!(edges[0]["explanation"], "You must read Side Story #1 first");
 
     // An issue with no confirmed identity reports `unavailable` and an empty series.
     let (status, body) = send(
