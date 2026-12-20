@@ -351,6 +351,29 @@ describe('Rate transition (#6031)', () => {
     expect(requests).not.toHaveBeenCalledWith(hero)
   })
 
+  it('upgrades a medium stand-in to the hero once the pending hero decodes (STEER-33)', async () => {
+    const featured = 'https://comicvine.gamespot.com/a/uploads/scale_medium/7/72524/5331596-5980831526-RCO00.jpg'
+    const hero = featured.replace('scale_medium', 'scale_large')
+    const image = geometry.faceImages.get(4)
+    if (!image) throw new Error('Missing face image')
+    image.src = featured
+    // The die face still waits for its hero, so the medium cover is a stand-in.
+    image.dataset.heroState = 'pending'
+    const { hook } = setup({ art: [{ face: 4, issueId: 404, threadId: 44, coverUrl: featured }] })
+    act(() => { hook.result.current.beginSettledPresentation(20, 4, identity) })
+    expect(hook.result.current.warmCover).toBe(featured)
+
+    const heroImage = getCoverImage(hero)
+    if (heroImage == null) throw new Error('hero cover was not requested')
+    Object.defineProperty(heroImage, 'naturalWidth', { configurable: true, value: 300 })
+    await act(async () => {
+      heroImage.dispatchEvent(new Event('load'))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(hook.result.current.warmCover).toBe(hero)
+  })
+
   it('keeps the settle handoff alive across a resize', () => {
     const { hook, onSettledEnter } = setup()
     act(() => { hook.result.current.beginSettledPresentation(5, 4, identity) })

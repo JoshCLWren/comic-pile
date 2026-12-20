@@ -7,6 +7,7 @@ import {
   COVER_CROSSFADE_MS,
   coverUrlForSettledFace,
   faceForSettledIdentity,
+  isDieFaceHeroPending,
   readDieFaceCoverSrc,
   readDieRect,
   readDieVisibleRect,
@@ -157,7 +158,11 @@ export function useRateTransition({
     const { reducedMotion: skipMotion, faceArt: art, onSettledEnter: enter } = paramsRef.current
     const heroUrl = coverUrlForSettledFace(art, face)
     const paintedUrl = readDieFaceCoverSrc(face)
-    const paintedFeatureFallback = paintedUrl !== null && paintedUrl === coverUrlForHeroFallback(heroUrl)
+    // A medium cover painted while the hero is pending is only a stand-in: Rate
+    // keeps it warm and still upgrades to the hero.
+    const paintedFeatureFallback = paintedUrl !== null
+      && paintedUrl === coverUrlForHeroFallback(heroUrl)
+      && !isDieFaceHeroPending(face)
     const warmUrl = paintedFeatureFallback ? paintedUrl : readyCoverUrl(heroUrl) ?? paintedUrl
     const faceRect = readDieRect(face)
     const visibleRect = readDieVisibleRect(face)

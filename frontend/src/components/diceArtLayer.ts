@@ -1,4 +1,5 @@
-import { coverUrlForDisplay, coverUrlForHeroFallback, isSafeCoverUrl, rememberLoadedCoverImage } from '../utils/coverImageSource'
+import { coverUrlForDisplay, coverUrlForHeroFallback, isSafeCoverUrl } from '../utils/coverImageSource'
+import { loadFaceCover, type FaceCoverLoad } from './diceArtFaceCover'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 export { buildFaceFramesForDie } from './diceGeometry'
 import { faceFacing, getFaceBox, multiplyMatrices, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
@@ -40,6 +41,7 @@ interface ArtFace {
   lastTransform: string
   lastBrightness: string
   visible: boolean
+  cover: FaceCoverLoad
 }
 
 /**
@@ -114,40 +116,22 @@ export class DiceArtLayer {
       // bandwidth. Other faces still need ordinary preloading for rotation.
       if (entry.face === this.winningFace) image.fetchPriority = 'high'
       image.dataset.dieFace = String(entry.face)
-      image.dataset.state = 'loading'
       image.style.cssText = [
         'position:absolute', 'left:0', 'top:0', `width:${artBox.width}px`, `height:${artBox.height}px`,
         'object-fit:cover', 'object-position:center top', 'max-width:none', 'transform-origin:0 0', 'pointer-events:none', 'user-select:none',
         'visibility:hidden', `clip-path:${artBox.clip}`,
       ].join(';')
-      let requestedSrc = heroSrc
-      const fallbackSrc = coverUrlForHeroFallback(entry.coverUrl)
-      settled.push(new Promise<void>((resolve) => {
-        image.addEventListener('load', () => {
-          image.dataset.state = 'loaded'
-          // Record the exact loaded variant so the Rate handoff can reuse it.
-          // A remount still follows the browser's normal HTTP cache behavior.
-          rememberLoadedCoverImage(image.currentSrc || requestedSrc, image)
-          resolve()
-        }, { once: true })
-        image.addEventListener('error', () => {
-          if (image.dataset.state === 'loading' && fallbackSrc !== null && requestedSrc !== fallbackSrc) {
-            requestedSrc = fallbackSrc
-            image.src = requestedSrc
-            return
-          }
-          // Both bounded variants failed; leave the numeral under this face.
-          image.dataset.state = 'error'
-          image.remove()
-          seam.remove()
-          this.faces = this.faces.filter((face) => face.image !== image)
-          resolve()
-        })
-      }))
-      image.src = requestedSrc
+      // Hero first, with the medium size as a stand-in or fallback. When both
+      // fail, the numeral under this face shows.
+      const cover = loadFaceCover(image, heroSrc, coverUrlForHeroFallback(entry.coverUrl), () => {
+        image.remove()
+        seam.remove()
+        this.faces = this.faces.filter((face) => face.image !== image)
+      })
+      settled.push(cover.settled)
       this.root.append(seam, image)
       this.faces.push({ frame, image, seam, artBox, seamBox, lastTransform: '', lastSeamTransform: '',
-        lastBrightness: '', visible: false, seamVisible: false })
+        lastBrightness: '', visible: false, seamVisible: false, cover })
     }
     return Promise.all(settled).then(() => undefined)
   }
@@ -213,6 +197,7 @@ export class DiceArtLayer {
   }
 
   private clear(): void {
+    for (const face of this.faces) face.cover.dispose()
     this.faces = []
     this.root.replaceChildren()
   }

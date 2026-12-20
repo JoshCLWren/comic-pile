@@ -97,6 +97,15 @@ export function readDieFaceCoverSrc(face?: number | null): string | null {
   return image.currentSrc || image.src || null
 }
 
+/**
+ * True while the projected face still waits for its hero cover. The medium
+ * cover it paints then is a stand-in, not a fallback for a failed hero, so the
+ * Rate warm layer still upgrades to the hero when it lands (STEER-33).
+ */
+export function isDieFaceHeroPending(face?: number | null): boolean {
+  return projectedFaceImage(face)?.dataset.heroState === 'pending'
+}
+
 /** Destination geometry for the reverse flight is the Rate artwork region. */
 export function readRateRect(): TransitionRect | null {
   if (typeof document === 'undefined') return null

@@ -267,13 +267,14 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
   })
 
   test('independently delayed hero upgrades the warm cover in place', async ({ page }) => {
+    const winner = 4
     const heroGate = deferred()
     const originalGate = deferred()
     await rollIntoRate(
       page,
       {
         die: 6,
-        winner: 4,
+        winner,
         providerCovers: true,
         heroGate: heroGate.promise,
         originalGate: originalGate.promise,
@@ -283,11 +284,9 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
 
     const rateArt = page.getByTestId('roll-rate-art')
     const warm = page.getByTestId('roll-rate-warm-cover')
-    // A hero URL is only a request: painted art must stand in until it loads.
-    // #7163 removed the compact face tier, so the product picks the stand-in;
-    // this test requires only that a painted cover is visible.
+    // A hero URL is only a request: the winner's medium cover stands in.
     await expect(warm).toBeVisible()
-    await expect(warm).not.toHaveAttribute('src', /scale_large/)
+    await expect(warm).toHaveAttribute('src', providerCoverUrl(winner, 'scale_medium'))
     const artBox = rounded(await rateArt.boundingBox())
     expect(artBox).not.toBeNull()
     expect(rounded(await warm.boundingBox())).toEqual(artBox)
@@ -297,7 +296,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     expect(painted.opacity).toBeGreaterThan(0)
 
     heroGate.resolve()
-    await expect(warm).toHaveAttribute('src', /scale_large/)
+    await expect(warm).toHaveAttribute('src', providerCoverUrl(winner, 'scale_large'))
     await expect(warm).toBeVisible()
     expect(rounded(await warm.boundingBox())).toEqual(artBox)
     const upgraded = await paintedState(warm)
