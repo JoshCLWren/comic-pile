@@ -398,9 +398,9 @@ export default function RollPage() {
     snoozeMutation,
     rerollMutation,
     rerollInFlight: actions.rerollPresentation != null,
-    onReroll: () => {
+    onReroll: (threadId) => {
       resetSettleSignal()
-      return actions.handleReroll()
+      return actions.handleReroll(threadId)
     },
     onResetDice: () => state.setIsDieModalOpen(true),
     ratingViewTopRef,
@@ -792,7 +792,7 @@ export default function RollPage() {
           onMigrationClose={() => { if (closeDirectMigration()) return; rating.handleMigrationClose() }}
           showSimpleMigration={state.showSimpleMigration}
           activeRatingThread={state.activeRatingThread}
-          onSimpleMigrationComplete={rating.handleSimpleMigrationComplete}
+          onSimpleMigrationComplete={(issueNumber) => { rating.handleSimpleMigrationComplete(issueNumber, ratingIssueId) }}
           onCloseSimpleMigration={() => state.setShowSimpleMigration(false)}
           isOverrideOpen={state.isOverrideOpen}
           overrideThreads={modals.overrideThreads}
