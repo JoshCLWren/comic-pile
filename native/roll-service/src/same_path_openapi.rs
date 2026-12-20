@@ -15,7 +15,6 @@ use utoipa::OpenApi;
 // taste discovery read/dismiss contract retired with the dead Roll taste
 // surface in #6284. Keep these removals; those operations have no live surface.
 #[openapi(paths(
-    crate::threads::get_bare_thread_detail_documentation,
     crate::creators::list_creators_documentation,
     crate::creators::get_summaries_documentation,
 ))]
@@ -336,8 +335,10 @@ mod tests {
     /// native JSON 404 (`retired_unowned_legacy_routes_return_404_in_inner_router`
     /// plus the tombstones in `routes/retired_aliases.rs`), so documenting them
     /// would keep a wire authority no deployment serves. The still-mounted
-    /// dependency order check, the #5707 migration actions and the unversioned
-    /// thread detail alias keep their contract.
+    /// dependency order check and the #5707 migration actions keep their
+    /// contract. The unversioned GET /api/threads/{thread_id} detail alias is
+    /// a plain mounted route (the handler can carry only one OpenAPI path) and
+    /// is intentionally not published here.
     #[test]
     fn same_path_contract_drops_retired_v1_thread_operations() {
         let document = serde_json::to_value(same_path_openapi()).expect("OpenAPI");
@@ -363,7 +364,6 @@ mod tests {
         for (path, method) in [
             ("/api/v1/threads/{thread_id}/dependency-order-check", "get"),
             ("/api/v1/threads/{thread_id}:migrateToIssues", "post"),
-            ("/api/threads/{thread_id}", "get"),
             ("/api/v2/threads", "get"),
             ("/api/v2/threads/{thread_id}", "get"),
         ] {

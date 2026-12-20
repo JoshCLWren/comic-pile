@@ -1,7 +1,7 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 import { setThreadCurrentIssue } from './api-issues'
-import type { operations } from '../generated/openapi'
+import type { components, operations } from '../generated/openapi'
 import type {
   BulkQueueExclusionRequest,
   CheckPotentialDuplicatesRequest,
@@ -17,47 +17,16 @@ import type {
 } from '../types'
 
 /** Request for `POST /api/v2/queue-exclusions:stopReadingSeries` (#6746). */
-export interface StopReadingSeriesRequest {
-  /** Exact owned thread whose publishing series stops. */
-  thread_id: number
-  /** `auto` (default), `volume`, or `thread`. */
-  scope?: 'auto' | 'volume' | 'thread'
-  /** Explicit ComicVine volume identity; must match the thread's sole confirmed volume exactly when present. */
-  comicvine_volume_id?: string
-}
+export type StopReadingSeriesRequest = components['schemas']['StopReadingSeriesRequest']
 
 /** Response for `POST /api/v2/queue-exclusions:stopReadingSeries`. */
-export interface StopReadingSeriesResponse {
-  thread_id: number
-  scope: string
-  provider?: string
-  external_volume_id?: string
-  collection_exclusion_id: number
-  already_stopped: boolean
-  affected_thread_ids: number[]
-  excluded_thread_ids: number[]
-  abandoned_issue_ids: number[]
-  affected_list_ids: number[]
-  newly_skipped_entry_count: number
-  bypassed_prerequisite_ids: number[]
-}
+export type StopReadingSeriesResponse = components['schemas']['StopReadingSeriesResponse']
 
 /** Request for `POST /api/v2/queue-exclusions:resumeReadingSeries`. */
-export interface ResumeReadingSeriesRequest {
-  /** Exact owned thread whose series reading resumes. */
-  thread_id: number
-}
+export type ResumeReadingSeriesRequest = components['schemas']['ResumeReadingSeriesRequest']
 
 /** Response for `POST /api/v2/queue-exclusions:resumeReadingSeries`. */
-export interface ResumeReadingSeriesResponse {
-  thread_id: number
-  removed_scopes: string[]
-  provider?: string
-  external_volume_id?: string
-  volume_exclusion_retained: boolean
-  restored_thread_ids: number[]
-  list_skips_preserved: boolean
-}
+export type ResumeReadingSeriesResponse = components['schemas']['ResumeReadingSeriesResponse']
 
 /** Documented query contract of `GET /api/v2/threads`, inferred from its handler (#6756). */
 type ListThreadsQuery = NonNullable<operations['list_threads']['parameters']['query']>
