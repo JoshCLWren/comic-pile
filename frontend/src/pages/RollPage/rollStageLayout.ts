@@ -84,7 +84,7 @@ const HERO_CAMERA_DISTANCE: Record<ProductionDie, number> = {
   8: 2.55,
   10: 2.7,
   12: 2.8,
-  20: 2.65,
+  20: 2.72,
 }
 
 export function resolveHeroCameraDistance(value: number): number {
