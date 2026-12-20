@@ -94,7 +94,7 @@ This document summarizes the performance optimizations implemented for the creat
 ### 3. CBL Sources Views Optimizations
 
 #### CBLBrowseQuery (`CblBrowserPage`)
-**File**: `frontend/src/pages/CblBrowserPage.tsx`
+**File**: `frontend/src/pages/CblBrowserPage/index.tsx`
 **Changes**:
 - Added `staleTime: 5 * 60 * 1000` (5 minutes)
 - Added `gcTime: 15 * 60 * 1000` (15 minutes)
@@ -105,7 +105,7 @@ This document summarizes the performance optimizations implemented for the creat
 - Reduces server load for catalog browsing
 
 #### CBLPreviewQuery (`CblBrowserPage`)
-**File**: `frontend/src/pages/CblBrowserPage.tsx`
+**File**: `frontend/src/pages/CblBrowserPage/index.tsx`
 **Changes**:
 - Added `staleTime: 10 * 60 * 1000` (10 minutes)
 - Added `gcTime: 20 * 60 * 1000` (20 minutes)
