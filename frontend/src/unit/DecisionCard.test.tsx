@@ -31,6 +31,9 @@ function makeDecisionCardProps(overrides: Partial<DecisionCardProps> = {}) {
     onSubmitRating: vi.fn(),
     onReroll: vi.fn().mockResolvedValue(undefined),
     onCancel: vi.fn(),
+    // The Roll decision always wires the manual picker (RollPage/RatingView);
+    // tests opt out explicitly when they exercise the embedded manual variant.
+    onOpenOverride: vi.fn(),
     ...overrides,
   }
 }
