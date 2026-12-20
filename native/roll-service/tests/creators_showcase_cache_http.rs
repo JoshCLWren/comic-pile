@@ -130,7 +130,7 @@ async fn showcase_repeats_one_reader_day_and_revalidates_privately() {
     // the private policy and ETag instead of degrading to no-store.
     let (not_modified, conditional_headers, conditional_body) = send_with_headers(
         &state,
-        showcase_request(&token, &csrf, Some(READER_TZ), etag.to_str()),
+        showcase_request(&token, &csrf, Some(READER_TZ), Some(etag.to_str().unwrap())),
     )
     .await;
     assert_eq!(not_modified, StatusCode::NOT_MODIFIED);
