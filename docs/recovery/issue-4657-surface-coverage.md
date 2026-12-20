@@ -87,7 +87,7 @@ Legend: **M** mounted, **-** not mounted. "Link" means a `RecoveryActionLinks` r
 
 ### Thread detail
 
-- Route: `/thread/:id` (`pages/ThreadDetailView.tsx`).
+- Route: `/thread/:id` (`pages/ThreadDetailView/index.tsx`).
 - Mounts: `ReadingGraphProblemCard`, `ReadingBoundaryExplanation` (with editor links), `EligibilityExplanation` fallback, and issue cards through `CompactIssueCardTrigger`.
 - Copy: "Unable to load reading requirements." with "Retry requirements"; "Loading reading requirements…"; empty labels "Every issue is read" and "Series is inactive".
 - Gap B (same as Queue): no named recovery links next to the blocker. Closed by #6158.
