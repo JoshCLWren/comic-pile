@@ -633,6 +633,9 @@ pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
 mod event_links_tests;
 
 #[cfg(test)]
+mod event_links_scale_tests;
+
+#[cfg(test)]
 mod contract_tests;
 
 #[cfg(test)]
