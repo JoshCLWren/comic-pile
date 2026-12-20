@@ -56,6 +56,9 @@ async fn setup() -> Fixture {
     let other_thread_id: i32 = 910102;
     let own_issue_id: i32 = 910201;
     let other_issue_id: i32 = 910202;
+    // #7631: a title + number search must resolve "Exiles 53" to this row.
+    let exiles_thread_id: i32 = 910103;
+    let exiles_issue_id: i32 = 910203;
     conn.batch_execute(&format!(
         "INSERT INTO users (id, username, is_admin, created_at)
          VALUES ({OTHER_USER_ID}, 'issue-search-other', false, NOW());
@@ -65,10 +68,13 @@ async fn setup() -> Fixture {
          VALUES ({own_thread_id}, {user_id}, 'Saga', 1, 1, 'active',
                  '[]'::json, false, false, false, NOW()),
                 ({other_thread_id}, {OTHER_USER_ID}, 'Saga', 1, 1, 'active',
+                 '[]'::json, false, false, false, NOW()),
+                ({exiles_thread_id}, {user_id}, 'Exiles', 1, 2, 'active',
                  '[]'::json, false, false, false, NOW());
          INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
          VALUES ({own_issue_id}, {own_thread_id}, '7', 'unread', NOW(), 1),
-                ({other_issue_id}, {other_thread_id}, '7', 'unread', NOW(), 1);"
+                ({other_issue_id}, {other_thread_id}, '7', 'unread', NOW(), 1),
+                ({exiles_issue_id}, {exiles_thread_id}, '53', 'unread', NOW(), 1);"
     ))
     .await
     .expect("seed issue-search fixture");
@@ -182,6 +188,48 @@ async fn valid_bounded_search_returns_only_owned_issues() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn title_and_number_query_matches_series_and_issue() {
+    let fixture = setup().await;
+
+    // The space between series and number must be preserved and matched as two
+    // tokens: "Exiles 53" is series "Exiles" plus issue 53 (#7631).
+    let (status, body) = get(
+        &fixture.state,
+        &fixture.token,
+        "/api/v2/reading-lists/issue-candidates?q=Exiles%2053",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let labels: Vec<(i64, String, String)> = body
+        .as_array()
+        .expect("array body")
+        .iter()
+        .map(|item| {
+            (
+                item["issue_id"].as_i64().expect("issue_id"),
+                item["series_name"].as_str().expect("series_name").to_string(),
+                item["issue_number"].as_str().expect("issue_number").to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        labels,
+        vec![(910203, "Exiles".to_string(), "53".to_string())],
+        "the title + number query must find Exiles #53: {body}"
+    );
+
+    // A '#' separator is the same query, not a different one.
+    let (status, body) = get(
+        &fixture.state,
+        &fixture.token,
+        "/api/v2/reading-lists/issue-candidates?q=Exiles%20%2353",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body.as_array().expect("array body").len(), 1, "{body}");
 }
 
 #[tokio::test]
