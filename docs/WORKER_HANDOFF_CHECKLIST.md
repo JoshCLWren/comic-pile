@@ -74,16 +74,12 @@ a partial delivery.
 This applies whenever the PR changes what a user sees. Follow
 [the frontend visual grammar](FRONTEND_VISUAL_GRAMMAR.md) as well.
 
-Attach **actual passing Playwright recordings**:
-
-- at **390px and 1440px**;
-- with **2-3s latency injected on `POST /api/v2/roll/offer`**;
-- from a run whose **tested SHA equals the reviewed head SHA**;
-- as **downloadable artifacts linked in the PR**.
-
-Video test code in the diff is not a receipt. A missing file, a stale SHA, only
-one viewport, or the wrong scenario/latency means the evidence is incomplete:
-say so, and never claim visual acceptance.
+The Rendered UI Audit auto-runs every `frontend/src/test/**/*.audit.ts` at
+**390px and 1440px**, with **2s of injected latency on `POST /api/v2/roll/offer`**
+(each audit test delays that route, then falls through to the real response).
+Each UI issue adds its own `frontend/src/test/roll-issue-<N>.audit.ts`; the
+browser test is the acceptance. **Missing video never blocks**, and a video test
+in the diff is not a substitute for a passing recorded audit run.
 
 Non-visual PRs need no video. Say explicitly that there is no visual change
 instead of attaching unrelated footage.
