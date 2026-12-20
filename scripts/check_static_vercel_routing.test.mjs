@@ -133,7 +133,7 @@ test('SPA prerender enumeration must match the frontend route declarations', () 
 
 test('derived catalogue holds each source operation exactly once', () => {
   const counts = sourceOperationCounts(ROOT);
-  const repeated = [...counts].filter(([, count]) => count !== 1).map(([key]) => key);
+  const repeated = [...counts].flatMap(([key, count]) => (count !== 1 ? [key] : []));
   assert.deepEqual(repeated, [], 'each source operation must be declared exactly once');
   const derivedKeys = allDerivedOperations(ROOT).map(operation => operationKey(operation.bucket, operation));
   assert.ok(derivedKeys.length > 0, 'the derived catalogue must not be empty');
