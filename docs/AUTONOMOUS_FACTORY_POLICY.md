@@ -235,7 +235,7 @@ ownership and runtime health before assignment. A new published model can
 be used without a roster-update PR. Current catalogs give **candidates**;
 successful useful execution and a verified PR or review result prove callability.
 
-Never let required checks depend on published price, a model name's `:free` suffix, or an old
+Never reject a model or route based on published price, a model name's `:free` suffix, or an old
 retirement pin. Follow real authentication failures, throttles, quotas,
 compatible-model metadata and bounded Fibonacci automatic pauses. The roster TSV,
 generated snapshot/worker lock and scheduled pin-retirement workflow have
@@ -536,11 +536,11 @@ Rules:
   and integration hard-denied. Review the current commit; never assume the fork branch
   exists on the base repository and never create a same-named base branch.
 - Fork repairs never run in the credentialed worker. The worker writes a trusted
-  dispatch record and starts `.github/workflows/factory-fork-execution.yml`, which
+  dispatch receipt and starts `.github/workflows/factory-fork-execution.yml`, which
   has read-only permissions, no inherited secrets, and no registry publishing.
   Contributor dependencies, tests, hooks, and the anonymous Kilo repair run only
   on that secretless runner. Its result is data: `.github/workflows/factory-fork-persistence.yml`
-  runs trusted `main` code, validates workflow identity, the dispatch record, the live
+  runs trusted `main` code, validates workflow identity, the dispatch receipt, the live
   claim, the current commit, and a single descendant commit, imports the bundle into a
   bare quarantine without checkout, and only then pushes to the existing fork head
   with maintainer edit access. Preserve contributor commits and authorship; never

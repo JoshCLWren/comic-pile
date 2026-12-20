@@ -6,7 +6,7 @@ Work on the next eligible task in this repository.
 
 1. Read `AGENTS.md`.
 2. Read `docs/ISSUE_EXECUTION_PROTOCOL.md`.
-3. For factory work, read `docs/AUTONOMOUS_FACTORY_POLICY.md` and the current canonical resume packet.
+3. For factory work, read `docs/AUTONOMOUS_FACTORY_POLICY.md` and the current canonical handoff note.
 4. Inspect `git status` and preserve all existing user changes.
 5. Inspect the open GitHub issue queue, live claims, dependencies, and PR work with the GitHub CLI/API. Apply the selection priority in the autonomous policy; this checkout has no `make next-task` or `make start-task` target.
 6. Read the selected issue, every durable comment that affects its contract, the current PR commit/CI/reviews when a PR exists, and any linked local plan.
