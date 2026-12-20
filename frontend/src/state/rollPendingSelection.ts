@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { RollResponse } from '../types'
-import { isNonEmptyString, isNumber, isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
+import { isNonEmptyString, isNumber, isObject, isString, type JsonRecord, type JsonValue } from '../utils/runtimeChecks'
 
 /**
  * Browser-owned Roll pending selection (#6493).
@@ -114,7 +114,8 @@ function isSafeNonNegativeInteger(value: unknown): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value >= 0
 }
 
-function isSafePositiveInteger(value: unknown): value is number {
+/** Stored records and offer inputs only ever carry JSON values. */
+function isSafePositiveInteger(value: JsonValue): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value > 0
 }
 

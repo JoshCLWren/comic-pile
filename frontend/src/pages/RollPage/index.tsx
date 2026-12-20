@@ -497,15 +497,16 @@ export default function RollPage() {
  
   const rollLoadError = eligibleRead.error ?? dieStateError
   const rollLoadStatus = getApiErrorStatus(rollLoadError)
-  // First load is one state, not a die read and a pool read racing: until both
-  // scoped resources have answered, neither the die nor the count is known, so
-  // render the loading surface instead of a fabricated d6 / empty pool (#7626).
-  // A refetch keeps its data (and is not pending), so this never hides the page
-  // while a snooze or die write refreshes it.
+  // First load gates on the pool read, not the die read: the die is
+  // render-derived with a d6 default while die-state settles (#4768), so
+  // waiting for it would replace a known die with a loading surface. Until the
+  // pool read answers, the count is unknown, so render the loading surface
+  // instead of a fabricated empty pool (#7626). A refetch keeps its data (and
+  // is not pending), so this never hides the page while a snooze or die write
+  // refreshes it.
   const rollIsLoading =
-    (scopedEligibleIssueIds == null || scopedDieState == null) &&
+    scopedEligibleIssueIds == null &&
     !eligibleRead.isError &&
-    !isDieStateError &&
     (eligibleRead.isPending || isDieStateLoading)
   if (rollIsLoading) {
     return (

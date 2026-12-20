@@ -40,7 +40,8 @@ export interface RollCommittedPool {
   /**
    * The last count any read named, kept while a refetch recomputes the pool so
    * a loading state can never be rendered as an empty one (#7626). Null until
-   * a read has named a pool; never fabricated as zero.
+   * a read has named a pool, and null again whenever the window is withheld;
+   * never fabricated as zero.
    */
   knownCount: number | null
   /**
@@ -124,9 +125,10 @@ export function useRollCommittedPool({
           return {
             status: cardsPending ? 'updating' : 'unavailable',
             pool: [],
-            // The eligible read already named the pool size; only its faces
-            // are still loading, so the count is known rather than zero.
-            knownCount: eligibleData.thread_ids.length,
+            // The eligible read already named the pool size while only the
+            // faces are loading; a completed card read that still cannot name
+            // the moved issue withholds the count with the window (#6029).
+            knownCount: cardsPending ? eligibleData.thread_ids.length : null,
             facePlan: null,
           }
         }
