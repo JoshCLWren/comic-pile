@@ -1,0 +1,63 @@
+{
+  "all": [
+    "queue"
+  ],
+  "pages": [
+    "queue",
+    "pages"
+  ],
+  "activeCount": [
+    "queue",
+    "active-count"
+  ],
+  "list": {
+    "samples": [
+      [
+        "queue",
+        "pages",
+        {
+          "search": null,
+          "sort": "position",
+          "browse": "all",
+          "pageSize": 25
+        }
+      ],
+      [
+        "queue",
+        "pages",
+        {
+          "search": "Batman",
+          "sort": "alphabetical",
+          "browse": "unmapped",
+          "pageSize": 50
+        }
+      ]
+    ]
+  },
+  "page": {
+    "samples": [
+      [
+        "queue",
+        "pages",
+        {
+          "search": null,
+          "sort": "position",
+          "browse": "all",
+          "pageToken": null,
+          "pageSize": 25
+        }
+      ],
+      [
+        "queue",
+        "pages",
+        {
+          "search": "Batman",
+          "sort": "alphabetical",
+          "browse": "unmapped",
+          "pageToken": "page-2",
+          "pageSize": 50
+        }
+      ]
+    ]
+  }
+}

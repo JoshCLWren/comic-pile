@@ -26,6 +26,8 @@ import {
   markRollSilentRefresh,
 } from '../query/rollCacheEffects'
 import { queryKeys } from '../query/queryKeys'
+import { recordAreaKeys } from './recordAreaKeys'
+import type { SampledKeys } from '../query/defineKeySamples'
 import type { RateResponsePayload, Thread } from '../types'
 import type { CustomCBL } from '../services/api-custom-cbl'
 
@@ -62,156 +64,47 @@ function queryKeyOf(value: unknown): readonly unknown[] | undefined {
   return Array.isArray(key) ? key : undefined
 }
 
+const keySampleModules = import.meta.glob<SampledKeys>('../query/*.samples.ts', {
+  eager: true,
+  import: 'default',
+})
+const keySamplesByArea = new Map(
+  Object.entries(keySampleModules).map(([path, sampled]) => [
+    path.replace('../query/', '').replace('.samples.ts', ''),
+    sampled,
+  ]),
+)
+
+// Expected keys come from walking `queryKeys` (#7423). Each area keeps its sample
+// calls in `src/query/<area>.samples.ts` and its golden keys in
+// `src/query/<area>.keys.json`, beside its `*Keys.ts` module, so a new area
+// or key needs no edit here.
+// Run vitest with `-u` to write a golden file for a new or changed key, then
+// review the golden diff like any other change.
 describe('canonical query keys', () => {
   it('represents every retained resource dimension without a Collections family', () => {
     expect(queryKeys).not.toHaveProperty('collections')
-
-    expect(queryKeys.session.all).toEqual(['session'])
-    expect(queryKeys.session.detail(9)).toEqual(['session', 'detail', 9])
-    expect(queryKeys.session.snapshots(9)).toEqual(['session', 'snapshots', 9])
-    expect(queryKeys.session.snapshotsAll()).toEqual(['session', 'snapshots'])
-
-    expect(queryKeys.queue.all).toEqual(['queue'])
-    expect(queryKeys.queue.pages()).toEqual(['queue', 'pages'])
-    expect(
-      queryKeys.queue.page({
-        search: '   ',
-        sort: 'position',
-        pageSize: 25,
-      }),
-    ).toEqual([
-      'queue',
-      'pages',
-      { search: null, sort: 'position', pageToken: null, pageSize: 25, browse: 'all' },
-    ])
-    expect(
-      queryKeys.queue.page({
-        search: '  Batman  ',
-        sort: 'alphabetical',
-        pageToken: 'page-2',
-        pageSize: 50,
-        browse: 'unmapped',
-      }),
-    ).toEqual([
-      'queue',
-      'pages',
-      {
-        search: 'Batman', sort: 'alphabetical', pageToken: 'page-2', pageSize: 50,
-        browse: 'unmapped',
-      },
-    ])
-
-    expect(queryKeys.roll.all).toEqual(['roll'])
-
-    expect(queryKeys.completed.all).toEqual(['completed'])
-    expect(queryKeys.completed.pages()).toEqual(['completed', 'pages'])
-    expect(
-      queryKeys.completed.list({ sort: 'created', pageSize: 25 }),
-    ).toEqual(['completed', 'pages', { search: null, sort: 'created', pageSize: 25 }])
-    expect(
-      queryKeys.completed.page({
-        search: '   ',
-        sort: 'created',
-        pageSize: 25,
-      }),
-    ).toEqual([
-      'completed',
-      'pages',
-      { search: null, sort: 'created', pageToken: null, pageSize: 25 },
-    ])
-    expect(
-      queryKeys.completed.page({
-        search: '  Saga  ',
-        sort: 'created',
-        pageToken: 'page-2',
-        pageSize: 50,
-      }),
-    ).toEqual([
-      'completed',
-      'pages',
-      {
-        search: 'Saga',
-        sort: 'created',
-        pageToken: 'page-2',
-        pageSize: 50,
-      },
-    ])
-
-    expect(queryKeys.thread.all).toEqual(['thread'])
-    expect(queryKeys.thread.summaries()).toEqual(['thread', 'summary'])
-    expect(queryKeys.thread.summary(7)).toEqual(['thread', 'summary', 7])
-    expect(queryKeys.thread.details()).toEqual(['thread', 'detail'])
-    expect(queryKeys.thread.detail(7)).toEqual(['thread', 'detail', 7])
-    expect(queryKeys.thread.issuePages(7)).toEqual(['thread', 7, 'issues'])
-    expect(queryKeys.thread.issuePage(7, { pageSize: 30 })).toEqual([
-      'thread',
-      7,
-      'issues',
-      { pageToken: null, pageSize: 30, status: null },
-    ])
-    expect(
-      queryKeys.thread.issuePage(7, {
-        pageToken: 'issues-2',
-        pageSize: 15,
-        status: 'unread',
-      }),
-    ).toEqual([
-      'thread',
-      7,
-      'issues',
-      { pageToken: 'issues-2', pageSize: 15, status: 'unread' },
-    ])
-
-    expect(queryKeys.dependencies.all).toEqual(['dependencies'])
-    expect(queryKeys.dependencies.forThread(7)).toEqual([
-      'dependencies',
-      'thread',
-      7,
-    ])
-    expect(queryKeys.dependencies.blocking(7)).toEqual([
-      'dependencies',
-      'blocking',
-      7,
-    ])
   })
 
-  // Regression (#6897 repair): a pure move of a key group into a sibling file
-  // must not change any key tuple value. In particular the ComicVine series
-  // search keeps its historical lowercase `'comicvine'` first segment, which
-  // is distinct from the `'comicVine'` prefix of `comicVine.all`; changing it
-  // would orphan cached searches and widen `comicVine.all` invalidation to
-  // them.
-  it('pins moved key groups to their pre-move tuple values (#6897)', () => {
-    expect(queryKeys.comicVine.all).toEqual(['comicVine'])
-    expect(queryKeys.comicVine.search('  Batman  ', 20)).toEqual([
-      'comicvine', 'series', 'search', 'Batman', { pageSize: 20, issueId: null },
-    ])
-    expect(queryKeys.comicVine.search('Batman', 20, 9)).toEqual([
-      'comicvine', 'series', 'search', 'Batman', { pageSize: 20, issueId: 9 },
-    ])
-    expect(queryKeys.comicVine.page('  Batman  ', 40, 20)).toEqual([
-      'comicvine', 'series', 'search', 'Batman', { offset: 40, pageSize: 20 },
-    ])
+  it('keeps sample files only for areas that queryKeys declares', () => {
+    const unknownAreas = [...keySamplesByArea.keys()].filter((area) => !(area in queryKeys))
+    expect(unknownAreas).toEqual([])
+  })
+
+  it.each(Object.entries(queryKeys))('pins every %s key to its golden file', async (area, keys) => {
+    const recorded = recordAreaKeys(keys, keySamplesByArea.get(area))
+    expect(recorded.unsampled).toEqual([])
+    expect(recorded.unknownSamples).toEqual([])
+    await expect(recorded.golden).toMatchFileSnapshot(`../query/${area}.keys.json`)
+  })
+
+  // Regression (#6897 repair): the ComicVine series search keeps its historical
+  // lowercase `'comicvine'` first segment, which is distinct from the
+  // `'comicVine'` prefix of `comicVine.all`. Changing it would orphan cached
+  // searches and widen `comicVine.all` invalidation to them.
+  it('keeps the ComicVine series search outside the comicVine.all prefix (#6897)', () => {
     expect(queryKeys.comicVine.search('Batman', 20)[0]).not.toBe(queryKeys.comicVine.all[0])
-
-    expect(queryKeys.demo.all).toEqual(['demo'])
-    expect(queryKeys.demo.roll()).toEqual(['demo', 'roll'])
-
-    expect(queryKeys.readingOrders.all).toEqual(['readingOrders'])
-    expect(queryKeys.readingOrders.forThread(7)).toEqual(['readingOrders', 'thread', 7])
-
-    expect(queryKeys.readerContext.all).toEqual(['readerContext'])
-    expect(queryKeys.readerContext.detail(12)).toEqual(['readerContext', 12])
-
-    expect(queryKeys.issueCards.all).toEqual(['issueCards'])
-    expect(queryKeys.issueCards.list([9, 3, 9, 3])).toEqual(['issueCards', 'list', [3, 9]])
-
-    expect(queryKeys.undo.all).toEqual(['undo'])
-
-    expect(queryKeys.releaseSubscriptions.sources(4)).toEqual(['releaseSubscriptions', 'sources', 4])
-    expect(queryKeys.releaseSubscriptions.syncStatus()).toEqual(['releaseSubscriptions', 'syncStatus'])
   })
-
 })
 
 describe('targeted cache effects', () => {

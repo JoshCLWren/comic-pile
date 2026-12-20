@@ -1,0 +1,36 @@
+{
+  "all": [
+    "releaseSubscriptions"
+  ],
+  "sources": {
+    "samples": [
+      [
+        "releaseSubscriptions",
+        "sources",
+        4
+      ]
+    ]
+  },
+  "candidates": {
+    "samples": [
+      [
+        "releaseSubscriptions",
+        "candidates",
+        4
+      ]
+    ]
+  },
+  "syncStatus": [
+    "releaseSubscriptions",
+    "syncStatus"
+  ],
+  "threadFollow": {
+    "samples": [
+      [
+        "releaseSubscriptions",
+        "threadFollow",
+        4
+      ]
+    ]
+  }
+}
