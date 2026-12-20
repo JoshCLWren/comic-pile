@@ -23,6 +23,13 @@ export interface TagNameDescription {
   displayName: string
 }
 
+export interface TagNameParts {
+  /** Namespace before the first `:`, lowercased, or null when there is no usable split. */
+  namespace: string | null
+  /** Remaining chip text after the namespace. */
+  label: string
+}
+
 interface KnownGroup {
   groupKey: string
   heading: string
@@ -36,18 +43,22 @@ const OTHER_GROUP: KnownGroup = { groupKey: 'other', heading: 'Other tags' }
  * Namespaces that render as their own category. Aliases cover the singular
  * and plural spellings a person may have typed by hand.
  */
-const KNOWN_NAMESPACES: Record<string, KnownGroup> = {
+const KNOWN_NAMESPACES = {
   character: CHARACTER_GROUP,
   characters: CHARACTER_GROUP,
   team: TEAM_GROUP,
   teams: TEAM_GROUP,
+} satisfies Record<string, KnownGroup>
+
+function isKnownNamespace(namespace: string): namespace is keyof typeof KNOWN_NAMESPACES {
+  return Object.hasOwn(KNOWN_NAMESPACES, namespace)
 }
 
 /** Group order on screen: the two named categories first, then everything else. */
 export const TAG_GROUP_ORDER = ['characters', 'teams', 'other'] as const
 
 /** Split a stored tag name into its first namespace and the remaining label. */
-export function splitTagName(name: string): { namespace: string | null; label: string } {
+export function splitTagName(name: string): TagNameParts {
   const separator = name.indexOf(':')
   if (separator <= 0) return { namespace: null, label: name }
   const namespace = name.slice(0, separator).trim().toLowerCase()
@@ -65,7 +76,8 @@ export function splitTagName(name: string): { namespace: string | null; label: s
  */
 export function describeTagName(name: string): TagNameDescription {
   const { namespace, label } = splitTagName(name)
-  const known = namespace ? KNOWN_NAMESPACES[namespace] : undefined
+  const known =
+    namespace !== null && isKnownNamespace(namespace) ? KNOWN_NAMESPACES[namespace] : undefined
   if (known) {
     return { ...known, displayName: label }
   }
