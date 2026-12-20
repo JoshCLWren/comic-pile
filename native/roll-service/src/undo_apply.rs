@@ -46,28 +46,6 @@ const DELETED_ISSUES_KEY: &str = "deleted_issues";
 const QUEUE_CHANGES_KEY: &str = "_queue_changes";
 const BLOCKED_CHANGES_KEY: &str = "_blocked_changes";
 
-/// Delete one owner's expired undo evidence.
-///
-/// #7588: undo reads only unexpired deltas (`SNAPSHOT_SQL`,
-/// `LATEST_DELTA_SQL`), so every expired row is dead weight. Both snapshot
-/// writers call this in the same transaction as their insert, which keeps each
-/// owner's share of the table bounded without a cron job. The owner-scoped
-/// range scan is served by `ix_snapshots_user_expiry` (U1797230178); rows for
-/// other readers are never touched, and same-user writes are already
-/// serialized by the reader advisory lock.
-pub(crate) async fn purge_expired_snapshots(
-    tx: &tokio_postgres::Transaction<'_>,
-    user_id: i32,
-) -> Result<(), ApiError> {
-    tx.execute(
-        "DELETE FROM snapshots WHERE user_id = $1 AND expires_at < NOW()",
-        &[&user_id],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
-}
-
 fn snapshot_not_found() -> ApiError {
     ApiError::with_status(StatusCode::NOT_FOUND, "Snapshot not found".to_string())
 }

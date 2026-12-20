@@ -152,7 +152,7 @@ test('compact controls stay reachable and roll activation still works (A7)', asy
   await openRollPage(page, { width: 1440, height: 900 }, selectedDie)
 
   // In-play status is visible status, not a second action.
-  await expect(page.getByText('6 comics in the pool')).toBeVisible()
+  await expect(page.getByText('6 in play')).toBeVisible()
 
   // Denomination control updates the real face count.
   await selectDie(page, 8, selectedDie)

@@ -63,10 +63,7 @@ export function rollEventAdvanced(
   after: DieStateLastRoll | undefined,
 ): boolean {
   if (after?.rolled_at == null) return false
-  // A successful offer seeds its own event without a roll time (#7511). A
-  // Roll Again never offers the series it passed, so a new event names
-  // another thread.
-  if (before?.rolled_at == null) return before?.thread_id == null || after.thread_id !== before.thread_id
+  if (before?.rolled_at == null) return true
   return after.rolled_at !== before.rolled_at || after.thread_id !== before.thread_id
 }
 

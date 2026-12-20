@@ -33,9 +33,7 @@ interface ManualRatingViewProps {
 
 /** Same Rate presentation, but a direct issue intent never enters the offer lifecycle. */
 export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose, onBusy, onSaved, embedded = false }: ManualRatingViewProps) {
-  // A saved rating still loads and displays; an unrated issue starts empty and
-  // the reader must pick a value before saving (#7506).
-  const [rating, setRating] = useState<number | null>(card?.rating ?? null)
+  const [rating, setRating] = useState(card?.rating ?? 3.5)
   const [readingContextRequested, setReadingContextRequested] = useState(false)
   const [readingBoundariesRequested, setReadingBoundariesRequested] = useState(false)
   const saving = useRef(false)
@@ -61,7 +59,6 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
   }
 
   async function save() {
-    if (rating === null) return
     if (saving.current) return
     saving.current = true
     onBusy(true)

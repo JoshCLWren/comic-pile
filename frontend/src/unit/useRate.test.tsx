@@ -122,7 +122,7 @@ function rateAfterTimeout(payload: RatePayload) {
 }
 
 it('keeps an ambiguous timeout unresolved when the rated issue is still eligible', async () => {
-  const eligibleKey = queryKeys.roll.eligibleIssueIdsAll()
+  const eligibleKey = queryKeys.roll.eligibleIssueIds()
   client.setQueryData(eligibleKey, { die: 6, issue_ids: [1, 2], thread_ids: [1, 2] })
   onRefresh = () => {
     client.setQueryData(eligibleKey, { die: 6, issue_ids: [1, 2], thread_ids: [1, 2] })
@@ -140,7 +140,7 @@ it('keeps an ambiguous timeout unresolved when the rated issue is still eligible
 })
 
 it('reports an ambiguous timeout as committed once the rated issue leaves the eligible pool', async () => {
-  const eligibleKey = queryKeys.roll.eligibleIssueIdsAll()
+  const eligibleKey = queryKeys.roll.eligibleIssueIds()
   client.setQueryData(eligibleKey, { die: 6, issue_ids: [1, 2], thread_ids: [1, 2] })
   onRefresh = () => {
     client.setQueryData(eligibleKey, { die: 6, issue_ids: [2], thread_ids: [2] })

@@ -425,7 +425,7 @@ describe('RatingView desktop layout contract (#2711 revises #1943)', () => {
     expect(grid!.className).not.toContain('xl:grid-cols-[repeat(auto-fit')
     expect(grid!.className).toContain('lg:max-w-4xl')
     // #2764: collapsed optional cards live inside the decision region.
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
   })
 
@@ -465,7 +465,8 @@ describe('RatingView desktop layout contract (#2711 revises #1943)', () => {
 
   it('renders collapsed optional cards without expanded pillar content - rating form follows comic region directly', () => {
     const { container } = render(ratingView())
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     expect(screen.queryByTestId('rating-region-reading-context')).not.toBeInTheDocument()
     expect(screen.queryByText('Your Context')).not.toBeInTheDocument()
     const grid = container.querySelector('[data-testid="rating-pillars-grid"]')
@@ -475,7 +476,8 @@ describe('RatingView desktop layout contract (#2711 revises #1943)', () => {
     expect(text.indexOf('Your rating')).toBeGreaterThan(-1)
     expect(text.indexOf('Saga')).toBeLessThan(text.indexOf('Your rating'))
     expect(text).not.toMatch(/\b0[123]\b/)
-    expect(text).toContain('Reading order')
+    expect(text).toContain('Reading Context')
+    expect(text).toContain('Reading Boundaries')
     expect(text).not.toContain('Why this?')
   })
 
@@ -483,7 +485,8 @@ describe('RatingView desktop layout contract (#2711 revises #1943)', () => {
     // SAFETY: the reader-context fixture supplies only the fields the rating panel reads
     const { container } = render(ratingView({ readerContext: { issue_id: 100, series: { identity_source: 'comicvine', canonical_series_id: 's1', series_name: 'Saga', average_rating: 4, ratings_count: 1, previous_issue: null, recent_ratings: [], highest_rating: 5, lowest_rating: 1 }, crossovers: [], local_chain: { issues: [], edges: [] } } as any }))
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     expect(screen.queryByTestId('reading-context-content')).not.toBeInTheDocument()
     expect(container.querySelector('[data-testid="rating-pillars-grid"]')!.className).toContain(ROLL_WORKSPACE_TRACKS)
   })

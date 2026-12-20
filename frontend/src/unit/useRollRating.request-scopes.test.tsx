@@ -341,7 +341,7 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
   expect(state.setShowMigrationDialog).toHaveBeenCalledWith(false)
   expect(state.setThreadToMigrate).toHaveBeenCalledWith(null)
   expect(state.setIsRatingView).toHaveBeenCalledWith(true)
-  expect(state.setRating).toHaveBeenCalledWith(null)
+  expect(state.setRating).toHaveBeenCalledWith(3.0)
   expect(state.setActiveRatingThread).toHaveBeenCalledWith(expect.objectContaining({
     id: 7,
     issues_remaining: 5,
@@ -356,46 +356,6 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
   expect(mockRateMutation.mutate).not.toHaveBeenCalled()
   expect(sent(READING_ORDERS)).toBe(0)
   expect(sent(CONNECTIONS)).toBe(0)
-})
-
-describe('rating starts empty (#7506)', () => {
-  it('entering a fresh rating session clears any previous pick', async () => {
-    const { result, state } = renderUseRollRating({ rating: 5 })
-
-    await act(async () => {
-      await result.current.enterRatingView(ACTIVE_THREAD.id, null, THREAD_METADATA)
-    })
-
-    expect(state.setRating).toHaveBeenCalledWith(null)
-  })
-
-  it('never submits while no rating is picked', async () => {
-    mockRateMutation.mutate.mockClear()
-    const { result } = renderUseRollRating({ rating: null })
-
-    await act(async () => { await result.current.handleSubmitRating(false) })
-
-    expect(mockRateMutation.mutate).not.toHaveBeenCalled()
-  })
-
-  it('submits exactly the picked value', async () => {
-    mockRateMutation.mutate.mockClear()
-    const { result } = renderUseRollRating({ rating: 4.5 })
-
-    await act(async () => { await result.current.handleSubmitRating(false) })
-
-    expect(mockRateMutation.mutate).toHaveBeenCalledTimes(1)
-    expect(mockRateMutation.mutate).toHaveBeenCalledWith(expect.objectContaining({ rating: 4.5 }))
-  })
-
-  it('a migration completion cannot submit an unpicked rating', async () => {
-    mockRateMutation.mutate.mockClear()
-    const { result } = renderUseRollRating({ rating: null })
-
-    await act(async () => { await result.current.handleSimpleMigrationComplete('7') })
-
-    expect(mockRateMutation.mutate).not.toHaveBeenCalled()
-  })
 })
 
 describe('browser pending selection lifetime through rating (#6493)', () => {

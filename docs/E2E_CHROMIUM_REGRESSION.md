@@ -22,38 +22,6 @@ On a manual **E2E Chromium Regression** dispatch, select **cold_phone_queue**. A
 
 The separate `cold-phone-queue-<run_id>-<attempt>` artifact contains `sample.json`: time from navigation start to the document's first byte, DOMContentLoaded, and the runner's first successful observation of the seeded card. The last value is an upper bound, not a paint timestamp. “Cold” means a fresh browser context, not a cold backend. This is a single reduced-motion loopback observation without CPU or network throttling, not a physical-phone or production benchmark. Scheduled runs and normal desktop audits do not collect it.
 
-## UI video evidence dispatch (owner rule 2026-12-20)
-
-Every UI pull request attaches Playwright video of a passing run at 390px and 1440px. This lane is the only one that can retain video for passing tests: `playwright.regression.config.ts` defaults to `video: 'retain-on-failure'`, and the `video_mode` dispatch input threads to `PLAYWRIGHT_VIDEO_MODE`. Only the literal `always` overrides the default, so scheduled runs and ordinary dispatches are unchanged.
-
-Dispatch against the pull request branch (the ref must contain the workflow file):
-
-```bash
-gh workflow run e2e-chromium-regression.yml \
-  --repo JoshCLWren/comic-pile \
-  --ref <pr-branch> \
-  -f scope=p1-p2 \
-  -f video_mode=always
-```
-
-The `scope` input is unchanged: it still selects `p0`, `p1-p2` (default) or `all` from the inventory, so pick the scope that contains the specs owning the changed behavior. The evidence appears as `ui-video-evidence-<run_id>-<attempt>` (`.webm` files under `frontend/test-results/regression/artifacts/`), with the lane's 14-day retention. `if-no-files-found: error` makes a dispatch that recorded no video fail instead of passing silently. The `regression-results` and `regression-report` artifacts still carry the same files plus JSON, traces and logs.
-
-### 390px and 1440px coverage
-
-The widths are chosen inside the specs, not by the workflow, so the selected spec must contain both:
-
-| Spec / matrix | 1440 | 390 |
-| --- | --- | --- |
-| `rollStageFixtures.ts` `VIEWPORTS` (used by `issue-6045-roll-stage-geometry.spec.ts`) | yes (`desktop-1440x900`) | yes (`mobile-390x844`) |
-| `issue-6941-roll-toolbar-assembly.spec.ts` own matrix | no (widest is 1024/1760) | yes (`phone-390x844`) |
-| `rollTransitionFixtures.ts` `VIEWPORTS` (used by `issue-6638-rate-cover-handoff.spec.ts`, `issue-7301-save-return-position.spec.ts`) | yes | yes (both specs also run 320) |
-| `roll-layout-containment.spec.ts` own matrix | yes | no (narrow widths are 320/375; extend that spec's matrix for a 390 capture) |
-| P0 scope: `p0-mobile-interaction.spec.ts` | no | yes (390x844); the P0 roll-selection spec uses the default desktop viewport |
-
-### Latency on roll/offer
-
-Existing fixture hooks hold a cover decode (`originalDelayMs`, `originalGate`) and a rate write (`rateDelayMs`) in `rollTransitionFixtures.ts`; `issue-6638-rate-cover-handoff.spec.ts` uses 5000 ms and 400 ms examples. There is no 2-3 s offer-latency helper: `rollStageFixtures.ts` fulfills `/roll/offer` immediately. The video therefore shows the product's real offer timing. A slow-offer capture needs a delay option added to the owning spec's fixture (a spec change), not a workflow input; this runbook does not claim one exists.
-
 ## Local runtime contract
 
 The application runtime is native Rust. Python is used only for repository tooling and the same-origin static/API ingress script; there is no FastAPI backend.
@@ -98,7 +66,7 @@ produce); run them through this lane.
 
 `.github/workflows/e2e-chromium-regression.yml`:
 
-- runs daily at 04:47 UTC and accepts manual `scope`/worker/`video_mode` inputs;
+- runs daily at 04:47 UTC and accepts manual `scope`/worker inputs;
 - provisions one disposable PostgreSQL database;
 - builds the frontend and native Rust service, applies refinery migrations, and starts native Rust plus `scripts/e2e_native_ingress.py` on `:9000`;
 - pins `TEST_ENVIRONMENT=true` so native auth throttling uses the browser-test contract;
