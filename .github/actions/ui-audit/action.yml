@@ -1,0 +1,115 @@
+name: Ui Audit
+description: CI steps for the ui-audit job in ci.yml
+runs:
+  using: composite
+  steps:
+    - name: Enable repository pnpm version
+      shell: bash
+      run: corepack enable
+
+    - name: Resolve pnpm store path
+      id: pnpm-store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore pnpm store
+      uses: actions/cache@v5
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-store-${{ runner.os }}-
+
+    - name: Install workspace dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Restore Chromium browser binaries
+      id: playwright-cache
+      uses: actions/cache@v5
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+    - name: Install Chromium browser binaries
+      if: steps.playwright-cache.outputs.cache-hit != 'true'
+      # No --with-deps: that path runs apt-get against security.ubuntu.com,
+      # whose 503s for fonts-*/xfonts-* broke every PR. Only the browser
+      # binaries are downloaded (from the Playwright CDN) here.
+      shell: bash
+      run: pnpm --filter frontend exec playwright install chromium
+
+    # The inventory selector (scripts/e2e_regression_select.py) needs PyYAML.
+    # The PR lane and the scheduled regression lane both resolve the P0
+    # scope through this one selector; uv provides the locked environment.
+    - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      with:
+        python-version: '3.14'
+        enable-cache: true
+
+    - name: Install locked Python dependencies
+      shell: bash
+      run: uv sync --locked
+
+    # One-selector proof: drive the shared runner's selection path and
+    # compare its artifact against a direct selector run and an independent
+    # inventory oracle, before spending browser time on the audit.
+    - name: Prove PR lane and regression lane share one selector
+      shell: bash
+      run: uv run --frozen python -m pytest -q --no-cov tests/test_test_lane_unification.py
+
+    - name: Set up Docker Buildx for the audit image cache
+      uses: docker/setup-buildx-action@v4
+
+    # Produce one Docker-daemon image from this checkout. PRs still read the
+    # existing cache scope; only trusted main writes back to that scope.
+    - name: Build and load the audit backend image
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: native/roll-service/Dockerfile.audit
+        push: false
+        load: true
+        tags: ${{ env.UI_AUDIT_IMAGE }}
+        labels: org.opencontainers.image.revision=${{ github.sha }}
+        cache-from: type=gha,scope=ui-audit-rust
+        cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
+
+    - name: Pin the loaded audit image ID
+      id: audit-image
+      shell: bash
+      run: docker image inspect --format 'id={{.Id}}' "$UI_AUDIT_IMAGE" >> "$GITHUB_OUTPUT"
+
+    - name: Run self-contained rendered UI audit and inventory P0 regression
+      shell: bash
+      run: pnpm run audit:ui
+      env:
+        # Absolute: the shared runner spawns the selector with cwd=frontend/,
+        # so a relative ".venv/bin/python" would ENOENT under frontend/.
+        E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        UI_AUDIT_IMAGE_ID: ${{ steps.audit-image.outputs.id }}
+        # The P0 regression specs register a fresh user per test and run
+        # fullyParallel, so they are independent across workers. The
+        # regression config's non-CI default is already 4; the CI default
+        # of 2 leaves half the runner's cores idle during the P0 segment
+        # (~126s of the audit step in run 49542377221). The rendered audit
+        # is unaffected: it hardcodes --workers=1 in run_ui_audit.sh.
+        REGRESSION_WORKERS: "4"
+
+    - name: Upload rendered audit evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: rendered-ui-audit-${{ github.sha }}
+        path: frontend/test-results/ui-audit/
+        if-no-files-found: ignore
+        retention-days: 7
+
+    - name: Upload P0 regression evidence
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ui-audit-p0-regression-${{ github.sha }}
+        path: frontend/test-results/regression/
+        if-no-files-found: ignore
+        retention-days: 7

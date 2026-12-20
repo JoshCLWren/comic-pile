@@ -1,0 +1,64 @@
+name: Script Guards
+description: CI steps for the script-guards job in ci.yml
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+
+    - name: Reject nested lockfiles in workspace packages
+      shell: bash
+      run: bash scripts/check_nested_lockfiles.sh
+
+    - name: Reject newly introduced non-AIP v2 URL shapes
+      shell: bash
+      run: node scripts/check_v2_aip_shapes.mjs
+    # The census and retirement allowlist are derived in memory (nothing
+    # generated is committed); this fails on route-logic errors and on any
+    # new first-party v1 call or v1 route registration without a curated owner.
+
+    - name: Verify the all-version live route census logic and owners
+      shell: bash
+      run: node scripts/generate_live_route_census.mjs --check
+
+    - name: Final legacy route guard (inner router, ingress, fragments and redirects)
+      shell: bash
+      run: node scripts/check_final_legacy_route_guard.mjs
+    # generate_openapi_types tests need the generated contracts and run in
+    # rust-ingress. The API artifact pipeline tests use a fake cargo and
+    # generator, so they run here with Node only (#6751). The one exception
+    # is route_sources.test.mjs: its #6895 proof compiles and runs the real
+    # roll-service build.rs against a scratch routes directory, so this job
+    # installs the pinned Rust toolchain (as rust-ingress does) for it.
+
+    - name: Test the API snapshot pipeline and drift guard
+      shell: bash
+      run: node --test scripts/generate_api_artifacts.test.mjs
+
+    - name: Test standalone prebuilt deployment guard
+      shell: bash
+      run: node --test scripts/check_vercel_prebuilt.test.mjs
+
+    - name: Install pinned Rust toolchain for the build.rs route proof
+      shell: bash
+      run: rustup show active-toolchain
+
+    - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/route_debt.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs scripts/route_sources_children.test.mjs
+      shell: bash
+
+    - name: Test the route DB-test checker
+      shell: bash
+      run: node --test scripts/check_native_route_db_tests.test.mjs
+
+    - name: Require a DB-backed HTTP test for every native route module
+      shell: bash
+      run: node scripts/check_native_route_db_tests.mjs
+
+    - name: Test the database resilience checker
+      shell: bash
+      run: node --test scripts/check_db_resilience_contract.test.mjs
+
+    - name: Require the shared database budget on every live path
+      shell: bash
+      run: node scripts/check_db_resilience_contract.mjs

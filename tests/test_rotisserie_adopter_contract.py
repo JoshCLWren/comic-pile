@@ -118,13 +118,17 @@ def test_pr_and_main_ci_cancel_superseded_heads_per_ref() -> None:
 def test_ci_summary_keeps_workflow_and_shell_gates_without_factory_tests() -> None:
     """Factory tests run in Rotisserie; Comic Pile CI still lints every workflow and script."""
     ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    actions = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted((ROOT / ".github" / "actions").glob("*/action.yml"))
+    )
     summary = yaml.safe_load(ci)["jobs"]["check-all-jobs"]
     assert {"script-guards", "workflow-guards"} <= set(summary["needs"])
-    assert "factory-complete-tests" not in ci
-    assert "tests/test_factory_" not in ci
-    assert "test_factory_ci_scope.py" in ci
-    assert "factory-fast-merge-wakeup:" not in ci
-    assert "actions: write" not in ci
+    assert "factory-complete-tests" not in ci + actions
+    assert "tests/test_factory_" not in ci + actions
+    assert "test_factory_ci_scope.py" in ci + actions
+    assert "factory-fast-merge-wakeup:" not in ci + actions
+    assert "actions: write" not in ci + actions
 
 
 def test_installed_factory_workflows_track_rotisserie_main() -> None:

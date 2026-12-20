@@ -51,11 +51,25 @@ def _workflow(path: Path) -> dict:
     return data
 
 
+def _expand_steps(steps: list[dict]) -> list[dict]:
+    """Expand local composite action references into their inner steps."""
+    expanded: list[dict] = []
+    for step in steps:
+        expanded.append(step)
+        uses = step.get("uses")
+        if isinstance(uses, str) and uses.startswith("./.github/actions/"):
+            action = _workflow(ROOT / uses[2:] / "action.yml")
+            runs = action.get("runs") or {}
+            inner = runs.get("steps") or []
+            expanded.extend(_expand_steps(inner))
+    return expanded
+
+
 def _steps(job: dict) -> list[dict]:
-    """Return the steps of a workflow job."""
+    """Return the effective steps of a workflow job, including composite actions."""
     steps = job.get("steps") or []
     assert isinstance(steps, list)
-    return steps
+    return _expand_steps(steps)
 
 
 def _run_commands(job: dict) -> str:
@@ -413,11 +427,13 @@ def test_ci_summary_requires_real_checks(fork: bool, failed: str | None) -> None
     if should_fail:
         assert failed is not None
         results[failed] = "failure"
-    shell = str(jobs["check-all-jobs"]["steps"][0]["run"])
-    shell = shell.replace("${{ needs.factory-scope.outputs.fast_only }}", "false")
+    summary_steps = [step for step in _steps(jobs["check-all-jobs"]) if step.get("run")]
+    assert len(summary_steps) == 1
+    shell = str(summary_steps[0]["run"])
+    shell = shell.replace("${{ inputs.fast_only }}", "false")
     shell = re.sub(
-        r"\$\{\{ needs\.([a-z-]+)\.result }}",
-        lambda match: results.get(match[1], "success"),
+        r"\$\{\{ inputs\.([a-z_]+)_result }}",
+        lambda match: results.get(match[1].replace("_", "-"), "success"),
         shell,
     )
     result = subprocess.run(["bash", "-c", shell], capture_output=True, text=True, check=False)
