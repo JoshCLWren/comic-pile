@@ -103,6 +103,7 @@ async fn require_owned_list(
 }
 
 /// `GET /api/v2/releases/sources?list_id=`
+#[utoipa::path(get, path = "/api/v2/releases/sources", tag = "release-subscriptions", operation_id = "release_subscriptions_list", params(("list_id" = i32, Query)), responses((status = 200, body = Vec<ReadingListReleaseSource>)), security(("HTTPBearer" = [])))]
 pub async fn list_release_sources(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -151,6 +152,7 @@ pub async fn list_release_sources(
 }
 
 /// `POST /api/v2/releases/sources`
+#[utoipa::path(post, path = "/api/v2/releases/sources", tag = "release-subscriptions", operation_id = "release_subscriptions_create", request_body = ReleaseSourceCreateRequest, responses((status = 201, body = ReadingListReleaseSource)), security(("HTTPBearer" = [])))]
 pub async fn create_release_source(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -264,6 +266,7 @@ pub async fn create_release_source(
 }
 
 /// `PATCH /api/v2/releases/sources/{source_id}`
+#[utoipa::path(patch, path = "/api/v2/releases/sources/{source_id}", tag = "release-subscriptions", operation_id = "release_subscriptions_update", params(("source_id" = i32, Path)), request_body = ReleaseSourceUpdateRequest, responses((status = 200, body = ReadingListReleaseSource)), security(("HTTPBearer" = [])))]
 pub async fn update_release_source(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -344,6 +347,7 @@ pub async fn update_release_source(
 }
 
 /// `DELETE /api/v2/releases/sources/{source_id}`
+#[utoipa::path(delete, path = "/api/v2/releases/sources/{source_id}", tag = "release-subscriptions", operation_id = "release_subscriptions_delete", params(("source_id" = i32, Path)), responses((status = 204, description = "Release source deleted")), security(("HTTPBearer" = [])))]
 pub async fn delete_release_source(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -370,6 +374,7 @@ pub async fn delete_release_source(
 }
 
 /// `GET /api/v2/releases/sources/candidates?list_id=`
+#[utoipa::path(get, path = "/api/v2/releases/sources/candidates", tag = "release-subscriptions", operation_id = "release_subscriptions_candidates", params(("list_id" = i32, Query)), responses((status = 200, body = ReadingListReleaseCandidatesResponse)), security(("HTTPBearer" = [])))]
 pub async fn list_release_candidates(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -426,43 +431,16 @@ pub async fn list_release_candidates(
     Ok(Json(ReadingListReleaseCandidatesResponse { candidates }))
 }
 
-#[utoipa::path(get, path = "/api/v2/releases/sources", tag = "release-subscriptions", operation_id = "release_subscriptions_list", params(("list_id" = i32, Query)), responses((status = 200, body = Vec<ReadingListReleaseSource>)), security(("HTTPBearer" = [])))]
-pub fn list_documentation() {}
-
-#[utoipa::path(post, path = "/api/v2/releases/sources", tag = "release-subscriptions", operation_id = "release_subscriptions_create", request_body = ReleaseSourceCreateRequest, responses((status = 201, body = ReadingListReleaseSource)), security(("HTTPBearer" = [])))]
-pub fn create_documentation() {}
-
-#[utoipa::path(patch, path = "/api/v2/releases/sources/{source_id}", tag = "release-subscriptions", operation_id = "release_subscriptions_update", params(("source_id" = i32, Path)), request_body = ReleaseSourceUpdateRequest, responses((status = 200, body = ReadingListReleaseSource)), security(("HTTPBearer" = [])))]
-pub fn update_documentation() {}
-
-#[utoipa::path(delete, path = "/api/v2/releases/sources/{source_id}", tag = "release-subscriptions", operation_id = "release_subscriptions_delete", params(("source_id" = i32, Path)), responses((status = 204, description = "Release source deleted")), security(("HTTPBearer" = [])))]
-pub fn delete_documentation() {}
-
-#[utoipa::path(get, path = "/api/v2/releases/sources/candidates", tag = "release-subscriptions", operation_id = "release_subscriptions_candidates", params(("list_id" = i32, Query)), responses((status = 200, body = ReadingListReleaseCandidatesResponse)), security(("HTTPBearer" = [])))]
-pub fn candidates_documentation() {}
-
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(
-        list_documentation,
-        create_documentation,
-        update_documentation,
-        delete_documentation,
-        candidates_documentation,
-    ),
-    components(schemas(
-        ReadingListReleaseSource,
-        ReleaseSourceCreateRequest,
-        ReleaseSourceUpdateRequest,
-        ReadingListReleaseCandidate,
-        ReadingListReleaseCandidatesResponse,
-    ))
-)]
-pub struct ReleaseSubscriptionsApi;
-
-/// Register the manual reader sync operations from their actual handlers.
+/// Register the Reading List release operations from their actual handlers.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(
+            list_release_sources,
+            create_release_source,
+            list_release_candidates,
+            update_release_source,
+            delete_release_source
+        ))
         .routes(utoipa_axum::routes!(
             crate::reading_plan_sync::get_sync_status
         ))
