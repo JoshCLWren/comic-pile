@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '../test/renderWithQueryClient'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import ReadingListEditorPage from '../pages/ReadingListEditorPage'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { CustomCBL } from '../services/api-custom-cbl'
@@ -94,10 +95,11 @@ describe('ReadingListEditorPage discard', () => {
   })
 
   it('returns to Following after discarding an unstarted adoption', async () => {
-    const { user } = renderAt('/reading-lists/12')
+    const user = userEvent.setup()
+    renderAt('/reading-lists/12')
 
     await screen.findByRole('heading', { name: 'Edit Reading List' })
-    await user.click(screen.getByRole('button', { name: 'Abandon remaining list' }))
+    await user.click(await screen.findByRole('button', { name: 'Abandon remaining list' }))
     expect(await screen.findByRole('dialog', { name: 'Remove unstarted list' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Remove' }))
 

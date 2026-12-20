@@ -113,7 +113,6 @@ function ReadingListEditorPageContent() {
 
   const handleAbandoned = async (discarded: boolean) => {
     if (discarded) {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.customCBLs.lists() })
       navigate('/reading-lists')
       return
     }

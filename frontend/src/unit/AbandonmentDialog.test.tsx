@@ -52,6 +52,7 @@ beforeEach(() => {
     mode: 'whole_list',
     anchor_issue_id: null,
     scope_hash: 'hash',
+    discards_unstarted_adoption: false,
     affected_series_count: 2,
     unread_issue_count: 12,
     whole_series_count: 2,
