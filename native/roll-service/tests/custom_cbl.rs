@@ -58,7 +58,9 @@ async fn setup() -> Fixture {
     let other_issue_id: i32 = 910202;
     // #7631: a title + number search must resolve "Exiles 53" to this row.
     let exiles_thread_id: i32 = 910103;
-    let exiles_issue_id: i32 = 910203;
+    // 910206 is unused by every other fixture: 910203 is inserted by
+    // `strict_list_reports_partial_coverage_warnings` into the Saga thread.
+    let exiles_issue_id: i32 = 910206;
     conn.batch_execute(&format!(
         "INSERT INTO users (id, username, is_admin, created_at)
          VALUES ({OTHER_USER_ID}, 'issue-search-other', false, NOW());
@@ -210,14 +212,20 @@ async fn title_and_number_query_matches_series_and_issue() {
         .map(|item| {
             (
                 item["issue_id"].as_i64().expect("issue_id"),
-                item["series_name"].as_str().expect("series_name").to_string(),
-                item["issue_number"].as_str().expect("issue_number").to_string(),
+                item["series_name"]
+                    .as_str()
+                    .expect("series_name")
+                    .to_string(),
+                item["issue_number"]
+                    .as_str()
+                    .expect("issue_number")
+                    .to_string(),
             )
         })
         .collect();
     assert_eq!(
         labels,
-        vec![(910203, "Exiles".to_string(), "53".to_string())],
+        vec![(910206, "Exiles".to_string(), "53".to_string())],
         "the title + number query must find Exiles #53: {body}"
     );
 
