@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { act, renderHook } from '../test/renderWithQueryClient'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import {
@@ -29,9 +29,10 @@ const fakeRollApi: RollApi = { ...rollApi, roll, reroll, setDie }
 
 let invalidateSpy: MockInstance<typeof queryClient.invalidateQueries>
 
+// The hooks write through the provided client (#7511); provide the shared one
+// so the cache effects stay observable on it.
 function wrapper({ children }: { children: ReactNode }) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
 /** Build an offer response; only the fields named in each test are read. */
@@ -94,12 +95,15 @@ it('calls set die mutation', async () => {
   expect(setDie).toHaveBeenCalledWith(12)
 })
 
-it('refreshes the die and eligible pool after reroll has updated browser snoozes', async () => {
+it('writes a reroll offer into the cache and starts no die or pool read (#7511)', async () => {
   await setupMutation(() => useReroll(fakeRollApi), undefined)
   expect(reroll).toHaveBeenCalled()
-  expect(dieStateRefreshes()).toBe(1)
-  expect(invalidateSpy).toHaveBeenCalledWith(
+  expect(dieStateRefreshes()).toBe(0)
+  expect(invalidateSpy).not.toHaveBeenCalledWith(
     expect.objectContaining({ queryKey: queryKeys.roll.eligibleIssueIdsAll() }),
+  )
+  expect(invalidateSpy).not.toHaveBeenCalledWith(
+    expect.objectContaining({ queryKey: queryKeys.roll.issueCardsAll() }),
   )
 })
 
