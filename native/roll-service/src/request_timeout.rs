@@ -1,4 +1,4 @@
-use crate::{comicvine_v2, reading_plan_sync};
+use crate::{comicvine_v2, release_sync};
 use axum::http::Uri;
 use std::time::Duration;
 
@@ -20,7 +20,7 @@ pub(super) fn request_timeout_for(path: &str, default_timeout: Duration) -> Dura
         // The manual run uses the same handler budget as the cron, so it
         // stops itself at its deadline and answers instead of a 503 (#7405).
         "/api/v2/cron/release-sync" | "/api/v2/releases/sync/runs" => {
-            reading_plan_sync::CRON_MAX_DURATION + Duration::from_secs(10)
+            release_sync::CRON_MAX_DURATION + Duration::from_secs(10)
         }
         // Series import fetches the volume and its full roster, then adopts
         // every issue in one transaction; the browser allows 120 s
