@@ -201,7 +201,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
 
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toBeAttached()
     const meta = wall.getByTestId('creator-showcase-meta')
     await expect(meta).toContainText('Mike Chiarello · Writer / Artist')
     await expect(meta).toContainText('Avg 9.2/5 · 14 rated comics')
@@ -253,18 +253,16 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
       wall.getByTestId('showcase-next'),
     ]
     const before = await Promise.all(controls.map((control) => control.boundingBox()))
-    const metaBox = await meta.boundingBox()
-    const foreground = [
-      ...before.map((box, index) => ({ id: 100 + index, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 })),
-      { id: 200, x: metaBox?.x ?? 0, y: metaBox?.y ?? 0, width: metaBox?.width ?? 0, height: metaBox?.height ?? 0 },
-    ]
+    await expect(meta).toHaveCSS('width', '1px')
+    await expect(meta).toHaveCSS('height', '1px')
+    const foreground = before.map((box, index) => ({ id: 100 + index, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 }))
     for (const box of foreground) {
       for (const other of reserved) expect(intersects(box, other)).toBe(false)
     }
 
     await controls[2]!.click()
-    await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toHaveCount(0)
+    await expect(wall.getByRole('group', { name: 'Jeff Lemire' })).toBeAttached()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toHaveCount(0)
     await expect(meta).toContainText('Jeff Lemire · Writer')
     await expect(meta).toContainText('Avg 7.1/5 · 20 rated comics')
     await expect(issueList).toContainText('Animal Man #1, rated 7.5')
@@ -277,7 +275,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
 
     await controls[0]!.click()
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toBeAttached()
     await expect(meta).toContainText('Avg 9.2/5 · 14 rated comics')
     await expect(issueList).toContainText('Daredevil #1, rated 9.5')
     await expect(issueList).not.toContainText('Animal Man')
@@ -325,12 +323,12 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     await expect(wall).toBeVisible()
     await expect(wall.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
     await expect.poll(async () => (await readWallTiles(page)).length).toBeGreaterThan(4)
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toBeAttached()
     await assertNoHorizontalOverflow(page)
 
     const dieBefore = await page.locator('#main-die-3d').boundingBox()
     await wall.getByTestId('showcase-next').click()
-    await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Jeff Lemire' })).toBeAttached()
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
     await assertNoHorizontalOverflow(page)
     expect(showcaseRequests.length).toBeGreaterThan(0)
@@ -347,7 +345,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     await expect(wall).toBeVisible()
     await expect(wall.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
     await expect.poll(async () => (await readWallTiles(page)).length).toBeGreaterThan(4)
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toBeAttached()
     await assertNoHorizontalOverflow(page)
   })
 
@@ -387,11 +385,45 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     const tiles = await readWallTiles(page)
     expect(tiles.every((tile) => /\/covers\/10[2-7]\.svg$/.test(tile.src))).toBe(true)
     expect(new Set(tiles.map((tile) => tile.src)).size).toBe(6)
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toBeAttached()
     const issueList = wall.getByTestId('creator-showcase-issue-list')
     await expect(issueList.locator('li')).toHaveCount(6)
     await expect(issueList).toContainText('Daredevil #2, rated 9.3')
     await expect(issueList).not.toContainText('Daredevil #1')
     await expect(issueList).not.toContainText('Animal Man')
   })
+})
+
+test.describe('Ready stage creator attribution (#7537)', () => {
+  test.use({ video: 'on' })
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    test(`keeps the artwork but no creator card during a delayed roll at ${viewport.width}px`, async ({ page }) => {
+      await installCoverRoutes(page)
+      await page.route('**/api/v2/roll/offer', async (route) => {
+        // Simulate real offer latency, then use the existing deterministic fixture.
+        if (route.request().method() === 'POST') {
+          await new Promise<void>((resolve) => setTimeout(resolve, 2000))
+        }
+        await route.fallback()
+      })
+      await openRollPage(page, viewport, { value: 20 }, { showcase: makeRollShowcaseResponse() })
+      const wall = page.getByTestId('creator-showcase-wall')
+      const artwork = wall.getByTestId('ambient-cover-canvas')
+      const credit = wall.getByRole('group', { name: 'Mike Chiarello' })
+      await expect(artwork).toBeVisible()
+      await expect(credit).toHaveCSS('width', '1px')
+      await expect(credit).toHaveCSS('height', '1px')
+      await expect(credit.getByRole('link')).toHaveCount(0)
+      const offer = page.waitForRequest((request) =>
+        request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/roll/offer',
+      )
+      await page.locator('#main-die-3d').click()
+      await offer
+      await expect(page.locator('#main-die-3d')).toHaveAttribute('aria-busy', 'true')
+      await expect(artwork).toBeVisible()
+      await expect(credit).toHaveCSS('width', '1px')
+      await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    })
+  }
 })
