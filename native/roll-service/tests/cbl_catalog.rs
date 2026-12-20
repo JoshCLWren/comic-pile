@@ -50,7 +50,7 @@ async fn setup() -> (Arc<AppState>, String, tokio::sync::MutexGuard<'static, ()>
 #[path = "cbl_catalog/support.rs"]
 mod support;
 
-use support::{get, seed_catalog};
+use support::{folder_item_names, get, seed_catalog, seed_large_corpus};
 
 #[tokio::test]
 async fn folders_root_lists_active_children_with_breadcrumbs() {
@@ -259,15 +259,6 @@ async fn browse_cursor_past_first_row_returns_the_remaining_matches() {
     );
 }
 
-fn folder_item_names(body: &Value) -> Vec<String> {
-    body["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|i| i["name"].as_str().unwrap().to_string())
-        .collect()
-}
-
 #[tokio::test]
 async fn browse_folder_follows_the_returned_cursor_to_the_last_page() {
     let (state, token, _guard) = setup().await;
@@ -317,26 +308,6 @@ async fn browse_root_cursor_past_the_last_row_returns_an_empty_page() {
     assert_eq!(body["has_next"], false);
     assert_eq!(body["has_previous"], true);
     assert_eq!(body["items"], json!([]));
-}
-
-/// Add a synthetic 130-list corpus on top of the small canonical catalog so
-/// paging, totals and discovery parity are measured against more than 100
-/// active source lists (#4171). The insert is one set-based statement.
-async fn seed_large_corpus(state: &Arc<AppState>) {
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO cbl_source_lists
-            (source_id, source_path, name, declared_issue_count, content_hash,
-             revision_sha, active, created_at, updated_at)
-         SELECT 1,
-                'DC/Bulk/Bulk List ' || lpad(n::text, 3, '0') || '.cbl',
-                'Bulk List ' || lpad(n::text, 3, '0'),
-                1, 'bulk-hash-' || n, 'abc123', TRUE, NOW(), NOW()
-         FROM generate_series(1, 130) AS n",
-        &[],
-    )
-    .await
-    .unwrap();
 }
 
 #[tokio::test]

@@ -459,7 +459,7 @@ pub(crate) async fn read_folder(
     })
 }
 
-pub(crate) /// Preserve an extreme page cursor in the JSON echo without overflowing i64.
+/// Preserve an extreme page cursor in the JSON echo without overflowing i64.
 fn i128_page_number(page: i128) -> serde_json::Number {
     if let Ok(value) = i64::try_from(page) {
         return serde_json::Number::from(value);
@@ -469,7 +469,7 @@ fn i128_page_number(page: i128) -> serde_json::Number {
         .unwrap_or_else(|_| serde_json::Number::from(i64::MAX))
 }
 
-fn map_item(row: &Row) -> CBLCatalogListItem {
+pub(crate) fn map_item(row: &Row) -> CBLCatalogListItem {
     let repository: String = row.get(3);
     CBLCatalogListItem {
         id: row.get(0),
