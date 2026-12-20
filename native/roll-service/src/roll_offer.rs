@@ -636,15 +636,11 @@ pub async fn unsnooze(
     // response (newest event: the unsnooze itself) changes nothing.
     let mut die_size = crate::dice_state::current_die(&tx, user).await?;
     let mut restored = false;
-    // Event id is the canonical newest-event order (#7628). `timestamp` mixes
-    // `NOW()` (the offer transaction's start) with `clock_timestamp()` (a
-    // snooze write), so a Roll Again's snooze sorts after its own newer offer
-    // and would wrongly restore the passed series over the reroll.
     let latest_event = tx
         .query_opt(
             "SELECT type, thread_id, die FROM events
              WHERE user_id = $1
-             ORDER BY id DESC LIMIT 1",
+             ORDER BY timestamp DESC, id DESC LIMIT 1",
             &[&user.id()],
         )
         .await
