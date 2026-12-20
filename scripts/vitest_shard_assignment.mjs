@@ -85,6 +85,28 @@ export function discoverTestFiles(frontendRoot) {
   return found.sort();
 }
 
+const VITEST_IMPORT = /from\s+['"]vitest['"]/;
+
+/**
+ * Find files under `frontendRoot`/src that import from `vitest` but sit
+ * outside every discovery root folder, as sorted paths relative to
+ * `frontendRoot`. Vitest never collects such a file, so its tests run in no
+ * job (#7445 SUGGESTION-7). Folders, not file patterns, decide this, because
+ * helpers inside a root (for example a fixture) import `vitest` too.
+ */
+export function findStrayVitestFiles(frontendRoot) {
+  const sources = [];
+  collectFiles(path.join(frontendRoot, 'src'), /\.(ts|tsx)$/, sources);
+  const roots = DISCOVERY_ROOTS.map(({dir}) => `${dir}/`);
+  const stray = [];
+  for (const full of sources) {
+    const rel = path.relative(frontendRoot, full).split(path.sep).join('/');
+    if (roots.some(root => rel.startsWith(root))) continue;
+    if (VITEST_IMPORT.test(fs.readFileSync(full, 'utf8'))) stray.push(rel);
+  }
+  return stray.sort();
+}
+
 export function median(values) {
   if (!values.length) return 0;
   const sorted = [...values].sort((a, b) => a - b);
