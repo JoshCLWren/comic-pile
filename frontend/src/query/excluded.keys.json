@@ -1,0 +1,62 @@
+{
+  "all": [
+    "excluded"
+  ],
+  "pages": [
+    "excluded",
+    "pages"
+  ],
+  "list": {
+    "samples": [
+      [
+        "excluded",
+        "pages",
+        {
+          "search": "Saga",
+          "sort": "created",
+          "pageSize": 25
+        }
+      ]
+    ]
+  },
+  "page": {
+    "samples": [
+      [
+        "excluded",
+        "pages",
+        {
+          "search": null,
+          "sort": "position",
+          "pageToken": null,
+          "pageSize": 25
+        }
+      ],
+      [
+        "excluded",
+        "pages",
+        {
+          "search": "Saga",
+          "sort": "alphabetical",
+          "pageToken": "page-2",
+          "pageSize": 50
+        }
+      ]
+    ]
+  },
+  "memberStatusAll": [
+    "excluded",
+    "member-status"
+  ],
+  "memberStatus": {
+    "samples": [
+      [
+        "excluded",
+        "member-status",
+        [
+          3,
+          9
+        ]
+      ]
+    ]
+  }
+}
