@@ -20,6 +20,7 @@ comicpile-roll-service = { path = "native/roll-service" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower = "0.5"
+tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 vercel_runtime = { version = "2.4", features = ["axum"] }
 
