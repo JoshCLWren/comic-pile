@@ -63,7 +63,12 @@ export async function installFixtures(
   // Eligibility is resolved per request: selecting a larger die refetches this
   // read, and the matrix must see the new face count.
   const eligibleCount = () => options.eligibleCount ?? Math.min(selectedDie.value, rollableCount)
-  await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
+  await page.addInitScript(() => {
+    localStorage.setItem('auth_token', 'test-access-token')
+    // Production sets the CSRF cookie at sign-in. Seed it before any write so
+    // the app never issues a CSRF read ahead of the request under test.
+    document.cookie = 'csrf_token=test-csrf; path=/'
+  })
   await page.context().route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -71,7 +76,14 @@ export async function installFixtures(
       return route.fulfill({ json: { id: 1, username: 'reader', email: 'reader@example.test', preferences: {} } })
     }
     if (path.endsWith('/v2/auth/refresh')) return route.fulfill({ json: { access_token: 'test-access-token' } })
-    if (path.endsWith('/v2/auth/csrf')) return route.fulfill({ json: { csrf_token: 'test-csrf' } })
+    if (path.endsWith('/v2/auth/csrf')) {
+      // Same attributes as the app's sign-in cookie (Path, Max-Age, SameSite=Lax;
+      // HttpOnly is false for the double-submit token and Secure is HTTPS-only).
+      return route.fulfill({
+        json: { csrf_token: 'test-csrf' },
+        headers: { 'Set-Cookie': 'csrf_token=test-csrf; Path=/; Max-Age=86400; SameSite=Lax' },
+      })
+    }
     if (path.endsWith('/roll/die-state')) {
       return route.fulfill({ json: {
         die: selectedDie.value,

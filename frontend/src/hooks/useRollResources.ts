@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../query/queryKeys'
 import { rememberIssueCover } from '../query/cacheEffects'
+import { readRollSnoozes } from '../services/api-roll'
 import {
   rollResourcesApi,
   type RollResourcesApi,
@@ -25,21 +26,31 @@ export function useRollDieState(api: RollResourcesApi = rollResourcesApi) {
  * Ordered eligible issue identifiers for the current die, with browser-owned
  * temporary snoozes applied exactly as the offer does.
  *
- * @param snoozedThreadIds - Temporary snoozed thread ids, argument, not a URL string.
+ * One canonical key and one fetch path serve every Roll consumer (#7492):
+ * the snooze list is read from the browser cookie at request time, exactly as
+ * `rollApi.offer` builds its payload, so a snooze change cannot mount a second
+ * observer (and a second request) beside the one being invalidated.
+ *
  * @param api - Roll resources transport, injectable in tests.
  */
-export function useRollEligibleIssueIds(
-  snoozedThreadIds: readonly number[] = [],
-  api: RollResourcesApi = rollResourcesApi,
-) {
+export function useRollEligibleIssueIds(api: RollResourcesApi = rollResourcesApi) {
+  const client = useQueryClient()
   return useQuery({
-    queryKey: queryKeys.roll.eligibleIssueIds(snoozedThreadIds),
-    queryFn: () => api.eligibleIssueIds(snoozedThreadIds),
-    // Snoozing or unsnoozing changes the browser snooze list, so the key moves
-    // to an entry with no data yet. Without the previous read as a placeholder
-    // the Roll page drops back to its full-page loader, which looks like a page
-    // refresh (#6778). The committed-pool projection still ignores this
-    // placeholder until the new read lands, so no stale faces render.
+    queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+    queryFn: () => api.eligibleIssueIds(readRollSnoozes()),
+    // The offer writes the result without reading the pool; the page reads it
+    // once the result shows (#7511). A page that unmounts before that read
+    // must not mount on the pre-write pool, so a committed write newer than
+    // the last read forces one read on mount.
+    refetchOnMount: (query) =>
+      query.state.dataUpdatedAt < (client.getQueryData<number>(queryKeys.roll.committedWriteAt()) ?? 0)
+        ? 'always'
+        : true,
+    // A snooze or unsnooze keeps this key and its last read while the scoped
+    // refetch runs, so the Roll page never drops back to its full-page loader,
+    // which looks like a page refresh (#6778). The committed-pool projection
+    // still withholds that read until it was fetched after the committed write,
+    // so no stale faces render.
     placeholderData: keepPreviousData,
   })
 }
@@ -83,15 +94,11 @@ export function useRollIssueCards(
  * only: no production surface calls it yet, because RollPage reads the three
  * scoped resources directly and the retired bootstrap route is not a fallback.
  *
- * @param snoozedThreadIds - Temporary snoozed thread ids, argument, not a URL string.
  * @param api - Roll resources transport, injectable in tests.
  */
-export function useRollResourceSnapshot(
-  snoozedThreadIds: readonly number[] = [],
-  api: RollResourcesApi = rollResourcesApi,
-) {
+export function useRollResourceSnapshot(api: RollResourcesApi = rollResourcesApi) {
   const dieState = useRollDieState(api)
-  const eligible = useRollEligibleIssueIds(snoozedThreadIds, api)
+  const eligible = useRollEligibleIssueIds(api)
   const issueIds = eligible.data?.issue_ids ?? []
   const cards = useRollIssueCards(issueIds, api)
   const isPending = dieState.isPending || eligible.isPending || (issueIds.length > 0 && cards.isPending)

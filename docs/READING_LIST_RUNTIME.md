@@ -207,6 +207,18 @@ exposes export of the shared order plus the reader's own mapping, and source-
 backed definitions expose a reviewed replacement preview before applying a new
 shared order.
 
+Source-backed definitions use catalog identity: the key is
+`source_list:<cbl_source_list_id>:<md5(ordered catalog entry identities)>`.
+Reader mode, selected subset, exclusions, holds and progress are personal and
+never change it. Definition entries mirror catalog identities without a
+reader-local issue id; entries still missing an external issue identity stay
+as shared unresolved references. Linking happens lazily when a reader adopts:
+existing definitions and adoptions are never re-pointed or backfilled, and a
+new catalog revision creates a new definition without replacing an earlier
+adopter's link. The catalog seed measured 1,714 list files and 338,585 entries,
+so forcing ingestion-time relinking would be a full-catalog rewrite that
+cannot preserve existing personal links.
+
 ## Reconciliation
 
 `GET /api/v2/globalCblDefinitions/{definition_id}/reconciliation` returns a

@@ -25,6 +25,11 @@ interface RatingViewProps {
    * keeps the normal padding so the workspace geometry never changes.
    */
   phoneBackClearance?: boolean
+  /**
+   * True while a Roll is in flight or its result is still settling. Gates the
+   * heavy creator-summaries and affinity reads to the settled result (#7491).
+   */
+  rollPending?: boolean
 }
 
 export function RatingView({
@@ -34,6 +39,7 @@ export function RatingView({
   alreadyRead = false,
   embedded = false,
   phoneBackClearance = false,
+  rollPending = false,
 }: RatingViewProps) {
   const {
     activeRatingThread,
@@ -75,6 +81,7 @@ export function RatingView({
               currentDie={currentDie}
               manual={manual}
               onRefreshThread={onRefreshThread}
+              rollPending={rollPending}
             />
           </div>
         )}

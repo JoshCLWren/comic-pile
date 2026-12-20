@@ -148,12 +148,16 @@ def test_regression_lane_contract_is_preserved() -> None:
     assert isinstance(dispatch, dict)
     inputs = dispatch["inputs"]
     assert isinstance(inputs, dict)
-    assert set(inputs) == {"scope", "workers", "cold_phone_queue"}
+    assert set(inputs) == {"scope", "workers", "cold_phone_queue", "video_mode"}
     assert inputs["scope"]["default"] == "p1-p2"
     # The cold phone Queue measurement (#7417) is opt-in: off unless asked.
     assert inputs["cold_phone_queue"]["type"] == "boolean"
     assert inputs["cold_phone_queue"]["default"] is False
     assert inputs["workers"]["default"] == "2"
+    # UI evidence video is opt-in; ordinary dispatches keep the config default.
+    assert inputs["video_mode"]["type"] == "choice"
+    assert inputs["video_mode"]["default"] == "retain-on-failure"
+    assert inputs["video_mode"]["options"] == ["retain-on-failure", "always"]
     assert document["permissions"] == {"contents": "read"}
     assert DB_ENV_NAME in _workflow_env(document)
 
