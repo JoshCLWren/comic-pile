@@ -42,7 +42,7 @@ factory scripts here. Local sessions get them from Rotisserie's overlay.
 
 ## Verify before push
 
-`python3 scripts/agent_check.py` selects and runs the checks for the files you
+`python3 scripts/agent_check.py` selects and runs the required checks for the files you
 changed. Add `--dry-run` to see the commands, `--staged` for the index.
 
 - Python: `ruff check .` and `ty check --error-on-warning` with **no path
