@@ -93,9 +93,10 @@ describe('readingGraphApi prospective graph preview (#6504)', () => {
     const result = await readingGraphApi.preview(42, request)
 
     expect(client.post).toHaveBeenCalledWith('/v2/cblSources/42:previewReadingGraph', request)
-    // The v2 response maps to the existing UI type unchanged: every field the
-    // page reads reaches the caller exactly as the server served it.
-    expect(result).toBe(served)
+    // The service validates and narrows the contract response at its boundary,
+    // so the caller receives an equivalent domain object, not the served
+    // reference: every field the page reads still matches what the server sent.
+    expect(result).toEqual(served)
     expect(result.source_list_id).toBe(42)
     expect(result.overlaps[0].choices[0].rollable_issue_ids).toEqual([103])
     expect(result.issues[0].issue_id).toBe(103)
