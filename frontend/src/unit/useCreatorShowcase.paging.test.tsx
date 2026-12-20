@@ -87,7 +87,7 @@ function tokensRequested(api: ReturnType<typeof fakeApi>): Array<string | undefi
   return api.getShowcase.mock.calls.map(([params]) => params?.pageToken)
 }
 
-function useShowcase(api: CreatorShowcaseApi) {
+function useShowcase(api: CreatorShowcaseApi, autoPage: boolean) {
   const traversal = useCreatorShowcase(api)
   const keys = useMemo(
     () => (traversal.data?.scenes ?? []).map((s) => s.canonical_creator_key),
@@ -113,7 +113,8 @@ function useShowcase(api: CreatorShowcaseApi) {
   )
   const slideshow = useShowcaseSlideshow({
     count: keys.length,
-    intervalMs: INTERVAL,
+    intervalMs: autoPage ? INTERVAL : 15_000,
+    autoPage,
     reducedMotion: false,
     keys,
     paging,
@@ -143,12 +144,12 @@ async function tick(count: number) {
   }
 }
 
-function mount(api: CreatorShowcaseApi) {
+function mount(api: CreatorShowcaseApi, autoPage = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
-  return renderHook(() => useShowcase(api), { wrapper })
+  return renderHook(() => useShowcase(api, autoPage), { wrapper })
 }
 
 describe('creator showcase paging (#6869)', () => {
@@ -172,6 +173,23 @@ describe('creator showcase paging (#6869)', () => {
     }
     expect(seen).toEqual(Array.from({ length: 10 }, (_, i) => `creator:${i + 1}`))
     expect(tokensRequested(api)).toEqual([undefined, 'p2', 'p3'])
+  })
+
+  it('rotates loaded Roll scenes for ten idle minutes without fetching, but manual Next can page', async () => {
+    const api = fakeApi()
+    const { result } = mount(api, false)
+    await settle()
+    for (let step = 1; step <= 40; step += 1) {
+      await settle(15_000)
+      expect(result.current.current).toBe(`creator:${1 + (step % 4)}`)
+    }
+    expect(tokensRequested(api)).toEqual([undefined])
+    for (let step = 0; step < 4; step += 1) {
+      act(() => result.current.slideshow.next())
+      await settle()
+    }
+    expect(tokensRequested(api)).toEqual([undefined, 'p2'])
+    expect(result.current.current).toBe('creator:5')
   })
 
   it('does not fetch while advancing inside a page', async () => {

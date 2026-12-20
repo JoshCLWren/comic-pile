@@ -171,6 +171,7 @@ function CreatorShowcaseWallInner({
   const activeSlideshow = useShowcaseSlideshow({
     count: eligible.length,
     intervalMs: WALL_INTERVAL_MS,
+    autoPage: false,
     suspended,
     keys: sceneKeys,
     paging,
