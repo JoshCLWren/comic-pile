@@ -21,8 +21,10 @@ pub(super) struct ReleaseCursor {
     pub(super) id: i32,
 }
 
-pub(super) fn encode_release_cursor(cursor: &ReleaseCursor) -> String {
-    URL_SAFE_NO_PAD.encode(serde_json::to_vec(cursor).expect("serializable cursor"))
+pub(super) fn encode_release_cursor(cursor: &ReleaseCursor) -> Result<String, ApiError> {
+    let bytes = serde_json::to_vec(cursor)
+        .map_err(|_| ApiError::Internal("Internal Server Error".to_string()))?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
 pub(super) fn decode_release_cursor(token: &str) -> Result<ReleaseCursor, ApiError> {

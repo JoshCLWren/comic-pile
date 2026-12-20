@@ -1377,7 +1377,7 @@ async fn list_published(
         Some(cursor) => {
             conn.query(
                 &format!(
-                    "{PUBLIC_COLUMNS} WHERE {PUBLIC_FILTER} AND (released_at, sort_order, id) < ($1::timestamptz, $2::int, $3::int) {order} LIMIT $4"
+                    "{PUBLIC_COLUMNS} WHERE {PUBLIC_FILTER} AND (released_at, sort_order, id) < ($1::text::timestamptz, $2::int, $3::int) {order} LIMIT $4"
                 ),
                 &[&cursor.released_at, &cursor.sort_order, &cursor.id, &fetch],
             )
@@ -1399,13 +1399,16 @@ async fn list_published(
         releases.truncate(limit as usize);
     }
     let next_cursor = if more {
-        releases.last().map(|last| {
-            encode_release_cursor(&ReleaseCursor {
-                released_at: last.released_at.clone(),
-                sort_order: last.sort_order,
-                id: last.id,
+        releases
+            .last()
+            .map(|last| {
+                encode_release_cursor(&ReleaseCursor {
+                    released_at: last.released_at.clone(),
+                    sort_order: last.sort_order,
+                    id: last.id,
+                })
             })
-        })
+            .transpose()?
     } else {
         None
     };

@@ -394,7 +394,8 @@ fn release_cursor_round_trips_and_rejects_tampering() {
         id: 7,
     };
     assert_eq!(
-        decode_release_cursor(&encode_release_cursor(&cursor)).expect("round trip"),
+        decode_release_cursor(&encode_release_cursor(&cursor).expect("encode"))
+            .expect("round trip"),
         cursor
     );
     let bad = [
@@ -403,7 +404,7 @@ fn release_cursor_round_trips_and_rejects_tampering() {
         URL_SAFE_NO_PAD.encode("{}"),
         URL_SAFE_NO_PAD.encode(r#"{"released_at":"","sort_order":0,"id":1}"#),
         URL_SAFE_NO_PAD.encode(r#"{"released_at":"2026-01-01 00:00:00+00","sort_order":0,"id":0}"#),
-        format!("{}!", encode_release_cursor(&cursor)),
+        format!("{}!", encode_release_cursor(&cursor).expect("encode")),
     ];
     for token in bad {
         assert_eq!(
@@ -444,7 +445,7 @@ async fn public_list_walks_keyset_pages_across_ties_without_duplicates_or_gaps()
     {
         connection
             .execute(
-                "INSERT INTO releases (source_repository, source_pr_number, released_at, category, title, summary, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ('JoshCLWren/comic-pile', $1, $2::timestamptz, 'What''s New', $3, 'A reader-facing summary', 'public', 'published', $4, '{}'::json, NOW(), NOW())",
+                "INSERT INTO releases (source_repository, source_pr_number, released_at, category, title, summary, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ('JoshCLWren/comic-pile', $1, $2::text::timestamptz, 'What''s New', $3, 'A reader-facing summary', 'public', 'published', $4, '{}'::json, NOW(), NOW())",
                 &[&(9300 + index as i32), &released_at, &title, &sort_order],
             )
             .await
