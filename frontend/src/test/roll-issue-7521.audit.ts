@@ -93,6 +93,12 @@ async function sampleRotation(page: Page, durationMs: number): Promise<RotationS
   }), durationMs)
 }
 
+interface PathSpeed {
+  speed: number
+  path: number
+  frames: number
+}
+
 /**
  * Angular path per wall millisecond. `fromMs` drops the ease ramp so only the
  * settled speed is measured; the sample clock is the page's own.
@@ -100,7 +106,7 @@ async function sampleRotation(page: Page, durationMs: number): Promise<RotationS
 function pathSpeed(
   samples: RotationSample[],
   fromMs = 0,
-): { speed: number; path: number; frames: number } {
+): PathSpeed {
   if (samples.length < 2) return { speed: 0, path: 0, frames: samples.length }
   const kept = fromMs > 0 ? samples.filter((sample) => sample.at - samples[0].at >= fromMs) : samples
   let path = 0
