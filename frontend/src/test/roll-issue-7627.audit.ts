@@ -27,6 +27,12 @@ test('#7627 restarts the Queue from page one when a next-page cursor is stale', 
   allowExpectedBrowserFailures.allow(
     { category: 'console', message: 'API Validation Error Details' },
     { category: 'console', message: 'API Error:' },
+    // Chromium logs the rejected HTTP response itself ("Failed to load
+    // resource: ... 400 (Bad Request)"); no app code can suppress a
+    // network-level console entry. Same narrow, per-test allowance as the
+    // intentional 400 in issue-6645-library-search-panel.spec.ts and the
+    // intentional 503 in queue-boundary-retry.spec.ts.
+    { category: 'console', message: '400 (Bad Request)' },
   )
   let rejectedCursor = false
   let restartedFromFirstPage = false

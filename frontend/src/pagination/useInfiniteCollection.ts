@@ -230,6 +230,17 @@ export function useInfiniteCollection<TItem, TPage, TToken = PageToken>(
     // page and re-request exactly one bounded first page: an error the reader
     // cannot act on must never replace the list.
     await queryClient.resetQueries({ queryKey: queryKeyRef.current })
+    // The trigger that asked for this page (the intersection sentinel) stays
+    // intersecting across the reset: `placeholderData` keeps the previous
+    // pages mounted while page one refetches, so it never reports a new
+    // intersection edge. Resume the request it already made, once, against the
+    // fresh cursor. The recovered ref keeps this bounded: a second stale
+    // rejection is a real contract failure and keeps the ordinary error
+    // surface instead of looping page-one requests.
+    const resumed = await fetchPage({ cancelRefetch: false })
+    if (!resumed.isFetchNextPageError) {
+      recoveredStaleCursorRef.current = false
+    }
   }, [queryHasNextPage, queryFetchingNextPage, fetchPage, isStalePageError, queryClient])
 
   const refetch = useCallback(async (): Promise<void> => {
