@@ -37,7 +37,9 @@ def _other_pytest_lines() -> list[str]:
     for path in files:
         if path == ACTION:
             continue
-        lines += [line for line in path.read_text(encoding="utf-8").splitlines() if "pytest" in line]
+        lines += [
+            line for line in path.read_text(encoding="utf-8").splitlines() if "pytest" in line
+        ]
     return lines
 
 
@@ -56,4 +58,6 @@ def test_each_ignored_file_runs_in_another_job() -> None:
     others = _other_pytest_lines()
     for relative in ignored:
         assert (ROOT / relative).is_file(), f"{relative} is ignored but does not exist"
-        assert any(relative in line for line in others), f"{relative} is ignored but no other job runs it"
+        assert any(relative in line for line in others), (
+            f"{relative} is ignored but no other job runs it"
+        )
