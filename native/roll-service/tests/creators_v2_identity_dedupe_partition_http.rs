@@ -48,10 +48,12 @@ async fn catalog_linked_copy_is_the_same_comic() {
     let release = unread_issue(&conn, shared_thread, "3").await;
     let catalog = catalog_issue(&conn, shared).await;
     link_catalog(&conn, release, catalog).await;
-    // The owned copy is the one the reader actually read and rated.
-    let owned = issue(&conn, shared_thread, "3").await;
+    // The owned copy is the one the reader actually read and rated. It lives
+    // in its own thread: a thread holds one issue per issue number.
+    let owned_thread = thread(&conn, user_id, "Tom Strong (owned)").await;
+    let owned = issue(&conn, owned_thread, "3").await;
     map_identity(&conn, owned, shared).await;
-    rate(&conn, user_id, shared_thread, owned, 3.5).await;
+    rate(&conn, user_id, owned_thread, owned, 3.5).await;
 
     let body = detail(&state, &token, &csrf).await;
     assert_eq!(body["summary"]["ratings_count"], 1, "{body:?}");
