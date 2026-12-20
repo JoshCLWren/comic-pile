@@ -13,3 +13,8 @@ runs:
     - name: Run every collected Python test
       shell: bash
       run: uv run --frozen python -m pytest -q --no-cov
+      # The CI checkout is shallow and has no origin/main. The File Size job
+      # owns the PR-against-main ratchet, so here the file-size test checks
+      # the tree against its own records, as file-size-lower.yml does.
+      env:
+        FILE_SIZE_BASE_REF: HEAD
