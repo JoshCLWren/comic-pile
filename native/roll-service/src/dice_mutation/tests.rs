@@ -21,7 +21,13 @@ fn validate_ladder_inputs_and_no_direct_read_transition() {
         Ok(12)
     );
     assert_eq!(
-        dice_state::apply_action(6, DiceAction::RollRating(4.0)),
+        dice_state::apply_action(
+            6,
+            DiceAction::RollRating {
+                rating: 4.0,
+                liked_threshold: crate::preferences::DEFAULT_LIKED_THRESHOLD,
+            },
+        ),
         Ok(4)
     );
 }

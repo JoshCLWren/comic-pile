@@ -75,12 +75,14 @@ pub(crate) fn validate(key: &str, command: &DiceCommand) -> Result<(), ApiError>
         DiceCommand::RollRating {
             thread_id,
             issue_id,
-            rating,
+            ..
         } => {
             if *thread_id <= 0 || *issue_id <= 0 {
                 return Err(invalid("Invalid issue"));
             }
-            dice_state::apply_action(6, DiceAction::RollRating(*rating)).map_err(|e| {
+            // The rating range does not depend on the reader's liked threshold.
+            let action = command.action(crate::preferences::DEFAULT_LIKED_THRESHOLD);
+            dice_state::apply_action(6, action).map_err(|e| {
                 tracing::debug!(
                     error_kind = crate::error_kind(&e),
                     "preserved underlying error before mapping"
@@ -94,12 +96,16 @@ pub(crate) fn validate(key: &str, command: &DiceCommand) -> Result<(), ApiError>
 }
 
 impl DiceCommand {
-    fn action(&self) -> DiceAction {
+    /// The pure die action. Only a rating reads `liked_threshold` (#7504).
+    fn action(&self, liked_threshold: f64) -> DiceAction {
         match self {
             Self::ManualSelect { die } => DiceAction::ManualSelect(*die),
             Self::Reset => DiceAction::Reset,
             Self::Reroll { .. } => DiceAction::Reroll,
-            Self::RollRating { rating, .. } => DiceAction::RollRating(*rating),
+            Self::RollRating { rating, .. } => DiceAction::RollRating {
+                rating: *rating,
+                liked_threshold,
+            },
         }
     }
 
@@ -250,8 +256,15 @@ pub async fn persist_in_transaction(
         }
     }
 
+    // The reader's liked threshold is read inside this transaction and only
+    // for a rating. The stored command never carries it, so a replay of the
+    // same key still compares equal after the reader changes the preference.
+    let liked_threshold = match command {
+        DiceCommand::RollRating { .. } => crate::preferences::liked_threshold(tx, user.id()).await?,
+        _ => crate::preferences::DEFAULT_LIKED_THRESHOLD,
+    };
     let before = dice_state::current_die(tx, user).await?;
-    let after = dice_state::apply_action(before, command.action()).map_err(|e| {
+    let after = dice_state::apply_action(before, command.action(liked_threshold)).map_err(|e| {
         tracing::debug!(
             error_kind = crate::error_kind(&e),
             "preserved underlying error before mapping"
