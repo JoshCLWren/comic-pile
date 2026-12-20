@@ -16067,6 +16067,17 @@
             "format": "int32",
             "type": "integer"
           },
+          "result_view": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RollResultView",
+                "description": "Display data for the offered comic, from stored data only (#7497).\nThe server always sends it, and null only when the offer names no\nissue. The schema keeps it optional so the change stays additive for\nclients and fixtures written before it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "snoozed_count": {
             "format": "int32",
             "type": "integer"
@@ -16170,6 +16181,119 @@
           "target_issue_id",
           "target_issue_number",
           "changed"
+        ],
+        "type": "object"
+      },
+      "RollResultCredit": {
+        "description": "One credited creator for one shown role.",
+        "properties": {
+          "name": {
+            "description": "Credited display name.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Provider role, for example `writer` or `artist`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role"
+        ],
+        "type": "object"
+      },
+      "RollResultTags": {
+        "description": "Effective tags of the offered issue, grouped for display.",
+        "properties": {
+          "characters": {
+            "description": "`character:` tags without the prefix.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "other": {
+            "description": "Every other effective tag, by its own name.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "description": "`team:` tags without the prefix.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "characters",
+          "teams",
+          "other"
+        ],
+        "type": "object"
+      },
+      "RollResultView": {
+        "description": "Display data for the offered comic, built from stored data only.",
+        "properties": {
+          "cover_date": {
+            "description": "Cover date from confirmed ComicVine metadata.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cover_url": {
+            "description": "Stored provider cover URL for a confirmed mapping. Never image bytes.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credits": {
+            "description": "Writer and artist credits from confirmed ComicVine metadata.",
+            "items": {
+              "$ref": "#/components/schemas/RollResultCredit"
+            },
+            "type": "array"
+          },
+          "issue_number": {
+            "description": "Reader's issue number, as the issue cards route returns it.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "The offer's reading-order explanation, when it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "series_title": {
+            "description": "Series (thread) title, as the issue cards route returns it.",
+            "type": "string"
+          },
+          "story_title": {
+            "description": "Story title from confirmed ComicVine metadata.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "$ref": "#/components/schemas/RollResultTags",
+            "description": "Effective tags (issue, thread and Reading Lists), grouped."
+          }
+        },
+        "required": [
+          "series_title",
+          "issue_number",
+          "story_title",
+          "cover_url",
+          "cover_date",
+          "credits",
+          "tags",
+          "reason"
         ],
         "type": "object"
       },
