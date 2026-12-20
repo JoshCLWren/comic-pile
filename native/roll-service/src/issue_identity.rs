@@ -105,9 +105,9 @@ fn guard_fact_for_thread(
 /// `issue_cover::contract_routes`.
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(discover_cbl_source_lists))
-        .routes(utoipa_axum::routes!(get_cbl_source_list))
-        .routes(utoipa_axum::routes!(find_cbl_sources_by_comicvine_issue))
+        .routes(utoipa_axum::routes!(discovery::discover_cbl_source_lists))
+        .routes(utoipa_axum::routes!(discovery::get_cbl_source_list))
+        .routes(utoipa_axum::routes!(discovery::find_cbl_sources_by_comicvine_issue))
 }
 
 #[cfg(test)]
