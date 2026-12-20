@@ -6,7 +6,12 @@ import type {
 } from '../../services/api-cbl-sources'
 import { displayCblRepository, displayCblSourceTitle } from '../../utils/cblSourceDisplay'
 import { catalogTotalLabel } from '../../utils/cblCatalogBrowse'
-import { FALLBACK_SOURCE_TITLE, sourceCountLabel, type CatalogErrorState } from './browseHelpers'
+import {
+  FALLBACK_SOURCE_TITLE,
+  folderTrail,
+  sourceCountLabel,
+  type CatalogErrorState,
+} from './browseHelpers'
 
 interface CblBrowseResultsProps {
   folder: string
@@ -63,7 +68,7 @@ export function CblBrowseResults({
 
       {submittedQuery && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--theme-text-muted)]">
-          <span>Searching every shared CBL for “{submittedQuery}”.</span>
+          <span>Searching all shared reading lists for “{submittedQuery}”.</span>
           <button
             type="button"
             onClick={onClearSearch}
@@ -73,6 +78,34 @@ export function CblBrowseResults({
             Clear search
           </button>
         </div>
+      )}
+
+      {/*
+       * Global search ignores folder scope, so the server answers with root
+       * breadcrumbs. Keep the folder the reader came from visible and clickable
+       * instead of dropping that context until Clear.
+       */}
+      {submittedQuery && folder && (
+        <nav aria-label="CBL folder path" className="flex flex-wrap items-center gap-1 text-xs">
+          {folderTrail(folder).map((crumb, index) => (
+            <Fragment key={crumb.path || 'root'}>
+              {index > 0 && (
+                <span aria-hidden="true" className="text-[var(--theme-text-dim)]">
+                  /
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={isCommitting}
+                onClick={() => onOpenFolder(crumb.path)}
+                className="min-h-9 rounded-lg px-2 font-bold text-[var(--theme-continuity-accent)] hover:bg-[var(--theme-bg-hover)] disabled:opacity-50"
+              >
+                {crumb.name}
+              </button>
+            </Fragment>
+          ))}
+          <span className="text-[var(--theme-text-dim)]">· search covers every folder</span>
+        </nav>
       )}
 
       {catalogError && (
