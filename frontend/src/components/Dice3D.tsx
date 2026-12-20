@@ -18,7 +18,7 @@ import {
 import type { Dice3DProps, DiceLaunchContext, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
-import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
+import { getProjectedCenterOffsetPx, getProjectedSolidOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
 import {
   getIdleRotation,
   hashIdleSeed,
@@ -89,6 +89,29 @@ function resolveGeometryRadius(geometry: THREE.BufferGeometry | undefined): numb
 function restPositionOf(mesh: THREE.Mesh | null): RotationVector {
   if (!mesh) return { x: 0, y: 0, z: 0 }
   return { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z }
+}
+
+/**
+ * Keep the idle die's projected bounds centred in the renderer viewport.
+ *
+ * The settled presentation applies this optically by translating the canvas,
+ * but the idle tour rotates the mesh about its rest origin, so on short phone
+ * canvases the projected solid drifts toward the bottom edge and can clip
+ * (#6045). Correct the projection through the camera instead: the mesh's rest
+ * position and the throw's contact floor stay untouched.
+ */
+function frameIdleInStage(
+  mesh: THREE.Mesh,
+  camera: THREE.PerspectiveCamera,
+  viewport: { w: number; h: number },
+): void {
+  const offset = getProjectedSolidOffsetPx(mesh, camera, viewport.w, viewport.h)
+  if (!Number.isFinite(offset.y)) return
+  const distance = Math.max(0.001, camera.position.z - mesh.position.z)
+  const worldPerPixel =
+    (2 * Math.tan((camera.fov * Math.PI) / 360) * distance) / Math.max(1, viewport.h)
+  // Ease toward the centred projection; the measured bounds feed back next frame.
+  camera.position.y += offset.y * worldPerPixel * 0.25
 }
 
 export default function Dice3D({
@@ -469,6 +492,11 @@ export default function Dice3D({
       // Ease the hero camera to a new denomination's framing; the initial
       // mount already set the exact distance, so this only affects switches (#6965).
       const camera = cameraRef.current
+      // The idle framing offset is presentation-only; every other phase keeps
+      // the camera on the stage axis.
+      if (camera && (phaseRef.current !== 'idle' || isRollingRef.current || spin != null)) {
+        camera.position.y = 0
+      }
       if (camera && !reduced && !lockMotion) {
         camera.position.z = lerp(camera.position.z, clampHeroCameraDistance(cameraDistanceRef.current), 0.12)
       }
@@ -717,6 +745,7 @@ export default function Dice3D({
         const raw = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
         const pose = unwrapEulerNear(raw, { x, y, z })
         currentMesh.rotation.set(pose.x, pose.y, pose.z)
+        if (camera) frameIdleInStage(currentMesh, camera, viewportSizeRef.current)
       }
       if (phaseRef.current !== 'idle') { idleMotionRef.current = null }
 
