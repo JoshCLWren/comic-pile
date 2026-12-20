@@ -168,11 +168,14 @@ for (const viewport of VIEWPORTS) {
     await expect(tags.getByRole('heading', { name: 'Other tags', exact: true })).toBeVisible()
 
     // Prefixes are dropped for the named groups; unknown names keep their spelling.
+    // Assert each chip's own li text: the ul's textContent concatenates the
+    // chip names without separators, so a container-level array match can
+    // never express the expected names.
     await expect(characters.locator('li')).toHaveCount(6)
-    await expect(characters).toContainText([...CHARACTER_NAMES.slice(0, 6)])
+    await expect(characters.locator('li')).toHaveText([...CHARACTER_NAMES.slice(0, 6)])
     await expect(characters).not.toContainText('character:')
     await expect(teams.locator('li')).toHaveCount(2)
-    await expect(teams).toContainText([...TEAM_NAMES])
+    await expect(teams.locator('li')).toHaveText([...TEAM_NAMES])
     await expect(teams).not.toContainText('team:')
     await expect(other.locator('li')).toHaveCount(1)
     await expect(other).toContainText(OTHER_NAME)
@@ -186,7 +189,7 @@ for (const viewport of VIEWPORTS) {
     await expect(more).toHaveAttribute('aria-controls', listId ?? '')
     await more.click()
     await expect(characters.locator('li')).toHaveCount(8)
-    await expect(characters).toContainText([...CHARACTER_NAMES])
+    await expect(characters.locator('li')).toHaveText([...CHARACTER_NAMES])
     const fewer = tags.getByRole('button', { name: 'Show fewer' })
     await expect(fewer).toHaveAttribute('aria-expanded', 'true')
     await fewer.click()
