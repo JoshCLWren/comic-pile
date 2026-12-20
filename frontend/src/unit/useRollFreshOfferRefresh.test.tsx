@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
-import { useRoll } from '../hooks/useRoll'
+import { useReroll, useRoll } from '../hooks/useRoll'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { rollApi } from '../services/api-roll'
@@ -46,6 +46,30 @@ it.each([
       last_roll: { thread_id: 42, issue_id: 601, result: 1, rolled_at: null },
     })
     await waitFor(() => expect(read).not.toHaveBeenCalled())
+  } finally {
+    unsubscribe()
+    unmount()
+    queryClient.clear()
+  }
+})
+
+it('Roll Again returns from the offer and starts no read before the result (#7511, #7492)', async () => {
+  const key = queryKeys.roll.eligibleIssueIdsAll()
+  queryClient.setQueryData(key, [601])
+  const read = vi.fn(() => new Promise<number[]>(() => {}))
+  const observer = new QueryObserver(queryClient, { queryKey: key, queryFn: read, staleTime: Infinity })
+  const unsubscribe = observer.subscribe(() => {})
+  const reroll = vi.fn().mockResolvedValue(committed)
+  const { result, unmount } = renderHook(() => useReroll({ ...rollApi, reroll }), { wrapper })
+  try {
+    let returned: RollResponse | undefined
+    await act(async () => {
+      returned = await result.current.mutate(7)
+    })
+    expect(returned).toBe(committed)
+    expect(reroll).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(read).not.toHaveBeenCalled())
+    expect(queryClient.getQueryData(queryKeys.roll.dieState())).toMatchObject({ die: 6 })
   } finally {
     unsubscribe()
     unmount()

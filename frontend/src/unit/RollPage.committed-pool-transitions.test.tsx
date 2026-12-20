@@ -136,7 +136,7 @@ function fakeServer() {
 
 function Board({ server }: { server: ReturnType<typeof fakeServer> }) {
   const dieState = useRollDieState(server.resources)
-  const eligible = useRollEligibleIssueIds(readRollSnoozes(), server.resources)
+  const eligible = useRollEligibleIssueIds(server.resources)
   const cards = useRollIssueCards(eligible.data?.issue_ids ?? [], server.resources)
   const committedDie = resolveRollSelectedDie(dieState.data)
   const committedWriteAt = useCommittedRollWriteAt()

@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { rollApi } from '../services/api-roll'
 import type { RollApi } from '../services/apiTypes'
@@ -39,6 +40,7 @@ export function useRoll(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   // The offer writes into the provided cache, the one the result screen reads.
   const client = useQueryClient()
+  const refreshPoolAfterResult = useCallback(() => refreshRollPoolAfterResult(client), [client])
   const mutation = useMutation({
     mutationFn: (expectedPendingThreadId?: number) =>
       offerWithLostResponseReplay(() => rollApiInstance.roll(expectedPendingThreadId)),
@@ -60,8 +62,8 @@ export function useRoll(api?: RollApi) {
 
   return {
     mutate: mutation.mutateAsync,
-    /** The one pool read after the result shows (#7511). */
-    refreshPoolAfterResult: () => refreshRollPoolAfterResult(client),
+    /** The one pool read after the result shows (#7511). Stable per client. */
+    refreshPoolAfterResult,
     isPending: mutation.isPending,
     isError: mutation.isError,
   }
@@ -126,6 +128,7 @@ export function useResetDice(api?: RollApi) {
 export function useReroll(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
   const client = useQueryClient()
+  const refreshPoolAfterResult = useCallback(() => refreshRollPoolAfterResult(client), [client])
   const mutation = useMutation({
     mutationFn: (expectedPendingThreadId?: number) =>
       offerWithLostResponseReplay(() => rollApiInstance.reroll(expectedPendingThreadId)),
@@ -137,6 +140,8 @@ export function useReroll(api?: RollApi) {
 
   return {
     mutate: mutation.mutateAsync,
+    /** The one pool read after the result shows (#7511). Stable per client. */
+    refreshPoolAfterResult,
     isPending: mutation.isPending,
     isError: mutation.isError,
   }
