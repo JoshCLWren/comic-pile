@@ -63,7 +63,7 @@ export const ALLOWLIST = new Map([
     'preferences',
     'reading_mode',
     'reading_orders',
-    'reading_plan_sync',
+    'release_sync',
     'releases',
     'roll_reset',
     'undo_apply',

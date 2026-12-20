@@ -12,12 +12,12 @@ fn release_sync_ingress_deadline_exceeds_handler_budget() {
     let default = Duration::from_secs(3);
     let bound = request_timeout_for("/api/v2/cron/release-sync", default);
     assert!(
-        bound > reading_plan_sync::CRON_MAX_DURATION,
+        bound > release_sync::CRON_MAX_DURATION,
         "the release-sync ingress deadline must be reachable after the handler budget"
     );
     assert_eq!(
         bound,
-        reading_plan_sync::CRON_MAX_DURATION + Duration::from_secs(10)
+        release_sync::CRON_MAX_DURATION + Duration::from_secs(10)
     );
     for roster_read in [
         "/api/v2/comicvine/series/42/issues",
