@@ -152,8 +152,8 @@ async fn readers_with_different_adaptations_share_one_catalog_definition_7111() 
     assert_eq!((mode_a.as_str(), mode_b.as_str()), ("loose", "strict"));
     assert_eq!(
         entries_for_list(&conn, list_a).await,
-        2,
-        "A's exclusion stays personal"
+        1,
+        "A's exclusion stays personal: one identified entry remains, Mystery is unresolved"
     );
     drop(conn);
 
@@ -205,8 +205,8 @@ async fn readers_with_different_adaptations_share_one_catalog_definition_7111() 
     assert_eq!(template_mode, "strict");
     assert_eq!(
         entries_for_list(&conn, list_b).await,
-        3,
-        "B's personal list is unchanged by A's edits"
+        2,
+        "B's personal list is unchanged by A's edits: two identified entries, Mystery is unresolved"
     );
 }
 

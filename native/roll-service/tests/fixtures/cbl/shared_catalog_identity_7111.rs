@@ -144,15 +144,18 @@ async fn seed_identity(conn: &tokio_postgres::Client, id: &i32, entity_type: &st
     .expect("seed external identity");
 }
 
-/// Seed one active catalog source list. Entries are
-/// `(position, series, number, external issue identity, external series identity)`.
+/// One catalog entry: `(position, series, number, external issue identity,
+/// external series identity)`.
+pub(super) type CatalogEntry<'a> = (i32, &'a str, &'a str, Option<i32>, Option<i32>);
+
+/// Seed one active catalog source list.
 pub(super) async fn seed_source(
     conn: &tokio_postgres::Client,
     base: i32,
     hash: &str,
     rev: &str,
     path: &str,
-    entries: &[(i32, &str, &str, Option<i32>, Option<i32>)],
+    entries: &[CatalogEntry<'_>],
 ) {
     conn.execute(
         "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) \

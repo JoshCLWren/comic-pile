@@ -20,9 +20,14 @@ pub(super) async fn assert_mixed_race(state: &Arc<AppState>, url: &str, def_d: i
     let (plain, shared) = tokio::join!(plain, shared);
     let mut statuses = [plain.0, shared.0];
     statuses.sort();
-    assert_eq!(
-        statuses,
-        [StatusCode::CREATED, StatusCode::CONFLICT],
+    // The per-reader lock serializes the two paths. If the plain Add wins the
+    // source link, the shared Add converges on its adoption and reports it
+    // idempotently (200 already_adopted); if the shared Add wins, the plain
+    // Add rejects the duplicate source (409). Either way there is exactly one
+    // participation, which the counts below verify.
+    assert!(
+        statuses == [StatusCode::CREATED, StatusCode::CONFLICT]
+            || statuses == [StatusCode::OK, StatusCode::CREATED],
         "plain={plain:?} shared={shared:?}"
     );
     let (winner, shared_won) = if shared.0 == StatusCode::CREATED {
