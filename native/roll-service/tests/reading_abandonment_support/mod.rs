@@ -3,6 +3,8 @@
 //!
 //! Synthetic only: no owner data, titles or production identifiers.
 
+pub mod adoption_seed;
+
 use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
