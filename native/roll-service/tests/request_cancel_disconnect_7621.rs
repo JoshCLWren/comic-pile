@@ -14,7 +14,7 @@ use serde_json::Value;
 use std::{
     io::{self, Write},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -144,17 +144,12 @@ async fn blocked_summaries(request_timeout_ms: &str) -> Blocked {
     let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
     client.write_all(request.as_bytes()).await.unwrap();
 
-    let waited = Instant::now();
-    let pid = loop {
-        if let Some(pid) = blocked_backends(&observer).await.first().copied() {
-            break pid;
-        }
-        assert!(
-            waited.elapsed() < Duration::from_secs(10),
-            "the summaries read never reached the database"
-        );
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    };
+    let observer_ref = &observer;
+    test_support::wait_for_condition("the summaries read must block on the held lock", || {
+        Box::pin(async move { !blocked_backends(observer_ref).await.is_empty() })
+    })
+    .await;
+    let pid = blocked_backends(&observer).await[0];
     Blocked {
         capture,
         client,
@@ -169,14 +164,22 @@ async fn blocked_summaries(request_timeout_ms: &str) -> Blocked {
     }
 }
 
-async fn wait_for_events(capture: &Capture, message: &str, since: Instant) -> Vec<Value> {
-    loop {
-        let events = capture.events(message);
-        if !events.is_empty() || since.elapsed() > Duration::from_secs(2) {
-            return events;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+async fn wait_for_events(capture: &Capture, message: &str) -> Vec<Value> {
+    test_support::wait_for_condition(message, || {
+        Box::pin(async move { !capture.events(message).is_empty() })
+    })
+    .await;
+    capture.events(message)
+}
+
+/// Wait until the backend no longer runs a statement. The holder still keeps
+/// the table lock, so the statement can only end because it was cancelled:
+/// without the cancel it would wait for the lock until the hang guard fires.
+async fn wait_until_cancelled(observer: &tokio_postgres::Client, pid: i32, description: &str) {
+    test_support::wait_for_condition(description, || {
+        Box::pin(async move { !still_running(observer, pid).await })
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -185,16 +188,14 @@ async fn client_disconnect_cancels_the_postgres_query() {
     let (pid, observer) = (blocked.pid, &blocked.observer);
 
     drop(blocked.client);
-    let left = Instant::now();
-    while still_running(observer, pid).await {
-        assert!(
-            left.elapsed() < Duration::from_secs(1),
-            "backend {pid} still ran the abandoned summaries statement 1 s after the client left"
-        );
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+    wait_until_cancelled(
+        observer,
+        pid,
+        "the abandoned summaries statement must stop while the lock is still held",
+    )
+    .await;
 
-    let cancelled = wait_for_events(&blocked.capture, "request cancelled", left).await;
+    let cancelled = wait_for_events(&blocked.capture, "request cancelled").await;
     assert_eq!(cancelled.len(), 1, "one cancel log line: {cancelled:?}");
     assert_eq!(cancelled[0]["route"], "/api/v2/creators/summaries");
     assert!(cancelled[0]["elapsed_ms"].as_u64().is_some());
@@ -236,22 +237,20 @@ async fn request_deadline_cancels_the_postgres_query_and_warns_with_the_route() 
     let mut client = blocked.client;
 
     let head = read_head(&mut client).await;
-    let answered = Instant::now();
     assert!(head.starts_with("HTTP/1.1 503"), "{head}");
 
-    while still_running(observer, pid).await {
-        assert!(
-            answered.elapsed() < Duration::from_secs(1),
-            "backend {pid} still ran the summaries statement 1 s after its deadline"
-        );
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+    wait_until_cancelled(
+        observer,
+        pid,
+        "the summaries statement must stop at its deadline while the lock is still held",
+    )
+    .await;
 
-    let exceeded = wait_for_events(&blocked.capture, "request deadline exceeded", answered).await;
+    let exceeded = wait_for_events(&blocked.capture, "request deadline exceeded").await;
     assert_eq!(exceeded.len(), 1, "{exceeded:?}");
     assert_eq!(exceeded[0]["route"], "/api/v2/creators/summaries");
     assert_eq!(exceeded[0]["timeout_ms"], 1500);
-    let cancelled = wait_for_events(&blocked.capture, "request cancelled", answered).await;
+    let cancelled = wait_for_events(&blocked.capture, "request cancelled").await;
     assert_eq!(cancelled.len(), 1, "{cancelled:?}");
     assert_eq!(cancelled[0]["cancelled_connections"], 1);
 
