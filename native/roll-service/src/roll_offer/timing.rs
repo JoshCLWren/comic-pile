@@ -5,7 +5,7 @@
 //! start/lock, the canonical Reading List snapshot, each projection read, the
 //! face ranking, the durable write and the final metadata read.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Phase {
