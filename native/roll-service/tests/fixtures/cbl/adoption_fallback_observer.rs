@@ -3,7 +3,6 @@
 use std::cell::RefCell;
 use tracing::{
     field::{Field, Visit},
-    subscriber::DefaultGuard,
     Event, Subscriber,
 };
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
@@ -122,12 +121,18 @@ impl<S: Subscriber> Layer<S> for FallbackLayer {
 }
 
 impl FallbackRows {
-    // The current-thread Tokio test keeps both observers scoped to this
-    // request. No production bind values or row contents are recorded.
-    pub(super) fn install() -> DefaultGuard {
+    // Both observers are process-wide, but each records into the calling
+    // test thread's own buffer, so a concurrent test in this binary cannot
+    // add rows to another test's capture. A thread-scoped subscriber raced
+    // with that concurrent test: whichever thread registered the event
+    // callsite first could cache "never" before this subscriber existed, so
+    // the event was dropped. No production bind values or row contents are
+    // recorded.
+    pub(super) fn install() {
         log::set_logger(&FallbackRowRecorder).expect("install PostgreSQL event recorder");
         log::set_max_level(log::LevelFilter::Debug);
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(FallbackLayer))
+        tracing::subscriber::set_global_default(tracing_subscriber::registry().with(FallbackLayer))
+            .expect("install fallback row observer");
     }
 
     pub(super) fn take() -> Vec<(u64, u64)> {
