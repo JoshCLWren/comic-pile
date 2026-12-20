@@ -62,13 +62,13 @@ impl CandidateOrderKey {
         Ok(Self {
             neg_score: parse(&values[0])?
                 .checked_neg()
-                .ok_or_else(|| invalid())?,
+                .ok_or_else(invalid)?,
             neg_matched_input_count: parse(&values[1])?
                 .checked_neg()
-                .ok_or_else(|| invalid())?,
+                .ok_or_else(invalid)?,
             neg_source_coverage_percentage: parse(&values[2])?
                 .checked_neg()
-                .ok_or_else(|| invalid())?,
+                .ok_or_else(invalid)?,
             list_name: values[3].clone(),
             list_id: parse(&values[4])?,
         })

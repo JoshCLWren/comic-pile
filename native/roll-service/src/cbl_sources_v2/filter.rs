@@ -146,7 +146,9 @@ pub(crate) fn parse_nonnegative_int(
 pub(crate) struct SourcePageCursor {
     /// Last served row's sort key values, ordered exactly like the page SQL:
     /// `(name, source_path, id)` for name order, `(source_path, name, id)` for
-    /// path order. The unique id makes the key total.
+    /// path order. The unique id makes the key total. Absent on a pre-keyset
+    /// page-only token, which stays accepted as a bounded legacy walk.
+    #[serde(default)]
     pub(crate) k: Vec<String>,
     pub(crate) f: String,
     pub(crate) o: String,

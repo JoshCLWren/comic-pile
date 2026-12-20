@@ -296,8 +296,8 @@ pub(crate) async fn load_summaries(
             &format!(
                 "{SUMMARY_SELECT} \
                  WHERE ($2::text IS NULL OR strpos(lower(d.name), lower($2::text)) > 0) \
-                   AND ($5::bool OR NOT (my.id IS NOT NULL OR authored.id IS NOT NULL)) \
-                   AND ($6::text IS NULL OR (lower(d.name), d.id) > (lower($6::text), $7::int)) \
+                   AND ($4::bool OR NOT (my.id IS NOT NULL OR authored.id IS NOT NULL)) \
+                   AND ($5::text IS NULL OR (lower(d.name), d.id) > (lower($5::text), $6::int)) \
                  ORDER BY lower(d.name), d.id LIMIT $3"
             ),
             &[
