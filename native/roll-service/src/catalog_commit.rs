@@ -126,7 +126,9 @@ pub struct CommitResponse {
 pub(crate) fn contract_routes(
 ) -> utoipa_axum::router::OpenApiRouter<std::sync::Arc<crate::AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(commit_series_mapping_handler))
+        .routes(utoipa_axum::routes!(
+            commit_handler::commit_series_mapping_handler
+        ))
 }
 
 #[cfg(test)]
