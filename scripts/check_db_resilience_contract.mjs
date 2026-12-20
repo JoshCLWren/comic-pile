@@ -43,6 +43,11 @@ export function productionSource(source) {
   return match ? source.slice(0, match.index) : source;
 }
 
+/** Standalone test-module files (declared as `#[cfg(test)] mod ...;` by a parent). */
+export function isTestModuleFile(fileName) {
+  return fileName === 'tests.rs' || fileName.endsWith('_tests.rs');
+}
+
 /**
  * Files whose production source may perform documented non-canonical DB access.
  * Each entry must have a concrete reason; the guard still reports unexpected
@@ -143,7 +148,9 @@ export function checkDbResilienceContract(root = REPO_ROOT) {
         const relative = path.relative(root, absolute).split(path.sep).join('/');
         const source = fs.readFileSync(absolute, 'utf8');
         sources.set(relative, source);
-        findings.push(...findBypasses(source, relative));
+        if (!isTestModuleFile(entry.name)) {
+          findings.push(...findBypasses(source, relative));
+        }
       }
     }
   }

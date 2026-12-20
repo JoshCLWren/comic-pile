@@ -1,0 +1,20 @@
+name: Anti Slop
+description: CI steps for the anti-slop job in ci.yml
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+    - name: Enable repository pnpm version
+      shell: bash
+      run: corepack enable
+    - name: Install root lint dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile --filter comic-pile
+    - name: Run anti-slop lint
+      shell: bash
+      run: pnpm run lint:anti-slop
+    - name: Test anti-slop lint scope regression
+      shell: bash
+      run: node --test scripts/anti_slop_scope.test.mjs

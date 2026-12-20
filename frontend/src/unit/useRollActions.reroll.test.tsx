@@ -148,7 +148,10 @@ describe('committed Roll Again landing (#7387)', () => {
 
     act(() => { void harness.result.current.actions.handleReroll() })
     expect(reroll).toHaveBeenCalledWith(900)
-    expect(harness.result.current.state.isRatingView).toBe(false)
+    // Roll Again keeps the current Rate workspace mounted while the committed
+    // die animates over it; the comic should not disappear into a reflowed Roll
+    // stage between the two rating sessions (#7435).
+    expect(harness.result.current.state.isRatingView).toBe(true)
     await flushMicrotasks()
 
     expect(harness.result.current.actions.rerollPresentation?.sides).toBe(8)

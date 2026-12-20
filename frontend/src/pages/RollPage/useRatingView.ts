@@ -31,6 +31,7 @@ interface UseRatingViewParams {
   snooze: { handleSnooze: () => Promise<void> }
   onResetDice?: () => void
   onReroll?: () => Promise<void>
+  rerollInFlight?: boolean
   rateMutation: { isPending: boolean }
   snoozeMutation: { isPending: boolean }
   rerollMutation?: { isPending: boolean }
@@ -111,6 +112,7 @@ export function useRatingView({
   rateMutation,
   snoozeMutation,
   rerollMutation,
+  rerollInFlight = false,
   ratingViewTopRef,
 }: UseRatingViewParams): RatingViewData {
   const {
@@ -148,7 +150,7 @@ export function useRatingView({
     onSnooze: snooze.handleSnooze,
     onReroll,
     onResetDice,
-    rerollIsPending: rerollMutation?.isPending ?? false,
+    rerollIsPending: (rerollMutation?.isPending ?? false) || rerollInFlight,
     onCancel: rating.handleCancelRating,
     onRefreshThread: rating.handleRefreshThread,
     readerContext,

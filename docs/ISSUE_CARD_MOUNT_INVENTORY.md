@@ -25,7 +25,7 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | Roll series history panel | `pages/RollPage/components/SeriesPanel.tsx` | Previous/recent exact owned issues | `ComicIssueCover` | Batched `useIssueCards` for previous/recent issue IDs; no N+1. |
 | Roll reading context | `ReadingContextPillar.tsx`, `OptionalReadingCards.tsx`, `ReadingPathPanel.tsx`, `RollRecoveryCard.tsx` | Exact owned issues / prerequisites | `CompactIssueCardTrigger` | Bounded batches; Roll prerequisite switch semantics preserved. |
 | Roll decision/rating | `DecisionCard.tsx`, `ComicPillar.tsx` | Exact offered issue | `ComicIssueRatingSlider` / `ComicIssueIdentity` | Roll completion semantics preserved; no direct mutation of pending offer. |
-| Thread detail | `pages/ThreadDetailView.tsx` | Exact owned issues | `CompactIssueCardTrigger` | One batch for loaded pages. |
+| Thread detail | `pages/ThreadDetailView/index.tsx` | Exact owned issues | `CompactIssueCardTrigger` | One batch for loaded pages. |
 | History | `pages/HistoryPage.tsx` | Exact owned issues when `issue_id` present | `CompactIssueCardTrigger` | Sessionless activity; items without canonical issue ID render no issue action. |
 | Crossovers list/detail | Retired with the Reading Plan product; canonical Reading Lists own crossover membership | N/A | N/A | No legacy crossover page or mounted projection remains. |
 | Continuity planner lanes | Retired with the Reading Plan product; continuity planning now lives in canonical Reading Lists | N/A | No mounted planner lane surface remains. |
@@ -34,7 +34,7 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | Reading list editor saved entries | `components/CustomCBLBuilder.tsx`, `components/ReadingListEntryCard.tsx` | Exact owned issues | `ComicIssueCard` | Existing paged `useIssueCards`. |
 | Reading list editor search results | `components/CustomCBLBuilder.tsx` | Exact owned issue candidates | `ComicIssueCover` | Batched by visible candidate issue IDs; no draft commit on render. |
 | Reading list reader | `components/ReadingListReader.tsx`, `components/ReaderIssueActions.tsx` | Exact owned issues | `CompactIssueCardTrigger` / `ComicIssueReadingCard` | Covered by existing reader components. |
-| CBL browser adopted items | `pages/CblBrowserPage.tsx` | Exact owned adopted issues | `CompactIssueCardTrigger` | Provider-only/source-only rows must not invent owned issue identity. |
+| CBL browser adopted items | `pages/CblBrowserPage/CblSourceChecklist.tsx` | Exact owned adopted issues | `CompactIssueCardTrigger` | Provider-only/source-only rows must not invent owned issue identity. |
 | Creator detail | `pages/CreatorDetailPage.tsx` | Exact owned issues | `CompactIssueCardTrigger` | Parent batch and on-demand series group batches. |
 | Creator comparison | `pages/CreatorComparisonPage.tsx` | Exact owned evidence issues | `CompactIssueCardTrigger` | One owner batch per drilldown. |
 | Creator team chemistry | `components/CreatorTeamChemistrySection.tsx` | Exact owned issue refs | `CompactIssueCardTrigger` | Batched rendered match refs. |

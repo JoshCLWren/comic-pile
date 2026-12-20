@@ -170,7 +170,10 @@ def test_guard_is_a_job_in_ci_for_every_pull_request() -> None:
     job = workflow["jobs"]["workflow-guards"]
     assert "if" not in job
     assert "needs" not in job
-    text = "\n".join(str(step.get("run", "")) for step in job["steps"])
+    assert job["steps"][-1] == {"uses": "./.github/actions/workflow-guards"}
+    text = (
+        ROOT / ".github" / "actions" / "workflow-guards" / "action.yml"
+    ).read_text(encoding="utf-8")
     assert "scripts/check_route_fragment_guard.py" in text
     assert "--allow-generated" not in text
     assert "automation/route-regeneration/" not in text
@@ -181,8 +184,13 @@ def test_guard_is_required_by_ci_summary() -> None:
     summary = _ci_workflow()["jobs"]["check-all-jobs"]
     assert summary["name"] == "CI Summary"
     assert "workflow-guards" in summary["needs"]
-    script = "\n".join(str(step.get("run", "")) for step in summary["steps"])
-    assert 'needs.workflow-guards.result }}" != "success"' in script
+    assert "./.github/actions/ci-summary" in [
+        step.get("uses") for step in summary["steps"]
+    ]
+    script = (
+        ROOT / ".github" / "actions" / "ci-summary" / "action.yml"
+    ).read_text(encoding="utf-8")
+    assert 'inputs.workflow_guards_result }}" != "success"' in script
 
 
 def test_standalone_route_debt_baselines_are_eliminated() -> None:

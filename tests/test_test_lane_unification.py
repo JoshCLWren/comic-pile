@@ -229,15 +229,17 @@ def test_regression_lane_does_not_exclude_playground_specs() -> None:
 
 def test_ci_ui_audit_job_provisions_python_and_uploads_p0_evidence() -> None:
     """The PR ui-audit job provisions the selector python and uploads evidence."""
-    workflow = CI_WORKFLOW.read_text(encoding="utf-8")
-    start = workflow.index("\n  ui-audit:")
-    end = workflow.index("\n  production-runtime-migrations:")
-    job = workflow[start:end]
-    assert "uv sync --locked" in job
-    assert "tests/test_test_lane_unification.py" in job
-    assert "pnpm run audit:ui" in job
-    assert "ui-audit-p0-regression-" in job
-    assert "frontend/test-results/regression/" in job
+    workflow = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))
+    job = workflow["jobs"]["ui-audit"]
+    assert job["steps"][-1] == {"uses": "./.github/actions/ui-audit"}
+    action = (
+        ROOT / ".github" / "actions" / "ui-audit" / "action.yml"
+    ).read_text(encoding="utf-8")
+    assert "uv sync --locked" in action
+    assert "tests/test_test_lane_unification.py" in action
+    assert "pnpm run audit:ui" in action
+    assert "ui-audit-p0-regression-" in action
+    assert "frontend/test-results/regression/" in action
     # Absolute path: the runner spawns with cwd=frontend/, where a relative
     # ".venv/bin/python" would ENOENT.
-    assert "E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python" in job
+    assert "E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python" in action

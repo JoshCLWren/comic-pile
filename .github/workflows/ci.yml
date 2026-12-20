@@ -35,6 +35,9 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository_owner }}/${{ github.event.repository.name }}
 
+# Gate logic lives in per-area composite actions under .github/actions/<area>/.
+# Every local action is called after actions/checkout so the runner can resolve
+# its action.yml from the checked-out workspace.
 jobs:
   factory-scope:
     name: Determine factory-only CI scope
@@ -48,53 +51,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Validate factory-only path classifier
-        run: python3 -m unittest discover -s scripts -p test_factory_ci_scope.py
-      - name: Classify complete changed-file set
-        id: paths
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          set -Eeuo pipefail
-          changed="$RUNNER_TEMP/factory-ci-changed-paths"
-          emit_scope() {
-            echo "scope=$1" >> "$GITHUB_OUTPUT"
-            if [[ "$1" == "factory_only" ]]; then
-              echo 'fast_only=true' >> "$GITHUB_OUTPUT"
-            else
-              echo 'fast_only=false' >> "$GITHUB_OUTPUT"
-            fi
-            echo "CI path scope: $1"
-          }
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
-             [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
-            emit_scope full
-            echo 'Full CI: no authoritative comparison base'
-            exit 0
-          fi
-          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
-          git diff --no-renames --name-only -z "$BASE_SHA" "$HEAD_SHA" > "$changed"
-          # Classification policy MUST come from the trusted base, not the PR.
-          # Otherwise a PR could modify this script to report itself as fast.
-          trusted="$RUNNER_TEMP/trusted-factory-ci-scope.py"
-          if ! git show "$BASE_SHA:scripts/factory_ci_scope.py" > "$trusted"; then
-            emit_scope full
-            echo 'Full CI: trusted base has no approved factory scope classifier'
-            exit 0
-          fi
-          selected="$(python3 "$trusted" "$changed")"
-          case "$selected" in
-            factory_only|frontend_only|rust_only|docs_only|full) scope="$selected" ;;
-            # A trusted base predating scope tokens prints a bare boolean:
-            # true is the factory fast path, anything else is full CI. This
-            # keeps the first PR carrying this wiring safe on an old base.
-            true) scope=factory_only ;;
-            *) scope=full ;;
-          esac
-          emit_scope "$scope"
-
+      - id: paths
+        uses: ./.github/actions/factory-scope
   factory-fast-contracts:
     name: Factory-only Python syntax and contracts
     needs: [factory-scope]
@@ -105,15 +63,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
-      - name: Validate factory Python modules
-        run: |
-          set -Eeuo pipefail
-          python3 -m compileall -q .github/scripts
-          python3 -m unittest discover -s scripts -p test_factory_ci_scope.py
-
+      - uses: ./.github/actions/factory-fast-contracts
   # Keep the product Rust suite in this required workflow so a red Rust run
   # cannot be ignored while CI Summary stays green. Factory-only infrastructure
   # changes keep the genuinely fast path and do not run the Rust suite.
@@ -144,59 +94,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      # #6751: the one committed API file is the snapshot
-      # frontend/src/generated/openapi.json. This job is its current-commit drift
-      # guard: it regenerates the snapshot from Rust exactly once, then every
-      # later step compares or reads those outputs, so the Rust examples build
-      # and run once per job instead of once per step. Frontend jobs render the
-      # TypeScript types and client from the snapshot with Node only, so they
-      # download no API files.
-      # vercel.json likewise needs no artifact: it is a reviewed source file
-      # that this job only reads and validates, so every other job uses its
-      # own exact-SHA checkout copy instead of downloading (and waiting on)
-      # an unmodified upload of the same file.
-      - name: Install pinned Rust toolchain
-        run: rustup show active-toolchain
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          workspaces: native/roll-service -> target
-          shared-key: rust-api-contracts
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Generate the API snapshot candidate and Rust contracts once
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/native/roll-service/target
-        run: node scripts/generate_api_artifacts.mjs --generate-candidate "$RUNNER_TEMP/openapi.candidate.json"
-      - name: Current-commit API snapshot drift guard
-        run: node scripts/generate_api_artifacts.mjs --compare-candidate "$RUNNER_TEMP/openapi.candidate.json"
-      - name: Drift guard rejects an intentionally stale snapshot
-        run: |
-          set -euo pipefail
-          candidate="$RUNNER_TEMP/openapi.candidate.json"
-          tampered="$RUNNER_TEMP/openapi.tampered.json"
-          cp "$candidate" "$tampered"
-          printf '\n' >> "$tampered"
-          if node scripts/generate_api_artifacts.mjs --compare-candidate "$tampered" > "$RUNNER_TEMP/drift.log" 2>&1; then
-            echo "::error::the drift guard accepted a stale snapshot"
-            exit 1
-          fi
-          grep -Fx 'pnpm run generate:api-contract' "$RUNNER_TEMP/drift.log"
-          # The self-test tampers a copy only: the committed snapshot must stay untouched.
-          git diff --exit-code -- frontend/src/generated/openapi.json
-
-      - name: Validate static Vercel routing contract
-        env:
-          COMICPILE_REQUIRE_GENERATED: '1'
-        run: |
-          set -euo pipefail
-          node scripts/check_static_vercel_routing.mjs
-          node --test scripts/check_static_vercel_routing.test.mjs scripts/generate_openapi_types.test.mjs scripts/generate_ui_audit_ingress.test.mjs scripts/vercel_builds.test.mjs
-
+      - uses: ./.github/actions/rust-ingress
   # Consolidated micro-guards (W4 S3): route-fragment-guard, conflict-markers,
   # file-size-ratchet, actions-policy-lint, dependency-integrity,
   # factory-actionlint and factory-shellcheck in one runner acquisition.
@@ -222,154 +120,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '1.26.x'
-          cache: false
-      # Upstream v1.7.11 rejects GitHub's supported concurrency.queue field.
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-
-      - name: Check out Rotisserie overlay manifest
-        uses: actions/checkout@v7
-        with:
-          repository: JoshCLWren/rotisserie
-          ref: 6e5cdcbf1621ce7115e24a3bff51d65bedfe5bb1
-          path: .rotisserie/runtime
-          persist-credentials: false
-          fetch-depth: 1
-
-      - name: Fetch PR base and head revisions
-        if: github.event_name == 'pull_request'
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin \
-            "${{ github.event.pull_request.base.sha }}" \
-            "${{ github.event.pull_request.head.sha }}"
-
-      - name: Reject unexempted new action-shaped v2 routes
-        if: github.event_name == 'pull_request'
-        run: >-
-          python3 scripts/check_route_fragment_guard.py
-          --base "${{ github.event.pull_request.base.sha }}"
-          --head "${{ github.event.pull_request.head.sha }}"
-
-      - name: Test conflict-marker guard
-        run: python3 -m unittest discover -s tests -p test_check_conflict_markers.py
-
-      - name: Check effective candidate tree
-        run: python3 scripts/check_conflict_markers.py
-
-      - name: Check exact pull request head
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -Eeuo pipefail
-          head_tree="$RUNNER_TEMP/conflict-marker-head"
-          mkdir -p "$head_tree"
-          git archive "$HEAD_SHA" | tar -x -C "$head_tree"
-          python3 scripts/check_conflict_markers.py --root "$head_tree"
-
-      - name: Fetch PR base revision
-        if: github.event_name == 'pull_request'
-        run: git fetch --no-tags origin "${{ github.event.pull_request.base.sha }}"
-
-      - name: Test file size ratchet
-        run: python3 -m unittest discover -s tests -p test_check_file_size.py
-
-      - name: Check file sizes
-        run: python3 scripts/check_file_size.py
-
-      - name: Install PyYAML
-        run: |
-          python3 -m venv "$RUNNER_TEMP/policy-venv"
-          "$RUNNER_TEMP/policy-venv/bin/pip" install --quiet pyyaml==6.0.4
-
-      - name: Test actions policy guard
-        run: '"$RUNNER_TEMP/policy-venv/bin/python" -m unittest discover -s tests -p test_actions_policy_check.py'
-
-      - name: Lint actions policy against workflows
-        run: '"$RUNNER_TEMP/policy-venv/bin/python" scripts/actions_policy_check.py lint'
-
-      - name: Test dependency-integrity guard
-        run: python3 -m unittest discover -s tests -p test_dependency_integrity.py
-
-      - name: Check effective candidate manifests and lockfile
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          python3 scripts/check_dependency_integrity.py --root .
-          bash scripts/check_nested_lockfiles.sh
-          corepack enable
-          pinned="$(python3 -c 'import json; print(json.load(open("package.json"))["packageManager"].split("@", 1)[1].split("+", 1)[0])')"
-          actual="$(pnpm --version)"
-          if [[ "$actual" != "$pinned" ]]; then
-            echo "::error::pnpm $actual does not match pinned version $pinned"
-            exit 1
-          fi
-          pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
-          git diff --exit-code -- pnpm-lock.yaml
-
-      - name: Check exact pull request head
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          head_tree="$RUNNER_TEMP/dependency-integrity-head"
-          mkdir -p "$head_tree"
-          git archive "$HEAD_SHA" | tar -x -C "$head_tree"
-          python3 scripts/check_dependency_integrity.py --root "$head_tree"
-          (
-            cd "$head_tree"
-            pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts
-          )
-
-      - name: Install maintained, queue-aware actionlint
-        run: go install actionlint.kjanat.dev/cmd/actionlint@v1.17.1
-
-      - name: Validate all GitHub Actions workflows
-        run: '"$(go env GOPATH)/bin/actionlint" -color'
-      # The installed factory workflows' contract with Rotisserie (track main,
-      # no secrets in runtime checkouts, no ticket-creating health checks).
-
-      - name: Rotisserie adopter contract
-        run: uv run --frozen python -m pytest -q --no-cov tests/test_rotisserie_adopter_contract.py tests/test_rotisserie_factory_boundary.py
-      # The contributor fork CI guards must actually gate CI, not merely be
-      # linted/type-checked. This job is required on both the full and the
-      # factory-only fast path, so the assertions run for every pull request.
-
-      - name: Contributor fork CI boundary guards
-        run: uv run --frozen python -m pytest -q --no-cov tests/test_contributor_ci.py
-      # The script tests live beside the scripts they cover. Nothing else
-      # collects them, so they run here for every pull request (#7456).
-
-      - name: Script regression tests
-        run: uv run --frozen python -m pytest -q --no-cov scripts/tests
-
-      - name: Check syntax of every maintained shell script
-        run: |
-          set -euo pipefail
-          find .github/scripts scripts -type f \( -name '*.sh' -o -path 'scripts/factory-run' \) -print0 | xargs -0 -r -n 1 bash -n
-
-      - name: Shellcheck maintained shell scripts
-        run: |
-          set -euo pipefail
-          find .github/scripts scripts -type f \( -name '*.sh' -o -path 'scripts/factory-run' \) -print0 | xargs -0 -r shellcheck --severity=error
-
+      - uses: ./.github/actions/workflow-guards
   anti-slop:
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true'
@@ -381,18 +132,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - name: Enable repository pnpm version
-        run: corepack enable
-      - name: Install root lint dependencies
-        run: pnpm install --frozen-lockfile --filter comic-pile
-      - name: Run anti-slop lint
-        run: pnpm run lint:anti-slop
-      - name: Test anti-slop lint scope regression
-        run: node --test scripts/anti_slop_scope.test.mjs
-
+      - uses: ./.github/actions/anti-slop
   # Consolidated Node script guards (W4 S3): script-checks,
   # native-route-db-test-guard and native-db-resilience-guard in one
   # runner acquisition. Like the folded jobs, it is factory-scope gated
@@ -410,55 +150,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-
-      - name: Reject nested lockfiles in workspace packages
-        run: bash scripts/check_nested_lockfiles.sh
-
-      - name: Reject newly introduced non-AIP v2 URL shapes
-        run: node scripts/check_v2_aip_shapes.mjs
-      # The census and retirement allowlist are derived in memory (nothing
-      # generated is committed); this fails on route-logic errors and on any
-      # new first-party v1 call or v1 route registration without a curated owner.
-
-      - name: Verify the all-version live route census logic and owners
-        run: node scripts/generate_live_route_census.mjs --check
-
-      - name: Final legacy route guard (inner router, ingress, fragments and redirects)
-        run: node scripts/check_final_legacy_route_guard.mjs
-      # generate_openapi_types tests need the generated contracts and run in
-      # rust-ingress. The API artifact pipeline tests use a fake cargo and
-      # generator, so they run here with Node only (#6751). The one exception
-      # is route_sources.test.mjs: its #6895 proof compiles and runs the real
-      # roll-service build.rs against a scratch routes directory, so this job
-      # installs the pinned Rust toolchain (as rust-ingress does) for it.
-
-      - name: Test the API snapshot pipeline and drift guard
-        run: node --test scripts/generate_api_artifacts.test.mjs
-
-      - name: Test standalone prebuilt deployment guard
-        run: node --test scripts/check_vercel_prebuilt.test.mjs
-
-      - name: Install pinned Rust toolchain for the build.rs route proof
-        run: rustup show active-toolchain
-
-      - run: node --test scripts/check_static_vercel_routing.test.mjs scripts/no_background_metadata_repair.test.mjs scripts/check_v2_aip_shapes.test.mjs scripts/generate_live_route_census.test.mjs scripts/route_debt.test.mjs scripts/check_final_legacy_route_guard.test.mjs scripts/route_sources.test.mjs scripts/route_sources_children.test.mjs
-
-      - name: Test the route DB-test checker
-        run: node --test scripts/check_native_route_db_tests.test.mjs
-
-      - name: Require a DB-backed HTTP test for every native route module
-        run: node scripts/check_native_route_db_tests.mjs
-
-      - name: Test the database resilience checker
-        run: node --test scripts/check_db_resilience_contract.test.mjs
-
-      - name: Require the shared database budget on every live path
-        run: node scripts/check_db_resilience_contract.mjs
-
+      - uses: ./.github/actions/script-guards
   build:
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -470,45 +162,17 @@ jobs:
       packages: write
     outputs:
       image-digest: ${{ steps.build.outputs.digest }}
-      image-tag: ${{ steps.set-outputs.outputs.image-tag }}
-      image-ref: ${{ steps.set-outputs.outputs.image-ref }}
+      image-tag: ${{ steps.build.outputs.image-tag }}
+      image-ref: ${{ steps.build.outputs.image-ref }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Set lowercase image name
-        id: lowercase
-        run: echo "image-name=${IMAGE_NAME,,}" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+      - id: build
+        uses: ./.github/actions/image-build
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build CI Docker image
-        id: build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./Dockerfile.ci
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ steps.lowercase.outputs.image-name }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Set image tag output
-        id: set-outputs
-        run: |
-          echo "image-tag=${{ env.REGISTRY }}/${{ steps.lowercase.outputs.image-name }}:${{ github.sha }}" >> "$GITHUB_OUTPUT"
-          echo "image-ref=${{ env.REGISTRY }}/${{ steps.lowercase.outputs.image-name }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
-
+          github_token: ${{ secrets.GITHUB_TOKEN }}
   build-fork:
     name: Build Fork Docker Image
     needs: [factory-scope]
@@ -521,14 +185,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./Dockerfile.ci
-          push: false
-          cache-from: type=gha
-
+      - uses: ./.github/actions/fork-image-build
   frontend-typecheck:
     name: Frontend Lint + Typecheck
     runs-on: ubuntu-latest
@@ -544,46 +201,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Install fork CI toolchain
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        uses: ./.github/actions/fork-ci-toolchain
-
-      - name: Assert Node-only toolchain (no cargo or rustc on PATH)
-        run: |
-          if command -v cargo || command -v rustc; then
-            echo "::error::frontend jobs must build without Rust (#6751)"
-            exit 1
-          fi
-
-      - name: Restore frontend toolchain from CI image
-        run: |
-          mkdir -p static
-          rm -rf frontend/node_modules static/react
-          cp -a /opt/ci-assets/static/react static/react
-          pnpm install --frozen-lockfile
-
-      - name: Run frontend lint
-        run: pnpm --filter frontend run lint
-
-      - name: Check for unused frontend modules
-        run: pnpm --filter frontend run check:unused
-
-      # Exclude test entry points so tests cannot hide unreachable production exports.
-      # Report existing findings without weakening the required unused-file gate above.
-      # Knip config/parser failures remain nonzero, even with --no-exit-code.
-      - name: Report unused production frontend files and exports
-        run: pnpm --filter frontend exec knip --production --include files,exports --no-exit-code
-
-      # Typecheck runs against types the pretypecheck hook renders from the
-      # committed snapshot with Node only; rust-ingress proves the snapshot
-      # matches Rust, so an API change that breaks a caller fails here.
-      - name: Run frontend typecheck
-        run: pnpm --filter frontend run typecheck
-
-      - name: Run production frontend build through root package
-        run: pnpm run build
-
+      - uses: ./.github/actions/frontend-typecheck
   python-lint:
     name: Python Lint (ruff)
     # Needs only factory-scope: ruff comes from the locked uv environment,
@@ -598,12 +216,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-      - name: Run ruff check
-        run: uv run --frozen ruff check .
-
+      - uses: ./.github/actions/python-lint
   python-typecheck:
     name: Python Type Check (ty)
     # Needs only factory-scope: ty comes from the locked uv environment
@@ -618,12 +231,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-      - name: Run ty check
-        run: uv run --frozen ty check --error-on-warning
-
+      - uses: ./.github/actions/python-typecheck
   frontend-unit-test-shards:
     name: Frontend Unit Tests (vitest shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
@@ -643,64 +251,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Install fork CI toolchain
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        uses: ./.github/actions/fork-ci-toolchain
-
-      - name: Assert Node-only toolchain (no cargo or rustc on PATH)
-        run: |
-          if command -v cargo || command -v rustc; then
-            echo "::error::frontend jobs must build without Rust (#6751)"
-            exit 1
-          fi
-
-      - name: Restore frontend toolchain from CI image
-        run: |
-          mkdir -p static
-          rm -rf frontend/node_modules static/react
-          cp -a /opt/ci-assets/static/react static/react
-          pnpm install --frozen-lockfile
-
-      # The vitest shards invoke vitest directly, so the pnpm pretest hook does
-      # not run; render openapi.ts and nativeV2Client.ts from the committed
-      # snapshot here (Node only) before the tests import them.
-      - name: Render generated API artifacts from the snapshot
-        run: pnpm --filter frontend run ensure:api-types
-
-      # Duration-aware sharding: vitest --shard splits files equally by count,
-      # so shard wall times diverge (CI run 49507344285: 187 files per shard
-      # but recorded durations summed to 84s/166s/119s). Assign files by the
-      # checked-in per-file duration baseline instead; the assignment test
-      # proves every discovered file lands in exactly one shard. Shard count,
-      # blob report names and the aggregator job are unchanged.
-      - name: Verify duration-shard assignment
-        run: node --test scripts/vitest_shard_assignment.test.mjs
-
-      # Container jobs run steps under `sh -e` (dash), which has no
-      # `mapfile` builtin and no arrays: the previous bash form exited 127
-      # (`mapfile: not found`) before vitest ever started (run 49587988969,
-      # all three shards). Collect the shard files into the positional
-      # parameters instead, which is POSIX-sh portable.
-      - name: Run vitest shard
-        run: |
-          shard_files_file="$(mktemp)"
-          node scripts/vitest_shard_assignment.mjs --shard ${{ matrix.shard }} --shard-count 3 > "$shard_files_file"
-          while IFS= read -r shard_file; do
-            set -- "$@" "$shard_file"
-          done < "$shard_files_file"
-          test "$#" -gt 0
-          pnpm --filter frontend exec vitest run "$@" --reporter=default --reporter=blob --outputFile=.vitest-reports/blob-${{ matrix.shard }}.json
-
-      - name: Upload shard report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: vitest-blob-${{ github.sha }}-${{ matrix.shard }}
-          path: frontend/.vitest-reports/blob-${{ matrix.shard }}.json
-          if-no-files-found: error
-          retention-days: 1
-
+      - uses: ./.github/actions/frontend-unit-shards
   frontend-unit-tests:
     name: Frontend Unit Tests (vitest)
     # Decoupled from the CI image build like ui-audit: this job only merges
@@ -723,49 +274,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-
-      - name: Enable repository pnpm version
-        run: corepack enable
-
-      - name: Resolve pnpm store path
-        id: pnpm-store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore pnpm store
-        uses: actions/cache@v5
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            pnpm-store-${{ runner.os }}-
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile --filter frontend
-
-      - name: Download shard reports
-        uses: actions/download-artifact@v8
-        with:
-          pattern: vitest-blob-${{ github.sha }}-*
-          path: frontend/.vitest-reports
-          merge-multiple: true
-
-      - name: Merge shard test reports
-        run: |
-          set -euo pipefail
-          test "$(find frontend/.vitest-reports -name 'blob-*.json' | wc -l)" -eq 3
-          pnpm --filter frontend exec vitest run --merge-reports=.vitest-reports
-
-      - name: Run frontend script audits
-        run: >-
-          pnpm --filter frontend run test:style-audit &&
-          pnpm --filter frontend run test:sitemap &&
-          pnpm --filter frontend run test:seo-launch &&
-          pnpm --filter frontend run audit:style
-
+      - uses: ./.github/actions/frontend-unit-tests
   ui-audit:
     name: Rendered UI Audit (Chromium)
     # ubuntu-24.04 GitHub-hosted runners already ship Chromium and the shared
@@ -792,110 +301,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Enable repository pnpm version
-        run: corepack enable
-
-      - name: Resolve pnpm store path
-        id: pnpm-store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore pnpm store
-        uses: actions/cache@v5
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            pnpm-store-${{ runner.os }}-
-
-      - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Restore Chromium browser binaries
-        id: playwright-cache
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-      - name: Install Chromium browser binaries
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        # No --with-deps: that path runs apt-get against security.ubuntu.com,
-        # whose 503s for fonts-*/xfonts-* broke every PR. Only the browser
-        # binaries are downloaded (from the Playwright CDN) here.
-        run: pnpm --filter frontend exec playwright install chromium
-
-      # The inventory selector (scripts/e2e_regression_select.py) needs PyYAML.
-      # The PR lane and the scheduled regression lane both resolve the P0
-      # scope through this one selector; uv provides the locked environment.
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
-        with:
-          python-version: '3.14'
-          enable-cache: true
-
-      - name: Install locked Python dependencies
-        run: uv sync --locked
-
-      # One-selector proof: drive the shared runner's selection path and
-      # compare its artifact against a direct selector run and an independent
-      # inventory oracle, before spending browser time on the audit.
-      - name: Prove PR lane and regression lane share one selector
-        run: uv run --frozen python -m pytest -q --no-cov tests/test_test_lane_unification.py
-
-      - name: Set up Docker Buildx for the audit image cache
-        uses: docker/setup-buildx-action@v4
-
-      # Produce one Docker-daemon image from this checkout. PRs still read the
-      # existing cache scope; only trusted main writes back to that scope.
-      - name: Build and load the audit backend image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: native/roll-service/Dockerfile.audit
-          push: false
-          load: true
-          tags: ${{ env.UI_AUDIT_IMAGE }}
-          labels: org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=ui-audit-rust
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=ui-audit-rust,ignore-error=true' || '' }}
-
-      - name: Pin the loaded audit image ID
-        id: audit-image
-        run: docker image inspect --format 'id={{.Id}}' "$UI_AUDIT_IMAGE" >> "$GITHUB_OUTPUT"
-
-      - name: Run self-contained rendered UI audit and inventory P0 regression
-        run: pnpm run audit:ui
-        env:
-          # Absolute: the shared runner spawns the selector with cwd=frontend/,
-          # so a relative ".venv/bin/python" would ENOENT under frontend/.
-          E2E_SELECTOR_PYTHON: ${{ github.workspace }}/.venv/bin/python
-          UI_AUDIT_IMAGE_ID: ${{ steps.audit-image.outputs.id }}
-          # The P0 regression specs register a fresh user per test and run
-          # fullyParallel, so they are independent across workers. The
-          # regression config's non-CI default is already 4; the CI default
-          # of 2 leaves half the runner's cores idle during the P0 segment
-          # (~126s of the audit step in run 49542377221). The rendered audit
-          # is unaffected: it hardcodes --workers=1 in run_ui_audit.sh.
-          REGRESSION_WORKERS: "4"
-
-      - name: Upload rendered audit evidence
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: rendered-ui-audit-${{ github.sha }}
-          path: frontend/test-results/ui-audit/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload P0 regression evidence
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ui-audit-p0-regression-${{ github.sha }}
-          path: frontend/test-results/regression/
-          if-no-files-found: ignore
-          retention-days: 7
-
+      - uses: ./.github/actions/ui-audit
   # One job, one PostgreSQL service, one from-scratch migration build: the
   # former production-runtime-migrations and migration-health jobs each paid
   # for checkout, toolchain install, service startup, and a cold
@@ -931,25 +337,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-
-      - name: Wait for PostgreSQL
-        run: |
-          i=1
-          while [ $i -le 30 ]; do
-            if pg_isready -h localhost -p 5432 -U postgres; then exit 0; fi
-            sleep 2; i=$((i + 1))
-          done
-          exit 1
-
-      # Match Deploy Production exactly: the same comicpile-migrate runner
-      # applies the embedded refinery baseline to an empty database.
-      - name: Apply all migrations from scratch with the production runner
-        run: cargo run --locked -p comicpile-migrate -- up
-
-      - name: Re-running the runner is idempotent
-        run: cargo run --locked -p comicpile-migrate -- up
-
+      - uses: ./.github/actions/production-migrations
   docs-code-paths:
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true'
@@ -964,23 +352,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-      - name: Unit-test the doc path checker
-        run: node --test scripts/check_doc_code_paths.test.mjs
-      - name: Check Markdown code-path references
-        run: node scripts/check_doc_code_paths.mjs
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-      - name: Unit-test the agent-context guard
-        run: uv run --frozen python -m pytest -q --no-cov tests/test_agent_context.py
-      - name: Check agent instruction budgets, duplication and frozen changelog
-        run: uv run --frozen python scripts/check_agent_context.py --base origin/main
+      - uses: ./.github/actions/docs-code-paths
       # Pinned Vale for the Tier 1 STE text check (tools/vale, #7434). Keep
       # vale_version and vale_sha256 in step with tools/vale/NOTICE;
       # tests/test_ste_tier1_text.py enforces the match.
@@ -997,7 +369,6 @@ jobs:
           "$RUNNER_TEMP/vale" --version
       - name: Check Tier 1 text against the pinned STE style
         run: uv run --frozen python -m pytest -q --no-cov tests/test_ste_tier1_text.py
-
   test-determinism-guard:
     name: Test Determinism Guard
     # Required on every event, including factory-only fast-path changes. Bans
@@ -1012,21 +383,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Test test-determinism guard
-        run: python3 -m unittest discover -s tests -p test_check_test_determinism.py
-      - name: Check effective candidate tree
-        run: python3 scripts/check_test_determinism.py
-      - name: Check exact pull request head
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -Eeuo pipefail
-          head_tree="$RUNNER_TEMP/test-determinism-head"
-          mkdir -p "$head_tree"
-          git archive "$HEAD_SHA" | tar -x -C "$head_tree"
-          python3 scripts/check_test_determinism.py --root "$head_tree"
-
+      - uses: ./.github/actions/test-determinism-guard
   check-all-jobs:
     name: CI Summary
     runs-on: ubuntu-latest
@@ -1034,166 +391,28 @@ jobs:
     needs: [factory-scope, factory-fast-contracts, anti-slop, build, build-fork, native-rust-roll, rust-ingress, workflow-guards, test-determinism-guard, script-guards, docs-code-paths, frontend-typecheck, python-lint, python-typecheck, frontend-unit-test-shards, frontend-unit-tests, ui-audit, production-runtime-migrations]
     if: always()
     steps:
-      - name: Check job results
-        run: |
-          echo "Factory-only fast path: ${{ needs.factory-scope.outputs.fast_only }}"
-          echo "CI path scope: ${{ needs.factory-scope.outputs.scope }}"
-          if [[ "${{ needs.factory-scope.result }}" != success ]]; then
-            echo "::error::Factory scope classification failed"
-            exit 1
-          fi
-          if [[ "${{ needs.factory-scope.outputs.fast_only }}" == true ]]; then
-            for result in \
-              "${{ needs.factory-fast-contracts.result }}" \
-              "${{ needs.workflow-guards.result }}" \
-              "${{ needs.test-determinism-guard.result }}"; do
-              if [[ "$result" != success ]]; then
-                echo "::error::Factory fast-path required check was $result, not success"
-                exit 1
-              fi
-            done
-            echo "::notice::Factory-only checks passed; app/frontend/backend workloads intentionally skipped"
-            exit 0
-          fi
-          # Path-scoped scopes: the classifier scopes a diff only when every
-          # changed path is provably inside one area (scripts/factory_ci_scope.py).
-          # Jobs outside the scope are gated to skip; a failure or cancellation
-          # of even a scope-skipped job still fails the summary. Any other
-          # scope value (including an unrendered one) falls through to the
-          # full-suite requirement below.
-          if [[ "${{ needs.factory-scope.outputs.scope }}" == "frontend_only" ]]; then
-            for result in \
-              "${{ needs.anti-slop.result }}" \
-              "${{ needs.script-guards.result }}" \
-              "${{ needs.workflow-guards.result }}" \
-              "${{ needs.test-determinism-guard.result }}" \
-              "${{ needs.docs-code-paths.result }}" \
-              "${{ needs.rust-ingress.result }}" \
-              "${{ needs.frontend-typecheck.result }}" \
-              "${{ needs.python-lint.result }}" \
-              "${{ needs.python-typecheck.result }}" \
-              "${{ needs.frontend-unit-test-shards.result }}" \
-              "${{ needs.frontend-unit-tests.result }}" \
-              "${{ needs.ui-audit.result }}"; do
-              if [[ "$result" != success ]]; then
-                echo "::error::Frontend-only required check was $result, not success"
-                exit 1
-              fi
-            done
-            if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; }; then
-              echo "::error::Frontend-only scope requires a successful image build"
-              exit 1
-            fi
-            for result in \
-              "${{ needs.native-rust-roll.result }}" \
-              "${{ needs.production-runtime-migrations.result }}"; do
-              if [[ "$result" == failure || "$result" == cancelled ]]; then
-                echo "::error::Scope-skipped Rust job was $result, not success/skipped"
-                exit 1
-              fi
-            done
-            echo "::notice::Frontend-only checks passed; Rust suite and migrations intentionally skipped"
-            exit 0
-          fi
-          if [[ "${{ needs.factory-scope.outputs.scope }}" == "rust_only" ]]; then
-            for result in \
-              "${{ needs.anti-slop.result }}" \
-              "${{ needs.script-guards.result }}" \
-              "${{ needs.workflow-guards.result }}" \
-              "${{ needs.test-determinism-guard.result }}" \
-              "${{ needs.docs-code-paths.result }}" \
-              "${{ needs.rust-ingress.result }}" \
-              "${{ needs.native-rust-roll.result }}" \
-              "${{ needs.production-runtime-migrations.result }}"; do
-              if [[ "$result" != success ]]; then
-                echo "::error::Rust-only required check was $result, not success"
-                exit 1
-              fi
-            done
-            if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; }; then
-              echo "::error::Rust-only scope requires a successful image build"
-              exit 1
-            fi
-            for result in \
-              "${{ needs.frontend-typecheck.result }}" \
-              "${{ needs.python-lint.result }}" \
-              "${{ needs.python-typecheck.result }}" \
-              "${{ needs.frontend-unit-test-shards.result }}" \
-              "${{ needs.frontend-unit-tests.result }}" \
-              "${{ needs.ui-audit.result }}"; do
-              if [[ "$result" == failure || "$result" == cancelled ]]; then
-                echo "::error::Scope-skipped frontend/Python job was $result, not success/skipped"
-                exit 1
-              fi
-            done
-            echo "::notice::Rust-only checks passed; frontend, Python and UI-audit workloads intentionally skipped"
-            exit 0
-          fi
-          if [[ "${{ needs.factory-scope.outputs.scope }}" == "docs_only" ]]; then
-            for result in \
-              "${{ needs.anti-slop.result }}" \
-              "${{ needs.script-guards.result }}" \
-              "${{ needs.workflow-guards.result }}" \
-              "${{ needs.test-determinism-guard.result }}" \
-              "${{ needs.docs-code-paths.result }}"; do
-              if [[ "$result" != success ]]; then
-                echo "::error::Docs-only required check was $result, not success"
-                exit 1
-              fi
-            done
-            for result in \
-              "${{ needs.build.result }}" \
-              "${{ needs.build-fork.result }}" \
-              "${{ needs.native-rust-roll.result }}" \
-              "${{ needs.rust-ingress.result }}" \
-              "${{ needs.frontend-typecheck.result }}" \
-              "${{ needs.python-lint.result }}" \
-              "${{ needs.python-typecheck.result }}" \
-              "${{ needs.frontend-unit-test-shards.result }}" \
-              "${{ needs.frontend-unit-tests.result }}" \
-              "${{ needs.ui-audit.result }}" \
-              "${{ needs.production-runtime-migrations.result }}"; do
-              if [[ "$result" == failure || "$result" == cancelled ]]; then
-                echo "::error::Scope-skipped job was $result, not success/skipped"
-                exit 1
-              fi
-            done
-            echo "::notice::Docs-only checks passed; app/frontend/backend workloads intentionally skipped"
-            exit 0
-          fi
-          echo "Build: ${{ needs.build.result }}"
-          echo "Fork build: ${{ needs.build-fork.result }}"
-          echo "Native Rust Roll: ${{ needs.native-rust-roll.result }}"
-          echo "Rust default route discovery: ${{ needs.rust-ingress.result }}"
-          echo "Workflow guards: ${{ needs.workflow-guards.result }}"
-          echo "Test determinism guard: ${{ needs.test-determinism-guard.result }}"
-          echo "Docs code paths: ${{ needs.docs-code-paths.result }}"
-          echo "Script guards: ${{ needs.script-guards.result }}"
-          echo "Anti-slop lint: ${{ needs.anti-slop.result }}"
-          echo "Frontend Lint + Typecheck: ${{ needs.frontend-typecheck.result }}"
-          echo "Python Lint (ruff): ${{ needs.python-lint.result }}"
-          echo "Python Type Check (ty): ${{ needs.python-typecheck.result }}"
-          echo "Frontend Unit Test shards: ${{ needs.frontend-unit-test-shards.result }}"
-          echo "Frontend Unit Tests: ${{ needs.frontend-unit-tests.result }}"
-          echo "Rendered UI Audit: ${{ needs.ui-audit.result }}"
-          echo "Production Runtime Migrations & Migration Health: ${{ needs.production-runtime-migrations.result }}"
-          if { [ "${{ needs.build.result }}" != "success" ] && [ "${{ needs.build-fork.result }}" != "success" ]; } || \
-             [ "${{ needs.native-rust-roll.result }}" != "success" ] || \
-             [ "${{ needs.rust-ingress.result }}" != "success" ] || \
-             [ "${{ needs.workflow-guards.result }}" != "success" ] || \
-             [ "${{ needs.test-determinism-guard.result }}" != "success" ] || \
-             [ "${{ needs.docs-code-paths.result }}" != "success" ] || \
-             [ "${{ needs.script-guards.result }}" != "success" ] || \
-             [ "${{ needs.anti-slop.result }}" != "success" ] || \
-             [ "${{ needs.frontend-typecheck.result }}" != "success" ] || \
-             [ "${{ needs.python-lint.result }}" != "success" ] || \
-             [ "${{ needs.python-typecheck.result }}" != "success" ] || \
-             [ "${{ needs.frontend-unit-test-shards.result }}" != "success" ] || \
-             [ "${{ needs.frontend-unit-tests.result }}" != "success" ] || \
-             [ "${{ needs.ui-audit.result }}" != "success" ] || \
-             [ "${{ needs.production-runtime-migrations.result }}" != "success" ]; then
-            echo "::error::One or more required CI jobs failed. Please review the failures."
-            exit 1
-          fi
-
-          echo "::notice::All enabled CI jobs passed successfully!"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-summary
+        with:
+          fast_only: ${{ needs.factory-scope.outputs.fast_only }}
+          scope: ${{ needs.factory-scope.outputs.scope }}
+          factory_scope_result: ${{ needs.factory-scope.result }}
+          factory_fast_contracts_result: ${{ needs.factory-fast-contracts.result }}
+          anti_slop_result: ${{ needs.anti-slop.result }}
+          build_result: ${{ needs.build.result }}
+          build_fork_result: ${{ needs.build-fork.result }}
+          native_rust_roll_result: ${{ needs.native-rust-roll.result }}
+          rust_ingress_result: ${{ needs.rust-ingress.result }}
+          workflow_guards_result: ${{ needs.workflow-guards.result }}
+          test_determinism_guard_result: ${{ needs.test-determinism-guard.result }}
+          script_guards_result: ${{ needs.script-guards.result }}
+          docs_code_paths_result: ${{ needs.docs-code-paths.result }}
+          frontend_typecheck_result: ${{ needs.frontend-typecheck.result }}
+          python_lint_result: ${{ needs.python-lint.result }}
+          python_typecheck_result: ${{ needs.python-typecheck.result }}
+          frontend_unit_test_shards_result: ${{ needs.frontend-unit-test-shards.result }}
+          frontend_unit_tests_result: ${{ needs.frontend-unit-tests.result }}
+          ui_audit_result: ${{ needs.ui-audit.result }}
+          production_runtime_migrations_result: ${{ needs.production-runtime-migrations.result }}

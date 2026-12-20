@@ -167,6 +167,11 @@ export function useRollActions({
   // does the same: an old offer must never reopen after its view was dismissed.
   useEffect(() => {
     const seq = sequenceRef.current
+    // Roll Again deliberately keeps the previous rating selection mounted
+    // while its new offer is animating above it. The response has a different
+    // thread id by design, so the normal stale-sequence guard must not cancel
+    // this in-flight reroll (#7435).
+    if (rerollInFlightRef.current) return
     if (seq != null && selectedThreadId != null && selectedThreadId !== seq.response.thread_id) {
       clearSequence()
       clearRerollPresentation()
@@ -324,12 +329,7 @@ export function useRollActions({
     revealResolvedSettle(token, face)
   }
 
-  interface FailOfferOptions {
-    suppressPending?: boolean
-    restorePending?: boolean
-  }
-
-  function failOffer(message: string, options: FailOfferOptions = {}) {
+  function failOffer(message: string, options: { suppressPending?: boolean; restorePending?: boolean } = {}) {
     const { suppressPending = false, restorePending = false } = options
     clearSequence()
     clearRerollPresentation()
@@ -369,10 +369,9 @@ export function useRollActions({
     if (isReroll) {
       rerollInFlightRef.current = true
       setRerollPresentation(idlePresentation)
-      state.setSelectedThreadId(null)
-      state.setActiveRatingThread(null)
-      setRolledResult(null)
-      state.setIsRatingView(false)
+      // Keep Rate mounted while Roll Again runs. The die is rendered as a
+      // presentation layer over the current comic, so closing the workspace
+      // first cannot expose an empty/reflowed Roll stage (#7435).
     }
 
     try {

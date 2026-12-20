@@ -409,7 +409,7 @@ await dependenciesApi.createDependency({
 })
 ```
 
-### Thread issue list (`frontend/src/pages/ThreadDetailView.tsx`)
+### Thread issue list (`frontend/src/pages/ThreadDetailView/index.tsx`)
 
 The former standalone `frontend/src/components/IssueList.tsx` was removed on <!-- docs-path-check: ignore -->
 2026-11-18: it had no live callers and its row actions were superseded by the

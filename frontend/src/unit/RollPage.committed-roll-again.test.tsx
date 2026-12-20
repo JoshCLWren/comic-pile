@@ -337,7 +337,9 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // fails. The page stays on Roll and keeps series 2: the stale read still
     // names series 1 pending and must not reopen it.
     fireEvent.click(screen.getByTestId('reroll-offer'))
-    expect(screen.queryByTestId('reroll-offer')).not.toBeInTheDocument()
+    expect(screen.getByTestId('roll-reroll-die')).toBeInTheDocument()
+    expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Series 1')
+    expect(screen.getByTestId('reroll-offer')).toBeDisabled()
     expect(screen.getByTestId('main-die-3d')).toHaveAttribute('aria-busy', 'true')
     await waitFor(() => expect(serverState.pending).toBe(2))
     await waitFor(() => expect(readRollSnoozes()).toEqual([1]))
