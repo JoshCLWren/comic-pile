@@ -1,5 +1,5 @@
 import { renderHook, waitFor } from '../test/renderWithQueryClient'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useRollEligibleIssueIds } from '../hooks/useRollResources'
 import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
@@ -28,15 +28,23 @@ function countingApi() {
 }
 
 beforeEach(() => {
+  // Only the clock is fake, so each step sets an exact time and the order of
+  // the cached read and the committed write never depends on real time.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(1_000)
   queryClient.clear()
   writeRollSnoozes([])
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 it('mounts on a fresh pool read when a committed write is newer than the cached read (#7511)', async () => {
   queryClient.setQueryData(queryKeys.roll.eligibleIssueIdsAll(), eligible([1, 2]))
   // The offer committed after that read, and the page left before the result
   // read the pool, so the cached pool is pre-write state.
-  await new Promise((resolve) => setTimeout(resolve, 2))
+  vi.setSystemTime(1_002)
   markRollCommittedWrite(queryClient)
   const { api, count } = countingApi()
   const { result } = renderHook(() => useRollEligibleIssueIds(api))
@@ -46,11 +54,11 @@ it('mounts on a fresh pool read when a committed write is newer than the cached 
 
 it('keeps a fresh cached read on mount when no write followed it', async () => {
   markRollCommittedWrite(queryClient)
-  await new Promise((resolve) => setTimeout(resolve, 2))
+  vi.setSystemTime(1_002)
   queryClient.setQueryData(queryKeys.roll.eligibleIssueIdsAll(), eligible([1, 2]))
   const { api, count } = countingApi()
   const { result } = renderHook(() => useRollEligibleIssueIds(api))
   expect(result.current.data?.issue_ids).toEqual([1, 2])
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await waitFor(() => expect(result.current.isFetching).toBe(false))
   expect(count()).toBe(0)
 })
