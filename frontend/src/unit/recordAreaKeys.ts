@@ -8,6 +8,7 @@
  */
 import type { QueryKey } from '@tanstack/react-query'
 import type { SampledKeys } from '../query/defineKeySamples'
+import { isBoolean, isNumber, isObject, isString, type JsonValue } from '../utils/runtimeChecks'
 
 /** A `queryKeys` member: a static key or a function that builds one. */
 export type KeyMember = QueryKey | ((...args: never[]) => QueryKey)
@@ -33,17 +34,21 @@ export interface RecordedAreaKeys {
  * object, for example `{ "$undefined": true }`. A real object key that starts
  * with `$` gets one more `$`. So a real object can never look like a tag, and
  * strings are never changed. Two different keys always give different text.
+ * A value with no JSON form, such as a `Date` or a symbol, throws an error,
+ * so the golden text never drops part of a key.
  */
-export function encodeKeyValue(value: unknown): unknown {
+export function encodeKeyValue(value: unknown): JsonValue {
   if (value === undefined) return { $undefined: true }
-  if (typeof value === 'number' && !Number.isFinite(value)) return { $number: String(value) }
+  if (value === null || isString(value) || isBoolean(value)) return value
+  if (Number.isNaN(value) || value === Infinity || value === -Infinity) return { $number: String(value) }
+  if (isNumber(value)) return value
   if (Array.isArray(value)) return value.map(encodeKeyValue)
-  if (value !== null && typeof value === 'object') {
+  if (isObject(value)) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [key.startsWith('$') ? `$${key}` : key, encodeKeyValue(item)]),
     )
   }
-  return value
+  throw new Error(`A query key holds a value that has no JSON form: ${String(value)}`)
 }
 
 function isStaticKey(member: KeyMember): member is QueryKey {

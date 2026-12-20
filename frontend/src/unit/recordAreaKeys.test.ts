@@ -34,6 +34,11 @@ describe('recordAreaKeys golden encoding (#7423)', () => {
       { page: 1, $$sort: 'title' },
     ])
   })
+
+  it('rejects a key value that has no JSON form instead of losing it', () => {
+    expect(() => encodeKeyValue(new Date(0))).toThrow('no JSON form')
+    expect(() => encodeKeyValue(Symbol('key'))).toThrow('no JSON form')
+  })
 })
 
 describe('KeySamples (#7423)', () => {
