@@ -465,10 +465,23 @@ pub async fn offer(
     // included: both rank the bounded pool with the same owner-scoped history
     // statement (#6790). The draw is pure: an automatic Roll Again repeats on
     // the frozen plan and never re-enters the snooze/die-step path above.
-    // Deep Cut and Finish Him! rank only for a reader who turned special
-    // faces on (#7528). Otherwise both stay `None`: comic faces only.
-    let (deep_cut, finish_him) =
-        special_faces::targets_in(tx.client(), user.id(), &pool, die, &mut phases).await?;
+    let deep_cut = timed!(
+        phases,
+        Phase::DeepCut,
+        roll_faces::deep_cut::resolve_in(tx.client(), user.id(), &pool, die).await?
+    );
+    let finish_him = timed!(
+        phases,
+        Phase::FinishHim,
+        roll_faces::finish_him::resolve_in(
+            tx.client(),
+            user.id(),
+            &pool,
+            die,
+            deep_cut.is_some(),
+        )
+        .await?
+    );
     let (selected, sequence) = timed!(
         phases,
         Phase::Draw,
@@ -731,8 +744,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(offer))
         .routes(utoipa_axum::routes!(unsnooze))
 }
-
-mod special_faces;
 
 #[cfg(test)]
 mod face_tests;

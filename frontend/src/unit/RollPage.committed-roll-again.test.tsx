@@ -320,7 +320,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
 
     fireEvent.click(screen.getByTestId('cancel-roll'))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
-    expect(screen.getByText('8 comics in the pool')).toBeInTheDocument()
+    expect(screen.getByText('8 in play')).toBeInTheDocument()
     expect(faces()).not.toContain('Series 1')
   })
 
@@ -356,7 +356,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // Dismiss returns to the board: exactly B-I at d8, never B-F or series 1.
     fireEvent.click(screen.getByTestId('cancel-roll'))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
-    expect(screen.getByText('8 comics in the pool')).toBeInTheDocument()
+    expect(screen.getByText('8 in play')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
     // Cancel is a local browser-selection clear (#6493): it left the rating
@@ -382,7 +382,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     serverState.failEligible = false
     fireEvent.click(within(screen.getByTestId('roll-pool-unavailable')).getByRole('button', { name: 'Retry refresh' }))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))
-    expect(screen.getByText('10 comics in the pool')).toBeInTheDocument()
+    expect(screen.getByText('10 in play')).toBeInTheDocument()
     expect(rollWrites().length).toBe(writes)
   })
 

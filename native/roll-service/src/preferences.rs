@@ -75,25 +75,6 @@ pub(crate) async fn liked_threshold(
     Ok(row.map_or_else(default_liked_threshold, |r| r.get(0)))
 }
 
-/// The reader's special faces switch, off when no preference row exists.
-///
-/// Deep Cut and Finish Him! show on the die only when this is on (#7528). The
-/// owner keeps them off by default until they are redesigned.
-pub(crate) async fn special_faces_enabled(
-    conn: &impl tokio_postgres::GenericClient,
-    user_id: i32,
-) -> Result<bool, ApiError> {
-    let row = conn
-        .query_opt(SPECIAL_FACES_SELECT, &[&user_id])
-        .await
-        .map_err(db::query_error)?;
-    Ok(row.is_some_and(|r| r.get(0)))
-}
-
-/// The special faces switch alone, for the Roll face plan readers (#7528).
-pub(crate) const SPECIAL_FACES_SELECT: &str =
-    "SELECT special_faces_enabled FROM user_preferences WHERE user_id = $1";
-
 /// Accept 0.5 to 5.0 in steps of 0.5, the rule the column check enforces.
 fn validate_liked_threshold(value: f64) -> Result<f64, ApiError> {
     let doubled = value * 2.0;
@@ -125,10 +106,6 @@ pub struct UserPreferencesResponse {
     /// Roll rating at or above this value counts as liked (0.5 to 5.0).
     #[serde(default = "default_liked_threshold")]
     pub liked_threshold: f64,
-    /// Whether Deep Cut and Finish Him! can show on the Roll die. Off by
-    /// default (#7528).
-    #[serde(default)]
-    pub special_faces_enabled: bool,
 }
 
 /// Partial update of the authenticated user's preferences.
@@ -141,10 +118,6 @@ pub struct UserPreferencesPatchRequest {
     /// steps of 0.5. Any other value returns 422.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub liked_threshold: Option<f64>,
-    /// Turn Deep Cut and Finish Him! on or off for new Roll offers. Only a
-    /// JSON boolean is accepted.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub special_faces_enabled: Option<bool>,
 }
 
 /// Read the authenticated user's preferences.
@@ -173,9 +146,8 @@ pub async fn get_user_preferences(
     Ok(Json(response(user.id(), row.as_ref())))
 }
 
-/// The preference columns for one reader, as `(mode, threshold, special faces)`.
-const PREFERENCES_SELECT: &str =
-    "SELECT default_reading_list_mode, liked_threshold::float8, special_faces_enabled \
+/// Both preference columns for one reader, as `(mode, threshold)`.
+const PREFERENCES_SELECT: &str = "SELECT default_reading_list_mode, liked_threshold::float8 \
      FROM user_preferences WHERE user_id = $1";
 
 /// Build the response from a preferences row, with defaults for a missing row.
@@ -186,7 +158,6 @@ fn response(user_id: i32, row: Option<&tokio_postgres::Row>) -> UserPreferencesR
             .and_then(|r| r.get::<_, Option<String>>(0))
             .unwrap_or_else(default_mode),
         liked_threshold: row.map_or_else(default_liked_threshold, |r| r.get(1)),
-        special_faces_enabled: row.is_some_and(|r| r.get(2)),
     }
 }
 
@@ -221,10 +192,9 @@ pub async fn patch_user_preferences(
         .liked_threshold
         .map(validate_liked_threshold)
         .transpose()?;
-    let special_faces = request.special_faces_enabled;
     let conn = db::checkout(&state).await?;
     PREFERENCES_STATEMENTS_ISSUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if mode.is_none() && threshold.is_none() && special_faces.is_none() {
+    if mode.is_none() && threshold.is_none() {
         // An empty patch reads only, so it never creates a preference row.
         let row = conn
             .query_opt(PREFERENCES_SELECT, &[&user.id()])
@@ -236,24 +206,20 @@ pub async fn patch_user_preferences(
     let row = conn
         .query_one(
             "INSERT INTO user_preferences
-                 (user_id, default_reading_list_mode, liked_threshold,
-                  special_faces_enabled, created_at, updated_at)
-             VALUES ($1, $2, ($4::float8)::numeric(2,1), COALESCE($5, false), NOW(), NOW())
+                 (user_id, default_reading_list_mode, liked_threshold, created_at, updated_at)
+             VALUES ($1, $2, ($4::float8)::numeric(2,1), NOW(), NOW())
              ON CONFLICT (user_id) DO UPDATE
              SET default_reading_list_mode =
                      COALESCE($2, user_preferences.default_reading_list_mode),
                  liked_threshold =
                      COALESCE(($3::float8)::numeric(2,1), user_preferences.liked_threshold),
-                 special_faces_enabled =
-                     COALESCE($5, user_preferences.special_faces_enabled),
                  updated_at = NOW()
-             RETURNING default_reading_list_mode, liked_threshold::float8, special_faces_enabled",
+             RETURNING default_reading_list_mode, liked_threshold::float8",
             &[
                 &user.id(),
                 &mode,
                 &threshold,
                 &threshold.unwrap_or(DEFAULT_LIKED_THRESHOLD),
-                &special_faces,
             ],
         )
         .await
@@ -448,5 +414,3 @@ mod tests {
 
 #[cfg(test)]
 mod liked_threshold_tests;
-#[cfg(test)]
-mod special_faces_tests;

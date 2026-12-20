@@ -24,9 +24,6 @@ use tower::ServiceExt;
 /// - 60: started, last read 2026-05-01, with an ancient activity bump and a
 ///   fresh rating edit that must not change its rank.
 const HISTORY_ROWS: &str = r#"
-    -- Reader one turned special faces on (#7528). They are off by default.
-    INSERT INTO user_preferences (user_id, special_faces_enabled, created_at, updated_at)
-        VALUES (1, true, NOW(), NOW());
     INSERT INTO events (user_id, type, die_after, timestamp)
         VALUES (1, 'manual_die', 20, '2026-12-01 09:00:00+00');
     UPDATE threads SET created_at = CASE id
