@@ -22,6 +22,7 @@ import {
 } from '../../../components/diceSpecialFaces'
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
 import { resolveHeroCameraDistance } from '../rollStageLayout'
+import { useRollAwaitingFace } from '../useRollAwaitingFace'
 
 /**
  * Split the exact issue number off the display title so the truncating title
@@ -133,6 +134,7 @@ export function RollDiceButton({
   const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
   const hint = isCoin ? 'Tap or click to flip' : 'Tap or click to roll'
+  const awaitingFace = useRollAwaitingFace(isRolling, spin != null, reducedMotion)
   // `presentationFace` is a presentation-only reverse-transition override
   // (orient the die to the return target after Rate). It must reach the
   // renderer even when the roll has been discarded, but the caption must not
@@ -267,7 +269,9 @@ export function RollDiceButton({
             )}
           </>
         )}
-        <span className="roll-dice-hint">{isRolling ? 'Rolling…' : hint}</span>
+        <span className="roll-dice-hint" data-awaiting-face={awaitingFace ? 'true' : undefined}>
+          {awaitingFace ? 'Waiting for the result…' : isRolling ? 'Rolling…' : hint}
+        </span>
       </div>
     </div>
   )

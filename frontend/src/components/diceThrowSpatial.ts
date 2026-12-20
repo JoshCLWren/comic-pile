@@ -2,6 +2,7 @@ import { clampHeroCameraDistance } from './diceGeometryPrimitives'
 import type { DiceLaunchContext } from './diceTypes'
 import { SPIN_DURATION_MS } from './diceMotion'
 import { resolveThrowSeed, type RotationVector } from './diceThrowMotion'
+import { pendingMotionClock, pendingReturnWeight } from './diceThrowPending'
 
 /**
  * Seeded spatial throw motion (#7364). Offsets are relative to the die's
@@ -173,7 +174,9 @@ export function getThrowTumbleSpatialPosition(
   launch: DiceLaunchContext | null | undefined,
   bounds: ThrowSpatialBounds,
 ): RotationVector {
-  const time = Math.max(0, elapsedMs)
+  // After the budget the die coasts and travels home instead of swinging on (#7413).
+  const time = pendingMotionClock(elapsedMs)
+  const weight = pendingReturnWeight(elapsedMs)
   const seed = resolveThrowSeed(launch)
   const coin = coinMode(sides)
   const tau = time / SPIN_DURATION_MS
@@ -204,7 +207,7 @@ export function getThrowTumbleSpatialPosition(
     ? depthNormalized * bounds.zNear
     : depthNormalized * bounds.zFar
 
-  return { x: lateral, y: vertical, z: depth }
+  return { x: lateral * weight, y: vertical * weight, z: depth * weight }
 }
 
 export function getThrowTumbleSpatialVelocity(
