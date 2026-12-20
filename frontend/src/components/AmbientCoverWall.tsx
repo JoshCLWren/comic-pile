@@ -78,7 +78,14 @@ export function Controls({
         aria-label={label}
         aria-pressed={!isExplicitlyPaused}
       >
-        {label}
+        <span className="inline-grid" aria-hidden="true">
+          <span className={label === 'Pause slideshow' ? 'col-start-1 row-start-1' : 'invisible col-start-1 row-start-1'}>
+            Pause slideshow
+          </span>
+          <span className={label === 'Play slideshow' ? 'col-start-1 row-start-1' : 'invisible col-start-1 row-start-1'}>
+            Play slideshow
+          </span>
+        </span>
       </button>
       <button
         type="button"

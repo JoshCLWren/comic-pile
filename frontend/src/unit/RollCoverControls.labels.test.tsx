@@ -15,10 +15,14 @@ describe('Roll cover controls', () => {
     ] as const) {
       const button = screen.getByRole('button', { name })
       expect(button).toHaveTextContent(name)
+      expect(screen.getByText(name)).not.toHaveClass('invisible')
       fireEvent.click(button)
       expect(action).toHaveBeenCalledTimes(1)
     }
     rerender(<Controls {...props} isPlaying={false} isExplicitlyPaused />)
-    expect(screen.getByRole('button', { name: 'Play slideshow' })).toHaveTextContent('Play slideshow')
+    expect(screen.getByRole('button', { name: 'Play slideshow' })).toBeInTheDocument()
+    expect(screen.getByText('Play slideshow')).toHaveClass('col-start-1', 'row-start-1')
+    expect(screen.getByText('Play slideshow')).not.toHaveClass('invisible')
+    expect(screen.getByText('Pause slideshow')).toHaveClass('invisible')
   })
 })
