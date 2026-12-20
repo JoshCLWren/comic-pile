@@ -42,23 +42,6 @@ pub(super) fn drilldown_page(page: Option<i64>, page_size: Option<i64>) -> Resul
     Ok((page, page_size))
 }
 
-/// The creators operations, registered from their handlers (#6763).
-pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
-    utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(list_creators))
-        .routes(utoipa_axum::routes!(get_summaries))
-        .routes(utoipa_axum::routes!(get_comparison))
-        .routes(utoipa_axum::routes!(get_discoveries))
-        .routes(utoipa_axum::routes!(get_team_chemistry))
-        .routes(utoipa_axum::routes!(get_detail))
-        .routes(utoipa_axum::routes!(get_series_issues))
-        .routes(utoipa_axum::routes!(get_metric_drilldown))
-        .routes(utoipa_axum::routes!(get_rating_distribution_drilldown))
-        .routes(utoipa_axum::routes!(get_role_drilldown))
-        .routes(utoipa_axum::routes!(get_series_drilldown))
-        .routes(utoipa_axum::routes!(affinity_handler::get_issue_affinity))
-}
-
 /// List the creators in the reader's library.
 #[utoipa::path(get, path = "/api/v2/creators", tag = "creators", operation_id = "creators_list",
     params(CreatorListQuery),

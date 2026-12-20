@@ -54,6 +54,23 @@ use drilldown_coverage::*;
 use drilldown_ratings::*;
 pub use handlers::*;
 
+/// The creators operations, registered from their handlers (#6763).
+pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
+    utoipa_axum::router::OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(handlers::list_creators))
+        .routes(utoipa_axum::routes!(handlers::get_summaries))
+        .routes(utoipa_axum::routes!(handlers::get_comparison))
+        .routes(utoipa_axum::routes!(handlers::get_discoveries))
+        .routes(utoipa_axum::routes!(handlers::get_team_chemistry))
+        .routes(utoipa_axum::routes!(handlers::get_detail))
+        .routes(utoipa_axum::routes!(handlers::get_series_issues))
+        .routes(utoipa_axum::routes!(handlers::get_metric_drilldown))
+        .routes(utoipa_axum::routes!(handlers::get_rating_distribution_drilldown))
+        .routes(utoipa_axum::routes!(handlers::get_role_drilldown))
+        .routes(utoipa_axum::routes!(handlers::get_series_drilldown))
+        .routes(utoipa_axum::routes!(affinity_handler::get_issue_affinity))
+}
+
 use creator_credits::{CREDIT_SOURCE_COLUMNS, CV_CREDIT_ARRAYS};
 
 use crate::{
