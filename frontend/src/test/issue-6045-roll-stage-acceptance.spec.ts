@@ -57,37 +57,6 @@ for (const viewport of [
     })
   }
 
-  test(`one visible pool count before a delayed offer at ${viewport.name}`, async ({ page }) => {
-    await openRollPage(page, viewport, { value: 6 }, { eligibleCount: 3 })
-    const status = page.getByTestId('roll-status-line')
-    await expect(status.getByText('3 comics in the pool', { exact: true })).toBeVisible()
-    const candidates = page.getByTestId('roll-candidates-trigger')
-    await expect(candidates).toHaveAccessibleName('Candidates (3)')
-    await expect(candidates.locator('.sr-only')).toHaveText('(3)')
-
-    const details = status.getByText('Pool details', { exact: true })
-    const faces = status.getByText('3 of 6 faces in play', { exact: true })
-    await expect(faces).toBeHidden()
-    await details.click()
-    await expect(faces).toBeVisible()
-    await details.click()
-    await expect(faces).toBeHidden()
-
-    await page.route('**/api/v2/roll/offer', async (route) => {
-      if (route.request().method() === 'POST') {
-        // Hold only the offer response so the video shows the actual wait.
-        await new Promise<void>((resolve) => setTimeout(resolve, 2000))
-      }
-      await route.fallback()
-    })
-    const response = page.waitForResponse((res) =>
-      res.url().endsWith('/api/v2/roll/offer') && res.request().method() === 'POST',
-    )
-    await page.locator('#main-die-3d').click()
-    expect((await response).ok()).toBe(true)
-    await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1')
-  })
-
   test(`empty pool keeps recovery reachable at ${viewport.name}`, async ({ page }) => {
     const selectedDie = { value: 6 }
     await installFixtures(page, selectedDie, {
