@@ -236,25 +236,37 @@ class TestDeterminismGuardTests(unittest.TestCase):
     def test_required_ci_wiring(self) -> None:
         """CI runs this guard's tests and the guard on candidate and head."""
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        action = (
+            ROOT / ".github" / "actions" / "test-determinism-guard" / "action.yml"
+        ).read_text(encoding="utf-8")
+        summary_action = (
+            ROOT / ".github" / "actions" / "ci-summary" / "action.yml"
+        ).read_text(encoding="utf-8")
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)
 
         self.assertIn("  test-determinism-guard:\n", workflow)
         self.assertIn("test-determinism-guard", needs_line)
-        self.assertIn('"${{ needs.test-determinism-guard.result }}"', summary)
         self.assertIn(
-            '[ "${{ needs.test-determinism-guard.result }}" != "success" ]',
+            "test_determinism_guard_result: ${{ needs.test-determinism-guard.result }}",
             summary,
         )
-        self.assertIn("python3 scripts/check_test_determinism.py\n", workflow)
-        self.assertIn('git archive "$HEAD_SHA"', workflow)
+        self.assertIn(
+            '"${{ inputs.test_determinism_guard_result }}"', summary_action
+        )
+        self.assertIn(
+            '[ "${{ inputs.test_determinism_guard_result }}" != "success" ]',
+            summary_action,
+        )
+        self.assertIn("python3 scripts/check_test_determinism.py\n", action)
+        self.assertIn('git archive "$HEAD_SHA"', action)
         self.assertIn(
             'python3 scripts/check_test_determinism.py --root "$head_tree"',
-            workflow,
+            action,
         )
         self.assertIn(
             "python3 -m unittest discover -s tests -p test_check_test_determinism.py",
-            workflow,
+            action,
         )
 
 

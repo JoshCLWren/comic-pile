@@ -1,0 +1,51 @@
+name: Frontend Unit Tests
+description: CI steps for the frontend-unit-tests job in ci.yml
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+
+    - name: Enable repository pnpm version
+      shell: bash
+      run: corepack enable
+
+    - name: Resolve pnpm store path
+      id: pnpm-store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore pnpm store
+      uses: actions/cache@v5
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-store-${{ runner.os }}-
+
+    - name: Install frontend dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile --filter frontend
+
+    - name: Download shard reports
+      uses: actions/download-artifact@v8
+      with:
+        pattern: vitest-blob-${{ github.sha }}-*
+        path: frontend/.vitest-reports
+        merge-multiple: true
+
+    - name: Merge shard test reports
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$(find frontend/.vitest-reports -name 'blob-*.json' | wc -l)" -eq 3
+        pnpm --filter frontend exec vitest run --merge-reports=.vitest-reports
+
+    - name: Run frontend script audits
+      shell: bash
+      run: >-
+        pnpm --filter frontend run test:style-audit &&
+        pnpm --filter frontend run test:sitemap &&
+        pnpm --filter frontend run test:seo-launch &&
+        pnpm --filter frontend run audit:style

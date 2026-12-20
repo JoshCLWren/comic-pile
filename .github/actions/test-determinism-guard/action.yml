@@ -1,0 +1,22 @@
+name: Test Determinism Guard
+description: CI steps for the test-determinism-guard job in ci.yml
+runs:
+  using: composite
+  steps:
+    - name: Test test-determinism guard
+      shell: bash
+      run: python3 -m unittest discover -s tests -p test_check_test_determinism.py
+    - name: Check effective candidate tree
+      shell: bash
+      run: python3 scripts/check_test_determinism.py
+    - name: Check exact pull request head
+      if: github.event_name == 'pull_request'
+      env:
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      shell: bash
+      run: |
+        set -Eeuo pipefail
+        head_tree="$RUNNER_TEMP/test-determinism-head"
+        mkdir -p "$head_tree"
+        git archive "$HEAD_SHA" | tar -x -C "$head_tree"
+        python3 scripts/check_test_determinism.py --root "$head_tree"

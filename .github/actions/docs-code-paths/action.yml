@@ -1,0 +1,26 @@
+name: Docs Code Paths
+description: CI steps for the docs-code-paths job in ci.yml
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: "24"
+    - name: Unit-test the doc path checker
+      shell: bash
+      run: node --test scripts/check_doc_code_paths.test.mjs
+    - name: Check Markdown code-path references
+      shell: bash
+      run: node scripts/check_doc_code_paths.mjs
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.14"
+    - uses: astral-sh/setup-uv@v7
+      with:
+        enable-cache: true
+    - name: Unit-test the agent-context guard
+      shell: bash
+      run: uv run --frozen python -m pytest -q --no-cov tests/test_agent_context.py
+    - name: Check agent instruction budgets, duplication and frozen changelog
+      shell: bash
+      run: uv run --frozen python scripts/check_agent_context.py --base origin/main
