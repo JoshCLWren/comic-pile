@@ -660,9 +660,9 @@ export default function RollPage() {
                   <span aria-hidden="true" className="text-xs">
                     &larr;
                   </span>
-                  Back to queue
+                  Go to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance />
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} />
                 {actions.rerollPresentation && (
                   <RerollDieOverlay
                     sides={actions.rerollPresentation.sides}

@@ -25,6 +25,8 @@ interface RatingViewProps {
    * keeps the normal padding so the workspace geometry never changes.
    */
   phoneBackClearance?: boolean
+  /** Opens the existing manual series picker from the result's Manage menu. */
+  onOpenOverride?: () => void
 }
 
 export function RatingView({
@@ -34,6 +36,7 @@ export function RatingView({
   alreadyRead = false,
   embedded = false,
   phoneBackClearance = false,
+  onOpenOverride,
 }: RatingViewProps) {
   const {
     activeRatingThread,
@@ -95,6 +98,7 @@ export function RatingView({
             onResetDice={data.onResetDice}
             rerollIsPending={rerollIsPending}
             onCancel={onCancel}
+            onOpenOverride={onOpenOverride}
           />
 
           <OptionalReadingCards
