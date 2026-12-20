@@ -287,6 +287,11 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await page.getByTestId('main-die-3d').click()
       await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
+      // A fresh rating starts empty (#7506): pick the pre-#7506 default (3.0)
+      // so the threshold branch this scroll test was built against still holds.
+      await page.locator('#rating-input').press('ArrowLeft')
+      await page.locator('#rating-input').press('ArrowLeft')
+      await expect(page.getByTestId('save-and-continue')).toBeEnabled()
 
       // Populated optional Rate detail makes the workspace taller than the
       // viewport so the desktop bounded scroller (and #root on mobile) can
@@ -339,6 +344,11 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
     await expect(page.getByTestId('roll-stage')).toBeVisible()
     await page.getByTestId('main-die-3d').click()
     await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
+    // A fresh rating starts empty (#7506): pick the pre-#7506 default (3.0)
+    // so the threshold branch this scroll test was built against still holds.
+    await page.locator('#rating-input').press('ArrowLeft')
+    await page.locator('#rating-input').press('ArrowLeft')
+    await expect(page.getByTestId('save-and-continue')).toBeEnabled()
 
     await openReadingOrder(page)
     const scrolled = await scrollRateWorkspace(page)

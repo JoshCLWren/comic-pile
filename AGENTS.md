@@ -4,26 +4,27 @@ Guidelines for AI agents. Mechanical rules live in executable checks. Run the
 checks. This file does not repeat their rules. Keep this file to dispatch rules
 and judgment calls that no check can make.
 
+## Start-to-handoff checklist
+
+Follow [docs/WORKER_HANDOFF_CHECKLIST.md](docs/WORKER_HANDOFF_CHECKLIST.md) from
+your first edit to your final handoff. It is self-contained: no Rotisserie
+checkout or local skill is required reading. Record your claim path (controller
+reservation or your own unique `agent:*` label; a label is not a lease), reread
+ownership and head before editing and pushing, and stop with `unknown` on
+conflict. Publish only with truthful stage/owner and `via:*` labels matching the
+commit `Model:` trailer, standalone `Closes #N` only for full closure (else
+`Part of #N.`), real 390px/1440px recordings at the reviewed SHA for visual work,
+and a receipt naming the exact blocker and next owner.
+
 ## Operating rules
 
-- **High ownership.** If you find a bug, fix it. Never label a failure
-  "pre-existing" and move on. Add a regression test.
-- **Never skip, disable, or weaken tests.** Fix the test or the code. Never
-  bypass hooks (`--no-verify`) or suppress lints.
+- **High ownership.** If you find a bug, fix it. Never label a failure "pre-existing" and move on. Add a regression test.
+- **Never skip, disable, or weaken tests.** Fix the test or the code. Never bypass hooks (`--no-verify`) or suppress lints.
 - **PR feedback is done only when pushed.** Edit → verify → commit → push.
-- **Do not create GitHub issues, sub-issues, or split work into new tickets**
-  without an explicit interactive owner instruction. Record out-of-scope
-  discoveries in the existing issue/PR handoff. A failing `main` check is not a
-  new issue.
+- **Do not create GitHub issues, sub-issues, or split work into new tickets** without an explicit interactive owner instruction. Record out-of-scope
+  discoveries in the existing issue/PR handoff. A failing `main` check is not a new issue.
 - **Do not use CI as a local debugger.** Reproduce and fix locally first.
-- **Verify the console before you trust it.** The installed `baste` is a build
-  of the Rotisserie checkout at install time, not a live view. Before you
-  believe any `baste` error, hang or rejected argument, check the build's
-  provenance (`baste --version`, and the install check in `baste doctor`). A
-  build that cannot say what it came from is stale. Refresh with
-  `git -C <rotisserie> checkout main && git -C <rotisserie> pull --ff-only` and
-  `uv tool install --reinstall --offline <rotisserie>`. A stale build is not
-  factory state. Leave that checkout clean on `main`. Run lanes in worktrees.
+- **Verify the console before you trust it.** The installed `baste` is a build of the Rotisserie checkout at install time, not a live view: before believing any error, hang or rejected argument, check the build's provenance (`baste --version`, and the install check in `baste doctor`); a build that cannot say what it came from is stale. Refresh with `git -C <rotisserie> checkout main && git -C <rotisserie> pull --ff-only` and `uv tool install --reinstall --offline <rotisserie>`, leave that checkout clean on `main`, and run lanes in worktrees.
 - Open PRs ready for review. Open a draft only when the user asks.
 
 ## Read before you start
@@ -45,12 +46,10 @@ factory scripts here. Local sessions get them from Rotisserie's overlay.
 `python3 scripts/agent_check.py` selects and runs the required checks for the files you
 changed. Add `--dry-run` to see the commands, `--staged` for the index.
 
-- Python: `ruff check .` and `ty check --error-on-warning` with **no path
-  arguments**, then `bash scripts/lint.sh`.
+- Python: `ruff check .` and `ty check --error-on-warning` with **no path arguments**, then `bash scripts/lint.sh`.
 - Rust: `cargo fmt --all`, then `bash scripts/check-rust-factory-prepush.sh`.
 - Frontend: `pnpm --dir frontend run lint`, `typecheck`, then `build`.
-- Tests: run only the files or cases covering the change. Do not run bare
-  `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
+- Tests: run only the files or cases covering the change. Do not run bare `pytest`, `pnpm test`, `cargo test --workspace`, or coverage locally.
 - Re-run after every later edit. A green run is stale as soon as sources change.
 
 Whole-repo Ruff/ty are required even though `scripts/lint.sh` does not run them.
@@ -80,8 +79,7 @@ derives the operation catalog in memory from
 `docs/api/route-fragments/*.json` plus the residual
 `docs/api/route-catalogue-baseline.json`.
 
-`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes
-publish after merge from the release ledger. A publication delay never blocks an
+`docs/changelog.md` and `docs/changelog.d/` are frozen provenance. Release notes publish after merge from the release ledger. A publication delay never blocks an
 implementation PR.
 
 ## Lint changes
@@ -91,8 +89,7 @@ A green comparison against old debt cannot establish zero findings. Run the comm
 
 ## Design for parallel work
 
-Many agents work this repository at once. A change that every branch must make
-in one shared file can cause a merge conflict. Question the sharing before you
+Many agents work this repository at once. A change that every branch must make in one shared file can cause a merge conflict. Question the sharing before you
 add coordination. Prefer these options, in this order:
 
 1. Eliminate the redundant copy.
@@ -101,12 +98,8 @@ add coordination. Prefer these options, in this order:
 4. Distribute it into one file per area in a discoverable directory.
 5. Coordinate (locks, ordering, owners) only when none of these work.
 
-Success is collisions that never happen, not better ways to resolve them.
-Worked examples:
-[lint exemptions](https://github.com/JoshCLWren/comic-pile/issues/6891), [E2E inventory](https://github.com/JoshCLWren/comic-pile/issues/6892),
-[route debt baselines](https://github.com/JoshCLWren/comic-pile/issues/6893), [threads route fragment](https://github.com/JoshCLWren/comic-pile/issues/6894),
-[route registration](https://github.com/JoshCLWren/comic-pile/issues/6895), [ingress tests](https://github.com/JoshCLWren/comic-pile/issues/6896),
-[frontend query keys and cache effects](https://github.com/JoshCLWren/comic-pile/issues/6897).
+Success is collisions that never happen. Worked examples:
+[lint](https://github.com/JoshCLWren/comic-pile/issues/6891), [E2E](https://github.com/JoshCLWren/comic-pile/issues/6892), [route debt](https://github.com/JoshCLWren/comic-pile/issues/6893), [threads fragment](https://github.com/JoshCLWren/comic-pile/issues/6894), [route registration](https://github.com/JoshCLWren/comic-pile/issues/6895), [ingress](https://github.com/JoshCLWren/comic-pile/issues/6896), [query keys](https://github.com/JoshCLWren/comic-pile/issues/6897).
 
 ## API version is not implementation language
 
@@ -124,8 +117,7 @@ the evidence and Muse guidance in `docs/PRODUCT_ACCEPTANCE_PROTOCOL.md`.
 Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
 `native/roll-service`. Do not recreate `app/`, `comic_pile/` or `alembic/`.
 
-- Handlers validate, authorize and delegate. Domain modules own rules and
-  transactions. SQL stays behind shared helpers in `native/roll-service/src/db.rs`.
+- Handlers validate, authorize and delegate. Domain modules own rules and transactions. SQL stays behind shared helpers in `native/roll-service/src/db.rs`.
 - Read PostgreSQL `int4` as `i32` (or `::bigint` in SQL). Never use
   `row.get::<i64>` on an `int4` column.
 - Bound request-supplied counts and ranges. Use checked arithmetic before you
@@ -139,6 +131,16 @@ Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
 
 Do not require numeric per-route SQL budgets or `pg_stat_statements` proof. That
 program is canceled. Profile a demonstrated slow query and add a focused test.
+
+### Database defaults
+
+Read [docs/DATABASE_DEFAULTS_ADR.md](docs/DATABASE_DEFAULTS_ADR.md) before a
+migration or SQL change. No JSON for queried data or id lists; every id column is
+a real FK with explicit `ON DELETE` and a leading index; reader queries must be
+index-path with `enable_seqscan = off`; every growing table needs retention.
+Exemptions are schema comments only: `external-id` for provider ids, `legacy: #N`
+for an open fix issue. Pre-merge: typed column and default, FK + index, no
+JSON-key predicate, purge plan.
 
 ## Frontend judgment rules
 
@@ -190,11 +192,8 @@ and stores no token value in any file.
 
 ## Deployed route summary
 
-Vercel routes every `/api` request to the one Rust function
-(`api/native_api.rs`) via the static catch-all in `vercel.json`. API version
-is not implementation language. `scripts/route_inventory.mjs`
-(`deriveInventory`) derives the per-operation catalog in memory from
-`docs/api/route-fragments/*.json` plus
-`docs/api/route-catalogue-baseline.json`. The live census
-(`scripts/generate_live_route_census.mjs --check`) derives owners/consumers
-from the real router. There is no generated inventory to refresh.
+Vercel routes every `/api` request to the one Rust function (`api/native_api.rs`)
+via the static catch-all in `vercel.json`; Axum owns routing. The operation
+catalog is derived in memory from `docs/api/route-fragments/*.json` plus
+`docs/api/route-catalogue-baseline.json`; the live census derives owners and
+consumers from the real router. No generated inventory exists to refresh.

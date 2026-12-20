@@ -113,6 +113,11 @@ describe('RatingView initial preview', () => {
     expect(computePredictedDie(20, 5.0)).toBe(12)
   })
 
+  it('computePredictedDie keeps the current die when no rating is picked', () => {
+    expect(computePredictedDie(20, null)).toBe(20)
+    expect(computePredictedDie(6, null)).toBe(6)
+  })
+
   it('computePredictedDie handles boundaries', () => {
     expect(computePredictedDie(4, 3.0)).toBe(6)
     expect(computePredictedDie(2, 4.0)).toBe(2)

@@ -42,7 +42,8 @@ export interface RatingViewData {
   activeRatingThread: RatingThread | null
   currentDie: number
   rolledResult: number | null
-  rating: number
+  /** The reader's pick; null until they choose a value for this rating. */
+  rating: number | null
   predictedDie: number
   errorMessage: string
   rateIsPending: boolean
