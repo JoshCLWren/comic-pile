@@ -125,6 +125,9 @@ function enterPendingRating(overrides: Partial<PendingSeed> = {}) {
   if (currentUnmount) remount()
 }
 function setRating(value: string) {
+  // SAFETY: the label query resolves the single rating slider rendered by
+  // ComicIssueRatingSlider as an <input>; the assertion exposes the input's
+  // value/dataset, which the HTMLElement returned by the query does not have.
   const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
   // #7506: an empty rating renders the range at its keyboard seed
   // (RATING_THRESHOLD = 4.0), and React's value tracker drops a change to the

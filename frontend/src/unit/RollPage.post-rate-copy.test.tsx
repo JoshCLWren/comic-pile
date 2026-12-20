@@ -192,6 +192,9 @@ afterEach(() => {
 
 describe('RollPage post-rate copy prompt', () => {
   function pickRating(value = '4') {
+    // SAFETY: the label query resolves the single rating slider rendered by
+    // ComicIssueRatingSlider as an <input>; the assertion exposes the input's
+    // value/dataset, which the HTMLElement returned by the query does not have.
     const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
     // #7506: the empty rating seeds the range at RATING_THRESHOLD (4.0), so
     // React ignores a change to the value it already rendered. Nudge off the
