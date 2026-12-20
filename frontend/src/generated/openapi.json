@@ -116,6 +116,10 @@
               "null"
             ]
           },
+          "discards_unstarted_adoption": {
+            "description": "True when this whole-list End would discard an unstarted personal\nadoption instead of creating a reversible stop.",
+            "type": "boolean"
+          },
           "issue_scoped_count": {
             "format": "int32",
             "type": "integer"
@@ -181,6 +185,7 @@
           "list_name",
           "mode",
           "scope_hash",
+          "discards_unstarted_adoption",
           "affected_series_count",
           "unread_issue_count",
           "whole_series_count",
@@ -26781,6 +26786,7 @@
         "x-comicpile-native-v2": true
       },
       "post": {
+        "description": "Unstarted personal adoptions are discarded (204). Started adoptions, branch\nEnds, and manual lists create a reversible stop (200).",
         "operationId": "reading_list_abandonment_commit",
         "parameters": [
           {
@@ -26815,6 +26821,9 @@
             },
             "description": "Durable abandonment operation"
           },
+          "204": {
+            "description": "Unstarted personal adoption discarded"
+          },
           "400": {
             "description": "Invalid mode or anchor"
           },
@@ -26833,7 +26842,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Commit one atomic, reversible Reading List abandonment.",
+        "summary": "Commit one atomic Reading List abandonment.",
         "tags": [
           "reading-lists"
         ],

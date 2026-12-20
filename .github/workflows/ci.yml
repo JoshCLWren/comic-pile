@@ -223,6 +223,7 @@ jobs:
     # (which also resolves pytest/PyYAML for the checked tests), so this
     # job consumes no build image or ingress output and must not wait on
     # the Docker image build. Fork PRs run the same steps unprivileged.
+    # The same locked environment then runs every collected Python test.
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
@@ -232,6 +233,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/python-typecheck
+      - uses: ./.github/actions/python-tests
   frontend-unit-test-shards:
     name: Frontend Unit Tests (vitest shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
@@ -344,7 +346,8 @@ jobs:
     name: Docs code-path check
     # Part of the required CI Summary gate. Offline and deterministic: fails when current
     # Markdown docs cite repository code paths that no longer exist (see
-    # scripts/check_doc_code_paths.mjs). Runs on Node only. Runs on every event with no path filters.
+    # scripts/check_doc_code_paths.mjs). Runs on every event with no path filters.
+    # It also runs the pinned Vale STE check on Tier 1 text (#7434).
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -352,6 +355,22 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/docs-code-paths
+      # Pinned Vale for the Tier 1 STE text check (tools/vale, #7434). Keep
+      # vale_version and vale_sha256 in step with tools/vale/NOTICE;
+      # tests/test_ste_tier1_text.py enforces the match.
+      - name: Install pinned Vale for STE text checks
+        run: |
+          set -euo pipefail
+          vale_version=3.32.0
+          vale_sha256=2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252
+          curl -fsSL -o "$RUNNER_TEMP/vale.tar.gz" \
+            "https://github.com/vale-cli/vale/releases/download/v${vale_version}/vale_${vale_version}_Linux_64-bit.tar.gz"
+          printf '%s  %s\n' "$vale_sha256" "$RUNNER_TEMP/vale.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/vale.tar.gz" -C "$RUNNER_TEMP" vale
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/vale" --version
+      - name: Check Tier 1 text against the pinned STE style
+        run: uv run --frozen python -m pytest -q --no-cov tests/test_ste_tier1_text.py
   test-determinism-guard:
     name: Test Determinism Guard
     # Required on every event, including factory-only fast-path changes. Bans

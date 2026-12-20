@@ -1,6 +1,7 @@
 import type { DiceLaunchContext } from './diceTypes'
 import type { FaceRotation } from './diceProjection'
 import { SPIN_DURATION_MS } from './diceMotion'
+import { pendingMotionClock } from './diceThrowPending'
 
 /**
  * Continuous seeded throw motion (#7234). The launch context is created once
@@ -248,7 +249,8 @@ export function getThrowTumbleRotationVector(
   launch: DiceLaunchContext | null | undefined,
   initialVelocity?: RotationVector,
 ): RotationVector {
-  const time = Math.max(0, elapsedMs)
+  // After the budget the tumble coasts to rest instead of spinning on (#7413).
+  const time = pendingMotionClock(elapsedMs)
   const seed = resolveThrowSeed(launch)
   const startVelocity = initialVelocity ?? getThrowInitialVelocity(sides, launch)
   const cruise = seededCruiseVelocity(sides, seed)

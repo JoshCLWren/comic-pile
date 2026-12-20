@@ -12,6 +12,8 @@ mod store;
 use crate::{auth::AuthenticatedUser, db, queue, ApiError, AppState};
 use axum::{
     extract::{Path, State},
+    http::StatusCode,
+    response::IntoResponse,
     Json,
 };
 use serde::{Deserialize, Serialize};
@@ -74,6 +76,9 @@ pub struct AbandonmentPreview {
     pub mode: String,
     pub anchor_issue_id: Option<i32>,
     pub scope_hash: String,
+    /// True when this whole-list End would discard an unstarted personal
+    /// adoption instead of creating a reversible stop.
+    pub discards_unstarted_adoption: bool,
     pub affected_series_count: i32,
     pub unread_issue_count: i32,
     pub whole_series_count: i32,
@@ -180,6 +185,7 @@ fn preview_from_scope(
         mode: scope.mode,
         anchor_issue_id: scope.anchor_issue_id,
         scope_hash: scope.scope_hash,
+        discards_unstarted_adoption: scope.discards_unstarted_adoption,
     }
 }
 
@@ -215,7 +221,10 @@ pub async fn preview_abandonment(
     Ok(Json(preview_from_scope(list.id, list.name, scope)))
 }
 
-/// Commit one atomic, reversible Reading List abandonment.
+/// Commit one atomic Reading List abandonment.
+///
+/// Unstarted personal adoptions are discarded (204). Started adoptions, branch
+/// Ends, and manual lists create a reversible stop (200).
 #[utoipa::path(
     post,
     path = "/api/v2/reading-lists/{list_id}/abandonments",
@@ -225,6 +234,7 @@ pub async fn preview_abandonment(
     request_body = AbandonmentRequest,
     responses(
         (status = 200, description = "Durable abandonment operation", body = AbandonmentOperation),
+        (status = 204, description = "Unstarted personal adoption discarded"),
         (status = 400, description = "Invalid mode or anchor"),
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Reading List not found for this reader"),
@@ -237,16 +247,19 @@ pub async fn commit_abandonment(
     user: AuthenticatedUser,
     Path(list_id): Path<i32>,
     Json(request): Json<AbandonmentRequest>,
-) -> Result<Json<AbandonmentOperation>, ApiError> {
+) -> Result<axum::response::Response, ApiError> {
     if list_id <= 0 {
         return Err(ApiError::NotFound("Reading List not found".to_string()));
     }
     let mut connection = db::checkout(&state).await?;
     let transaction = connection.transaction().await.map_err(db::query_error)?;
     queue::lock_queue(&transaction, user.id()).await?;
-    let operation = store::commit(&transaction, user, list_id, &request).await?;
+    let outcome = store::commit(&transaction, user, list_id, &request).await?;
     transaction.commit().await.map_err(db::query_error)?;
-    Ok(Json(operation))
+    match outcome {
+        store::CommitOutcome::Reversible(operation) => Ok(Json(*operation).into_response()),
+        store::CommitOutcome::Discarded => Ok(StatusCode::NO_CONTENT.into_response()),
+    }
 }
 
 /// List abandonment operations for one owned Reading List, newest first.

@@ -17,7 +17,7 @@ interface AbandonmentDialogProps {
   entries: CustomCBLEntry[]
   onClose: () => void
   /** Fired after a successful abandonment commit, before the dialog closes. */
-  onAbandoned?: () => void | Promise<void>
+  onAbandoned?: (discarded: boolean) => void | Promise<void>
 }
 
 type DialogStage = 'anchor' | 'preview' | 'committing' | 'done'
@@ -52,14 +52,15 @@ export default function AbandonmentDialog({
   const commit = useMutation({
     mutationFn: (payload: AbandonmentRequest) =>
       customCBLApi.commitAbandonment(listId, payload),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      const discarded = result == null
       setCommitError(null)
       await invalidateAfterAbandonment(queryClient, listId)
       setStage('done')
       // The commit is durable and idempotent: leave the confirmation instead
       // of exposing an enabled second submit for the same operation.
       try {
-        await onAbandoned?.()
+        await onAbandoned?.(discarded)
       } finally {
         onClose()
       }
@@ -131,11 +132,13 @@ export default function AbandonmentDialog({
       ? '1 unread issue'
       : `${preview?.unread_issue_count ?? 0} unread issues`
 
+  const isDiscard = preview?.discards_unstarted_adoption === true
+
   return (
     <ConfirmDialog
       isOpen={isOpen}
-      title={mode === 'whole_list' ? 'Abandon remaining list' : 'Abandon downstream branch'}
-      confirmLabel={isPending ? 'Abandoning…' : 'Abandon'}
+      title={isDiscard ? 'Remove unstarted list' : (mode === 'whole_list' ? 'Abandon remaining list' : 'Abandon downstream branch')}
+      confirmLabel={isPending ? (isDiscard ? 'Removing…' : 'Abandoning…') : (isDiscard ? 'Remove' : 'Abandon')}
       cancelLabel="Cancel"
       isPending={isPending}
       error={commitError || previewError}
@@ -180,18 +183,33 @@ export default function AbandonmentDialog({
 
         {hasPreview && (
           <div className="space-y-3">
-            <p className="text-sm text-[var(--theme-text-primary)]">
-              Abandoning <strong>{listName}</strong> will stop reading{' '}
-              <strong>{seriesLine}</strong> and drop <strong>{issueLine}</strong>.
-            </p>
-            {otherLists.length > 0 && (
+            {isDiscard ? (
+              <>
+                <p className="text-sm text-[var(--theme-text-primary)]">
+                  <strong>{listName}</strong> has not been started. Removing it will
+                  take this unstarted adoption out of Following and clean up its
+                  unused adoption data. Reading history is preserved.
+                </p>
+                <p className="text-sm text-[var(--theme-text-muted)]">
+                  This removes <strong>{issueLine}</strong> across{' '}
+                  <strong>{seriesLine}</strong> only when they were created for this
+                  adoption and are still unused.
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-[var(--theme-text-primary)]">
+                Abandoning <strong>{listName}</strong> will stop reading{' '}
+                <strong>{seriesLine}</strong> and drop <strong>{issueLine}</strong>.
+              </p>
+            )}
+            {!isDiscard && otherLists.length > 0 && (
               <p className="text-sm text-[var(--theme-text-muted)]">
                 {otherLists.length} other list(s) keep these series{' '}
                 {otherLists.map((list) => list.name).join(', ')}; shared commitments are
                 protected by default.
               </p>
             )}
-            {!otherLists.length && (
+            {!isDiscard && !otherLists.length && (
               <p className="text-sm text-[var(--theme-text-muted)]">
                 No other personal list shares these series; shared commitments are
                 protected by default.

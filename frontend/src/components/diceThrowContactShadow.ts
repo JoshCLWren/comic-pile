@@ -36,11 +36,27 @@ export function renderThrowContactShadow(
   }
   if (!Number.isFinite(supportY)) return
   const width = Math.max(26, (right - left) * viewport.w * 0.24)
-  const opacity = progress <= THROW_CONTACT_PROGRESS
-    ? (progress - 0.12) / (THROW_CONTACT_PROGRESS - 0.12)
-    : (0.9 - progress) / (0.9 - THROW_CONTACT_PROGRESS)
+  const opacity = throwContactShadowOpacity(progress)
   shadow.style.width = `${width}px`
   shadow.style.opacity = String(opacity)
   shadow.style.transform = `translate3d(${supportX * viewport.w / 2 - width / 2}px, ${-supportY * viewport.h / 2 - 4}px, 0)`
   shadow.hidden = false
+}
+
+const SHADOW_START = 0.12
+const SHADOW_HOLD_END = 0.52
+const SHADOW_END = 0.9
+
+/**
+ * Shadow strength over the landing (#7414). It darkens fast as the die closes
+ * on the table, holds while the die leaves it, then fades during the settle.
+ * The die rises away from a fixed dark mark, so the eye reads the rebound.
+ */
+export function throwContactShadowOpacity(progress: number): number {
+  if (progress <= SHADOW_START || progress >= SHADOW_END) return 0
+  if (progress <= THROW_CONTACT_PROGRESS) {
+    return ((progress - SHADOW_START) / (THROW_CONTACT_PROGRESS - SHADOW_START)) ** 2
+  }
+  if (progress <= SHADOW_HOLD_END) return 1
+  return (SHADOW_END - progress) / (SHADOW_END - SHADOW_HOLD_END)
 }
