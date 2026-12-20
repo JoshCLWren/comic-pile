@@ -1,4 +1,4 @@
-import { queryKeys } from '../../query/queryKeys'
+import { queryKeys } from './queryKeys'
 import { defineKeySamples } from './defineKeySamples'
 
 export default defineKeySamples(queryKeys.readingOrders, {

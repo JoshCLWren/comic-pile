@@ -26,8 +26,8 @@ import {
   markRollSilentRefresh,
 } from '../query/rollCacheEffects'
 import { queryKeys } from '../query/queryKeys'
-import { recordAreaKeys } from './queryKeyGoldens/recordAreaKeys'
-import type { SampledKeys } from './queryKeyGoldens/defineKeySamples'
+import { recordAreaKeys } from './recordAreaKeys'
+import type { SampledKeys } from '../query/defineKeySamples'
 import type { RateResponsePayload, Thread } from '../types'
 import type { CustomCBL } from '../services/api-custom-cbl'
 
@@ -64,20 +64,21 @@ function queryKeyOf(value: unknown): readonly unknown[] | undefined {
   return Array.isArray(key) ? key : undefined
 }
 
-const keySampleModules = import.meta.glob<SampledKeys>('./queryKeyGoldens/*.samples.ts', {
+const keySampleModules = import.meta.glob<SampledKeys>('../query/*.samples.ts', {
   eager: true,
   import: 'default',
 })
 const keySamplesByArea = new Map(
   Object.entries(keySampleModules).map(([path, sampled]) => [
-    path.replace('./queryKeyGoldens/', '').replace('.samples.ts', ''),
+    path.replace('../query/', '').replace('.samples.ts', ''),
     sampled,
   ]),
 )
 
 // Expected keys come from walking `queryKeys` (#7423). Each area keeps its sample
-// calls in `queryKeyGoldens/<area>.samples.ts` and its golden keys in
-// `queryKeyGoldens/<area>.keys.json`, so a new area or key needs no edit here.
+// calls in `src/query/<area>.samples.ts` and its golden keys in
+// `src/query/<area>.keys.json`, beside its `*Keys.ts` module, so a new area
+// or key needs no edit here.
 // Run vitest with `-u` to write a golden file for a new or changed key, then
 // review the golden diff like any other change.
 describe('canonical query keys', () => {
@@ -94,7 +95,7 @@ describe('canonical query keys', () => {
     const recorded = recordAreaKeys(keys, keySamplesByArea.get(area))
     expect(recorded.unsampled).toEqual([])
     expect(recorded.unknownSamples).toEqual([])
-    await expect(recorded.golden).toMatchFileSnapshot(`./queryKeyGoldens/${area}.keys.json`)
+    await expect(recorded.golden).toMatchFileSnapshot(`../query/${area}.keys.json`)
   })
 
   // Regression (#6897 repair): the ComicVine series search keeps its historical

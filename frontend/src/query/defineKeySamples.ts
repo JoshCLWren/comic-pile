@@ -1,7 +1,7 @@
 /**
  * Sample calls for the parameterized query keys of one area (#7423).
  *
- * Each `<area>.samples.ts` file in this directory names the calls that pin
+ * Each `<area>.samples.ts` file beside the `*Keys.ts` modules names the calls that pin
  * the keys of one `queryKeys` area. The type requires one or more
  * sample calls for every member that takes arguments, so a new parameterized
  * key does not compile until it has a sample. `queryCacheContract.test.ts` walks
@@ -20,15 +20,24 @@ export type ParameterizedMember<Area> = {
   [Member in keyof Area]-?: ParameterizedMemberOf<Area, Member>
 }[keyof Area] & string
 
-/** One or more sample calls for every parameterized member of an area. */
-export type KeySamples<Area> = Record<ParameterizedMember<Area>, readonly ((keys: Area) => QueryKey)[]>
+/** One sample call that builds a key from the area. */
+export type KeySample<Area> = (keys: Area) => QueryKey
+
+/**
+ * One or more sample calls for every parameterized member of an area. The
+ * tuple type rejects an empty list, so no member counts as sampled without a call.
+ */
+export type KeySamples<Area> = Record<
+  ParameterizedMember<Area>,
+  readonly [KeySample<Area>, ...KeySample<Area>[]]
+>
 
 /** The keys that the sample calls of one area produce, by member name. */
 export type SampledKeys = ReadonlyMap<string, readonly QueryKey[]>
 
 export function defineKeySamples<Area extends object>(area: Area, samples: KeySamples<Area>): SampledKeys {
   const sampled = new Map<string, readonly QueryKey[]>()
-  const entries: [string, readonly ((keys: Area) => QueryKey)[]][] = Object.entries(samples)
+  const entries: [string, readonly KeySample<Area>[]][] = Object.entries(samples)
   for (const [member, calls] of entries) {
     sampled.set(member, calls.map((call) => call(area)))
   }

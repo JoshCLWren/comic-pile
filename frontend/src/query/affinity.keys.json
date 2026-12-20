@@ -7,7 +7,9 @@
       [
         "affinity",
         12,
-        "<undefined>"
+        {
+          "$undefined": true
+        }
       ],
       [
         "affinity",

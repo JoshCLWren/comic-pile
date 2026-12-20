@@ -3,11 +3,11 @@
  *
  * A static key and a zero-argument key are recorded as they are. A member
  * that takes arguments is recorded once per sample call from the area's
- * `<area>.samples.ts` file. The golden text marks `undefined` explicitly, so a
- * key that drops or adds an `undefined` slot still changes the golden file.
+ * `<area>.samples.ts` file. The golden text encodes every key losslessly, so
+ * two different keys never give the same golden text (see `encodeKeyValue`).
  */
 import type { QueryKey } from '@tanstack/react-query'
-import type { SampledKeys } from './defineKeySamples'
+import type { SampledKeys } from '../query/defineKeySamples'
 
 /** A `queryKeys` member: a static key or a function that builds one. */
 export type KeyMember = QueryKey | ((...args: never[]) => QueryKey)
@@ -26,7 +26,25 @@ export interface RecordedAreaKeys {
   readonly unknownSamples: readonly string[]
 }
 
-const UNDEFINED_MARKER = '<undefined>'
+/**
+ * Converts one key value into plain JSON with no loss.
+ *
+ * JSON has no `undefined`, `NaN` or `Infinity`, so each one becomes a tagged
+ * object, for example `{ "$undefined": true }`. A real object key that starts
+ * with `$` gets one more `$`. So a real object can never look like a tag, and
+ * strings are never changed. Two different keys always give different text.
+ */
+export function encodeKeyValue(value: unknown): unknown {
+  if (value === undefined) return { $undefined: true }
+  if (typeof value === 'number' && !Number.isFinite(value)) return { $number: String(value) }
+  if (Array.isArray(value)) return value.map(encodeKeyValue)
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key.startsWith('$') ? `$${key}` : key, encodeKeyValue(item)]),
+    )
+  }
+  return value
+}
 
 function isStaticKey(member: KeyMember): member is QueryKey {
   return Array.isArray(member)
@@ -48,10 +66,6 @@ export function recordAreaKeys(area: KeyArea, sampled: SampledKeys | undefined):
     }
   }
   const unknownSamples = [...(sampled?.keys() ?? [])].filter((member) => !recorded.has(member))
-  const golden = JSON.stringify(
-    Object.fromEntries(recorded),
-    (_member, value) => (value === undefined ? UNDEFINED_MARKER : value),
-    2,
-  )
+  const golden = JSON.stringify(encodeKeyValue(Object.fromEntries(recorded)), null, 2)
   return { golden: `${golden}\n`, unsampled, unknownSamples }
 }
