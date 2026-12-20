@@ -41,7 +41,7 @@ declare global {
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve: () => void = () => undefined
   const promise = new Promise<void>((settle) => {
-    resolve = settle
+    resolve = () => settle()
   })
   return { promise, resolve }
 }
