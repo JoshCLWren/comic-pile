@@ -70,10 +70,7 @@ async fn catalog_linked_copy_is_the_same_comic() {
     );
     assert!(issue_ids(&body, "upcoming_issues").is_empty(), "{body:?}");
     assert_eq!(body["coverage"]["rated_issues_total"], 1, "{body:?}");
-    assert_eq!(
-        body["coverage"]["read_unrated_issues_total"], 0,
-        "{body:?}"
-    );
+    assert_eq!(body["coverage"]["read_unrated_issues_total"], 0, "{body:?}");
 }
 
 /// #7630: one issue is one row. An unread issue that already carries a rating
