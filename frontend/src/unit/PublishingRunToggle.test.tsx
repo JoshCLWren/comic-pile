@@ -69,7 +69,7 @@ describe('PublishingRunToggle (#6795)', () => {
   })
 
   it('marks the run finished with only that field and refreshes Roll eligibility', async () => {
-    queryClient.setQueryData(queryKeys.roll.eligibleIssueIds(), { issue_ids: [] })
+    queryClient.setQueryData(queryKeys.roll.eligibleIssueIdsAll(), { issue_ids: [] })
     renderToggle(false)
 
     const checkbox = screen.getByRole('checkbox', { name: 'This series has finished publishing' })
@@ -81,7 +81,7 @@ describe('PublishingRunToggle (#6795)', () => {
     fireEvent.click(checkbox)
 
     await waitFor(() => {
-      expect(queryClient.getQueryState(queryKeys.roll.eligibleIssueIds())?.isInvalidated).toBe(true)
+      expect(queryClient.getQueryState(queryKeys.roll.eligibleIssueIdsAll())?.isInvalidated).toBe(true)
     })
     const patches = ledger.requests().filter((request) => `${request.method} ${request.path}` === PATCH)
     expect(patches).toHaveLength(1)

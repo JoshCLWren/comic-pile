@@ -61,12 +61,5 @@ export const authRoutes: readonly RouteDeclaration[] = [
       title: `Try the demo — ${APP_TITLE}`,
       description: UTILITY_DESCRIPTION,
     },
-    nav: {
-      group: 'account',
-      label: 'Public demo',
-      icon: 'demo',
-      ariaLabel: 'Public demo page',
-      order: 4,
-    },
   },
 ]

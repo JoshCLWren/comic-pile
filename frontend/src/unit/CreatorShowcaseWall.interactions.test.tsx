@@ -153,43 +153,43 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     vi.useFakeTimers()
     renderWall(makeShowcase([SCENE_A, SCENE_B]))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
     act(() => {
       vi.advanceTimersByTime(14999)
     })
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     act(() => {
       vi.advanceTimersByTime(1)
     })
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
   })
 
   it('supports rapid next/previous and manual advance while explicitly paused', async () => {
     vi.useFakeTimers()
     renderWall(makeShowcase([SCENE_A, SCENE_B, SCENE_C]))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
     fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator C' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator C' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Previous creator' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause slideshow' }))
     act(() => {
       vi.advanceTimersByTime(30000)
     })
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator C' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator C' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Play slideshow' })).toBeInTheDocument()
   })
 
@@ -203,20 +203,20 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     act(() => {
       vi.advanceTimersByTime(30000)
     })
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     fireEvent.mouseLeave(wall)
     act(() => {
       vi.advanceTimersByTime(15000)
     })
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
 
-    fireEvent.focus(screen.getByRole('link', { name: 'Creator B' }))
+    fireEvent.focus(screen.getByRole('button', { name: 'Next creator' }))
     act(() => {
       vi.advanceTimersByTime(30000)
     })
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
-    fireEvent.blur(screen.getByRole('link', { name: 'Creator B' }))
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
+    fireEvent.blur(screen.getByRole('button', { name: 'Next creator' }))
   })
 
   it('uses immediate atomic swaps under reduced motion and still allows manual navigation', async () => {
@@ -224,16 +224,16 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     mockMatchMedia((query) => query === '(prefers-reduced-motion: reduce)')
     renderWall(makeShowcase([SCENE_A, SCENE_B]))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     expect(screen.getByTestId('ambient-cover-canvas')).not.toHaveClass('creator-exhibit-enter')
 
     act(() => {
       vi.advanceTimersByTime(30000)
     })
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
     expect(screen.getByTestId('ambient-cover-canvas')).not.toHaveClass('creator-exhibit-enter')
   })
 
@@ -264,7 +264,7 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
       </QueryWrapper>,
     )
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
     act(() => {
       vi.advanceTimersByTime(15000)
@@ -293,13 +293,13 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     act(() => {
       vi.advanceTimersByTime(30000)
     })
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
     setVisibility('hidden')
     act(() => {
       vi.advanceTimersByTime(30000)
     })
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     setVisibility('visible')
 
     rerender(
@@ -321,13 +321,13 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
       vi.advanceTimersByTime(15000)
     })
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
   })
 
   it('resets the wall and staged art on account switch', async () => {
     const { rerender } = renderWall(makeShowcase([SCENE_A]))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
     rerender(
       <QueryWrapper>
@@ -340,16 +340,16 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
         </MemoryRouter>
       </QueryWrapper>,
     )
-    expect(screen.queryByRole('link', { name: 'Creator A' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Creator A' })).toBeNull()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
   })
 
   it('shows the ordinary backdrop with no caption when no creator qualifies', async () => {
     renderWall(makeShowcase([]))
     expect(screen.getByTestId('creator-showcase-wall')).toBeInTheDocument()
     expect(screen.queryByTestId('creator-showcase-meta')).toBeNull()
-    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByRole('group')).toBeNull()
     expect(screen.queryByTestId('ambient-cover-tile')).toBeNull()
     expect(screen.queryByTestId('ambient-cover-canvas')).toBeNull()
   })

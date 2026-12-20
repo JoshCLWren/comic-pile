@@ -18,23 +18,6 @@
     "roll",
     "silent-refresh-at"
   ],
-  "eligibleIssueIds": {
-    "samples": [
-      [
-        "roll",
-        "eligible-issue-ids",
-        []
-      ],
-      [
-        "roll",
-        "eligible-issue-ids",
-        [
-          3,
-          9
-        ]
-      ]
-    ]
-  },
   "eligibleIssueIdsAll": [
     "roll",
     "eligible-issue-ids"
@@ -74,5 +57,14 @@
   "lastRead": [
     "roll",
     "last-read"
-  ]
+  ],
+  "resultView": {
+    "samples": [
+      [
+        "roll",
+        "result-view",
+        401
+      ]
+    ]
+  }
 }
