@@ -204,8 +204,7 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
 
       // Optional Rate detail makes the workspace taller than 1440x900 so the
       // desktop bounded scroller (and #root on mobile) can hold a real offset.
-      await page.getByRole('button', { name: 'Show context' }).click()
-      await page.getByRole('button', { name: 'Show boundaries' }).click()
+      await page.getByRole('button', { name: 'Reading order' }).click()
 
       const scrolled = await scrollRateWorkspace(page)
       expect(scrolled.length, 'a Rate scroller moved').toBeGreaterThan(0)
@@ -253,8 +252,7 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
     await page.getByTestId('main-die-3d').click()
     await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
 
-    await page.getByRole('button', { name: 'Show context' }).click()
-    await page.getByRole('button', { name: 'Show boundaries' }).click()
+    await page.getByRole('button', { name: 'Reading order' }).click()
     const scrolled = await scrollRateWorkspace(page)
     expect(scrolled.length, 'a Rate scroller moved').toBeGreaterThan(0)
     expect(scrolled.some((offset) => offset > 0), 'the Rate workspace started off the top').toBe(true)
