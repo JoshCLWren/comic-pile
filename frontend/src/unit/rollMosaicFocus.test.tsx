@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { parse } from 'postcss'
 import { describe, expect, it } from 'vitest'
 import CreatorExhibitCanvas from '../components/CreatorExhibitCanvas'
 import { render, screen } from '../test/renderWithQueryClient'
-import styles from '../components/AmbientCoverCanvas.css?raw'
 
 describe('Roll mosaic focus', () => {
   it('targets the decorative scrim behind the die, not the die or another gallery', () => {
@@ -15,25 +17,20 @@ describe('Roll mosaic focus', () => {
         <button type="button">Roll</button>
       </div>,
     )
-    const sheet = document.createElement('style')
-    sheet.textContent = styles
-    document.head.appendChild(sheet)
-    try {
-      const focus = Array.from(sheet.sheet?.cssRules ?? []).find(
-        (rule): rule is CSSStyleRule =>
-          'selectorText' in rule && rule.cssText.includes('backdrop-filter:'),
-      )
-      expect(focus).toBeDefined()
-      if (!focus) throw new Error('No mosaic depth-of-field rule')
-      const scrim = screen.getByTestId('ambient-cover-scrim')
-      expect(scrim.matches(focus.selectorText)).toBe(true)
-      expect(screen.getByRole('button', { name: 'Roll' }).matches(focus.selectorText)).toBe(false)
-      expect(focus.style.getPropertyValue('mask-image')).toContain('radial-gradient')
-      expect(focus.style.getPropertyValue('backdrop-filter')).toMatch(/blur\([1-9]/)
-      scrim.closest('.roll-stage')?.classList.remove('roll-stage')
-      expect(scrim.matches(focus.selectorText)).toBe(false)
-    } finally {
-      sheet.remove()
-    }
+    // jsdom does not serialize every CSS property used by Chromium. Read the
+    // actual declarations, then test their selector against the rendered DOM.
+    const css = readFileSync(resolve(__dirname, '../components/AmbientCoverCanvas.css'), 'utf8')
+    const rules = parse(css).nodes.filter((node) => node.type === 'rule')
+    const focus = rules.find((rule) => rule.selector === '.roll-stage .ambient-cover-canvas__scrim')
+    if (!focus) throw new Error('No Roll-specific mosaic focus rule')
+    expect(focus.nodes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'decl', prop: 'mask-image', value: expect.stringContaining('radial-gradient') }),
+      expect.objectContaining({ type: 'decl', prop: 'backdrop-filter', value: expect.stringMatching(/blur\([1-9]/) }),
+    ]))
+    const scrim = screen.getByTestId('ambient-cover-scrim')
+    expect(scrim.matches(focus.selector)).toBe(true)
+    expect(screen.getByRole('button', { name: 'Roll' }).matches(focus.selector)).toBe(false)
+    scrim.closest('.roll-stage')?.classList.remove('roll-stage')
+    expect(scrim.matches(focus.selector)).toBe(false)
   })
 })
