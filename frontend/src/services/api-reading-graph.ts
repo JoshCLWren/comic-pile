@@ -119,6 +119,93 @@ export interface ReadingGraphPreviewRequest {
   overlap_choices: ReadingGraphOverlapChoice[]
 }
 
+type NativeReadingGraphPreview = components['schemas']['NativeReadingGraphPreview']
+
+function asSeriesState(value: string): ReadingGraphSeriesState {
+  if (value === 'continues' || value === 'waits' || value === 'mixed') return value
+  throw new TypeError(`Unexpected reading graph series state: ${value}`)
+}
+
+function asOverlapChoice(value: string): ReadingGraphOverlapChoiceId {
+  if (value === 'protect_order' || value === 'continue_series') return value
+  throw new TypeError(`Unexpected reading graph overlap choice: ${value}`)
+}
+
+function asOptionalOverlapChoice(
+  value: string | null | undefined,
+): ReadingGraphOverlapChoiceId | null {
+  if (value === null || value === undefined) return null
+  return asOverlapChoice(value)
+}
+
+function toSeriesNode(
+  node: NativeReadingGraphPreview['series'][number],
+): ReadingGraphSeriesNode {
+  return {
+    comicvine_volume_id: node.comicvine_volume_id,
+    series_name: node.series_name,
+    year: node.year ?? null,
+    state: asSeriesState(node.state),
+    unread_count: node.unread_count,
+    rollable_count: node.rollable_count,
+    waiting_count: node.waiting_count,
+    waits_for_issue_ids: node.waits_for_issue_ids,
+  }
+}
+
+/**
+ * Narrow the contract-derived graph preview to the consumer's domain enums.
+ *
+ * `typedOperation` returns the OpenAPI schema shape, where `state` and overlap
+ * choices are plain strings. The reading-graph UI relies on the narrower
+ * literal unions, so we validate and map at the service boundary instead of
+ * weakening consumer types.
+ */
+function toReadingGraphPreview(data: NativeReadingGraphPreview): ReadingGraphPreview {
+  return {
+    source_list_id: data.source_list_id,
+    content_hash: data.content_hash,
+    revision_sha: data.revision_sha,
+    series: data.series.map(toSeriesNode),
+    overlaps: data.overlaps.map((overlap) => ({
+      overlap_id: overlap.overlap_id,
+      continuing_series: {
+        comicvine_volume_id: overlap.continuing_series.comicvine_volume_id,
+        series_name: overlap.continuing_series.series_name,
+        year: overlap.continuing_series.year ?? null,
+      },
+      waiting_series: {
+        comicvine_volume_id: overlap.waiting_series.comicvine_volume_id,
+        series_name: overlap.waiting_series.series_name,
+        year: overlap.waiting_series.year ?? null,
+      },
+      question: overlap.question,
+      blocked_issue_ids: overlap.blocked_issue_ids,
+      choices: overlap.choices.map((choice) => ({
+        choice: asOverlapChoice(choice.choice),
+        label: choice.label,
+        detail: choice.detail,
+        rollable_issue_ids: choice.rollable_issue_ids,
+        waiting_issue_ids: choice.waiting_issue_ids,
+        series: choice.series.map(toSeriesNode),
+      })),
+      selected_choice: asOptionalOverlapChoice(overlap.selected_choice),
+    })),
+    issues: data.issues.map((issue) => ({
+      issue_id: issue.issue_id,
+      series_name: issue.series_name,
+      issue_number: issue.issue_number,
+      comicvine_volume_id: issue.comicvine_volume_id ?? null,
+    })),
+    rollable_issue_ids: data.rollable_issue_ids,
+    waiting_issue_ids: data.waiting_issue_ids,
+    cycle_errors: data.cycle_errors.map((error) => ({
+      code: error.code,
+      message: error.message,
+    })),
+  }
+}
+
 /**
  * Build the reading-graph service bound to an HTTP client.
  *
@@ -136,11 +223,13 @@ export function createReadingGraphApi(client: HttpClient) {
      * the `previewReadingGraph` custom method on the `cblSources` collection
      * (#6504), which delegates to the same canonical preview handler.
      */
-    preview: (sourceListId: number, request: ReadingGraphPreviewRequest) =>
-      typedOperation(client, 'post', '/api/v2/cblSources/{source_id}:previewReadingGraph', {
-        path: { source_id: sourceListId },
-        body: request,
-      }),
+    preview: async (sourceListId: number, request: ReadingGraphPreviewRequest) =>
+      toReadingGraphPreview(
+        await typedOperation(client, 'post', '/api/v2/cblSources/{source_id}:previewReadingGraph', {
+          path: { source_id: sourceListId },
+          body: request,
+        }),
+      ),
   }
 }
 
