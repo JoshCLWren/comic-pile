@@ -129,6 +129,11 @@ declare module 'three' {
   }
 
   export class Quaternion {
+    constructor(x?: number, y?: number, z?: number, w?: number)
+    x: number
+    y: number
+    z: number
+    w: number
     setFromEuler(euler: Euler): this
     setFromAxisAngle(axis: Vector3, angle: number): this
     multiply(quaternion: Quaternion): this
@@ -150,6 +155,7 @@ declare module 'three' {
     dot(vector: Vector3): number
     cross(vector: Vector3): this
     applyEuler(euler: Euler): this
+    applyQuaternion(quaternion: Quaternion): this
     length(): number
     angleTo(vector: Vector3): number
     fromBufferAttribute(attribute: BufferAttribute, index: number): this
