@@ -20,6 +20,10 @@ use std::sync::{Arc, OnceLock};
 use vercel_runtime::Error;
 
 static ROLL_STATE: OnceLock<Result<Arc<AppState>, &'static str>> = OnceLock::new();
+/// The application router is process-constant: it depends only on the state.
+/// Rebuilding it per request repeated every route family's Utoipa registration
+/// (64 `contract_routes().split_for_parts()` calls) for no benefit (#7495).
+static ROLL_ROUTER: OnceLock<Router> = OnceLock::new();
 
 /// JSON subscriber for Vercel logs. `try_init` keeps isolate reuse and tests
 /// from failing when startup runs more than once.
@@ -53,14 +57,22 @@ fn resolve_roll_state() -> Result<Arc<AppState>, &'static str> {
 
 async fn native_dispatch(request: Request) -> Response {
     init_tracing();
-    // Log only the fixed ingress path, status and elapsed time. Never log query,
-    // authorization headers, response JSON or other user data.
-    let ingress_path = request.uri().path().to_owned();
-    let started = std::time::Instant::now();
     // Cold-start the native Roll pool only for authenticated traffic.
     // Keep health independent of DB secrets and failures.
     let mut result = match resolve_roll_state() {
-        Ok(state) => comicpile_roll_service::ingress::dispatch_with_state(state, request).await,
+        Ok(state) => {
+            let router = ROLL_ROUTER.get_or_init(|| {
+                let started = std::time::Instant::now();
+                let router = comicpile_roll_service::router(state);
+                tracing::info!(
+                    operation = "native_api.router",
+                    elapsed_us = started.elapsed().as_micros() as u64,
+                    "inner router built"
+                );
+                router
+            });
+            comicpile_roll_service::ingress::dispatch_router(router.clone(), request).await
+        }
         Err(_) => (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(serde_json::json!({"detail": "Native Roll unavailable"})),
@@ -70,12 +82,6 @@ async fn native_dispatch(request: Request) -> Response {
     result.headers_mut().insert(
         "x-comicpile-api-runtime",
         axum::http::HeaderValue::from_static("rust"),
-    );
-    eprintln!(
-        "native_api route={} runtime=rust status={} elapsed_ms={}",
-        ingress_path,
-        result.status().as_u16(),
-        started.elapsed().as_millis()
     );
     result
 }

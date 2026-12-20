@@ -8,35 +8,13 @@
 use crate::*;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router
-        .route(
-            "/api/v2/releases/sources",
-            get(release_subscriptions::list_release_sources),
-        )
-        .route(
-            "/api/v2/releases/sources",
-            post(release_subscriptions::create_release_source),
-        )
-        .route(
-            "/api/v2/releases/sources/candidates",
-            get(release_subscriptions::list_release_candidates),
-        )
-        .route(
-            "/api/v2/releases/sources/{source_id}",
-            patch(release_subscriptions::update_release_source),
-        )
-        .route(
-            "/api/v2/releases/sources/{source_id}",
-            delete(release_subscriptions::delete_release_source),
-        )
-        .merge(release_subscriptions::contract_routes().split_for_parts().0)
+    router.merge(release_subscriptions::contract_routes().split_for_parts().0)
 }
 
-/// Documented operations owned by this family. The domain module owns the
-/// `utoipa` declarations; the family only decides that they are published.
+/// Documented operations owned by this family. The domain module annotates
+/// the served handlers and this family publishes exactly those declarations.
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    <release_subscriptions::ReleaseSubscriptionsApi as utoipa::OpenApi>::openapi()
-        .merge_from(release_subscriptions::contract_routes().into_openapi())
+    release_subscriptions::contract_routes().into_openapi()
 }
 
 #[cfg(test)]
@@ -45,11 +23,49 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn reader_sync_contract_only_mounts_the_authenticated_manual_operations() {
+    fn release_subscription_contract_publishes_only_the_served_operations() {
         let contract = release_subscriptions::contract_routes().into_openapi();
         let doc = serde_json::to_value(contract).unwrap();
         let paths = doc["paths"].as_object().unwrap();
-        assert_eq!(paths.len(), 3);
+        assert_eq!(paths.len(), 6);
+
+        // Reading List release sources are documented from the real handlers,
+        // once: the family no longer has separate documentation-only paths.
+        let sources = paths["/api/v2/releases/sources"].as_object().unwrap();
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources["get"]["operationId"], "release_subscriptions_list");
+        assert_eq!(
+            sources["get"]["parameters"],
+            json!([{
+                "in": "query",
+                "name": "list_id",
+                "required": true,
+                "schema": { "format": "int32", "type": "integer" }
+            }])
+        );
+        assert_eq!(sources["post"]["operationId"], "release_subscriptions_create");
+        assert_eq!(
+            sources["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ReleaseSourceCreateRequest"
+        );
+        let source = paths["/api/v2/releases/sources/{source_id}"]
+            .as_object()
+            .unwrap();
+        assert_eq!(source.len(), 2);
+        assert_eq!(source["patch"]["operationId"], "release_subscriptions_update");
+        assert_eq!(source["delete"]["operationId"], "release_subscriptions_delete");
+        assert_eq!(
+            source["delete"]["responses"]["204"]["description"],
+            "Release source deleted"
+        );
+        let candidates = paths["/api/v2/releases/sources/candidates"]
+            .as_object()
+            .unwrap();
+        assert_eq!(
+            candidates["get"]["operationId"],
+            "release_subscriptions_candidates"
+        );
+
         let follow = paths["/api/v2/threads/{thread_id}/release-follow"]
             .as_object()
             .unwrap();

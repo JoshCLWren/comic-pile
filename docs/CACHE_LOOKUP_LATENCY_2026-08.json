@@ -8,7 +8,6 @@
   "actions_url": "https://github.com/JoshCLWren/comic-pile/actions/runs/33986556893",
   "iterations": 30,
   "warmups_per_path": 3,
-  "kv_table": "bench_cache_kv",
   "credential_path": "vercel-production-runtime-kv-rest",
   "upstash_rest_get": {
     "endpoint": "<redacted>",

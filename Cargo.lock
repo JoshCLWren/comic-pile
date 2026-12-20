@@ -324,6 +324,7 @@ dependencies = [
  "tokio",
  "tokio-postgres",
  "tower",
+ "tracing",
  "tracing-subscriber",
  "vercel_runtime",
 ]

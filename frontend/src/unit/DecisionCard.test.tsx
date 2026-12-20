@@ -37,7 +37,7 @@ function makeDecisionCardProps(overrides: Partial<DecisionCardProps> = {}) {
 interface DecisionCardProps {
   activeRatingThread: any
   currentDie: number
-  rating: number
+  rating: number | null
   predictedDie: number
   errorMessage: string
   rateIsPending: boolean
@@ -130,6 +130,27 @@ describe('DecisionCard', () => {
 
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.0' } })
     expect(callbacks.onUpdateRating).toHaveBeenCalledWith('4.0')
+  })
+
+  it('starts unpicked with Save disabled and never submits a default', () => {
+    const callbacks = makeDecisionCardProps({ rating: null, predictedDie: 6 })
+
+    renderDecisionCard(callbacks)
+
+    expect(screen.getByText('–')).toBeInTheDocument()
+    expect(screen.getByText('Pick a rating first.')).toBeInTheDocument()
+    expect(screen.getByTestId('rating-empty-prompt')).toHaveTextContent('Tap to rate')
+
+    const save = screen.getByRole('button', { name: /mark read & save/i })
+    expect(save).toBeDisabled()
+    expect(save).toHaveAttribute('aria-describedby', 'queue-effect')
+    fireEvent.click(save)
+    expect(callbacks.onSubmitRating).not.toHaveBeenCalled()
+
+    const slider = screen.getByRole('slider')
+    // The keyboard seed is the liked line, but nothing reads as picked.
+    expect(slider).toHaveValue('4')
+    expect(slider).toHaveAttribute('aria-valuetext', 'No rating yet')
   })
 
   it('shows error message when present', () => {
