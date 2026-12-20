@@ -146,6 +146,15 @@ def test_changed_paths_select_language_gates() -> None:
     assert names == {"shared"}
 
 
+def test_frontend_group_runs_the_ci_anti_slop_lint() -> None:
+    """TS/JS changes run the same oxlint command as the CI Anti-slop lint job (#7462)."""
+    groups = {group.name: group for group in agent_check.groups_for(["frontend/src/App.tsx"])}
+    assert ("pnpm", "run", "lint:anti-slop") in groups["frontend"].commands
+
+    groups = {group.name: group for group in agent_check.groups_for(["scripts/tool.mjs"])}
+    assert groups["anti-slop"].commands == (("pnpm", "run", "lint:anti-slop"),)
+
+
 def test_classify_does_not_treat_docs_as_code() -> None:
     """Markdown changes run shared checks only."""
     assert agent_check.classify("docs/README.md") == {"docs"}

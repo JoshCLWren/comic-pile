@@ -217,6 +217,15 @@ if should_run_frontend; then
         echo "${RED}ERROR: Frontend linting failed.${NC}"
         exit 1
     fi
+
+    # Same oxlint command as the CI "Anti-slop lint" job (#7462).
+    echo ""
+    echo "Running anti-slop lint..."
+    if ! pnpm run lint:anti-slop; then
+        echo ""
+        echo "${RED}ERROR: Anti-slop lint failed.${NC}"
+        exit 1
+    fi
 fi
 
 if [ "$ANY_CHECKED" -eq 0 ]; then
