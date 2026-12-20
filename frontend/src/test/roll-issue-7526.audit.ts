@@ -38,7 +38,7 @@ declare global {
   }
 }
 
-function deferred(): { promise: Promise<void>; resolve: () => void } {
+function deferred() {
   let resolve: () => void = () => undefined
   const promise = new Promise<void>((settle) => {
     resolve = () => settle()
@@ -135,6 +135,8 @@ async function startMarking(page: Page): Promise<void> {
 
     const seen = new Set<string>()
     new PerformanceObserver((list) => {
+      // SAFETY: this observer is registered for type: 'resource' only, so every
+      // entry is a PerformanceResourceTiming and responseEnd is present.
       for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
         if (seen.has(entry.name)) continue
         if (entry.name.includes('/api/v2/roll/offer')) {
