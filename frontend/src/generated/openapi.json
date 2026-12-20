@@ -19407,6 +19407,14 @@
               "string",
               "null"
             ]
+          },
+          "liked_threshold": {
+            "description": "Roll rating at or above this value counts as liked: 0.5 to 5.0 in\nsteps of 0.5. Any other value returns 422.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -19417,6 +19425,11 @@
           "default_reading_list_mode": {
             "description": "Preferred ordering mode for future adopted/manual Reading Lists.",
             "type": "string"
+          },
+          "liked_threshold": {
+            "description": "Roll rating at or above this value counts as liked (0.5 to 5.0).",
+            "format": "double",
+            "type": "number"
           },
           "user_id": {
             "format": "int32",
@@ -32709,7 +32722,7 @@
             "description": "Request is missing an application/json content type (plain-text Axum rejection)"
           },
           "422": {
-            "description": "Request body does not decode as a preferences patch (plain-text Axum rejection)"
+            "description": "Request body does not decode as a preferences patch (plain-text Axum rejection), or liked_threshold is not 0.5 to 5.0 in steps of 0.5"
           },
           "503": {
             "description": "Database temporarily unavailable while authenticating"
