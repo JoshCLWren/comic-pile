@@ -96,6 +96,9 @@ async function installOfferOnlyNetwork(page: Page, hang: { on: boolean }): Promi
 for (const viewport of VIEWPORTS) {
   test(`#7511 result renders from the offer alone at ${viewport.name}`, async ({ page }) => {
     const hang = { on: false }
+    // Production sets the CSRF cookie at sign-in. Without it the app fetches
+    // a token before each write, and that read would hang with the others.
+    await page.addInitScript(() => { document.cookie = 'csrf_token=test-csrf; path=/' })
     await installTimeline(page)
     await installOfferOnlyNetwork(page, hang)
     await openRollPage(page, viewport)
