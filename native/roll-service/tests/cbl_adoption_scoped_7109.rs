@@ -169,7 +169,7 @@ async fn adoption_with_large_unrelated_library_still_resolves_scoped_candidates_
         normalize_series_title_for_match("Green Lantern K Crossover")
     );
     assert_eq!(normalize_title_number("1 2"), normalize_title_number("1 2"));
-    let _observer = FallbackRows::install();
+    FallbackRows::install();
     let small = assert_scoped_transfer(10).await;
     let large = assert_scoped_transfer(2000).await;
     assert_eq!(
