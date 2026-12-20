@@ -130,8 +130,20 @@ for (const viewport of VIEWPORTS) {
     expect(traffic.requests).toEqual(['POST /api/v2/auth/refresh'])
     expect(traffic.statuses).toEqual([401])
 
-    // Terminal means no retry: nothing new may be sent after the login screen.
-    await page.waitForTimeout(1000)
+    // Terminal means no retry. Instead of sleeping a fixed second, wait for
+    // the auth request that a retry would emit, bounded: a retry resolves the
+    // wait and fails immediately, while absence is proven by the timeout.
+    const retried = await page
+      .waitForEvent('request', {
+        predicate: request => new URL(request.url()).pathname.startsWith('/api/v2/auth/'),
+        timeout: 1000,
+      })
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === 'TimeoutError') return false
+        throw error
+      })
+    expect(retried, 'a terminal refresh must not retry').toBe(false)
     expect(traffic.requests).toEqual(['POST /api/v2/auth/refresh'])
   })
 }

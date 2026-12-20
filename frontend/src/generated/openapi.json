@@ -21346,7 +21346,7 @@
                 }
               }
             },
-            "description": "Bearer token revoked when present and the refresh cookie cleared"
+            "description": "Bearer token revoked when present and the refresh and hint cookies cleared"
           },
           "503": {
             "content": {
@@ -21359,7 +21359,7 @@
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Revoke the presented access token and clear the refresh cookie.",
+        "summary": "Revoke the presented access token and clear the refresh and hint cookies.",
         "tags": [
           "auth"
         ],
@@ -21452,7 +21452,7 @@
                 }
               }
             },
-            "description": "Missing, invalid, revoked or stale refresh token"
+            "description": "Missing, invalid, revoked or stale refresh token; clears the refresh and session-hint cookies"
           },
           "429": {
             "content": {

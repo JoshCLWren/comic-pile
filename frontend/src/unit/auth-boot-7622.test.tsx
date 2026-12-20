@@ -39,13 +39,20 @@ function rejected(): LedgerResponse {
   return { status: 401, data: { detail: 'Not authenticated' } }
 }
 
-/** A JWT-shaped token whose `exp` is `secondsFromNow` away; the server never sees it. */
-function tokenExpiringIn(secondsFromNow: number): string {
+/**
+ * Fixed epoch for token fixtures. The app compares `exp` with the real clock,
+ * and these tokens are only ever decoded client-side, so a constant base keeps
+ * "already expired" deterministic without reading the wall clock in the test.
+ */
+const FIXED_EPOCH_SECONDS = 1_700_000_000
+
+/** A JWT-shaped token that expired `secondsAgo` before the fixed epoch. */
+function tokenExpiredSecondsAgo(secondsAgo: number): string {
   const encode = (value: object) =>
     btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({
     sub: 'reader',
-    exp: Math.floor(Date.now() / 1000) + secondsFromNow,
+    exp: FIXED_EPOCH_SECONDS - secondsAgo,
   })}.signature`
 }
 
@@ -122,7 +129,7 @@ describe('auth boot request counts (#7622)', () => {
   })
 
   it('refreshes an expired access token before /auth/me instead of paying a 401', async () => {
-    setAccessToken(tokenExpiringIn(-60))
+    setAccessToken(tokenExpiredSecondsAgo(60))
     setSessionHint(true)
 
     renderProvider()
@@ -138,7 +145,7 @@ describe('auth boot request counts (#7622)', () => {
   })
 
   it('treats a 401 from /auth/refresh as terminal: one cycle and no re-entry', async () => {
-    setAccessToken(tokenExpiringIn(-60))
+    setAccessToken(tokenExpiredSecondsAgo(60))
     setSessionHint(true)
     refreshResponder = rejected
 
