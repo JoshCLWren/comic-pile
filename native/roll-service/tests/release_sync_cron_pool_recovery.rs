@@ -14,7 +14,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use tower::ServiceExt;
 
-fn state(url: &str) -> Arc<AppState> {
+fn app_state(url: &str) -> Arc<AppState> {
     let config = Config::from_lookup(|key| match key {
         "RUST_ROLL_DATABASE_URL" => Some(url.into()),
         "RUST_ROLL_JWT_SECRET" => Some(test_support::TEST_JWT_SECRET.into()),
@@ -53,7 +53,7 @@ impl Drop for EnvVar {
 async fn terminated_pooled_backend_recovers_for_release_sync_cron() {
     let _secret = EnvVar::set("CRON_SECRET", "pool-recovery-cron-secret");
     let url = test_support::database_url().await;
-    let state = state(&url);
+    let state = app_state(&url);
     let _db = test_support::reset_for_test(&state).await;
 
     // Warm the single pooled slot, then terminate its PostgreSQL backend from a
@@ -65,7 +65,7 @@ async fn terminated_pooled_backend_recovers_for_release_sync_cron() {
         .expect("pooled backend pid")
         .get(0);
     drop(connection);
-    let killer = state(&url);
+    let killer = app_state(&url);
     let killer_connection = db::checkout(&killer).await.expect("termination connection");
     let terminated: bool = killer_connection
         .query_one("SELECT pg_terminate_backend($1)", &[&pid])
