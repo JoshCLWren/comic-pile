@@ -15,6 +15,12 @@ export interface ThrowSpatialBounds {
   y: number
   zNear: number
   zFar: number
+  /**
+   * Downward room at the resting depth and farther from the camera (#7414).
+   * `y` must also hold at the nearest depth, so it is smaller. A die that
+   * strikes the table at or behind its resting depth can use this full room.
+   */
+  floor: number
 }
 
 export interface ThrowSpatialPlan {
@@ -24,19 +30,51 @@ export interface ThrowSpatialPlan {
   initialAcceleration: RotationVector
   waves: RotationVector
   bounce: number
+  /** How far below home the die strikes the table, from the depth at contact. */
+  floor: number
+  /** Depth offset at contact; the floor scales with depth around it. */
+  contactDepth: number
   bounds: ThrowSpatialBounds
 }
 
 const ZERO_VECTOR: RotationVector = { x: 0, y: 0, z: 0 }
 const FOV_DEGREES = 50
 const VIEW_FIT = 0.98
+/** Fraction of the half view height a vertex may use, per unit of camera distance. */
+export const THROW_VIEW_LIMIT = VIEW_FIT * Math.tan((FOV_DEGREES * Math.PI) / 360)
 export const THROW_CONTACT_PROGRESS = 0.42
 export const THROW_REBOUND_PROGRESS = 0.7
 
-/** Front-load the spin without moving its start, finish, or handoff velocity. */
+/** Share of the landing turn that the die completes before it strikes the table. */
+const PRE_CONTACT_TURN = 0.5
+/** Landing clock rate just after contact: the table takes most of the spin. */
+const POST_CONTACT_RATE = 0.7
+/** Landing clock rate at rest, so the last frames creep into the face. */
+const FINAL_RATE = 0.2
+
+/**
+ * Landing clock for the angular sampler (#7414). The die keeps spinning
+ * into the table, then the clock rate drops at contact. The turn visibly
+ * slows after the impact and eases into the face, with no snap. The start,
+ * the finish and the handoff velocity and acceleration stay the same.
+ */
 export function impactAngularTime(elapsed: number, duration: number): number {
   const t = Math.max(0, Math.min(1, elapsed / duration))
-  return duration * (t + 0.7 * t ** 3 * (1 - t))
+  const contact = THROW_CONTACT_PROGRESS
+  if (t <= contact) {
+    const lead = (PRE_CONTACT_TURN - contact) / contact ** 3
+    return duration * (t + lead * t ** 3)
+  }
+  const span = 1 - contact
+  const u = (t - contact) / span
+  const u2 = u * u
+  const u3 = u2 * u
+  return duration * (
+    PRE_CONTACT_TURN * (2 * u3 - 3 * u2 + 1)
+    + POST_CONTACT_RATE * span * (u3 - 2 * u2 + u)
+    + (-2 * u3 + 3 * u2)
+    + FINAL_RATE * span * (u3 - u2)
+  )
 }
 
 function seedUnit(seed: number, salt: number): number {
@@ -110,7 +148,19 @@ export function computeThrowSpatialBounds(
     y: room,
     zNear,
     zFar,
+    floor: Math.max(room, restRoom),
   }
+}
+
+/**
+ * Downward room at depth `z` (#7414). The projected room shrinks as the die
+ * comes toward the camera. It is concave in depth, so the straight line from
+ * the resting room to the nearest-depth room is a safe lower bound.
+ */
+export function throwFloorAt(bounds: ThrowSpatialBounds, z: number): number {
+  if (z <= 0 || bounds.zNear <= 0) return bounds.floor
+  const toward = Math.min(1, z / bounds.zNear)
+  return bounds.floor + (bounds.y - bounds.floor) * toward
 }
 
 function coinMode(sides: number): boolean {
@@ -218,7 +268,7 @@ export function createThrowSpatialLanding(
   const depthDirection = initialVelocity.z > 1e-7 ? -1
     : initialVelocity.z < -1e-7 ? 1
       : seedUnit(seed, 137) < 0.5 ? -1 : 1
-  return {
+  const plan: ThrowSpatialPlan = {
     duration,
     start,
     initialDelta: {
@@ -236,9 +286,51 @@ export function createThrowSpatialLanding(
       y: 0,
       z: depthDirection * vary(seed, 133, 0.5, 0.7) * depthEnvelope * waveScale,
     },
-    bounce: vary(seed, 135, 0.32, 0.43) * bounds.y * (coin ? 1.35 : 1),
+    // The rebound rises well clear of the contact shadow, inside the room
+    // that holds at every depth.
+    bounce: Math.min(0.9, vary(seed, 135, 0.45, 0.6) * (coin ? 1.3 : 1)) * bounds.y,
+    floor: bounds.y,
+    contactDepth: 0,
     bounds,
   }
+  // Strike the table as deep as the depth at contact allows.
+  plan.contactDepth = landingDepth(plan, THROW_CONTACT_PROGRESS)
+  plan.floor = throwFloorAt(bounds, plan.contactDepth)
+  return plan
+}
+
+/**
+ * Let the die strike lower when its real contact pose clears the stage below
+ * the bounding-sphere floor (#7414). The caller must then keep every frame
+ * inside the stage with the exact pose of that frame.
+ */
+export function deepenThrowContactFloor(plan: ThrowSpatialPlan, contactFloor: number): void {
+  if (Number.isFinite(contactFloor) && contactFloor > plan.floor) plan.floor = contactFloor
+}
+
+/** The landing floor at depth `z`, scaled from the floor at the contact depth. */
+export function throwLandingFloorAt(plan: ThrowSpatialPlan, z: number): number {
+  const atContact = throwFloorAt(plan.bounds, plan.contactDepth)
+  if (atContact <= 0) return plan.floor
+  return plan.floor * (throwFloorAt(plan.bounds, z) / atContact)
+}
+
+function landingDepth(plan: ThrowSpatialPlan, progress: number): number {
+  const s2 = progress * progress
+  const s3 = s2 * progress
+  const s4 = s3 * progress
+  const s5 = s4 * progress
+  const h10 = progress - 6 * s3 + 8 * s4 - 3 * s5
+  const h20 = 0.5 * s2 - 1.5 * s3 + 1.5 * s4 - 0.5 * s5
+  const h01 = 10 * s3 - 15 * s4 + 6 * s5
+  const window = Math.sin(Math.PI * progress) ** 2
+  // Ease incoming depth momentum out over the first quarter so it cannot mask
+  // either lobe of the seeded depth wave. The envelope preserves launch derivatives.
+  const depthCarry = Math.max(0, 1 - 16 * s2) ** 3
+  const z = plan.start.z * (1 - h01)
+    + depthCarry * (plan.initialDelta.z * h10 + plan.initialAcceleration.z * h20)
+    + plan.waves.z * Math.sin(Math.PI * 2 * progress) * window
+  return Math.max(-plan.bounds.zFar, Math.min(plan.bounds.zNear, z))
 }
 
 /** Sample the landing offset from home at `elapsedMs` on the shared throw clock. */
@@ -260,15 +352,12 @@ export function sampleThrowSpatialLanding(
   const x = plan.start.x * baseScale + plan.initialDelta.x * h10 + plan.initialAcceleration.x * h20
     + plan.waves.x * Math.sin(Math.PI * 2 * progress) * window
   const carriedY = plan.start.y * baseScale + plan.initialDelta.y * h10 + plan.initialAcceleration.y * h20
-  const y = sampleImpactHeight(progress, carriedY, plan.bounds.y, plan.bounce)
-  // Ease incoming depth momentum out over the first quarter so it cannot mask
-  // either lobe of the seeded depth wave. The envelope preserves launch derivatives.
-  const depthCarry = Math.max(0, 1 - 16 * s2) ** 3
-  const z = plan.start.z * baseScale + depthCarry * (plan.initialDelta.z * h10 + plan.initialAcceleration.z * h20)
-    + plan.waves.z * Math.sin(Math.PI * 2 * progress) * window
+  const y = sampleImpactHeight(progress, carriedY, plan.floor, plan.bounce)
+  const z = landingDepth(plan, progress)
   return {
     x: Math.max(-plan.bounds.x, Math.min(plan.bounds.x, x)),
-    y: Math.max(-plan.bounds.y, Math.min(plan.bounds.y, y)),
-    z: Math.max(-plan.bounds.zFar, Math.min(plan.bounds.zNear, z)),
+    // The die never sinks below the room that holds at its current depth.
+    y: Math.max(-throwLandingFloorAt(plan, z), Math.min(plan.bounds.y, y)),
+    z,
   }
 }

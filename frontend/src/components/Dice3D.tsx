@@ -6,6 +6,7 @@ import { DiceFallbackSurface } from './DiceFallbackSurface'
 import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
 import { applyDiceCanvasSize, resolveDiceCanvasSize } from './diceCanvasSizing'
 import { renderThrowContactShadow } from './diceThrowContactShadow'
+import { fitThrowContactFloor, keepThrowPoseInStage } from './diceThrowFloor'
 import { DiceArtLayer } from './diceArtLayer'
 import type { FaceFrame } from './diceArtProjection'
 import { getFocusedFace, getShowcaseOrder } from './diceShowcase'
@@ -584,6 +585,9 @@ export default function Dice3D({
               launchRef.current,
               spatialBounds,
             )
+            if (camera) {
+              fitThrowContactFloor(landing.spatialPlan, landing.plan, currentMesh.geometry, camera.position.z, spatialHome)
+            }
             landing.startedAt = timestamp
           }
           const elapsed = Math.max(0, timestamp - landing.startedAt)
@@ -608,7 +612,10 @@ export default function Dice3D({
             )
             currentMesh.rotation.set(pose.x, pose.y, pose.z)
             if (landing.spatialPlan) {
-              const offset = sampleThrowSpatialLanding(landing.spatialPlan, elapsed)
+              const sampledOffset = sampleThrowSpatialLanding(landing.spatialPlan, elapsed)
+              const offset = camera
+                ? keepThrowPoseInStage(sampledOffset, currentMesh.geometry, sampled, camera.position.z, landing.home)
+                : sampledOffset
               currentMesh.position.set(
                 landing.home.x + offset.x,
                 landing.home.y + offset.y,
