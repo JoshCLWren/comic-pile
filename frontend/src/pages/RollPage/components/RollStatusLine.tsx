@@ -3,8 +3,12 @@ import type { RollPoolStatus } from '../useRollCommittedPool'
 
 interface RollStatusLineProps {
   poolStatus: RollPoolStatus
-  /** Comics actually in play: mapped, eligible and not filtered out. */
-  inPlay: number
+  /**
+   * Comics actually in play: mapped, eligible and not filtered out. Null while
+   * a refetch is recomputing a count no read has named yet, so the line shows
+   * an updating state instead of claiming zero (#7626).
+   */
+  inPlay: number | null
   dieSize?: number
   /** Snoozed series currently offsetting the pool; 0 hides the offset. */
   snoozedOffset: number
@@ -38,7 +42,12 @@ export function RollStatusLine({
   actionFaceCount = 0,
 }: RollStatusLineProps) {
   const unavailable = poolStatus === 'unavailable'
-  const fewerThanDie = poolStatus === 'ready' && dieSize != null && inPlay > 0 && inPlay < dieSize
+  const updating = poolStatus === 'updating'
+  // A recomputed count is not an empty pool (#7626). Only a ready read may
+  // report zero; while updating, keep the last named count or say it is
+  // updating, never "0 comics".
+  const countKnown = inPlay != null && (!updating || inPlay > 0)
+  const fewerThanDie = poolStatus === 'ready' && inPlay != null && dieSize != null && inPlay > 0 && inPlay < dieSize
 
   return (
     <div
@@ -48,8 +57,20 @@ export function RollStatusLine({
       <div className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--theme-comic-accent)]" />
         <p className="text-sm font-semibold text-[var(--theme-text-primary)]">
-          {unavailable ? 'Pool not current' : `${inPlay} ${inPlay === 1 ? 'comic' : 'comics'} in the pool`}
+          {unavailable
+            ? 'Pool not current'
+            : countKnown
+              ? `${inPlay} ${inPlay === 1 ? 'comic' : 'comics'} in the pool`
+              : 'Updating the pool…'}
         </p>
+        {updating && countKnown ? (
+          <span
+            data-testid="roll-status-updating"
+            className="text-[11px] font-semibold text-[var(--theme-text-muted)]"
+          >
+            Updating…
+          </span>
+        ) : null}
       </div>
       {!unavailable && (snoozedOffset > 0 || (atMaxDie && dieSize != null) || fewerThanDie) && (
         <details className="text-sm text-[var(--theme-text-muted)]">

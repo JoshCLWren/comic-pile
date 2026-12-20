@@ -78,7 +78,6 @@ export function RatingView({
             <ComicPillar
               activeRatingThread={activeRatingThread}
               coverUrl={coverUrl}
-              currentDie={currentDie}
               manual={manual}
               onRefreshThread={onRefreshThread}
               rollPending={rollPending}

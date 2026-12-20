@@ -63,11 +63,11 @@ function makeRatingViewData(overrides: Partial<RatingViewData> = {}): RatingView
   }
 }
 
-function renderRatingView() {
+function renderRatingView(overrides: Partial<RatingViewData> = {}) {
   render(
     <MemoryRouter>
       <ToastProvider>
-        <RatingView data={makeRatingViewData()} />
+        <RatingView data={makeRatingViewData(overrides)} />
       </ToastProvider>
     </MemoryRouter>,
   )
@@ -123,6 +123,29 @@ describe('RatingView copy comic reference', () => {
     const comicControls = screen.getByTestId('comic-header-controls')
     expect(within(comicControls).queryByRole('button', { name: /Copy/i })).not.toBeInTheDocument()
     expect(comicControls.textContent).not.toMatch(/Copy title/)
+  })
+
+  it('names the die that produced the roll, not the live die moving during save (#7626)', () => {
+    renderRatingView({
+      // The rate write has already moved the live die to d12, while the
+      // result being saved was rolled on d20.
+      currentDie: 12,
+      activeRatingThread: cast<RatingViewData['activeRatingThread']>({
+        id: 1,
+        title: 'Ultimate X-Men',
+        issues_remaining: 4,
+        total_issues: 12,
+        issue_number: '11',
+        next_issue_number: '12',
+        queue_position: 3,
+        last_rolled_result: 20,
+        last_rolled_die_size: 20,
+      }),
+    })
+
+    const result = screen.getByTestId('comic-roll-result')
+    expect(result).toHaveTextContent('Rolled 20 of d20')
+    expect(result).not.toHaveTextContent('d12')
   })
 
   it('remains keyboard accessible and shows retry after failure', async () => {

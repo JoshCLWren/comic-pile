@@ -38,6 +38,12 @@ export interface RollCommittedPool {
   /** The committed pool in queue order; empty unless `status` is `ready`. */
   pool: RollPoolThread[]
   /**
+   * The last count any read named, kept while a refetch recomputes the pool so
+   * a loading state can never be rendered as an empty one (#7626). Null until
+   * a read has named a pool; never fabricated as zero.
+   */
+  knownCount: number | null
+  /**
    * The ordered, typed face plan of the same current read (`face_plan`), so
    * the die can paint action faces exactly where the server planned them
    * (#6791/#6793). Null whenever the pool is withheld: a stale or failed
@@ -115,7 +121,14 @@ export function useRollCommittedPool({
         // for the exact eligible issue. A missing card withholds the window
         // instead of half-rendering a stale identity.
         if (!card) {
-          return { status: cardsPending ? 'updating' : 'unavailable', pool: [], facePlan: null }
+          return {
+            status: cardsPending ? 'updating' : 'unavailable',
+            pool: [],
+            // The eligible read already named the pool size; only its faces
+            // are still loading, so the count is known rather than zero.
+            knownCount: eligibleData.thread_ids.length,
+            facePlan: null,
+          }
         }
         pool.push({
           id: threadId,
@@ -126,15 +139,19 @@ export function useRollCommittedPool({
       }
       const facePlan = eligibleData.face_plan ?? null
       lastReady.current = { die: committedDie, pool, facePlan }
-      return { status: 'ready', pool, facePlan }
+      return { status: 'ready', pool, knownCount: pool.length, facePlan }
     }
 
     const failed = eligibleIsError === true && eligibleIsFetching !== true
-    if (failed) return { status: 'unavailable', pool: [], facePlan: null }
+    if (failed) return { status: 'unavailable', pool: [], knownCount: null, facePlan: null }
     const snapshot = lastReady.current
     return {
       status: 'updating',
       pool: silentRefresh && snapshot?.die === committedDie ? snapshot.pool : [],
+      // Unknown is not zero (#7626): while the read is recomputed, keep the
+      // last count it named (or the last ready window) and let the surface
+      // mark it as updating. Only a real ready read may report zero.
+      knownCount: eligibleData?.thread_ids.length ?? snapshot?.pool.length ?? null,
       facePlan: silentRefresh && snapshot?.die === committedDie ? snapshot.facePlan : null,
     }
   }, [
