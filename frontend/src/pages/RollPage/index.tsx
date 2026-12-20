@@ -137,7 +137,9 @@ export default function RollPage() {
   // ordered thread ids for the current die, with the browser snooze cookie
   // passed exactly as Roll's offer sends it.
   const browserSnoozedThreadIds = readRollSnoozes()
-  const eligibleRead = useRollEligibleIssueIds(browserSnoozedThreadIds)
+  // The hook reads the same browser snooze cookie at request time, so every
+  // consumer shares one canonical pool query (#7492).
+  const eligibleRead = useRollEligibleIssueIds()
   const scopedEligibleIssueIds = eligibleRead.data
   // All-blocked empty state (#6156): name the first readable comic and its
   // blocker from one bounded Queue page and boundary batch, only while blocked.
@@ -487,6 +489,8 @@ export default function RollPage() {
   const hasRolled = state.rolledResult != null
   const winner = state.isRatingView && !state.isRolling && hasRolled ? state.activeRatingThread : null
   const winnerIssue = winner?.issue_number ?? winner?.next_issue_number
+  // Roll in flight or settled pick not yet revealed: gate heavy Roll reads (#7491).
+  const rollPending = state.isRolling || actions.rerollPresentation != null
  
   const rollLoadError = eligibleRead.error ?? dieStateError
   const rollLoadStatus = getApiErrorStatus(rollLoadError)
@@ -662,7 +666,7 @@ export default function RollPage() {
                   </span>
                   Go to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} />
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
                 {actions.rerollPresentation && (
                   <RerollDieOverlay
                     sides={actions.rerollPresentation.sides}

@@ -38,7 +38,9 @@ pub(crate) const LATEST_DIE_CTE: &str = r#"die_state AS (
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DiceAction {
-    RollRating(f64),
+    /// A Roll-offer rating. A rating at or above the reader's liked threshold
+    /// steps the die down. A lower rating steps it up (#7504).
+    RollRating { rating: f64, liked_threshold: f64 },
     Reroll,
     ManualSelect(i32),
     Reset,
@@ -71,14 +73,17 @@ pub fn apply_action(current: i32, action: DiceAction) -> Result<i32, &'static st
             .ok_or("invalid manual die"),
         DiceAction::DirectMarkRead => Ok(current),
         DiceAction::Reroll => Ok(DICE_LADDER[(position + 1).min(DICE_LADDER.len() - 1)]),
-        DiceAction::RollRating(rating) if rating.is_finite() && (0.0..=5.0).contains(&rating) => {
-            if rating >= 4.0 {
+        DiceAction::RollRating {
+            rating,
+            liked_threshold,
+        } if rating.is_finite() && (0.0..=5.0).contains(&rating) => {
+            if rating >= liked_threshold {
                 Ok(DICE_LADDER[position.saturating_sub(1)])
             } else {
                 Ok(DICE_LADDER[(position + 1).min(DICE_LADDER.len() - 1)])
             }
         }
-        DiceAction::RollRating(_) => Err("invalid rating"),
+        DiceAction::RollRating { .. } => Err("invalid rating"),
     }
 }
 
@@ -120,16 +125,55 @@ mod tests {
         assert_eq!(apply_action(20, DiceAction::Reset), Ok(6));
     }
 
+    /// A Roll rating at the default liked threshold.
+    fn rated(rating: f64) -> DiceAction {
+        DiceAction::RollRating {
+            rating,
+            liked_threshold: crate::preferences::DEFAULT_LIKED_THRESHOLD,
+        }
+    }
+
     #[test]
     fn ratings_use_four_point_zero_and_both_boundaries() {
-        assert_eq!(apply_action(6, DiceAction::RollRating(4.0)), Ok(4));
-        assert_eq!(apply_action(6, DiceAction::RollRating(3.999)), Ok(8));
-        assert_eq!(apply_action(6, DiceAction::RollRating(5.0)), Ok(4));
-        assert_eq!(apply_action(2, DiceAction::RollRating(4.5)), Ok(2));
-        assert_eq!(apply_action(20, DiceAction::RollRating(1.0)), Ok(20));
+        assert_eq!(apply_action(6, rated(4.0)), Ok(4));
+        assert_eq!(apply_action(6, rated(3.999)), Ok(8));
+        assert_eq!(apply_action(6, rated(5.0)), Ok(4));
+        assert_eq!(apply_action(2, rated(4.5)), Ok(2));
+        assert_eq!(apply_action(20, rated(1.0)), Ok(20));
         assert_eq!(apply_action(20, DiceAction::Reroll), Ok(20));
-        assert!(apply_action(6, DiceAction::RollRating(f64::NAN)).is_err());
-        assert!(apply_action(6, DiceAction::RollRating(-1.0)).is_err());
+        assert!(apply_action(6, rated(f64::NAN)).is_err());
+        assert!(apply_action(6, rated(-1.0)).is_err());
+    }
+
+    #[test]
+    fn the_liked_threshold_sets_the_step_direction() {
+        // #7504: the same rating steps down at or above the reader's threshold
+        // and up below it, at every allowed threshold edge.
+        let step = |rating: f64, liked_threshold: f64| {
+            apply_action(
+                6,
+                DiceAction::RollRating {
+                    rating,
+                    liked_threshold,
+                },
+            )
+        };
+        for (threshold, at, below) in [
+            (0.5, 0.5, 0.0),
+            (3.0, 3.0, 2.5),
+            (3.5, 3.5, 3.0),
+            (4.0, 4.0, 3.5),
+            (5.0, 5.0, 4.5),
+        ] {
+            assert_eq!(step(at, threshold), Ok(4), "{at} at threshold {threshold}");
+            assert_eq!(step(below, threshold), Ok(8), "{below} under {threshold}");
+        }
+        // 3.5 is liked for a 3.0 reader and not liked for a default reader.
+        assert_eq!(step(3.5, 3.0), Ok(4));
+        assert_eq!(step(3.5, 4.0), Ok(8));
+        // The threshold never widens the valid rating range.
+        assert!(step(5.5, 3.0).is_err());
+        assert!(step(-0.5, 3.0).is_err());
     }
 
     #[test]
@@ -143,7 +187,7 @@ mod tests {
             die = apply_action(die, DiceAction::Reroll).unwrap();
             path.push(die);
         }
-        die = apply_action(die, DiceAction::RollRating(4.0)).unwrap();
+        die = apply_action(die, rated(4.0)).unwrap();
         path.push(die);
         assert_eq!(path, vec![6, 8, 10, 12, 20, 20, 12]);
     }
@@ -152,7 +196,7 @@ mod tests {
     fn manual_choice_is_not_pinned_direct_read_does_not_move() {
         let chosen = apply_action(6, DiceAction::ManualSelect(12)).unwrap();
         assert_eq!(chosen, 12);
-        assert_eq!(apply_action(chosen, DiceAction::RollRating(4.5)), Ok(10));
+        assert_eq!(apply_action(chosen, rated(4.5)), Ok(10));
         assert_eq!(apply_action(chosen, DiceAction::Reroll), Ok(20));
         assert_eq!(apply_action(chosen, DiceAction::DirectMarkRead), Ok(12));
         assert_eq!(
