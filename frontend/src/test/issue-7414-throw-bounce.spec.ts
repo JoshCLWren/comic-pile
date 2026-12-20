@@ -10,8 +10,47 @@
  * Needs the BUILD_DICE_PLAYGROUND=1 build (audit and regression lanes only).
  * The default Playwright config ignores this spec for that reason.
  */
-import { expect, test } from '@playwright/test'
-import { expectWithinStage, openPlayground, probeSilhouetteBounds, runThrow, samplePose } from './diceThrowProbe'
+import { expect, test, type Page } from '@playwright/test'
+import { throwContactShadowOpacity } from '../components/diceThrowContactShadow'
+import { THROW_CONTACT_PROGRESS } from '../components/diceThrowSpatial'
+import { expectWithinStage, probeSilhouetteBounds, rootSelector, runThrow, samplePose } from './diceThrowProbe'
+
+/** Upper bound for the initial face ease: 0.88^n of a 4 pi offset is under 0.01 at n = 56. */
+const IDLE_FRAME_LIMIT = 240
+/** The lowest silhouette center may lead the mesh floor touch by this share of the landing. */
+const STRIKE_LEAD = 0.15
+/** The contact shadow is at full strength only on [0.42, 0.52] of the landing. */
+const FULL_SHADOW = 0.99
+
+/**
+ * Open the playground on the frame clock. The clock goes in before load and the
+ * initial face ease runs in 16 ms steps, so the wait counts frames, not seconds.
+ * In run 50608889241 the d20 art page drew about 2 frames per second and its
+ * ease did not end in 15 s. The worker did not find why that page draws slowly.
+ */
+async function openOnFrameClock(page: Page, sides: number) {
+  await page.clock.install()
+  await page.goto(`/dice-playground.html?fixture=art&sides=${sides}&face=1&pool=full&stage=fluid`)
+  const root = page.locator(rootSelector)
+  await expect(root).toHaveAttribute('data-art-ready', 'true')
+  await expect(root.locator('canvas')).toBeVisible()
+  expect(await root.locator('canvas').evaluate((node) =>
+    node instanceof HTMLCanvasElement && node.getContext('webgl2') !== null,
+  ), 'the regression requires a real GPU canvas, not the fallback').toBe(true)
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(new Date(now + 60000))
+  let eased = 0
+  while ((await root.getAttribute('data-motion')) !== 'idle') {
+    eased += 1
+    expect(eased, 'the initial face ease must reach idle on the frame clock').toBeLessThanOrEqual(IDLE_FRAME_LIMIT)
+    await page.clock.runFor(16)
+  }
+  // Idle must hold the pose, so a throw never starts from a moving die.
+  const before = (await samplePose(page, 0)).rotation.join(',')
+  await page.clock.runFor(16 * 8)
+  expect((await samplePose(page, 0)).rotation.join(',')).toBe(before)
+  return root
+}
 
 interface FrameEvidence {
   at: number
@@ -27,17 +66,13 @@ test.describe('throw strike and rebound at the phone stage size', () => {
   for (const sides of [2, 6, 20]) {
     test(`d${sides} leaves, strikes, rebounds and settles on the face`, async ({ page }, testInfo) => {
       await page.addInitScript(() => { Math.random = () => 0.37 })
-      const root = await openPlayground(page, { sides, fixture: 'art' })
+      const root = await openOnFrameClock(page, sides)
       const shadow = root.locator('[data-die-contact-shadow]')
       const resting = await probeSilhouetteBounds(page, root)
       if (!resting) throw new Error('Missing resting silhouette')
       const diameter = resting.maxY - resting.minY
       const restCenter = (resting.minY + resting.maxY) / 2
       expect(diameter).toBeGreaterThan(20)
-
-      await page.clock.install()
-      const now = await page.evaluate(() => Date.now())
-      await page.clock.pauseAt(new Date(now + 60000))
 
       const frames: FrameEvidence[] = []
       const shots = new Map<number, Buffer>()
@@ -53,7 +88,7 @@ test.describe('throw strike and rebound at the phone stage size', () => {
       })
       expect(settledIndex).toBeGreaterThan(0)
 
-      // Screen y grows down: the strike is the lowest center, the rebound the highest after it.
+      // Screen y grows down. The strike is the lowest silhouette center, the rebound the highest after it.
       let contact = 0
       frames.forEach((frame, index) => { if (frame.center > frames[contact].center) contact = index })
       let apex = contact
@@ -61,6 +96,17 @@ test.describe('throw strike and rebound at the phone stage size', () => {
       const strike = (frames[contact].center - restCenter) / diameter
       const rebound = (frames[contact].center - frames[apex].center) / diameter
       const travel = Math.max(...frames.slice(0, contact).map((frame) => Math.abs(frame.center - restCenter))) / diameter
+      // Production contact math: fitThrowContactFloor puts the floor touch at
+      // THROW_CONTACT_PROGRESS (0.42) of the landing, and the shadow is full on
+      // [0.42, 0.52]. A landing of 10 frames or more samples a full frame there.
+      const landing = frames.flatMap((frame, index) => (frame.motion === 'spin' ? [index] : []))
+      const plannedContact = landing[0] + Math.round(THROW_CONTACT_PROGRESS * landing.length)
+      const shadowContact = frames.findIndex((frame) => frame.shadowOpacity >= FULL_SHADOW)
+      const shadowHoldEnd = frames.map((frame) => frame.shadowOpacity >= FULL_SHADOW).lastIndexOf(true)
+      // A tumbling die can show its lowest center before the mesh touch: run
+      // 50608889241 saw the d6 strike at shadow 0.42, or progress 0.31. The
+      // strike may lead the touch by STRIKE_LEAD and must not pass the hold.
+      const strikeFloor = throwContactShadowOpacity(THROW_CONTACT_PROGRESS - STRIKE_LEAD)
       const timing = {
         frameMs: 16,
         settledAt: samples[settledIndex].at,
@@ -70,6 +116,9 @@ test.describe('throw strike and rebound at the phone stage size', () => {
         reboundLift: Number(rebound.toFixed(3)),
         travelBeforeStrike: Number(travel.toFixed(3)),
         contactShadowOpacity: frames[contact].shadowOpacity,
+        landingFrames: landing.length,
+        plannedContactAt: frames[plannedContact]?.at ?? null,
+        shadowContactAt: frames[shadowContact]?.at ?? null,
       }
       await testInfo.attach('timing', { body: JSON.stringify({ timing, frames }, null, 2), contentType: 'application/json' })
       const attach = async (name: string, at: number) => {
@@ -87,7 +136,11 @@ test.describe('throw strike and rebound at the phone stage size', () => {
       expect(samples[settledIndex].at).toBeGreaterThan(frames[apex].at)
       expect(strike).toBeGreaterThan(0.02)
       expect(rebound).toBeGreaterThan(0.04)
-      expect(frames[contact].shadowOpacity).toBeGreaterThan(0.5)
+      expect(landing.length).toBeGreaterThanOrEqual(10)
+      expect(shadowContact, 'the contact shadow must reach full strength').toBeGreaterThan(-1)
+      expect(Math.abs(shadowContact - plannedContact)).toBeLessThanOrEqual(1)
+      expect(frames[contact].shadowOpacity).toBeGreaterThanOrEqual(strikeFloor)
+      expect(contact).toBeLessThanOrEqual(shadowHoldEnd)
 
       // Rest: home position and the commanded face, with the shadow gone.
       const settled = samples[settledIndex]
