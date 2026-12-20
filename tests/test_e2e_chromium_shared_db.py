@@ -148,8 +148,11 @@ def test_regression_lane_contract_is_preserved() -> None:
     assert isinstance(dispatch, dict)
     inputs = dispatch["inputs"]
     assert isinstance(inputs, dict)
-    assert set(inputs) == {"scope", "workers"}
+    assert set(inputs) == {"scope", "workers", "cold_phone_queue"}
     assert inputs["scope"]["default"] == "p1-p2"
+    # The cold phone Queue measurement (#7417) is opt-in: off unless asked.
+    assert inputs["cold_phone_queue"]["type"] == "boolean"
+    assert inputs["cold_phone_queue"]["default"] is False
     assert inputs["workers"]["default"] == "2"
     assert document["permissions"] == {"contents": "read"}
     assert DB_ENV_NAME in _workflow_env(document)

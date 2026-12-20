@@ -1,0 +1,15 @@
+name: Python Tests
+description: Run every Python test that pyproject testpaths collects, so no test file is left out of CI
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v7
+      with:
+        enable-cache: true
+    # No paths on purpose: pytest reads testpaths (tests, scripts/tests) from
+    # pyproject.toml, so a new test file or test directory runs here with no
+    # workflow edit. Before this step 18 test files ran in no workflow, and two
+    # of them were red on main unnoticed.
+    - name: Run every collected Python test
+      shell: bash
+      run: uv run --frozen python -m pytest -q --no-cov

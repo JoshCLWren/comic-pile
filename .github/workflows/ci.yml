@@ -223,6 +223,7 @@ jobs:
     # (which also resolves pytest/PyYAML for the checked tests), so this
     # job consumes no build image or ingress output and must not wait on
     # the Docker image build. Fork PRs run the same steps unprivileged.
+    # The same locked environment then runs every collected Python test.
     needs: [factory-scope]
     if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
@@ -232,6 +233,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/python-typecheck
+      - uses: ./.github/actions/python-tests
   frontend-unit-test-shards:
     name: Frontend Unit Tests (vitest shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
