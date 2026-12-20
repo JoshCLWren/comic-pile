@@ -10,7 +10,7 @@ async fn test_state() -> Arc<AppState> {
     let url = crate::test_support::database_url().await;
     let config = Config::from_lookup(|name| match name {
         "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-        "RUST_ROLL_JWT_SECRET" => Some("synthetic-reading-plan-sync-test".into()),
+        "RUST_ROLL_JWT_SECRET" => Some("synthetic-release-sync-test".into()),
         "RUST_ROLL_POOL_SIZE" => Some("2".to_string()),
         _ => None,
     })

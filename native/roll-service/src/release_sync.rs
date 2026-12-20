@@ -130,10 +130,10 @@ pub struct SyncStatusResponse {
     pub sources: Vec<SyncStatusSource>,
 }
 
-/// Wire parity with Python `SyncStatusSource.last_synced_at`
-/// (`app/schemas/reading_plan_sync.py`): Pydantic v2 renders a UTC
-/// `datetime` as RFC 3339 with a `Z` suffix and omits fractional seconds
-/// when they are zero, so the native response must match byte for byte.
+/// Wire parity with the retired Python `SyncStatusSource.last_synced_at`
+/// schema: Pydantic v2 renders a UTC `datetime` as RFC 3339 with a `Z`
+/// suffix and omits fractional seconds when they are zero, so the native
+/// response must match byte for byte.
 fn format_synced_at(value: DateTime<Utc>) -> String {
     let precision = if value.timestamp_subsec_micros() == 0 {
         SecondsFormat::Secs
@@ -1494,12 +1494,12 @@ async fn sync_released_issues_for_user_until(
         sync_released_issues_endpoint,
     ),
     components(schemas(SyncRequest, SyncResponse, SyncReport, SourceSyncFailure, SyncStatusSource, SyncStatusResponse, ReleaseSyncRun)),
-    modifiers(&ReadingPlanSyncSecurityAddon)
+    modifiers(&ReleaseSyncSecurityAddon)
 )]
-pub struct ReadingPlanSyncApi;
+pub struct ReleaseSyncApi;
 
-struct ReadingPlanSyncSecurityAddon;
-impl utoipa::Modify for ReadingPlanSyncSecurityAddon {
+struct ReleaseSyncSecurityAddon;
+impl utoipa::Modify for ReleaseSyncSecurityAddon {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
         if let Some(components) = openapi.components.as_mut() {
             components.add_security_scheme(
@@ -1833,12 +1833,12 @@ mod tests {
         let url = crate::test_support::database_url().await;
         let config = Config::from_lookup(|name| match name {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-reading-plan-sync-test".into()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic-release-sync-test".into()),
             "RUST_ROLL_POOL_SIZE" => Some(pool_size.to_string()),
             _ => None,
         })
-        .expect("reading-plan-sync test config");
-        Arc::new(AppState::new(config).expect("reading-plan-sync test state"))
+        .expect("release-sync test config");
+        Arc::new(AppState::new(config).expect("release-sync test state"))
     }
 
     #[tokio::test]

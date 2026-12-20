@@ -147,7 +147,7 @@ pub fn contract_routes(family_source: &str) -> RouteSet {
 #[test]
 fn contract_route_scan_recognizes_only_qualified_calls() {
     let source = r#"
-        router.merge(reading_plan_sync::contract_routes().split_for_parts().0);
+        router.merge(release_sync::contract_routes().split_for_parts().0);
         use serde_json::json;
         let doc = serde_json::to_value(contract_routes().into_openapi());
     "#;
