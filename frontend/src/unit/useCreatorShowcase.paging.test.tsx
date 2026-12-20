@@ -87,7 +87,7 @@ function tokensRequested(api: ReturnType<typeof fakeApi>): Array<string | undefi
   return api.getShowcase.mock.calls.map(([params]) => params?.pageToken)
 }
 
-function useShowcase(api: CreatorShowcaseApi, autoPage: boolean) {
+function useShowcase(api: CreatorShowcaseApi, autoPage: boolean, suspended: boolean) {
   const traversal = useCreatorShowcase(api)
   const keys = useMemo(
     () => (traversal.data?.scenes ?? []).map((s) => s.canonical_creator_key),
@@ -115,6 +115,7 @@ function useShowcase(api: CreatorShowcaseApi, autoPage: boolean) {
     count: keys.length,
     intervalMs: autoPage ? INTERVAL : 15_000,
     autoPage,
+    suspended,
     reducedMotion: false,
     keys,
     paging,
@@ -149,7 +150,10 @@ function mount(api: CreatorShowcaseApi, autoPage = true) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
-  return renderHook(() => useShowcase(api, autoPage), { wrapper })
+  return renderHook(({ suspended }) => useShowcase(api, autoPage, suspended), {
+    wrapper,
+    initialProps: { suspended: false },
+  })
 }
 
 describe('creator showcase paging (#6869)', () => {
@@ -190,6 +194,51 @@ describe('creator showcase paging (#6869)', () => {
     }
     expect(tokensRequested(api)).toEqual([undefined, 'p2'])
     expect(result.current.current).toBe('creator:5')
+  })
+
+  it('keeps the Roll scene and request count unchanged during suspended phases', async () => {
+    const api = fakeApi()
+    const { result, rerender } = mount(api, false)
+    await settle()
+    await settle(15_000)
+    expect(result.current.current).toBe('creator:2')
+
+    rerender({ suspended: true })
+    await settle(45_000)
+    expect(result.current.current).toBe('creator:2')
+    expect(tokensRequested(api)).toEqual([undefined])
+
+    rerender({ suspended: false })
+    await settle(15_000)
+    expect(result.current.current).toBe('creator:3')
+    expect(tokensRequested(api)).toEqual([undefined])
+  })
+
+  it('reuses the first page on a same-day remount and refreshes after local midnight', async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 12))
+    const api = fakeApi()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const mountQuery = () => renderHook(() => useCreatorShowcase(api), { wrapper })
+    const first = mountQuery()
+    await settle(1)
+    expect(first.result.current.exhibition).toBe(1)
+    first.unmount()
+
+    vi.setSystemTime(new Date(2026, 11, 20, 23, 59))
+    const sameDay = mountQuery()
+    await settle(1)
+    expect(sameDay.result.current.exhibition).toBe(1)
+    expect(tokensRequested(api)).toEqual([undefined])
+    sameDay.unmount()
+
+    vi.setSystemTime(new Date(2026, 11, 21, 0, 1))
+    const nextDay = mountQuery()
+    await settle(1)
+    expect(nextDay.result.current.exhibition).toBe(2)
+    expect(tokensRequested(api)).toEqual([undefined, undefined])
   })
 
   it('does not fetch while advancing inside a page', async () => {
