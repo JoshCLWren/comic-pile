@@ -147,16 +147,16 @@ async function installPostClosePoolHold(page: Page) {
 }
 
 /**
- * #7531 removed the desktop-only Rate footer, which used to be the height that
- * tipped the Rate workspace over the bounded 1440x900 desktop scroller. The two
- * optional cards the test opens below render one line each against the empty
- * transition fixture, so there is no overflow left to return from and #7301's
- * first-frame assertion would be vacuous. Populate the same two surfaces with
- * representative rendered detail (real contract content, no manufactured
- * height) so the canonical desktop viewport genuinely overflows again. The
- * viewport, save path and assertions stay unchanged.
+ * #7541 unified the two optional Rate cards into one compact Reading order
+ * section. With the empty transition fixture the whole Rate workspace now fits
+ * inside the bounded desktop scroller at 1440x900, so #7301 has no non-zero
+ * offset to return from and the first-frame assertion would be vacuous.
+ * Populate that same section with representative blocked reading-order detail
+ * (real rendered text, no manufactured height) so the canonical desktop
+ * viewport genuinely overflows again. The viewport, the save path and the
+ * assertions stay unchanged.
  */
-async function installPopulatedRateDetail(page: Page) {
+async function installPopulatedReadingOrder(page: Page) {
   await page.route(/\/api\/v2\/issues\/\d+\/reader-context(?:\?|$)/, (route) =>
     route.fulfill({ json: {
       issue_id: 30,
@@ -225,11 +225,9 @@ async function installPopulatedRateDetail(page: Page) {
   })
 }
 
-/** Open both optional Rate cards and wait for their populated detail to lay out. */
-async function openPopulatedRateDetail(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Show context' }).click()
-  await page.getByRole('button', { name: 'Show boundaries' }).click()
-  await expect(page.getByRole('heading', { name: 'Your reading orders' })).toBeVisible()
+/** Open the unified Reading order section and wait for its populated detail to lay out. */
+async function openReadingOrder(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Reading order' }).click()
   await expect(page.getByRole('list', { name: 'Active reading blockers' })).toBeVisible()
 }
 
@@ -282,7 +280,7 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
   for (const viewport of VIEWPORTS_7301) {
     test(`first Roll frame is settled after saving from a scrolled Rate view (${viewport.name})`, async ({ page }) => {
       await installFixtures(page, { die: 20, winner: 3, providerCovers: true })
-      await installPopulatedRateDetail(page)
+      await installPopulatedReadingOrder(page)
       const poolHold = await installPostClosePoolHold(page)
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       await page.goto('/', { waitUntil: 'domcontentloaded' })
@@ -292,8 +290,8 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
 
       // Populated optional Rate detail makes the workspace taller than the
       // viewport so the desktop bounded scroller (and #root on mobile) can
-      // hold a real offset (#7531 removed the footer that used to supply it).
-      await openPopulatedRateDetail(page)
+      // hold a real offset.
+      await openReadingOrder(page)
 
       const scrolled = await scrollRateWorkspace(page)
       expect(scrolled.length, 'a Rate scroller moved').toBeGreaterThan(0)
@@ -334,7 +332,7 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
     const viewport = { width: 390, height: 844 }
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await installFixtures(page, { die: 20, winner: 3, providerCovers: true })
-    await installPopulatedRateDetail(page)
+    await installPopulatedReadingOrder(page)
     const poolHold = await installPostClosePoolHold(page)
     await page.setViewportSize(viewport)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
@@ -342,7 +340,7 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
     await page.getByTestId('main-die-3d').click()
     await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
 
-    await openPopulatedRateDetail(page)
+    await openReadingOrder(page)
     const scrolled = await scrollRateWorkspace(page)
     expect(scrolled.length, 'a Rate scroller moved').toBeGreaterThan(0)
     expect(scrolled.some((offset) => offset > 0), 'the Rate workspace started off the top').toBe(true)
