@@ -43,6 +43,24 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(page.getByRole('dialog', { name: 'Roll candidates' })).toBeHidden()
       expect(offers).toBe(0)
 
+      // Capture the activation and rendered result on the page's own clock,
+      // not the test runner's clock (which includes Playwright/CI scheduling).
+      await die.evaluate(button => {
+        button.addEventListener('click', () => {
+          const started = performance.now()
+          const observer = new MutationObserver(() => {
+            const rating = document.querySelector('#rating-input')
+            if (!rating || rating.getBoundingClientRect().height === 0) return
+            performance.measure('roll-7532:activation-to-rating', {
+              start: started,
+              end: performance.now(),
+            })
+            observer.disconnect()
+          })
+          observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+        }, { capture: true, once: true })
+      })
+
       const request = page.waitForRequest(req =>
         req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/roll/offer'),
       )
@@ -64,6 +82,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(die).toHaveAttribute('aria-busy', 'true')
       await expect(die).toBeDisabled()
       await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+      const elapsed = await page.evaluate(() =>
+        performance.getEntriesByName('roll-7532:activation-to-rating')[0]?.duration,
+      )
+      expect(elapsed, 'page-measured activation-to-rating includes the injected 2s offer delay')
+        .toBeGreaterThanOrEqual(2000)
+      test.info().annotations.push({ type: 'activation-to-rating-ms', description: String(elapsed) })
       expect(offers).toBe(1)
     })
   })

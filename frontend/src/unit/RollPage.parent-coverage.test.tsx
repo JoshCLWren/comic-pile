@@ -315,6 +315,30 @@ afterEach(() => {
 })
 
 describe('RollPage parent handlers', () => {
+  it('makes the die the sole Ready Roll action and Candidates never rolls (#7532)', async () => {
+    const user = userEvent.setup()
+    // Hold the offer so this test only exercises Ready -> rolling, not settling.
+    offerMode = 'held'
+    renderRollPage()
+    const die = await waitForRollReady()
+    expect(die).toHaveAccessibleName('Roll the d6')
+    expect(screen.getAllByRole('button', {
+      name: /^(?:begin|roll(?: the (?:dice|die|d\d+)| d\d+| again)?|flip the coin)$/i,
+    })).toEqual([die])
+    expect(screen.getByText('Tap the die to roll')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('roll-candidates-trigger'))
+    expect(screen.getByRole('dialog', { name: 'Roll candidates' })).toBeInTheDocument()
+    expect(offers()).toHaveLength(0)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Roll candidates' })).not.toBeInTheDocument()
+
+    await user.click(die)
+    await waitFor(() => expect(offers()).toHaveLength(1))
+    expect(die).toBeDisabled()
+    expect(screen.queryByText('Tap the die to roll')).not.toBeInTheDocument()
+  })
+
   it('executes pool actions, roll recovery, and modal callbacks', async () => {
     const user = userEvent.setup()
     renderRollPage()
