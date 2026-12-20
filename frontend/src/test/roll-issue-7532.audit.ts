@@ -20,11 +20,18 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await route.fallback()
       })
 
+      // Catch a second visible Roll CTA even if it has no primary-action marker.
+      await expect(page.getByRole('button', {
+        name: /^(?:begin|roll(?: the (?:dice|die|d\d+)| d\d+| again)?|flip the coin)$/i,
+      })).toHaveCount(1)
+
       const die = page.getByRole('button', { name: 'Roll the d20', exact: true })
       const hint = page.getByText('Tap the die to roll', { exact: true })
       await expect(die).toBeVisible()
       await expect(page.locator('[data-roll-primary-action="roll"]')).toHaveCount(1)
-      await expect(hint).toBeVisible()
+      await expect(hint).toBeInViewport({ ratio: 1 })
+      await expect(die).toBeInViewport({ ratio: 1 })
+      expect(await hint.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       expect(await hint.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
       const bounds = await die.boundingBox()
       expect(bounds?.width).toBeGreaterThanOrEqual(44)
@@ -36,9 +43,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(page.getByRole('dialog', { name: 'Roll candidates' })).toBeHidden()
       expect(offers).toBe(0)
 
+      const request = page.waitForRequest(req =>
+        req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/roll/offer'),
+      )
       if (phone) {
         await die.tap()
-        await expect(page.getByText('Waiting for the result…', { exact: true })).toBeVisible()
       } else {
         // Tab through the page's real focus order; other chrome may precede the die.
         for (let step = 0; step < 30 && !(await die.evaluate(el => el === document.activeElement)); step += 1) {
@@ -50,7 +59,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await page.keyboard.press('Enter')
       }
 
+      await request
       await expect(hint).toBeHidden()
+      await expect(die).toHaveAttribute('aria-busy', 'true')
       await expect(die).toBeDisabled()
       await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
       expect(offers).toBe(1)
