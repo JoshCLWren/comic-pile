@@ -9191,7 +9191,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-20T10:58:16+00:00",
+  "generated_at": "2026-12-20T10:59:42+00:00",
   "models": [
     {
       "health": {
@@ -37833,7 +37833,7 @@
   },
   "counts_generated_at": "2026-12-20T10:42:00.324140+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-20T10:58:17Z",
+    "generated_at": "2026-12-20T10:59:42Z",
     "sources": {
       "nvidia": [
         "google/diffusiongemma-26b-a4b-it",
@@ -37851,7 +37851,7 @@
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-20T10:58:18.553537+00:00",
+    "generated_at": "2026-12-20T10:59:42.647998+00:00",
     "schema_version": 1,
     "sources": {
       "opencode-free": {
@@ -37884,8 +37884,8 @@
       "reads": false,
       "writes": false
     },
-    "checked_at": "2026-12-20T10:58:18.711289+00:00",
-    "days_elapsed": 19.457,
+    "checked_at": "2026-12-20T10:59:42.750840+00:00",
+    "days_elapsed": 19.458,
     "days_in_month": 31.0,
     "days_left": 11.54,
     "in_use": true,
@@ -37903,31 +37903,31 @@
       },
       "rows_read": {
         "allowance": 500000000,
-        "database": 459808170,
-        "organization": 459808170,
+        "database": 459857438,
+        "organization": 459857438,
         "owner_target": 50000000,
-        "projected_database": 732592551,
-        "projected_organization": 732592551,
-        "projected_share": 1.4652,
-        "share_used": 0.9196
+        "projected_database": 732633394,
+        "projected_organization": 732633394,
+        "projected_share": 1.4653,
+        "share_used": 0.9197
       },
       "rows_written": {
         "allowance": 10000000,
-        "database": 1049416,
-        "organization": 1049416,
+        "database": 1049467,
+        "organization": 1049467,
         "owner_target": 1000000,
-        "projected_database": 1671989,
-        "projected_organization": 1671989,
+        "projected_database": 1671985,
+        "projected_organization": 1671985,
         "projected_share": 0.1672,
         "share_used": 0.1049
       },
       "storage_bytes": {
         "allowance": 5000000000,
-        "database": 98541568,
-        "organization": 98541568,
+        "database": 98545664,
+        "organization": 98545664,
         "owner_target": 250000000,
-        "projected_database": 98541568,
-        "projected_organization": 98541568,
+        "projected_database": 98545664,
+        "projected_organization": 98545664,
         "projected_share": 0.0197,
         "share_used": 0.0197
       }
@@ -37957,12 +37957,12 @@
       },
       {
         "query": "WITH workers(worker) AS MATERIALIZED (SELECT * FROM (WITH RECURSIVE w0(worker) AS (SELECT (SELECT min(worker) FROM factory_state_events WHERE repo = :repo AND w",
-        "rows_read": 3142310,
+        "rows_read": 3155684,
         "rows_written": 0
       },
       {
         "query": "SELECT created_at, detail ->> ? AS pr, detail ->> ? AS kind, detail ->> ? AS text FROM factory_state_events WHERE repo = :repo AND event_type = ? AND detail ->>",
-        "rows_read": 2214746,
+        "rows_read": 2218539,
         "rows_written": 0
       },
       {
@@ -37982,7 +37982,7 @@
       },
       {
         "query": "SELECT max(version) AS v FROM _schema_version",
-        "rows_read": 10213,
+        "rows_read": 10255,
         "rows_written": 0
       },
       {
@@ -37998,7 +37998,7 @@
     ]
   },
   "schema": {
-    "checked_at": "2026-12-20T10:58:21+00:00",
+    "checked_at": "2026-12-20T10:59:45+00:00",
     "code_version": 10,
     "last_upgrade": {
       "at": "2026-12-19T17:21:06+00:00",
@@ -38203,7 +38203,7 @@
     "stored_version": 10
   },
   "crashes": {
-    "generated_at": "2026-12-20T10:58:22Z",
+    "generated_at": "2026-12-20T10:59:45Z",
     "groups": [
       {
         "count": 109,
@@ -38474,48 +38474,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-20T10:58:23Z",
+    "generated_at": "2026-12-20T10:59:45Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1797760229,
-          "buckets": {
-            "reader": 14,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4906,
-            "reset": 1797763713
-          },
-          "cache_hits": 0,
-          "github": 20,
-          "label": "dispatch pr:7481",
-          "paginated": 5,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              4
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET rate_limit",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/actions/runs/N/jobs paginate",
-              2
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1797760300,
           "buckets": {
@@ -38944,6 +38905,45 @@
             ]
           ],
           "writes": 5
+        },
+        {
+          "at": 1797764353,
+          "buckets": {
+            "reader": 12,
+            "workflow": 6
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4733,
+            "reset": 1797767362
+          },
+          "cache_hits": 0,
+          "github": 18,
+          "label": "dispatch pr:7476",
+          "paginated": 5,
+          "top": [
+            [
+              "api GET repos/R/issues/N",
+              3
+            ],
+            [
+              "api GET repos/R/issues",
+              2
+            ],
+            [
+              "api GET rate_limit",
+              2
+            ],
+            [
+              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
+              2
+            ],
+            [
+              "api GET repos/R/actions/runs/N/jobs paginate",
+              2
+            ]
+          ],
+          "writes": 0
         }
       ],
       "merge": [
