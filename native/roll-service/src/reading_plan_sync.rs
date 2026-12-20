@@ -1533,7 +1533,7 @@ const RELEASE_SYNC_CRON_LOCK_KEY: i64 = 1_065_200_001;
 pub(crate) const CRON_MAX_DURATION: Duration = Duration::from_secs(50);
 
 /// One owner whose sync failed during a scheduled run.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ScheduledUserFailure {
     pub user_id: i32,
     pub error: String,
