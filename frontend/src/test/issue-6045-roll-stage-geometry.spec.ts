@@ -20,6 +20,7 @@ import {
   summarizeEnvelope,
 } from './rollStageGeometry'
 import { rollMoreActionsTrigger } from './rollMoreActions'
+import { printEnvelopeDiagnostic } from './rollStageEnvelopeDiagnostic'
 
 interface Geometry {
   stage: { width: number; height: number }
@@ -196,6 +197,8 @@ for (const viewport of VIEWPORTS.filter((entry) =>
         body: Buffer.from(JSON.stringify({ ...JSON.parse(description), samples: summary.samples }, null, 2)),
         contentType: 'application/json',
       })
+      // TEMPORARY (STEER-36 diagnostic): print before the assertion so failing cases print too.
+      await printEnvelopeDiagnostic(testInfo, { viewport: viewport.name, die }, samples, summary)
       expectProjectedEnvelope(summary)
     })
   }

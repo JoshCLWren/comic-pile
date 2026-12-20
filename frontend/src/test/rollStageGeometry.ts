@@ -25,6 +25,18 @@ export interface CanvasProjection {
   extentY: number
   /** Painted extent against the limiting canvas dimension. */
   extent: number
+  /** TEMPORARY (STEER-36 diagnostic): die-only region next to the painted rule. */
+  diag: ProjectionDiagnostic
+}
+
+/** TEMPORARY (STEER-36 diagnostic): splits the painted pixels into the die and the rest. */
+export interface ProjectionDiagnostic {
+  /** Connected painted region that holds the painted pixel nearest the canvas centre. */
+  dieBounds: Rect
+  dieExtent: number
+  diePixels: number
+  outsidePixels: number
+  edgeTouch: { left: number; top: number; right: number; bottom: number }
 }
 
 export interface EnvelopeSummary {
@@ -69,6 +81,8 @@ async function readCanvasProjection(
     maxY: number
     imageWidth: number
     imageHeight: number
+    die: { minX: number; minY: number; maxX: number; maxY: number; pixels: number; outside: number }
+    edgeTouch: { left: number; top: number; right: number; bottom: number }
   }> => {
     const image = new Image()
     image.src = `data:image/png;base64,${base64}`
@@ -97,6 +111,9 @@ async function readCanvasProjection(
     let minY = surface.height
     let maxX = -1
     let maxY = -1
+    const gridWidth = Math.ceil(surface.width / 2)
+    const gridHeight = Math.ceil(surface.height / 2)
+    const grid = new Uint8Array(gridWidth * gridHeight)
     for (let y = 0; y < surface.height; y += 2) {
       for (let x = 0; x < surface.width; x += 2) {
         sampled += 1
@@ -105,6 +122,7 @@ async function readCanvasProjection(
           (value, channel) => Math.abs(value - background[channel]) > 24,
         )
         if (!differs) continue
+        grid[(y / 2) * gridWidth + x / 2] = 1
         painted += 1
         if (x < minX) minX = x
         if (x > maxX) maxX = x
@@ -112,7 +130,64 @@ async function readCanvasProjection(
         if (y > maxY) maxY = y
       }
     }
+    const regionOf = () => {
+      const centreX = gridWidth / 2
+      const centreY = gridHeight / 2
+      let seed = -1
+      let best = Infinity
+      for (let index = 0; index < grid.length; index += 1) {
+        if (!grid[index]) continue
+        const distance = ((index % gridWidth) - centreX) ** 2 + (Math.floor(index / gridWidth) - centreY) ** 2
+        if (distance < best) {
+          best = distance
+          seed = index
+        }
+      }
+      const region = { minX: -1, minY: -1, maxX: -2, maxY: -2, pixels: 0 }
+      if (seed < 0) return region
+      const seen = new Uint8Array(grid.length)
+      const stack = [seed]
+      seen[seed] = 1
+      region.minX = gridWidth
+      region.minY = gridHeight
+      region.maxX = -1
+      region.maxY = -1
+      while (stack.length > 0) {
+        const index = stack.pop()
+        if (index === undefined) break
+        const gx = index % gridWidth
+        const gy = Math.floor(index / gridWidth)
+        region.pixels += 1
+        region.minX = Math.min(region.minX, gx * 2)
+        region.minY = Math.min(region.minY, gy * 2)
+        region.maxX = Math.max(region.maxX, gx * 2)
+        region.maxY = Math.max(region.maxY, gy * 2)
+        for (const [nx, ny] of [[gx - 1, gy], [gx + 1, gy], [gx, gy - 1], [gx, gy + 1]]) {
+          if (nx < 0 || ny < 0 || nx >= gridWidth || ny >= gridHeight) continue
+          const next = ny * gridWidth + nx
+          if (!grid[next] || seen[next]) continue
+          seen[next] = 1
+          stack.push(next)
+        }
+      }
+      return region
+    }
+    const region = regionOf()
+    let edgeLeft = 0
+    let edgeRight = 0
+    let edgeTop = 0
+    let edgeBottom = 0
+    for (let gy = 0; gy < gridHeight; gy += 1) {
+      edgeLeft += grid[gy * gridWidth]
+      edgeRight += grid[gy * gridWidth + gridWidth - 1]
+    }
+    for (let gx = 0; gx < gridWidth; gx += 1) {
+      edgeTop += grid[gx]
+      edgeBottom += grid[(gridHeight - 1) * gridWidth + gx]
+    }
     return {
+      die: { ...region, outside: painted - region.pixels },
+      edgeTouch: { left: edgeLeft, top: edgeTop, right: edgeRight, bottom: edgeBottom },
       background,
       corners,
       paintedRatio: painted / sampled,
@@ -147,7 +222,29 @@ async function readCanvasProjection(
   const height = empty ? 0 : bottom - top
   const extentX = frameWidth > 0 ? width / frameWidth : 0
   const extentY = frameHeight > 0 ? height / frameHeight : 0
+  const dieEmpty = measured.die.maxX < measured.die.minX
+  const dieBounds: Rect = dieEmpty
+    ? { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }
+    : {
+        left: measured.die.minX * scaleX,
+        top: measured.die.minY * scaleY,
+        right: (measured.die.maxX + 1) * scaleX,
+        bottom: (measured.die.maxY + 1) * scaleY,
+        width: (measured.die.maxX + 1 - measured.die.minX) * scaleX,
+        height: (measured.die.maxY + 1 - measured.die.minY) * scaleY,
+      }
+  const diag: ProjectionDiagnostic = {
+    dieBounds,
+    dieExtent: Math.max(
+      frameWidth > 0 ? dieBounds.width / frameWidth : 0,
+      frameHeight > 0 ? dieBounds.height / frameHeight : 0,
+    ),
+    diePixels: measured.die.pixels,
+    outsidePixels: measured.die.outside,
+    edgeTouch: measured.edgeTouch,
+  }
   return {
+    diag,
     frame: { width: frameWidth, height: frameHeight },
     background: measured.background,
     corners: measured.corners,
