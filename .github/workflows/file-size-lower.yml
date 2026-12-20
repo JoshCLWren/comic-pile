@@ -1,0 +1,148 @@
+# Weekly lowering of stale file-size caps (.file-size-baseline/).
+#
+# scripts/check_file_size.py keeps one record per file over the 500-line
+# limit. PRs never edit those records, so a cap stays high after its file
+# shrinks. This workflow runs the script's lower-only `--lower` mode on main:
+# it lowers each stale cap to the file's current size and deletes the record
+# once a file is at or under the limit. It never raises a cap or adds a
+# record, and an audit step fails the run if the result does either.
+# A PR is opened only when a record changed. There is no pull_request
+# trigger: this workflow runs trusted main code only.
+name: File-size cap lowering
+
+on:
+  schedule:
+    - cron: '43 5 * * 1'
+  workflow_dispatch:
+
+# Least privilege by default: only the lowering job receives the write
+# scopes its PR needs. No secrets beyond GITHUB_TOKEN.
+permissions:
+  contents: read
+
+concurrency:
+  group: file-size-lower
+  cancel-in-progress: false
+
+jobs:
+  lower:
+    name: Lower stale file-size caps
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Test the lowering workflow and script contracts
+        run: uv run --frozen python -m pytest -q --no-cov tests/test_file_size_lower_workflow.py tests/test_check_file_size.py
+
+      - name: Place the lowered records on a branch from main
+        run: |
+          set -euo pipefail
+          git checkout -B ci/file-size-lower
+          python3 scripts/check_file_size.py --lower
+
+      - name: Audit that every record change lowers a cap
+        run: |
+          set -euo pipefail
+          summary="$RUNNER_TEMP/lower-summary.md"
+          python3 - "$summary" <<'PY'
+          import subprocess
+          import sys
+
+          def git(*args: str) -> str:
+              return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+          status = git("status", "--porcelain", "--untracked-files=all", "--", ".file-size-baseline/")
+          lowered, deleted, reclaimed, errors = 0, 0, 0, []
+          for line in status.splitlines():
+              code, path = line[:2].strip(), line[3:]
+              if code == "D":
+                  deleted += 1
+                  continue
+              if code != "M":
+                  errors.append(f"{path}: unexpected change {code!r} (lowering never adds records)")
+                  continue
+              old_path, old_cap = git("show", f"HEAD:{path}").split("\n")[:2]
+              new_path, new_cap = open(path, encoding="utf-8").read().split("\n")[:2]
+              if new_path != old_path or int(new_cap) >= int(old_cap):
+                  errors.append(f"{path}: cap {old_cap} -> {new_cap} is not a decrease")
+                  continue
+              lowered += 1
+              reclaimed += int(old_cap) - int(new_cap)
+          for error in errors:
+              print(f"::error::{error}", file=sys.stderr)
+          if errors:
+              sys.exit(1)
+          with open(sys.argv[1], "w", encoding="utf-8") as out:
+              out.write(f"- Caps lowered: {lowered} ({reclaimed} lines of headroom removed)\n")
+              out.write(f"- Records deleted (file now at or under the limit): {deleted}\n")
+          print(open(sys.argv[1], encoding="utf-8").read())
+          PY
+          # The lowered records must still pass the normal size check.
+          FILE_SIZE_BASE_REF=HEAD python3 scripts/check_file_size.py
+
+      - name: Detect record changes
+        id: changes
+        run: |
+          set -euo pipefail
+          if [[ -z "$(git status --porcelain --untracked-files=all -- .file-size-baseline/)" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No stale caps; no pull request."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git status --short -- .file-size-baseline/
+          fi
+
+      - name: Commit and push the lowered records
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- .file-size-baseline/
+          git commit -m "chore: lower stale file-size caps"
+          # Track the remote tip first so --force-with-lease bases its
+          # expectation on the current branch state, not a stale checkout.
+          if git ls-remote --exit-code origin refs/heads/ci/file-size-lower >/dev/null 2>&1; then
+            git fetch origin "refs/heads/ci/file-size-lower:refs/remotes/origin/ci/file-size-lower"
+          fi
+          git push --force-with-lease origin ci/file-size-lower
+
+      - name: Open or update the lowering pull request
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          body_file="$RUNNER_TEMP/pr-body.md"
+          {
+            echo "Automated weekly lowering of stale file-size caps in \`.file-size-baseline/\`."
+            echo
+            echo "\`file-size-lower.yml\` ran \`python3 scripts/check_file_size.py --lower\` on main."
+            echo "An audit step checked that every change lowers a cap or deletes a record."
+            echo
+            cat "$RUNNER_TEMP/lower-summary.md"
+            echo
+            echo "Generated by automation. Review the diff, then merge."
+          } > "$body_file"
+          existing="$(gh pr list --head ci/file-size-lower --base main --state open --json number --jq 'length')"
+          if [[ "$existing" == "0" ]]; then
+            gh pr create --base main --head ci/file-size-lower \
+              --title "chore: lower stale file-size caps" \
+              --body-file "$body_file"
+          else
+            gh pr comment "$(gh pr view ci/file-size-lower --json number --jq .number)" \
+              --body-file "$body_file"
+          fi
