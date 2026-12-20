@@ -183,6 +183,12 @@ function createFreshQueryClient(): QueryClient {
 export function renderAppAtRoute(path: string, options: RenderAppOptions = {}): RenderedApp {
   const auth = options.auth ?? 'authenticated'
   const user = options.user ?? TEST_USER
+  // The server marks a live session with the readable hint; a guest has none.
+  // Reset per render so one case's session cannot leak into the next.
+  document.cookie = 'cp_session=; Path=/; Max-Age=0'
+  if (auth === 'authenticated') {
+    document.cookie = 'cp_session=1; Path=/; SameSite=Lax'
+  }
   const queryClient = createFreshQueryClient()
   const ledgerOptions: NetworkLedgerOptions = {
     handlers: { ...defaultHandlers(auth, user), ...(options.handlers ?? {}) },

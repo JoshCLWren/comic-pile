@@ -68,12 +68,16 @@ describe('hard refresh session bootstrap', () => {
     expect(ledger.unhandled()).toEqual([])
     api.defaults.adapter = originalAdapter
     setAccessToken(null)
+    document.cookie = 'cp_session=; Path=/; Max-Age=0'
     window.history.replaceState({}, '', '/')
     vi.unstubAllGlobals()
   })
 
   test('validates a refresh-cookie session on a protected-route hard reload', async () => {
     window.history.replaceState({}, '', '/queue')
+    // A refresh-cookie session carries the readable hint the server sets
+    // beside the HttpOnly cookie; without it a cold boot is a cookieless guest.
+    document.cookie = 'cp_session=1; Path=/'
 
     render(
       <AuthProvider>
