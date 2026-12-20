@@ -16,7 +16,8 @@ import { test } from './fixtures'
 import { installFixtures } from './rollTransitionFixtures'
 import { chooseRollMoreAction } from './rollMoreActions'
 
-const PHONE = { width: 390, height: 844 }
+// #7411 reports the overlap at the phone diagnostic viewport (375x622).
+const PHONE = { width: 375, height: 622 }
 const DESKTOP = { width: 1440, height: 900 }
 
 type Box = { x: number; y: number; width: number; height: number }
@@ -83,7 +84,7 @@ test.describe('Rate Back control placement (#6671)', () => {
     const headerBack = page.getByTestId('roll-back-to-queue')
     const coverBack = page.getByTestId('roll-rate-back-to-queue')
 
-    // Exactly one Back control is exposed at 390 px: role queries skip the
+    // Exactly one Back control is exposed at 375 px: role queries skip the
     // display:none header copy, and the stage copy is the live action.
     await expect(page.getByRole('button', { name: 'Back to queue' })).toHaveCount(1)
     await expect(headerBack).toBeHidden()
@@ -99,6 +100,27 @@ test.describe('Rate Back control placement (#6671)', () => {
 
     const control = await documentBox(coverBack)
     expectContained(control, before.art)
+
+    // #7411: the ComicPillar issue cover must not sit under the control.
+    // The rating content reserves the control's phone footprint, so the
+    // cover starts below it and every point on the control hits the button.
+    const cover = await documentBox(page.getByTestId('comic-cover'))
+    const intersects =
+      control.x < cover.x + cover.width &&
+      control.x + control.width > cover.x &&
+      control.y < cover.y + cover.height &&
+      control.y + control.height > cover.y
+    expect(intersects, 'the comic cover must not overlap the Back control').toBe(false)
+    for (const fraction of [0.05, 0.5, 0.95]) {
+      const hit = await page.evaluate(
+        ({ x, y }) => {
+          const element = document.elementFromPoint(x, y)
+          return element?.closest('[data-testid="roll-rate-back-to-queue"]') != null
+        },
+        { x: control.x + control.width * fraction, y: control.y + control.height / 2 },
+      )
+      expect(hit, `the Back control must be hit at ${fraction}`).toBe(true)
+    }
 
     // Using the control never moves the cover.
     await coverBack.focus()
