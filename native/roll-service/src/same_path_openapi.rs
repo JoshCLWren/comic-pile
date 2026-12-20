@@ -99,24 +99,39 @@ mod tests {
         );
         // No hand-maintained per-family merge list remains in the central file:
         // each family's contribution now comes only from the derived aggregate.
-        // None of these `.merge_from(crate::<family>::` patterns appear in the
-        // file, so searching own source is safe (they are not listed here).
-        let families = [
-            "reading_plan_sync", "undo_apply", "threads", "cbl_catalog",
-            "issue_identity", "thread_ordering", "thread_issues",
-            "dependency_groups",
-        ];
-        for family in families {
+        // Derive the declaring families from src/routes so a newly added or
+        // removed same_path_openapi family is picked up without editing this
+        // test (the hand-maintained list was the #7425 review gap).
+        let src_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let routes_dir = src_root.join("routes");
+        let mut families: Vec<String> = std::fs::read_dir(&routes_dir)
+            .unwrap_or_else(|error| panic!("read {routes_dir:?}: {error}"))
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                let name = entry.file_name().to_string_lossy().to_string();
+                let family = name.strip_suffix(".rs")?.to_string();
+                let source = std::fs::read_to_string(entry.path()).ok()?;
+                source
+                    .lines()
+                    .any(|line| line.trim().starts_with("pub(crate) fn same_path_openapi"))
+                    .then_some(family)
+            })
+            .collect();
+        families.sort();
+        assert!(
+            !families.is_empty(),
+            "expected at least one route family to declare same_path_openapi"
+        );
+        for family in &families {
             assert!(
                 !same_path_rs.contains(&format!(".merge_from(crate::{family}::")),
                 "central same-path file must not hand-list merge {family}"
             );
         }
 
-        // Every same-path route family self-registers via `same_path_openapi`.
-        let src_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        for family in families {
-            let path = src_root.join(format!("routes/{family}.rs"));
+        // Every discovered same-path route family self-registers via `same_path_openapi`.
+        for family in &families {
+            let path = routes_dir.join(format!("{family}.rs"));
             let source = std::fs::read_to_string(&path)
                 .unwrap_or_else(|_| panic!("read {path:?}"));
             assert!(
