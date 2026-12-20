@@ -1,22 +1,22 @@
-utc: 2026-12-20T00:22:29Z
-uptime: 400.28s load: 0.17 0.33 0.19
+utc: 2026-12-20T00:22:45Z
+uptime: 416.74s load: 0.20 0.32 0.19
 processes: 172
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983         959       11157          52        4258       15023
+Mem:           15983         954       11162          52        4258       15028
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  42% /
 /dev/root       145G   61G   84G  42% /
 --- top rss (KiB, name only)
-156188 Runner.Worker
-116228 provjobd2684600
-110132 Runner.Listener
+156192 Runner.Worker
+115912 provjobd2684600
+110124 Runner.Listener
 81520 dockerd
 55944 php-fpm8.5
 46092 containerd
-43736 ExtHandler
+43764 ExtHandler
 36804 Daemon
 29828 networkd-dispat
 21444 php-fpm8.5
@@ -26,14 +26,14 @@ Filesystem      Size  Used Avail Use% Mounted on
 17012 systemd
 14992 udisksd
 --- top cpu (name only)
- 4.5 provjobd2684600
- 2.4 Runner.Worker
- 2.1 hv_kvp_daemon
+ 4.3 provjobd2684600
+ 2.3 Runner.Worker
+ 2.0 hv_kvp_daemon
  1.2 hosted-compute-
  0.7 systemd
  0.3 Runner.Listener
- 0.2 bash
  0.2 ExtHandler
+ 0.2 bash
 --- kernel oom/kill
 --- shutdown/session signals
 2026-12-20T00:16:03+00:00 runnervmee2he hosted-compute-agent[2068]: {"level":"INFO","ts":1797725763.048773,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
