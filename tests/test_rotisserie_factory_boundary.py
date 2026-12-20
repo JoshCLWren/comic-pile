@@ -41,6 +41,7 @@ ADOPTER_OWNED_IN_FACTORY_DIRS: Final = (
     ".github/actions/image-build/",
     ".github/actions/production-migrations/",
     ".github/actions/python-lint/",
+    ".github/actions/python-tests/",
     ".github/actions/python-typecheck/",
     ".github/actions/rust-ingress/",
     ".github/actions/script-guards/",
