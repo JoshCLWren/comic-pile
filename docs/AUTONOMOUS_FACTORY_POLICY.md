@@ -745,7 +745,7 @@ Remaining blocker/action: <what the next worker must resolve>
 Updated by: <durable worker ID and UTC timestamp>
 ```
 
-Record observed facts, distinguish local checks from CI, include no secrets, and keep the packet short. A takeover worker reads the current packet before reconstructing context, verifies that its recorded head still matches, and updates or discards stale claims instead of trusting them blindly. The packet is operational state, not a substitute for commits, tests, review markers, issue acceptance criteria, or truthful labels. Completed and verified work does not require a packet.
+Record observed facts, distinguish local checks from CI, include no secrets, and keep the handoff note short. A takeover worker reads the current handoff note before reconstructing context, verifies that its recorded head still matches, and updates or discards stale claims instead of trusting them blindly. The handoff note is operational state, not a substitute for commits, tests, review markers, issue acceptance criteria, or truthful labels. Completed and verified work does not require a handoff note.
 
 Review claims last 45 minutes. Repair and implementation claims last 60 minutes after the latest real progress. Claim expiry permits another worker to continue that issue but does not require a peer to choose it over higher-priority work.
 

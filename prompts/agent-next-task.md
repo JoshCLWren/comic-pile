@@ -14,12 +14,12 @@ Work on the next eligible task in this repository.
 
 ## While working
 
-- Claim the selected work through the current factory lease protocol before editing. Replace the complete label set atomically with the truthful Ralph status, `factory`, one workflow stage, and exactly one owner label; never use sequential remove/add calls.
+- Claim the selected work through the current factory claim protocol before editing. Replace the complete label set atomically with the truthful Ralph status, `factory`, one workflow stage, and exactly one owner label; never use sequential remove/add calls.
 - Implement only the selected issue's scope and add regression tests for changed behavior.
 - Fix failures; never skip tests, weaken gates, or use CI as a debugger.
 - For any Python tooling change, run `ruff check .` and `ty check --error-on-warning` against the whole repository after the last edit, plus `bash scripts/lint.sh` and the focused tooling tests. Path-filtered Ruff or ty is not a valid CI substitute.
 - If required work is outside the issue, preserve the blocker in the existing issue or PR and ask the owner/interactive coordinator for a scope decision. Do not create a linked issue or expand scope on your own.
-- If blocked, preserve a concise durable blocker, release or reconcile ownership truthfully, and return to selection for the next executable item under the autonomous policy. Do not leave an active lease stranded.
+- If blocked, preserve a concise durable blocker, release or reconcile ownership truthfully, and return to selection for the next executable item under the autonomous policy. Do not leave an active claim stranded.
 - Do not use the archived Markdown kanban as a status source.
 - Do not discard, reset, or overwrite unrelated working-tree changes.
 - Before ending with claimed work unfinished, update the canonical `<!-- factory-resume:v1 -->` comment with the current head, hypothesis, files touched, checks, next narrow verification, remaining action, worker ID, and UTC timestamp.
