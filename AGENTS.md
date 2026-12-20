@@ -86,16 +86,15 @@ implementation PR.
 
 ## Lint changes
 
-Land a rule and its necessary fixes together. No new baselines, generated
-exemptions, waivers, or per-file cleanup campaigns. A green comparison
-against old debt cannot establish zero findings. Run the committed Oxlint
-configuration directly across the repository.
-Keep unrelated product work independent of this cleanup.
+Land a rule and its necessary fixes together. No new baselines, generated exemptions,
+waivers, or per-file cleanup campaigns. A green comparison against old debt cannot
+establish zero findings. Run the committed Oxlint configuration directly across the
+repository. Keep unrelated product work independent of this cleanup.
 
 ## Design for parallel work
 
 Many agents work this repository at once. A change that every branch must make
-in one shared file will cause a merge conflict. Question the sharing before you
+in one shared file can cause a merge conflict. Question the sharing before you
 add coordination. Prefer these options, in this order:
 
 1. Eliminate the redundant copy.
@@ -104,7 +103,8 @@ add coordination. Prefer these options, in this order:
 4. Distribute it into one file per area in a discoverable directory.
 5. Coordinate (locks, ordering, owners) only when none of these work.
 
-Success is collisions that never happen, not better ways to resolve them. Worked examples:
+Success is collisions that never happen, not better ways to resolve them.
+Worked examples:
 [lint exemptions](https://github.com/JoshCLWren/comic-pile/issues/6891), [E2E inventory](https://github.com/JoshCLWren/comic-pile/issues/6892),
 [route debt baselines](https://github.com/JoshCLWren/comic-pile/issues/6893), [threads route fragment](https://github.com/JoshCLWren/comic-pile/issues/6894),
 [route registration](https://github.com/JoshCLWren/comic-pile/issues/6895), [ingress tests](https://github.com/JoshCLWren/comic-pile/issues/6896),
