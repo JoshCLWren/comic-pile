@@ -125,7 +125,15 @@ function enterPendingRating(overrides: Partial<PendingSeed> = {}) {
   if (currentUnmount) remount()
 }
 function setRating(value: string) {
-  fireEvent.change(screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5'), { target: { value } })
+  const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
+  // #7506: an empty rating renders the range at its keyboard seed
+  // (RATING_THRESHOLD = 4.0), and React's value tracker drops a change to the
+  // value it already rendered. Step off the seed first so a reader pick of the
+  // seeded value still registers; Save then enables for the picked value.
+  if (slider.dataset.empty === 'true' && slider.value === value) {
+    fireEvent.change(slider, { target: { value: value === '0.5' ? '1' : '0.5' } })
+  }
+  fireEvent.change(slider, { target: { value } })
 }
 async function waitRating() {
   await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())

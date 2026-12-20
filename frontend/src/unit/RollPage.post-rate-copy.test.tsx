@@ -192,9 +192,14 @@ afterEach(() => {
 
 describe('RollPage post-rate copy prompt', () => {
   function pickRating(value = '4') {
-    fireEvent.change(screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5'), {
-      target: { value },
-    })
+    const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
+    // #7506: the empty rating seeds the range at RATING_THRESHOLD (4.0), so
+    // React ignores a change to the value it already rendered. Nudge off the
+    // seed before picking it, exactly as moving the thumb would.
+    if (slider.dataset.empty === 'true' && slider.value === value) {
+      fireEvent.change(slider, { target: { value: value === '0.5' ? '1' : '0.5' } })
+    }
+    fireEvent.change(slider, { target: { value } })
   }
 
   it('shows a copy prompt after rating and copies the title + issue string', async () => {
