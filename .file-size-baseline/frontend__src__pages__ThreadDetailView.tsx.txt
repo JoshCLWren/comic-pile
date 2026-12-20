@@ -1,2 +1,0 @@
-frontend/src/pages/ThreadDetailView.tsx
-1117
