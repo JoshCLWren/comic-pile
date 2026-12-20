@@ -533,6 +533,18 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
   })
 
+  it('leaves for the queue from the phone cover Back control without dropping the pending read (#7411)', async () => {
+    const user = userEvent.setup()
+    renderRollPage()
+    enterPendingRating()
+    await waitRating()
+    const coverBack = screen.getByTestId('roll-rate-back-to-queue')
+    expect(coverBack).toHaveAccessibleName('Back to queue')
+    await user.click(coverBack)
+    // The click reaches the real Back handler: the pending read survives.
+    expect(readRollPendingSelection(null)?.threadId).toBe(1)
+  })
+
   it('resumes the same pending read when the reader returns to Roll from the queue', async () => {
     const user = userEvent.setup()
     renderRollPage()

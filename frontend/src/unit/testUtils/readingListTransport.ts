@@ -45,7 +45,30 @@ export function installReadingListTransport(handlers: HandlerMap = {}): ReadingL
     }),
     ...handlers,
   }
-  const ledger = installNetworkLedger(api, { handlers: served })
+  // Every Thread detail surface mounts the Follow-releases action (#7406),
+  // which reads GET /v2/threads/{id}/release-follow. Answer any thread as
+  // not eligible so the button renders nothing unless a suite stubs it.
+  const followPath = /^\/api\/v2\/threads\/(\d+)\/release-follow$/
+  const routed: HandlerMap = new Proxy(served, {
+    get: (target, key: string) => {
+      if (key in target) return target[key]
+      const match = key.startsWith('GET ') ? followPath.exec(key.slice(4)) : null
+      if (!match) return undefined
+      return () => ({
+        data: {
+          thread_id: Number(match[1]),
+          eligible: false,
+          following: false,
+          follow_id: null,
+          external_identity_id: null,
+          provider_volume_id: null,
+          provider_title: null,
+          enabled: false,
+        },
+      })
+    },
+  })
+  const ledger = installNetworkLedger(api, { handlers: routed })
   return {
     handlers: served,
     ledger,

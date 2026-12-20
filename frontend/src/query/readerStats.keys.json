@@ -1,0 +1,17 @@
+{
+  "all": [
+    "readerStats"
+  ],
+  "range": {
+    "samples": [
+      [
+        "readerStats",
+        "range",
+        {
+          "days": 30,
+          "timezone": "America/Chicago"
+        }
+      ]
+    ]
+  }
+}

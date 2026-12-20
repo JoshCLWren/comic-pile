@@ -86,3 +86,57 @@ export interface RollFaceSequence {
   /** One-based direct comic face of the final comic; equals `result`. */
   direct_face?: number
 }
+
+/**
+ * Response data from the dice roll endpoint
+ */
+export interface RollResponse extends RollFaceSequence {
+  /** ID of the selected thread */
+  thread_id: number;
+  /** Title of the selected thread */
+  title: string;
+  /** Number of issues remaining to read in the thread */
+  issues_remaining: number;
+  /** Position in the reading queue */
+  queue_position: number;
+  /** Size of the die rolled (e.g., 20 for d20) */
+  die_size: number;
+  /** Result of the dice roll */
+  result: number;
+  /** Offset applied to the roll result */
+  offset: number;
+  /** Number of threads that were snoozed */
+  snoozed_count: number;
+  /** ID of the selected issue (null if no issues) */
+  issue_id: number | null;
+  /** Issue number of the selected issue */
+  issue_number: string | null;
+  /** ID of the next issue after the selected one */
+  next_issue_id: number | null;
+  /** Issue number of the next issue */
+  next_issue_number: string | null;
+  /** Total number of issues in the thread */
+  total_issues: number | null;
+  /** Reading progress percentage */
+  reading_progress: string | null;
+  /** Concise, reader-facing reason for this roll selection (null when none) */
+  explanation?: string | null;
+  /** Last rolled result for active thread context (when present) */
+  last_rolled_result?: number | null;
+}
+
+/**
+ * Response from atomically correcting the current issue in an active thread
+ */
+export interface SetCurrentIssueResponse {
+  thread_id: number;
+  title: string;
+  issues_remaining: number;
+  queue_position: number;
+  issue_id: number | null;
+  issue_number: string | null;
+  next_issue_id: number | null;
+  next_issue_number: string | null;
+  total_issues: number | null;
+  reading_progress: string | null;
+}

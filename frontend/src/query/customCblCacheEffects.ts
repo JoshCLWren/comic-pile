@@ -161,3 +161,7 @@ export async function invalidateAfterAbandonment(
     client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
   ])
 }
+
+export function invalidateAllReleaseSubscriptions(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({ queryKey: queryKeys.releaseSubscriptions.all })
+}

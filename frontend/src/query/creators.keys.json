@@ -1,0 +1,133 @@
+{
+  "all": [
+    "creators"
+  ],
+  "list": {
+    "samples": [
+      [
+        "creators",
+        "list",
+        {
+          "search": "Moore",
+          "sort": "name",
+          "limit": 20,
+          "minRatings": 2
+        }
+      ]
+    ]
+  },
+  "showcase": [
+    "creators",
+    "showcase"
+  ],
+  "showcasePage": {
+    "samples": [
+      [
+        "creators",
+        "showcase",
+        "page",
+        "showcase-2"
+      ]
+    ]
+  },
+  "summaries": {
+    "samples": [
+      [
+        "creators",
+        "summaries",
+        [
+          "a",
+          "b"
+        ]
+      ]
+    ]
+  },
+  "compare": {
+    "samples": [
+      [
+        "creators",
+        "compare",
+        [
+          "a",
+          "b"
+        ]
+      ]
+    ]
+  },
+  "teamChemistry": [
+    "creators",
+    "team-chemistry"
+  ],
+  "discoveries": [
+    "creators",
+    "discoveries"
+  ],
+  "metric": {
+    "samples": [
+      [
+        "creators",
+        "metric",
+        "alan-moore",
+        "rating",
+        {}
+      ],
+      [
+        "creators",
+        "metric",
+        "alan-moore",
+        "role",
+        {
+          "role": "writer",
+          "page": 2
+        }
+      ]
+    ]
+  },
+  "ratingDistribution": {
+    "samples": [
+      [
+        "creators",
+        "ratingDistribution",
+        "alan-moore",
+        "4",
+        {
+          "page": 1
+        }
+      ]
+    ]
+  },
+  "roleStats": {
+    "samples": [
+      [
+        "creators",
+        "roleStats",
+        "alan-moore",
+        "writer",
+        {}
+      ]
+    ]
+  },
+  "seriesStats": {
+    "samples": [
+      [
+        "creators",
+        "seriesStats",
+        "alan-moore",
+        "watchmen",
+        {
+          "pageSize": 10
+        }
+      ]
+    ]
+  },
+  "seriesIssues": {
+    "samples": [
+      [
+        "creators",
+        "seriesIssues",
+        "alan-moore",
+        "watchmen"
+      ]
+    ]
+  }
+}

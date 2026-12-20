@@ -1,0 +1,78 @@
+{
+  "all": [
+    "roll"
+  ],
+  "dieState": [
+    "roll",
+    "die-state"
+  ],
+  "blockedPoolThreads": [
+    "roll",
+    "blocked-pool-threads"
+  ],
+  "committedWriteAt": [
+    "roll",
+    "committed-write-at"
+  ],
+  "silentRefreshAt": [
+    "roll",
+    "silent-refresh-at"
+  ],
+  "eligibleIssueIds": {
+    "samples": [
+      [
+        "roll",
+        "eligible-issue-ids",
+        []
+      ],
+      [
+        "roll",
+        "eligible-issue-ids",
+        [
+          3,
+          9
+        ]
+      ]
+    ]
+  },
+  "eligibleIssueIdsAll": [
+    "roll",
+    "eligible-issue-ids"
+  ],
+  "tagFilters": [
+    "roll",
+    "tag-filters"
+  ],
+  "snoozedSeriesCovers": {
+    "samples": [
+      [
+        "roll",
+        "snoozed-series-covers",
+        [
+          3,
+          9
+        ]
+      ]
+    ]
+  },
+  "issueCards": {
+    "samples": [
+      [
+        "roll",
+        "issue-cards",
+        [
+          9,
+          3
+        ]
+      ]
+    ]
+  },
+  "issueCardsAll": [
+    "roll",
+    "issue-cards"
+  ],
+  "lastRead": [
+    "roll",
+    "last-read"
+  ]
+}

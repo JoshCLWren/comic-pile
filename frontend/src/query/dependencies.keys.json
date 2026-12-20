@@ -1,0 +1,99 @@
+{
+  "all": [
+    "dependencies"
+  ],
+  "readingBoundaries": {
+    "samples": [
+      [
+        "dependencies",
+        "reading-boundaries",
+        [
+          3,
+          9
+        ]
+      ]
+    ]
+  },
+  "readingBoundariesAll": [
+    "dependencies",
+    "reading-boundaries"
+  ],
+  "readingBoundaryEvaluator": [
+    "dependencies",
+    "reading-boundary-evaluator"
+  ],
+  "blockingBatchAll": [
+    "dependencies",
+    "blocking-batch"
+  ],
+  "list": [
+    "dependencies",
+    "list"
+  ],
+  "forThread": {
+    "samples": [
+      [
+        "dependencies",
+        "thread",
+        7
+      ]
+    ]
+  },
+  "blocking": {
+    "samples": [
+      [
+        "dependencies",
+        "blocking",
+        7
+      ]
+    ]
+  },
+  "blockingBatch": {
+    "samples": [
+      [
+        "dependencies",
+        "blocking-batch",
+        [
+          3,
+          9
+        ]
+      ]
+    ]
+  },
+  "connected": {
+    "samples": [
+      [
+        "dependencies",
+        "connected",
+        7
+      ]
+    ]
+  },
+  "search": {
+    "samples": [
+      [
+        "dependencies",
+        "search",
+        "Batman"
+      ]
+    ]
+  },
+  "issues": {
+    "samples": [
+      [
+        "dependencies",
+        "issues",
+        7
+      ]
+    ]
+  },
+  "recoveryGraph": {
+    "samples": [
+      [
+        "dependencies",
+        "recovery-graph",
+        12
+      ]
+    ]
+  }
+}

@@ -49,7 +49,13 @@ mod tests {
         let contract = release_subscriptions::contract_routes().into_openapi();
         let doc = serde_json::to_value(contract).unwrap();
         let paths = doc["paths"].as_object().unwrap();
-        assert_eq!(paths.len(), 2);
+        assert_eq!(paths.len(), 3);
+        let follow = paths["/api/v2/threads/{thread_id}/release-follow"]
+            .as_object()
+            .unwrap();
+        for method in ["get", "put", "delete"] {
+            assert_eq!(follow[method]["security"], json!([{ "HTTPBearer": [] }]));
+        }
 
         let run = &paths["/api/v2/releases/sync/runs"]["post"];
         let status = &paths["/api/v2/releases/sync/status"]["get"];
