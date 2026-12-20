@@ -30,8 +30,8 @@ CREATE INDEX ix_events_rating_dice_event_id
 -- the newest candidate, exactly as the old join did.
 WITH snooze_rolls AS (
     SELECT DISTINCT ON (snooze.id) snooze.id AS snooze_id, roll.id AS roll_id
-      FROM events snooze
-      JOIN events roll
+      FROM public.events snooze
+      JOIN public.events roll
         ON roll.user_id = snooze.user_id
        AND roll.timestamp <= snooze.timestamp
        AND roll.type = 'roll'
@@ -43,7 +43,7 @@ WITH snooze_rolls AS (
        AND snooze.linked_roll_event_id IS NULL
      ORDER BY snooze.id, roll.timestamp DESC, roll.id DESC
 )
-UPDATE events target
+UPDATE public.events target
    SET linked_roll_event_id = snooze_rolls.roll_id
   FROM snooze_rolls
  WHERE target.id = snooze_rolls.snooze_id;
@@ -53,8 +53,8 @@ UPDATE events target
 -- exactly as the old join did.
 WITH rating_pairs AS (
     SELECT DISTINCT ON (receipt.id) receipt.id AS receipt_id, dice.id AS dice_id
-      FROM events receipt
-      JOIN events dice
+      FROM public.events receipt
+      JOIN public.events dice
         ON dice.user_id = receipt.user_id
        AND dice.type = 'rate'
        AND dice.issue_id = receipt.issue_id
@@ -68,7 +68,7 @@ WITH rating_pairs AS (
        AND receipt.rating_dice_event_id IS NULL
      ORDER BY receipt.id, dice.id
 )
-UPDATE events target
+UPDATE public.events target
    SET rating_dice_event_id = rating_pairs.dice_id
   FROM rating_pairs
  WHERE target.id = rating_pairs.receipt_id;
