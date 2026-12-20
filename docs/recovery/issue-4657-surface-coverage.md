@@ -60,7 +60,7 @@ Legend: **M** mounted, **-** not mounted. "Link" means a `RecoveryActionLinks` r
 ### Reading List editor
 
 - Route: `/reading-lists` and `/reading-lists/:id` (`pages/ReadingListEditorPage.tsx` → `components/CustomCBLBuilder.tsx`).
-- Mounts: `ReadingListSeriesSkipControls`, `CustomCBLChangePreview`, `ReadingGraphOverlapDialog` (from `pages/CblBrowserPage.tsx` for CBL adoption).
+- Mounts: `ReadingListSeriesSkipControls`, `CustomCBLChangePreview`, `ReadingGraphOverlapDialog` (from `pages/CblBrowserPage/index.tsx` for CBL adoption).
 - Copy: the editor shows the authored order and change previews. It does not render the authored-order-versus-numbering explanation; only the reader does.
 - Gap A: when Series A's authored order disagrees with its issue numbering, the editor offers no reviewed, reversible correction. Blocker not explained: "authored order disagrees with numbering". Closed by #6157.
 

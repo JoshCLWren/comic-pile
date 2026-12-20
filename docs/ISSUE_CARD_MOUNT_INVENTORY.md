@@ -34,7 +34,7 @@ Live render-path audit for [#4445](https://github.com/JoshCLWren/comic-pile/issu
 | Reading list editor saved entries | `components/CustomCBLBuilder.tsx`, `components/ReadingListEntryCard.tsx` | Exact owned issues | `ComicIssueCard` | Existing paged `useIssueCards`. |
 | Reading list editor search results | `components/CustomCBLBuilder.tsx` | Exact owned issue candidates | `ComicIssueCover` | Batched by visible candidate issue IDs; no draft commit on render. |
 | Reading list reader | `components/ReadingListReader.tsx`, `components/ReaderIssueActions.tsx` | Exact owned issues | `CompactIssueCardTrigger` / `ComicIssueReadingCard` | Covered by existing reader components. |
-| CBL browser adopted items | `pages/CblBrowserPage.tsx` | Exact owned adopted issues | `CompactIssueCardTrigger` | Provider-only/source-only rows must not invent owned issue identity. |
+| CBL browser adopted items | `pages/CblBrowserPage/CblSourceChecklist.tsx` | Exact owned adopted issues | `CompactIssueCardTrigger` | Provider-only/source-only rows must not invent owned issue identity. |
 | Creator detail | `pages/CreatorDetailPage.tsx` | Exact owned issues | `CompactIssueCardTrigger` | Parent batch and on-demand series group batches. |
 | Creator comparison | `pages/CreatorComparisonPage.tsx` | Exact owned evidence issues | `CompactIssueCardTrigger` | One owner batch per drilldown. |
 | Creator team chemistry | `components/CreatorTeamChemistrySection.tsx` | Exact owned issue refs | `CompactIssueCardTrigger` | Batched rendered match refs. |
