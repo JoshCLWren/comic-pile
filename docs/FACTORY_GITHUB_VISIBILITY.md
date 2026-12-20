@@ -34,7 +34,7 @@ reports the current commit of the pull request as merge-conflicted (`mergeable` 
 `CONFLICTING`, or merge state `dirty`/`DIRTY`) and removes it once GitHub reports a
 resolved mergeability. Unresolved mergeability (`null`/`UNKNOWN`, which GitHub returns
 briefly while recomputing after a push) leaves the current label untouched so the
-reconciler never guesses; the next scheduled periodic check-and-cleanup pass clears it up and also catches a
+reconciler never guesses; the next scheduled periodic check-and-cleanup pass clears it and also catches a
 conflict that develops only because the base branch moved. It is maintained for the
 same non-draft factory-managed pull requests that the periodic check-and-cleanup pass registers in the factory label system and manages, so
 manual-only and blocked operator holds are never relabeled.

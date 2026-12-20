@@ -57,7 +57,7 @@ deployment independence, rollback scope, and time to a working outcome**.
   which behavior remains missing, the next executable action, and the active
   tracking issue. Do not label a partial PR as completion of the original goal.
 - Optimize for end-to-end delivery while honoring the factory's established
-  priority ordering, other workers' claims, concurrency, and review required checks.
+  priority ordering, other workers' claims, concurrency, and the checks required for review.
   Work on a lower-priority objective may be deferred, but its remaining
   acceptance criteria must not disappear.
 
@@ -72,7 +72,7 @@ repository/operational policy** requires them.
   owner requested a shadow phase. Do not add a new staging requirement and
   then cite it as a pre-existing rule.
 - When staging is genuinely required by an existing policy, state which rule
-  applies, what clear condition will end the stage, and how the real
+  applies, what condition ends the stage, and how the real
   behavior will be activated. Do not leave activation as an unspecified
   future project.
 - Within established technical safeguards, accept reasonable reversible

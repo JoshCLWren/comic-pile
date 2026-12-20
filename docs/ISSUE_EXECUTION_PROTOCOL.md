@@ -14,7 +14,7 @@ Repository engineering rules still apply. Factory workers may not skip tests, we
 
 - The GitHub issue records the independently executable scope and acceptance criteria. The owner's latest explicit objective and product decisions take precedence over narrower assistant-authored issue text; preserve and reconcile any divergence under `docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md`.
 - GitHub issues, labels, links, bodies, and durable comments are the source of truth for priority, status, dependencies, claims, and blockers.
-- A linked local plan file guides implementation details but cannot invent owner requirements, narrow the requested final behavior, or waive repository engineering required checks.
+- A linked local plan file guides implementation details but cannot invent owner requirements, narrow the requested final behavior, or waive required repository engineering checks.
 - `AGENTS.md` is mandatory for repository engineering constraints.
 - `docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md` governs the definition of objective completion, PR size, real activation, and handoffs.
 - [docs/AUTONOMOUS_FACTORY_POLICY.md](./AUTONOMOUS_FACTORY_POLICY.md) is mandatory and takes precedence for autonomous factory lifecycle behavior.
@@ -88,7 +88,7 @@ Every push invalidates prior review and readiness.
 Greptile is optional and may be disabled when OSS credits are unavailable.
 Its absence, quota notices, confidence score, or acknowledgement must not block
 delivery or trigger repeated review requests. Use the canonical independent
-current-commit factory semantic/acceptance review and required CI gates. Existing
+current-commit factory semantic/acceptance review and the required CI checks. Existing
 actionable Greptile findings still require fixes or evidence-backed rebuttals;
 missing GitHub review data remains a retry, not evidence of no findings.
 

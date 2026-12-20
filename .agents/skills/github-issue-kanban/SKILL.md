@@ -56,7 +56,7 @@ Record the actual independent reviewer/model/session and current commit; manuall
 use the canonical `factory:review` + `factory:local` claim only during active
 local review, then clear it. Never invent a controller approval. Read only
 ACP checkpoints/model-selection metadata and final reports/verdicts, not logs.
-Preserve CI, independence, ownership, merge and production authorization required checks.
+Preserve CI, independence, ownership, and the checks required before merge and production authorization.
 
 For any Python tooling change, local verification must include the exact CI pair
 `ruff check .` **and** `ty check --error-on-warning` against the whole repo, plus

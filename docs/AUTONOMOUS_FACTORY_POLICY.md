@@ -312,7 +312,7 @@ advance a PR. Disabled integration, exhausted credits, quota notices, and stale
 scores do not block delivery or justify repeatedly requesting reviews. Do not
 automatically re-enable it or consume newly available credits. Independent
 current-commit factory semantic/acceptance review, contributor-independence rules,
-required CI, and the actionable-feedback required checks remain mandatory, including for
+required CI, and the required checks for actionable feedback remain mandatory, including for
 Rust cutover PRs. Fetch GitHub's existing review data even when Greptile is off;
 incomplete GitHub review data still fails closed. Existing actionable findings
 must still be fixed or rebutted; disabling the integration does not dismiss them.
