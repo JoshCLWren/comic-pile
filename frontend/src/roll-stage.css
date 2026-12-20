@@ -1,3 +1,4 @@
+@import './roll-stage-overlays.css';
 /*
  * Night Shift Roll stage (issue #6045).
  *
@@ -377,57 +378,6 @@
   z-index: 1;
 }
 
-/* Roll Again stays in the Rate workspace: the committed die is a compact
-   presentation layer over the comic instead of briefly remounting the whole
-   Roll stage and reflowing the page (#7435). */
-.roll-reroll-die-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--theme-bg-page) 18%, transparent);
-}
-
-.roll-reroll-die-overlay .roll-dice-zone {
-  width: min(54vw, 20rem);
-  height: min(54vw, 20rem);
-  max-width: calc(100% - 2rem);
-  max-height: 24rem;
-}
-
-.roll-reroll-die-overlay .roll-dice-button {
-  pointer-events: none;
-}
-
-.roll-cover-flight {
-  position: absolute;
-  z-index: 9;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.roll-cover-flight-art {
-  width: 100%;
-  height: 100%;
-}
-
-.roll-cover-flight-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 38%;
-}
-
-/* Reverse flights sit above the Rate backdrop but below its controls. */
-.roll-cover-flight[data-direction='reverse'] {
-  z-index: 11;
-}
-
-.roll-cover-flight[data-direction='reverse'] .roll-cover-flight-art img {
-  object-position: 50% 0%;
-}
 
 @media (max-width: 767px) {
   /* #6674: a small pool of light and quieter print dots on phones. */

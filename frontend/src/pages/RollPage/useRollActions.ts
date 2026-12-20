@@ -329,12 +329,7 @@ export function useRollActions({
     revealResolvedSettle(token, face)
   }
 
-  interface FailOfferOptions {
-    suppressPending?: boolean
-    restorePending?: boolean
-  }
-
-  function failOffer(message: string, options: FailOfferOptions = {}) {
+  function failOffer(message: string, options: { suppressPending?: boolean; restorePending?: boolean } = {}) {
     const { suppressPending = false, restorePending = false } = options
     clearSequence()
     clearRerollPresentation()

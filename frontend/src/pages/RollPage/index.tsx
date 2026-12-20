@@ -72,6 +72,7 @@ import type { RatingExitIntent } from './rateTransition'
 import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { RollDiceButton } from './components/RollDiceButton'
+import { RerollDieOverlay } from './components/RerollDieOverlay'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -94,6 +95,13 @@ export default function RollPage() {
   // Manual issue-tracking setup is not a random Roll offer migration.
   // Keep its completion in the direct issue card, not the Roll rating workspace.
   const directMigrationRef = useRef(false)
+  const closeDirectMigration = (after?: () => void) => {
+    if (!directMigrationRef.current) return false
+    directMigrationRef.current = false
+    state.setShowMigrationDialog(false); state.setThreadToMigrate(null)
+    after?.(); state.setIsDirectReadOpen(true)
+    return true
+  }
   // The candidates trigger is the stable Roll control a direct read is reached
   // from; the actual opener lives in an action-sheet Modal that unmounts.
   const candidatesTriggerRef = useDirectReadReturnFocus(manualReadOpen)
@@ -656,27 +664,26 @@ export default function RollPage() {
                 </button>
                 <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} />
                 {actions.rerollPresentation && (
-                  <div className="roll-reroll-die-overlay" data-testid="roll-reroll-die">
-                    <RollDiceButton
-                      sides={actions.rerollPresentation.sides}
-                      value={Math.max(1, Math.min(state.rolledResult ?? 1, actions.rerollPresentation.sides))}
-                      isRolling={state.isRolling}
-                      hasRolled={state.rolledResult != null}
-                      faceArt={actions.rerollPresentation.faceArt}
-                      spin={actions.spin}
-                      launch={actions.launch}
-                      onSettled={(token, face) => {
-                        if (!actions.isResolvingSettle(token)) {
-                          actions.handleSettled(token, face)
-                          return
-                        }
-                        if (!actions.acknowledgeResolvedSettle(token, face)) return
-                        actions.revealResolvedSettle(token, face)
-                      }}
-                      reducedMotion={reducedMotion}
-                      onRoll={() => {}}
-                    />
-                  </div>
+                  <RerollDieOverlay
+                    sides={actions.rerollPresentation.sides}
+                    rolledResult={state.rolledResult}
+                    isRolling={state.isRolling}
+                    faceArt={actions.rerollPresentation.faceArt}
+                    spin={actions.spin}
+                    launch={actions.launch}
+                    reducedMotion={reducedMotion}
+                    announcement={actions.landingAnnouncement}
+                    onSettled={(token, face) => {
+                      if (!actions.isResolvingSettle(token)) {
+                        actions.handleSettled(token, face)
+                        return
+                      }
+                      if (!actions.acknowledgeResolvedSettle(token, face)) return
+                      const signal = { face, issueId: actions.spin?.issueId ?? null, threadId: actions.spin?.threadId ?? null }
+                      settleDie(signal)
+                      transition.beginSettledPresentation(token, face, signal)
+                    }}
+                  />
                 )}
               </div>
             ) : null}
@@ -798,37 +805,9 @@ export default function RollPage() {
         <RollModals
           showMigrationDialog={state.showMigrationDialog}
           threadToMigrate={state.threadToMigrate}
-          onMigrationComplete={(thread: Thread) => {
-            if (!directMigrationRef.current) {
-              rating.handleMigrationComplete(thread)
-              return
-            }
-            directMigrationRef.current = false
-            state.setShowMigrationDialog(false)
-            state.setThreadToMigrate(null)
-            void invalidateDirectReadIssueSelection(queryClient, thread.id)
-            state.setIsDirectReadOpen(true)
-          }}
-          onMigrationSkip={() => {
-            if (!directMigrationRef.current) {
-              rating.handleMigrationSkip()
-              return
-            }
-            directMigrationRef.current = false
-            state.setShowMigrationDialog(false)
-            state.setThreadToMigrate(null)
-            state.setIsDirectReadOpen(true)
-          }}
-          onMigrationClose={() => {
-            if (!directMigrationRef.current) {
-              rating.handleMigrationClose()
-              return
-            }
-            directMigrationRef.current = false
-            state.setShowMigrationDialog(false)
-            state.setThreadToMigrate(null)
-            state.setIsDirectReadOpen(true)
-          }}
+          onMigrationComplete={(thread: Thread) => { if (closeDirectMigration(() => { void invalidateDirectReadIssueSelection(queryClient, thread.id) })) return; rating.handleMigrationComplete(thread) }}
+          onMigrationSkip={() => { if (closeDirectMigration()) return; rating.handleMigrationSkip() }}
+          onMigrationClose={() => { if (closeDirectMigration()) return; rating.handleMigrationClose() }}
           showSimpleMigration={state.showSimpleMigration}
           activeRatingThread={state.activeRatingThread}
           onSimpleMigrationComplete={rating.handleSimpleMigrationComplete}
