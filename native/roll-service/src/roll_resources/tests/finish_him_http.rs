@@ -24,6 +24,9 @@ use tower::ServiceExt;
 /// - 50: 2 tracked, 1 read, total 2: qualifies on counts but is not marked.
 /// - 60: untouched.
 const RUN_ROWS: &str = r#"
+    -- Reader one turned special faces on (#7528). They are off by default.
+    INSERT INTO user_preferences (user_id, special_faces_enabled, created_at, updated_at)
+        VALUES (1, true, NOW(), NOW());
     INSERT INTO events (user_id, type, die_after, timestamp)
         VALUES (1, 'manual_die', 20, '2026-12-01 09:00:00+00');
     INSERT INTO issues
