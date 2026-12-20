@@ -48,7 +48,7 @@ Watch the current head commit through required CI. Repair failures locally, and 
 
 Continue authorized local factory delivery through actual independent review, the checked merge, deployment and real acceptance. Do not wait for scheduled review when an eligible local reviewer can run. In that case, follow
 [the Codex Crouton adapter](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.agents/skills/crouton-factory-codex/SKILL.md) and
-[the executable ACP review path](https://github.com/JoshCLWren/rotisserie/blob/main/factory/docs/LOCAL_FACTORY_REVIEW.md).
+[the ACP review path](https://github.com/JoshCLWren/rotisserie/blob/main/factory/docs/LOCAL_FACTORY_REVIEW.md).
 
 Record the actual independent reviewer/model/session and current commit. Manually
 use the canonical `factory:review` + `factory:local` claim only during active
@@ -97,8 +97,8 @@ gh api --method PUT repos/JoshCLWren/comic-pile/issues/ISSUE/labels \
 gh issue close ISSUE --reason completed
 ```
 
-If claimed work remains unfinished when you clear ownership, switch work, reach a runtime
-limit, or end the turn, create or update one `<!-- factory-resume:v1 -->` comment in place. Keep
+Claimed work can remain unfinished when you clear ownership, switch work, reach a runtime
+limit, or end the turn. Create or update one `<!-- factory-resume:v1 -->` comment in place. Keep
 it compact: current head, hypothesis, files touched, passed/failed checks, next narrow verification,
 remaining action, worker ID, and UTC timestamp. A takeover worker must verify the recorded head and
 discard or update stale claims before it acts.
