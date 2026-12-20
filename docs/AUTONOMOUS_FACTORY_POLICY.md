@@ -18,7 +18,7 @@ For original owner-requested engineering objectives, follow [`docs/OBJECTIVE_FIR
 
 Scheduled factories, local coding agents, reviewers and automated controllers **must not open new GitHub issues or sub-issues, split existing issues, or convert CI/test findings into new backlog tickets without an explicit owner instruction for that exact creation**. Continue repairing problems within the approved issue/PR/objective when safe. When genuine out-of-scope work is encountered, attach compact evidence to the existing canonical issue or PR comment and leave ownership and acceptance truthful; do not manufacture a second executable parent or a swarm of children. Keep existing issues and PRs moving and close completed work normally. An owner-directed interactive change may explicitly authorize a bounded split with a parent checklist and a clearly designated execution owner. This freeze does not change the existing single-incident production deployment recovery mechanism; main CI failures must remain check/run failures, never new main-breakage issues.
 
-**2026-12-06 owner decision:** Percentage-based test coverage requirements are retired. CI must execute and pass the existing tests and behavioral checks, but must not collect or enforce numerical coverage metrics as a merge or release check. Optional local coverage diagnostics are non-gating. Preserve meaningful tests and add regression tests for actual behavior; do not reintroduce a coverage threshold without explicit owner authorization.
+**2026-12-06 owner decision:** Percentage-based test coverage requirements are retired. CI must execute and pass the existing tests and behavioral checks, but must not collect or enforce numerical coverage metrics as a merge or release requirement. Optional local coverage diagnostics do not block merges or releases. Preserve meaningful tests and add regression tests for actual behavior; do not reintroduce a coverage threshold without explicit owner authorization.
 
 ## Continuous delivery cycle
 
@@ -53,7 +53,7 @@ Choose work in this order:
 
 Test-only defects, stale selectors, optional validation, E2E plumbing, docs, release-note work, CI cosmetics, metadata cleanup, and evidence polishing never outrank an executable user-reported or product bug unless that infrastructure directly blocks safe validation or merge of the same higher-priority product fix.
 
-A green, ready, review-passed, or merge-gated PR is excluded from ordinary work selection. It may be selected only for one final current-commit gate check and merge action.
+A green, ready, review-passed PR, or one that is only waiting to be merged, is excluded from ordinary work selection. It may be selected only for one final check of the current commit and then the merge action.
 
 Optional tests, cleanup, metadata edits, wording changes, evidence polishing, PR-body edits, architectural debate, or another minor slice do not outrank a coherent implementation for an unclaimed executable product issue.
 
@@ -164,7 +164,7 @@ incidents still bypass a full budget.
 
 A model with three attempts and no success for `ci-repair` or `merge-conflict`
 is proven bad for that action only; it stays eligible for the actions it does
-complete. CI on the current commit, independent review, leases and merge gates are
+complete. CI on the current commit, independent review, leases, and the checks required before merge are
 unchanged.
 
 A substantive implementation PR changes product behavior, correctness, performance, architecture, deployment behavior, data, or meaningful automated coverage required by its issue. Comments, labels, reviews, PR metadata, help text, and optional test embellishment do not count toward this floor.
@@ -269,7 +269,7 @@ A partial PR does not automatically outrank a fresh higher-priority issue. Conti
 
 Repeat until the selected issue reaches closure or a valid blocker:
 
-`inspect contract -> implement closure-critical behavior -> focused validation -> commit -> push -> inspect exact SHA -> account for all review feedback -> repair blockers -> verify merge gates -> merge when eligible -> verify issue closure`
+`inspect contract -> implement closure-critical behavior -> focused validation -> commit -> push -> inspect exact SHA -> account for all review feedback -> repair blockers -> verify the checks needed before merge -> merge when eligible -> verify issue closure`
 
 Python tooling validation must include the exact CI pair `ruff check .` and
 `ty check --error-on-warning` against the whole repo, plus `bash scripts/lint.sh`
@@ -402,7 +402,7 @@ While executable issues remain, a normal heartbeat must accomplish at least one 
 - push substantive code, tests, or a migration;
 - repair a blocking defect, review finding, CI failure, or merge conflict;
 - open a coherent non-draft implementation PR for an executable issue;
-- merge a current-commit PR whose complete gate set is satisfied;
+- merge a PR whose current commit has passed every check needed before merge;
 - repair factory behavior that is directly blocking issue delivery.
 
 These are minimum substantive outcomes, not reasons to stop a run. After achieving one, continue the work-session loop while safe runtime remains and executable work exists.
@@ -521,7 +521,7 @@ Rules:
 - `factory:unowned`, `factory:local`, and every `factory:<number>` owner label are mutually exclusive next-action owners.
 - Never leave a factory-produced or factory-managed open PR without `factory`, one truthful workflow-state label, and one truthful owner label.
 - A push invalidates `factory:ci` and `factory:ready`; transition the new current commit back to `factory:review` unless review findings already require `factory:changes-requested`.
-- Cross-worker takeover and merge are allowed. The new worker replaces the owner label and may merge work it did not author after every current-commit gate passes.
+- Cross-worker takeover and merge are allowed. The new worker replaces the owner label and may merge work it did not author after every check needed before merge passes for the current commit.
 - If `gh pr edit` fails because of deprecated Projects Classic GraphQL fields, use the issue-compatible REST label-replacement endpoint with the complete target label set. A POST that only adds labels, or sequential DELETE/POST calls, is not atomic reconciliation.
 - Derived observability labels (currently `factory:merge-conflict`, from GitHub mergeability) are projections, never stages. They never satisfy the workflow-state or owner requirement and never enter `STAGE_LABELS`, stage precedence, `BLOCKED_LABELS`, or queue selection. `factory:approved` is a separate review-disposition label: it reflects a trusted current-head PASS but is not a stage, owner, merge authorization, or substitute for CI/review evidence.
 - Before ending any turn, compare the issue, PR, review, CI, claim, and merge state and repair any metadata contradiction discovered.
@@ -548,7 +548,7 @@ Rules:
 - Fork CI runs on `pull_request` with read-only credentials and no registry
   publishing. Metadata-only `pull_request_target` workflows use trusted default
   branch code and never execute the fork checkout with their write token.
-  Enrollment does not attest provenance, approve code, or bypass gates on the current commit.
+  Enrollment does not attest provenance, approve code, or bypass the checks required for the current commit.
 
 - Fixed-model push and PR creation use `PR_REBASE_TOKEN` unless the worker has a
   fully configured App. Worker 48 uses its Mark Cordova App when its mapping and

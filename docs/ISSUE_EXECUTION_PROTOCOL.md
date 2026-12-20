@@ -28,9 +28,9 @@ Repository engineering rules still apply. Factory workers may not skip tests, we
 5. Claim work using the current factory claim protocol before implementation.
 6. Do not broaden scope. Include a discovered defect only when it is required for coherent issue completion. The [Rust-cutover backlog freeze](AUTONOMOUS_FACTORY_POLICY.md#owner-directed-rust-cutover-backlog-freeze-2026-11-15) prohibits creating new issues or sub-issues without explicit owner authorization; record out-of-scope discoveries in the existing issue or PR handoff.
 
-Autonomous factories must not claim issues labeled `epic` or `prd`, and must not claim an issue whose body contains `<!-- factory-execution:manual-only -->`. Those issues are human/interactive coordination, acceptance, architecture, destructive-authorization, or similar required checks. A narrow implementation child may remain executable even when it belongs to a domain under an architecture hold, but only when the child has an explicit frozen contract. The factory implements that contract exactly, does not reinterpret the architecture, and does not lift or close the governing hold.
+Autonomous factories must not claim issues labeled `epic` or `prd`, and must not claim an issue whose body contains `<!-- factory-execution:manual-only -->`. Those issues are for human or interactive coordination, acceptance, architecture, destructive authorization, or other work that needs a person's decision. A narrow implementation child may remain executable even when it belongs to a domain under an architecture hold, but only when the child has an explicit frozen contract. The factory implements that contract exactly, does not reinterpret the architecture, and does not lift or close the governing hold.
 
-## Required checks before planning
+## When planning is required
 
 For issues explicitly marked **Planning required**:
 
