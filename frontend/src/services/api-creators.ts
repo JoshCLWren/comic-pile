@@ -1,4 +1,5 @@
 import { defaultHttpClient, type ApiRequestConfig, type HttpClient } from './httpClient'
+import { readerLocalTimeZone } from './api-reader-stats'
 import type {
   CreatorsListResponse as NativeCreatorsListResponse,
   CreatorsDetailResponse as NativeCreatorDetailResponse,
@@ -183,7 +184,13 @@ export function createCreatorsApi(client: HttpClient) {
       if (params.pageToken) {
         queryParams.page_token = params.pageToken
       }
-      const config: ApiRequestConfig = { ...RECOVERY_CONFIG }
+      const config: ApiRequestConfig = {
+        ...RECOVERY_CONFIG,
+        // The server seeds the day and sizes max-age from the reader's local
+        // day. A header keeps the documented showcase operation unchanged,
+        // like the CSRF header.
+        headers: { 'X-Reader-Timezone': readerLocalTimeZone() },
+      }
       if (Object.keys(queryParams).length > 0) {
         config.params = queryParams
       }
