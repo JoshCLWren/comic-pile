@@ -14,12 +14,27 @@
  * regions, builds, security/cache headers, noindex, SPA deep links) is
  * preserved verbatim in structure.
  *
+ * The SPA prerender-shell route (`dest: "/$1.html"`) is the one other
+ * hand-committed enumeration: `vercel.json` is static config, so its path
+ * list cannot be generated at deploy time. Instead the expected `src` is
+ * derived from the frontend route declarations
+ * (`frontend/src/routes/routeDeclarations.ts`: every non-parameterized
+ * route plus the retired legacy prefixes) and this checker fails with the
+ * exact expected `src` when they drift — the hand edit stays one
+ * copy-pasted regex. A generic `/(.*)` → `/$1.html` fallback is not used:
+ * it would also capture asset/API-adjacent paths and its continue/
+ * filesystem semantics cannot be verified against Vercel locally.
+ *
  * Usage: node scripts/check_static_vercel_routing.mjs [--root DIR]
  */
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {deriveInventory} from './route_inventory.mjs';
+import {spaPrerenderSrc} from '../frontend/src/routes/routeDeclarations.ts';
+
+export const SPA_PRERENDER_DEST = '/$1.html';
+export const EXPECTED_SPA_PRERENDER_SRC = spaPrerenderSrc();
 
 export const API_CATCH_ALL_SRC = '/api(?:/.*)?';
 export const RUST_DEST = '/api/native_api.rs';
@@ -119,6 +134,22 @@ export function checkVercelConfig(config, operations = []) {
   }
   if (!headerRoutes.some(route => String(route.headers['Cache-Control'] ?? '').includes('immutable'))) {
     failures.push('vercel.json assets route must keep immutable Cache-Control');
+  }
+
+  // The SPA prerender-shell enumeration is derived from the frontend route
+  // declarations; vercel.json is static, so drift can only be caught here.
+  // The failure prints the exact expected `src` so the fix is a copy-paste.
+  const prerenderRoutes = routes.filter(route => route?.dest === SPA_PRERENDER_DEST);
+  if (prerenderRoutes.length !== 1) {
+    failures.push(
+      `vercel.json must contain exactly one SPA prerender route (dest ${SPA_PRERENDER_DEST}), found ${prerenderRoutes.length}; ` +
+      `its src must be "${EXPECTED_SPA_PRERENDER_SRC}" (derived from frontend/src/routes/routeDeclarations.ts)`,
+    );
+  } else if (prerenderRoutes[0].src !== EXPECTED_SPA_PRERENDER_SRC) {
+    failures.push(
+      `vercel.json SPA prerender route src drifted from the frontend route declarations: ` +
+      `expected "${EXPECTED_SPA_PRERENDER_SRC}", found "${prerenderRoutes[0].src}"`,
+    );
   }
 
   // Equivalence: every catalogued operation must resolve through the one

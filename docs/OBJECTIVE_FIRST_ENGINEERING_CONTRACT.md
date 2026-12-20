@@ -15,7 +15,7 @@ behavior with a safer, smaller, or observation-only artifact.
 This contract governs *delivery interpretation*. It does not waive established
 security, authorization, data-integrity, production-safety, architecture,
 ownership/claim, CI, independent review, or deployment requirements. Existing
-factory selection, product priorities, leases, and PR merge rules remain
+factory selection, product priorities, claims, and PR merge rules remain
 authoritative in their respective domains.
 
 ## 1. Preserve the owner's objective
@@ -57,7 +57,7 @@ deployment independence, rollback scope, and time to a working outcome**.
   which behavior remains missing, the next executable action, and the active
   tracking issue. Do not label a partial PR as completion of the original goal.
 - Optimize for end-to-end delivery while honoring the factory's established
-  priority ordering, other workers' claims, concurrency, and review gates.
+  priority ordering, other workers' claims, concurrency, and the checks required for review.
   Work on a lower-priority objective may be deferred, but its remaining
   acceptance criteria must not disappear.
 
@@ -72,7 +72,7 @@ repository/operational policy** requires them.
   owner requested a shadow phase. Do not add a new staging requirement and
   then cite it as a pre-existing rule.
 - When staging is genuinely required by an existing policy, state which rule
-  applies, what release condition will end the stage, and how the real
+  applies, what condition ends the stage, and how the real
   behavior will be activated. Do not leave activation as an unspecified
   future project.
 - Within established technical safeguards, accept reasonable reversible
@@ -80,7 +80,7 @@ repository/operational policy** requires them.
   bounded expenditure, observability, rollback, timeouts, and safe failure
   handling **around the real behavior**, rather than disabling that behavior.
 - For an actual unmitigated blocker (for example irreversible data loss or a
-  required release gate that cannot pass), report the specific evidence,
+  required release check that cannot pass), report the specific evidence,
   preserve progress, and hand off the required repair. Do not call a simulation
   or non-activated implementation complete.
 
@@ -113,7 +113,7 @@ For a deployed capability, **done** requires:
 1. The requested behavior is implemented behind the intended real entry
    point, not only in a parallel endpoint, test harness, or shadow path.
 2. Required focused tests, CI on the current commit, independent semantic/acceptance
-   review, merge safety, and existing deployment gates pass.
+   review, merge safety, and existing deployment required checks pass.
 3. The change is **merged and deployed/activated** in its intended environment.
 4. Verify the real caller and requested result end to end. Reuse focused
    automated evidence matched to the deployed code where it covers the
@@ -142,7 +142,7 @@ verification -> close objective**.
 
 Fix concrete failures. Do not replace implementation with new issue grooming,
 summary prose, repeated reports, optional review cosmetics, or speculative
-guardrails. Comply with existing factory lease, priority and independent review
+guardrails. Comply with existing factory claim, priority and independent review
 rules; do not self-authorize a merge that requires another reviewer.
 
 ## 7. Session boundaries are handoffs, not scope reductions
@@ -154,9 +154,9 @@ the objective in the current session:
   Do not invent a prerequisite phase solely because the session is bounded.
 - Leave a durable handoff with: **original owner objective**, completed
   functionality, exact remaining behavior, issue/PR/branch/head SHA, owner and
-  lease state, CI/review/deployment status, reproduction or test evidence,
+  claim state, CI/review/deployment status, reproduction or test evidence,
   concrete blocker, and the **next executable action**.
-- Release or reconcile ownership according to the factory lease protocol.
+- Clear or reconcile ownership according to the factory claim protocol.
   The next worker must resume the actual objective, not treat the handoff's
   intermediate scope as the product finish line.
 - Never claim unseen work is already merged, deployed, or verified; never
@@ -179,9 +179,9 @@ An independent reviewer **must** check **two separate questions** before semanti
 (2) Does it deliver its stated scope, and is anyone falsely declaring the
 owner's broader objective complete? Missing or contradictory objective evidence
 must be corrected before treating the original objective as done; it does not
-justify bypassing or postponing other existing review and release gates.
+justify bypassing or postponing other existing review and release checks.
 
-A child implementation PR may pass its own gates while the larger objective
+A child implementation PR may pass its own required checks while the larger objective
 remains unfinished. Only declare the **original objective** done when the
 outcome proof in section 5 exists. Never use a PR merge, checkmark, follow-up
 issue, or a polished handoff to disguise that distinction.
@@ -201,4 +201,4 @@ prerequisite to running the requested experiment.
 
 This example is an interpretation of the owner's intent, not authorization
 to bypass the existing factory safety and review requirements or merge a
-specific implementation without its gates.
+specific implementation without its required checks.

@@ -6,15 +6,15 @@ This document is the mandatory operating procedure for agents executing GitHub i
 
 Workers operating as part of the autonomous software-delivery factory must also read and follow [docs/AUTONOMOUS_FACTORY_POLICY.md](./AUTONOMOUS_FACTORY_POLICY.md).
 
-For autonomous factory runs, that policy is the canonical source for backlog selection, lifecycle, and claim leases. It is also the canonical source for review of the current commit, merge checks, the draft-PR prohibition, and CI-assisted repair loops. It overrides contradictory generic instructions in this file or `AGENTS.md`.
+For autonomous factory runs, that policy is the canonical source for backlog selection, lifecycle, and claims. It is also the canonical source for review of the current commit, merges that wait for required checks, the draft-PR prohibition, and CI-assisted repair loops. It overrides contradictory generic instructions in this file or `AGENTS.md`.
 
-Repository engineering rules still apply. Factory workers may not skip tests, weaken checks, bypass hooks, add linter suppressions, violate async PostgreSQL requirements, or misrepresent CI evidence as local evidence.
+Repository engineering rules still apply. Factory workers may not skip tests, weaken required checks, bypass hooks, add linter suppressions, violate async PostgreSQL requirements, or misrepresent CI evidence as local evidence.
 
 ## Source of truth
 
 - The GitHub issue records the independently executable scope and acceptance criteria. The owner's latest explicit objective and product decisions take precedence over narrower assistant-authored issue text. Preserve and reconcile any divergence under `docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md`.
 - GitHub issues, labels, links, bodies, and durable comments are the source of truth for priority, status, dependencies, claims, and blockers.
-- A linked local plan file guides implementation details but cannot invent owner requirements, narrow the requested final behavior, or waive repository engineering checks.
+- A linked local plan file guides implementation details but cannot invent owner requirements, narrow the requested final behavior, or waive required repository engineering checks.
 - `AGENTS.md` is mandatory for repository engineering constraints.
 - `docs/OBJECTIVE_FIRST_ENGINEERING_CONTRACT.md` governs the definition of objective completion, PR size, real activation, and handoffs.
 - [docs/AUTONOMOUS_FACTORY_POLICY.md](./AUTONOMOUS_FACTORY_POLICY.md) is mandatory and takes precedence for autonomous factory lifecycle behavior.
@@ -25,7 +25,7 @@ Repository engineering rules still apply. Factory workers may not skip tests, we
 2. Read all durable context that affects the contract. This includes top-level comments, submitted reviews, and current inline review threads. It also includes claims, verdicts, commits, and current CI.
 3. Confirm dependencies are complete or explicitly non-blocking.
 4. Inspect the named files, surrounding data flow, and existing tests before you edit.
-5. Claim work using the current factory lease protocol before implementation.
+5. Claim work using the current factory claim protocol before implementation.
 6. Do not broaden scope. When coherent issue completion requires a discovered defect, include it. Otherwise, leave it out. The [Rust-cutover backlog freeze](AUTONOMOUS_FACTORY_POLICY.md#owner-directed-rust-cutover-backlog-freeze-2026-11-15) prohibits new issues or sub-issues without explicit owner authorization. Record out-of-scope discoveries in the existing issue or PR handoff.
 
 Autonomous factories must not claim issues labeled `epic` or `prd`, and must not claim an issue whose body contains `<!-- factory-execution:manual-only -->`. Those issues are human/interactive coordination, acceptance, architecture, destructive-authorization, or similar decision points. A narrow implementation child can belong to a domain under an architecture hold. That child may remain executable, but only when it has an explicit frozen contract. The factory implements that contract exactly, does not reinterpret the architecture, and does not lift or close the governing hold.
@@ -106,7 +106,7 @@ An unresolved actionable correctness, security, ownership, data-integrity, migra
 
 ## Merge rules
 
-Autonomous factory workers may merge after they verify every check in [docs/AUTONOMOUS_FACTORY_POLICY.md](./AUTONOMOUS_FACTORY_POLICY.md) for the current commit SHA.
+Autonomous factory workers may merge after they verify every required check in [docs/AUTONOMOUS_FACTORY_POLICY.md](./AUTONOMOUS_FACTORY_POLICY.md) for the current commit SHA.
 
 The worker must verify that the PR is open, non-draft, conflict-free, mergeable, and green on every required check. The PR must also be complete for its declared scope, safe to integrate, and free of unresolved actionable review findings. The merge operation must include the expected current commit SHA.
 

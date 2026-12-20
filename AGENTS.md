@@ -42,7 +42,7 @@ factory scripts here. Local sessions get them from Rotisserie's overlay.
 
 ## Verify before push
 
-`python3 scripts/agent_check.py` selects and runs the checks for the files you
+`python3 scripts/agent_check.py` selects and runs the required checks for the files you
 changed. Add `--dry-run` to see the commands, `--staged` for the index.
 
 - Python: `ruff check .` and `ty check --error-on-warning` with **no path
@@ -86,10 +86,8 @@ implementation PR.
 
 ## Lint changes
 
-Land a rule and its necessary fixes together. No new baselines, generated exemptions,
-waivers, or per-file cleanup campaigns. A green comparison against old debt cannot
-establish zero findings. Run the committed Oxlint configuration directly across the
-repository. Keep unrelated product work independent of this cleanup.
+Land a rule and its necessary fixes together. No new baselines, generated exemptions, waivers, or per-file cleanup campaigns.
+A green comparison against old debt cannot establish zero findings. Run the committed Oxlint configuration directly across the repository. Keep unrelated product work independent of this cleanup.
 
 ## Design for parallel work
 
@@ -149,8 +147,10 @@ program is canceled. Profile a demonstrated slow query and add a focused test.
   Do not invent local fetch hooks.
 - Any layout, styling, dialog, sticky-chrome, icon or theme change must satisfy
   `docs/FRONTEND_VISUAL_GRAMMAR.md`.
-- A new `App.tsx` route requires classification in `src/seo/routeSeo.ts`,
-  `public/robots.txt`, and the SEO tests.
+- Adding a frontend route is one declaration in `frontend/src/routes/*Routes.ts`
+  (path, loader, layout, SEO classification, nav placement); `App.tsx`,
+  `routeSeo.ts`, `robots.txt`, the sitemap and the nav derive from it. The SEO
+  tests and `scripts/check_static_vercel_routing.mjs` guard the derivations.
 
 ## Commands
 

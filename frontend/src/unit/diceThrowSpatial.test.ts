@@ -7,6 +7,7 @@ import {
 } from '../components/diceThrowMotion'
 import {
   computeThrowSpatialBounds,
+  impactAngularTime,
   createThrowSpatialLanding,
   getThrowTumbleSpatialPosition,
   getThrowTumbleSpatialVelocity,
@@ -121,6 +122,44 @@ describe('denomination-aware spatial throw launch (#7364)', () => {
         expect(magnitude({
           x: last.x - before.x, y: last.y - before.y, z: last.z - before.z,
         })).toBeLessThan(maxStep * 0.25)
+      }
+    }
+  })
+
+  it('leaves the landing clock endpoints and handoff intact while slowing the angular tail', () => {
+    const duration = 380
+    expect(impactAngularTime(0, duration)).toBe(0)
+    expect(impactAngularTime(1, duration)).toBeCloseTo(1, 4)
+    expect(impactAngularTime(duration, duration)).toBe(duration)
+    expect(impactAngularTime(duration * 0.6, duration)).toBeGreaterThan(duration * 0.6)
+    const angularTail = impactAngularTime(duration, duration) - impactAngularTime(duration - 10, duration)
+    expect(angularTail).toBeLessThan(5)
+    for (let elapsed = 1; elapsed <= duration; elapsed++) {
+      expect(impactAngularTime(elapsed, duration)).toBeGreaterThan(impactAngularTime(elapsed - 1, duration))
+    }
+  })
+
+  it('strikes the lower travel boundary, reverses immediately, then makes a smaller final movement', () => {
+    for (const sides of SIDES) {
+      const bounds = boundsFor(sides)
+      for (const launch of LAUNCHES) {
+        const delay = 120
+        const duration = SPIN_DURATION_MS - delay
+        const plan = createThrowSpatialLanding(
+          getThrowTumbleSpatialPosition(delay, sides, launch, bounds),
+          getThrowTumbleSpatialVelocity(delay, sides, launch, bounds),
+          duration, sides, launch, bounds,
+        )
+        const height = (fraction: number) => sampleThrowSpatialLanding(plan, duration * fraction).y
+        const contact = height(0.42)
+        expect(contact).toBeCloseTo(-bounds.y, 8)
+        expect(height(0.38) - contact).toBeGreaterThan(0.12 * bounds.y)
+        expect(height(0.46) - contact).toBeGreaterThan(0.12 * bounds.y)
+        const apex = height(0.70)
+        expect(apex).toBeGreaterThan(0.30 * bounds.y)
+        expect(height(0.85)).toBeLessThan(apex)
+        expect(height(0.98)).toBeLessThan(0.02 * apex)
+        expect(height(1)).toBe(0)
       }
     }
   })

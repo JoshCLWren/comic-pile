@@ -5,6 +5,7 @@ import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRender
 import { DiceFallbackSurface } from './DiceFallbackSurface'
 import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
 import { applyDiceCanvasSize, resolveDiceCanvasSize } from './diceCanvasSizing'
+import { renderThrowContactShadow } from './diceThrowContactShadow'
 import { DiceArtLayer } from './diceArtLayer'
 import type { FaceFrame } from './diceArtProjection'
 import { getFocusedFace, getShowcaseOrder } from './diceShowcase'
@@ -48,6 +49,8 @@ import {
   getThrowTumbleSpatialPosition,
   getThrowTumbleSpatialVelocity,
   sampleThrowSpatialLanding,
+  impactAngularTime,
+  THROW_CONTACT_PROGRESS,
   type ThrowSpatialBounds,
   type ThrowSpatialPlan,
 } from './diceThrowSpatial'
@@ -109,6 +112,7 @@ export default function Dice3D({
   const [settledFace, setSettledFace] = useState<number | null>(null)
   const [settledIdentity, setSettledIdentity] = useState<ActiveSpin['identity'] | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const contactShadowRef = useRef<HTMLDivElement | null>(null)
   const sceneRef = useRef<THREE.Scene | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
@@ -363,6 +367,7 @@ export default function Dice3D({
     if (!rendererRef.current) return;
 
     let animationFrameId: number | null = null
+    const contactShadowEl = contactShadowRef.current
     lastFrameAtRef.current = null
 
     const setPhase = (phase: DiceMotionPhase) => {
@@ -453,6 +458,8 @@ export default function Dice3D({
       const frameElapsedMs = previous == null ? 16 : Math.max(0, timestamp - previous)
       lastFrameAtRef.current = timestamp
       const reduced = reducedMotionRef.current
+      const contactShadow = contactShadowRef.current
+      if (contactShadow) contactShadow.hidden = true
       let isStable = false
       let settleCallback: (() => void) | null = null
 
@@ -592,7 +599,7 @@ export default function Dice3D({
             if (onSettle) settleCallback = () => onSettle(landing.token, landing.face)
             isStable = true
           } else {
-            const sampled = sampleThrowLandingQuaternion(landing.plan, elapsed)
+            const sampled = sampleThrowLandingQuaternion(landing.plan, impactAngularTime(elapsed, landing.plan.duration))
             const pose = unwrapEulerNear(
               eulerFromQuaternion(sampled),
               { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z },
@@ -605,6 +612,13 @@ export default function Dice3D({
                 landing.home.y + offset.y,
                 landing.home.z + offset.z,
               )
+              if (contactShadow && camera && progress > 0.12 && progress < 0.9) {
+                const at = landing.plan.duration * THROW_CONTACT_PROGRESS
+                const poseAtContact = sampleThrowLandingQuaternion(landing.plan, impactAngularTime(at, landing.plan.duration))
+                const offsetAtContact = sampleThrowSpatialLanding(landing.spatialPlan, at)
+                renderThrowContactShadow(contactShadow, currentMesh.geometry, camera, viewportSizeRef.current,
+                  landing.home, offsetAtContact, poseAtContact, progress)
+              }
             }
           }
         }
@@ -740,6 +754,7 @@ export default function Dice3D({
         cancelAnimationFrame(animationFrameId);
       }
       document.removeEventListener('visibilitychange', handleVisibility)
+      if (contactShadowEl) contactShadowEl.hidden = true
       if (rendererRef.current?.domElement) {
         rendererRef.current.domElement.style.transform = 'translate(-50%, -50%)';
       }
@@ -805,6 +820,16 @@ export default function Dice3D({
       data-settled-label={settledFace != null ? settledIdentity?.identityLabel ?? undefined : undefined}
       style={{ width: '100%', height: '100%', position: 'relative', pointerEvents: 'none' }}
     >
+      <div
+        ref={contactShadowRef}
+        data-die-contact-shadow
+        aria-hidden="true"
+        hidden
+        style={{
+          position: 'absolute', left: '50%', top: '50%', height: '13px',
+          background: 'radial-gradient(ellipse, rgb(0 0 0 / 92%) 0%, rgb(0 0 0 / 55%) 36%, transparent 72%)',
+        }}
+      />
       {loadingArt && (
         <div className="dice-3d-loading-spinner" data-testid="dice-art-loading" role="status" aria-live="polite">
           <span className="dice-3d-loading-spinner-ring motion-reduce:animate-none" aria-hidden="true" />

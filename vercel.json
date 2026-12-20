@@ -57,7 +57,7 @@
       }
     },
     {
-      "src": "/(analytics|cbl-sources|continuity-plans|continuity-plans/events|continuity-plans/new|creators|creators/compare|crossovers|demo|forgot-password|glossary|help|history|identity-inbox|login|queue|rate|register|reset-password|roll|whats-new)(\\.html)?",
+      "src": "/(analytics|cbl-sources|continuity-plans|continuity-plans/events|continuity-plans/new|creators|creators/compare|crossovers|demo|forgot-password|glossary|help|history|identity-inbox|login|more|queue|rate|reader-stats|reading-lists|register|reset-password|roll|search|settings|whats-new)(\\.html)?",
       "dest": "/$1.html",
       "headers": {
         "Cache-Control": "public, max-age=0, must-revalidate",

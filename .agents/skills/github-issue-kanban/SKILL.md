@@ -9,11 +9,11 @@ Use GitHub Issues as the only backlog and status source of truth. Do not maintai
 
 ## Select work
 
-Inspect the open issue queue, live claims, dependencies, and existing PR completion work with the GitHub CLI/API. Apply the selection priority in `docs/AUTONOMOUS_FACTORY_POLICY.md`. This checkout has no `make next-task` or `make start-task` target. Use the issue explicitly assigned by the user or selected by that policy. Epics, PRDs, manual-only issues, blocked work, live-owned work, and unresolved dependencies are not ordinary autonomous candidates.
+Inspect the open issue queue, live claims, dependencies, and existing PR completion work with the GitHub CLI/API. Apply the selection priority in `docs/AUTONOMOUS_FACTORY_POLICY.md`. This checkout has no `make next-task` or `make start-task` target. Use the issue explicitly assigned by the user or selected by that policy. Epics, PRDs, manual-only issues, blocked work, live-claimed work, and unresolved dependencies are not ordinary autonomous candidates.
 
 Then read the selected issue body, the files it names, `AGENTS.md`, and
 `docs/ISSUE_EXECUTION_PROTOCOL.md`. For factory work, also read
-[docs/AUTONOMOUS_FACTORY_POLICY.md](../../../docs/AUTONOMOUS_FACTORY_POLICY.md) and the latest canonical resume comment. Do not load unrelated
+[docs/AUTONOMOUS_FACTORY_POLICY.md](../../../docs/AUTONOMOUS_FACTORY_POLICY.md) and the latest canonical handoff note. Do not load unrelated
 comment history. If the issue points to `docs/issue-plans/<number>.md`, read that plan in bounded
 chunks.
 
@@ -48,13 +48,13 @@ Watch the current head commit through required CI. Repair failures locally, and 
 
 Continue authorized local factory delivery through actual independent review, the checked merge, deployment and real acceptance. Do not wait for scheduled review when an eligible local reviewer can run. In that case, follow
 [the Codex Crouton adapter](https://github.com/JoshCLWren/rotisserie/blob/main/factory/.agents/skills/crouton-factory-codex/SKILL.md) and
-[the ACP review procedure](https://github.com/JoshCLWren/rotisserie/blob/main/factory/docs/LOCAL_FACTORY_REVIEW.md).
+[the executable ACP review path](https://github.com/JoshCLWren/rotisserie/blob/main/factory/docs/LOCAL_FACTORY_REVIEW.md).
 
 Record the actual independent reviewer/model/session and current commit. Manually
-use the canonical `factory:review` + `factory:local` lease only during active
-local review, then release it. Never invent a controller approval. Read only
+use the canonical `factory:review` + `factory:local` claim only during active
+local review, then clear it. Never invent a controller approval. Read only
 ACP checkpoints/model-selection metadata and final reports/verdicts, not logs.
-Preserve CI, independence, ownership, merge and production authorization checks.
+Preserve CI, independence, ownership, and the checks required before merge and production authorization.
 
 For any Python tooling change, local verification must include the exact CI pair
 `ruff check .` **and** `ty check --error-on-warning` against the whole repo, plus
@@ -77,7 +77,7 @@ Use these labels:
 
 When the work is blocked, leave the issue open. In one call, replace the complete truthful label set with `ralph-status:blocked` and the correct factory state and owner. Add a comment with the exact blocker and the decision that you need.
 
-Keep a resume comment. Release active ownership when that is correct. Then go back to selection for the next executable item under the autonomous policy. Do not leave an active lease stranded.
+Preserve a handoff note. Clear active ownership when that is correct. Then go back to selection for the next executable item under the autonomous policy. Do not leave an active claim stranded.
 
 When implementation is complete, run all required checks locally. Then move to review:
 
@@ -97,8 +97,8 @@ gh api --method PUT repos/JoshCLWren/comic-pile/issues/ISSUE/labels \
 gh issue close ISSUE --reason completed
 ```
 
-Claimed work can stay unfinished when you release ownership, switch work, reach a runtime
-limit, or end the turn. In that case, write one `<!-- factory-resume:v1 -->` comment, or update it in place. Keep
+If claimed work remains unfinished when you clear ownership, switch work, reach a runtime
+limit, or end the turn, create or update one `<!-- factory-resume:v1 -->` comment in place. Keep
 it compact: current head, hypothesis, files touched, passed/failed checks, next narrow verification,
 remaining action, worker ID, and UTC timestamp. A takeover worker must verify the recorded head and
 discard or update stale claims before it acts.

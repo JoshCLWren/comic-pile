@@ -1,5 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+
+import { APP_ROUTES } from '../../routes/routeDeclarations'
 
 /** How a route gates access. */
 export type RouteAuth = 'public' | 'protected' | 'conditional' | 'redirect' | 'unknown'
@@ -10,9 +12,9 @@ export interface SpecStatus {
   exists: boolean
 }
 
-/** One audited route in `frontend/src/App.tsx`. */
+/** One audited route from the declarations in `frontend/src/routes/`. */
 export interface AuditedRoute {
-  /** Exact `path` prop from App.tsx. */
+  /** Exact declared route path. */
   path: string
   auth: RouteAuth
   /** Target for redirect-only routes. */
@@ -24,11 +26,11 @@ export interface AuditedRoute {
 /**
  * Canonical audited route inventory.
  *
- * Every `<Route path="...">` in `App.tsx` must appear exactly once, and every
- * entry must name the spec that measures its requests. A newly added route
- * therefore cannot enter the app without request-efficiency coverage: the
- * parity test fails until both the inventory row and its spec exist
- * (parent #4499 requirement 6).
+ * Every route declared in `frontend/src/routes/` must appear exactly once,
+ * and every entry must name the spec that measures its requests. A newly
+ * added route therefore cannot enter the app without request-efficiency
+ * coverage: the parity test fails until both the inventory row and its spec
+ * exist (parent #4499 requirement 6).
  */
 export const AUDITED_ROUTES: AuditedRoute[] = [
   { path: '/login', auth: 'public', spec: 'test/network-budget/publicRoutes.network.test.tsx' },
@@ -61,32 +63,12 @@ export const AUDITED_ROUTES: AuditedRoute[] = [
 ]
 
 /**
- * Extract every literal `<Route path="...">` from the production App source.
+ * The production route table as declared.
  *
- * @param source - Contents of `frontend/src/App.tsx`.
- * @returns Literal route paths in source order.
+ * @returns Every declared route path in declaration order.
  */
-export function extractRoutePaths(source: string): string[] {
-  const paths: string[] = []
-  const pattern = /<Route\s+path="([^"]+)"/g
-  let match: RegExpExecArray | null
-  while ((match = pattern.exec(source)) !== null) {
-    paths.push(match[1])
-  }
-  return paths
-}
-
-function appSourcePath(): string {
-  return resolve(process.cwd(), 'src/App.tsx')
-}
-
-/**
- * Read and parse the production route table.
- *
- * @returns Every literal App.tsx route path in source order.
- */
-export function readAppRoutePaths(): string[] {
-  return extractRoutePaths(readFileSync(appSourcePath(), 'utf8'))
+export function readDeclaredRoutePaths(): string[] {
+  return APP_ROUTES.map(route => route.path)
 }
 
 /**
