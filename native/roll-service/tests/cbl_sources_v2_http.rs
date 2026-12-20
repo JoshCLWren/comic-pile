@@ -215,7 +215,10 @@ async fn detail_position_cursor_does_not_repeat_or_gap_after_an_insert() {
         let (status, page) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::OK, "{page}");
         let position = page["entries"][0]["position"].as_i64().unwrap();
-        assert!(!seen.contains(&position), "position {position} repeated: {seen:?}");
+        assert!(
+            !seen.contains(&position),
+            "position {position} repeated: {seen:?}"
+        );
         seen.push(position);
     }
     assert_eq!(seen, vec![0, 1, 2], "every position reached once");
@@ -252,7 +255,10 @@ async fn occurrence_cursor_does_not_repeat_or_gap_after_an_insert() {
         let (status, page) = get(&state, &token, &uri).await;
         assert_eq!(status, StatusCode::OK, "{page}");
         let position = page["occurrences"][0]["position"].as_i64().unwrap();
-        assert!(!seen.contains(&position), "position {position} repeated: {seen:?}");
+        assert!(
+            !seen.contains(&position),
+            "position {position} repeated: {seen:?}"
+        );
         seen.push(position);
         if step == 0 {
             cursor = page["next_page_token"].as_str().unwrap().to_owned();
