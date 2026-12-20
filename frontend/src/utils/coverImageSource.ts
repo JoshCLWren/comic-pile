@@ -177,9 +177,14 @@ function evictOverflow(): void {
  * single load on first use.
  *
  * @param src - Exact display URL.
+ * @param fetchPriority - Optional hint for the first load only. A later caller
+ *   of the same URL shares that load and cannot change it.
  * @returns The shared element, or null outside a browser (no `Image`).
  */
-export function getCoverImage(src: string): HTMLImageElement | null {
+export function getCoverImage(
+  src: string,
+  fetchPriority?: 'high' | 'low' | 'auto',
+): HTMLImageElement | null {
   if (!isSafeCoverUrl(src)) return null
   if (!isWindowDefined() || typeof Image === 'undefined') return null
   const key = src
@@ -192,6 +197,7 @@ export function getCoverImage(src: string): HTMLImageElement | null {
   // Cover consumers render plain DOM images; a CORS preload is a different
   // request and can fail even when that exact URL displays successfully.
   image.decoding = 'async'
+  if (fetchPriority) image.fetchPriority = fetchPriority
   let settle!: () => void
   const settled = new Promise<void>((resolve) => {
     settle = resolve

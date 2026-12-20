@@ -4,7 +4,7 @@ import Dice3D from './testUtils/headlessDie'
 import type { DiceFaceArt, DiceSide } from '../components/diceTypes'
 import { coverUrlForDisplay, isCoverImageWarm, resetCoverImageCacheForTests } from '../utils/coverImageSource'
 import { cast } from '../utils/cast'
-import { applyMatrix3d } from './diceArtTestHelpers'
+import { applyMatrix3d, loadFaceHeroes, settleSharedCovers } from './diceArtTestHelpers'
 import { registerDice3DSettledArtRegression } from './testUtils/dice3dSettledArtRegression'
 
 /**
@@ -79,6 +79,9 @@ const PER_FACE_DICE: DiceSide[] = [2, 4, 6, 8, 10, 12, 20, 30]
 const cover = (face: number, sides: number) =>
   `https://comicvine.gamespot.com/a/uploads/scale_large/1/${sides}/${face}-cover.jpg`
 
+const heroOf = (face: number, sides: number) => coverUrlForDisplay(cover(face, sides), 'hero')
+const loadHeroes = (sides: number, art: DiceFaceArt[] = fullArt(sides)) => loadFaceHeroes(art)
+
 /** Fixture issue ids offset into a distinct range from face numbers. */
 const FIXTURE_ISSUE_ID_OFFSET = 100
 
@@ -103,15 +106,20 @@ function visibleImages(container: HTMLElement): HTMLImageElement[] {
 describe('DOM-projected die cover art', () => {
   it.each(PER_FACE_DICE)(
     'gives every covered face of a d%i an <img> with the exact display URL and a matrix3d transform',
-    (sides) => {
+    async (sides) => {
       const { container } = render(<Dice3D sides={sides} value={1} lockMotion faceArt={fullArt(sides)} />)
       stepFrames(2)
 
       const images = artImages(container)
       expect(images).toHaveLength(sides)
+      // One shared request per hero URL; the face shows it once it loads.
+      for (let face = 1; face <= sides; face++) {
+        expect(imageSrcAssigns.filter((src) => src === heroOf(face, sides))).toHaveLength(1)
+      }
+      await loadHeroes(sides)
       for (const image of images) {
         const face = Number(image.dataset.dieFace)
-        expect(image.getAttribute('src')).toBe(coverUrlForDisplay(cover(face, sides), 'hero'))
+        expect(image.getAttribute('src')).toBe(heroOf(face, sides))
         expect(image.getAttribute('crossorigin')).toBeNull()
         // jsdom does not reflect the fetchPriority IDL to an attribute; the
         // property the layer sets is the contract browsers honor.
@@ -195,9 +203,10 @@ describe('DOM-projected die cover art', () => {
     expect(height).toBeGreaterThanOrEqual(extent(1))
   })
 
-  it('records loaded hero covers in the shared session cache without per-frame re-requests (#7087)', () => {
+  it('records loaded hero covers in the shared session cache without per-frame re-requests (#7087)', async () => {
     const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
     stepFrames(2)
+    await loadHeroes(6)
     const winner = visibleImages(container).find((image) => image.dataset.dieFace === '1')
     if (!winner) throw new Error('Missing d6 winner')
     const heroSrc = coverUrlForDisplay(cover(1, 6), 'hero') ?? cover(1, 6)
@@ -249,14 +258,14 @@ describe('DOM-projected die cover art', () => {
     expect(visibleImages(container)).toHaveLength(0)
   })
 
-  it('retries the same winning ComicVine issue once at medium when large fails', () => {
+  it('retries the same winning ComicVine issue once at medium when large fails', async () => {
     const { container } = render(<Dice3D sides={10} value={2} lockMotion faceArt={fullArt(10)} />)
     stepFrames(2)
     const winner = artImages(container).find((img) => img.dataset.dieFace === '2')
     if (!winner) throw new Error('Missing face 2 cover')
     expect(artImages(container).filter((img) => img.fetchPriority === 'high')).toEqual([winner])
-    expect(winner.src).toBe(cover(2, 10))
-    act(() => { winner.dispatchEvent(new Event('error')) })
+    expect(imageSrcAssigns).toContain(cover(2, 10))
+    await settleSharedCovers([cover(2, 10)], 'error')
     expect(winner.src).toBe(coverUrlForDisplay(cover(2, 10), 'featured'))
     expect(winner.dataset.state).toBe('loading')
     act(() => { winner.dispatchEvent(new Event('load')) })
@@ -267,16 +276,15 @@ describe('DOM-projected die cover art', () => {
     expect(count).toBe(1)
   })
 
-  it('falls back to the numeral when a cover image fails to load', () => {
+  it('falls back to the numeral when a cover image fails to load', async () => {
     const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
     stepFrames(2)
     const winner = visibleImages(container)[0]
     expect(winner).toBeDefined()
 
-    act(() => {
-      winner.dispatchEvent(new Event('error'))
-      winner.dispatchEvent(new Event('error'))
-    })
+    // The shared hero load fails, then the medium fallback on the face fails.
+    await settleSharedCovers([heroOf(1, 6)], 'error')
+    act(() => { winner.dispatchEvent(new Event('error')) })
     stepFrames(1)
 
     expect(container.contains(winner)).toBe(false)
@@ -284,7 +292,7 @@ describe('DOM-projected die cover art', () => {
     expect(drawnText).toContain('1')
   })
 
-  it('frames loaded art with a clipped charcoal seam without covering pending or failed numerals', () => {
+  it('frames loaded art with a clipped charcoal seam without covering pending or failed numerals', async () => {
     const { container } = render(<Dice3D sides={6} value={1} lockMotion faceArt={fullArt(6)} />)
     stepFrames(2)
     const winner = visibleImages(container)[0]
@@ -294,6 +302,7 @@ describe('DOM-projected die cover art', () => {
     expect(seam?.style.visibility).toBe('hidden')
     expect(drawnText).toContain('1')
 
+    await loadHeroes(6)
     act(() => { winner.dispatchEvent(new Event('load')) })
     stepFrames(1)
     expect(seam?.style.visibility).toBe('visible')
@@ -329,6 +338,8 @@ describe('DOM-projected die cover art', () => {
     expect(screen.getByTestId('dice-art-loading')).toBeInTheDocument()
 
     const images = artImages(container)
+    await loadHeroes(6)
+    expect(root).toHaveClass('dice-3d-loading')
     act(() => {
       images.forEach((image) => image.dispatchEvent(new Event('load')))
     })
@@ -342,11 +353,9 @@ describe('DOM-projected die cover art', () => {
     const root = container.querySelector('.dice-3d')
     expect(screen.getByTestId('dice-art-loading')).toBeInTheDocument()
 
+    await settleSharedCovers(fullArt(4).map((entry) => coverUrlForDisplay(entry.coverUrl, 'hero')), 'error')
     act(() => {
-      artImages(container).forEach((image) => {
-        image.dispatchEvent(new Event('error'))
-        image.dispatchEvent(new Event('error'))
-      })
+      artImages(container).forEach((image) => image.dispatchEvent(new Event('error')))
     })
     await waitFor(() => expect(root).not.toHaveClass('dice-3d-loading'))
     expect(screen.queryByTestId('dice-art-loading')).not.toBeInTheDocument()
@@ -358,9 +367,12 @@ describe('DOM-projected die cover art', () => {
     expect(root).toHaveAttribute('data-art-ready', 'false')
 
     const images = artImages(container)
+    const failedFace = Number(images[3].dataset.dieFace)
+    await settleSharedCovers(images.slice(0, 3).map((image) => heroOf(Number(image.dataset.dieFace), 4)))
+    await settleSharedCovers([heroOf(failedFace, 4)], 'error')
+    expect(root).toHaveAttribute('data-art-ready', 'false')
     act(() => {
       images.slice(0, 3).forEach((image) => image.dispatchEvent(new Event('load')))
-      images[3].dispatchEvent(new Event('error'))
       images[3].dispatchEvent(new Event('error'))
     })
     await act(async () => { await Promise.resolve() })
@@ -392,11 +404,16 @@ describe('DOM-projected die cover art', () => {
     expect(layer?.style.transform).toBe(canvas?.style.transform)
   })
 
-  it('never requests an image proxy, fetches pixels or draws a cover to a canvas', () => {
+  it('never requests an image proxy, fetches pixels or draws a cover to a canvas', async () => {
     const fetchSpy = vi.fn()
     vi.stubGlobal('fetch', fetchSpy)
     const { container } = render(<Dice3D sides={4} value={1} faceArt={fullArt(4)} />)
     stepFrames(3)
+    await loadHeroes(4)
+    for (const src of imageSrcAssigns) {
+      expect(src).not.toContain('/images/proxy')
+      expect(src.startsWith('blob:')).toBe(false)
+    }
 
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(drawImage).not.toHaveBeenCalled()
@@ -406,13 +423,14 @@ describe('DOM-projected die cover art', () => {
     }
   })
 
-  it('re-maps cover art to the new solid on a warm d6 to d20 switch (#6965)', () => {
+  it('re-maps cover art to the new solid on a warm d6 to d20 switch (#6965)', async () => {
     const { container, rerender } = render(<Dice3D sides={6} value={6} lockMotion faceArt={fullArt(6)} />)
     stepFrames(2)
     expect(artImages(container)).toHaveLength(6)
 
     rerender(<Dice3D sides={20} value={7} lockMotion faceArt={fullArt(20)} />)
     stepFrames(2)
+    await loadHeroes(20)
 
     const images = artImages(container)
     expect(images).toHaveLength(20)
@@ -421,10 +439,10 @@ describe('DOM-projected die cover art', () => {
     // The new solid's winner (face 7) is settled toward the reader.
     expect(visibleImages(container).map((image) => image.dataset.dieFace)).toContain('7')
     const winner = images.find((image) => image.dataset.dieFace === '7')
-    expect(winner?.getAttribute('src')).toBe(coverUrlForDisplay(cover(7, 20), 'hero'))
+    expect(winner?.getAttribute('src')).toBe(heroOf(7, 20))
   })
 
-  it('replaces the art when the covers change and clears it for the numeral renderer', () => {
+  it('replaces the art when the covers change and clears it for the numeral renderer', async () => {
     const { container, rerender } = render(<Dice3D sides={4} value={1} lockMotion faceArt={fullArt(4)} />)
     stepFrames(2)
     const before = artImages(container)
@@ -433,6 +451,7 @@ describe('DOM-projected die cover art', () => {
     const changed = fullArt(4).map((face) => ({ ...face, coverUrl: `${face.coverUrl}?v=2` }))
     rerender(<Dice3D sides={4} value={1} lockMotion faceArt={changed} />)
     stepFrames(2)
+    await loadHeroes(4, changed)
     const after = artImages(container)
     expect(after).toHaveLength(4)
     expect(after.every((image) => image.getAttribute('src')?.endsWith('?v=2'))).toBe(true)

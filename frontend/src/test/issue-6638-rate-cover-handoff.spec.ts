@@ -270,6 +270,11 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     const winner = 4
     const heroGate = deferred()
     const originalGate = deferred()
+    const heroUrl = providerCoverUrl(winner, 'scale_large')
+    const heroRequests: string[] = []
+    page.on('request', (request) => {
+      if (request.url() === heroUrl) heroRequests.push(request.url())
+    })
     await rollIntoRate(
       page,
       {
@@ -294,9 +299,11 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     expect(painted.complete).toBe(true)
     expect(painted.naturalWidth).toBeGreaterThan(0)
     expect(painted.opacity).toBeGreaterThan(0)
+    // One shared hero load serves the die face stand-in and the Rate upgrade.
+    expect(heroRequests).toEqual([heroUrl])
 
     heroGate.resolve()
-    await expect(warm).toHaveAttribute('src', providerCoverUrl(winner, 'scale_large'))
+    await expect(warm).toHaveAttribute('src', heroUrl)
     await expect(warm).toBeVisible()
     expect(rounded(await warm.boundingBox())).toEqual(artBox)
     const upgraded = await paintedState(warm)
