@@ -92,11 +92,17 @@ class InstallGitHooksTests(unittest.TestCase):
 
             self.assertTrue((repository / ".git" / "hooks" / "pre-commit").is_file())
 
-    def test_pre_push_dependency_install_is_non_interactive(self) -> None:
-        """Git hooks cannot answer pnpm's reinstall confirmation prompt."""
+    def test_pre_push_never_installs_dependencies(self) -> None:
+        """Git hooks cannot answer pnpm's reinstall confirmation prompt.
+
+        Since #6105 the pre-push hook runs only quick static checks. It must
+        not install dependencies, and it skips lint when they are missing.
+        """
         pre_push = (ROOT / ".githooks" / "pre-push").read_text(encoding="utf-8")
 
-        self.assertIn("CI=1 pnpm install --frozen-lockfile", pre_push)
+        self.assertNotIn("pnpm install", pre_push)
+        self.assertIn('[ -d "frontend/node_modules" ]', pre_push)
+        self.assertIn("Skipping lint: pnpm or frontend/node_modules missing", pre_push)
 
 
 if __name__ == "__main__":
