@@ -17,6 +17,8 @@ use std::{
 use tokio_postgres::{IsolationLevel, Transaction};
 use unicode_casefold::UnicodeCaseFold;
 
+mod timing;
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ReadingEntry {
     pub issue_id: i32,
@@ -620,6 +622,7 @@ pub async fn load_option_diagnostics(
 ) -> Result<OptionInputs, ApiError> {
     let started = Instant::now();
     let mut pending = Pending(Some(db::checkout(state).await?));
+    let checkout_done = Instant::now();
     let result = tokio::time::timeout(crate::db::db_budget(state), async {
         #[allow(clippy::unwrap_used)]
         let tx = pending
@@ -648,11 +651,9 @@ pub async fn load_option_diagnostics(
         Ok(Err(error)) => Err(error),
         Ok(Ok(inputs)) => {
             drop(pending.0.take());
-            tracing::info!(
-                query_count = 1,
-                elapsed_us = started.elapsed().as_micros() as u64,
-                unresolved_count = inputs.unresolved.len(),
-                "Reading List inputs loaded"
+            timing::log_inputs_loaded(
+                timing::SnapshotTiming::split(started, checkout_done, Instant::now()),
+                inputs.unresolved.len(),
             );
             Ok(inputs)
         }
