@@ -436,8 +436,10 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(
             list_release_sources,
-            create_release_source,
-            list_release_candidates,
+            create_release_source
+        ))
+        .routes(utoipa_axum::routes!(list_release_candidates))
+        .routes(utoipa_axum::routes!(
             update_release_source,
             delete_release_source
         ))
