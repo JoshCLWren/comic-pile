@@ -14,7 +14,6 @@ import re
 import subprocess
 import unicodedata
 from pathlib import Path
-from collections.abc import Iterable
 from typing import Final
 
 import pytest
@@ -41,7 +40,6 @@ ADOPTER_OWNED_IN_FACTORY_DIRS: Final = (
     ".github/actions/image-build/",
     ".github/actions/production-migrations/",
     ".github/actions/python-lint/",
-    ".github/actions/python-tests/",
     ".github/actions/python-typecheck/",
     ".github/actions/rust-ingress/",
     ".github/actions/script-guards/",
@@ -95,7 +93,6 @@ OVERLAY_OWNED_TREES: Final = (
     ".agents/skills/local-factory-next-task/",
     ".agents/skills/local-factory-session/",
     ".agents/skills/model-recommendation/",
-    "scripts/opencode-factory-heartbeat/",
 )
 FACTORY_DIRS: Final = (".github/scripts/", ".github/actions/")
 # Directories the adopter mostly owns, where a factory-named file is still factory code.
@@ -268,75 +265,6 @@ def test_factory_boundary_matches_the_overlay_manifest_when_available() -> None:
     assert {path for path in claimed if path.endswith("/")} <= set(OVERLAY_OWNED_TREES)
 
 
-def _normalized(path: str) -> str:
-    """Resolve dot segments and keep a trailing slash. Case stays significant.
-
-    The workflows run on Linux, where a ref with another case does not resolve,
-    so coverage is never case-insensitive.
-    """
-    normalized = unicodedata.normalize("NFC", posixpath.normpath(path))
-    return normalized + "/" if path.endswith("/") else normalized
-
-
-def _manifest_covers(path: str, manifest: Iterable[str]) -> bool:
-    """Whether an overlay manifest entry provides ``path``.
-
-    A file entry covers only that exact path. A directory entry (trailing slash)
-    covers every path inside it. A sibling that only shares a name prefix is not
-    inside it, and dot segments cannot escape it.
-    """
-    target = _normalized(path)
-    for entry in manifest:
-        normalized_entry = _normalized(entry)
-        if normalized_entry.endswith("/"):
-            if target.startswith(normalized_entry):
-                return True
-        elif target == normalized_entry:
-            return True
-    return False
-
-
-SYNTHETIC_MANIFEST: Final = frozenset(
-    {
-        ".github/scripts/",
-        "scripts/opencode-factory-heartbeat/",
-        ".github/actions/factory-store/action.yml",
-    }
-)
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        ".github/scripts/factory_opencode_go.py",
-        ".github/scripts/nested/tool.sh",
-        "scripts/opencode-factory-heartbeat/run.sh",
-        ".github/actions/factory-store/action.yml",
-    ],
-)
-def test_manifest_entries_cover_exact_files_and_directory_contents(path: str) -> None:
-    """A file entry covers itself, and a directory entry covers paths inside it."""
-    assert _manifest_covers(path, SYNTHETIC_MANIFEST)
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        ".github/scriptsx/tool.py",
-        ".github/script/tool.py",
-        ".github/scripts",
-        "scripts/opencode-factory-heartbeat-old/run.sh",
-        ".github/scripts/../workflows/ci.yml",
-        ".github/actions/factory-store/action.yml.bak",
-        ".github/actions/factory-store/other.yml",
-        ".GITHUB/scripts/tool.py",
-    ],
-)
-def test_manifest_entries_reject_lookalikes_and_escapes(path: str) -> None:
-    """Sibling prefixes, dot-segment escapes, case variants and file neighbors stay uncovered."""
-    assert not _manifest_covers(path, SYNTHETIC_MANIFEST)
-
-
 def _workflow_script_refs() -> dict[str, list[str]]:
     """Map workflow file -> .github/scripts/... refs it contains."""
     refs: dict[str, list[str]] = {}
@@ -364,7 +292,7 @@ def test_workflow_script_refs_resolve_via_overlay_manifest_or_allowlist() -> Non
         for path in paths:
             folded = _folded(path)
             allowed_adopter = _adopter_owned_in_factory_dir(folded)
-            in_manifest = _manifest_covers(path, manifest)
+            in_manifest = path in manifest
             tracked_file = path in tracked
             if allowed_adopter:
                 # Adopter-owned allowlisted files must actually be tracked.

@@ -11,7 +11,6 @@ import {
   assertLogDurationsMatchDiscovery,
   assertMeasuredCoverage,
   discoverTestFiles,
-  findStrayVitestFiles,
   loadBaseline,
   median,
   parseVitestLogDurations,
@@ -95,26 +94,6 @@ test('discovery mirrors the include patterns in vitest.config.ts', () => {
   assert.ok(files.every(f => f.startsWith('src/unit/') || f.startsWith('src/test/network-budget/')));
   assert.ok(files.includes('src/unit/cbl-browser-grammar.spec.ts'));
   assert.ok(!files.includes('src/test/network-budget/auth-public.spec.ts'));
-});
-
-test('no file outside the discovery roots imports vitest', () => {
-  assert.deepEqual(findStrayVitestFiles(frontendRoot), []);
-});
-
-test('the stray check flags a vitest file outside the roots and skips root helpers', t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stray-vitest-'));
-  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-  const write = (rel, body) => {
-    fs.mkdirSync(path.dirname(path.join(root, rel)), {recursive: true});
-    fs.writeFileSync(path.join(root, rel), body);
-  };
-  const vitest = "import { expect, it } from 'vitest'\n";
-  write('src/unit/a.test.ts', vitest);
-  write('src/unit/fixture.ts', "import { vi } from 'vitest'\n");
-  write('src/test/network-budget/b.test.ts', vitest);
-  write('src/test/stray.test.ts', vitest);
-  write('src/lib/plain.ts', "export const x = 1\n");
-  assert.deepEqual(findStrayVitestFiles(root), ['src/test/stray.test.ts']);
 });
 
 test('every discovered file is assigned to exactly one shard', () => {

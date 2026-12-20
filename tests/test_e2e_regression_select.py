@@ -266,50 +266,6 @@ def test_real_inventory_is_split_into_area_fragments() -> None:
     assert {behavior.area for behavior in behaviors} == fragment_areas
 
 
-PresplitRow = tuple[str, str, str, str, tuple[str, ...]]
-
-
-def _presplit_drift(
-    expected: list[PresplitRow], actual: list[PresplitRow], retired: set[str]
-) -> list[str]:
-    """Name every pre-split row that is missing or changed, ignoring added specs."""
-    current = {row[0]: row for row in actual}
-    drift: list[str] = []
-    for row in expected:
-        if row[0] in retired:
-            continue
-        live = current.get(row[0])
-        if live is None:
-            drift.append(f"{row[0]}: missing")
-        elif live[1:4] != row[1:4]:
-            drift.append(f"{row[0]}: {row[1:4]} -> {live[1:4]}")
-        elif not set(row[4]) <= set(live[4]):
-            drift.append(f"{row[0]}: specs {row[4]} -> {live[4]}")
-    return drift
-
-
-_PRESPLIT_ROW: PresplitRow = ("LIST-002", "order", "P1", "covered", ("a.spec.ts",))
-
-
-@pytest.mark.parametrize(
-    ("live", "drifted"),
-    [
-        (_PRESPLIT_ROW, False),
-        (("LIST-002", "order", "P1", "covered", ("a.spec.ts", "b.spec.ts")), False),
-        (("LIST-002", "order", "P1", "covered", ("b.spec.ts",)), True),
-        (("LIST-002", "order", "P1", "covered", ()), True),
-        (("LIST-002", "order", "P0", "covered", ("a.spec.ts",)), True),
-        (("LIST-002", "order", "P1", "planned", ("a.spec.ts",)), True),
-        (("LIST-002", "queue", "P1", "covered", ("a.spec.ts",)), True),
-        (("LIST-009", "order", "P1", "covered", ("a.spec.ts",)), True),
-    ],
-)
-def test_presplit_drift_allows_only_added_specs(live: PresplitRow, drifted: bool) -> None:
-    """Added specs are growth. A lost spec, a changed field or a lost row is drift."""
-    assert bool(_presplit_drift([_PRESPLIT_ROW], [live], set())) is drifted
-    assert _presplit_drift([_PRESPLIT_ROW], [], {"LIST-002"}) == []
-
-
 def test_real_inventory_matches_presplit_snapshot() -> None:
     """Fragments still contain every pre-split inventory entry (#6892 acceptance).
 
@@ -323,10 +279,7 @@ def test_real_inventory_matches_presplit_snapshot() -> None:
     if the remaining fragments still load. Behaviors added after the split
     (for example FEEDBACK-001 and AMBIENT-001) are legitimate inventory
     growth, not drift, so the assertion is that every pre-split row survives
-    rather than that the inventory is still frozen at the split. A spec added
-    to a pre-split behavior is the same growth (#7043 added
-    ``cbl-relationship-actions.spec.ts`` to LIST-002): id, area, priority and
-    status stay exact, and every pre-split spec must still be listed.
+    unchanged rather than that the inventory is still frozen at the split.
     Retiring a behavior whose product surface was removed is the one other
     legitimate change: it must be listed in ``RETIRED_BEHAVIORS`` with a
     reason, must still exist in the snapshot, and must be gone from the
@@ -354,7 +307,7 @@ def test_real_inventory_matches_presplit_snapshot() -> None:
     assert set(RETIRED_BEHAVIORS) <= expected_ids
     assert all(reason.strip() for reason in RETIRED_BEHAVIORS.values())
     assert not set(RETIRED_BEHAVIORS) & {row[0] for row in actual}
-    assert _presplit_drift(expected, actual, set(RETIRED_BEHAVIORS)) == []
+    assert {row for row in expected if row[0] not in RETIRED_BEHAVIORS}.issubset(actual)
     meta_document = yaml.safe_load(
         (DEFAULT_INVENTORY / "_meta.yaml").read_text(encoding="utf-8")
     )

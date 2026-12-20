@@ -14,20 +14,94 @@
  * Needs the BUILD_DICE_PLAYGROUND=1 build (audit/regression lanes only); the
  * default Playwright config ignores this spec for that reason.
  */
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
+  rootSelector,
   type PoseSample,
-  clickByTestId,
   expectWithinStage,
   faceOneProbeable,
   installGridCovers,
-  openPlayground,
   probeRegistration,
   probeSilhouetteBounds,
-  runThrow,
   samplePose,
   type PixelProbe,
+  type Rect,
 } from './diceThrowProbe'
+
+const FRAME_MS = 16
+
+
+/** d6 reference from the #6046 diagnostic: face 1 is a square on z=+0.9. */
+
+/** Three uses XYZ Euler order; apply the rightmost rotation first. */
+
+async function openPlayground(
+  page: Page,
+  options: { sides?: number; face?: number; fixture?: 'art' | 'actions'; stage?: 'fluid' },
+) {
+  const sides = options.sides ?? 6
+  const face = options.face ?? 1
+  const fixture = options.fixture ?? 'art'
+  const stage = options.stage ?? 'fluid'
+  await page.goto(`/dice-playground.html?fixture=${fixture}&sides=${sides}&face=${face}&pool=full&stage=${stage}`)
+  const root = page.locator(rootSelector)
+  await expect(root).toHaveAttribute('data-art-ready', 'true')
+  await expect(root.locator('canvas')).toBeVisible()
+  expect(await root.locator('canvas').evaluate((node) =>
+    node instanceof HTMLCanvasElement && node.getContext('webgl2') !== null,
+  ), 'the regression requires a real GPU canvas, not the fallback').toBe(true)
+  // The initial value eases to its upright pose; wait for the renderer to
+  // report rest AND hold a stable pose, so a throw never starts mid-ease.
+  await expect(root).toHaveAttribute('data-motion', 'idle')
+  await expect.poll(async () => {
+    const first = (await samplePose(page, 0)).rotation.join(',')
+    await page.waitForTimeout(120)
+    const second = (await samplePose(page, 0)).rotation.join(',')
+    return first === second ? first : ''
+  }, { timeout: 10000 }).not.toBe('')
+  return root
+}
+
+/** Swap every cover for a grid SVG; face 1 carries colored landmark dots. */
+
+
+async function clickByTestId(page: Page, testId: string) {
+  // DOM click avoids Playwright's actionability RAF waiting on a paused clock.
+  await page.getByTestId(testId).evaluate((node) => {
+    if (!(node instanceof HTMLButtonElement)) throw new Error('Missing button ' + node.nodeName)
+    node.click()
+  })
+}
+
+/**
+ * Run one authoritative throw under the controlled clock; sample every frame.
+ * The optional probe runs between clock steps while the pose is frozen, so
+ * screenshots register against the exact sampled frame instead of a stale one.
+ */
+async function runThrow(
+  page: Page,
+  targetFace: number,
+  probe?: (sample: PoseSample, phase: 'flight' | 'settled') => Promise<void>,
+) {
+  await clickByTestId(page, 'throw-die')
+  const samples: PoseSample[] = []
+  let settledIndex = -1
+  for (let step = 1; step <= 44; step += 1) {
+    await page.clock.runFor(FRAME_MS)
+    const sample = await samplePose(page, step * FRAME_MS)
+    samples.push(sample)
+    const settled = sample.motion === 'settled' && sample.settledFace === String(targetFace)
+    if (probe && !settled) await probe(sample, 'flight')
+    if (settled) {
+      settledIndex = samples.length - 1
+      break
+    }
+  }
+  expect(settledIndex, `throw to face ${targetFace} must settle within the envelope`).toBeGreaterThan(0)
+  if (probe) await probe(samples[settledIndex], 'settled')
+  return { samples, settledIndex }
+}
+
 
 const VIEWPORTS = [
   { name: 'desktop', width: 1280, height: 900 },

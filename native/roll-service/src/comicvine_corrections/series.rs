@@ -33,7 +33,7 @@ async fn ensure_series_identity(
     Ok((row.get(0), external_id))
 }
 
-pub(super) async fn upsert_global_series_confirmed(
+async fn upsert_global_series_confirmed(
     tx: &Transaction<'_>,
     actor: i32,
     identity_id: i32,
@@ -54,21 +54,6 @@ pub(super) async fn upsert_global_series_confirmed(
             return Err(lower_authority_denied());
         }
     }
-    upsert_global_series_confirmed_sql(tx, actor, identity_id, external_id, evidence_source).await
-}
-
-/// Executes the global series mapping upsert SQL without the application-level
-/// rank pre-check. Production callers use `upsert_global_series_confirmed`,
-/// which performs the pre-check first. Exposed for fixed-order tests that must
-/// reach the ON CONFLICT rank predicate (#7474).
-pub(super) async fn upsert_global_series_confirmed_sql(
-    tx: &Transaction<'_>,
-    actor: i32,
-    identity_id: i32,
-    external_id: &str,
-    evidence_source: &str,
-) -> Result<i32, ApiError> {
-    let identity_key = gid::comicvine_series_identity_key(external_id);
     let publisher: String = tx
         .query_one(
             "SELECT COALESCE(metadata_json #>> '{publisher,name}', metadata_json->>'publisher', '') \
@@ -78,11 +63,8 @@ pub(super) async fn upsert_global_series_confirmed_sql(
         .await
         .map_err(db::query_error)?
         .get(0);
-    let edition_key = format!("series-edition:comicvine:{external_id}");
-    let publisher_key = gid::publisher_key(Some(&publisher));
-    // #7474: a concurrent writer can win on the other unique key; retry once.
-    let row = gid::query_opt_mapping_upsert(
-            tx,
+    let row = tx
+        .query_opt(
             "INSERT INTO global_comicvine_series_mappings \
                 (identity_key, external_identity_id, edition_key, publisher_key, volume_key, \
                  status, provenance_source, confidence, evidence_json, decided_by_user_id, \
@@ -101,8 +83,8 @@ pub(super) async fn upsert_global_series_confirmed_sql(
             &[
                 &identity_key,
                 &identity_id,
-                &edition_key,
-                &publisher_key,
+                &format!("series-edition:comicvine:{external_id}"),
+                &gid::publisher_key(Some(&publisher)),
                 &external_id,
                 &evidence_source,
                 &actor,

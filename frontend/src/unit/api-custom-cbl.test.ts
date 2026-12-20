@@ -325,7 +325,7 @@ describe('customCBLApi', () => {
       const reader: Promise<ReadingListReader> = customCBLApi.getReader(9)
       const xml: Promise<string> = customCBLApi.exportXml(9)
       const preview: Promise<AbandonmentPreview> = customCBLApi.previewAbandonment(9, { mode: 'whole_list' })
-      const operation: Promise<AbandonmentOperation | null> = customCBLApi.commitAbandonment(9, { mode: 'whole_list' })
+      const operation: Promise<AbandonmentOperation> = customCBLApi.commitAbandonment(9, { mode: 'whole_list' })
       const replacement: Promise<ReplacementPreviewResult> = customCBLApi.replacementPreview(9, { source_list_id: 42 })
       return [list, lists, reader, xml, preview, operation, replacement]
     }

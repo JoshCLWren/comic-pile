@@ -48,9 +48,6 @@ pub(crate) struct ScopeInput {
     pub commitments: Vec<Commitment>,
     pub prerequisites: Vec<(i32, i32)>,
     pub excluded_issue_ids: BTreeSet<i32>,
-    /// When Some, the whole-list scope is an unstarted personal adoption that
-    /// should be discarded rather than reversibly stopped.
-    pub discard_generation: Option<DiscardGeneration>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -87,16 +84,6 @@ pub(crate) struct SeriesScope {
     pub protected: bool,
 }
 
-/// Opaque adoption-generation identity for an unstarted whole-list discard.
-/// Included in the scope hash so an intervening read or a different adoption
-/// generation cannot silently change a discard into a reversible stop.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub(crate) struct DiscardGeneration {
-    pub source_list_id: i32,
-    pub list_id: i32,
-    pub adoption_id: i32,
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct ComputedScope {
     pub mode: String,
@@ -108,12 +95,6 @@ pub(crate) struct ComputedScope {
     /// Downstream issues reachable through genuine dependency edges but not
     /// abandoned because they are not in the selected list scope.
     pub reachable_issue_ids: Vec<i32>,
-    /// True when a whole-list End of an unstarted personal adoption should
-    /// discard the adoption instead of creating a reversible stop.
-    pub discards_unstarted_adoption: bool,
-    /// Present only for a discard preview/commit; identifies the adoption
-    /// generation the discard applies to.
-    pub discard_generation: Option<DiscardGeneration>,
 }
 
 impl ComputedScope {
@@ -160,20 +141,6 @@ fn scope_hash(list_id: i32, scope: &ComputedScope) -> String {
     hasher.update(scope.mode.as_bytes());
     hasher.update(b"|");
     hasher.update(scope.anchor_issue_id.unwrap_or(0).to_string().as_bytes());
-    hasher.update(b"|discard:");
-    hasher.update(if scope.discards_unstarted_adoption {
-        b"1"
-    } else {
-        b"0"
-    });
-    if let Some(generation) = &scope.discard_generation {
-        hasher.update(b"|gen:");
-        hasher.update(generation.source_list_id.to_string().as_bytes());
-        hasher.update(b":");
-        hasher.update(generation.list_id.to_string().as_bytes());
-        hasher.update(b":");
-        hasher.update(generation.adoption_id.to_string().as_bytes());
-    }
     for series in &scope.series {
         hasher.update(b"|");
         hasher.update(series.thread_id.to_string().as_bytes());
@@ -188,7 +155,96 @@ fn scope_hash(list_id: i32, scope: &ComputedScope) -> String {
     hex(&hasher.finalize())
 }
 
-mod selection;
+/// Select the list entries in scope for the requested mode.
+fn selected_entries<'a>(
+    input: &'a ScopeInput,
+    mode: &str,
+    anchor: Option<i32>,
+) -> Result<Vec<&'a ScopeEntry>, ApiError> {
+    let active: Vec<&ScopeEntry> = input
+        .entries
+        .iter()
+        .filter(|entry| !entry.skipped)
+        .collect();
+    match mode {
+        // Contract: whole_list has no anchor (the durable CHECK constraint
+        // requires anchor_issue_id IS NULL for it). Supplying one is a
+        // client error, symmetric with branch mode requiring an anchor:
+        // silently discarding a supplied anchor would mask client bugs.
+        "whole_list" => {
+            if anchor.is_some() {
+                return Err(ApiError::BadRequest(
+                    "anchor_issue_id must be omitted for whole_list mode".to_string(),
+                ));
+            }
+            Ok(active)
+        }
+        "branch" => {
+            let anchor = anchor.ok_or_else(|| {
+                ApiError::BadRequest("anchor_issue_id is required for branch mode".to_string())
+            })?;
+            let anchor_entry = active
+                .iter()
+                .find(|entry| entry.issue_id == anchor)
+                .copied()
+                .ok_or_else(|| {
+                    ApiError::BadRequest(
+                        "anchor_issue_id must be an active entry of this Reading List".to_string(),
+                    )
+                })?;
+            if input.list_mode == "strict" {
+                return Ok(active
+                    .into_iter()
+                    .filter(|entry| entry.position >= anchor_entry.position)
+                    .collect());
+            }
+            // Loose context: follow the stored gates (after_previous / hold)
+            // from the anchor instead of treating unrelated list adjacency as
+            // a dependency. Dependency targets are handled by the closure.
+            let mut selected: BTreeSet<i32> = BTreeSet::from([anchor_entry.issue_id]);
+            let mut selected_entries: Vec<&ScopeEntry> = vec![anchor_entry];
+            let mut hold_selected = anchor_entry.gate == "hold";
+            let mut previous_selected = true;
+            for entry in active
+                .iter()
+                .filter(|entry| entry.position > anchor_entry.position)
+            {
+                let gated = match entry.gate.as_str() {
+                    "after_previous" => previous_selected,
+                    "hold" => false,
+                    _ => hold_selected,
+                };
+                if gated {
+                    selected.insert(entry.issue_id);
+                    selected_entries.push(entry);
+                }
+                previous_selected = selected.contains(&entry.issue_id);
+                if entry.gate == "hold" {
+                    hold_selected = selected.contains(&entry.issue_id);
+                }
+            }
+            Ok(selected_entries)
+        }
+        _ => Err(ApiError::BadRequest(
+            "mode must be whole_list or branch".to_string(),
+        )),
+    }
+}
+
+fn dependency_closure(selected: &BTreeSet<i32>, prerequisites: &[(i32, i32)]) -> BTreeSet<i32> {
+    let mut closure = selected.clone();
+    loop {
+        let mut changed = false;
+        for (source, target) in prerequisites {
+            if closure.contains(source) && closure.insert(*target) {
+                changed = true;
+            }
+        }
+        if !changed {
+            return closure;
+        }
+    }
+}
 
 /// Compute the exact abandonment scope. Callers pass already owner-scoped
 /// canonical inputs; this function never reads the database.
@@ -197,7 +253,7 @@ pub(crate) fn compute(
     mode: &str,
     anchor: Option<i32>,
 ) -> Result<ComputedScope, ApiError> {
-    let entries = selection::selected_entries(input, mode, anchor)?;
+    let entries = selected_entries(input, mode, anchor)?;
     let issue_by_id: BTreeMap<i32, &ScopeIssue> = input
         .issues
         .iter()
@@ -213,7 +269,7 @@ pub(crate) fn compute(
             "the selected scope contains no readable issues".to_string(),
         ));
     }
-    let mut closure = selection::dependency_closure(&base_selected, &input.prerequisites);
+    let mut closure = dependency_closure(&base_selected, &input.prerequisites);
     closure.retain(|issue_id| issue_by_id.contains_key(issue_id));
 
     let mut by_thread: BTreeMap<i32, Vec<&ScopeEntry>> = BTreeMap::new();
@@ -426,13 +482,6 @@ pub(crate) fn compute(
         })
         .collect();
 
-    let discards_unstarted_adoption =
-        mode == "whole_list" && input.discard_generation.is_some();
-    let discard_generation = if discards_unstarted_adoption {
-        input.discard_generation.clone()
-    } else {
-        None
-    };
     let mut result = ComputedScope {
         mode: mode.to_string(),
         anchor_issue_id: anchor,
@@ -441,8 +490,6 @@ pub(crate) fn compute(
         affected_lists,
         shared_commitments,
         reachable_issue_ids: closure.difference(&base_selected).copied().collect(),
-        discards_unstarted_adoption,
-        discard_generation,
     };
     result.scope_hash = scope_hash(input.list_id, &result);
     Ok(result)

@@ -4,44 +4,12 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {checkRepository, checkVercelConfig, EXPECTED_SPA_PRERENDER_SRC, isApiRouteSrc} from './check_static_vercel_routing.mjs';
-import {allDerivedOperations, deriveInventory, loadCatalogueBaseline, loadFragments} from './route_inventory.mjs';
+import {deriveInventory} from './route_inventory.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function repoConfig() {
   return JSON.parse(readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
-}
-
-const BUCKETS = ['operations', 'v1_operations', 'unversioned_operations'];
-
-function operationKey(bucket, operation) {
-  return `${bucket} ${operation.method} ${operation.path}`;
-}
-
-/**
- * Count each catalogue operation that the source files declare, keyed by
- * bucket and METHOD path. This applies the documented source rules here, apart
- * from deriveInventory: a fragment's owned_path_patterns supersede baseline
- * rows, and exclude_from_inventory removes a fragment operation.
- */
-function sourceOperationCounts(root) {
-  const fragments = loadFragments(root);
-  const owned = fragments.flatMap(fragment => fragment.owned_path_patterns).map(pattern => new RegExp(`^(?:${pattern})$`));
-  const counts = new Map();
-  const add = key => counts.set(key, (counts.get(key) ?? 0) + 1);
-  const baseline = loadCatalogueBaseline(root);
-  for (const bucket of BUCKETS) {
-    for (const operation of baseline[bucket]) {
-      if (!owned.some(pattern => pattern.test(String(operation.path ?? '')))) add(operationKey(bucket, operation));
-    }
-  }
-  for (const fragment of fragments) {
-    for (const operation of fragment.operations) {
-      if (operation?.exclude_from_inventory) continue;
-      add(operationKey(BUCKETS.includes(operation.bucket) ? operation.bucket : 'operations', operation));
-    }
-  }
-  return counts;
 }
 
 test('repository vercel.json keeps exactly one API catch-all and one Rust function', () => {
@@ -52,9 +20,12 @@ test('repository vercel.json keeps exactly one API catch-all and one Rust functi
   assert.equal(apiRoutes[0].src, '/api(?:/.*)?');
   assert.equal(apiRoutes[0].dest, '/api/native_api.rs');
   assert.equal(config.builds.filter(build => build.use === '@vercel/rust').length, 1);
-  const checked = operations.map(operation => `${operation.method} ${operation.path}`).sort();
-  const derived = allDerivedOperations(ROOT).map(operation => `${operation.method} ${operation.path}`).sort();
-  assert.deepEqual(checked, derived, 'the routing check must see every derived catalogue operation');
+  // #5886 retired the five read-only session/snapshot reads and three stale
+  // kebab-case reading-session catalogue records, #4340 retired
+  // POST /api/v2/roll/dismiss-pending, #3678 retired the 19 Reading Plan operations,
+  // #6863 added ambientCovers, #3230 added the sessionless undo restore, and #7001 retired
+  // the 4 issue-duplicate-reconciliation operations.
+  assert.ok(operations.length >= 189, 'derived catalogue covers every surviving v2 operation plus retained v1');
 });
 
 test('every removed explicit route surface still resolves through the catch-all', () => {
@@ -131,18 +102,22 @@ test('SPA prerender enumeration must match the frontend route declarations', () 
   assert.ok(checkVercelConfig(missing, operations).some(message => message.includes('exactly one SPA prerender route')));
 });
 
-test('derived catalogue holds each source operation exactly once', () => {
-  const counts = sourceOperationCounts(ROOT);
-  const repeated = [...counts].flatMap(([key, count]) => (count !== 1 ? [key] : []));
-  assert.deepEqual(repeated, [], 'each source operation must be declared exactly once');
-  const derivedKeys = allDerivedOperations(ROOT).map(operation => operationKey(operation.bucket, operation));
-  assert.ok(derivedKeys.length > 0, 'the derived catalogue must not be empty');
-  assert.equal(new Set(derivedKeys).size, derivedKeys.length, 'the derived catalogue must not repeat an operation');
-  assert.deepEqual([...derivedKeys].sort(), [...counts.keys()].sort());
-});
-
-test('derived catalogue keeps the relationship route and retired records', () => {
+test('derived catalogue preserves the pre-change operation counts and retired records', () => {
   const inventory = deriveInventory(ROOT);
+  // +1: PUT /api/v2/issues/{issue_id}/on-sale-date (#6656); -2: GET /api/v2/roll/bootstrap
+  // and POST /api/v2/readingSessions retired (#4299); -1: POST /api/v2/roll/dismiss-pending (#4340);
+  // -8: the five read-only session/snapshot reads and three stale kebab-case
+  // reading-session records retired (#5886); +2: queue-exclusions stopReadingSeries and
+  // resumeReadingSeries (#6744); +1: GET /api/v2/reading-lists/{list_id}/sharedDefinition (#6943);
+  // +4: Reading List abandonment operations (#6745); -19: the Reading Plan operations retired (#3678);
+  // +1: GET /api/v2/ambientCovers (#6863);
+  // +1: POST /api/v2/undo/snapshots/{snapshot_id}/restore (#3230 sessionless correction);
+  // -1: POST /api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore deleted (#3230);
+  // -4: the issue-duplicate-reconciliation operations retired (#7001);
+  // +1: caller's existing Reading Lists related to a CBL source (#6946);
+  // +1: GET /api/v2/issues/{issue_id}/affinity (#7023);
+  // +1: GET /api/v2/readerManifest (#7262).
+  assert.equal(inventory.operations.length, 189);
   const relationships = inventory.operations.filter(
     operation => operation.path === '/api/v2/cblSources/{source_id}/readingListRelationships',
   );

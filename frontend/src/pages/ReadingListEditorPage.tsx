@@ -111,11 +111,7 @@ function ReadingListEditorPageContent() {
           ? 'Continue reading'
           : 'Start reading'
 
-  const handleAbandoned = async (discarded: boolean) => {
-    if (discarded) {
-      navigate('/reading-lists')
-      return
-    }
+  const handleAbandoned = async () => {
     await queryClient.refetchQueries({ queryKey: queryKeys.customCBLs.detail(listId) })
     await queryClient.refetchQueries({ queryKey: queryKeys.customCBLs.abandonments(listId) })
   }

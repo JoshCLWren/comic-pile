@@ -52,9 +52,7 @@ pub(super) async fn persist(
     // writer that creates the row after this statement's snapshot is checked by
     // the same predicate, so a lost race can never take over a decision (#6518).
     let editor = crate::comicvine_corrections::is_editor(tx, user_id).await?;
-    // #7474: a concurrent writer can win on the other unique key; retry once.
-    comicvine_global_identity::execute_mapping_upsert(
-        tx,
+    tx.execute(
         "INSERT INTO global_comicvine_series_mappings
              (identity_key, external_identity_id, edition_key, publisher_key, volume_key, status, provenance_source,
               decided_by_user_id, decided_at)
@@ -92,9 +90,7 @@ pub(super) async fn persist(
     )
     .await
     .map_err(db::query_error)?;
-    // #7474: a concurrent writer can win on the other unique key; retry once.
-    comicvine_global_identity::execute_mapping_upsert(
-        tx,
+    tx.execute(
         "INSERT INTO global_comicvine_issue_mappings
              (identity_key, external_identity_id, edition_key, series_mapping_id,
               publisher_key, volume_key, issue_number_key, status, provenance_source,

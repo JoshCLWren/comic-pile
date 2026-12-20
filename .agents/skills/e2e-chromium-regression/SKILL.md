@@ -9,9 +9,9 @@ metadata:
 
 Coverage source of truth: `docs/e2e-behavior-inventory/`, one `<area>.yaml` fragment per behavior area (field contract in `_meta.yaml`). Scopes: `p0`, `p1-p2` (scheduled default), and `all`. Policy and CI details: `docs/E2E_CHROMIUM_REGRESSION.md`.
 
-## Local runtime for parallel sessions
+## Slot-safe local runtime
 
-Parallel sessions share host ports. Claim the smallest free number `N` under the local-factory port policy. Make every port and log specific to `N`.
+Parallel sessions share host ports. Claim the smallest free slot `N` under the local-factory port policy and keep every port/log slot-specific.
 
 1. Disposable PostgreSQL:
 
@@ -50,9 +50,7 @@ Parallel sessions share host ports. Claim the smallest free number `N` under the
    test "$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/api/v2/threads")" = 401
    ```
 
-   `TEST_ENVIRONMENT=true` is mandatory. It disables native in-process auth throttling for fixture-speed browser traffic. `RUST_ROLL_DATABASE_URL` is the single DB pin — a plain `postgresql://` URL. Do not add a second DB variable or a SQLAlchemy driver prefix.
-
-   Python is only the static/API ingress and the tooling runtime. Never start `uvicorn app.main:app`. Restart the native process after Rust changes.
+   `TEST_ENVIRONMENT=true` is mandatory: it disables native in-process auth throttling for fixture-speed browser traffic. `RUST_ROLL_DATABASE_URL` is the single DB pin — a plain `postgresql://` URL. Do not add a second DB variable or a SQLAlchemy driver prefix; Python is only the static/API ingress and tooling runtime; never start `uvicorn app.main:app`. Restart the native process after Rust changes.
 
 3. Run the inventory lane from `frontend/`:
 
@@ -64,12 +62,12 @@ Parallel sessions share host ports. Claim the smallest free number `N` under the
    node scripts/e2e-regression.mjs --scope p1-p2 --skip-build
    ```
 
-Evidence: `frontend/test-results/regression/results.json`, `selection.json`, traces/screenshots/video, and the native/ingress logs for your `N`. The config fails closed without a selection manifest. Repair the selector/inventory. Do not go around it.
+Evidence: `frontend/test-results/regression/results.json`, `selection.json`, traces/screenshots/video, and the slot-specific native/ingress logs. The config fails closed without a selection manifest; repair the selector/inventory rather than bypassing it.
 
 ## Scope rules
 
 - P0 failures are owned repair work and block the change when that scope is run.
-- P1/P2 failures are discovery signals. Reconcile against existing issues/PRs and attach evidence there. The backlog freeze prohibits new issues/sub-issues without explicit owner authorization. Never create one ticket per failed test.
+- P1/P2 failures are discovery signals. Reconcile against existing issues/PRs and attach evidence there. The backlog freeze prohibits new issues/sub-issues without explicit owner authorization; never create one ticket per failed test.
 - Never skip/delete a spec, add retries/sleeps, or weaken assertions to get green. The workflow keeps `contents: read` and has no issue/label powers.
 
 ## Triage playbook
@@ -78,16 +76,16 @@ Evidence: `frontend/test-results/regression/results.json`, `selection.json`, tra
 |---|---|
 | Storm of 429s | Native backend missing `TEST_ENVIRONMENT=true` |
 | `POST /api/v2/dependencies/` 422 | Payload needs current `source_type`/`target_type` (`issue`) fields |
-| Roll heading count 0 | Inspect optional-reading-card disclosures and the network ledger. Do not resurrect retired pillars |
+| Roll heading count 0 | Inspect optional-reading-card disclosures and the network ledger; do not resurrect retired pillars |
 | Queue/roll click timeout | Dismiss the Roll-nudge modal with `dismissRollNudgeIfPresent` |
 | `nav` locator mismatch | Use `page.getByLabel('Desktop navigation')` |
-| Auth selector fails on copy | Match the current error text, not stale CSS classes |
-| Scroll equality failure | Account for virtualization geometry. Use shared scroll helpers |
+| Auth copy selector failure | Match the current error text, not stale CSS classes |
+| Scroll equality failure | Account for virtualization geometry; use shared scroll helpers |
 | `dice-command` 405 | Verify exact method/path in `native/roll-service/src/lib.rs` |
 
-Shared helpers: `frontend/src/test/helpers.ts` and `auth-fixtures.ts`. For trace forensics, parse `.network` JSONL request/status records before you assert what the client called.
+Shared helpers: `frontend/src/test/helpers.ts` and `auth-fixtures.ts`. For trace forensics, parse `.network` JSONL request/status records before asserting what the client called.
 
-## Change the lane
+## Changing the lane
 
 - Inventory edits: run `tests/test_e2e_regression_select.py` and `--list` for every affected scope.
 - Selector/config/workflow edits: validate YAML and the step-summary walker against real `results.json` (`suites[].specs[].tests[]`).

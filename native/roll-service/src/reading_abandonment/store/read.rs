@@ -1,7 +1,7 @@
 //! Read side of Reading List abandonment (#6745): owner-scoped operation views.
 
 use super::{
-    scope::{Commitment, DiscardGeneration, ScopeEntry, ScopeInput, ScopeIssue},
+    scope::{Commitment, ScopeEntry, ScopeInput, ScopeIssue},
     AbandonmentOperation,
 };
 use crate::{db, option_inputs, ApiError};
@@ -62,48 +62,11 @@ pub(crate) async fn load_list(
     })
 }
 
-/// Load the unstarted personal-adoption discard candidate for a whole-list End.
-///
-/// Returns Some only when the list is a personal shared-CBL adoption with no
-/// reading progress. Manual lists and started adoptions return None.
-pub(crate) async fn load_unstarted_adoption_discard(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    list_id: i32,
-) -> Result<Option<DiscardGeneration>, ApiError> {
-    let row = tx
-        .query_opt(
-            "SELECT a.id, sl.cbl_source_list_id
-             FROM global_cbl_definition_adoptions a
-             JOIN custom_cbl_source_links sl
-               ON sl.custom_cbl_list_id = a.custom_cbl_list_id
-              AND sl.user_id = a.user_id
-             WHERE a.custom_cbl_list_id = $1
-               AND a.user_id = $2
-               AND NOT EXISTS (
-                   SELECT 1
-                   FROM custom_cbl_entries e
-                   JOIN issues i ON i.id = e.issue_id
-                   WHERE e.list_id = a.custom_cbl_list_id
-                     AND i.status = 'read'
-               )",
-            &[&list_id, &user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(row.map(|row| DiscardGeneration {
-        adoption_id: row.get(0),
-        source_list_id: row.get(1),
-        list_id,
-    }))
-}
-
 /// Load the canonical owner-scoped inputs used by the pure scope computation.
 pub(crate) async fn load_scope_input(
     tx: &Transaction<'_>,
     inputs: &option_inputs::OptionInputs,
     list: &ListIdentity,
-    discard_generation: Option<DiscardGeneration>,
 ) -> Result<ScopeInput, ApiError> {
     let entry_rows = tx
         .query(
@@ -181,7 +144,6 @@ pub(crate) async fn load_scope_input(
             .map(|p| (p.source_issue_id, p.target_issue_id))
             .collect(),
         excluded_issue_ids: inputs.excluded_issue_ids.clone(),
-        discard_generation,
     })
 }
 

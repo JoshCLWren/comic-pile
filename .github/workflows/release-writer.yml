@@ -1,16 +1,12 @@
 name: Release writer
 
 # Reactivated after the 2026-10-20 Fluid Compute incident.
-# One event = one merged PR. No historical rescan.
+# One event = one merged PR. No Vercel API, schedule, or historical rescan.
 # pull_request_target runs only trusted main code, including for external contributors.
-# At merge time the candidate is generated once. When production does not
-# contain the merge yet, the run waits green and publishes nothing (#7436).
 # workflow_run on Deploy Production recovers the oldest deployed source with
-# no ledger row (issue #5752) and reuses the merge-time candidate. A bounded
-# schedule runs the same recovery in case a deploy event is missed (#7436).
-# There is no per-PR dispatch fan-out on merge: factory merges dispatching
-# before deployment only burned model generations whose persistence then
-# failed the deployed-before-publish gate.
+# no ledger row (issue #5752). There is no per-PR dispatch fan-out on merge:
+# factory merges dispatching before deployment only burned model generations
+# whose persistence then failed the deployed-before-publish gate.
 on:
   pull_request_target:
     types: [closed]
@@ -41,9 +37,6 @@ on:
       - Deploy Production
     types: [completed]
     branches: [main]
-  # Fallback sweep (#7436): the same bounded recovery as a deploy event.
-  schedule:
-    - cron: "41 */6 * * *"
 
 env:
   # Operator settings (rotisserie factory settings) reach every factory script.
@@ -68,15 +61,13 @@ jobs:
   recover:
     # A missed event, a failed generation, or a failed persistence step can
     # strand a release permanently. After a successful production deployment,
-    # on the bounded fallback schedule (#7436), or on an explicit manual
-    # recovery dispatch, select the oldest merged PR that is actually in the
-    # deployed revision and has no ledger row, then dispatch one exact-PR
-    # writer run. No unbounded rescan: the schedule uses the same 72-hour
-    # lookback and the same one-source bound as a deploy event.
+    # or on an explicit manual recovery dispatch, select the oldest merged PR
+    # that is actually in the deployed revision and has no ledger row, then
+    # dispatch one exact-PR writer run. No schedule and no unbounded rescan.
     # Deployed-revision truth comes from deployed_revision_verdict()
     # (scripts/deployed_revision.py): alias API = deployment truth, health
     # build identity = content truth, repo HEAD is never evidence.
-    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Deploy Production' && github.event.workflow_run.conclusion == 'success') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover == 'true') }}
+    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Deploy Production' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'workflow_dispatch' && inputs.recover == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -268,46 +259,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release-writer"
           echo "RELEASE_WRITER_STAGE_FILE=$RUNNER_TEMP/release-writer/candidate.json" >> "$GITHUB_ENV"
 
-      # Issue #7436: the merge-time run generates the candidate, then waits
-      # when production does not contain the merge yet. When deploy recovery
-      # dispatches this exact-PR run later, reuse that candidate instead of
-      # calling the model a second time. Any doubt falls back to generation.
-      - name: Find the merge-time candidate
-        id: find_reuse
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          INPUT_PR: ${{ inputs.pr_number }}
-        run: |
-          set -Eeuo pipefail
-          python scripts/release_candidate_reuse.py find \
-            --repository "$GITHUB_REPOSITORY" \
-            --pr "$INPUT_PR"
-      - name: Download the merge-time candidate
-        if: ${{ steps.find_reuse.outputs.run_id != '' && steps.find_reuse.outputs.run_id != null }}
-        continue-on-error: true
-        uses: actions/download-artifact@v8
-        with:
-          name: release-writer-candidate-pr-${{ inputs.pr_number }}
-          run-id: ${{ steps.find_reuse.outputs.run_id }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/release-writer-reuse
-      - name: Adopt the merge-time candidate
-        id: reuse
-        if: ${{ steps.find_reuse.outputs.run_id != '' && steps.find_reuse.outputs.run_id != null }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          INPUT_PR: ${{ inputs.pr_number }}
-        run: |
-          set -Eeuo pipefail
-          python scripts/release_candidate_reuse.py adopt \
-            --repository "$GITHUB_REPOSITORY" \
-            --pr "$INPUT_PR" \
-            --candidate-dir "$RUNNER_TEMP/release-writer-reuse" \
-            --stage-file "$RELEASE_WRITER_STAGE_FILE"
-
       # A complete merged diff of only automated tests has one lawful
       # outcome (internal), which persist's ground-candidate already
       # enforces after an expensive model generation. Stage that exact
@@ -317,7 +268,6 @@ jobs:
       # recovery never re-dispatches this source forever.
       - name: Classify complete test-only diffs without a model
         id: classify
-        if: ${{ steps.reuse.outputs.reused != 'true' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -400,7 +350,7 @@ jobs:
           PY
 
       - name: Install OpenCode CLI
-        if: ${{ steps.reuse.outputs.reused != 'true' && steps.classify.outputs.test_only != 'true' }}
+        if: ${{ steps.classify.outputs.test_only != 'true' }}
         run: |
           set -Eeuo pipefail
           curl -fsSL https://opencode.ai/install | bash
@@ -408,12 +358,12 @@ jobs:
           "$HOME/.opencode/bin/opencode" --version
 
       - name: Install pinned model discovery
-        if: ${{ steps.reuse.outputs.reused != 'true' && steps.classify.outputs.test_only != 'true' }}
+        if: ${{ steps.classify.outputs.test_only != 'true' }}
         run: npm install --global --ignore-scripts free-coding-models@0.5.69
 
       - name: Select healthy NVIDIA models
         id: model
-        if: ${{ steps.reuse.outputs.reused != 'true' && steps.classify.outputs.test_only != 'true' }}
+        if: ${{ steps.classify.outputs.test_only != 'true' }}
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -427,7 +377,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Generate one staged candidate (no DB credentials)
-        if: ${{ steps.reuse.outputs.reused != 'true' && steps.classify.outputs.test_only != 'true' }}
+        if: ${{ steps.classify.outputs.test_only != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
@@ -444,12 +394,10 @@ jobs:
       - name: Upload candidate (no secrets)
         uses: actions/upload-artifact@v7
         with:
-          # Per-PR name: deploy recovery reuses this candidate (#7436).
-          # Seven days covers the longest recovery lookback (168 hours).
-          name: release-writer-candidate-pr-${{ github.event.pull_request.number || inputs.pr_number }}
+          name: release-writer-candidate
           path: ${{ runner.temp }}/release-writer/candidate.json
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
       - name: Write preparation summary
         if: always()
@@ -490,15 +438,13 @@ jobs:
       - name: Download staged candidate
         uses: actions/download-artifact@v8
         with:
-          name: release-writer-candidate-pr-${{ github.event.pull_request.number || inputs.pr_number }}
+          name: release-writer-candidate
           path: ${{ runner.temp }}/release-candidate
 
       - name: Verify selected merge is live in production
-        id: deploy
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
           INPUT_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
           # Alias-API evidence for deployed_revision_verdict (read-only).
           # Org/project mirror deploy-production.yml's pinned env.
@@ -516,25 +462,11 @@ jobs:
           # undeployed change is never announced (issue #4810). This gate
           # consumes deployed_revision_verdict(): alias = deployment truth,
           # health identity = content truth, both must contain the merge.
-          if [[ "$EVENT_NAME" == "pull_request_target" ]]; then
-            # Merge time (#7436): production usually lags the merge. Normal
-            # lag ends this run green with deployed=false and publishes
-            # nothing; deploy recovery (or the scheduled sweep) publishes the
-            # note once production contains the merge. Missing evidence
-            # still fails the run.
-            python scripts/release_deploy_wait.py \
-              --repository "$GITHUB_REPOSITORY" \
-              --pr "$INPUT_PR"
-          else
-            # Recovery already selected a deployed source; re-prove it strictly.
-            python scripts/release_recovery.py verify-deployed \
-              --repository "$GITHUB_REPOSITORY" \
-              --pr "$INPUT_PR"
-            echo "deployed=true" >> "$GITHUB_OUTPUT"
-          fi
+          python scripts/release_recovery.py verify-deployed \
+            --repository "$GITHUB_REPOSITORY" \
+            --pr "$INPUT_PR"
 
       - name: Ground complete test-only candidates as internal
-        if: ${{ steps.deploy.outputs.deployed == 'true' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -554,7 +486,6 @@ jobs:
             --pr "$INPUT_PR"
 
       - name: Validate and publish directly to Neon
-        if: ${{ steps.deploy.outputs.deployed == 'true' }}
         shell: bash
         env:
           INPUT_PR: ${{ github.event.pull_request.number || inputs.pr_number }}

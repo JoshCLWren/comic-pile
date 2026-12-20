@@ -18,10 +18,6 @@
 
 use crate::comicvine_matching::{normalize_issue_label, normalize_title};
 
-mod upsert_retry;
-
-pub(crate) use upsert_retry::{execute_mapping_upsert, query_opt_mapping_upsert};
-
 /// Provider namespace shared with `external_identities.provider`.
 pub const COMICVINE_PROVIDER: &str = "comicvine";
 /// Entity type for ComicVine volumes, shared with `external_identities.entity_type`.

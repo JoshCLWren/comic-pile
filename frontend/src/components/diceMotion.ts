@@ -3,11 +3,7 @@ import { isFunction, isWindowDefined } from '../utils/runtimeChecks'
 import { getFaceRotation, type FaceRotation } from './diceProjection'
 import { getArtFaceRotation, type FaceFrame } from './diceArtProjection'
 
-/**
- * 'pending' means the throw used its budget, or reduced motion is on, and the
- * authoritative face has not arrived. The die is calm and shows no result (#7413).
- */
-export type DiceMotionPhase = 'idle' | 'tumble' | 'pending' | 'spin' | 'target' | 'settled'
+export type DiceMotionPhase = 'idle' | 'tumble' | 'spin' | 'target' | 'settled'
 
 export interface ActiveSpin {
   token: number

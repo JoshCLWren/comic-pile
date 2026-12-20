@@ -6,14 +6,12 @@ import {
   type RotationVector,
 } from '../components/diceThrowMotion'
 import {
-  THROW_CONTACT_PROGRESS,
   computeThrowSpatialBounds,
   impactAngularTime,
   createThrowSpatialLanding,
   getThrowTumbleSpatialPosition,
   getThrowTumbleSpatialVelocity,
   sampleThrowSpatialLanding,
-  throwFloorAt,
   type ThrowSpatialBounds,
 } from '../components/diceThrowSpatial'
 import type { DiceLaunchContext } from '../components/diceTypes'
@@ -95,10 +93,7 @@ describe('denomination-aware spatial throw launch (#7364)', () => {
         expect(minZ).toBeLessThan(0)
         for (const p of samples) {
           expect(Math.abs(p.x)).toBeLessThanOrEqual(bounds.x + 1e-9)
-          // Up to the room that holds at every depth, and down to the table
-          // line that the bounding sphere allows at this frame's depth (#7414).
-          expect(p.y).toBeLessThanOrEqual(bounds.y + 1e-9)
-          expect(p.y).toBeGreaterThanOrEqual(-throwFloorAt(bounds, p.z) - 1e-9)
+          expect(Math.abs(p.y)).toBeLessThanOrEqual(bounds.y + 1e-9)
           expect(p.z).toBeGreaterThanOrEqual(-bounds.zFar - 1e-9)
           expect(p.z).toBeLessThanOrEqual(bounds.zNear + 1e-9)
         }
@@ -144,17 +139,6 @@ describe('denomination-aware spatial throw launch (#7364)', () => {
     }
   })
 
-  it('slows the turn at the strike and again into the settle (#7414)', () => {
-    for (const duration of [120, 208, 380]) {
-      const contact = duration * THROW_CONTACT_PROGRESS
-      const rate = (at: number) => (impactAngularTime(at + 0.5, duration) - impactAngularTime(at - 0.5, duration))
-      // Half the turn is done at the strike, then the rate drops and keeps falling.
-      expect(impactAngularTime(contact, duration) / duration).toBeCloseTo(0.5, 9)
-      expect(rate(contact + 1)).toBeLessThan(0.8 * rate(contact - 1))
-      expect(rate(duration - 1)).toBeLessThan(0.3 * rate(contact - 1))
-    }
-  })
-
   it('strikes the lower travel boundary, reverses immediately, then makes a smaller final movement', () => {
     for (const sides of SIDES) {
       const bounds = boundsFor(sides)
@@ -168,11 +152,7 @@ describe('denomination-aware spatial throw launch (#7364)', () => {
         )
         const height = (fraction: number) => sampleThrowSpatialLanding(plan, duration * fraction).y
         const contact = height(0.42)
-        // The die strikes the table line at the contact depth, which is at
-        // least the room that holds at every depth (#7414).
-        expect(plan.floor).toBeCloseTo(throwFloorAt(bounds, plan.contactDepth), 12)
-        expect(plan.floor).toBeGreaterThanOrEqual(bounds.y - 1e-12)
-        expect(contact).toBeCloseTo(-plan.floor, 8)
+        expect(contact).toBeCloseTo(-bounds.y, 8)
         expect(height(0.38) - contact).toBeGreaterThan(0.12 * bounds.y)
         expect(height(0.46) - contact).toBeGreaterThan(0.12 * bounds.y)
         const apex = height(0.70)

@@ -25,7 +25,7 @@ runs:
       uses: actions/checkout@v7
       with:
         repository: JoshCLWren/rotisserie
-        ref: 463d55920b8319b6932362b4fd16df4f74cf75ba
+        ref: 6e5cdcbf1621ce7115e24a3bff51d65bedfe5bb1
         path: .rotisserie/runtime
         persist-credentials: false
         fetch-depth: 1

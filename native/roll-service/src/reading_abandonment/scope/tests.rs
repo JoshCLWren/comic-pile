@@ -43,7 +43,6 @@ fn input() -> ScopeInput {
         commitments: vec![],
         prerequisites: vec![],
         excluded_issue_ids: BTreeSet::new(),
-        discard_generation: None,
     }
 }
 
@@ -143,43 +142,4 @@ fn rejected_modes_and_anchors_are_validation_errors() {
         compute(&input(), "whole_list", Some(100)),
         Err(ApiError::BadRequest(_))
     ));
-}
-
-#[test]
-fn whole_list_discard_generation_changes_hash_and_action() {
-    let mut discard = input();
-    discard.discard_generation = Some(super::DiscardGeneration {
-        source_list_id: 55,
-        list_id: 1,
-        adoption_id: 77,
-    });
-    let scope = compute(&discard, "whole_list", None).unwrap();
-    assert!(scope.discards_unstarted_adoption);
-    assert_eq!(scope.discard_generation.as_ref().unwrap().adoption_id, 77);
-
-    let mut other_generation = discard.clone();
-    other_generation.discard_generation = Some(super::DiscardGeneration {
-        source_list_id: 55,
-        list_id: 1,
-        adoption_id: 78,
-    });
-    let other = compute(&other_generation, "whole_list", None).unwrap();
-    assert_ne!(scope.scope_hash, other.scope_hash);
-
-    let reversible = compute(&input(), "whole_list", None).unwrap();
-    assert!(!reversible.discards_unstarted_adoption);
-    assert_ne!(scope.scope_hash, reversible.scope_hash);
-}
-
-#[test]
-fn branch_end_never_discards_unstarted_adoption() {
-    let mut discard = input();
-    discard.discard_generation = Some(super::DiscardGeneration {
-        source_list_id: 55,
-        list_id: 1,
-        adoption_id: 77,
-    });
-    let scope = compute(&discard, "branch", Some(101)).unwrap();
-    assert!(!scope.discards_unstarted_adoption);
-    assert!(scope.discard_generation.is_none());
 }

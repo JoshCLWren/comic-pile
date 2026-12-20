@@ -31,12 +31,7 @@ async fn preview_with_inputs(
 ) -> Result<(ListIdentity, ComputedScope, option_inputs::OptionInputs), ApiError> {
     let list = load_list(tx, user.id(), list_id).await?;
     let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
-    let discard_generation = if request.mode == "whole_list" {
-        load_unstarted_adoption_discard(tx, user.id(), list_id).await?
-    } else {
-        None
-    };
-    let input = load_scope_input(tx, &inputs, &list, discard_generation).await?;
+    let input = load_scope_input(tx, &inputs, &list).await?;
     let scope = scope::compute(&input, &request.mode, request.anchor_issue_id)?;
     if scope.unread_issue_count() as usize > MAX_ABANDONMENT_ISSUES {
         return Err(ApiError::BadRequest(format!(
@@ -44,12 +39,6 @@ async fn preview_with_inputs(
         )));
     }
     Ok((list, scope, inputs))
-}
-
-#[derive(Debug)]
-pub(crate) enum CommitOutcome {
-    Reversible(Box<AbandonmentOperation>),
-    Discarded,
 }
 
 fn scope_json(scope: &ComputedScope) -> serde_json::Value {
@@ -62,7 +51,7 @@ pub(crate) async fn commit(
     user: AuthenticatedUser,
     list_id: i32,
     request: &AbandonmentRequest,
-) -> Result<CommitOutcome, ApiError> {
+) -> Result<AbandonmentOperation, ApiError> {
     // A retry carries the preview token from the durable operation. Resolve it
     // before recomputing: the first commit legitimately changed list entries.
     // The token alone is not enough: a retry is an idempotent replay only
@@ -76,7 +65,7 @@ pub(crate) async fn commit(
             if existing.mode == request.mode && existing.anchor_issue_id == request.anchor_issue_id
             {
                 existing.idempotent = true;
-                return Ok(CommitOutcome::Reversible(Box::new(existing)));
+                return Ok(existing);
             }
         }
     }
@@ -88,22 +77,10 @@ pub(crate) async fn commit(
             ));
         }
     }
-    if scope.discards_unstarted_adoption {
-        let generation = scope.discard_generation.as_ref().ok_or_else(|| {
-            ApiError::Internal("discard generation missing for unstarted adoption".to_string())
-        })?;
-        discard::discard_unstarted_adoption(tx, user.id(), generation).await?;
-        // Queue/group/list rows were removed; nothing remains to renormalize for
-        // the deleted list itself, but keep the reader queue consistent.
-        queue_exclusions::renormalize_active_queue(tx, user.id()).await?;
-        return Ok(CommitOutcome::Discarded);
-    }
     if let Some(operation_id) =
         existing_operation(tx, user.id(), list_id, &scope.scope_hash).await?
     {
-        return Ok(CommitOutcome::Reversible(Box::new(
-            load_operation(tx, user.id(), list_id, operation_id, true).await?,
-        )));
+        return load_operation(tx, user.id(), list_id, operation_id, true).await;
     }
 
     let before = option_inputs::validated_contained(inputs)?;
@@ -315,9 +292,7 @@ pub(crate) async fn commit(
     // Skipping the last strict member can reactivate natural-series edges.
     // Reject newly cyclic edges before exposing the exclusion or its receipt.
     crate::stop_reading_support::validate_transition_and_refresh_blocked(tx, user, &before).await?;
-    Ok(CommitOutcome::Reversible(Box::new(
-        load_operation(tx, user.id(), list_id, operation_id, false).await?,
-    )))
+    load_operation(tx, user.id(), list_id, operation_id, false).await
 }
 
 /// Restore one committed abandonment. Caller holds the queue advisory lock.
@@ -440,8 +415,6 @@ pub(crate) async fn restore(
 }
 
 mod read;
-pub(crate) mod discard;
 pub(crate) use read::{
-    existing_operation, list_operations, load_list, load_operation, load_scope_input,
-    load_unstarted_adoption_discard, ListIdentity,
+    existing_operation, list_operations, load_list, load_operation, load_scope_input, ListIdentity,
 };
