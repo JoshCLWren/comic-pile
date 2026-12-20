@@ -3,7 +3,7 @@
   "autoApprove": {
     "enabled": false
   },
-  "instructions": "Review the actual diff against its linked GitHub issue and available CI evidence for the current commit. A 5/5 code-review confidence score is not proof of green CI, verified acceptance criteria, or readiness to merge. State those limits explicitly. The repository's independent CI on the current commit and factory acceptance checks remain authoritative. Do not invent status, test results, or criterion completion.",
+  "instructions": "Review the actual diff against its linked GitHub issue and available CI evidence for the current commit. A 5/5 code-review confidence score is not proof of green CI, verified acceptance criteria, or merge readiness. State those limits explicitly. The repository's independent CI on the current commit and factory acceptance gates remain authoritative. Do not invent status, test results, or criterion completion.",
   "rules": [
     {
       "id": "current-commit-ci-evidence",

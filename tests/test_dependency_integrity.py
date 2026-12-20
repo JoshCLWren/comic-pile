@@ -1,4 +1,4 @@
-"""Tests for the pnpm dependency-integrity guard and its required CI check (issue #3494)."""
+"""Tests for the pnpm dependency-integrity guard and its required CI gate (issue #3494)."""
 
 from __future__ import annotations
 
@@ -213,7 +213,7 @@ class DependencyIntegrityGuardTests(unittest.TestCase):
         self.assertIn(". dependencies.dotenv specifier '^18.0.10' != manifest '^19.0.0'", stderr)
 
     def test_missing_frontend_importer_fails(self) -> None:
-        """Dropping the frontend importer cannot hide frontend dependencies from the check."""
+        """Dropping the frontend importer cannot hide frontend dependencies from the gate."""
         root = self.temporary_root()
         make_valid_repo(root)
         truncated = LOCKFILE.split("  frontend:\n", 1)[0]
