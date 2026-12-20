@@ -339,6 +339,7 @@ pub(crate) async fn list_stale_page(
                      'manual_creator_credits', p.manual_creator_credits,
                      'tags', '[]'::json,
                      'series_documents', '[]'::json,
+                     'series_publication', NULL,
                      'health', NULL,
                      'maintenance', NULL
                  ) ORDER BY p.page_ord)
