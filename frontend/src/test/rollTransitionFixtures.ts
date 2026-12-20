@@ -28,10 +28,14 @@ export interface FixtureOptions {
   originalGate?: Promise<void>
   /** Fail the full-size original cover request. */
   originalError?: boolean
-  /** Hold the winning medium cover response until this resolves. */
+  /** Hold the winning medium (featured) cover response until this resolves. */
   mediumGate?: Promise<void>
-  /** Fail the winning medium cover request. */
+  /** Fail the winning medium (featured) cover request. */
   mediumError?: boolean
+  /** Hold the winning hero (`scale_large`) cover response until this resolves. */
+  heroGate?: Promise<void>
+  /** Fail the winning hero (`scale_large`) cover request. */
+  heroError?: boolean
   /** Make `decode()` reject for the full-size original image. */
   decodeRejectOriginal?: boolean
   /** Withhold the eligible Roll pool while the manual reader stays usable. */
@@ -50,12 +54,18 @@ export interface FixtureOptions {
 }
 
 /** Comic Vine-shaped cover URL for one face and display variant. */
-export function providerCoverUrl(face: number, variant: 'scale_small' | 'scale_medium' | 'original' = 'scale_medium'): string {
+export function providerCoverUrl(
+  face: number,
+  variant: 'scale_small' | 'scale_medium' | 'scale_large' | 'original' = 'scale_medium',
+): string {
   return `https://comicvine.gamespot.com/a/uploads/${variant}/111/roll-${face}.jpg`
 }
 
 function coverSvg(face: number, variant: string): string {
-  const label = variant === 'original' ? 'ORIGINAL' : variant === 'scale_medium' ? 'MEDIUM' : 'COMPACT'
+  let label = 'COMPACT'
+  if (variant === 'original') label = 'ORIGINAL'
+  else if (variant === 'scale_large') label = 'HERO'
+  else if (variant === 'scale_medium') label = 'MEDIUM'
   return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">
     <rect width="400" height="600" fill="hsl(${face * 47} 62% 38%)"/>
     <text x="200" y="280" text-anchor="middle" font-family="sans-serif" font-size="64" fill="#fff">FACE ${face}</text>
@@ -100,7 +110,10 @@ export async function installFixtures(
 
   await page.context().route('**/a/uploads/**', async (route) => {
     const url = new URL(route.request().url())
-    const variant = ['original', 'scale_medium', 'scale_small'].find((part) => url.pathname.includes(`/${part}/`)) ?? 'scale_medium'
+    // Each provider size is its own variant. Die faces and the Rate warm layer
+    // request the hero size (#7163), with the medium size as their fallback.
+    const variant = ['original', 'scale_large', 'scale_medium', 'scale_small']
+      .find((part) => url.pathname.includes(`/${part}/`)) ?? 'scale_medium'
     const face = Number(/roll-(\d+)\.jpg/.exec(url.pathname)?.[1] ?? 1)
     if (variant === 'original') {
       if (options.originalGate) {
@@ -110,6 +123,12 @@ export async function installFixtures(
       }
       if (options.originalError) {
         return route.fulfill({ status: 500, contentType: 'text/plain', body: 'cover unavailable' })
+      }
+    }
+    if (variant === 'scale_large' && face === options.winner) {
+      if (options.heroGate) await options.heroGate
+      if (options.heroError) {
+        return route.fulfill({ status: 500, contentType: 'text/plain', body: 'hero unavailable' })
       }
     }
     if (variant === 'scale_medium' && face === options.winner) {

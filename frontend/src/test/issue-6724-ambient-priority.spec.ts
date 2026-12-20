@@ -139,6 +139,9 @@ test.describe('ambient priority (#6724)', () => {
       die: 6,
       winner: 4,
       providerCovers: true,
+      // The warm layer requests the hero size and falls back to the medium
+      // size (#7163). Hold both so the warm art stays unresolved.
+      heroGate: mediumGate,
       mediumGate,
     })
 

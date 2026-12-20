@@ -2,10 +2,13 @@
  * Issue #6638 (with #6031) — the winning cover stays steady from the projected
  * die face into Rate while the full-size original decodes.
  *
- * These specs hold the original and medium responses deterministically, then
+ * These specs hold the original and hero responses deterministically, then
  * assert what the browser actually painted: complete images with intrinsic
  * dimensions and positive opacity at one unchanged destination rectangle and
  * crop. No owner data or external service is used.
+ *
+ * Since #7163 the die face and the Rate warm layer use the hero size
+ * (`scale_large`), with the medium size as the fallback when the hero fails.
  */
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './fixtures'
@@ -94,7 +97,7 @@ test('rolls once when the lazy artwork swaps during the first mobile press', asy
 
 test.describe('Winning cover stays steady while the original decodes (#6638)', () => {
   for (const viewport of VIEWPORTS) {
-    test(`held original keeps the medium cover at ${viewport.name}`, async ({ page }) => {
+    test(`held original keeps the hero cover at ${viewport.name}`, async ({ page }) => {
       const winner = 4
       const originalGate = deferred()
       const { offers } = await rollIntoRate(
@@ -107,7 +110,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
       const warm = page.getByTestId('roll-rate-warm-cover')
       const original = page.locator('.roll-rate-art-image img')
       await expect(warm).toBeVisible()
-      await expect(warm).toHaveAttribute('src', /scale_medium/)
+      await expect(warm).toHaveAttribute('src', /scale_large/)
       await expect(original).toHaveAttribute('src', /\/original\//)
 
       const initialBox = rounded(await warm.boundingBox())
@@ -187,7 +190,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     const rateArt = page.getByTestId('roll-rate-art')
     const warm = page.getByTestId('roll-rate-warm-cover')
     await expect(warm).toBeVisible()
-    await expect(warm).toHaveAttribute('src', /scale_medium/)
+    await expect(warm).toHaveAttribute('src', /scale_large/)
     const before = await paintedState(warm)
     expect(before.complete).toBe(true)
     expect(before.naturalWidth).toBeGreaterThan(0)
@@ -263,8 +266,8 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     await expect(page.locator('.roll-rate-art-image img')).toHaveClass(/hidden/)
   })
 
-  test('independently delayed medium upgrades the warm cover in place', async ({ page }) => {
-    const mediumGate = deferred()
+  test('independently delayed hero upgrades the warm cover in place', async ({ page }) => {
+    const heroGate = deferred()
     const originalGate = deferred()
     await rollIntoRate(
       page,
@@ -272,7 +275,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
         die: 6,
         winner: 4,
         providerCovers: true,
-        mediumGate: mediumGate.promise,
+        heroGate: heroGate.promise,
         originalGate: originalGate.promise,
       },
       { width: 1440, height: 900 },
@@ -280,9 +283,11 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
 
     const rateArt = page.getByTestId('roll-rate-art')
     const warm = page.getByTestId('roll-rate-warm-cover')
-    // A medium URL is only a request: the painted compact face art stands in.
+    // A hero URL is only a request: painted art must stand in until it loads.
+    // #7163 removed the compact face tier, so the product picks the stand-in;
+    // this test requires only that a painted cover is visible.
     await expect(warm).toBeVisible()
-    await expect(warm).toHaveAttribute('src', /scale_small/)
+    await expect(warm).not.toHaveAttribute('src', /scale_large/)
     const artBox = rounded(await rateArt.boundingBox())
     expect(artBox).not.toBeNull()
     expect(rounded(await warm.boundingBox())).toEqual(artBox)
@@ -291,8 +296,8 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     expect(painted.naturalWidth).toBeGreaterThan(0)
     expect(painted.opacity).toBeGreaterThan(0)
 
-    mediumGate.resolve()
-    await expect(warm).toHaveAttribute('src', /scale_medium/)
+    heroGate.resolve()
+    await expect(warm).toHaveAttribute('src', /scale_large/)
     await expect(warm).toBeVisible()
     expect(rounded(await warm.boundingBox())).toEqual(artBox)
     const upgraded = await paintedState(warm)
@@ -304,7 +309,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     await expect(warm).toHaveCount(0, { timeout: 10000 })
   })
 
-  test('failed medium keeps the painted face art while the original decodes', async ({
+  test('failed hero keeps the painted medium fallback while the original decodes', async ({
     page,
     allowExpectedBrowserFailures,
   }) => {
@@ -315,12 +320,13 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     const originalGate = deferred()
     await rollIntoRate(
       page,
-      { die: 6, winner: 5, providerCovers: true, mediumError: true, originalGate: originalGate.promise },
+      { die: 6, winner: 5, providerCovers: true, heroError: true, originalGate: originalGate.promise },
       { width: 390, height: 844 },
     )
     const warm = page.getByTestId('roll-rate-warm-cover')
+    // The die face retries the failed hero once with the medium size (#7163).
     await expect(warm).toBeVisible()
-    await expect(warm).toHaveAttribute('src', /scale_small/)
+    await expect(warm).toHaveAttribute('src', /scale_medium/)
     const painted = await paintedState(warm)
     expect(painted.complete).toBe(true)
     expect(painted.naturalWidth).toBeGreaterThan(0)
@@ -338,7 +344,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     )
     const warm = page.getByTestId('roll-rate-warm-cover')
     await expect(warm).toBeVisible()
-    await expect(warm).toHaveAttribute('src', /scale_medium/)
+    await expect(warm).toHaveAttribute('src', /scale_large/)
     const painted = await paintedState(warm)
     expect(painted.complete).toBe(true)
     expect(painted.naturalWidth).toBeGreaterThan(0)
@@ -347,7 +353,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
     // The original's decode rejects: it cannot paint, so the warm art stays.
     await page.waitForTimeout(500)
     await expect(warm).toBeVisible()
-    await expect(warm).toHaveAttribute('src', /scale_medium/)
+    await expect(warm).toHaveAttribute('src', /scale_large/)
     await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
   })
 
