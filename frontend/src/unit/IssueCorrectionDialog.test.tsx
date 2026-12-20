@@ -350,6 +350,7 @@ describe('IssueCorrectionDialog', () => {
     await userEvent.click(action)
     await screen.findByRole('button', { name: 'Read now' })
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '3.5' } })
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
     await waitFor(() => expect(patchIssue).toHaveBeenCalledWith(10, expect.objectContaining({ status: 'read', rating: 3.5 })))
     await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce())
@@ -559,5 +560,4 @@ describe('IssueCorrectionDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Increase issue number' }))
     expect(input).toHaveValue('999')
   })
-
 })

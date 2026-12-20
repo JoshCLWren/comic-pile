@@ -47,36 +47,41 @@ export function RollStatusLine({
     >
       <div className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--theme-comic-accent)]" />
-        <p className="text-[10px] font-black uppercase tracking-wider text-[var(--theme-text-primary)]">
-          {unavailable ? 'Pool not current' : `${inPlay} in play`}
+        <p className="text-sm font-semibold text-[var(--theme-text-primary)]">
+          {unavailable ? 'Pool not current' : `${inPlay} ${inPlay === 1 ? 'comic' : 'comics'} in the pool`}
         </p>
       </div>
-      {!unavailable && snoozedOffset > 0 && (
-        <Tooltip content="Snoozed series are skipped, so the die reaches further down your queue.">
-          <span
-            data-testid="roll-status-snoozed-offset"
-            className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[11px] font-semibold text-[var(--theme-comic-accent)]"
-          >
-            +{snoozedOffset} snoozed offset
-          </span>
-        </Tooltip>
-      )}
-      {!unavailable && atMaxDie && dieSize != null && (
-        <details className="text-[11px] text-[var(--theme-text-muted)]" data-testid="roll-status-max-die">
-          <summary className="cursor-pointer">Max die</summary>
-          <p>The pool is at max size (d{dieSize}), so snoozing won&apos;t increase it further.</p>
-        </details>
-      )}
-      {fewerThanDie && (
-        <details className="text-[11px] text-[var(--theme-text-muted)]" data-smaller-than-die>
-          <summary className="cursor-pointer">
-            {inPlay} of {dieSize} faces in play
-          </summary>
-          <p>
-            {actionFaceCount > 0
-              ? `${inPlay} of d${dieSize} faces show an in-play series and ${actionFaceCount} carry a special action — the roll picks among all ${dieSize} faces.`
-              : `Only ${inPlay} of d${dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.`}
-          </p>
+      {!unavailable && (snoozedOffset > 0 || (atMaxDie && dieSize != null) || fewerThanDie) && (
+        <details className="text-sm text-[var(--theme-text-muted)]">
+          <summary className="cursor-pointer">Pool details</summary>
+          {snoozedOffset > 0 && (
+            <Tooltip content="Snoozed series are skipped, so the die reaches further down your queue.">
+              <span
+                data-testid="roll-status-snoozed-offset"
+                className="cursor-help border-b border-dashed border-[var(--theme-border)] text-[11px] font-semibold text-[var(--theme-comic-accent)]"
+              >
+                +{snoozedOffset} snoozed offset
+              </span>
+            </Tooltip>
+          )}
+          {atMaxDie && dieSize != null && (
+            <div data-testid="roll-status-max-die">
+              <p>Max die</p>
+              <p>The pool is at max size (d{dieSize}), so snoozing won&apos;t increase it further.</p>
+            </div>
+          )}
+          {fewerThanDie && (
+            <div data-smaller-than-die>
+              <p>
+                {inPlay} of {dieSize} faces in play
+              </p>
+              <p>
+                {actionFaceCount > 0
+                  ? `${inPlay} of d${dieSize} faces show an in-play series and ${actionFaceCount} carry a special action — the roll picks among all ${dieSize} faces.`
+                  : `Only ${inPlay} of d${dieSize} faces are mapped to an in-play series — the roll picks among these visible faces.`}
+              </p>
+            </div>
+          )}
         </details>
       )}
     </div>

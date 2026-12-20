@@ -1,4 +1,5 @@
-import { useMutation } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { rollApi } from '../services/api-roll'
 import type { RollApi } from '../services/apiTypes'
 import {
@@ -7,6 +8,7 @@ import {
   markRollSilentRefresh,
 } from '../query/rollCacheEffects'
 import { queryClient } from '../query/queryClient'
+import { applyRollOfferResponse, refreshRollPoolAfterResult } from '../query/rollOfferCacheEffects'
 import { isAmbiguousNetworkFailure } from './ambiguousNetworkFailure'
 import type { RollResponse } from '../types'
 import { cast } from '../utils/cast'
@@ -36,13 +38,17 @@ type RollOfferResult = RollResponse & { snoozed_thread_id?: number | null }
 
 export function useRoll(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
+  // The offer writes into the provided cache, the one the result screen reads.
+  const client = useQueryClient()
+  const refreshPoolAfterResult = useCallback(() => refreshRollPoolAfterResult(client), [client])
   const mutation = useMutation({
     mutationFn: (expectedPendingThreadId?: number) =>
       offerWithLostResponseReplay(() => rollApiInstance.roll(expectedPendingThreadId)),
-    onSuccess: (response, expectedPendingThreadId) => {
-      // Roll Again commits the stepped die; publish it before the refetch so a
-      // slow or failed die-state read can never show the pre-roll die (#6029).
-      applyCommittedRollDie(queryClient, response.die_size)
+    onSuccess: (response) => {
+      // The offer carries the committed die, the roll event and the result
+      // view, so it writes them into the cache and reads nothing before the
+      // result shows (#7511). The pool read runs once the result is visible.
+      applyRollOfferResponse(client, response)
       // A roll that passed no series leaves the pool unchanged. Mark that write
       // so the board can hold its last faces while the reads refresh instead of
       // replacing them with a status screen (#6107). A snoozing roll changes the
@@ -50,19 +56,14 @@ export function useRoll(api?: RollApi) {
       // SAFETY: the offer client returns this extra field; the shared RollApi
       // type keeps the narrower contract for non-offer callers.
       const passedSeries = cast<RollOfferResult>(response).snoozed_thread_id
-      if (passedSeries == null) markRollSilentRefresh(queryClient)
-      // The Rust offer moves the event-derived die and pending pointer, so the
-      // retained bootstrap projection must refresh instead of showing the
-      // pre-roll die until the next navigation.
-      const refresh = invalidateAfterRollDieModeUpdate(queryClient)
-      // A fresh tap lands from its frozen faces and the committed response.
-      // Only a passed series needs to wait for the changed pool.
-      return expectedPendingThreadId != null || passedSeries != null ? refresh : undefined
+      if (passedSeries == null) markRollSilentRefresh(client)
     },
   })
 
   return {
     mutate: mutation.mutateAsync,
+    /** The one pool read after the result shows (#7511). Stable per client. */
+    refreshPoolAfterResult,
     isPending: mutation.isPending,
     isError: mutation.isError,
   }
@@ -126,17 +127,21 @@ export function useResetDice(api?: RollApi) {
 
 export function useReroll(api?: RollApi) {
   const rollApiInstance = getRollApi(api)
+  const client = useQueryClient()
+  const refreshPoolAfterResult = useCallback(() => refreshRollPoolAfterResult(client), [client])
   const mutation = useMutation({
     mutationFn: (expectedPendingThreadId?: number) =>
       offerWithLostResponseReplay(() => rollApiInstance.reroll(expectedPendingThreadId)),
-    onSuccess: async (response) => {
-      applyCommittedRollDie(queryClient, response.die_size)
-      await invalidateAfterRollDieModeUpdate(queryClient)
+    onSuccess: (response) => {
+      // Same as a first roll: the result shows from the offer alone (#7511).
+      applyRollOfferResponse(client, response)
     },
   })
 
   return {
     mutate: mutation.mutateAsync,
+    /** The one pool read after the result shows (#7511). Stable per client. */
+    refreshPoolAfterResult,
     isPending: mutation.isPending,
     isError: mutation.isError,
   }

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ConnectedThreadInfo, ReaderContextResponse } from '../../../types'
 import type { ReadingOrder } from '../../../services/api-reading-orders'
@@ -34,74 +34,6 @@ interface OptionalReadingCardsProps {
 
 function errorMessage(error: Error | null): string | null {
   return error?.message ?? null
-}
-
-/**
- * Compact collapsed card shell shared by the two optional Roll surfaces
- * (issue #2764). The header row wraps instead of squeezing so the label and
- * the touch target stay readable at phone widths, and the card never reserves
- * width beyond its stack: expanded content renders inline below the header
- * inside the right-side stack, never in a peer middle column and never in a
- * modal. Opening a card never scrolls the viewport.
- */
-function OptionalCardShell({
-  cardTestId,
-  buttonTestId,
-  contentTestId,
-  label,
-  copy,
-  icon,
-  open,
-  expandedLabel,
-  onToggle,
-  children,
-}: {
-  cardTestId: string
-  buttonTestId: string
-  contentTestId: string
-  label: string
-  copy: string
-  icon: ReactNode
-  open: boolean
-  expandedLabel: string
-  onToggle: () => void
-  children: ReactNode
-}) {
-  return (
-    <section
-      aria-label={label}
-      data-testid={cardTestId}
-      className="w-full min-w-0 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3"
-    >
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span aria-hidden="true" className="shrink-0 text-[var(--theme-text-muted)]">
-          {icon}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-bold text-[var(--theme-text-primary)]">
-            {label}
-          </h3>
-          <p className="mt-0.5 min-w-0 break-words text-[11px] leading-relaxed text-[var(--theme-text-muted)]">
-            {copy}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={open}
-          data-testid={buttonTestId}
-          className={`min-h-9 shrink-0 ${rollUtilityActionClass()}`}
-        >
-          {open ? `Hide ${expandedLabel.toLowerCase()}` : `Show ${expandedLabel.toLowerCase()}`}
-        </button>
-      </div>
-      {open ? (
-        <div data-testid={contentTestId} className="mt-3 min-w-0 max-w-full space-y-3">
-          {children}
-        </div>
-      ) : null}
-    </section>
-  )
 }
 
 function OptionalLoading({ testId, label }: { testId: string; label: string }) {
@@ -150,26 +82,6 @@ function BookIcon() {
     >
       <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
       <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-    </svg>
-  )
-}
-
-function BoundaryIcon() {
-  return (
-    <svg
-      className="h-4 w-4"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 6h18" />
-      <path d="M7 12h10" />
-      <path d="M10 18h4" />
-      <circle cx="17" cy="12" r="2" />
     </svg>
   )
 }
@@ -330,14 +242,7 @@ function ReadingContextContent({
   )
 }
 
-/**
- * The two compact optional cards restored below the Roll decision (issue
- * #2764). They consume the split request scopes from #2767: opening one card
- * requests only the data that card needs, failures stay inside the card, and
- * the rating workflow never waits on either surface. Expanded content renders
- * inline inside the right-side stack; there is no middle column, no modal, no
- * `Why this?`, and no viewport scroll correction.
- */
+/** One collapsed result section; its two data sources keep independent loading and retry states. */
 export function OptionalReadingCards({
   activeRatingThread,
   readerContext,
@@ -358,8 +263,7 @@ export function OptionalReadingCards({
   onShowContext,
   onShowBoundaries,
 }: OptionalReadingCardsProps) {
-  const [contextOpen, setContextOpen] = useState(readingContextRequested)
-  const [boundariesOpen, setBoundariesOpen] = useState(readingBoundariesRequested)
+  const [open, setOpen] = useState(readingContextRequested || readingBoundariesRequested)
 
   if (!activeRatingThread) return null
 
@@ -377,53 +281,48 @@ export function OptionalReadingCards({
   ].filter((message): message is string => message !== null)
 
   return (
-    <div data-testid="rating-region-reading-optional" className="w-full min-w-0 space-y-3">
-      <OptionalCardShell
-        cardTestId="reading-context-card"
-        buttonTestId="reading-context-button"
-        contentTestId="reading-context-content"
-        label="Reading Context (optional)"
-        copy="See how this issue fits into your reading lists and continuity."
-        icon={<BookIcon />}
-        open={contextOpen}
-        expandedLabel="Context"
-        onToggle={() => {
-          if (!contextOpen) onShowContext()
-          setContextOpen(!contextOpen)
-        }}
-      >
-        {contextLoading ? (
-          <OptionalLoading testId="reading-context-loading" label="Loading reading context" />
-        ) : (
-          <>
-            {contextErrors.length > 0 ? (
-              <OptionalError testId="reading-context-error" messages={contextErrors} />
-            ) : null}
-            <ReadingContextContent
-              readerContext={readerContext}
-              readingOrders={readingOrders}
-              connectedThreads={connectedThreads}
+    <section aria-label="Reading order" data-testid="rating-region-reading-optional"
+      className="w-full min-w-0 space-y-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3">
+      <h3>
+        <button type="button" aria-expanded={open} data-testid="reading-order-button"
+          className={`flex min-h-11 w-full min-w-0 items-center gap-2 text-left ${rollUtilityActionClass()}`}
+          onClick={() => {
+            if (!open) {
+              onShowContext()
+              onShowBoundaries()
+            }
+            setOpen(!open)
+          }}>
+          <BookIcon />
+          Reading order
+          <span aria-hidden="true" className="ml-auto">{open ? '−' : '+'}</span>
+        </button>
+      </h3>
+      {open && (
+        <div className="min-w-0 max-w-full space-y-3" data-testid="reading-order-content">
+          <div data-testid="reading-boundaries-content">
+            <ReadingBoundaryExplanation
+              editorial
+              explanation={readingBoundary}
+              isPending={readingBoundaryPending}
+              isError={readingBoundaryError}
+              onRetry={onRetryBoundaries}
             />
-          </>
-        )}
-      </OptionalCardShell>
-
-      <OptionalCardShell
-        cardTestId="reading-boundaries-card"
-        buttonTestId="reading-boundaries-button"
-        contentTestId="reading-boundaries-content"
-        label="Reading Boundaries (optional)"
-        copy="See what can be read next and which live requirements are waiting."
-        icon={<BoundaryIcon />}
-        open={boundariesOpen}
-        expandedLabel="Boundaries"
-        onToggle={() => {
-          if (!boundariesOpen) onShowBoundaries()
-          setBoundariesOpen(!boundariesOpen)
-        }}
-      >
-        <ReadingBoundaryExplanation explanation={readingBoundary} isPending={readingBoundaryPending} isError={readingBoundaryError} onRetry={onRetryBoundaries} />
-      </OptionalCardShell>
-    </div>
+          </div>
+          <div data-testid="reading-context-content">
+            {contextLoading ? (
+              <OptionalLoading testId="reading-context-loading" label="Loading reading context" />
+            ) : (
+              <>
+                {contextErrors.length > 0 ? (
+                  <OptionalError testId="reading-context-error" messages={contextErrors} />
+                ) : null}
+                <ReadingContextContent readerContext={readerContext} readingOrders={readingOrders} connectedThreads={connectedThreads} />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
   )
 }

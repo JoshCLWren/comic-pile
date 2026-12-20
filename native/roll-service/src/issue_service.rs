@@ -23,13 +23,6 @@ const DIRECT_SOURCE: &str = "direct";
 /// Source of one issue action: finishing the issue Roll offered.
 const ROLL_OFFER_SOURCE: &str = "roll_offer";
 
-/// Rating at or above this steps the die down and moves the series forward.
-///
-/// Mirrors the legacy `rating_threshold` default, the frontend
-/// `RATING_THRESHOLD` and `dice_state::DiceAction::RollRating`, which all use
-/// the same boundary, so the ladder and the queue agree on one threshold.
-const ROLL_RATING_THRESHOLD: f64 = 4.0;
-
 /// Rating applied to a new read that arrives without one. Mirrors the legacy
 /// Roll default and the direct-read default this writer already used.
 const DEFAULT_NEW_READ_RATING: f64 = 3.5;
@@ -519,8 +512,9 @@ async fn apply_roll_offer_effects(
     if effects.remaining == 0 {
         // A finished series leaves the pool behind the rest of the queue.
         queue::move_to_back(tx, user.id(), effects.thread_id).await?;
-    } else if effects.rating >= ROLL_RATING_THRESHOLD {
-        // A good rating moves the series to the front.
+    } else if effects.rating >= crate::preferences::liked_threshold(tx, user.id()).await? {
+        // A rating at or above the reader's liked threshold (#7504) moves the
+        // series to the front. The die step above used the same threshold.
         queue::move_to_rank(tx, user.id(), effects.thread_id, 1).await?;
     } else if !placement_is_manual {
         // A below-threshold rating seats the series just beyond the die-sized
@@ -677,7 +671,7 @@ async fn insert_rating_snapshot(
     )
     .await
     .map_err(db::query_error)?;
-    Ok(())
+    crate::undo_apply::purge_expired_snapshots(tx, user.id()).await
 }
 
 /// Apply the exact issue action inside an existing owner-serialized transaction.

@@ -10,7 +10,7 @@
 
 use crate::{auth::BackgroundTasks, demo, http_cache, metrics, AppState};
 use axum::{
-    extract::{OriginalUri, Request},
+    extract::Request,
     http::{HeaderValue, Method, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -50,29 +50,27 @@ async fn mark_ingress_probe(request: Request, next: Next) -> Response {
     response
 }
 
-/// Add the ingress diagnostics to the handler-derived guest route.
-async fn mark_ingress_demo(request: Request, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    if response.status() == StatusCode::OK {
-        response
-            .headers_mut()
-            .insert("x-comicpile-api-runtime", HeaderValue::from_static("rust"));
-        eprintln!("native_api route=/api/v2/demo-roll runtime=rust status=200");
-    }
-    response
-}
-
-/// Keep the metrics access log on successful GETs, not HEADs.
-async fn mark_ingress_metrics(
-    OriginalUri(uri): OriginalUri,
-    request: Request,
-    next: Next,
-) -> Response {
-    let log_request = request.method() == Method::GET;
-    let response = mark_ingress_probe(request, next).await;
-    if log_request && response.status() == StatusCode::OK {
-        eprintln!("native_api route={} runtime=rust status=200", uri.path());
-    }
+/// Capture identity before dispatch; never log the query, body or credentials.
+/// Install this once on the outer transport, not on the nested app router.
+pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
+    let started = std::time::Instant::now();
+    let method = request.method().clone();
+    let route = request.uri().path().to_owned();
+    let request_id = request
+        .headers()
+        .get("x-vercel-id")
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
+    let response = next.run(request).await;
+    tracing::info!(
+        %request_id,
+        %method,
+        %route,
+        status = response.status().as_u16(),
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "request completed"
+    );
     response
 }
 
@@ -217,17 +215,18 @@ where
             metrics::contract_routes()
                 .split_for_parts()
                 .0
-                .route_layer(axum::middleware::from_fn(mark_ingress_metrics)),
+                .route_layer(axum::middleware::from_fn(mark_ingress_probe)),
         )
         .merge(
             demo::contract_routes()
                 .split_for_parts()
                 .0
-                .route_layer(axum::middleware::from_fn(mark_ingress_demo)),
+                .route_layer(axum::middleware::from_fn(mark_ingress_probe)),
         )
         .fallback(dispatch)
         .layer(axum::middleware::from_fn(ingress_guard))
         .layer(axum::middleware::from_fn(http_cache::ingress_default))
+        .layer(axum::middleware::from_fn(log_completion))
 }
 
 /// Vercel's stock layer drops the per-invocation runtime state, which owns the
