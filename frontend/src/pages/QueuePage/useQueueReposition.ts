@@ -9,7 +9,7 @@ interface UseQueueRepositionParams {
   /** Authoritative active queue size the one-based destination is validated against. */
   queueSize: number
   /** Queue move mutation, owned by the page so hook order stays stable. */
-  moveToPosition: (input: MoveToPositionPayload) => Promise<unknown>
+  moveToPosition: (input: MoveToPositionPayload) => Promise<void>
 }
 
 interface UseQueueRepositionResult {
