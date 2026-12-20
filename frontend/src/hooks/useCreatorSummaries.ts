@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { UseQueryOptions } from '@tanstack/react-query'
 import { creatorsApi, type CreatorSummariesResponse } from '../services/creatorsApi'
 import { queryKeys } from '../query/queryKeys'
 
@@ -42,13 +43,17 @@ export function useCreatorSummaries(
     void queryClient.cancelQueries({ queryKey: queryKeys.creators.summariesAll() })
   }, [rollPending, queryClient])
 
-  const { data, isPending, isError, error } = useQuery({
+  const queryOptions: UseQueryOptions<CreatorSummariesResponse, Error> = {
     queryKey: queryKeys.creators.summaries(normalized),
     queryFn: ({ signal }) => creatorsApi.getSummaries(normalized, { signal }),
     enabled: enabled && !rollPending,
-    // The reader retries on idle, never while a roll is pending.
-    ...(rollPending ? { retry: false } : {}),
-  })
+  }
+  // The reader retries on idle, never while a roll is pending.
+  if (rollPending) {
+    queryOptions.retry = false
+  }
+
+  const { data, isPending, isError, error } = useQuery(queryOptions)
 
   return { data, isPending, isError, error }
 }

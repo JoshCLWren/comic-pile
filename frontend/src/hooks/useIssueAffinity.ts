@@ -1,7 +1,8 @@
 import { useContext, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { UseQueryOptions } from '@tanstack/react-query'
 import { AuthContext } from '../contexts/AuthContext'
-import { issuesApi } from '../services/api-issues'
+import { issuesApi, type IssueAffinityResponse } from '../services/api-issues'
 import { queryKeys } from '../query/queryKeys'
 
 interface IssueAffinityGate {
@@ -22,14 +23,20 @@ export function useIssueAffinity(issueId: number, { rollPending = false }: Issue
     void queryClient.cancelQueries({ queryKey: queryKeys.affinity.all })
   }, [rollPending, queryClient])
 
-  return useQuery({
+  const queryOptions: UseQueryOptions<
+    { requestedIssueId: number; prediction: IssueAffinityResponse },
+    Error
+  > = {
     queryKey: queryKeys.affinity.detail(issueId, auth?.user?.id),
     queryFn: async ({ signal }) => ({
       requestedIssueId: issueId,
       prediction: await issuesApi.getAffinity(issueId, { signal }),
     }),
     enabled: !rollPending,
-    // The reader retries on idle, never while a roll is pending.
-    ...(rollPending ? { retry: false } : {}),
-  })
+  }
+  // The reader retries on idle, never while a roll is pending.
+  if (rollPending) {
+    queryOptions.retry = false
+  }
+  return useQuery(queryOptions)
 }
