@@ -33,6 +33,8 @@ export function releasesQueryOptions(
   return {
     queryKey: queryKeys.releases.list({ pageSize: limit }),
     queryFn: ({ pageParam }: { pageParam: string | null }) => listApi.list(limit, pageParam),
+    // SAFETY: the first page has no cursor; the cast pins the pageParam type
+    // so getNextPageParam may return the server's opaque next_cursor string.
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage: ReleaseListResponse) => lastPage.next_cursor ?? undefined,
   }

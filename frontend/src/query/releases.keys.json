@@ -16,17 +16,5 @@
         }
       ]
     ]
-  },
-  "page": {
-    "samples": [
-      [
-        "releases",
-        "pages",
-        {
-          "offset": 25,
-          "limit": 25
-        }
-      ]
-    ]
   }
 }
