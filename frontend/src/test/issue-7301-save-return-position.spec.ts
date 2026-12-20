@@ -146,6 +146,43 @@ async function installPostClosePoolHold(page: Page) {
   }
 }
 
+/**
+ * #7541 unified the two optional Rate cards into one compact Reading order
+ * section. With the empty transition fixture the whole Rate workspace now fits
+ * inside the bounded desktop scroller at 1440x900, so #7301 has no non-zero
+ * offset to return from and the first-frame assertion would be vacuous.
+ * Populate that same section with representative blocked reading-order detail
+ * (real rendered text, no manufactured height) so the canonical desktop
+ * viewport genuinely overflows again. The viewport, the save path and the
+ * assertions stay unchanged.
+ */
+async function installPopulatedReadingOrder(page: Page) {
+  await page.route('**/api/v2/reading-boundaries', async (route) => {
+    // SAFETY: this intercept targets the batch client, which posts its typed thread_ids array.
+    const body = route.request().postDataJSON() as { thread_ids?: number[] }
+    const threads = Object.fromEntries((body.thread_ids ?? []).map((threadId) => [threadId, {
+      thread_id: threadId,
+      state: 'blocked',
+      summary: 'This comic is waiting on earlier reading.',
+      blockers: [
+        { kind: 'strict_order', origin: 'reading_list', reason: 'Read the previous issue in this reading order first.', waiting_on: [], editor: { kind: 'reading_list', label: 'Edit reading order', list_id: 7 } },
+        { kind: 'prerequisite', origin: 'reader_prerequisite', reason: 'The prerequisite comic is still unread.', waiting_on: [], editor: { kind: 'prerequisite', label: 'Edit prerequisites', thread_id: threadId } },
+        { kind: 'hold', origin: 'reading_list', reason: 'This reading order is on hold until its next issue lands.', waiting_on: [], editor: { kind: 'reading_list', label: 'Edit reading order', list_id: 8 } },
+        { kind: 'after_previous', origin: 'reading_list', reason: 'Finish the issue before this one in the list.', waiting_on: [], editor: { kind: 'reading_list', label: 'Edit reading order', list_id: 9 } },
+        { kind: 'reading_cycle', origin: 'reading_list', reason: 'The reading order has a cycle to repair.', waiting_on: [], editor: { kind: 'reading_list', label: 'Edit reading order', list_id: 10 } },
+        { kind: 'release_date', origin: 'publication', reason: 'The next issue is not on sale yet.', release_date: '2027-01-06', waiting_on: [], editor: null },
+      ],
+    }]))
+    await route.fulfill({ json: { evaluator: 'enabled', threads } })
+  })
+}
+
+/** Open the unified Reading order section and wait for its populated detail to lay out. */
+async function openReadingOrder(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Reading order' }).click()
+  await expect(page.getByRole('list', { name: 'Active reading blockers' })).toBeVisible()
+}
+
 /** Move every scrollable Rate ancestor away from the top, and report them. */
 async function scrollRateWorkspace(page: Page): Promise<number[]> {
   return page.evaluate(() => {
@@ -195,6 +232,7 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
   for (const viewport of VIEWPORTS_7301) {
     test(`first Roll frame is settled after saving from a scrolled Rate view (${viewport.name})`, async ({ page }) => {
       await installFixtures(page, { die: 20, winner: 3, providerCovers: true })
+      await installPopulatedReadingOrder(page)
       const poolHold = await installPostClosePoolHold(page)
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       await page.goto('/', { waitUntil: 'domcontentloaded' })
@@ -202,9 +240,10 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
       await page.getByTestId('main-die-3d').click()
       await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
 
-      // Optional Rate detail makes the workspace taller than 1440x900 so the
-      // desktop bounded scroller (and #root on mobile) can hold a real offset.
-      await page.getByRole('button', { name: 'Reading order' }).click()
+      // Populated optional Rate detail makes the workspace taller than the
+      // viewport so the desktop bounded scroller (and #root on mobile) can
+      // hold a real offset.
+      await openReadingOrder(page)
 
       const scrolled = await scrollRateWorkspace(page)
       expect(scrolled.length, 'a Rate scroller moved').toBeGreaterThan(0)
@@ -245,6 +284,7 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
     const viewport = { width: 390, height: 844 }
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await installFixtures(page, { die: 20, winner: 3, providerCovers: true })
+    await installPopulatedReadingOrder(page)
     const poolHold = await installPostClosePoolHold(page)
     await page.setViewportSize(viewport)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
@@ -252,7 +292,7 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
     await page.getByTestId('main-die-3d').click()
     await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
 
-    await page.getByRole('button', { name: 'Reading order' }).click()
+    await openReadingOrder(page)
     const scrolled = await scrollRateWorkspace(page)
     expect(scrolled.length, 'a Rate scroller moved').toBeGreaterThan(0)
     expect(scrolled.some((offset) => offset > 0), 'the Rate workspace started off the top').toBe(true)
