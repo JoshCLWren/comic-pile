@@ -100,8 +100,11 @@ def test_dispatched_runs_reuse_the_merge_time_candidate_before_the_model() -> No
 
 
 def test_recovery_reads_the_ledger_once_per_deployed_revision() -> None:
-    """#7623: one connection answers selection plus coverage, and a watermark
-    suppresses a repeat read for a deployed revision that is fully covered."""
+    """#7623: one connection answers selection plus coverage.
+
+    A watermark suppresses a repeat read for a deployed revision that is fully
+    covered.
+    """
     select = _step("recover", "Select oldest missing deployed source")
     script = str(select["run"])
     assert "release_recovery.py select" in script
