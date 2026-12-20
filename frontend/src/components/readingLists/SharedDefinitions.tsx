@@ -24,12 +24,14 @@ const primaryLink = 'inline-flex min-h-11 shrink-0 items-center justify-center r
  * elsewhere a discovery query opens it and `embedded` only chooses the wrapper
  * chrome.
  */
-export function SharedDefinitions({ discoveryQuery, position, sources = [], includeMine = false, embedded = false }: {
+export function SharedDefinitions({ discoveryQuery, position, sources = [], includeMine = false, embedded = false, onIncludeMine }: {
   discoveryQuery?: string
   position?: string
   sources?: readonly { id: number; name: string | null; source_path?: string | null }[]
   includeMine?: boolean
   embedded?: boolean
+  /** Reveal the caller's followed and authored orders from an empty result. */
+  onIncludeMine?: () => void
 }) {
   const [open, setOpen] = useState(!embedded && discoveryQuery !== undefined)
   const [previewItem, setPreviewItem] = useState<DefinitionSummary | null>(null)
@@ -92,8 +94,22 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
         </button>
       </div>
       <p className="text-sm text-[var(--theme-text-muted)]">Preview a shared order before adding it to your Reading Lists. Manage or remove a list from its own page.</p>
+      {open && catalog.isPending && <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading shared lists…</p>}
       {open && catalog.isError && <button className={action} onClick={() => void catalog.refetch()}>Retry shared lists</button>}
-      {open && catalog.isSuccess && !items.length && <p>{discoveryQuery ? 'No matching shared lists.' : 'No shared lists yet.'}</p>}
+      {open && catalog.isSuccess && !items.length && (
+        <p>
+          {includeMine
+            ? discoveryQuery
+              ? `No shared lists match “${discoveryQuery}”, even with your lists included.`
+              : 'No shared lists yet, even with your lists included.'
+            : discoveryQuery
+              ? 'No matching shared lists.'
+              : 'No shared lists yet.'}
+        </p>
+      )}
+      {open && catalog.isSuccess && !items.length && !includeMine && onIncludeMine && (
+        <button className={action} type="button" onClick={onIncludeMine}>Include my lists</button>
+      )}
       {open && items.map(item => {
         const addedListId = addedLists[item.id] ?? null
         const relationship = sharedDefinitionRelationship(item)

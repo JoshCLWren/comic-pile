@@ -50,6 +50,31 @@ export function catalogErrorState(error: Error): CatalogErrorState {
 export function sourceCountLabel(count: number): string {
   return `${count} ${count === 1 ? 'source' : 'sources'}`
 }
+
+/** One step in a catalog folder trail, from the root to a folder. */
+export interface FolderTrailStep {
+  name: string
+  path: string
+}
+
+/**
+ * Derive the root-to-folder trail from the folder path in the browser URL.
+ *
+ * A catalog-wide search intentionally ignores folder scope and the server
+ * answers with root breadcrumbs only. The URL still names the folder the reader
+ * came from, so the page can keep that path visible and offer a way back.
+ */
+export function folderTrail(folder: string): FolderTrailStep[] {
+  const trail: FolderTrailStep[] = [{ name: 'All CBLs', path: '' }]
+  const segments: string[] = []
+  for (const segment of folder.split('/')) {
+    if (!segment) continue
+    segments.push(segment)
+    trail.push({ name: segment, path: segments.join('/') })
+  }
+  return trail
+}
+
 /** Build the in-app URL for one browse position, excluding any open preview. */
 export function browseHref(folder: string, query: string, page: number, discover: boolean, includeMine = false): string {
   const params = new URLSearchParams()

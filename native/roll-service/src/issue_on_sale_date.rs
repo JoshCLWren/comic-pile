@@ -105,7 +105,7 @@ pub fn for_new_issues(raw: Option<&str>, requested: usize) -> Result<Option<Naiv
 /// here, so the confirmed provider date applies again with no further write.
 /// The provider candidate is ComicVine's exact-issue `store_date` from a
 /// confirmed issue mapping only, parsed with the exact parser release-sync
-/// intake already uses (`reading_plan_sync::parse_store_date`): a
+/// intake already uses (`release_sync::parse_store_date`): a
 /// `YYYY-MM-DD` day counts as that calendar day, and a full provider
 /// timestamp counts as its UTC day. Missing, partial (`2026-12`, `2026-1-5`)
 /// or impossible (`2026-02-30`) provider values are unknown and preserve
@@ -117,7 +117,7 @@ pub fn effective_on_sale_date(reader: Option<&str>, provider: Option<&str>) -> O
     }
     provider
         .and_then(|raw| {
-            crate::reading_plan_sync::parse_store_date(Some(&serde_json::Value::String(
+            crate::release_sync::parse_store_date(Some(&serde_json::Value::String(
                 raw.to_string(),
             )))
         })

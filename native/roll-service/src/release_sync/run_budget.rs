@@ -76,6 +76,30 @@ pub(super) fn log_user_sync(trigger: &'static str, user_id: i32, report: &SyncRe
     }
 }
 
+/// One structured summary INFO line per scheduled cron invocation (#7405):
+/// status, owner counts, source counts, issue counts, skips, truncation and
+/// duration. `already_running` invocations log the same line.
+pub(super) fn log_cron_run(report: &super::ScheduledSyncReport) {
+    tracing::info!(
+        success = report.success(),
+        status = report.status,
+        users_total = report.users_total,
+        users_processed = report.users_processed,
+        users_failed = report.users_failed,
+        users_deferred = report.users_deferred,
+        checked_sources = report.checked_sources,
+        failed_sources = report.failed_sources,
+        deferred_sources = report.deferred_sources,
+        created_issues = report.created_issues,
+        reused_issues = report.reused_issues,
+        future_skips = report.future_skips,
+        unknown_date_skips = report.unknown_date_skips,
+        truncated = report.truncated,
+        duration_ms = report.duration_ms,
+        "release sync cron run"
+    );
+}
+
 /// Time left before `deadline`, or `None` once it has passed.
 pub(super) fn time_left(deadline: Option<Instant>) -> Option<Option<Duration>> {
     match deadline {

@@ -1,4 +1,4 @@
-//! Route registration for the `reading_plan_sync` family.
+//! Route registration for the `release_sync` family.
 //!
 //! This file owns this family's entry in the single application route
 //! registry (`mount`). The Vercel entry (`api/native_api.rs`) delegates
@@ -9,24 +9,24 @@ use crate::*;
 use utoipa::OpenApi;
 
 pub(crate) fn mount(router: Router<Arc<AppState>>) -> Router<Arc<AppState>> {
-    router.merge(reading_plan_sync::contract_routes().split_for_parts().0)
+    router.merge(release_sync::contract_routes().split_for_parts().0)
 }
 
 pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
-    crate::reading_plan_sync::ReadingPlanSyncApi::openapi()
-        .merge_from(reading_plan_sync::contract_routes().into_openapi())
+    crate::release_sync::ReleaseSyncApi::openapi()
+        .merge_from(release_sync::contract_routes().into_openapi())
 }
 
 /// Same-path registration for the retained release-sync status surface.
 /// Published from its documented handlers so the served route and contract stay
 /// in one declaration (#7425).
 pub(crate) fn same_path_openapi() -> utoipa::openapi::OpenApi {
-    crate::reading_plan_sync::ReadingPlanSyncApi::openapi()
+    crate::release_sync::ReleaseSyncApi::openapi()
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::reading_plan_sync::contract_routes;
+    use crate::release_sync::contract_routes;
     use serde_json::json;
 
     #[test]

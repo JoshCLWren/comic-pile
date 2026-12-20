@@ -56,7 +56,7 @@ fn default_refresh() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SourceSyncFailure {
     pub source_id: i32,
     pub reading_list_id: Option<i32>,
@@ -123,15 +123,17 @@ pub struct SyncStatusSource {
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct SyncStatusResponse {
+    /// Newest scheduled cron run, or `null` before the first recorded run.
+    pub last_run: Option<ReleaseSyncRun>,
     pub total_sources: i64,
     pub enabled_sources: i64,
     pub sources: Vec<SyncStatusSource>,
 }
 
-/// Wire parity with Python `SyncStatusSource.last_synced_at`
-/// (`app/schemas/reading_plan_sync.py`): Pydantic v2 renders a UTC
-/// `datetime` as RFC 3339 with a `Z` suffix and omits fractional seconds
-/// when they are zero, so the native response must match byte for byte.
+/// Wire parity with the retired Python `SyncStatusSource.last_synced_at`
+/// schema: Pydantic v2 renders a UTC `datetime` as RFC 3339 with a `Z`
+/// suffix and omits fractional seconds when they are zero, so the native
+/// response must match byte for byte.
 fn format_synced_at(value: DateTime<Utc>) -> String {
     let precision = if value.timestamp_subsec_micros() == 0 {
         SecondsFormat::Secs
@@ -162,6 +164,7 @@ pub async fn get_sync_status(
         .query(STATUS_SQL, &[&user.id()])
         .await
         .map_err(db::query_error)?;
+    let last_run = load_latest_run(&connection).await?;
     let mut sources = Vec::with_capacity(rows.len());
     let mut enabled: i64 = 0;
     for row in &rows {
@@ -180,6 +183,7 @@ pub async fn get_sync_status(
         });
     }
     Ok(Json(SyncStatusResponse {
+        last_run,
         total_sources: rows.len() as i64,
         enabled_sources: enabled,
         sources,
@@ -1489,13 +1493,13 @@ async fn sync_released_issues_for_user_until(
         get_sync_status,
         sync_released_issues_endpoint,
     ),
-    components(schemas(SyncRequest, SyncResponse, SyncReport, SourceSyncFailure, SyncStatusSource, SyncStatusResponse)),
-    modifiers(&ReadingPlanSyncSecurityAddon)
+    components(schemas(SyncRequest, SyncResponse, SyncReport, SourceSyncFailure, SyncStatusSource, SyncStatusResponse, ReleaseSyncRun)),
+    modifiers(&ReleaseSyncSecurityAddon)
 )]
-pub struct ReadingPlanSyncApi;
+pub struct ReleaseSyncApi;
 
-struct ReadingPlanSyncSecurityAddon;
-impl utoipa::Modify for ReadingPlanSyncSecurityAddon {
+struct ReleaseSyncSecurityAddon;
+impl utoipa::Modify for ReleaseSyncSecurityAddon {
     fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
         if let Some(components) = openapi.components.as_mut() {
             components.add_security_scheme(
@@ -1529,7 +1533,7 @@ const RELEASE_SYNC_CRON_LOCK_KEY: i64 = 1_065_200_001;
 pub(crate) const CRON_MAX_DURATION: Duration = Duration::from_secs(50);
 
 /// One owner whose sync failed during a scheduled run.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ScheduledUserFailure {
     pub user_id: i32,
     pub error: String,
@@ -1699,7 +1703,8 @@ async fn run_scheduled_release_sync(
     cron_authorize(headers, secret)?;
 
     let started = Instant::now();
-    let as_of = Utc::now();
+    let started_at = Utc::now();
+    let as_of = started_at;
     let as_of_text = format_synced_at(as_of);
 
     // Hold the advisory lock on a dedicated connection for the entire run. The
@@ -1722,8 +1727,13 @@ async fn run_scheduled_release_sync(
 
     if !acquired {
         lock_transaction.rollback().await.map_err(db::query_error)?;
+        drop(lock_connection);
         let mut result = ScheduledSyncReport::new("already_running", as_of_text, 0);
         result.duration_ms = started.elapsed().as_millis() as i64;
+        log_cron_run(&result);
+        if let Err(error) = persist_run(state, started_at, Utc::now(), &result).await {
+            tracing::warn!(error = %error.detail(), "release sync run record failed");
+        }
         return Ok(scheduled_response(ScheduledSyncResponse {
             success: result.success(),
             status: result.status,
@@ -1776,6 +1786,7 @@ async fn run_scheduled_release_sync(
         }
     }
     lock_transaction.commit().await.map_err(db::query_error)?;
+    drop(lock_connection);
     report.duration_ms = started.elapsed().as_millis() as i64;
 
     let message = format!(
@@ -1787,21 +1798,11 @@ async fn run_scheduled_release_sync(
         report.deferred_sources,
         report.users_deferred
     );
+    log_cron_run(&report);
+    if let Err(error) = persist_run(state, started_at, Utc::now(), &report).await {
+        tracing::warn!(error = %error.detail(), "release sync run record failed");
+    }
     let success = report.success();
-    tracing::info!(
-        success,
-        status = report.status,
-        users_total = report.users_total,
-        users_processed = report.users_processed,
-        users_failed = report.users_failed,
-        users_deferred = report.users_deferred,
-        deferred_sources = report.deferred_sources,
-        truncated = report.truncated,
-        failed_sources = report.failed_sources,
-        created_issues = report.created_issues,
-        duration_ms = report.duration_ms,
-        "release sync cron run"
-    );
     let mut response = scheduled_response(ScheduledSyncResponse {
         success,
         status: report.status,
@@ -1832,12 +1833,12 @@ mod tests {
         let url = crate::test_support::database_url().await;
         let config = Config::from_lookup(|name| match name {
             "RUST_ROLL_DATABASE_URL" => Some(url.clone()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-reading-plan-sync-test".into()),
+            "RUST_ROLL_JWT_SECRET" => Some("synthetic-release-sync-test".into()),
             "RUST_ROLL_POOL_SIZE" => Some(pool_size.to_string()),
             _ => None,
         })
-        .expect("reading-plan-sync test config");
-        Arc::new(AppState::new(config).expect("reading-plan-sync test state"))
+        .expect("release-sync test config");
+        Arc::new(AppState::new(config).expect("release-sync test state"))
     }
 
     #[tokio::test]
@@ -2562,7 +2563,13 @@ mod tests {
 mod manual_future_issue_tests;
 
 mod run_budget;
-use run_budget::{log_user_sync, time_left, within_deadline};
+use run_budget::{log_cron_run, log_user_sync, time_left, within_deadline};
+
+mod run_records;
+use run_records::{load_latest_run, persist_run, ReleaseSyncRun};
 
 #[cfg(test)]
 mod run_budget_tests;
+
+#[cfg(test)]
+mod run_records_tests;
