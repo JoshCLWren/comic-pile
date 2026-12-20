@@ -1,0 +1,58 @@
+{
+  "all": [
+    "tags"
+  ],
+  "list": {
+    "samples": [
+      [
+        "tags",
+        "list",
+        null
+      ],
+      [
+        "tags",
+        "list",
+        "horror"
+      ]
+    ]
+  },
+  "detail": {
+    "samples": [
+      [
+        "tags",
+        "detail",
+        3
+      ]
+    ]
+  },
+  "usage": {
+    "samples": [
+      [
+        "tags",
+        "usage",
+        3
+      ]
+    ]
+  },
+  "effective": {
+    "samples": [
+      [
+        "tags",
+        "effective",
+        "thread",
+        7
+      ]
+    ]
+  },
+  "effectiveForThreadIssues": {
+    "samples": [
+      [
+        "tags",
+        "effective",
+        "thread",
+        7,
+        "issues"
+      ]
+    ]
+  }
+}

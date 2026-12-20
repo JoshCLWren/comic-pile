@@ -1,0 +1,23 @@
+{
+  "all": [
+    "covers"
+  ],
+  "ambient": {
+    "samples": [
+      [
+        "covers",
+        "ambient",
+        5
+      ]
+    ]
+  },
+  "issue": {
+    "samples": [
+      [
+        "covers",
+        "issue",
+        12
+      ]
+    ]
+  }
+}
