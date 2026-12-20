@@ -30,18 +30,18 @@ Query keys and values are sorted, so parameter order never changes a budget.
 | `requestLedger.ts` | Adapter recorder, canonical rows, duplicate/unhandled detection |
 | `appNetworkHarness.tsx` | Mounts real `AppRoutes` + providers with stub transport |
 | `appNetworkProbes.tsx` | Auth-status, router-location, and navigate bridges |
-| `routeInventory.ts` | Single audited route table + `App.tsx` parser |
+| `routeInventory.ts` | Single audited route table, checked against the route declarations |
 | `routeBudgets.ts` | Exact cold-mount budgets per public/auxiliary route |
 | `publicRoutes.network.test.tsx` | Public routes, redirects, 404, demo |
 | `auxiliaryRoutes.network.test.tsx` | Authenticated shell, glossary, what's-new |
 | `authTransitions.network.test.tsx` | Login/logout, cross-account cache isolation |
-| `routeInventory.test.ts` | Fails when `App.tsx` and the inventory diverge |
+| `routeInventory.test.ts` | Fails when the route declarations and the inventory diverge |
 | `rollQueueFanout4276.network.test.tsx` | #4276 Roll/Queue request + response-size budgets and rendered semantics |
 | `rollQueueFanout4276.fixtures.ts` | Non-empty Roll/Queue payload fixtures for the #4276 spec |
 
 ## Adding a route
 
-1. Add its `<Route path="...">` to `frontend/src/App.tsx`.
+1. Declare it in the matching `frontend/src/routes/*Routes.ts` fragment.
 2. Add the same path to `AUDITED_ROUTES` in `routeInventory.ts` with its auth
    class and the spec that measures its requests (`spec`, relative to
    `frontend/src/`).

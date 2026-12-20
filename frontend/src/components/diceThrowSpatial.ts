@@ -29,6 +29,14 @@ export interface ThrowSpatialPlan {
 const ZERO_VECTOR: RotationVector = { x: 0, y: 0, z: 0 }
 const FOV_DEGREES = 50
 const VIEW_FIT = 0.98
+export const THROW_CONTACT_PROGRESS = 0.42
+export const THROW_REBOUND_PROGRESS = 0.7
+
+/** Front-load the spin without moving its start, finish, or handoff velocity. */
+export function impactAngularTime(elapsed: number, duration: number): number {
+  const t = Math.max(0, Math.min(1, elapsed / duration))
+  return duration * (t + 0.7 * t ** 3 * (1 - t))
+}
 
 function seedUnit(seed: number, salt: number): number {
   const x = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453123
@@ -165,11 +173,24 @@ export function getThrowTumbleSpatialVelocity(
   }
 }
 
-function bounceLift(progress: number): number {
-  const s = Math.max(0, Math.min(1, progress))
-  const window = Math.sin(Math.PI * s) ** 2
-  const rebounds = Math.sin(Math.PI * 3 * s)
-  return 1.35 * window * rebounds * Math.exp(-1.4 * s)
+/** Height relative to home; negative Y is down in the camera's frame. */
+function sampleImpactHeight(progress: number, carry: number, floorDistance: number, apex: number): number {
+  // Preserve the handoff's first two derivatives. Accelerate into the lower
+  // travel boundary rather than letting a clamp flatten an overshooting wave.
+  const contact = THROW_CONTACT_PROGRESS
+  const reboundTop = THROW_REBOUND_PROGRESS
+  if (progress <= contact) {
+    const u = progress / contact
+    const drop = u ** 3
+    return carry * (1 - drop) ** 3 - floorDistance * drop
+  }
+  if (progress < reboundTop) {
+    const u = (progress - contact) / (reboundTop - contact)
+    return apex - (floorDistance + apex) * (1 - u) ** 2
+  }
+  // Ease through the turning point into rest without snapping to the home pose.
+  const u = (progress - reboundTop) / (1 - reboundTop)
+  return apex * (1 - u) ** 2 * (1 + 2 * u)
 }
 
 /** Build the spatial landing from the exact current offset and velocity to rest. */
@@ -212,7 +233,7 @@ export function createThrowSpatialLanding(
       y: 0,
       z: depthDirection * vary(seed, 133, 0.5, 0.7) * depthEnvelope * waveScale,
     },
-    bounce: vary(seed, 135, 0.55, 0.75) * bounds.y * (coin ? 1.1 : 1) * waveScale,
+    bounce: vary(seed, 135, 0.32, 0.43) * bounds.y * (coin ? 1.35 : 1),
     bounds,
   }
 }
@@ -235,8 +256,8 @@ export function sampleThrowSpatialLanding(
   const window = Math.sin(Math.PI * progress) ** 2
   const x = plan.start.x * baseScale + plan.initialDelta.x * h10 + plan.initialAcceleration.x * h20
     + plan.waves.x * Math.sin(Math.PI * 2 * progress) * window
-  const y = plan.start.y * baseScale + plan.initialDelta.y * h10 + plan.initialAcceleration.y * h20
-    + plan.bounce * bounceLift(progress)
+  const carriedY = plan.start.y * baseScale + plan.initialDelta.y * h10 + plan.initialAcceleration.y * h20
+  const y = sampleImpactHeight(progress, carriedY, plan.bounds.y, plan.bounce)
   // Ease incoming depth momentum out over the first quarter so it cannot mask
   // either lobe of the seeded depth wave. The envelope preserves launch derivatives.
   const depthCarry = Math.max(0, 1 - 16 * s2) ** 3

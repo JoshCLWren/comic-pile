@@ -1,53 +1,31 @@
 import { lazy } from 'react'
 import type { ComponentType, LazyExoticComponent } from 'react'
+import { routeLoaders } from './routeDeclarations.ts'
+import type { RouteLoader, RouteModule } from './routeDeclaration.ts'
 
 /**
- * Retained route module loaders.
+ * Retained route module loaders, derived from the route declarations in
+ * `routeDeclarations.ts` (one loader per declaration `key`, plus the root
+ * route's guest landing loader).
  *
- * Single source of truth for the code-split entry chunks. `App.tsx` builds every
- * `React.lazy()` route from these loaders, and the route prefetch layer
- * (`query/routePrefetch.ts`) invokes the same loader references so a prefetch
- * reuses the exact promise React will await on navigation (idempotent, no
- * duplicate chunk fetch).
+ * `App.tsx` builds every `React.lazy()` route from these loaders, and the
+ * route prefetch layer (`query/routePrefetch.ts`) invokes the same loader
+ * references so a prefetch reuses the exact promise React will await on
+ * navigation (idempotent, no duplicate chunk fetch).
  *
  * Collections were removed in #636; no collection route or module loader exists
  * here and none may be added. Retained routes only.
  */
 
-export interface RouteModule {
-  default: ComponentType
-}
+export type { RouteModule } from './routeDeclaration.ts'
 
-export type RouteModuleKey = keyof typeof routeModules
+export type RouteModuleKey = string
 
-export const routeModules = {
-  roll: () => import('../pages/RollPage'),
-  queue: () => import('../pages/QueuePage'),
-  threadDetail: () => import('../pages/ThreadDetailView'),
-  creatorDetail: () => import('../pages/CreatorDetailPage'),
-  creatorComparison: () => import('../pages/CreatorComparisonPage'),
-  creators: () => import('../pages/CreatorsPage'),
-  history: () => import('../pages/HistoryPage'),
-  readerStats: () => import('../pages/ReaderStatsPage'),
-  readingListEditor: () => import('../pages/ReadingListEditorPage'),
-  cblBrowser: () => import('../pages/CblBrowserPage'),
-  glossary: () => import('../pages/HelpPage'),
-  whatsNew: () => import('../pages/WhatsNewPage'),
-  search: () => import('../pages/SearchPage'),
-  settings: () => import('../pages/SettingsPage'),
-  more: () => import('../pages/MorePage'),
-  login: () => import('../pages/LoginPage'),
-  register: () => import('../pages/RegisterPage'),
-  forgotPassword: () => import('../pages/ForgotPasswordPage'),
-  resetPassword: () => import('../pages/ResetPasswordPage'),
-  landing: () => import('../pages/LandingPage'),
-  demoRoll: () => import('../pages/DemoRollPage'),
-  notFound: () => import('../pages/NotFoundPage'),
-} as const satisfies Record<string, () => Promise<RouteModule>>
+export const routeModules: Readonly<Record<string, RouteLoader>> = routeLoaders()
 
-export function lazyRoute<K extends RouteModuleKey>(
-  key: K,
-): LazyExoticComponent<ComponentType> {
+export function lazyRoute(key: RouteModuleKey): LazyExoticComponent<ComponentType> {
+  const loader = routeModules[key]
+  if (!loader) throw new Error(`No route module declared for key "${key}"`)
   // SAFETY: every routeModules entry is an identical import() shape resolving to a React component module.
-  return lazy(routeModules[key] as () => Promise<{ default: ComponentType }>)
+  return lazy(loader as () => Promise<{ default: ComponentType }>)
 }

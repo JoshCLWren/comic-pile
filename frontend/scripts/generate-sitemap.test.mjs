@@ -9,10 +9,11 @@ import {
   DEFAULT_OUT_DIR,
   DEFAULT_PRODUCTION_ORIGIN,
   escapeXml,
+  EXTRA_ROBOTS_DISALLOWS,
   generateRobotsTxt,
   generateSitemapXml,
   resolveProductionOrigin,
-  SOURCE_ROBOTS_PATH,
+  robotsDisallowPrefix,
   writeArtifacts,
 } from './generate-sitemap.mjs'
 
@@ -22,8 +23,27 @@ function locationsIn(xml) {
   return Array.from(xml.matchAll(SITEMAP_LOCATION), (match) => match[1])
 }
 
-function readPolicySource() {
-  return readFileSync(SOURCE_ROBOTS_PATH, 'utf-8')
+function robotsRules(text) {
+  return text
+    .split('\n')
+    .map((line) => /^(Allow|Disallow):\s*(\S+)\s*$/.exec(line.trim()))
+    .filter(Boolean)
+    .map((match) => ({ type: match[1].toLowerCase(), pattern: match[2] }))
+}
+
+function isDisallowed(path, rules) {
+  let winner = null
+  for (const rule of rules) {
+    if (!path.startsWith(rule.pattern)) continue
+    if (
+      winner === null ||
+      rule.pattern.length > winner.pattern.length ||
+      (rule.pattern.length === winner.pattern.length && rule.type === 'allow')
+    ) {
+      winner = rule
+    }
+  }
+  return winner?.type === 'disallow'
 }
 
 test('sitemap lists exactly the canonical public-indexable routes', () => {
@@ -86,17 +106,32 @@ test('resolveProductionOrigin rejects malformed overrides', () => {
   )
 })
 
-test('robots.txt is byte-identical to the version-controlled policy at the canonical origin', () => {
-  const source = readPolicySource()
+test('robots.txt is generated from the route declarations at the canonical origin', () => {
+  const generated = generateRobotsTxt(DEFAULT_PRODUCTION_ORIGIN)
+  const rules = robotsRules(generated)
 
-  assert.equal(generateRobotsTxt(source, DEFAULT_PRODUCTION_ORIGIN), source)
-  assert.ok(source.includes(`Sitemap: ${DEFAULT_PRODUCTION_ORIGIN}/sitemap.xml`))
-  assert.ok(source.includes('Disallow: /debug/'))
+  assert.ok(generated.includes(`Sitemap: ${DEFAULT_PRODUCTION_ORIGIN}/sitemap.xml`))
+  assert.ok(generated.endsWith('\n'))
+  for (const prefix of EXTRA_ROBOTS_DISALLOWS) {
+    assert.ok(generated.includes(`Disallow: ${prefix}`), `missing Disallow: ${prefix}`)
+  }
+  assert.equal(isDisallowed('/', rules), false)
+  for (const entry of ROUTE_SEO_TABLE) {
+    if (entry.visibility === 'public-indexable') continue
+    const samplePath = entry.pattern.replace(/:[^/]+/g, 'sample')
+    assert.ok(isDisallowed(samplePath, rules), `${entry.pattern} must be disallowed`)
+  }
 })
 
-test('robots.txt override rewrites only the sitemap origin', () => {
-  const source = readPolicySource()
-  const overridden = generateRobotsTxt(source, 'https://stage.example.com')
+test('robotsDisallowPrefix truncates at the first param segment', () => {
+  assert.equal(robotsDisallowPrefix('/thread/:id'), '/thread/')
+  assert.equal(robotsDisallowPrefix('/creators/:creatorKey'), '/creators/')
+  assert.equal(robotsDisallowPrefix('/queue'), '/queue')
+})
+
+test('robots.txt override changes only the sitemap origin', () => {
+  const canonical = generateRobotsTxt(DEFAULT_PRODUCTION_ORIGIN)
+  const overridden = generateRobotsTxt('https://stage.example.com')
 
   assert.ok(overridden.includes('Sitemap: https://stage.example.com/sitemap.xml'))
   assert.equal(
@@ -104,7 +139,7 @@ test('robots.txt override rewrites only the sitemap origin', () => {
       /^Sitemap: \S+$/m,
       `Sitemap: ${DEFAULT_PRODUCTION_ORIGIN}/sitemap.xml`,
     ),
-    source,
+    canonical,
   )
 })
 
@@ -126,7 +161,7 @@ test('writeArtifacts derives both build artifacts from the canonical sources', (
       locationsIn(sitemap),
       indexableRoutes().map((entry) => `${DEFAULT_PRODUCTION_ORIGIN}${entry.canonicalPath}`),
     )
-    assert.equal(robots, readPolicySource())
+    assert.equal(robots, generateRobotsTxt(DEFAULT_PRODUCTION_ORIGIN))
   } finally {
     rmSync(outDir, { recursive: true, force: true })
   }

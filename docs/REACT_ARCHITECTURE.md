@@ -210,17 +210,19 @@ exceptions rather than migrated surfaces. The conformance test
 
 ## Routing, Code Splitting, and Route Prefetch
 
-- `frontend/src/routes/routeModules.ts` is the single source of truth for the
-  code-split entry chunks. `App.tsx` builds every `React.lazy()` route from
-  these loaders (`lazyRoute('roll')`, `lazyRoute('queue')`, ...). Collections
-  were removed in #636; no collection loader exists (or may be added).
+- Routes are declared once in `frontend/src/routes/*Routes.ts` (path, chunk
+  loader, layout, SEO classification, nav placement) and collected by
+  `frontend/src/routes/routeDeclarations.ts`; `routeModules.ts` derives the code-split loader map
+  from those declarations and `App.tsx` builds every `React.lazy()` route
+  from it. Collections were removed in #636; no collection loader exists (or
+  may be added).
 - Routes render inside a `Suspense` boundary with a loading fallback.
   `RouteChunkPrefetcher`/`useRoutePrefetch` warm the likely-next chunk via
   `frontend/src/query/routePrefetch.ts` (idle-scheduled, deduplicated, bounded —
   at most one fetch per likely-next chunk plus one Queue first-page data warm-up,
   publicly cancellable, errors swallowed).
 
-Selected current URL patterns (React Router preserves these; `App.tsx` is authoritative):
+Selected current URL patterns (React Router preserves these; the route declarations are authoritative):
 
 | URL | Page | Notes |
 |-----|------|-------|

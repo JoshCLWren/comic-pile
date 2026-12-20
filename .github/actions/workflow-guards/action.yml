@@ -150,6 +150,12 @@ runs:
     - name: Contributor fork CI boundary guards
       shell: bash
       run: uv run --frozen python -m pytest -q --no-cov tests/test_contributor_ci.py
+    # The script tests live beside the scripts they cover. Nothing else
+    # collects them, so they run here for every pull request (#7456).
+
+    - name: Script regression tests
+      shell: bash
+      run: uv run --frozen python -m pytest -q --no-cov scripts/tests
 
     - name: Check syntax of every maintained shell script
       shell: bash
