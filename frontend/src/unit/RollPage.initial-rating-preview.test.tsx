@@ -107,6 +107,10 @@ describe('RollPage initial rating preview (issue #2533 regression)', () => {
     renderRollPage()
 
     expect(await screen.findByText('d8 → d10')).toBeInTheDocument()
+    expect(screen.queryByTestId('roll-footer')).not.toBeInTheDocument()
+    expect(screen.queryByText('Enjoy the next adventure.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Read more comics.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Your collection. New discoveries. Greater stories.')).not.toBeInTheDocument()
     expect(screen.queryByText('d8 → d8')).not.toBeInTheDocument()
     expect(screen.queryByText('Die stays the same')).not.toBeInTheDocument()
     expect(screen.queryByText('More variety next roll')).not.toBeInTheDocument()

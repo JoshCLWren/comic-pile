@@ -62,7 +62,6 @@ import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollT
 import { useBlockedPoolRecovery } from './useBlockedPoolRecovery'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader, ROLL_BACK_ACTION_CLASSES } from './components/RollHeader'
-import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
 import { RollLoading, RollSessionError } from './components/RollPageFallbacks'
 import { CoverFlight } from './components/CoverFlight'
@@ -799,8 +798,6 @@ export default function RollPage() {
         </div>
 
         <div id="explosion-layer" className="explosion-wrap"></div>
-
-        {rateWorkspaceOpen && <RollFooter />}
 
         <RollModals
           showMigrationDialog={state.showMigrationDialog}
