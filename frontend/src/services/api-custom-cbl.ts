@@ -330,7 +330,8 @@ export function createCustomCBLApi(client: HttpClient) {
         `/v2/reading-lists/${listId}/abandonments`,
         payload,
       )
-      return result && typeof result === 'object' ? (result as AbandonmentOperation) : null
+      if (result === null || result === '') return null
+      return result
     },
 
     /** Abandonment operations for one list, newest first. */
