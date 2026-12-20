@@ -1496,9 +1496,6 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     }
 }
 
-#[utoipa::path(get, path = "/api/threads/{thread_id}", tag = "threads", params(("thread_id" = i32, Path, description = "Owned Thread identifier")), responses((status = 200, description = "Owned thread detail", body = ThreadDetailResponse), (status = 401, description = "Not authenticated"), (status = 404, description = "Thread not found")), security(("HTTPBearer" = [])))]
-#[allow(dead_code)]
-pub(crate) fn get_bare_thread_detail_documentation() {}
 
 #[cfg(test)]
 mod tests {

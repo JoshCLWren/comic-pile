@@ -653,7 +653,7 @@ export default function RollPage() {
                   </span>
                   Back to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} />
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance />
               </div>
             ) : null}
 

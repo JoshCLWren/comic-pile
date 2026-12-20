@@ -23,15 +23,31 @@ test.describe('#2757 guest demo roll', () => {
     await expect(demoPage.getByRole('heading', { name: /The Dark Knight Returns \(Demo\)/ })).toBeVisible()
     await expect(demoPage.getByRole('heading', { level: 1 })).toHaveCount(1)
 
+    const readingOrder = demoPage.getByRole('region', { name: 'Sample reading order' })
+    await expect(readingOrder.getByText('Issue to read')).toBeVisible()
+    await expect(readingOrder.getByText('#4', { exact: true })).toBeVisible()
+    await expect(readingOrder.getByText('Next in this series')).toBeVisible()
+    await expect(readingOrder.getByText('#5', { exact: true })).toBeVisible()
+
     // Rating loop works, is keyboard reachable, and stays ephemeral.
     const rating = demoPage.getByTestId('demo-rating-input')
     await expect(demoPage.getByTestId('demo-rated')).toHaveCount(0)
     await rating.focus()
     await expect(rating).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(rating).toHaveValue('3.5')
+    await expect(rating).toHaveAccessibleDescription(/steps your die up/)
+    await page.keyboard.press('ArrowRight')
+    await expect(rating).toHaveValue('4')
+    await expect(rating).toHaveAccessibleDescription(/steps your die down/)
     await page.keyboard.press('ArrowRight')
     await expect(rating).toHaveValue('4.5')
     await expect(demoPage.getByTestId('demo-rated')).toBeVisible()
     await expect(demoPage.getByTestId('demo-rated')).toContainText('never saved')
+
+    await demoPage.getByRole('button', { name: 'Reset sample rating' }).click()
+    await expect(rating).toHaveValue('4')
+    await expect(demoPage.getByTestId('demo-rated')).toHaveCount(0)
 
     // Conversion CTA present — clear signup/login
     await expect(demoPage.getByTestId('demo-signup-cta')).toBeVisible()

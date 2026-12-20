@@ -1,5 +1,6 @@
 import Breadcrumbs from '../components/Breadcrumbs'
 import { ComicIssueCover } from '../components/ComicIssueCard'
+import FollowReleasesAction from '../components/FollowReleasesAction'
 import StopReadingSeriesAction from '../components/StopReadingSeriesAction'
 import { formatIssueCount } from '../utils/formatIssueCount'
 
@@ -114,6 +115,10 @@ export default function SeriesDetailHero({
             >
               Edit
             </button>
+            <FollowReleasesAction
+              threadId={threadId}
+              className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] aria-pressed:border-[var(--theme-comic-accent)] aria-pressed:text-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+            />
             <StopReadingSeriesAction
               threadId={threadId}
               seriesTitle={title}
