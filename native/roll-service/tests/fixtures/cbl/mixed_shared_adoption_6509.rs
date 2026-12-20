@@ -3,7 +3,9 @@ use comicpile_roll_service::{db, test_support::seeded_user::seed_user};
 use std::sync::Arc;
 
 pub(super) async fn assert_mixed_race(state: &Arc<AppState>, url: &str, def_d: i32) {
-    // Race a customized plain Add against the full shared definition.
+    // Race a customized plain Add against the full shared definition. Both
+    // paths now derive one catalog identity, so the surviving participation
+    // must converge on `def_d` whichever request wins the source link.
     let (token, csrf, user_id) = seed_user(state, "cp-6509-mixed").await;
     let shared_url = format!("/api/v2/globalCblDefinitions/{def_d}/adoptions");
     let plain = authed_json(
@@ -60,15 +62,17 @@ pub(super) async fn assert_mixed_race(state: &Arc<AppState>, url: &str, def_d: i
         .expect("winner response list is linked to source and definition");
     assert_eq!(provenance.get::<_, i32>(0), 650962);
     let definition_id: i32 = provenance.get(1);
+    assert_eq!(
+        definition_id, def_d,
+        "customized and shared Adds converge on one catalog definition"
+    );
     if shared_won {
-        assert_eq!(definition_id, def_d);
         assert_eq!(winner["definition_id"], definition_id);
         assert_eq!(winner["adoption_id"], provenance.get::<_, i32>(2));
-    } else {
-        assert_ne!(
-            definition_id, def_d,
-            "customized Add keeps a separate definition"
-        );
     }
-    assert_eq!(provenance.get::<_, i32>(3), if shared_won { 2 } else { 1 });
+    assert_eq!(
+        provenance.get::<_, i32>(3),
+        2,
+        "definition entries mirror the catalog, not the winner's subset"
+    );
 }
