@@ -113,7 +113,7 @@
   /* Shadow follows the rendered silhouette only; the retired shared
      `dice-state-*` box-shadow painted a rectangular halo around the square
      button (#6045 owner regression). */
-  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 42%));
+  filter: drop-shadow(0 10px 16px rgb(0 0 0 / 42%));
 }
 
 .roll-dice-caption {

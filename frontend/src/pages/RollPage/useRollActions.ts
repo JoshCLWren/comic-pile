@@ -91,7 +91,7 @@ export function useRollActions({
     isRatingView,
   } = state
   const { rollMutation, rerollMutation } = mutations
-  const refreshPool = rollMutation.refreshPoolAfterResult
+
   const { handleThreadClick, handleShufflePool, performShuffle, handleAction, handleSetDie } =
     useRollThreadActions({ state, pendingSelection, navigate, mutations, onSnoozeRefreshFailed })
 
@@ -154,14 +154,13 @@ export function useRollActions({
       announceTimeoutRef.current = null
     }
   }, [])
+
   const clearSequence = useCallback(() => {
-    // A committed landing dropped before its reveal still reads the pool once (#7511).
-    if (sequenceRef.current != null) refreshPool?.()
     sequenceRef.current = null
     clearSettleTimeout()
     clearAnnounceTimeout()
     setLandingAnnouncement(null)
-  }, [clearSettleTimeout, clearAnnounceTimeout, refreshPool])
+  }, [clearSettleTimeout, clearAnnounceTimeout])
 
   // A rating view opened by another path (pending recovery, Rate, Roll Again)
   // supersedes any sequence still waiting for a renderer settle. Leaving Rate
@@ -293,7 +292,6 @@ export function useRollActions({
     // so the next mount reads the committed die (#7387).
     clearRerollPresentation()
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
-    requestAnimationFrame(() => refreshPool?.()) // One pool read once the result renders (#7511).
   }
 
   /**
@@ -395,7 +393,6 @@ export function useRollActions({
         failOffer('The roll result could not be matched to a die face. Please roll again.', {
           suppressPending: isReroll,
         })
-        refreshPool?.()
         return
       }
       pendingSelection?.seedFromOffer(response)

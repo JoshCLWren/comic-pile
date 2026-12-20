@@ -13,9 +13,6 @@ import { ComicIdentity } from './ComicIdentity'
 import { TagSection } from '../../../components/Tags/TagSection'
 import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueIntelligence'
 import { useComicIssueMapping } from '../../../hooks/useComicIssueMapping'
-import { useRollResultView } from '../../../hooks/useRollResultView'
-import { useEffectiveTags } from '../../../hooks/useTags'
-import { RollResultDetails } from './RollResultDetails'
 
 interface ComicPillarProps {
   activeRatingThread: RatingThread | null
@@ -62,11 +59,7 @@ export function ComicPillar({
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
   const progress = getProgressPercentage(activeRatingThread)
   const { metadata } = useComicVineIssueIntelligence(issueId)
-  // The offer's result view fills the screen until the issue's own reads
-  // answer, so a slow or hung read never leaves it half drawn (#7511).
-  const resultView = useRollResultView(issueId)
-  const effectiveTags = useEffectiveTags('Issue', issueId)
-  const storyTitle = metadata?.name ?? resultView?.story_title ?? null
+  const storyTitle = metadata?.name ?? null
   const providerIdentityUrl = identityState?.has_confirmed_identity && identityState.comicvine_issue_id
     ? metadata?.comicvine_url && isSafeExternalLink(metadata.comicvine_url)
       ? metadata.comicvine_url
@@ -226,13 +219,6 @@ export function ComicPillar({
               </p>}
             </div>
           </div>
-
-          <RollResultDetails
-            view={resultView}
-            reason={activeRatingThread?.explanation ?? resultView?.reason ?? null}
-            showMetadata={metadata == null}
-            showTags={effectiveTags.data == null}
-          />
 
           {/* Mapping is a first-class visible action (#4450), not overflow-only.
               Occasional correction actions still collapse into one overflow menu. */}

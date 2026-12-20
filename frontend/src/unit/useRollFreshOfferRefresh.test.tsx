@@ -20,59 +20,61 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
-it.each([
-  { name: 'a fresh tap', expected: undefined, passed: null },
-  { name: 'a roll that passes a series', expected: 7, passed: 42 },
-])('$name returns from the offer and starts no read before the result (#7511)', async ({ expected, passed }) => {
+/** An active eligible-pool observer whose next read never resolves on its own. */
+function holdEligiblePoolRead() {
   const key = queryKeys.roll.eligibleIssueIdsAll()
   queryClient.setQueryData(key, [601])
-  const read = vi.fn(() => new Promise<number[]>(() => {}))
+  let release!: (ids: number[]) => void
+  const pending = new Promise<number[]>((resolve) => { release = resolve })
+  const read = vi.fn(() => pending)
   const observer = new QueryObserver(queryClient, { queryKey: key, queryFn: read, staleTime: Infinity })
   const unsubscribe = observer.subscribe(() => {})
-  const offer = { ...committed, snoozed_thread_id: passed }
-  const roll = vi.fn().mockResolvedValue(offer)
+  return {
+    read,
+    release: () => release([601]),
+    stop: () => {
+      unsubscribe()
+      queryClient.clear()
+    },
+  }
+}
+
+it('a roll returns before the pool refresh resolves (#7492)', async () => {
+  const held = holdEligiblePoolRead()
+  const roll = vi.fn().mockResolvedValue(committed)
   const { result, unmount } = renderHook(() => useRoll({ ...rollApi, roll }), { wrapper })
   try {
     let returned: RollResponse | undefined
     await act(async () => {
-      returned = await result.current.mutate(expected)
+      // Start the command without making act wait for the held pool request.
+      void result.current.mutate(7).then((offer) => { returned = offer })
     })
-    expect(returned).toBe(offer)
+    // The offer result is available while the pool read is still held.
+    await waitFor(() => expect(returned).toBe(committed))
+    expect(held.read).toHaveBeenCalled()
     expect(roll).toHaveBeenCalledTimes(1)
-    // Every other read may hang: the offer alone carries the die and event.
-    expect(read).not.toHaveBeenCalled()
-    expect(queryClient.getQueryData(queryKeys.roll.dieState())).toMatchObject({
-      die: 6,
-      last_roll: { thread_id: 42, issue_id: 601, result: 1, rolled_at: null },
-    })
-    await waitFor(() => expect(read).not.toHaveBeenCalled())
   } finally {
-    unsubscribe()
+    held.release()
     unmount()
-    queryClient.clear()
+    held.stop()
   }
 })
 
-it('Roll Again returns from the offer and starts no read before the result (#7511, #7492)', async () => {
-  const key = queryKeys.roll.eligibleIssueIdsAll()
-  queryClient.setQueryData(key, [601])
-  const read = vi.fn(() => new Promise<number[]>(() => {}))
-  const observer = new QueryObserver(queryClient, { queryKey: key, queryFn: read, staleTime: Infinity })
-  const unsubscribe = observer.subscribe(() => {})
+it('Roll Again returns before the pool refresh resolves (#7492)', async () => {
+  const held = holdEligiblePoolRead()
   const reroll = vi.fn().mockResolvedValue(committed)
   const { result, unmount } = renderHook(() => useReroll({ ...rollApi, reroll }), { wrapper })
   try {
     let returned: RollResponse | undefined
     await act(async () => {
-      returned = await result.current.mutate(7)
+      void result.current.mutate(7).then((offer) => { returned = offer })
     })
-    expect(returned).toBe(committed)
+    await waitFor(() => expect(returned).toBe(committed))
+    expect(held.read).toHaveBeenCalled()
     expect(reroll).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(read).not.toHaveBeenCalled())
-    expect(queryClient.getQueryData(queryKeys.roll.dieState())).toMatchObject({ die: 6 })
   } finally {
-    unsubscribe()
+    held.release()
     unmount()
-    queryClient.clear()
+    held.stop()
   }
 })
