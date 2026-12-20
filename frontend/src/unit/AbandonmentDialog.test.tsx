@@ -167,4 +167,44 @@ describe('AbandonmentDialog', () => {
     expect(commitAbandonment).not.toHaveBeenCalled()
     expect(props.onClose).toHaveBeenCalledTimes(1)
   })
+
+  it('shows discard action for an unstarted adoption and reports discard', async () => {
+    previewAbandonment.mockResolvedValueOnce({
+      list_id: 9,
+      list_name: 'The Authority',
+      mode: 'whole_list',
+      anchor_issue_id: null,
+      scope_hash: 'discard-hash',
+      discards_unstarted_adoption: true,
+      affected_series_count: 2,
+      unread_issue_count: 12,
+      whole_series_count: 2,
+      issue_scoped_count: 0,
+      protected_series_count: 0,
+      protected_issue_count: 0,
+      reachable_issue_count: 0,
+      reachable_issue_ids: [],
+      affected_personal_lists: [
+        { id: 9, name: 'The Authority', is_source: true, shared_issue_count: 12 },
+      ],
+      shared_commitments: [],
+      series: [],
+    })
+    commitAbandonment.mockResolvedValueOnce(null)
+    const user = userEvent.setup()
+    const { props } = renderDialog({ mode: 'whole_list' })
+
+    await waitFor(() => expect(previewAbandonment).toHaveBeenCalled())
+    expect(screen.getByRole('dialog', { name: 'Remove unstarted list' })).toBeInTheDocument()
+    expect(screen.getByText(/has not been started/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() =>
+      expect(commitAbandonment).toHaveBeenCalledWith(9, {
+        mode: 'whole_list',
+        expected_scope_hash: 'discard-hash',
+      }),
+    )
+    await waitFor(() => expect(props.onAbandoned).toHaveBeenCalledWith(true))
+  })
 })

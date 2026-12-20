@@ -48,6 +48,9 @@ pub(crate) struct ScopeInput {
     pub commitments: Vec<Commitment>,
     pub prerequisites: Vec<(i32, i32)>,
     pub excluded_issue_ids: BTreeSet<i32>,
+    /// When Some, the whole-list scope is an unstarted personal adoption that
+    /// should be discarded rather than reversibly stopped.
+    pub discard_generation: Option<DiscardGeneration>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -84,6 +87,16 @@ pub(crate) struct SeriesScope {
     pub protected: bool,
 }
 
+/// Opaque adoption-generation identity for an unstarted whole-list discard.
+/// Included in the scope hash so an intervening read or a different adoption
+/// generation cannot silently change a discard into a reversible stop.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub(crate) struct DiscardGeneration {
+    pub source_list_id: i32,
+    pub list_id: i32,
+    pub adoption_id: i32,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct ComputedScope {
     pub mode: String,
@@ -95,6 +108,12 @@ pub(crate) struct ComputedScope {
     /// Downstream issues reachable through genuine dependency edges but not
     /// abandoned because they are not in the selected list scope.
     pub reachable_issue_ids: Vec<i32>,
+    /// True when a whole-list End of an unstarted personal adoption should
+    /// discard the adoption instead of creating a reversible stop.
+    pub discards_unstarted_adoption: bool,
+    /// Present only for a discard preview/commit; identifies the adoption
+    /// generation the discard applies to.
+    pub discard_generation: Option<DiscardGeneration>,
 }
 
 impl ComputedScope {
@@ -141,6 +160,20 @@ fn scope_hash(list_id: i32, scope: &ComputedScope) -> String {
     hasher.update(scope.mode.as_bytes());
     hasher.update(b"|");
     hasher.update(scope.anchor_issue_id.unwrap_or(0).to_string().as_bytes());
+    hasher.update(b"|discard:");
+    hasher.update(if scope.discards_unstarted_adoption {
+        b"1"
+    } else {
+        b"0"
+    });
+    if let Some(generation) = &scope.discard_generation {
+        hasher.update(b"|gen:");
+        hasher.update(generation.source_list_id.to_string().as_bytes());
+        hasher.update(b":");
+        hasher.update(generation.list_id.to_string().as_bytes());
+        hasher.update(b":");
+        hasher.update(generation.adoption_id.to_string().as_bytes());
+    }
     for series in &scope.series {
         hasher.update(b"|");
         hasher.update(series.thread_id.to_string().as_bytes());
@@ -482,6 +515,13 @@ pub(crate) fn compute(
         })
         .collect();
 
+    let discards_unstarted_adoption =
+        mode == "whole_list" && input.discard_generation.is_some();
+    let discard_generation = if discards_unstarted_adoption {
+        input.discard_generation.clone()
+    } else {
+        None
+    };
     let mut result = ComputedScope {
         mode: mode.to_string(),
         anchor_issue_id: anchor,
@@ -490,6 +530,8 @@ pub(crate) fn compute(
         affected_lists,
         shared_commitments,
         reachable_issue_ids: closure.difference(&base_selected).copied().collect(),
+        discards_unstarted_adoption,
+        discard_generation,
     };
     result.scope_hash = scope_hash(input.list_id, &result);
     Ok(result)

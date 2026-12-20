@@ -96,7 +96,10 @@ export type AbandonmentAffectedList = Schemas['AffectedList']
 export type AbandonmentSeriesPreview = Schemas['AbandonmentSeriesPreview']
 
 /** Read-only, exact abandonment scope; feeds the compact confirmation. */
-export type AbandonmentPreview = Schemas['AbandonmentPreview']
+export type AbandonmentPreview = Schemas['AbandonmentPreview'] & {
+  /** True when this whole-list End discards an unstarted personal adoption. */
+  discards_unstarted_adoption?: boolean
+}
 
 /** Durable abandonment operation, exactly reversible for future reading only. */
 export type AbandonmentOperation = Schemas['AbandonmentOperation']
@@ -314,12 +317,21 @@ export function createCustomCBLApi(client: HttpClient) {
         body: payload,
       }),
 
-    /** One reader-locked, atomic abandonment commit, exactly reversible. */
-    commitAbandonment: (listId: number, payload: AbandonmentRequest) =>
-      typedOperation(client, 'post', '/api/v2/reading-lists/{list_id}/abandonments', {
-        path: { list_id: listId },
-        body: payload,
-      }),
+    /**
+     * One reader-locked, atomic abandonment commit.
+     * Returns the durable operation for reversible stops, or null when an
+     * unstarted personal adoption was discarded (204).
+     */
+    commitAbandonment: async (
+      listId: number,
+      payload: AbandonmentRequest,
+    ): Promise<AbandonmentOperation | null> => {
+      const result = await client.post<AbandonmentOperation | '' | null>(
+        `/v2/reading-lists/${listId}/abandonments`,
+        payload,
+      )
+      return result && typeof result === 'object' ? (result as AbandonmentOperation) : null
+    },
 
     /** Abandonment operations for one list, newest first. */
     listAbandonments: (listId: number) =>
