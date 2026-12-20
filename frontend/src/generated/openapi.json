@@ -28838,6 +28838,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/releases/sources?list_id=`",
         "tags": [
           "release-subscriptions"
         ],
@@ -28871,6 +28872,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`POST /api/v2/releases/sources`",
         "tags": [
           "release-subscriptions"
         ],
@@ -28907,6 +28909,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`GET /api/v2/releases/sources/candidates?list_id=`",
         "tags": [
           "release-subscriptions"
         ],
@@ -28937,6 +28940,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`DELETE /api/v2/releases/sources/{source_id}`",
         "tags": [
           "release-subscriptions"
         ],
@@ -28981,6 +28985,7 @@
             "HTTPBearer": []
           }
         ],
+        "summary": "`PATCH /api/v2/releases/sources/{source_id}`",
         "tags": [
           "release-subscriptions"
         ],

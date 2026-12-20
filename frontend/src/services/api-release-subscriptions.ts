@@ -1,63 +1,28 @@
+import type { components } from '../generated/openapi'
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 
+type Schemas = components['schemas']
+
 /** One ComicVine volume followed by a Reading List. */
-export interface ReadingListReleaseSource {
-  source_id: number
-  /** Reading List that also receives released issues, when followed from a list. */
-  list_id: number | null
-  thread_id: number
-  external_identity_id: number
-  provider_volume_id: string
-  provider_title: string | null
-  provider_publisher: string | null
-  provider_start_year: number | null
-  provider_issue_count: number | null
-  enabled: boolean
-  last_synced_at: string | null
-}
+export type ReadingListReleaseSource = Schemas['ReadingListReleaseSource']
 
 /** A confirmed volume mapping available to follow for a Reading List. */
-export interface ReadingListReleaseCandidate {
-  thread_id: number
-  thread_title: string
-  external_identity_id: number
-  provider_volume_id: string
-  provider_title: string | null
-  provider_publisher: string | null
-  provider_start_year: number | null
-  provider_issue_count: number | null
-  enableable: boolean
-}
+export type ReadingListReleaseCandidate = Schemas['ReadingListReleaseCandidate']
 
-export interface ReadingListReleaseCandidatesResponse {
-  candidates: ReadingListReleaseCandidate[]
-}
+export type ReadingListReleaseCandidatesResponse =
+  Schemas['ReadingListReleaseCandidatesResponse']
 
 /** Follow state of one thread (#7406): follows belong to the thread. */
-export interface ThreadReleaseFollow {
-  thread_id: number
-  /** True when the thread has exactly one confirmed ComicVine series. */
-  eligible: boolean
-  following: boolean
-  follow_id: number | null
-  external_identity_id: number | null
-  provider_volume_id: string | null
-  provider_title: string | null
-  provider_issue_count: number | null
-  enabled: boolean
-  append_list_id: number | null
-  last_synced_at: string | null
-}
+export type ThreadReleaseFollow = Schemas['ThreadReleaseFollow']
 
-export interface ReleaseSourceCreateRequest {
-  list_id: number
-  thread_id: number
-  external_identity_id: number
-}
+export type ReleaseSourceCreateRequest = Schemas['ReleaseSourceCreateRequest']
 
 /**
  * Build the release-subscription service bound to an HTTP client.
+ *
+ * Every operation is inferred from the canonical v2 contract by method and
+ * path, so no handwritten transport shape shadows the generated schema.
  *
  * @param client - HTTP transport used for every request.
  * @returns The release-subscription service bound to `client`.
@@ -65,24 +30,36 @@ export interface ReleaseSourceCreateRequest {
 export function createReleaseSubscriptionsApi(client: HttpClient) {
   return {
     list: (listId: number) =>
-      client.get<ReadingListReleaseSource[]>('/v2/releases/sources', {
-        params: { list_id: String(listId) },
+      typedOperation(client, 'get', '/api/v2/releases/sources', {
+        query: { list_id: listId },
       }),
     candidates: (listId: number) =>
-      client.get<ReadingListReleaseCandidatesResponse>('/v2/releases/sources/candidates', {
-        params: { list_id: String(listId) },
+      typedOperation(client, 'get', '/api/v2/releases/sources/candidates', {
+        query: { list_id: listId },
       }),
     follow: (payload: ReleaseSourceCreateRequest) =>
-      client.post<ReadingListReleaseSource>('/v2/releases/sources', payload),
+      typedOperation(client, 'post', '/api/v2/releases/sources', { body: payload }),
     setEnabled: (sourceId: number, enabled: boolean) =>
-      client.patch<ReadingListReleaseSource>(`/v2/releases/sources/${sourceId}`, { enabled }),
-    remove: (sourceId: number) => client.delete<void>(`/v2/releases/sources/${sourceId}`),
+      typedOperation(client, 'patch', '/api/v2/releases/sources/{source_id}', {
+        path: { source_id: sourceId },
+        body: { enabled },
+      }),
+    remove: (sourceId: number) =>
+      typedOperation(client, 'delete', '/api/v2/releases/sources/{source_id}', {
+        path: { source_id: sourceId },
+      }),
     threadFollow: (threadId: number) =>
-      client.get<ThreadReleaseFollow>(`/v2/threads/${threadId}/release-follow`),
+      typedOperation(client, 'get', '/api/v2/threads/{thread_id}/release-follow', {
+        path: { thread_id: threadId },
+      }),
     followThread: (threadId: number) =>
-      client.put<ThreadReleaseFollow>(`/v2/threads/${threadId}/release-follow`),
+      typedOperation(client, 'put', '/api/v2/threads/{thread_id}/release-follow', {
+        path: { thread_id: threadId },
+      }),
     unfollowThread: (threadId: number) =>
-      client.delete<void>(`/v2/threads/${threadId}/release-follow`),
+      typedOperation(client, 'delete', '/api/v2/threads/{thread_id}/release-follow', {
+        path: { thread_id: threadId },
+      }),
     syncStatus: () => typedOperation(client, 'get', '/api/v2/releases/sync/status', {}),
     runSync: (asOf: string) =>
       typedOperation(client, 'post', '/api/v2/releases/sync/runs', {

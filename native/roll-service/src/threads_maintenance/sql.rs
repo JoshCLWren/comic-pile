@@ -269,6 +269,21 @@ SELECT json_build_object(
                 JOIN external_identities ei ON ei.id = m.external_identity_id
                 WHERE m.thread_id = p.id AND m.status = 'confirmed'
             ), '[]'::json),
+            'series_publication', (
+                SELECT json_build_object(
+                    'match_state', sp.match_state,
+                    'provider_status', sp.provider_status,
+                    'year_end', sp.year_end,
+                    'next_issue_number', sp.next_issue_number,
+                    'next_store_date', to_char(sp.next_store_date, 'YYYY-MM-DD'),
+                    'next_foc_date', to_char(sp.next_foc_date, 'YYYY-MM-DD'),
+                    'fallback_activity', sp.fallback_activity
+                )
+                FROM series_publication_status sp
+                WHERE sp.thread_id = p.id
+                ORDER BY sp.updated_at DESC, sp.id DESC
+                LIMIT 1
+            ),
             'health', (SELECT json_build_object(
                 'tracked_issue_count', h.tracked_issue_count,
                 'confirmed_issue_count', h.confirmed_issue_count,
