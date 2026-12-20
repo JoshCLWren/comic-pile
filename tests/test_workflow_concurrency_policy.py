@@ -123,7 +123,7 @@ def test_deploy_production_has_no_rejected_login_smoke() -> None:
 
 
 def test_native_vercel_rust_duplicate_workflow_is_gone() -> None:
-    """rust-roll via CI Summary already proved the exact head before merge.
+    """rust-roll via CI Summary already proved the current commit before merge.
 
     The native-vercel-rust test job re-ran lockfile/fmt/check/test on every
     main push after #7078 removed its pull_request trigger, duplicating the

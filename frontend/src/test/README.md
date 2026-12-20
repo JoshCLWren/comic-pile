@@ -50,4 +50,4 @@ pnpm exec playwright show-trace test-results/<test-name>/trace.zip
 pnpm exec playwright show-report
 ```
 
-When a test fails, preserve the trace/network evidence and reproduce against the exact head. Never add retries, sleeps, skips, or weakened assertions merely to get green.
+When a test fails, preserve the trace/network evidence and reproduce against the current commit. Never add retries, sleeps, skips, or weakened assertions merely to get green.

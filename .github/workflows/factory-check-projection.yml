@@ -15,7 +15,7 @@ permissions:
 # PR the newest completion reads the same current check/lease state as the
 # older ones, so keep at most one live and one pending run and let the newest
 # win. Review-failure completions get their own group and are never cancelled:
-# the reusable job persists an exact-head cooldown before waking.
+# the reusable job persists a cooldown for the current commit before waking.
 concurrency:
   group: factory-check-projection-${{ github.event.workflow_run.pull_requests[0].number || 'no-pr' }}-${{ (github.event.workflow_run.name == 'PR-Agent Advisory Review' || github.event.workflow_run.name == 'Local Ollama Review') && github.event.workflow_run.conclusion == 'failure' && 'review-failure' || 'state' }}
   queue: single
