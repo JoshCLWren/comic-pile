@@ -18,11 +18,13 @@ use crate::{
 use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::{collections::HashSet, sync::Arc};
+use std::{collections::HashSet, sync::Arc, time::Instant};
 use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
 
+mod timing;
 mod write;
+use timing::{timed, Phase};
 use write::{existing_offer, persist_offer, reconcile_pool, OfferSequence, OfferWrite};
 
 /// Leave room for the derived snooze key inside the writer's 128-byte limit.
@@ -263,19 +265,33 @@ pub async fn offer(
     // Event-derived offer (#4350, completed by #3230): no session is
     // resolved, created or written; the previous offer is derived from
     // `events` inside the locked transaction.
+    let total_started = Instant::now();
+    let mut phases = timing::Phases::default();
     // Compute the read-only reading-order snapshot before taking the write
     // connection so this request never nests two pool checkouts.
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+    let validated = timed!(
+        phases,
+        Phase::Inputs,
+        option_inputs::load_option_inputs_contained(&state, user).await?
+    );
     // The canonical position shown for a pending Roll comes from the same
     // evaluated ordering the Queue list and Thread Detail use.
-    let eligible_ids = crate::threads::eligible_candidate_ids(&validated)?;
-    let candidates = validated.eligible_frontiers().map_err(|e| {
-        tracing::debug!(
-            error_kind = crate::error_kind(&e),
-            "preserved underlying error before mapping"
-        );
-        ApiError::Internal("Invalid reading constraints".to_string())
-    })?;
+    let eligible_ids = timed!(
+        phases,
+        Phase::Candidates,
+        crate::threads::eligible_candidate_ids(&validated)?
+    );
+    let candidates = timed!(
+        phases,
+        Phase::Frontiers,
+        validated.eligible_frontiers().map_err(|e| {
+            tracing::debug!(
+                error_kind = crate::error_kind(&e),
+                "preserved underlying error before mapping"
+            );
+            ApiError::Internal("Invalid reading constraints".to_string())
+        })?
+    );
     if candidates.is_empty() {
         if let Some(problem) = validated.graph_problem() {
             return Err(ApiError::Conflict(format!(
@@ -285,32 +301,53 @@ pub async fn offer(
         }
     }
 
-    let mut pending = crate::dice_api::Pending::new(db::checkout(&state).await?);
-    let tx = pending
-        .connection()
-        .build_transaction()
-        .isolation_level(IsolationLevel::ReadCommitted)
-        .start()
-        .await
-        .map_err(db::query_error)?;
+    let mut pending = timed!(
+        phases,
+        Phase::WriteCheckout,
+        crate::dice_api::Pending::new(db::checkout(&state).await?)
+    );
+    let tx = timed!(
+        phases,
+        Phase::Begin,
+        pending
+            .connection()
+            .build_transaction()
+            .isolation_level(IsolationLevel::ReadCommitted)
+            .start()
+            .await
+            .map_err(db::query_error)?
+    );
     // The write transaction's first statement is the per-reader advisory lock;
     // the read-only snapshot above uses its own connection.
-    tx.query_one(
-        "SELECT pg_advisory_xact_lock($1::bigint)",
-        &[&(user.id() as i64)],
-    )
-    .await
-    .map_err(db::query_error)?;
-
-    if let Some(stored) = existing_offer(tx.client(), user, &request.idempotency_key).await? {
-        tx.rollback().await.map_err(db::query_error)?;
-        let metadata = offer_metadata(
-            &*pending.connection(),
-            user,
-            stored.thread_id,
-            eligible_ids.clone(),
+    timed!(
+        phases,
+        Phase::Lock,
+        tx.query_one(
+            "SELECT pg_advisory_xact_lock($1::bigint)",
+            &[&(user.id() as i64)],
         )
-        .await?;
+        .await
+        .map_err(db::query_error)?
+    );
+
+    if let Some(stored) = timed!(
+        phases,
+        Phase::ExistingOffer,
+        existing_offer(tx.client(), user, &request.idempotency_key).await?
+    ) {
+        tx.rollback().await.map_err(db::query_error)?;
+        let metadata = timed!(
+            phases,
+            Phase::Metadata,
+            offer_metadata(
+                &*pending.connection(),
+                user,
+                stored.thread_id,
+                eligible_ids.clone(),
+            )
+            .await?
+        );
+        phases.log(total_started.elapsed());
         return Ok(Json(response(
             metadata,
             stored.issue_id,
@@ -327,9 +364,13 @@ pub async fn offer(
     // The previous offer is event-derived for every reader (#3230: the
     // legacy session bridge is retired); the per-reader advisory lock held
     // since the transaction's first statement serializes this read.
-    let previous_offer = crate::reading_session_write::event_pending_offer(&tx, user)
-        .await?
-        .map(|(thread, _)| thread);
+    let previous_offer = timed!(
+        phases,
+        Phase::PendingRead,
+        crate::reading_session_write::event_pending_offer(&tx, user)
+            .await?
+            .map(|(thread, _)| thread)
+    );
     require_expected_pending(request.expected_pending_thread_id, previous_offer)?;
 
     // Temporary snoozes are cookie-owned. Legacy session skip/snooze arrays and
@@ -341,7 +382,7 @@ pub async fn offer(
         .map(|candidate| candidate.thread_id)
         .collect();
 
-    let mut die = dice_state::current_die(&tx, user).await?;
+    let mut die = timed!(phases, Phase::Die, dice_state::current_die(&tx, user).await?);
     let mut snoozed_thread_id = None;
     // The browser owns the pending selection (#6541) and Cancel is a local
     // clear (#4340), so the stored pointer can outlive a cancelled offer. Only
@@ -349,15 +390,19 @@ pub async fn offer(
     // die; a fresh Roll simply replaces a stale pointer.
     if let Some(previous) = request.expected_pending_thread_id.and(previous_offer) {
         let snooze_key = format!("{}-snooze", request.idempotency_key);
-        let mutation = dice_mutation::persist_in_transaction(
-            &tx,
-            user,
-            &snooze_key,
-            &DiceCommand::Reroll {
-                thread_id: previous,
-            },
-        )
-        .await?;
+        let mutation = timed!(
+            phases,
+            Phase::Snooze,
+            dice_mutation::persist_in_transaction(
+                &tx,
+                user,
+                &snooze_key,
+                &DiceCommand::Reroll {
+                    thread_id: previous,
+                },
+            )
+            .await?
+        );
         die = mutation.die_after;
         excluded.insert(previous);
         snoozed_thread_id = Some(previous);
@@ -369,7 +414,11 @@ pub async fn offer(
         &eligible_threads,
     ));
 
-    let pool = reconcile_pool(&tx, user, offer_frontiers(&candidates, &excluded, die)).await?;
+    let pool = timed!(
+        phases,
+        Phase::Reconcile,
+        reconcile_pool(&tx, user, offer_frontiers(&candidates, &excluded, die)).await?
+    );
     if pool.is_empty() {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(empty_pool(!candidates.is_empty()));
@@ -378,12 +427,29 @@ pub async fn offer(
     // included: both rank the bounded pool with the same owner-scoped history
     // statement (#6790). The draw is pure: an automatic Roll Again repeats on
     // the frozen plan and never re-enters the snooze/die-step path above.
-    let deep_cut = roll_faces::deep_cut::resolve_in(tx.client(), user.id(), &pool, die).await?;
-    let finish_him =
-        roll_faces::finish_him::resolve_in(tx.client(), user.id(), &pool, die, deep_cut.is_some())
-            .await?;
-    let (selected, sequence) = draw_offer(&pool, die, deep_cut, finish_him, &mut SystemFaceRng)
-        .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?;
+    let deep_cut = timed!(
+        phases,
+        Phase::DeepCut,
+        roll_faces::deep_cut::resolve_in(tx.client(), user.id(), &pool, die).await?
+    );
+    let finish_him = timed!(
+        phases,
+        Phase::FinishHim,
+        roll_faces::finish_him::resolve_in(
+            tx.client(),
+            user.id(),
+            &pool,
+            die,
+            deep_cut.is_some(),
+        )
+        .await?
+    );
+    let (selected, sequence) = timed!(
+        phases,
+        Phase::Draw,
+        draw_offer(&pool, die, deep_cut, finish_him, &mut SystemFaceRng)
+            .ok_or_else(|| ApiError::Internal("Roll offer unavailable".to_string()))?
+    );
     // `result` keeps its existing meaning: the one-based direct comic face.
     let result = sequence.direct_face as i32;
 
@@ -394,30 +460,43 @@ pub async fn offer(
         .iter()
         .find(|issue| issue.id == selected.issue_id)
         .map(|issue| issue.issue_number.clone());
-    persist_offer(
-        &tx,
-        user,
-        OfferWrite {
-            thread_id: selected.thread_id,
-            issue_id: selected.issue_id,
-            issue_number: issue_number.clone(),
-            die,
-            result,
-            idempotency_key: &request.idempotency_key,
-            snoozed_thread_id,
-            sequence: &sequence,
-        },
-    )
-    .await?;
-    tx.commit().await.map_err(db::query_error)?;
-    let metadata = offer_metadata(
-        &*pending.connection(),
-        user,
-        selected.thread_id,
-        eligible_ids,
-    )
-    .await?;
+    timed!(
+        phases,
+        Phase::Persist,
+        persist_offer(
+            &tx,
+            user,
+            OfferWrite {
+                thread_id: selected.thread_id,
+                issue_id: selected.issue_id,
+                issue_number: issue_number.clone(),
+                die,
+                result,
+                idempotency_key: &request.idempotency_key,
+                snoozed_thread_id,
+                sequence: &sequence,
+            },
+        )
+        .await?
+    );
+    timed!(
+        phases,
+        Phase::Commit,
+        tx.commit().await.map_err(db::query_error)?
+    );
+    let metadata = timed!(
+        phases,
+        Phase::Metadata,
+        offer_metadata(
+            &*pending.connection(),
+            user,
+            selected.thread_id,
+            eligible_ids,
+        )
+        .await?
+    );
     pending.release();
+    phases.log(total_started.elapsed());
     Ok(Json(response(
         metadata,
         Some(selected.issue_id),
@@ -635,490 +714,4 @@ mod session_tests;
 mod unsnooze_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{config::Config, roll_offer::write::OFFER_EVENT_INSERT, router};
-    use axum::{
-        body::Body,
-        http::{Request, StatusCode},
-    };
-    use tower::ServiceExt;
-
-    #[test]
-    fn stale_queue_snooze_cannot_target_a_different_pending_offer() {
-        assert!(require_expected_pending(None, None).is_ok());
-        assert!(require_expected_pending(None, Some(7)).is_ok());
-        assert!(require_expected_pending(Some(7), Some(7)).is_ok());
-        assert_eq!(
-            require_expected_pending(Some(7), Some(8))
-                .unwrap_err()
-                .status(),
-            StatusCode::CONFLICT
-        );
-        assert_eq!(
-            require_expected_pending(Some(7), None)
-                .unwrap_err()
-                .status(),
-            StatusCode::CONFLICT
-        );
-    }
-
-    #[test]
-    fn rejects_unbounded_or_malformed_idempotency_keys() {
-        assert!(validate_key("roll-offer-0123456789").is_ok());
-        assert!(validate_key("short").is_err());
-        assert!(validate_key(&"a".repeat(MAX_OFFER_KEY + 1)).is_err());
-        assert!(validate_key("roll offer key").is_err());
-        assert!(validate_key("roll/offer").is_err());
-    }
-
-    fn frontier(thread_id: i32) -> crate::reading_constraints::EligibleFrontier {
-        crate::reading_constraints::EligibleFrontier {
-            thread_id,
-            issue_id: thread_id * 100,
-            queue_position: thread_id,
-        }
-    }
-
-    fn ids(pool: &[crate::reading_constraints::EligibleFrontier]) -> Vec<i32> {
-        pool.iter().map(|candidate| candidate.thread_id).collect()
-    }
-
-    #[test]
-    fn exhaustion_is_distinct_from_having_no_eligible_comics() {
-        assert!(empty_pool(true)
-            .detail()
-            .starts_with("No other eligible comics remain."));
-        assert!(empty_pool(false)
-            .detail()
-            .starts_with("No eligible comics to roll."));
-    }
-
-    #[test]
-    fn snoozes_replenish_from_deeper_eligible_ranks() {
-        let candidates: Vec<_> = (1..=4).map(frontier).collect();
-        let excluded = HashSet::from([2, 3]);
-        let pool = offer_frontiers(&candidates, &excluded, 2);
-        // Ranks 2 and 3 are excluded before the d2 limit.
-        assert_eq!(ids(&pool), vec![1, 4]);
-
-        let excluded = HashSet::from([3]);
-        let pool = offer_frontiers(&candidates, &excluded, 4);
-        assert_eq!(ids(&pool), vec![1, 2, 4]);
-
-        assert!(offer_frontiers(&[], &HashSet::new(), 6).is_empty());
-    }
-
-    #[test]
-    fn cookie_exclusions_are_bounded_and_restore_when_cleared() {
-        let eligible = HashSet::from([1, 2, 3]);
-        let snoozed = cookie_exclusions(&[2, 9], &eligible);
-        assert_eq!(snoozed, HashSet::from([2]));
-        assert!(cookie_exclusions(&[], &eligible).is_empty());
-
-        let candidates: Vec<_> = (1..=3).map(frontier).collect();
-        let pool = offer_frontiers(&candidates, &snoozed, 3);
-        assert_eq!(ids(&pool), vec![1, 3]);
-
-        let cleared = cookie_exclusions(&[], &eligible);
-        let pool = offer_frontiers(&candidates, &cleared, 3);
-        assert_eq!(
-            ids(&pool),
-            vec![1, 2, 3],
-            "clearing the midnight cookie restores the candidate"
-        );
-    }
-
-    #[test]
-    fn unsnooze_request_shape_requires_explicit_thread_id_and_rejects_unknown_fields() {
-        assert!(serde_json::from_str::<UnsnoozeRequest>(r#"{"thread_id": 42}"#).is_ok());
-        assert!(
-            serde_json::from_str::<UnsnoozeRequest>(r#"{"thread_id": 42, "user_id": 9}"#).is_err()
-        );
-        assert!(serde_json::from_str::<UnsnoozeRequest>(r#"{}"#).is_err());
-    }
-
-    #[test]
-    fn request_shape_requires_an_explicit_key_and_rejects_unknown_fields() {
-        assert!(serde_json::from_str::<RollOfferRequest>(
-            r#"{"idempotency_key":"roll-offer-0123456789","snoozed_thread_ids":[4,8]}"#
-        )
-        .is_ok());
-        assert!(serde_json::from_str::<RollOfferRequest>(
-            r#"{"idempotency_key":"roll-offer-0123456789","user_id":9}"#
-        )
-        .is_err());
-        assert!(serde_json::from_str::<RollOfferRequest>(r#"{}"#).is_err());
-    }
-
-    #[tokio::test]
-    async fn offer_requires_authentication_before_database_access() {
-        let config = Config::from_lookup(|name| match name {
-            "RUST_ROLL_DATABASE_URL" => Some("postgresql://localhost/unused".into()),
-            "RUST_ROLL_JWT_SECRET" => Some("synthetic-secret".into()),
-            _ => None,
-        })
-        .unwrap();
-        let app = router(Arc::new(AppState::new(config).unwrap()));
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v2/roll/offer")
-                    .header("content-type", "application/json")
-                    .header("cookie", "csrf_token=synthetic-test-csrf")
-                    .header("x-csrf-token", "synthetic-test-csrf")
-                    .body(Body::from(r#"{"idempotency_key":"roll-offer-0123456789"}"#))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-    }
-
-    /// Reset the canonical Alembic schema, seed `statements`, and hold the lock.
-    async fn seeded(
-        url: &str,
-        statements: &str,
-    ) -> (tokio_postgres::Client, tokio::sync::MutexGuard<'static, ()>) {
-        let state = crate::test_support::test_state(2)
-            .await
-            .expect("disposable PostgreSQL required");
-        let guard = crate::test_support::reset_for_test(&state).await;
-        let (client, connection) = tokio_postgres::connect(url, tokio_postgres::NoTls)
-            .await
-            .expect("disposable Postgres");
-        tokio::spawn(async move {
-            let _ = connection.await;
-        });
-        client
-            .batch_execute(statements)
-            .await
-            .expect("seed canonical schema");
-        (client, guard)
-    }
-
-    #[tokio::test]
-    async fn stored_offer_lookup_and_metadata_are_owner_scoped() {
-        let _admin = crate::test_support::required_test_admin_url();
-        let url = crate::test_support::database_url().await;
-        let (client, _db) = seeded(
-            &url,
-            r#"INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
-                 INSERT INTO threads
-                     (id, user_id, title, issues_remaining, status,
-                      queue_position, total_issues, reading_progress)
-                 VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
-                 INSERT INTO issues
-                     (id, thread_id, issue_number, status, created_at, position)
-                 VALUES (100, 10, '1', 'unread', now(), 1);
-                 UPDATE threads SET next_unread_issue_id = 100 WHERE id = 10;
-                 INSERT INTO events
-                     (user_id, type, selected_thread_id, die, result, issue_id,
-                      issue_number, context)
-                 VALUES (1, 'roll', 10, 6, 2, 100, '1',
-                         '{"roll_offer_key":"roll-offer-abc","snoozed_thread_id":7}'::json);"#,
-        )
-        .await;
-        let owner = AuthenticatedUser::for_test(1);
-        let other = AuthenticatedUser::for_test(2);
-
-        let stored = existing_offer(&client, owner, "roll-offer-abc")
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(stored.thread_id, 10);
-        assert_eq!(stored.die, 6);
-        assert_eq!(stored.result, 2);
-        assert_eq!(stored.issue_id, Some(100));
-        assert_eq!(stored.issue_number.as_deref(), Some("1"));
-        assert_eq!(stored.snoozed_thread_id, Some(7));
-        // An event written before the face sequence existed reconstructs the
-        // immediate direct landing from its stored result.
-        assert_eq!(stored.sequence.landings, vec![2]);
-        assert_eq!(stored.sequence.resolving_face, 2);
-        assert_eq!(stored.sequence.direct_face, 2);
-        assert!(existing_offer(&client, other, "roll-offer-abc")
-            .await
-            .unwrap()
-            .is_none());
-
-        let metadata = offer_metadata(&client, owner, 10, Vec::new())
-            .await
-            .unwrap();
-        assert_eq!(metadata.thread_id, 10);
-        assert_eq!(metadata.title, "Saga");
-        assert!(offer_metadata(&client, other, 10, Vec::new())
-            .await
-            .is_err());
-    }
-
-    #[tokio::test]
-    async fn offer_metadata_uses_canonical_display_position() {
-        let _admin = crate::test_support::required_test_admin_url();
-        let url = crate::test_support::database_url().await;
-        let (client, _db) = seeded(
-            &url,
-            r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
-                 INSERT INTO threads
-                     (id, user_id, title, issues_remaining, status, queue_position)
-                 VALUES (10, 1, 'Late', 0, 'active', 30),
-                        (11, 1, 'Early', 0, 'active', 10),
-                        (12, 1, 'Middle', 0, 'active', 20);"#,
-        )
-        .await;
-        let owner = AuthenticatedUser::for_test(1);
-
-        // Every thread is an evaluated candidate, so the canonical ranking is
-        // purely queue_position: Early -> 1, Middle -> 2, Late -> 3. The old
-        // code forwarded the raw stored positions (10/20/30) instead.
-        let late = offer_metadata(&client, owner, 10, vec![10, 11, 12])
-            .await
-            .unwrap();
-        assert_eq!(late.queue_position, 3);
-        let middle = offer_metadata(&client, owner, 12, vec![10, 11, 12])
-            .await
-            .unwrap();
-        assert_eq!(middle.queue_position, 2);
-        let early = offer_metadata(&client, owner, 11, vec![10, 11, 12])
-            .await
-            .unwrap();
-        assert_eq!(early.queue_position, 1);
-    }
-
-    #[tokio::test]
-    async fn offer_event_insert_binds_text_json_context() {
-        let _admin = crate::test_support::required_test_admin_url();
-        let url = crate::test_support::database_url().await;
-        let (client, _db) = seeded(
-            &url,
-            r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
-                 INSERT INTO sessions (id, user_id, start_die) VALUES (1, 1, 6);
-                 INSERT INTO threads
-                     (id, user_id, title, issues_remaining, status, queue_position)
-                 VALUES (10, 1, 'First', 1, 'active', 1);
-                 INSERT INTO issues
-                     (id, thread_id, issue_number, status, created_at, position)
-                 VALUES (100, 10, '1', 'unread', now(), 1);"#,
-        )
-        .await;
-        let context = json!({
-            "roll_offer_key": "roll-offer-0123456789",
-            "snoozed_thread_id": null,
-        })
-        .to_string();
-
-        // This is the production binding: a Rust String for a text parameter
-        // cast server-side by `$7::text::json`. The old direct JSON cast
-        // rejected the String and caused a 500.
-        // #3230: no session_id is bound to the event insert.
-        let row = client
-            .query_one(
-                OFFER_EVENT_INSERT,
-                &[
-                    &1i32,
-                    &10i32,
-                    &6i32,
-                    &1i32,
-                    &100i32,
-                    &Some("1".to_string()),
-                    &context,
-                ],
-            )
-            .await
-            .unwrap();
-        assert!(row.get::<_, i32>(0) > 0);
-    }
-
-    /// #3230: the offer event is the single durable record; a legacy
-    /// sessions row is inert and is never advanced.
-    #[tokio::test]
-    async fn persist_offer_writes_the_event_and_leaves_the_bridge_inert() {
-        let _admin = crate::test_support::required_test_admin_url();
-        let url = crate::test_support::database_url().await;
-        let (mut client, _db) = seeded(
-            &url,
-            r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
-                 INSERT INTO sessions (id, user_id, start_die) VALUES (1, 1, 6);
-                 INSERT INTO threads
-                     (id, user_id, title, issues_remaining, status, queue_position)
-                 VALUES (10, 1, 'First', 1, 'active', 1);
-                 INSERT INTO issues
-                     (id, thread_id, issue_number, status, created_at, position)
-                 VALUES (100, 10, '1', 'unread', now(), 1);"#,
-        )
-        .await;
-        let user = AuthenticatedUser::for_test(1);
-        let sequence = OfferSequence {
-            landings: vec![6, 2],
-            resolving_face: 2,
-            direct_face: 2,
-        };
-
-        let tx = client.transaction().await.unwrap();
-        let event_id = persist_offer(
-            &tx,
-            user,
-            OfferWrite {
-                thread_id: 10,
-                issue_id: 100,
-                issue_number: Some("1".to_string()),
-                die: 8,
-                result: 2,
-                idempotency_key: "test-offer-write-001",
-                snoozed_thread_id: Some(9),
-                sequence: &sequence,
-            },
-        )
-        .await
-        .unwrap();
-        tx.commit().await.unwrap();
-
-        let event = client
-            .query_one(
-                "SELECT type,user_id,session_id,selected_thread_id,die,result,
-                        issue_id,issue_number,context->>'roll_offer_key',
-                        context->>'snoozed_thread_id',context->'face_landings',
-                        context->>'resolving_face',context->>'direct_face'
-                 FROM events WHERE id=$1",
-                &[&event_id],
-            )
-            .await
-            .unwrap();
-        assert_eq!(event.get::<_, String>(0), "roll");
-        assert_eq!(event.get::<_, i32>(1), 1);
-        // #3230: events are keyed by operation/identity, never by reading
-        // session — session_id is NULL on new roll-offer events.
-        assert_eq!(event.get::<_, Option<i32>>(2), None);
-        assert_eq!(event.get::<_, i32>(3), 10);
-        assert_eq!(event.get::<_, i32>(4), 8);
-        assert_eq!(event.get::<_, i32>(5), 2);
-        assert_eq!(event.get::<_, i32>(6), 100);
-        assert_eq!(event.get::<_, String>(7), "1");
-        assert_eq!(event.get::<_, String>(8), "test-offer-write-001");
-        assert_eq!(event.get::<_, String>(9), "9");
-        assert_eq!(event.get::<_, serde_json::Value>(10), json!([6, 2]));
-        assert_eq!(event.get::<_, String>(11), "2");
-        assert_eq!(event.get::<_, String>(12), "2");
-
-        // The legacy bridge is inert storage: the offer never writes it.
-        let pending = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert!(pending.get::<_, Option<i32>>(0).is_none());
-        assert!(pending.get::<_, Option<i32>>(1).is_none());
-        // The event itself carries the pending offer for event-derived readers.
-        let tx = client.transaction().await.unwrap();
-        let derived = crate::reading_session_write::event_pending_offer(&tx, user)
-            .await
-            .unwrap();
-        tx.rollback().await.unwrap();
-        assert_eq!(derived, Some((10, Some(100))));
-
-        let stored = existing_offer(&client, user, "test-offer-write-001")
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(stored.thread_id, 10);
-        assert_eq!(stored.die, 8);
-        assert_eq!(stored.result, 2);
-        assert_eq!(stored.snoozed_thread_id, Some(9));
-        assert_eq!(stored.sequence, sequence);
-
-        // Regression from the retired v1 snooze route tests (#283): the offer
-        // writes exactly one roll event, for the replacement, never a phantom
-        // roll for the snoozed thread.
-        let rolls = client
-            .query_one(
-                "SELECT COUNT(*), COUNT(*) FILTER (WHERE selected_thread_id=9) FROM events",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(rolls.get::<_, i64>(0), 1);
-        assert_eq!(rolls.get::<_, i64>(1), 0);
-    }
-
-    #[tokio::test]
-    async fn stale_authenticated_queue_offer_returns_conflict_without_mutation() {
-        let _admin = crate::test_support::required_test_admin_url();
-        let state = crate::test_support::test_state(2)
-            .await
-            .expect("disposable PostgreSQL required");
-        let _guard = crate::test_support::reset_for_test(&state).await;
-        let url = crate::test_support::database_url().await;
-        let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
-            .await
-            .expect("disposable Postgres");
-        tokio::spawn(async move {
-            let _ = connection.await;
-        });
-        client
-            .batch_execute(
-                r#"INSERT INTO users (id, username) VALUES (1, 'route-reader');
-                 INSERT INTO threads
-                     (id, user_id, title, issues_remaining, status, queue_position)
-                 VALUES (8, 1, 'Eight', 1, 'active', 1);
-                 INSERT INTO issues
-                     (id, thread_id, issue_number, status, created_at, position)
-                 VALUES (80, 8, '1', 'unread', now(), 1);
-                 INSERT INTO sessions (id, user_id, start_die, pending_thread_id,
-                     pending_issue_id, pending_thread_updated_at)
-                 VALUES (1, 1, 6, 8, 80, now());"#,
-            )
-            .await
-            .expect("seed canonical schema");
-        // The seeded sessions row is inert legacy storage (#3230): its bridge
-        // pointer grants no pending offer, so the stale expected id conflicts
-        // against the event-derived pending (no offer events exist).
-
-        let app = router(state);
-        let token = jsonwebtoken::encode(
-            &jsonwebtoken::Header::default(),
-            &json!({
-                "sub": "route-reader",
-                "type": "access",
-                "jti": "stale-offer-route-token",
-            }),
-            &jsonwebtoken::EncodingKey::from_secret(
-                crate::test_support::TEST_JWT_SECRET.as_bytes(),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v2/roll/offer")
-                    .header("content-type", "application/json")
-                    .header("authorization", format!("Bearer {token}"))
-                    .header("cookie", "csrf_token=synthetic-test-csrf")
-                    .header("x-csrf-token", "synthetic-test-csrf")
-                    .body(Body::from(
-                        r#"{"idempotency_key":"roll-offer-stale-012345","expected_pending_thread_id":7}"#,
-                    ))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-
-        let pending: i32 = client
-            .query_one("SELECT pending_thread_id FROM sessions WHERE id = 1", &[])
-            .await
-            .unwrap()
-            .get(0);
-        let events: i64 = client
-            .query_one("SELECT count(*) FROM events WHERE user_id = 1", &[])
-            .await
-            .unwrap()
-            .get(0);
-        assert_eq!(pending, 8);
-        assert_eq!(events, 0);
-    }
-}
+mod tests;

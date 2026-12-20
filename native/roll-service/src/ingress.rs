@@ -157,8 +157,16 @@ async fn ingress_guard(request: Request, next: Next) -> Response {
 
 /// Dispatch one ingress request to the inner service router for `state`.
 pub async fn dispatch_with_state(state: Arc<AppState>, request: Request) -> Response {
-    let mut inner = crate::router(state);
-    let mut response = match inner.call(request).await {
+    dispatch_router(crate::router(state), request).await
+}
+
+/// Dispatch one request through an already-built inner router.
+///
+/// Building the application router registers every route family's Utoipa
+/// metadata, so the deployed shim caches it per process instead of paying that
+/// fixed cost on every request (#7495).
+pub async fn dispatch_router(mut router: axum::Router, request: Request) -> Response {
+    let mut response = match router.call(request).await {
         Ok(response) => response,
         Err(never) => match never {},
     };
@@ -267,5 +275,30 @@ where
             };
             StreamingUtils::process_response(response).await
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, routing::get};
+
+    /// The deployed shim caches the built router and hands each request to
+    /// `dispatch_router`; a reused router must still answer and mark runtime.
+    #[tokio::test]
+    async fn dispatch_router_reuses_a_built_router_for_every_request() {
+        let router = Router::new().route("/probe", get(|| async { "ok" }));
+        for _ in 0..2 {
+            let response = dispatch_router(
+                router.clone(),
+                Request::builder()
+                    .uri("/probe")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.headers()["x-comicpile-api-runtime"], "rust");
+        }
     }
 }
