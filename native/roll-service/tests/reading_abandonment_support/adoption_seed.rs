@@ -131,8 +131,13 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
         .await
         .unwrap()
         .get(0);
+    // Production commit records previous_skipped=false for entries it flipped
+    // from skipped=false (store/mod.rs: UPDATE ... WHERE skipped=false RETURNING
+    // id; INSERT ... previous_skipped SELECT ..., false). This seed entry was
+    // inserted as skipped=false above, matching that pre-abandonment state.
     conn.execute(
-        "INSERT INTO reading_abandonment_entries (operation_id, entry_id) VALUES ($1, $2)",
+        "INSERT INTO reading_abandonment_entries (operation_id, entry_id, previous_skipped) \
+         VALUES ($1, $2, false)",
         &[&op_id, &entry_id],
     )
     .await

@@ -257,7 +257,7 @@ pub async fn commit_abandonment(
     let outcome = store::commit(&transaction, user, list_id, &request).await?;
     transaction.commit().await.map_err(db::query_error)?;
     match outcome {
-        store::CommitOutcome::Reversible(operation) => Ok(Json(operation).into_response()),
+        store::CommitOutcome::Reversible(operation) => Ok(Json(*operation).into_response()),
         store::CommitOutcome::Discarded => Ok(StatusCode::NO_CONTENT.into_response()),
     }
 }

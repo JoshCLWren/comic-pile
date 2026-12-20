@@ -48,7 +48,7 @@ async fn preview_with_inputs(
 
 #[derive(Debug)]
 pub(crate) enum CommitOutcome {
-    Reversible(AbandonmentOperation),
+    Reversible(Box<AbandonmentOperation>),
     Discarded,
 }
 
@@ -76,7 +76,7 @@ pub(crate) async fn commit(
             if existing.mode == request.mode && existing.anchor_issue_id == request.anchor_issue_id
             {
                 existing.idempotent = true;
-                return Ok(CommitOutcome::Reversible(existing));
+                return Ok(CommitOutcome::Reversible(Box::new(existing)));
             }
         }
     }
@@ -101,9 +101,9 @@ pub(crate) async fn commit(
     if let Some(operation_id) =
         existing_operation(tx, user.id(), list_id, &scope.scope_hash).await?
     {
-        return Ok(CommitOutcome::Reversible(
+        return Ok(CommitOutcome::Reversible(Box::new(
             load_operation(tx, user.id(), list_id, operation_id, true).await?,
-        ));
+        )));
     }
 
     let before = option_inputs::validated_contained(inputs)?;
@@ -315,9 +315,9 @@ pub(crate) async fn commit(
     // Skipping the last strict member can reactivate natural-series edges.
     // Reject newly cyclic edges before exposing the exclusion or its receipt.
     crate::stop_reading_support::validate_transition_and_refresh_blocked(tx, user, &before).await?;
-    Ok(CommitOutcome::Reversible(
+    Ok(CommitOutcome::Reversible(Box::new(
         load_operation(tx, user.id(), list_id, operation_id, false).await?,
-    ))
+    )))
 }
 
 /// Restore one committed abandonment. Caller holds the queue advisory lock.
