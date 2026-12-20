@@ -337,7 +337,16 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // fails. The page stays on Roll and keeps series 2: the stale read still
     // names series 1 pending and must not reopen it.
     fireEvent.click(screen.getByTestId('reroll-offer'))
-    expect(screen.getByTestId('roll-reroll-die')).toBeInTheDocument()
+    // One die renderer, on the full stage, not a second overlay die.
+    expect(document.querySelectorAll('[data-testid="main-die-3d"]')).toHaveLength(1)
+    expect(screen.queryByTestId('roll-reroll-die')).not.toBeInTheDocument()
+    expect(screen.getByTestId('roll-stage')).toContainElement(screen.getByTestId('main-die-3d'))
+    // Roll again plays on the first roll's stage (#7494): the old result stays
+    // mounted but hidden and inert, and the full-size stage holds the die.
+    const rateStage = screen.getByTestId('roll-rate-stage')
+    expect(rateStage).toHaveAttribute('hidden')
+    expect(rateStage).toHaveAttribute('inert')
+    expect(screen.getByTestId('roll-stage')).toBeVisible()
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Series 1')
     expect(screen.getByTestId('reroll-offer')).toBeDisabled()
     expect(screen.getByTestId('main-die-3d')).toHaveAttribute('aria-busy', 'true')
