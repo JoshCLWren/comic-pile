@@ -15030,153 +15030,6 @@
         ],
         "type": "object"
       },
-      "ReleaseSyncRun": {
-        "description": "Latest scheduled release-sync run, exposed inside `GET /api/v2/releases/sync/status`.",
-        "properties": {
-          "checked_sources": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "conflicts": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "created_issues": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "deferred_sources": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "duration_ms": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "enabled_sources": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "excluded_issues": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "excluded_sources": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "failed_sources": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "failures": {
-            "items": {
-              "$ref": "#/components/schemas/SourceSyncFailure"
-            },
-            "type": "array"
-          },
-          "finished_at": {
-            "type": "string"
-          },
-          "future_skips": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "issue_failures": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "issues_checked": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "reused_issues": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "skipped_sources": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "started_at": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "successful_sources": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "total_sources": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "truncated": {
-            "type": "boolean"
-          },
-          "unknown_date_skips": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "user_failures": {
-            "items": {
-              "$ref": "#/components/schemas/ScheduledUserFailure"
-            },
-            "type": "array"
-          },
-          "users_deferred": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "users_failed": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "users_processed": {
-            "format": "int32",
-            "type": "integer"
-          },
-          "users_total": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "started_at",
-          "finished_at",
-          "status",
-          "success",
-          "users_total",
-          "users_processed",
-          "users_failed",
-          "users_deferred",
-          "truncated",
-          "duration_ms",
-          "total_sources",
-          "enabled_sources",
-          "checked_sources",
-          "successful_sources",
-          "failed_sources",
-          "issues_checked",
-          "created_issues",
-          "reused_issues",
-          "future_skips",
-          "unknown_date_skips",
-          "conflicts",
-          "issue_failures",
-          "excluded_sources",
-          "skipped_sources",
-          "excluded_issues",
-          "deferred_sources",
-          "failures",
-          "user_failures"
-        ],
-        "type": "object"
-      },
       "ReplaceIdentityRequest": {
         "description": "Python `ReplaceIdentityRequest` (`reason` `max_length=500`).",
         "properties": {
@@ -16204,23 +16057,6 @@
           "include_tags",
           "exclude_tags",
           "active"
-        ],
-        "type": "object"
-      },
-      "ScheduledUserFailure": {
-        "description": "One owner whose sync failed during a scheduled run.",
-        "properties": {
-          "error": {
-            "type": "string"
-          },
-          "user_id": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "user_id",
-          "error"
         ],
         "type": "object"
       },
@@ -17532,17 +17368,6 @@
           "enabled_sources": {
             "format": "int64",
             "type": "integer"
-          },
-          "last_run": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ReleaseSyncRun",
-                "description": "Newest scheduled cron run, or `null` before the first recorded run."
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "sources": {
             "items": {

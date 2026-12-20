@@ -212,31 +212,18 @@ same full report in the body, so the Vercel Cron page shows it as failed.
 
 ### Observability
 
-Every run writes evidence to the runtime log and one durable
-`release_sync_runs` row, so the outcome is readable after Vercel's one-hour
-log window:
+Every run writes evidence to the runtime log:
 
-- one `release sync cron run` INFO line per scheduled invocation (status,
-  owner counts, checked/failed/deferred sources, created/reused issues,
-  future and unknown-date skips, truncation, duration), including
-  `already_running` invocations;
+- one `release sync cron run` INFO line per scheduled run (status, owners,
+  failed and deferred sources, created issues, duration);
 - one `release sync user report` INFO line per owner, for both the cron
   (`trigger=cron`) and the in-app manual sync (`trigger=manual`);
 - one `release sync source failed` WARN line per failed source, with its
-  source, thread and volume ids and the error text;
-- one `release_sync_runs` row per cron invocation with `started_at`,
-  `finished_at`, `status`, the summary counts, and the failures as JSON.
-  `GET /api/v2/releases/sync/status` returns the newest row as `last_run`
-  (`null` before the first run).
+  source, thread and volume ids and the error text.
 
 Logs and responses never include `CRON_SECRET`, `COMICVINE_API_KEY`, the
 database URL, or provider raw secrets. The response is marked
 `Cache-Control: no-store`.
-
-`db::checkout` probes a pooled socket before the cron's first statement, so a
-backend that Neon closed while idle is discarded and replaced before the run
-starts; `native/roll-service/tests/release_sync_cron_pool_recovery.rs`
-covers this cron path.
 
 Each source's `last_synced_at` is written in the same transaction as the
 issues it adopts, so a stamp always means that source's work committed.

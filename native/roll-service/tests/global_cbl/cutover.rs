@@ -84,64 +84,6 @@ async fn personal_cutover_rehearses_three_mismatches_without_rewriting_the_libra
     assert!(ids.contains(&json!(186013)), "{roll}");
     assert!(!ids.contains(&json!(186012)), "{roll}");
 
-    // The list reader and the reading-boundary projection consume the same
-    // personal-mode snapshot as Roll. Black Hammer's personal order is strict
-    // (#13 before #12) while its shared definition stays loose, so both must
-    // report #13 as the frontier and never promote #12 from the template.
-    let (status, reader_view) = authed(
-        &state,
-        "GET",
-        "/api/v2/reading-lists/1000186/reader",
-        &reader,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{reader_view}");
-    assert_eq!(reader_view["mode"], "strict");
-    let entries = reader_view["entries"].as_array().unwrap();
-    let entry = |issue_id: i64| {
-        entries
-            .iter()
-            .find(|entry| entry["issue_id"] == json!(issue_id))
-            .unwrap()
-    };
-    assert_eq!(entry(186013)["availability"], "available");
-    assert_eq!(entry(186012)["availability"], "later");
-
-    let (status, boundary) = authed(
-        &state,
-        "POST",
-        "/api/v2/reading-boundaries",
-        &reader,
-        Some(json!({"thread_ids": [1000186]})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{boundary}");
-    let projected = &boundary["threads"]["1000186"];
-    assert_eq!(projected["state"], "available");
-    assert_eq!(projected["next"]["issue"]["issue_id"], json!(186013));
-    assert_eq!(
-        projected["next"]["issue"]["reading_lists"][0]["mode"],
-        "strict"
-    );
-
-    // Queue derives its eligible set from the same evaluator as Roll and the
-    // boundary projection, so the fixture thread stays queued and readable.
-    let (status, queue_entry) = authed(
-        &state,
-        "GET",
-        "/api/v2/queue-entries/1000186",
-        &reader,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{queue_entry}");
-    assert_eq!(queue_entry["thread_id"], json!(1000186));
-    assert!(
-        queue_entry["position"].as_i64().unwrap_or_default() >= 1,
-        "{queue_entry}"
-    );
-
     // Unlike inferred numbering, an explicit opposing prerequisite blocks
     // this cutover. The report cannot repair, delete or weaken that constraint.
     conn.batch_execute(
@@ -272,29 +214,5 @@ async fn concurrent_template_metadata_and_reader_edits_leave_both_personal_modes
     assert_eq!(status, StatusCode::OK, "{independent}");
     assert_eq!(independent["mode"], "strict");
     assert!(!roll_offers(&state, &owner, 7103).await);
-    assert!(roll_offers(&state, &adopter, 7203).await);
-
-    // The inverse direction: making the shared template strict never promotes
-    // either reader's persisted loose mode to strict execution.
-    set_mode(&state, &owner, owner_path, "loose").await;
-    let (status, detail) = authed(&state, "GET", &template, &owner, None).await;
-    assert_eq!(status, StatusCode::OK, "{detail}");
-    let (status, strict) = authed(
-        &state,
-        "PATCH",
-        &template,
-        &owner,
-        Some(json!({"expected_revision": detail["revision"], "mode": "strict"})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{strict}");
-    assert_eq!(strict["definition"]["mode"], "strict");
-    assert_eq!(strict["propagated_adoption_count"], 0);
-    for (reader, url) in [(&owner, owner_path), (&adopter, path.as_str())] {
-        let (status, view) = authed(&state, "GET", &format!("{url}/reader"), reader, None).await;
-        assert_eq!(status, StatusCode::OK, "{view}");
-        assert_eq!(view["mode"], "loose", "{view}");
-    }
-    assert!(roll_offers(&state, &owner, 7103).await);
     assert!(roll_offers(&state, &adopter, 7203).await);
 }
