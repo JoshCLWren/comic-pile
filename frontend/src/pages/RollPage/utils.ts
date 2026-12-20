@@ -5,8 +5,10 @@ import type { RatingThread, ThreadMetadata } from './types'
 
 export const RATING_THRESHOLD = 4.0
 
-export function computePredictedDie(currentDie: number, rating: number): number {
+export function computePredictedDie(currentDie: number, rating: number | null): number {
   const die = currentDie || 6
+  // No picked rating yet: the die readout must not promise a move (#7506).
+  if (rating === null) return die
   const idx = DICE_LADDER.indexOf(die)
   if (rating >= RATING_THRESHOLD) {
     return idx > 0 ? DICE_LADDER[idx - 1] : DICE_LADDER[0]
@@ -68,7 +70,8 @@ export function buildRatingThread(
   return null
 }
 
-export function getRatingColorClass(rating: number): string {
+export function getRatingColorClass(rating: number | null): string {
+  if (rating === null) return 'text-[var(--theme-text-muted)]'
   if (rating < 2.0) return 'text-[var(--theme-danger)]'
   if (rating < 3.0) return 'text-[var(--theme-warning)]'
   if (rating < RATING_THRESHOLD) return 'text-[var(--theme-comic-accent)]'

@@ -472,3 +472,25 @@
     transform: rotate(360deg);
   }
 }
+
+/*
+ * An unpicked rating (#7506): the range still holds a keyboard seed at the
+ * reader's liked line, but nothing is shown as chosen until they move it.
+ */
+.rating-slider[data-empty='true']::-webkit-slider-thumb {
+  opacity: 0;
+}
+
+.rating-slider[data-empty='true']::-moz-range-thumb {
+  opacity: 0;
+}
+
+.rating-slider[data-empty='true']::-moz-range-progress {
+  background: var(--theme-border);
+}
+
+.rating-slider[data-empty='true']:focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
