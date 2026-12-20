@@ -219,6 +219,7 @@ async fn backfill_copies_the_legacy_matching_rules_and_is_rerunnable() {
     let (state, _db) = seeded_state(
         r#"
         INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
+        INSERT INTO threads (id, user_id, title, issues_remaining, status, queue_position, total_issues, reading_progress) VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%'), (11, 1, 'Paper Girls', 3, 'active', 2, 12, '25%');
         -- Snooze 10 matches offer-tie. Candidates: 19 (older), 20 and 21 (same
         -- timestamp; the DISTINCT ON tie-break takes the highest id), 22 (after
         -- the snooze: excluded), 23 (same key, other owner: excluded).
@@ -449,6 +450,7 @@ async fn activity_page_at_scale_does_not_scan_rolls_per_snooze() {
     let (state, _db) = seeded_state(
         r#"
         INSERT INTO users (id, username) VALUES (1, 'reader');
+        INSERT INTO threads (id, user_id, title, issues_remaining, status, queue_position, total_issues, reading_progress) VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
         INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, context)
         SELECT 100000 + g, 'roll',
                '2026-11-01 00:00:00+00'::timestamptz + (g || ' seconds')::interval,
