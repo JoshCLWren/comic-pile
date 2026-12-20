@@ -318,7 +318,7 @@ describe('RollPage parent handlers', () => {
   it('executes pool actions, roll recovery, and modal callbacks', async () => {
     const user = userEvent.setup()
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await pickRollMoreAction(user, 'Pick manually')
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
@@ -342,7 +342,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     manualLookupEmpty = true
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await pickRollMoreAction(user, 'Pick manually')
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
@@ -361,7 +361,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     manualLookupEmpty = true
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await pickRollMoreAction(user, 'Pick manually')
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
@@ -373,7 +373,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: /start tracking/i }))
     // Completing setup tracking closes the manual panel back to the idle pool.
     await waitFor(() => expect(screen.queryByTestId('direct-read-issue-panel')).not.toBeInTheDocument())
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument()
     expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument()
     expect(transport.calls('POST /api/v2/threads/1/issues').length).toBeGreaterThan(0)
   })
@@ -382,7 +382,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     manualLookupEmpty = true
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await pickRollMoreAction(user, 'Pick manually')
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
@@ -399,7 +399,7 @@ describe('RollPage parent handlers', () => {
     writeRollSnoozes([99])
     extraThreads = [{ id: 99, title: 'Snoozed Saga', status: 'active' }]
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await pickRollMoreAction(user, 'Pick manually')
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
@@ -411,7 +411,7 @@ describe('RollPage parent handlers', () => {
   it('gates the whole-queue shuffle behind a cancelable confirmation (#3261)', async () => {
     const user = userEvent.setup()
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await pickRollMoreAction(user, 'Shuffle queue')
     const dialog = await screen.findByTestId('shuffle-queue-dialog')
     expect(within(dialog).getByRole('heading', { name: 'Shuffle Queue' })).toBeInTheDocument()
@@ -473,17 +473,17 @@ describe('RollPage parent handlers', () => {
   it('cleans up an in-flight roll and renders manual-die state', async () => {
     servedDie = 4
     const { unmount } = renderRollPage()
-    const die = await screen.findByRole('button', { name: 'Roll the dice' })
+    const die = await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     fireEvent.click(die); fireEvent.click(die)
     unmount()
     currentUnmount = null
-    expect(screen.queryByRole('button', { name: 'Roll the dice' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).not.toBeInTheDocument()
   })
 
   it('manual picker opens an issue card without overriding Roll and a pending Roll still rates normally', async () => {
     const user = userEvent.setup()
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await pickRollMoreAction(user, 'Pick manually')
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
@@ -494,7 +494,7 @@ describe('RollPage parent handlers', () => {
     enterPendingRating()
     await waitRating()
     await user.click(screen.getByTestId('cancel-roll'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument())
   })
 
   it('returns from an unrelated manual pick to the existing pending rating without a Roll mutation', async () => {
@@ -572,7 +572,7 @@ describe('RollPage parent handlers', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     shuffleFails = true; patchFail = true; offerMode = 'fail'; rateFails = true
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).not.toBeDisabled())
     await user.click(await screen.findByRole('button', { name: 'More Roll actions' }, { timeout: 4000 }))
     await user.click(await screen.findByRole('menuitem', { name: 'Shuffle queue' }))
@@ -601,7 +601,7 @@ describe('RollPage parent handlers', () => {
     // Cancel clears the browser selection locally (#6493): no server write
     // rides along with it, and the cleared store stops hydration reopening.
     await user.click(screen.getByTestId('cancel-roll'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument())
     expect(readRollPendingSelection(null)).toBeNull()
     expect(rateCalls()).toEqual([])
     await pickRollMoreAction(user, 'Pick manually')
@@ -617,12 +617,12 @@ describe('RollPage parent handlers', () => {
     offerMode = 'fail'
     fireEvent.click(await waitForRollReady())
     await waitFor(() => expect(offers()).toHaveLength(1), { timeout: 4000 })
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument()
     remount()
     offerMode = 'conflict'
     fireEvent.click(await waitForRollReady())
     await waitFor(() => expect(offers()).toHaveLength(2), { timeout: 4000 })
-    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument()
     // 409 recovery: the authoritative last roll names the pending offer, so
     // the page reopens it into the rating view instead of staying idle.
     lastRoll = { thread_id: 1, issue_id: 101, issue_number: '1', result: 4, die: 6, rolled_at: '2026-12-12T00:00:00Z' }
@@ -689,7 +689,7 @@ describe('RollPage parent handlers', () => {
     expect(offers().length).toBeGreaterThanOrEqual(2)
     // Unsnooze from the pool restores through the native endpoint.
     await user.click(screen.getByTestId('cancel-roll'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument())
     writeRollSnoozes([1])
     remount()
     await openCandidates()
@@ -712,7 +712,7 @@ describe('RollPage parent handlers', () => {
     await waitRating()
     setRating('1'); setRating('5')
     await user.click(screen.getByTestId('cancel-roll'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument())
     servedDie = 20
     queryClient.setQueryData(queryKeys.roll.dieState(), { die: 20, ladder: LADDER, default_die: 6, last_roll: null })
     remount()
@@ -729,7 +729,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     writeRollSnoozes([1])
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await user.click(await screen.findByRole('button', { name: /snoozed \(\d+\)/i }))
     await user.click(await screen.findByRole('button', { name: /unsnooze this comic/i }, { timeout: 4000 }))
     await waitFor(() => expect(transport.calls('POST /api/v2/roll/unsnooze')).toHaveLength(1))
@@ -755,13 +755,13 @@ describe('RollPage parent handlers', () => {
   it('renders safely while the thread list is unavailable', async () => {
     threadsFails = true
     renderRollPage()
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument()
   })
 
   it('manual Read Now never calls a retired manual override or enters automatic rating mode', async () => {
     const user = userEvent.setup()
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await pickRollMoreAction(user, 'Pick manually')
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
@@ -791,7 +791,7 @@ describe('RollPage parent handlers', () => {
       { id: 2, title: 'Blocked', issueId: 201 },
     ]
     renderRollPage()
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument()
     expect(transport.calls('POST /api/v2/threads:explainEligibility')).toEqual([])
     expect(screen.queryByText(/Read the prerequisite first/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'read stale' })).not.toBeInTheDocument()
@@ -966,7 +966,7 @@ describe('RollPage parent handlers', () => {
   it('manual Read Now avoids all migration and automatic Roll eligibility prerequisites', async () => {
     const user = userEvent.setup()
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await pickRollMoreAction(user, 'Pick manually')
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
@@ -1019,7 +1019,7 @@ describe('RollPage parent handlers', () => {
     enterPendingRating()
     await waitRating()
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument())
     // A committed save anchors instantly so the first visible Roll frame is
     // already settled (#7301); dismissals below keep the smooth return.
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
@@ -1041,7 +1041,7 @@ describe('RollPage parent handlers', () => {
     )
     expect(offers()).toHaveLength(1)
     await userEvent.setup().click(screen.getByTestId('cancel-roll'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument())
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
     scrollIntoView.mockRestore()
   })
@@ -1052,7 +1052,7 @@ describe('RollPage parent handlers', () => {
     enterPendingRating()
     await waitFor(() => expect(screen.getByTestId('cancel-roll')).toBeInTheDocument())
     await userEvent.setup().click(screen.getByTestId('cancel-roll'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument())
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
     scrollIntoView.mockRestore()
   })
@@ -1062,7 +1062,7 @@ describe('RollPage parent handlers', () => {
     const user = userEvent.setup()
     shuffleFails = true
     renderRollPage()
-    await screen.findByRole('button', { name: 'Roll the dice' })
+    await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     await screen.findByRole('button', { name: /^current die d6$/i })
     await waitFor(() => expect(screen.getByTestId('roll-candidates-trigger')).not.toBeDisabled())
     await user.click(await screen.findByRole('button', { name: 'More Roll actions' }, { timeout: 4000 }))
@@ -1070,7 +1070,7 @@ describe('RollPage parent handlers', () => {
     await user.click(await screen.findByTestId('confirm-shuffle-queue'))
     await waitFor(() => expect(screen.getByTestId('shuffle-queue-error')).toHaveTextContent(/shuffle/i))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument()
     patchFail = true
     await openCandidateActions(user, 'Saga')
     await user.click(screen.getByRole('button', { name: /move to front/i }))
@@ -1111,7 +1111,7 @@ describe('RollPage parent handlers', () => {
     offerMode = 'conflict'
     lastRoll = { thread_id: 1, issue_id: 11, issue_number: '4', result: 3, die: 6, rolled_at: '2026-12-12T00:00:00Z' }
     remount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll the dice' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ }))
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(), { timeout: 4000 })
   })
 
@@ -1139,7 +1139,7 @@ describe('RollPage parent handlers', () => {
     ]
     extraThreads = [{ id: 2, title: 'Blocked', status: 'active' }]
     renderRollPage()
-    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument()
     expect(transport.calls('POST /api/v2/threads:explainEligibility')).toEqual([])
     expect(screen.queryByText(/series waiting for earlier issues/i)).not.toBeInTheDocument()
   })

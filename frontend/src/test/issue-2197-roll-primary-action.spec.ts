@@ -34,7 +34,7 @@ test.describe('Roll primary-action hierarchy (#2197, #5981)', () => {
     const die = page.locator('#main-die-3d')
     await expect(die).toBeVisible()
     await expect(die).toHaveAttribute('title', 'Click to roll')
-    await expect(die).toHaveAccessibleName('Roll the dice')
+    await expect(die).toHaveAccessibleName(/^Roll the d(?:4|6|8|10|12|20)$/)
 
     // No parallel BEGIN / ROLL CTA may own the happy path.
     await expect(page.getByRole('button', { name: /^begin$/i })).toHaveCount(0)

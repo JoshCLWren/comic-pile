@@ -438,7 +438,7 @@ describe('#4276 Roll and Queue request budget', () => {
 
     const roll = app.ledger.mark()
     await app.perform('roll the dice', () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ }))
     })
     await app.settle()
     expect(app.rows(app.ledger.since(roll))).toEqual(['POST /api/v2/roll/offer x1'])
