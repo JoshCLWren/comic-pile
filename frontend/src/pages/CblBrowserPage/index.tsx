@@ -311,7 +311,7 @@ export default function CblBrowserPage() {
         </button>
       </form>
       {discover && <IncludeMineToggle checked={includeMine} disabled={isCommitting} onChange={toggleIncludeMine} />}
-      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} embedded />}
+      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} onIncludeMine={() => toggleIncludeMine(true)} embedded />}
 
       {deepLinkedListId !== null ? (
         <div className="space-y-4">

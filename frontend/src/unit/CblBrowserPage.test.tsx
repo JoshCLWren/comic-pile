@@ -305,7 +305,7 @@ describe('CblBrowserPage catalog', () => {
     })
     expect(screen.getByText('Loading matching source lists…')).toBeInTheDocument()
     // The banner names the query once; the loading line does not repeat it.
-    expect(screen.getAllByText(/Searching every shared CBL for “Batman”/)).toHaveLength(1)
+    expect(screen.getAllByText(/Searching all shared reading lists for “Batman”/)).toHaveLength(1)
     expect(screen.queryByTestId('cbl-browse-results')).not.toBeInTheDocument()
 
     await act(async () => {
