@@ -6,6 +6,7 @@ import {
   type RotationVector,
 } from '../components/diceThrowMotion'
 import {
+  THROW_CONTACT_PROGRESS,
   computeThrowSpatialBounds,
   impactAngularTime,
   createThrowSpatialLanding,
@@ -140,6 +141,17 @@ describe('denomination-aware spatial throw launch (#7364)', () => {
     expect(angularTail).toBeLessThan(5)
     for (let elapsed = 1; elapsed <= duration; elapsed++) {
       expect(impactAngularTime(elapsed, duration)).toBeGreaterThan(impactAngularTime(elapsed - 1, duration))
+    }
+  })
+
+  it('slows the turn at the strike and again into the settle (#7414)', () => {
+    for (const duration of [120, 208, 380]) {
+      const contact = duration * THROW_CONTACT_PROGRESS
+      const rate = (at: number) => (impactAngularTime(at + 0.5, duration) - impactAngularTime(at - 0.5, duration))
+      // Half the turn is done at the strike, then the rate drops and keeps falling.
+      expect(impactAngularTime(contact, duration) / duration).toBeCloseTo(0.5, 9)
+      expect(rate(contact + 1)).toBeLessThan(0.8 * rate(contact - 1))
+      expect(rate(duration - 1)).toBeLessThan(0.3 * rate(contact - 1))
     }
   })
 

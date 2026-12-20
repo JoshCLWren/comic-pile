@@ -66,12 +66,10 @@ describe('Dice3D throw bounce (#7414)', () => {
           const rebound = (landing[apex].center - landing[contact].center) / phase.restHeight
           expect(rebound).toBeGreaterThan(0.06)
 
-          // Slowdown: the die turns slower after the strike, and slower again after the rebound.
+          // Slowdown: after the rebound the die turns far slower than it did into the strike.
           const before = turnRate(landing, phase.scheduledContact - 3.5 * FRAME_MS, phase.scheduledContact - 0.25 * FRAME_MS)
-          const after = turnRate(landing, phase.scheduledContact + 0.25 * FRAME_MS, phase.scheduledContact + 3.5 * FRAME_MS)
           const tail = turnRate(landing, landing[apex].at, landing[settled].at)
-          expect(after).toBeLessThan(before)
-          expect(tail).toBeLessThan(0.6 * before)
+          expect(tail).toBeLessThan(0.4 * before)
 
           // No snap: the last step into the face is the smallest step after the strike.
           const steps = landing.slice(contact + 1).map((frame, i) => turnBetween(landing[contact + i], frame))
