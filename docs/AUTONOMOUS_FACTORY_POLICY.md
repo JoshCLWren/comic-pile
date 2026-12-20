@@ -91,7 +91,7 @@ Deterministic policy remains authoritative and owns every hard constraint:
 - WIP and review-backlog limits continue to block *new issue/PR creation*; they do
   not authorize starting work behind that block, and they do not prevent ranking
   existing completion work.
-- Leases, review independence, dependencies, CI on the current commit, semantic review, and
+- Claims, review independence, dependencies, CI on the current commit, semantic review, and
   provider/spend limits are unchanged.
 - The model sees only trusted normalized metadata (stage, priority, merge state,
   age, linked issue, current-commit reference) for completion actions. Issue
@@ -164,7 +164,7 @@ incidents still bypass a full budget.
 
 A model with three attempts and no success for `ci-repair` or `merge-conflict`
 is proven bad for that action only; it stays eligible for the actions it does
-complete. CI on the current commit, independent review, leases, and the checks required before merge are
+complete. CI on the current commit, independent review, claims, and the checks required before merge are
 unchanged.
 
 A substantive implementation PR changes product behavior, correctness, performance, architecture, deployment behavior, data, or meaningful automated coverage required by its issue. Comments, labels, reviews, PR metadata, help text, and optional test embellishment do not count toward this floor.
@@ -470,7 +470,7 @@ Rules:
   compare-and-swap, so a claim landing in the final read-to-write interval
   remains a residual race.
 - A contributor PR, Josh-authored manual PR, or local factory PR follows the same review,
-  repair handoff, CI on the current commit, and merge-drain stages. Branches named
+  repair handoff, CI on the current commit, and serialized merge steps. Branches named
   `local/*`, `agent/*`, and `chatgpt/*` are eligible when registered in the factory label system with
   the `factory` label. The controller checks the PR's verified GitHub author and current
   commit for the local `Model:` trailer; missing trailers on verified
@@ -548,7 +548,7 @@ Rules:
 - Fork CI runs on `pull_request` with read-only credentials and no registry
   publishing. Metadata-only `pull_request_target` workflows use trusted default
   branch code and never execute the fork checkout with their write token.
-  Enrollment does not attest provenance, approve code, or bypass the checks required for the current commit.
+  Registering the PR in the factory label system does not attest provenance, approve code, or bypass the checks required for the current commit.
 
 - Fixed-model push and PR creation use `PR_REBASE_TOKEN` unless the worker has a
   fully configured App. Worker 48 uses its Mark Cordova App when its mapping and
@@ -770,7 +770,7 @@ assuming the account is available.
 
 ## External scheduled-factory heartbeat
 
-The former registry issue #1093 is retired as factory heartbeat/registry infrastructure (2026-11-16). GitHub refuses new comments on threads with more than 2,500 comments, and GitHub comments must not be operational infrastructure. No worker, workflow, or controller may read, create, or update #1093 comments. Worker lifecycle (started/exit) is written to the factory state database by the run workflow's trusted jobs, and attempt outcomes, model health, failover and transitions are persisted there from the trusted Actions job log. The factory database and those job logs are authoritative. Current callers use Turso; the one-time Factory database Migrate workflow can copy legacy Neon state. Issue #1093 and the bridge supervisor's alert issue remain protected and non-executable: workers must never claim, implement, label, or close them.
+The former registry issue #1093 is retired as factory heartbeat/registry infrastructure (2026-11-16). GitHub refuses new comments on threads with more than 2,500 comments, and GitHub comments must not be operational infrastructure. No worker, workflow, or controller may read, create, or update #1093 comments. Worker lifecycle (started/exit) is written to the factory state database by the run workflow's trusted jobs, and attempt outcomes, model health, failover and transitions are persisted there from the trusted Actions job log. The factory database and those job logs are authoritative. Current callers use Turso; the one-time Factory Store Migrate workflow can copy legacy Neon state. Issue #1093 and the bridge supervisor's alert issue remain protected and non-executable: workers must never claim, implement, label, or close them.
 
 Heartbeat telemetry never counts as substantive progress, never satisfies a valid heartbeat outcome while executable work exists, never outranks executable product work, never extends a claim, and never justifies ending a run early. The external bridge supervisor may report missing or stuck heartbeats, but only Josh or an interactive session acting on his direct instruction may change a scheduled task.
 

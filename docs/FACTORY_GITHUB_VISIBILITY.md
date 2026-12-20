@@ -115,7 +115,7 @@ Independent reviewers should submit formal `APPROVE` or `REQUEST_CHANGES` review
 
 ## Active heartbeat monitoring
 
-Issue [#1093](https://github.com/JoshCLWren/comic-pile/issues/1093) is retired as the heartbeat/registry: factories never read or write its comments. Active worker identities and capacity are derived from the provider/worker-number registry at runtime; there is no committed expected-worker JSON or static model roster. Worker lifecycle and terminal outcomes are written to the factory state database by trusted workflow jobs and logs. Current callers use Turso; the one-time Factory database Migrate workflow can copy legacy Neon state. <!-- docs-path-check: ignore -->
+Issue [#1093](https://github.com/JoshCLWren/comic-pile/issues/1093) is retired as the heartbeat/registry: factories never read or write its comments. Active worker identities and capacity are derived from the provider/worker-number registry at runtime; there is no committed expected-worker JSON or static model roster. Worker lifecycle and terminal outcomes are written to the factory state database by trusted workflow jobs and logs. Current callers use Turso; the one-time Factory Store Migrate workflow can copy legacy Neon state. <!-- docs-path-check: ignore -->
 
 `.github/workflows/fixed-model-factory-dispatch-recovery.yml` runs hourly at minute 37 (`37 * * * *`). It records per-worker freshness, last heartbeat timestamp, last run, and the latest classified runtime outcome in the job summary and the `factory-heartbeat-health` JSON artifact. The generated GitHub Pages fleet scoreboard uses the same observations. At 20 minutes an observation becomes stale; missing heartbeats are reported separately. One fresh worker cannot hide stale peers in these diagnostics.
 
@@ -123,7 +123,7 @@ Freshness and provider availability are separate. Weekly quota exhaustion is leg
 
 ## Historical disabled ChatGPT heartbeat schedules
 
-Issue [#1093](https://github.com/JoshCLWren/comic-pile/issues/1093) is a retired registry and remains non-executable. Factories must never claim, implement, label, close, or comment on it or the watchdog's alert issue.
+Issue [#1093](https://github.com/JoshCLWren/comic-pile/issues/1093) is a retired registry and remains non-executable. Factories must never claim, implement, label, close, or comment on it or the bridge supervisor's alert issue.
 
 The five legacy ChatGPT schedules are disabled. Their permanent comments are historical records, excluded from active monitoring. The former heartbeat format and comment IDs are retained for provenance:
 
