@@ -33,6 +33,7 @@ mod build_module_scan;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
 mod build_route_scan;
+use build_route_scan::{is_valid_family_name, normalized_family_name};
 
 fn main() {
     let routes_dir = Path::new("src/routes");
@@ -50,7 +51,7 @@ fn main() {
             let family = name.trim_end_matches(".rs").to_string();
             let path = crate_root.join(routes_dir).join(&name);
             assert!(
-                build_route_scan::is_valid_family_name(&family),
+                is_valid_family_name(&family),
                 "route family file {} has stem `{family}`, which is not a \
                  valid Rust module identifier under the ASCII/r#ASCII \
                  family-name contract (see is_valid_family_name)",
@@ -108,7 +109,7 @@ fn main() {
     // same `pub(crate) mod` twice.
     let mut seen_normalized: BTreeMap<&str, &str> = BTreeMap::new();
     for (family, _, _, _, _) in &families {
-        let normalized = build_route_scan::normalized_family_name(family);
+        let normalized = normalized_family_name(family);
         if let Some(previous) = seen_normalized.get(normalized) {
             panic!(
                 "route family files with stems `{previous}` and `{family}` both \
