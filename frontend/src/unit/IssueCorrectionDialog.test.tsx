@@ -560,5 +560,4 @@ describe('IssueCorrectionDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Increase issue number' }))
     expect(input).toHaveValue('999')
   })
-
 })
