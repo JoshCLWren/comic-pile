@@ -10,8 +10,12 @@ const isCI = !!process.env.CI;
 // every UI pull request attaches video at 390px and 1440px). Any other value,
 // including a typo, falls back to the default so the scheduled run cannot
 // silently start recording every test.
-const videoMode =
-  process.env.PLAYWRIGHT_VIDEO_MODE === 'always' ? 'always' : 'retain-on-failure';
+//
+// Playwright's always-record value is `on` (VideoMode). It does not validate
+// the string at runtime, so an unknown value such as `always` records no video
+// at all and the evidence upload then fails on an empty glob.
+const videoMode: 'on' | 'retain-on-failure' =
+  process.env.PLAYWRIGHT_VIDEO_MODE === 'always' ? 'on' : 'retain-on-failure';
 
 // Inventory-driven Chromium regression config (issue #1483).
 //
