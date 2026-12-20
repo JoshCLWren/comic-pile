@@ -11,6 +11,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     Json,
 };
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -100,13 +101,18 @@ pub struct PublicReleaseResponse {
     pub updated_at: String,
 }
 
-/// Paginated published releases for What's New.
+/// One page of published releases for What's New.
+///
+/// The page is ordered by `(released_at DESC, sort_order DESC, id DESC)`; the
+/// order is total because `id` is the primary key. `next_cursor` is the opaque
+/// continuation for the next page and is null on the last page.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ReleaseListResponse {
     pub releases: Vec<PublicReleaseResponse>,
     pub total: i64,
     pub limit: i32,
-    pub offset: i32,
+    #[schema(required)]
+    pub next_cursor: Option<String>,
 }
 
 /// Minimal release data for reconciliation endpoints (no body).
@@ -1001,6 +1007,7 @@ fn normalize_title(title: &str) -> String {
     if let Some(first) = text.chars().next() {
         if first.is_lowercase() {
             let head = first.to_uppercase().to_string();
+            // not-pagination: drops the leading marker character.
             let rest: String = text.chars().skip(1).collect();
             text = head + &rest;
         }
@@ -1291,7 +1298,7 @@ fn minimal_response(release: &MinimalRelease) -> MinimalReleaseResponse {
 #[derive(Debug, Deserialize, Default)]
 pub struct ListQuery {
     limit: Option<String>,
-    offset: Option<String>,
+    cursor: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -1320,22 +1327,44 @@ fn parse_limit(value: Option<&str>) -> Result<i32, ApiError> {
     }
 }
 
-fn parse_offset(value: Option<&str>) -> Result<i32, ApiError> {
-    match value {
-        None => Ok(0),
-        Some(raw) => {
-            let parsed: i32 = raw.parse().map_err(|e| {
-                tracing::debug!(
-                    error_kind = crate::error_kind(&e),
-                    "preserved underlying error before mapping"
-                );
-                unprocessable("offset must be an integer")
-            })?;
-            if parsed < 0 {
-                return Err(unprocessable("offset must be at least 0"));
-            }
-            Ok(parsed)
-        }
+/// Opaque keyset continuation for the public releases list.
+///
+/// Records the last returned row's total sort key so the next page starts
+/// strictly after it. No row is re-read or skipped when the ledger changes
+/// between pages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ReleaseCursor {
+    released_at: String,
+    sort_order: i32,
+    id: i32,
+}
+
+fn encode_release_cursor(cursor: &ReleaseCursor) -> String {
+    URL_SAFE_NO_PAD.encode(serde_json::to_vec(cursor).expect("serializable cursor"))
+}
+
+fn decode_release_cursor(token: &str) -> Result<ReleaseCursor, ApiError> {
+    let invalid = || ApiError::BadRequest("Invalid release cursor".to_string());
+    let raw = URL_SAFE_NO_PAD
+        .decode(token.trim_end_matches('='))
+        .map_err(|_| invalid())?;
+    let cursor: ReleaseCursor = serde_json::from_slice(&raw).map_err(|_| invalid())?;
+    if cursor.id < 1 || cursor.released_at.is_empty() || cursor.released_at.len() > 64 {
+        return Err(invalid());
+    }
+    Ok(cursor)
+}
+
+/// A tampered cursor timestamp reaches PostgreSQL as a cast error; report it
+/// as the same 400 as any other invalid cursor instead of a database 500.
+fn cursor_query_error(error: tokio_postgres::Error) -> ApiError {
+    let invalid_timestamp = error
+        .as_db_error()
+        .is_some_and(|db| matches!(db.code().code(), "22007" | "22008"));
+    if invalid_timestamp {
+        ApiError::BadRequest("Invalid release cursor".to_string())
+    } else {
+        db::query_error(error)
     }
 }
 
@@ -1364,11 +1393,13 @@ fn parse_source_pr(value: Option<&str>) -> Result<Option<i32>, ApiError> {
 
 const PUBLIC_FILTER: &str = "status = 'published' AND visibility = 'public' AND title <> summary";
 
+const PUBLIC_COLUMNS: &str = "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases";
+
 async fn list_published(
     state: &AppState,
     limit: i32,
-    offset: i32,
-) -> Result<(Vec<FullRelease>, i64), ApiError> {
+    cursor: Option<&ReleaseCursor>,
+) -> Result<(Vec<FullRelease>, i64, Option<String>), ApiError> {
     let conn = db::checkout(state).await?;
     let total_row = conn
         .query_one(
@@ -1378,17 +1409,48 @@ async fn list_published(
         .await
         .map_err(db::query_error)?;
     let total: i64 = total_row.get(0);
-    let (limit, offset) = (i64::from(limit), i64::from(offset));
-    let rows = conn
-        .query(
-            &format!(
-                "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE {PUBLIC_FILTER} ORDER BY released_at DESC, sort_order DESC, id DESC OFFSET $1 LIMIT $2"
-            ),
-            &[&offset, &limit],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok((rows.iter().map(full_from_row).collect(), total))
+    // One extra row decides whether a next cursor exists, never a guess.
+    let fetch = i64::from(limit) + 1;
+    let order = "ORDER BY released_at DESC, sort_order DESC, id DESC";
+    let rows = match cursor {
+        Some(cursor) => {
+            conn.query(
+                &format!(
+                    "{PUBLIC_COLUMNS} WHERE {PUBLIC_FILTER} AND (released_at, sort_order, id) < ($1::timestamptz, $2::int, $3::int) {order} LIMIT $4"
+                ),
+                &[&cursor.released_at, &cursor.sort_order, &cursor.id, &fetch],
+            )
+            .await
+            .map_err(cursor_query_error)?
+        }
+        None => {
+            conn.query(
+                &format!("{PUBLIC_COLUMNS} WHERE {PUBLIC_FILTER} {order} LIMIT $1"),
+                &[&fetch],
+            )
+            .await
+            .map_err(db::query_error)?
+        }
+    };
+    let mut releases: Vec<FullRelease> = rows.iter().map(full_from_row).collect();
+    let more = releases.len() > limit as usize;
+    if more {
+        releases.truncate(limit as usize);
+    }
+    let next_cursor = if more {
+        releases
+            .last()
+            .map(|last| {
+                encode_release_cursor(&ReleaseCursor {
+                    released_at: last.released_at.clone(),
+                    sort_order: last.sort_order,
+                    id: last.id,
+                })
+            })
+    } else {
+        None
+    };
+    Ok((releases, total, next_cursor))
 }
 
 async fn get_published(state: &AppState, release_id: i32) -> Result<Option<FullRelease>, ApiError> {
@@ -1508,11 +1570,12 @@ fn apply_payload_assert(
     description = "Public list of published release notes, newest first. No reader credential is needed.",
     params(
         ("limit" = Option<i32>, Query, description = "Maximum releases to return (1-100, default 20)"),
-        ("offset" = Option<i32>, Query, description = "Number of matching releases to skip (default 0)")
+        ("cursor" = Option<String>, Query, description = "Opaque continuation from a previous page's next_cursor; omit for the first page")
     ),
     responses(
         (status = 200, description = "Published releases", body = ReleaseListResponse),
-        (status = 422, description = "Invalid pagination", body = crate::ErrorBody<'static>),
+        (status = 400, description = "Invalid cursor", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Invalid limit", body = crate::ErrorBody<'static>),
         (status = 503, description = "Database temporarily unavailable")
     )
 )]
@@ -1521,13 +1584,17 @@ pub async fn list(
     Query(query): Query<ListQuery>,
 ) -> Result<Json<ReleaseListResponse>, ApiError> {
     let limit = parse_limit(query.limit.as_deref())?;
-    let offset = parse_offset(query.offset.as_deref())?;
-    let (releases, total) = list_published(&state, limit, offset).await?;
+    let cursor = query
+        .cursor
+        .as_deref()
+        .map(decode_release_cursor)
+        .transpose()?;
+    let (releases, total, next_cursor) = list_published(&state, limit, cursor.as_ref()).await?;
     Ok(Json(ReleaseListResponse {
         releases: releases.iter().map(public_from_full).collect(),
         total,
         limit,
-        offset,
+        next_cursor,
     }))
 }
 
@@ -2123,7 +2190,7 @@ mod tests {
             State(state.clone()),
             Query(ListQuery {
                 limit: None,
-                offset: None,
+                cursor: None,
             }),
         )
         .await
@@ -2218,7 +2285,7 @@ mod tests {
             State(state.clone()),
             Query(ListQuery {
                 limit: Some("100".to_string()),
-                offset: Some("0".to_string()),
+                cursor: None,
             }),
         )
         .await
@@ -2231,5 +2298,94 @@ mod tests {
         assert!(!item.summary.contains("app/services"));
 
         set_writer_token(None);
+    }
+
+    #[test]
+    fn release_cursor_round_trips_and_rejects_tampering() {
+        let cursor = ReleaseCursor {
+            released_at: "2026-01-01 00:00:00+00".to_string(),
+            sort_order: 2,
+            id: 7,
+        };
+        assert_eq!(
+            decode_release_cursor(&encode_release_cursor(&cursor)).expect("round trip"),
+            cursor
+        );
+        let bad = [
+            "not-base64".to_string(),
+            String::new(),
+            URL_SAFE_NO_PAD.encode("{}"),
+            URL_SAFE_NO_PAD.encode(r#"{"released_at":"","sort_order":0,"id":1}"#),
+            URL_SAFE_NO_PAD.encode(
+                r#"{"released_at":"2026-01-01 00:00:00+00","sort_order":0,"id":0}"#,
+            ),
+            format!("{}!", encode_release_cursor(&cursor)),
+        ];
+        for token in bad {
+            assert_eq!(
+                decode_release_cursor(&token).unwrap_err().status(),
+                StatusCode::BAD_REQUEST,
+                "{token}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn public_list_walks_keyset_pages_across_ties_without_duplicates_or_gaps() {
+        let (state, _guard) = database_fixture().await;
+        let connection = db::checkout(&state).await.expect("fixture connection");
+        // Ties on released_at and on (released_at, sort_order) force the id
+        // tie-break across page boundaries.
+        for (index, (released_at, sort_order, title)) in [
+            ("2026-01-01T00:00:00Z", 0, "same instant, same order, first id"),
+            ("2026-01-01T00:00:00Z", 0, "same instant, same order, second id"),
+            ("2026-01-01T00:00:00Z", 0, "same instant, same order, third id"),
+            ("2026-01-01T00:00:00Z", 1, "same instant, higher order"),
+            ("2025-12-31T23:59:59Z", 5, "older instant"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            connection
+                .execute(
+                    "INSERT INTO releases (source_repository, source_pr_number, released_at, category, title, summary, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ('JoshCLWren/comic-pile', $1, $2::timestamptz, 'What''s New', $3, 'A reader-facing summary', 'public', 'published', $4, '{}'::json, NOW(), NOW())",
+                    &[&(9300 + index as i32), &released_at, &title, &sort_order],
+                )
+                .await
+                .expect("seed release");
+        }
+        let expected: Vec<i32> = connection
+            .query(
+                "SELECT id FROM releases WHERE status = 'published' AND visibility = 'public' AND title <> summary ORDER BY released_at DESC, sort_order DESC, id DESC",
+                &[],
+            )
+            .await
+            .expect("expected order")
+            .iter()
+            .map(|row| row.get(0))
+            .collect();
+        drop(connection);
+        assert_eq!(expected.len(), 5);
+
+        let mut seen = Vec::new();
+        let mut cursor: Option<String> = None;
+        for _ in 0..10 {
+            let Json(page) = list(
+                State(state.clone()),
+                Query(ListQuery {
+                    limit: Some("2".to_string()),
+                    cursor: cursor.clone(),
+                }),
+            )
+            .await
+            .expect("keyset page");
+            assert!(page.releases.len() <= 2);
+            seen.extend(page.releases.iter().map(|release| release.id));
+            match page.next_cursor {
+                Some(next) => cursor = Some(next),
+                None => break,
+            }
+        }
+        assert_eq!(seen, expected, "every row exactly once, in order");
     }
 }

@@ -30,6 +30,7 @@ fn bad_page_token() -> ApiError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DefinitionPageRequest {
     pub page_size: i32,
+    // Keyset conversion is owned by #7605 (global CBL discovery paging).
     pub offset: i64,
     /// Trimmed literal search term; `None` browses the whole catalog.
     pub search: Option<String>,

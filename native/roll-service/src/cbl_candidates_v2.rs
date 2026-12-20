@@ -335,6 +335,7 @@ pub async fn get_reading_list_cbl_candidates(
 
     let candidates_page: Vec<issue_identity::CblSourceComparisonMatch> = all_candidates
         .into_iter()
+        // Keyset conversion is owned by #7605 (CBL candidates paging).
         .skip(offset as usize)
         .take(page_size as usize)
         .collect();

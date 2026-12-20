@@ -202,6 +202,7 @@ pub(super) fn build_detail(
     let series_groups_total = aggregates.len();
     let series_groups: Vec<CreatorSeriesGroup> = aggregates
         .iter()
+        // Keyset conversion is owned by #7606 (creator detail paging).
         .skip(offset)
         .take(limit)
         .map(build_series_group)
@@ -224,6 +225,7 @@ pub(super) fn build_detail(
     });
     let upcoming_rows: Vec<CreatorIssueRow> = upcoming_issues
         .into_iter()
+        // Keyset conversion is owned by #7606 (creator detail paging).
         .skip(offset)
         .take(limit)
         .map(|issue| issue_row(library, creator_id, issue, IssueRowOrder::Upcoming))
