@@ -48,6 +48,11 @@ async fn catalog_linked_copy_is_the_same_comic() {
     let release = unread_issue(&conn, shared_thread, "3").await;
     let catalog = catalog_issue(&conn, shared).await;
     link_catalog(&conn, release, catalog).await;
+    // A series mapping carries the creator credit that puts this thread on the
+    // creator's page; it is not a comic identity, so the catalog link above is
+    // what groups the two copies.
+    let volume = series_identity_with_credits(&conn, "cv-volume-tom-strong").await;
+    map_identity(&conn, release, volume).await;
     // The owned copy is the one the reader actually read and rated. It lives
     // in its own thread: a thread holds one issue per issue number.
     let owned_thread = thread(&conn, user_id, "Tom Strong (owned)").await;

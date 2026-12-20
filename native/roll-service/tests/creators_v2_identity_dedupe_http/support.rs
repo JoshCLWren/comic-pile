@@ -161,6 +161,21 @@ pub(super) async fn series_identity(conn: &Conn, external_id: &str) -> i32 {
     .get(0)
 }
 
+/// Series-level identity with a creator credit: it keeps a thread on the
+/// creator's page without claiming a comic identity.
+pub(super) async fn series_identity_with_credits(conn: &Conn, external_id: &str) -> i32 {
+    let credits = json!([{"id": 42534, "name": "Todd Dezago", "role": "writer"}]);
+    conn.query_one(
+        "INSERT INTO external_identities \
+         (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+         VALUES ('comicvine', 'series', $1, $2, NOW(), NOW()) RETURNING id",
+        &[&external_id, &json!({"creator_credits": credits})],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
 pub(super) async fn map_identity(conn: &Conn, issue_id: i32, identity_id: i32) {
     conn.execute(
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
