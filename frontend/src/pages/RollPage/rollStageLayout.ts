@@ -71,16 +71,20 @@ export function hasAmbientWallSpace(width: number, height: number): boolean {
  * 75–90% of the measured stage without clipping it while spinning.
  *
  * Values are presentation-only and intentionally conservative: the rotation
- * envelope, not a single face-on frame, must stay inside the stage.
+ * envelope, not a single face-on frame, must stay inside the stage. The d2
+ * coin flips about one axis and its envelope barely varies, so it needs the
+ * most headroom; the d4 tetrahedron sits at the 0.90 line and gets a little
+ * more. The d6 stays just under the shared 4-unit default bound asserted by
+ * rollStageLayout.test.ts.
  */
 const HERO_CAMERA_DISTANCE: Record<ProductionDie, number> = {
-  2: 2.55,
-  4: 2.55,
+  2: 2.65,
+  4: 2.6,
   6: 3.99,
   8: 2.55,
   10: 2.7,
   12: 2.8,
-  20: 2.65,
+  20: 2.72,
 }
 
 export function resolveHeroCameraDistance(value: number): number {
