@@ -464,21 +464,21 @@ struct RollOfferEffects<'a> {
 /// only consulted to decide where a below-threshold rating seats the series; it
 /// never gates the rating itself (#4453).
 ///
-/// Returns the die after the step and the id of the roll event that offered
-/// this exact issue, when one is recorded.
+/// Returns the die after the step, the id of the roll event that offered this
+/// exact issue when one is recorded, and the dice step's event id.
 async fn apply_roll_offer_effects(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     effects: &RollOfferEffects<'_>,
     placement_is_manual: bool,
-) -> Result<(i32, Option<i32>), ApiError> {
+) -> Result<(i32, Option<i32>, i32), ApiError> {
     // Step the die first: this is the durable dice command, and its returned
     // `die_after` is the die the queue placement below must bound against.
     let dice_key = format!(
         "roll-rating-{}-{}",
         effects.thread_id, effects.idempotency_key
     );
-    let stepped = dice_mutation::persist_in_transaction(
+    let dice = dice_mutation::persist_in_transaction(
         tx,
         user,
         &dice_key,
@@ -488,22 +488,14 @@ async fn apply_roll_offer_effects(
             rating: effects.rating,
         },
     )
-    .await?
-    .die_after;
+    .await?;
+    let stepped = dice.die_after;
 
     // Link the rating back to the roll that offered this exact issue, so the
     // completion can be traced to its offer instead of to any roll of the
     // same series.
-    let offered_by: Option<i32> = tx
-        .query_opt(
-            "SELECT id FROM events
-             WHERE user_id=$1 AND type='roll' AND issue_id=$2
-             ORDER BY timestamp DESC, id DESC LIMIT 1",
-            &[&user.id(), &effects.issue_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
+    let offered_by =
+        crate::roll_offer::latest_roll_for_issue(tx, user.id(), effects.issue_id).await?;
 
     // Every queue writer for this reader takes the queue advisory lock before
     // it reads or rewrites positions, so a concurrent move or shuffle cannot
@@ -536,7 +528,7 @@ async fn apply_roll_offer_effects(
         }
     }
 
-    Ok((stepped, offered_by))
+    Ok((stepped, offered_by, dice.event_id))
 }
 
 /// The thread exclusions the next roll applies server-side (issue #3696): the
@@ -868,9 +860,9 @@ pub(crate) async fn persist(
         }
     }
 
-    // Track die_after and source_roll_event_id for roll_offer source
-    let mut die_after: Option<i32> = None;
-    let mut source_roll_event_id: Option<i32> = None;
+    // Track die_after and the durable companion ids for roll_offer source
+    let (mut die_after, mut source_roll_event_id, mut rating_dice_event_id) =
+        (None, None, None);
 
     if alias_changed {
         let new_alias = requested_alias.clone().unwrap_or(None);
@@ -931,10 +923,11 @@ pub(crate) async fn persist(
                 remaining,
                 idempotency_key: &request.idempotency_key,
             };
-            let (stepped, offered_by) =
+            let (stepped, offered_by, dice_event_id) =
                 apply_roll_offer_effects(tx, user, &effects, placement_is_manual).await?;
             die_after = Some(stepped);
             source_roll_event_id = offered_by;
+            rating_dice_event_id = Some(dice_event_id);
         } else if status_changed && remaining > 0 {
             // Direct source: existing logic for reactivating completed series
             tx.execute(
@@ -1003,8 +996,8 @@ pub(crate) async fn persist(
         .query_one(
             "INSERT INTO events
             (user_id,type,timestamp,thread_id,issue_id,issue_number,
-             rating,issues_read,die_after,source_roll_event_id,context)
-         VALUES ($1,$2,NOW(),$3,$4,$5,$6,$7,$8,$9,$10::text::json) RETURNING id",
+             rating,issues_read,die_after,source_roll_event_id,rating_dice_event_id,context)
+         VALUES ($1,$2,NOW(),$3,$4,$5,$6,$7,$8,$9,$10,$11::text::json) RETURNING id",
             &[
                 &user.id(),
                 &event_type,
@@ -1015,6 +1008,7 @@ pub(crate) async fn persist(
                 &issues_read,
                 &die_after,
                 &source_roll_event_id,
+                &rating_dice_event_id,
                 &context.to_string(),
             ],
         )

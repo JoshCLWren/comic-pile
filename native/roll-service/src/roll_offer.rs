@@ -422,6 +422,9 @@ pub async fn offer(
 
     let mut die = timed!(phases, Phase::Die, dice_state::current_die(&tx, user).await?);
     let mut snoozed_thread_id = None;
+    // The snooze event is linked to the offer event written below, in this
+    // same transaction, so Activity never re-matches their JSON keys.
+    let mut snooze_event_id = None;
     // The browser owns the pending selection (#6541) and Cancel is a local
     // clear (#4340), so the stored pointer can outlive a cancelled offer. Only
     // a Roll Again that names the offer it is passing snoozes it and steps the
@@ -441,6 +444,7 @@ pub async fn offer(
             )
             .await?
         );
+        snooze_event_id = Some(mutation.event_id);
         die = mutation.die_after;
         excluded.insert(previous);
         snoozed_thread_id = Some(previous);
@@ -498,7 +502,7 @@ pub async fn offer(
         .iter()
         .find(|issue| issue.id == selected.issue_id)
         .map(|issue| issue.issue_number.clone());
-    timed!(
+    let roll_event_id = timed!(
         phases,
         Phase::Persist,
         persist_offer(
@@ -517,6 +521,16 @@ pub async fn offer(
         )
         .await?
     );
+    if let Some(snooze_id) = snooze_event_id {
+        // persist_offer returned the offer row it just inserted; link the
+        // snooze directly to that id instead of resolving the offer key again.
+        tx.execute(
+            "UPDATE events SET linked_roll_event_id = $1 WHERE id = $2 AND user_id = $3",
+            &[&roll_event_id, &snooze_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
     timed!(
         phases,
         Phase::Commit,
@@ -735,6 +749,28 @@ pub async fn unsnooze(
         unsnoozed_thread_id: Some(snoozed_thread),
         restored,
     }))
+}
+
+/// The newest Roll offer event for one issue, if any.
+///
+/// A Roll completion rates the issue its offer presented, so the receipt traces
+/// to that offer instead of to any roll of the same series. Kept beside the
+/// offer writer so the ordering rule has one home.
+pub(crate) async fn latest_roll_for_issue(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+    issue_id: i32,
+) -> Result<Option<i32>, ApiError> {
+    Ok(tx
+        .query_opt(
+            "SELECT id FROM events
+             WHERE user_id=$1 AND type='roll' AND issue_id=$2
+             ORDER BY timestamp DESC, id DESC LIMIT 1",
+            &[&user_id, &issue_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .map(|row| row.get(0)))
 }
 
 /// The documented operations in this module, registered from their handlers
