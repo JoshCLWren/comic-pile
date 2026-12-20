@@ -365,6 +365,11 @@ def select_sources(
         for source in deployed
         if (source.number, source.merge_commit_sha) not in existing_identities
     ]
+    covered_sources = [
+        {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
+        for source in deployed
+        if (source.number, source.merge_commit_sha) in existing_identities
+    ]
     summary: JsonObject = {
         "deployed_revision": verdict.alias_revision,
         "alias_revision": verdict.alias_revision,
@@ -372,6 +377,8 @@ def select_sources(
         "anchor": since.isoformat() if since is not None else None,
         "candidates": len(candidates),
         "deployed_candidates": len(deployed),
+        "covered_count": len(covered_sources),
+        "covered_sources": covered_sources,
         "missing_count": len(missing_sources),
         "missing_sources": missing_sources,
     }
@@ -701,9 +708,11 @@ def _write_coverage_markdown(summary: JsonObject, path: Path) -> None:
         raise RecoveryError("coverage summary lacks source lists")
     for item in covered:
         if isinstance(item, dict):
+            ledger = item.get("ledger_id")
+            ledger_text = f", ledger id {ledger}" if ledger is not None else ""
             lines.append(
-                f"- PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`, "
-                f"ledger id {item['ledger_id']}"
+                f"- PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`"
+                f"{ledger_text}"
             )
     for item in missing:
         if isinstance(item, dict):
@@ -741,6 +750,7 @@ def _parser() -> argparse.ArgumentParser:
     select_parser.add_argument("--lookback-hours", type=int, default=DEFAULT_LOOKBACK_HOURS)
     select_parser.add_argument("--since")
     select_parser.add_argument("--health-url", default=PRODUCTION_HEALTH_URL)
+    select_parser.add_argument("--summary-markdown", type=Path)
 
     coverage_parser = subparsers.add_parser("verify-coverage")
     coverage_parser.add_argument("--repository", required=True)
@@ -783,6 +793,8 @@ def main() -> int:
                     since=anchor,
                     fetch_verdict=fetch_verdict,
                 )
+                if args.summary_markdown is not None:
+                    _write_coverage_markdown(summary, args.summary_markdown)
             else:
                 summary = verify_coverage(
                     args.repository,
