@@ -156,7 +156,7 @@ export function ComicPillar({
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(11rem,1fr)_minmax(10rem,1fr)] xl:grid-cols-[minmax(17rem,1fr)_minmax(10rem,1fr)] gap-4 items-start">
         {/* Cover rail */}
         <div className="flex-shrink-0 w-full lg:w-auto">
-          <ComicIdentity showPrediction issueId={issueId} coverUrl={coverUrl} />
+          <ComicIdentity quietCreatorStatus showPrediction issueId={issueId} coverUrl={coverUrl} />
         </div>
 
         {/* Issue identity and details */}
