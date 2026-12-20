@@ -106,8 +106,8 @@ behaviors:
     behavior: "The Roll stage shows a static, pointer-inert comic-print backdrop behind the die; it stays through a roll instead of blanking the stage, leaves with the stage when the result view takes over, and the die remains the only roll trigger"
     priority: P1
     status: covered
-    specs: ["issue-6662-roll-stage-backdrop.spec.ts", "issue-7534-roll-mosaic-focus.spec.ts"]
-    mobile: "The phone treatment is a quieter pool of light and print dots; it stays decorative and inert at narrow widths. The active comic mosaic softens locally behind the die without filtering or blocking the die at 390 or 1440 px."
+    specs: ["issue-6662-roll-stage-backdrop.spec.ts"]
+    mobile: "The phone treatment is a quieter pool of light and print dots; it stays decorative and inert at narrow widths."
 
   - id: ROLL-016
     area: roll

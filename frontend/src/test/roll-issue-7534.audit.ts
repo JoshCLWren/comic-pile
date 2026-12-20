@@ -45,6 +45,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(scrim).toHaveCSS('pointer-events', 'none')
     const die = page.locator('#main-die-3d')
     await expect(die).toHaveCSS('backdrop-filter', 'none')
+    await expect(die).toHaveCSS('mask-image', 'none')
     await Promise.all([
       page.waitForResponse((response) =>
         new URL(response.url()).pathname === '/api/v2/roll/offer' &&
