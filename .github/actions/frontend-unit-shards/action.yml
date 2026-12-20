@@ -1,0 +1,66 @@
+name: Frontend Unit Shards
+description: CI steps for the frontend-unit-test-shards job in ci.yml
+runs:
+  using: composite
+  steps:
+    - name: Install fork CI toolchain
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+      uses: ./.github/actions/fork-ci-toolchain
+
+    - name: Assert Node-only toolchain (no cargo or rustc on PATH)
+      shell: sh
+      run: |
+        if command -v cargo || command -v rustc; then
+          echo "::error::frontend jobs must build without Rust (#6751)"
+          exit 1
+        fi
+
+    - name: Restore frontend toolchain from CI image
+      shell: sh
+      run: |
+        mkdir -p static
+        rm -rf frontend/node_modules static/react
+        cp -a /opt/ci-assets/static/react static/react
+        pnpm install --frozen-lockfile
+
+    # The vitest shards invoke vitest directly, so the pnpm pretest hook does
+    # not run; render openapi.ts and nativeV2Client.ts from the committed
+    # snapshot here (Node only) before the tests import them.
+    - name: Render generated API artifacts from the snapshot
+      shell: sh
+      run: pnpm --filter frontend run ensure:api-types
+
+    # Duration-aware sharding: vitest --shard splits files equally by count,
+    # so shard wall times diverge (CI run 49507344285: 187 files per shard
+    # but recorded durations summed to 84s/166s/119s). Assign files by the
+    # checked-in per-file duration baseline instead; the assignment test
+    # proves every discovered file lands in exactly one shard. Shard count,
+    # blob report names and the aggregator job are unchanged.
+    - name: Verify duration-shard assignment
+      shell: sh
+      run: node --test scripts/vitest_shard_assignment.test.mjs
+
+    # Container jobs run steps under `sh -e` (dash), which has no
+    # `mapfile` builtin and no arrays: the previous bash form exited 127
+    # (`mapfile: not found`) before vitest ever started (run 49587988969,
+    # all three shards). Collect the shard files into the positional
+    # parameters instead, which is POSIX-sh portable.
+    - name: Run vitest shard
+      shell: sh
+      run: |
+        shard_files_file="$(mktemp)"
+        node scripts/vitest_shard_assignment.mjs --shard ${{ matrix.shard }} --shard-count 3 > "$shard_files_file"
+        while IFS= read -r shard_file; do
+          set -- "$@" "$shard_file"
+        done < "$shard_files_file"
+        test "$#" -gt 0
+        pnpm --filter frontend exec vitest run "$@" --reporter=default --reporter=blob --outputFile=.vitest-reports/blob-${{ matrix.shard }}.json
+
+    - name: Upload shard report
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: vitest-blob-${{ github.sha }}-${{ matrix.shard }}
+        path: frontend/.vitest-reports/blob-${{ matrix.shard }}.json
+        if-no-files-found: error
+        retention-days: 1

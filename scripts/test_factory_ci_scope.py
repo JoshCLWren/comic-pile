@@ -70,14 +70,17 @@ class FactoryScopeTests(unittest.TestCase):
 
 
 def _ci_summary_script() -> str:
-    """Return the runnable bash body of the real CI Summary step."""
-    ci = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
-    body = ci.split("  check-all-jobs:\n", 1)[1].split("        run: |\n", 1)[1]
+    """Return the runnable bash body of the real CI Summary action step."""
+    action = (
+        Path(__file__).resolve().parents[1]
+        / ".github/actions/ci-summary/action.yml"
+    ).read_text()
+    body = action.split("      run: |\n", 1)[1]
     lines: list[str] = []
     for line in body.splitlines():
-        if line.strip() and not line.startswith("          "):
+        if line.strip() and not line.startswith("        "):
             break
-        lines.append(line[10:] if line.startswith("          ") else "")
+        lines.append(line[8:] if line.startswith("        ") else "")
     return "\n".join(lines)
 
 
@@ -90,19 +93,23 @@ def _render_summary(
 ) -> str:
     """Render GitHub expression placeholders in the summary script for a test case."""
     values = {
-        "needs.factory-scope.outputs.fast_only": fast_only,
-        "needs.factory-scope.outputs.scope": scope,
-        "needs.native-rust-roll.result": rust_result,
+        "inputs.fast_only": fast_only,
+        "inputs.scope": scope,
     }
     rendered_results = results or {}
 
     def replace(match: re.Match[str]) -> str:
-        key = match.group(1)
-        result_match = re.fullmatch(r"needs\.([a-z-]+)\.result", key)
-        if result_match and result_match.group(1) in rendered_results:
-            return rendered_results[result_match.group(1)]
+        key = match.group(1).strip()
         if key in values:
             return values[key]
+        result_match = re.fullmatch(r"inputs\.([a-z_]+)_result", key)
+        if result_match:
+            job = result_match.group(1).replace("_", "-")
+            if job in rendered_results:
+                return rendered_results[job]
+            if job == "native-rust-roll":
+                return rust_result
+            return "success"
         return "success"
 
     return re.sub(r"\$\{\{\s*([^}]+?)\s*\}\}", replace, script)
@@ -123,6 +130,9 @@ class RequiredRustGateTests(unittest.TestCase):
         workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
         ci = (workflows / "ci.yml").read_text()
         rust = (workflows / "rust-roll.yml").read_text()
+        summary_action = (
+            workflows.parent / "actions" / "ci-summary" / "action.yml"
+        ).read_text()
 
         caller = ci.split("  native-rust-roll:\n", 1)[1].split("\n  rust-ingress:\n", 1)[0]
         self.assertIn("factory-scope", caller.split("needs: [", 1)[1].split("]", 1)[0])
@@ -134,14 +144,18 @@ class RequiredRustGateTests(unittest.TestCase):
         self.assertIn("native-rust-roll", needs)
         # The fast-fail guard and the vitest shards are required jobs too.
         for job in ("anti-slop", "frontend-unit-test-shards", "frontend-unit-tests"):
+            input_name = job.replace("-", "_") + "_result"
             with self.subTest(job=job):
                 self.assertIn(job, needs)
-                self.assertIn(f'[ "${{{{ needs.{job}.result }}}}" != "success" ]', summary)
+                self.assertIn(
+                    '[ "${{ inputs.' + input_name + ' }}" != "success" ]',
+                    summary_action,
+                )
         # A result that is failed, cancelled, skipped, empty (never reported)
         # or from a superseded head is not success and must fail the summary.
         self.assertIn(
-            '[ "${{ needs.native-rust-roll.result }}" != "success" ]',
-            summary,
+            '[ "${{ inputs.native_rust_roll_result }}" != "success" ]',
+            summary_action,
         )
 
         # A reusable same-run call with a current-commit checkout prevents an

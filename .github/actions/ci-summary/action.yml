@@ -1,0 +1,210 @@
+name: CI Summary
+description: CI steps for the check-all-jobs job in ci.yml
+inputs:
+  fast_only:
+    description: Test whether this is the factory-only fast path
+  scope:
+    description: Classified CI path scope
+  factory_scope_result:
+    description: Result of the factory-scope job
+  factory_fast_contracts_result:
+    description: Result of the factory-fast-contracts job
+  anti_slop_result:
+    description: Result of the anti-slop job
+  build_result:
+    description: Result of the build job
+  build_fork_result:
+    description: Result of the build-fork job
+  native_rust_roll_result:
+    description: Result of the native-rust-roll job
+  rust_ingress_result:
+    description: Result of the rust-ingress job
+  workflow_guards_result:
+    description: Result of the workflow-guards job
+  test_determinism_guard_result:
+    description: Result of the test-determinism-guard job
+  script_guards_result:
+    description: Result of the script-guards job
+  docs_code_paths_result:
+    description: Result of the docs-code-paths job
+  frontend_typecheck_result:
+    description: Result of the frontend-typecheck job
+  python_lint_result:
+    description: Result of the python-lint job
+  python_typecheck_result:
+    description: Result of the python-typecheck job
+  frontend_unit_test_shards_result:
+    description: Result of the frontend-unit-test-shards job
+  frontend_unit_tests_result:
+    description: Result of the frontend-unit-tests job
+  ui_audit_result:
+    description: Result of the ui-audit job
+  production_runtime_migrations_result:
+    description: Result of the production-runtime-migrations job
+runs:
+  using: composite
+  steps:
+    - name: Check job results
+      shell: bash
+      run: |
+        echo "Factory-only fast path: ${{ inputs.fast_only }}"
+        echo "CI path scope: ${{ inputs.scope }}"
+        if [[ "${{ inputs.factory_scope_result }}" != success ]]; then
+          echo "::error::Factory scope classification failed"
+          exit 1
+        fi
+        if [[ "${{ inputs.fast_only }}" == true ]]; then
+          for result in \
+            "${{ inputs.factory_fast_contracts_result }}" \
+            "${{ inputs.workflow_guards_result }}" \
+            "${{ inputs.test_determinism_guard_result }}"; do
+            if [[ "$result" != success ]]; then
+              echo "::error::Factory fast-path required check was $result, not success"
+              exit 1
+            fi
+          done
+          echo "::notice::Factory-only checks passed; app/frontend/backend workloads intentionally skipped"
+          exit 0
+        fi
+        # Path-scoped scopes: the classifier scopes a diff only when every
+        # changed path is provably inside one area (scripts/factory_ci_scope.py).
+        # Jobs outside the scope are gated to skip; a failure or cancellation
+        # of even a scope-skipped job still fails the summary. Any other
+        # scope value (including an unrendered one) falls through to the
+        # full-suite requirement below.
+        if [[ "${{ inputs.scope }}" == "frontend_only" ]]; then
+          for result in \
+            "${{ inputs.anti_slop_result }}" \
+            "${{ inputs.script_guards_result }}" \
+            "${{ inputs.workflow_guards_result }}" \
+            "${{ inputs.test_determinism_guard_result }}" \
+            "${{ inputs.docs_code_paths_result }}" \
+            "${{ inputs.rust_ingress_result }}" \
+            "${{ inputs.frontend_typecheck_result }}" \
+            "${{ inputs.python_lint_result }}" \
+            "${{ inputs.python_typecheck_result }}" \
+            "${{ inputs.frontend_unit_test_shards_result }}" \
+            "${{ inputs.frontend_unit_tests_result }}" \
+            "${{ inputs.ui_audit_result }}"; do
+            if [[ "$result" != success ]]; then
+              echo "::error::Frontend-only required check was $result, not success"
+              exit 1
+            fi
+          done
+          if { [ "${{ inputs.build_result }}" != "success" ] && [ "${{ inputs.build_fork_result }}" != "success" ]; }; then
+            echo "::error::Frontend-only scope requires a successful image build"
+            exit 1
+          fi
+          for result in \
+            "${{ inputs.native_rust_roll_result }}" \
+            "${{ inputs.production_runtime_migrations_result }}"; do
+            if [[ "$result" == failure || "$result" == cancelled ]]; then
+              echo "::error::Scope-skipped Rust job was $result, not success/skipped"
+              exit 1
+            fi
+          done
+          echo "::notice::Frontend-only checks passed; Rust suite and migrations intentionally skipped"
+          exit 0
+        fi
+        if [[ "${{ inputs.scope }}" == "rust_only" ]]; then
+          for result in \
+            "${{ inputs.anti_slop_result }}" \
+            "${{ inputs.script_guards_result }}" \
+            "${{ inputs.workflow_guards_result }}" \
+            "${{ inputs.test_determinism_guard_result }}" \
+            "${{ inputs.docs_code_paths_result }}" \
+            "${{ inputs.rust_ingress_result }}" \
+            "${{ inputs.native_rust_roll_result }}" \
+            "${{ inputs.production_runtime_migrations_result }}"; do
+            if [[ "$result" != success ]]; then
+              echo "::error::Rust-only required check was $result, not success"
+              exit 1
+            fi
+          done
+          if { [ "${{ inputs.build_result }}" != "success" ] && [ "${{ inputs.build_fork_result }}" != "success" ]; }; then
+            echo "::error::Rust-only scope requires a successful image build"
+            exit 1
+          fi
+          for result in \
+            "${{ inputs.frontend_typecheck_result }}" \
+            "${{ inputs.python_lint_result }}" \
+            "${{ inputs.python_typecheck_result }}" \
+            "${{ inputs.frontend_unit_test_shards_result }}" \
+            "${{ inputs.frontend_unit_tests_result }}" \
+            "${{ inputs.ui_audit_result }}"; do
+            if [[ "$result" == failure || "$result" == cancelled ]]; then
+              echo "::error::Scope-skipped frontend/Python job was $result, not success/skipped"
+              exit 1
+            fi
+          done
+          echo "::notice::Rust-only checks passed; frontend, Python and UI-audit workloads intentionally skipped"
+          exit 0
+        fi
+        if [[ "${{ inputs.scope }}" == "docs_only" ]]; then
+          for result in \
+            "${{ inputs.anti_slop_result }}" \
+            "${{ inputs.script_guards_result }}" \
+            "${{ inputs.workflow_guards_result }}" \
+            "${{ inputs.test_determinism_guard_result }}" \
+            "${{ inputs.docs_code_paths_result }}"; do
+            if [[ "$result" != success ]]; then
+              echo "::error::Docs-only required check was $result, not success"
+              exit 1
+            fi
+          done
+          for result in \
+            "${{ inputs.build_result }}" \
+            "${{ inputs.build_fork_result }}" \
+            "${{ inputs.native_rust_roll_result }}" \
+            "${{ inputs.rust_ingress_result }}" \
+            "${{ inputs.frontend_typecheck_result }}" \
+            "${{ inputs.python_lint_result }}" \
+            "${{ inputs.python_typecheck_result }}" \
+            "${{ inputs.frontend_unit_test_shards_result }}" \
+            "${{ inputs.frontend_unit_tests_result }}" \
+            "${{ inputs.ui_audit_result }}" \
+            "${{ inputs.production_runtime_migrations_result }}"; do
+            if [[ "$result" == failure || "$result" == cancelled ]]; then
+              echo "::error::Scope-skipped job was $result, not success/skipped"
+              exit 1
+            fi
+          done
+          echo "::notice::Docs-only checks passed; app/frontend/backend workloads intentionally skipped"
+          exit 0
+        fi
+        echo "Build: ${{ inputs.build_result }}"
+        echo "Fork build: ${{ inputs.build_fork_result }}"
+        echo "Native Rust Roll: ${{ inputs.native_rust_roll_result }}"
+        echo "Rust default route discovery: ${{ inputs.rust_ingress_result }}"
+        echo "Workflow guards: ${{ inputs.workflow_guards_result }}"
+        echo "Test determinism guard: ${{ inputs.test_determinism_guard_result }}"
+        echo "Docs code paths: ${{ inputs.docs_code_paths_result }}"
+        echo "Script guards: ${{ inputs.script_guards_result }}"
+        echo "Anti-slop lint: ${{ inputs.anti_slop_result }}"
+        echo "Frontend Lint + Typecheck: ${{ inputs.frontend_typecheck_result }}"
+        echo "Python Lint (ruff): ${{ inputs.python_lint_result }}"
+        echo "Python Type Check (ty): ${{ inputs.python_typecheck_result }}"
+        echo "Frontend Unit Test shards: ${{ inputs.frontend_unit_test_shards_result }}"
+        echo "Frontend Unit Tests: ${{ inputs.frontend_unit_tests_result }}"
+        echo "Rendered UI Audit: ${{ inputs.ui_audit_result }}"
+        echo "Production Runtime Migrations & Migration Health: ${{ inputs.production_runtime_migrations_result }}"
+        if { [ "${{ inputs.build_result }}" != "success" ] && [ "${{ inputs.build_fork_result }}" != "success" ]; } || \
+           [ "${{ inputs.native_rust_roll_result }}" != "success" ] || \
+           [ "${{ inputs.rust_ingress_result }}" != "success" ] || \
+           [ "${{ inputs.workflow_guards_result }}" != "success" ] || \
+           [ "${{ inputs.test_determinism_guard_result }}" != "success" ] || \
+           [ "${{ inputs.docs_code_paths_result }}" != "success" ] || \
+           [ "${{ inputs.script_guards_result }}" != "success" ] || \
+           [ "${{ inputs.anti_slop_result }}" != "success" ] || \
+           [ "${{ inputs.frontend_typecheck_result }}" != "success" ] || \
+           [ "${{ inputs.python_lint_result }}" != "success" ] || \
+           [ "${{ inputs.python_typecheck_result }}" != "success" ] || \
+           [ "${{ inputs.frontend_unit_test_shards_result }}" != "success" ] || \
+           [ "${{ inputs.frontend_unit_tests_result }}" != "success" ] || \
+           [ "${{ inputs.ui_audit_result }}" != "success" ] || \
+           [ "${{ inputs.production_runtime_migrations_result }}" != "success" ]; then
+          echo "::error::One or more required CI jobs failed. Please review the failures."
+          exit 1
+        fi
+
+        echo "::notice::All enabled CI jobs passed successfully!"

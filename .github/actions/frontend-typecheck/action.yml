@@ -1,0 +1,50 @@
+name: Frontend Typecheck
+description: CI steps for the frontend-typecheck job in ci.yml
+runs:
+  using: composite
+  steps:
+    - name: Install fork CI toolchain
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+      uses: ./.github/actions/fork-ci-toolchain
+
+    - name: Assert Node-only toolchain (no cargo or rustc on PATH)
+      shell: sh
+      run: |
+        if command -v cargo || command -v rustc; then
+          echo "::error::frontend jobs must build without Rust (#6751)"
+          exit 1
+        fi
+
+    - name: Restore frontend toolchain from CI image
+      shell: sh
+      run: |
+        mkdir -p static
+        rm -rf frontend/node_modules static/react
+        cp -a /opt/ci-assets/static/react static/react
+        pnpm install --frozen-lockfile
+
+    - name: Run frontend lint
+      shell: sh
+      run: pnpm --filter frontend run lint
+
+    - name: Check for unused frontend modules
+      shell: sh
+      run: pnpm --filter frontend run check:unused
+
+    # Exclude test entry points so tests cannot hide unreachable production exports.
+    # Report existing findings without weakening the required unused-file gate above.
+    # Knip config/parser failures remain nonzero, even with --no-exit-code.
+    - name: Report unused production frontend files and exports
+      shell: sh
+      run: pnpm --filter frontend exec knip --production --include files,exports --no-exit-code
+
+    # Typecheck runs against types the pretypecheck hook renders from the
+    # committed snapshot with Node only; rust-ingress proves the snapshot
+    # matches Rust, so an API change that breaks a caller fails here.
+    - name: Run frontend typecheck
+      shell: sh
+      run: pnpm --filter frontend run typecheck
+
+    - name: Run production frontend build through root package
+      shell: sh
+      run: pnpm run build

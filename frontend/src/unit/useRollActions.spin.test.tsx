@@ -54,7 +54,7 @@ describe('authoritative spin activation (#6046)', () => {
     expect(enterRatingView).toHaveBeenCalledWith(903, 2, expect.objectContaining({ thread_id: 903 }))
   })
 
-  it('leaves Rate for one reroll spin and opens only the settled replacement', async () => {
+  it('keeps Rate mounted for one reroll spin and opens only the settled replacement', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
     const roll = vi.fn<() => Promise<RollResponse>>(() => Promise.resolve(rollResponse(0, 1)))
     const reroll = vi.fn(() => Promise.resolve(rollResponse(2, 3)))
@@ -73,8 +73,11 @@ describe('authoritative spin activation (#6046)', () => {
       void result.current.actions.handleReroll()
     })
     expect(reroll.mock.calls).toEqual([[900]])
-    expect(result.current.state.isRatingView).toBe(false)
+    // Roll Again keeps Rate mounted and shows the committed die as an overlay
+    // instead of closing back to the Roll stage (#7435).
+    expect(result.current.state.isRatingView).toBe(true)
     await flushMicrotasks()
+    expect(result.current.actions.rerollPresentation?.sides).toBe(6)
     expect(result.current.actions.spin).toMatchObject({ face: 3, threadId: 902, issueId: 102 })
     expect(enterRatingView).not.toHaveBeenCalled()
 

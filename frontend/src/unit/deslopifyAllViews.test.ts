@@ -96,7 +96,7 @@ const RULES: ReadonlyArray<AuditRule> = [
     label: 'pattern 6: monospace labels',
     pattern: /font-mono/,
     allowlist: [
-      { file: 'pages/CblBrowserPage.tsx', reason: 'issue-number column (numbers in a list)' },
+      { file: 'pages/CblBrowserPage/CblSourceChecklist.tsx', reason: 'issue-number column (numbers in a list)' },
     ],
   },
   { label: 'pattern 10: placeholder image services', pattern: /placehold\.co|via\.placeholder/ },
