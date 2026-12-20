@@ -101,7 +101,7 @@ export function RollDiceButton({
   onRoll,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
-  const [hovered, setHovered] = useState(false)
+  const idlePointer = useRef<{ x: number; y: number } | null>(null)
   const [hasFocus, setHasFocus] = useState(false)
   const pointerActivationRef = useRef<{ x: number; y: number } | null>(null)
   // `previewFace` bridges the renderer's last announced face into the idle
@@ -164,8 +164,12 @@ export function RollDiceButton({
     if (!disabled && !isRolling) onRoll(createDiceLaunchContext(0, 0))
   }
 
+  const handleHover = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType !== 'mouse') return
+    idlePointer.current = localActivationCoordinates(event.currentTarget, event.clientX, event.clientY)
+  }
+
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.pointerType === 'mouse') setHovered(true)
     pointerActivationRef.current = localActivationCoordinates(
       event.currentTarget,
       event.clientX,
@@ -205,9 +209,10 @@ export function RollDiceButton({
         onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
         onTouchStart={handleTouchStart}
-        onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
-        onPointerLeave={() => setHovered(false)}
-        onFocus={() => setHasFocus(true)}
+        onPointerEnter={handleHover}
+        onPointerMove={handleHover}
+        onPointerLeave={() => { idlePointer.current = null }}
+        onFocus={() => setHasFocus(idlePointer.current === null)}
         onBlur={() => setHasFocus(false)}
         disabled={disabled || isRolling}
         aria-label={accessibleLabel}
@@ -230,7 +235,8 @@ export function RollDiceButton({
             launch={launch}
             onSettled={onSettled}
             reducedMotion={reducedMotion}
-            idlePaused={hovered || hasFocus}
+            idlePaused={hasFocus}
+            idlePointer={idlePointer}
             onPreviewFace={setPreviewFace}
           />
         </span>
