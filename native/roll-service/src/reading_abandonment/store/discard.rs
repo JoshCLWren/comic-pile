@@ -247,12 +247,6 @@ pub(crate) async fn discard_unstarted_adoption(
                )
                AND NOT EXISTS (
                    SELECT 1 FROM dependency_group_memberships dgm WHERE dgm.issue_id = i.id
-               )
-               AND NOT EXISTS (
-                   SELECT 1 FROM continuity_rule_selected_members csm WHERE csm.issue_id = i.id
-               )
-               AND NOT EXISTS (
-                   SELECT 1 FROM continuity_rules cr WHERE cr.checkpoint_issue_id = i.id
                )",
             &[&created_issue_ids],
         )
