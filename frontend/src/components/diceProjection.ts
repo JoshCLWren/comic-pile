@@ -4,6 +4,18 @@ import type { NumberNormals } from './diceComicAtlas'
 export type FaceRotation = { x: number; y: number; z: number }
 export type ProjectedOffset = { x: number; y: number }
 
+/**
+ * Members three.js r170 provides at runtime but the repository's minimal THREE
+ * declarations omit. They describe the real objects; no behavior is added.
+ */
+interface WorldMatrixMesh extends THREE.Mesh {
+  updateWorldMatrix(updateParents: boolean, updateChildren: boolean): void
+}
+
+interface ProjectableVector extends THREE.Vector3 {
+  applyMatrix4(matrix: { elements: number[] }): THREE.Vector3
+}
+
 export function lerp(start: number, end: number, alpha: number): number {
   return start + (end - start) * alpha;
 }
@@ -91,8 +103,13 @@ export function getProjectedSolidOffsetPx(
   try {
     const position = mesh.geometry?.getAttribute('position')
     if (!position || position.count === 0) return { x: 0, y: 0 }
-    mesh.updateWorldMatrix(true, false)
-    const vertex = new THREE.Vector3()
+    // SAFETY: three.js Mesh always implements updateWorldMatrix; the local THREE
+    // declarations omit it, so this narrows to the real r170 surface.
+    const worldMesh = mesh as WorldMatrixMesh
+    worldMesh.updateWorldMatrix(true, false)
+    // SAFETY: three.js Vector3 always implements applyMatrix4; the local THREE
+    // declarations omit it, so this narrows to the real r170 surface.
+    const vertex = new THREE.Vector3() as ProjectableVector
     let minX = Infinity
     let maxX = -Infinity
     let minY = Infinity

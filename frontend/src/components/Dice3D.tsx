@@ -108,8 +108,10 @@ function frameIdleInStage(
   const offset = getProjectedSolidOffsetPx(mesh, camera, viewport.w, viewport.h)
   if (!Number.isFinite(offset.y)) return
   const distance = Math.max(0.001, camera.position.z - mesh.position.z)
-  const worldPerPixel =
-    (2 * Math.tan((camera.fov * Math.PI) / 360) * distance) / Math.max(1, viewport.h)
+  // SAFETY: three.js PerspectiveCamera always exposes fov; the local THREE
+  // declarations omit it, so this narrows to the real r170 surface.
+  const fov = (camera as THREE.PerspectiveCamera & { fov: number }).fov
+  const worldPerPixel = (2 * Math.tan((fov * Math.PI) / 360) * distance) / Math.max(1, viewport.h)
   // Ease toward the centred projection; the measured bounds feed back next frame.
   camera.position.y += offset.y * worldPerPixel * 0.25
 }
