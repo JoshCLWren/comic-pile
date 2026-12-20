@@ -155,6 +155,16 @@ def test_frontend_group_runs_the_ci_anti_slop_lint() -> None:
     assert groups["anti-slop"].commands == (("pnpm", "run", "lint:anti-slop"),)
 
 
+def test_frontend_test_changes_run_the_ci_test_determinism_guard() -> None:
+    """Frontend test changes run the same guard as the CI Test Determinism Guard job."""
+    commands = [
+        command
+        for group in agent_check.groups_for(["frontend/src/App.test.tsx"])
+        for command in group.commands
+    ]
+    assert ("python3", "scripts/check_test_determinism.py") in commands
+
+
 def test_classify_does_not_treat_docs_as_code() -> None:
     """Markdown changes run shared checks only."""
     assert agent_check.classify("docs/README.md") == {"docs"}
