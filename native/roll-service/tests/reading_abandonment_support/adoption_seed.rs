@@ -23,6 +23,14 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
     let issue_id = insert_issue(ctx, thread_id, 1, issue_status).await;
     let list_id = insert_list(ctx, ctx.user_id, &format!("{prefix}-list"), "loose").await;
     let entry_id = insert_entry(ctx, list_id, issue_id, 1, false, "none").await;
+    // A started adoption must have at least one read issue (so it is not
+    // discard-eligible) AND at least one unread issue (so whole-list
+    // reversible-stop has a non-empty scope). The unstarted case keeps a
+    // single unread issue.
+    if issue_status == "read" {
+        let unread_issue_id = insert_issue(ctx, thread_id, 2, "unread").await;
+        insert_entry(ctx, list_id, unread_issue_id, 2, false, "none").await;
+    }
 
     let conn = ctx.state.pool.get().await.unwrap();
     let definition_id: i32 = conn
