@@ -91,6 +91,47 @@ def test_vendored_style_has_no_ste_dictionary() -> None:
     assert re.search(r"(?m)^BasedOnStyles = STE$", VALE_CONFIG.read_text())
 
 
+def _style_module_imports() -> dict[str, list[str]]:
+    """Map each style-local module import to the rule files that import it.
+
+    A module name with a slash (for example ``STE/lib/ste``) is a file under
+    ``tools/vale/styles``. A bare name (``text``, ``vale``) is built in.
+    """
+    imports: dict[str, list[str]] = {}
+    for rule in sorted((VALE_DIR / "styles").rglob("*.yml")):
+        for module in re.findall(r'import\("([^"]+)"\)', rule.read_text()):
+            if "/" in module:
+                imports.setdefault(module, []).append(rule.name)
+    return imports
+
+
+def test_vendored_style_imports_resolve_to_tracked_files() -> None:
+    """Every style-local module that a rule imports exists and is in git.
+
+    A file that is present on disk but ignored by git passes Vale locally and
+    is absent in CI, so the check also asks git which files it tracks.
+    """
+    imports = _style_module_imports()
+    assert imports, "expected the STE rules to import STE/lib/ste"
+    tracked = set(
+        subprocess.run(
+            ["git", "ls-files", "--", "tools/vale/styles"],
+            cwd=ROOT,
+            capture_output=True,
+            check=True,
+            text=True,
+        ).stdout.split()
+    )
+    problems = []
+    for module, rules in sorted(imports.items()):
+        relative = f"tools/vale/styles/{module}.tengo"
+        if not (ROOT / relative).is_file():
+            problems.append(f"{relative} is missing (imported by {', '.join(rules)})")
+        elif relative not in tracked:
+            problems.append(f"{relative} is not tracked by git (imported by {', '.join(rules)})")
+    assert not problems, "\n".join(problems)
+
+
 @pytest.mark.parametrize("relative", TIER1_FILES)
 def test_tier1_file_has_no_ste_findings(relative: str) -> None:
     """Each Tier 1 file has zero findings under the pinned STE style."""
