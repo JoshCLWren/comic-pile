@@ -262,6 +262,9 @@ export function ComicPillar({
                     ? `${threadTitle} #${issueNumber}`
                     : threadTitle
                 }
+                title="Characters & teams"
+                grouped
+                removal="editor"
               />
             </div>
           )}
