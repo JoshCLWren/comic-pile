@@ -99,10 +99,11 @@ for (const viewport of VIEWPORTS) {
     await installTimeline(page)
     await installOfferOnlyNetwork(page, hang)
     await openRollPage(page, viewport)
-    hang.on = true
-
+    // The die enables only after the pool reads answer, so hang the other
+    // routes only once it is ready to roll.
     const die = page.locator('#main-die-3d')
-    await expect(die).toBeVisible()
+    await expect(die).toBeEnabled({ timeout: 15_000 })
+    hang.on = true
     await die.click()
 
     const reason = page.getByTestId('roll-result-reason')
