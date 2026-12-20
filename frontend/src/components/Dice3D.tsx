@@ -54,6 +54,7 @@ import {
   type ThrowSpatialBounds,
   type ThrowSpatialPlan,
 } from './diceThrowSpatial'
+import { isPendingAfterBudget } from './diceThrowPending'
 import { browserDiceResources } from './diceSceneResources'
 const FRAME_FALLBACK_MS = 16
 
@@ -427,7 +428,8 @@ export default function Dice3D({
       if (mesh && !tumbleRef.current && !landingRef.current) {
         tumbleRef.current = beginTumble(mesh)
       }
-      setPhase('tumble')
+      // Reduced motion gets a still, clearly pending die instead of the tumble (#7413).
+      setPhase(reducedMotionRef.current ? 'pending' : 'tumble')
     } else if (spin == null && settledTokenRef.current === null) {
       if (!isRolling) {
         tumbleRef.current = null
@@ -636,22 +638,30 @@ export default function Dice3D({
         const tumble = tumbleRef.current
         if (tumble.startedAt == null) tumble.startedAt = timestamp - FRAME_FALLBACK_MS
         const throwElapsed = Math.max(0, timestamp - tumble.startedAt)
-        const sampled = getThrowTumbleQuaternion(
-          throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
-        )
-        const pose = unwrapEulerNear(
-          eulerFromQuaternion(sampled),
-          { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z },
-        )
-        currentMesh.rotation.set(pose.x, pose.y, pose.z)
-        const spatial = getThrowTumbleSpatialPosition(
-          throwElapsed, sides, tumble.launch, tumble.bounds,
-        )
-        currentMesh.position.set(
-          tumble.home.x + spatial.x,
-          tumble.home.y + spatial.y,
-          tumble.home.z + spatial.z,
-        )
+        // A late face or reduced motion shows a calm pending die, never an
+        // endless tumble that reads like a result. Write it only on transition (#7413).
+        const pending = reduced || isPendingAfterBudget(throwElapsed)
+        if (pending && containerRef.current?.getAttribute('data-motion') !== 'pending') setPhase('pending')
+        if (reduced) {
+          currentMesh.position.set(tumble.home.x, tumble.home.y, tumble.home.z)
+        } else {
+          const sampled = getThrowTumbleQuaternion(
+            throwElapsed, sides, tumble.base, tumble.launch, tumble.initialVelocity,
+          )
+          const pose = unwrapEulerNear(
+            eulerFromQuaternion(sampled),
+            { x: currentMesh.rotation.x, y: currentMesh.rotation.y, z: currentMesh.rotation.z },
+          )
+          currentMesh.rotation.set(pose.x, pose.y, pose.z)
+          const spatial = getThrowTumbleSpatialPosition(
+            throwElapsed, sides, tumble.launch, tumble.bounds,
+          )
+          currentMesh.position.set(
+            tumble.home.x + spatial.x,
+            tumble.home.y + spatial.y,
+            tumble.home.z + spatial.z,
+          )
+        }
       } else if (targetRotationRef.current && !hiddenRef.current) {
         // The phase attribute must tell the truth while the die eases toward
         // its commanded face: consumers (diagnostics, tests, the idle wait)
@@ -724,7 +734,9 @@ export default function Dice3D({
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
         rendererRef.current.render(sceneRef.current, cameraRef.current);
         // Winner-only art stays hidden while the die tumbles or spins to its winner.
-        artLayerRef.current?.setHidden(phaseRef.current === 'tumble' || phaseRef.current === 'spin');
+        artLayerRef.current?.setHidden(
+          phaseRef.current === 'tumble' || phaseRef.current === 'pending' || phaseRef.current === 'spin',
+        );
         const isIdleRotating = phaseRef.current === 'idle' && !isStable;
         if (rendererRef.current.domElement && meshRef.current && isStable && !isIdleRotating) {
           const { w, h } = viewportSizeRef.current;
