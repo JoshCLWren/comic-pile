@@ -266,8 +266,8 @@ pub(crate) async fn lookup_series(
             .cloned()
     };
     let detail_row = matching.unwrap_or(detail);
-    Ok(Some(MetronSeries::from_value(&detail_row).unwrap_or_else(
-        || MetronSeries {
+    Ok(Some(MetronSeries::from_value(&detail_row).unwrap_or(
+        MetronSeries {
             id,
             status: None,
             year_end: None,

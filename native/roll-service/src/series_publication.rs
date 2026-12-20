@@ -5,7 +5,7 @@
 //! issue with `store_date` / `foc_date`. ComicVine only adds an issue on its
 //! release day, so it can never carry a "next issue" signal.
 //!
-//! Refresh runs inside the release-sync budget, least recently checked first,
+//! Refresh runs inside the release-sync budget, least recently considered first,
 //! and only for threads with a confirmed ComicVine series identity. A Metron
 //! miss is persisted so it is not re-queried every run; a series is re-read
 //! only when its provider `modified` stamp changes. When Metron is absent or
@@ -20,6 +20,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{sync::Arc, time::Instant};
+
+mod sql;
 
 /// One refresh pass touches at most this many series, so one cron run never
 /// exhausts Metron's burst budget (20/min) or the release-sync deadline.
@@ -218,72 +220,12 @@ impl PublicationWrite {
             next_store_date: None,
             next_foc_date: None,
             fallback,
-            checked_at: None,
+            // The fallback row records the attempt, so rotation sees it as
+            // considered even when no provider answer was available.
+            checked_at: Some(Utc::now()),
         }
     }
 }
-
-const SERIES_SQL: &str = r#"
-SELECT m.thread_id, ei.id, ei.external_id,
-       COALESCE((
-         SELECT json_agg(DISTINCT day)
-         FROM (
-           SELECT COALESCE(to_char(i.on_sale_date, 'YYYY-MM-DD'),
-                           iei.metadata_json->>'store_date') AS day
-           FROM issues i
-           LEFT JOIN issue_external_identity_mappings im
-             ON im.issue_id = i.id AND im.status = 'confirmed'
-           LEFT JOIN external_identities iei
-             ON iei.id = im.external_identity_id
-            AND iei.provider = 'comicvine' AND iei.entity_type = 'issue'
-           WHERE i.thread_id = m.thread_id AND i.merged_into_issue_id IS NULL
-         ) days
-         WHERE day IS NOT NULL
-       ), '[]'::json) AS release_days,
-       s.match_state, s.metron_series_id, s.provider_modified_at, s.checked_at
-FROM thread_external_series_mappings m
-JOIN external_identities ei ON ei.id = m.external_identity_id
-JOIN threads t ON t.id = m.thread_id
-LEFT JOIN series_publication_status s
-  ON s.thread_id = m.thread_id AND s.external_identity_id = ei.id
-WHERE t.user_id = $1
-  AND m.status = 'confirmed'
-  AND ei.provider = 'comicvine'
-  AND ei.entity_type = 'series'
-ORDER BY s.checked_at ASC NULLS FIRST, ei.id
-LIMIT $2
-"#;
-
-const UPSERT_SQL: &str = r#"
-INSERT INTO series_publication_status (
-  thread_id, external_identity_id, provider, match_state, metron_series_id,
-  provider_status, year_end, issue_count, series_type, provider_modified_at,
-  next_issue_number, next_store_date, next_foc_date,
-  fallback_activity, fallback_source, fallback_newest_store_date,
-  fallback_gap_days, checked_at, updated_at
-) VALUES (
-  $1, $2, 'metron', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-  $13, 'comicvine_release_gap', $14, $15, $16, NOW()
-)
-ON CONFLICT (thread_id, external_identity_id) DO UPDATE SET
-  provider = EXCLUDED.provider,
-  match_state = EXCLUDED.match_state,
-  metron_series_id = EXCLUDED.metron_series_id,
-  provider_status = EXCLUDED.provider_status,
-  year_end = EXCLUDED.year_end,
-  issue_count = EXCLUDED.issue_count,
-  series_type = EXCLUDED.series_type,
-  provider_modified_at = EXCLUDED.provider_modified_at,
-  next_issue_number = EXCLUDED.next_issue_number,
-  next_store_date = EXCLUDED.next_store_date,
-  next_foc_date = EXCLUDED.next_foc_date,
-  fallback_activity = EXCLUDED.fallback_activity,
-  fallback_source = EXCLUDED.fallback_source,
-  fallback_newest_store_date = EXCLUDED.fallback_newest_store_date,
-  fallback_gap_days = EXCLUDED.fallback_gap_days,
-  checked_at = EXCLUDED.checked_at,
-  updated_at = NOW()
-"#;
 
 fn volume_id(external_id: &str) -> Option<u32> {
     external_id
@@ -335,13 +277,16 @@ pub(crate) async fn refresh_for_user_at(
 ) -> Result<RefreshReport, ApiError> {
     let connection = db::checkout(state).await?;
     let rows = connection
-        .query(SERIES_SQL, &[&user_id, &MAX_SERIES_PER_REFRESH])
+        .query(sql::SERIES_SQL, &[&user_id, &MAX_SERIES_PER_REFRESH])
         .await
         .map_err(db::query_error)?;
     drop(connection);
 
     let mut report = RefreshReport::default();
     let mut writes: Vec<(i32, i32, PublicationWrite)> = Vec::new();
+    // Considered rows that persist no provider change still advance the
+    // rotation cursor, so the next bounded batch starts after them.
+    let mut touches: Vec<(i32, i32)> = Vec::new();
     for row in rows {
         if deadline.is_some_and(|limit| Instant::now() >= limit) {
             break;
@@ -359,6 +304,7 @@ pub(crate) async fn refresh_for_user_at(
         let Some(api_key) = api_key else {
             if existing_state.as_deref() == Some("matched") {
                 report.skipped += 1;
+                touches.push((thread_id, identity_id));
                 continue;
             }
             report.unavailable += 1;
@@ -374,6 +320,8 @@ pub(crate) async fn refresh_for_user_at(
             continue;
         };
         if existing_recheck_blocked(existing_state.as_deref(), existing_checked, Utc::now()) {
+            // Keep the weekly retry clock: this checked_at is what makes the
+            // persisted no-match due again, so a skip must not advance it.
             report.skipped += 1;
             continue;
         }
@@ -385,6 +333,7 @@ pub(crate) async fn refresh_for_user_at(
                     && existing_modified == series.modified
                 {
                     report.skipped += 1;
+                    touches.push((thread_id, identity_id));
                     continue;
                 }
                 match metron_provider::issues_in_store_range(
@@ -430,7 +379,9 @@ pub(crate) async fn refresh_for_user_at(
                     }
                     Err(_) => {
                         report.failed += 1;
-                        if existing_state.as_deref() != Some("matched") {
+                        if existing_state.as_deref() == Some("matched") {
+                            touches.push((thread_id, identity_id));
+                        } else {
                             writes.push((
                                 thread_id,
                                 identity_id,
@@ -442,9 +393,11 @@ pub(crate) async fn refresh_for_user_at(
             }
             Ok(None) => {
                 report.missing += 1;
-                let mut write = PublicationWrite::fallback_only("none", fallback);
-                write.checked_at = Some(Utc::now());
-                writes.push((thread_id, identity_id, write));
+                writes.push((
+                    thread_id,
+                    identity_id,
+                    PublicationWrite::fallback_only("none", fallback),
+                ));
             }
             Err(metron_provider::MetronFailure::RateLimited { .. }) => {
                 report.rate_limited = true;
@@ -452,7 +405,9 @@ pub(crate) async fn refresh_for_user_at(
             }
             Err(_) => {
                 report.failed += 1;
-                if existing_state.as_deref() != Some("matched") {
+                if existing_state.as_deref() == Some("matched") {
+                    touches.push((thread_id, identity_id));
+                } else {
                     writes.push((
                         thread_id,
                         identity_id,
@@ -463,12 +418,12 @@ pub(crate) async fn refresh_for_user_at(
         }
     }
 
-    if !writes.is_empty() {
+    if !writes.is_empty() || !touches.is_empty() {
         let connection = db::checkout(state).await?;
         for (thread_id, identity_id, write) in writes {
             connection
                 .execute(
-                    UPSERT_SQL,
+                    sql::UPSERT_SQL,
                     &[
                         &thread_id,
                         &identity_id,
@@ -488,6 +443,12 @@ pub(crate) async fn refresh_for_user_at(
                         &write.checked_at,
                     ],
                 )
+                .await
+                .map_err(db::query_error)?;
+        }
+        for (thread_id, identity_id) in touches {
+            connection
+                .execute(sql::TOUCH_SQL, &[&thread_id, &identity_id])
                 .await
                 .map_err(db::query_error)?;
         }
