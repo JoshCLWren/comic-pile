@@ -137,10 +137,10 @@ export function createReadingGraphApi(client: HttpClient) {
      * (#6504), which delegates to the same canonical preview handler.
      */
     preview: (sourceListId: number, request: ReadingGraphPreviewRequest) =>
-      client.post<ReadingGraphPreview>(
-        `/v2/cblSources/${sourceListId}:previewReadingGraph`,
-        request,
-      ),
+      typedOperation(client, 'post', '/api/v2/cblSources/{source_id}:previewReadingGraph', {
+        path: { source_id: sourceListId },
+        body: request,
+      }),
   }
 }
 

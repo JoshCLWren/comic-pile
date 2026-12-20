@@ -181,7 +181,6 @@ export type ReplacementEntryIntent = Schemas['ReplacementEntryIntent']
  * @returns The custom CBL API bound to `client`.
  */
 export function createCustomCBLApi(client: HttpClient) {
-  const definitions = '/v2/globalCblDefinitions'
   return {
     overlaps: (id: number) =>
       typedOperation(client, 'get', '/api/v2/reading-lists/{list_id}/overlap-decisions', {
@@ -198,22 +197,34 @@ export function createCustomCBLApi(client: HttpClient) {
         query: { expected_updated_at: version },
       }),
     definitions: (pageToken?: string, q?: string, includeMine?: boolean) =>
-      client.get<Schemas['GlobalCblDefinitionList']>(definitions, {
-        params: includeMine
+      typedOperation(client, 'get', '/api/v2/globalCblDefinitions', {
+        query: includeMine
           ? { page_size: 50, page_token: pageToken, q, include_mine: true }
           : q
             ? { page_size: 50, page_token: pageToken, q }
             : { page_size: 50, page_token: pageToken },
       }),
-    definition: (id: number) => client.get<SharedDefinition>(`${definitions}/${id}`),
+    definition: (id: number) =>
+      typedOperation(client, 'get', '/api/v2/globalCblDefinitions/{definition_id}', {
+        path: { definition_id: id },
+      }),
     sharedDefinitionForList: (listId: number) =>
       typedOperation(client, 'get', '/api/v2/reading-lists/{list_id}/sharedDefinition', {
         path: { list_id: listId },
       }),
     editDefinition: (id: number, body: DefinitionWrite) =>
-      client.patch<Schemas['GlobalCblDefinitionEdit']>(`${definitions}/${id}`, body),
-    adopt: (id: number) => client.post<Schemas['GlobalCblAdoption']>(`${definitions}/${id}/adoptions`),
-    removeAdoption: (id: number, adoption: number) => client.delete<void>(`${definitions}/${id}/adoptions/${adoption}`),
+      typedOperation(client, 'patch', '/api/v2/globalCblDefinitions/{definition_id}', {
+        path: { definition_id: id },
+        body,
+      }),
+    adopt: (id: number) =>
+      typedOperation(client, 'post', '/api/v2/globalCblDefinitions/{definition_id}/adoptions', {
+        path: { definition_id: id },
+      }),
+    removeAdoption: (id: number, adoption: number) =>
+      typedOperation(client, 'delete', '/api/v2/globalCblDefinitions/{definition_id}/adoptions/{adoption_id}', {
+        path: { definition_id: id, adoption_id: adoption },
+      }),
     getReader: (listId: number) =>
       typedOperation(client, 'get', '/api/v2/reading-lists/{list_id}/reader', {
         path: { list_id: listId },
