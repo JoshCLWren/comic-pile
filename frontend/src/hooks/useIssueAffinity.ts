@@ -15,9 +15,12 @@ export function useIssueAffinity(issueId: number, { rollPending = false }: Issue
   const auth = useContext(AuthContext)
   const queryClient = useQueryClient()
 
-  // The prediction is heavy and the roll path must stay fast: abort an
+  // The prediction is heavy and the roll path must stay fast: cancel an
   // in-flight affinity request when a roll starts and keep the query idle
-  // until the result settles (#7491).
+  // until the result settles (#7491). TanStack's abort signal is deliberately
+  // not consumed here: on a reader switch the old query loses its observer,
+  // and a consumed signal would abort that request instead of caching its
+  // late result for the previous reader (#7023).
   useEffect(() => {
     if (!rollPending) return
     void queryClient.cancelQueries({ queryKey: queryKeys.affinity.all })
@@ -28,9 +31,9 @@ export function useIssueAffinity(issueId: number, { rollPending = false }: Issue
     Error
   > = {
     queryKey: queryKeys.affinity.detail(issueId, auth?.user?.id),
-    queryFn: async ({ signal }) => ({
+    queryFn: async () => ({
       requestedIssueId: issueId,
-      prediction: await issuesApi.getAffinity(issueId, { signal }),
+      prediction: await issuesApi.getAffinity(issueId),
     }),
     enabled: !rollPending,
   }
