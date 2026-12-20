@@ -5,6 +5,9 @@
 
 mod reading_abandonment_support;
 
+use reading_abandonment_support::adoption_seed::{
+    foreign_user, seed_personal_adoption, seed_personal_adoption_for, CtxRef,
+};
 use reading_abandonment_support::*;
 use serde_json::json;
 

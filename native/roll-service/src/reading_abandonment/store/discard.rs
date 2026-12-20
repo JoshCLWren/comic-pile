@@ -236,8 +236,8 @@ pub(crate) async fn discard_unstarted_adoption(
                    SELECT 1 FROM collection_exclusions ce WHERE ce.issue_id = i.id
                )
                AND NOT EXISTS (
-                   SELECT 1 FROM issue_prerequisites ip
-                   WHERE ip.source_issue_id = i.id OR ip.target_issue_id = i.id
+                   SELECT 1 FROM dependencies d
+                   WHERE d.source_issue_id = i.id OR d.target_issue_id = i.id
                )
                AND NOT EXISTS (
                    SELECT 1 FROM issue_read_operation_items roi WHERE roi.issue_id = i.id
