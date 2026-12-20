@@ -157,20 +157,68 @@ async function installPostClosePoolHold(page: Page) {
  * assertions stay unchanged.
  */
 async function installPopulatedReadingOrder(page: Page) {
-  await page.route('**/api/v2/reading-boundaries', async (route) => {
-    // SAFETY: this intercept targets the batch client, which posts its typed thread_ids array.
+  await page.route(/\/api\/v2\/issues\/\d+\/reader-context(?:\?|$)/, (route) =>
+    route.fulfill({ json: {
+      issue_id: 30,
+      series: {
+        identity_source: 'comicvine',
+        series_name: 'Roll Motion Comic 3',
+        ratings_count: 0,
+        average_rating: null,
+        highest_rating: null,
+        lowest_rating: null,
+        previous_issue: null,
+        recent_ratings: [],
+      },
+      crossovers: [],
+      local_chain: { issues: [], edges: [] },
+    } }),
+  )
+  await page.route(/\/api\/v2\/threads\/\d+\/readingOrders(?:\?|$)/, (route) =>
+    route.fulfill({ json: {
+      reading_orders: [
+        { id: 7, name: 'Cosmic Marvel', description: null, total_items: 12, completed_items: 5, items: [] },
+        { id: 8, name: 'Saturday morning cartoons', description: null, total_items: 9, completed_items: 2, items: [] },
+        { id: 9, name: 'Reading before bed', description: null, total_items: 31, completed_items: 30, items: [] },
+        { id: 10, name: 'Hugo nominations', description: null, total_items: 4, completed_items: 0, items: [] },
+      ],
+    } }),
+  )
+  await page.route(/\/api\/v2\/threads\/\d+\/connections(?:\?|$)/, (route) =>
+    route.fulfill({ json: {
+      thread_id: 3,
+      connected_threads: [
+        { thread_id: 21, title: 'Roll Motion Comic 21', connection_type: 'prerequisite', dependency_id: 101, issue_number: '4', is_circular: false },
+        { thread_id: 22, title: 'Roll Motion Comic 22', connection_type: 'sequel', dependency_id: 102, issue_number: '1', is_circular: false },
+        { thread_id: 23, title: 'Roll Motion Comic 23', connection_type: 'crossover', dependency_id: 103, issue_number: '2', is_circular: false },
+        { thread_id: 24, title: 'Roll Motion Comic 24', connection_type: 'spin-off', dependency_id: 104, issue_number: null, is_circular: false },
+        { thread_id: 25, title: 'Roll Motion Comic 25', connection_type: 'prerequisite', dependency_id: 105, issue_number: '7', is_circular: true },
+      ],
+    } }),
+  )
+  await page.route(/\/api\/v2\/reading-boundaries(?:\?|$)/, async (route) => {
+    // SAFETY: this route only receives the bounded batch body from the boundaries client.
     const body = route.request().postDataJSON() as { thread_ids?: number[] }
+    const boundaryIssue = (threadId: number, issueId: number, issueNumber: string) => ({
+      issue_id: issueId,
+      thread_id: threadId,
+      thread_title: 'Roll Motion Comic 3',
+      issue_number: issueNumber,
+      label: `Roll Motion Comic 3 #${issueNumber}`,
+      reading_lists: [],
+      volume_label: null,
+    })
     const threads = Object.fromEntries((body.thread_ids ?? []).map((threadId) => [threadId, {
       thread_id: threadId,
       state: 'blocked',
       summary: 'This comic is waiting on earlier reading.',
       blockers: [
-        { kind: 'strict_order', origin: 'reading_list', reason: 'Read the previous issue in this reading order first.', waiting_on: [], editor: { kind: 'reading_list', label: 'Edit reading order', list_id: 7 } },
-        { kind: 'prerequisite', origin: 'reader_prerequisite', reason: 'The prerequisite comic is still unread.', waiting_on: [], editor: { kind: 'prerequisite', label: 'Edit prerequisites', thread_id: threadId } },
-        { kind: 'hold', origin: 'reading_list', reason: 'This reading order is on hold until its next issue lands.', waiting_on: [], editor: { kind: 'reading_list', label: 'Edit reading order', list_id: 8 } },
-        { kind: 'after_previous', origin: 'reading_list', reason: 'Finish the issue before this one in the list.', waiting_on: [], editor: { kind: 'reading_list', label: 'Edit reading order', list_id: 9 } },
-        { kind: 'reading_cycle', origin: 'reading_list', reason: 'The reading order has a cycle to repair.', waiting_on: [], editor: { kind: 'reading_list', label: 'Edit reading order', list_id: 10 } },
-        { kind: 'release_date', origin: 'publication', reason: 'The next issue is not on sale yet.', release_date: '2027-01-06', waiting_on: [], editor: null },
+        { kind: 'strict_order', origin: 'reading_list', reason: 'Read the previous issue in this reading order first.', waiting_on: [boundaryIssue(threadId, 30, '1')], editor: { kind: 'reading_list', label: 'reading order', list_id: 7 } },
+        { kind: 'prerequisite', origin: 'reader_prerequisite', reason: 'The prerequisite comic is still unread.', waiting_on: [boundaryIssue(threadId, 31, '2')], editor: { kind: 'prerequisite', label: 'prerequisites', thread_id: threadId } },
+        { kind: 'hold', origin: 'reading_list', reason: 'This reading order is on hold until its next issue lands.', waiting_on: [boundaryIssue(threadId, 32, '3')], editor: { kind: 'reading_list', label: 'reading order', list_id: 8 } },
+        { kind: 'after_previous', origin: 'reading_list', reason: 'Finish the issue before this one in the list.', waiting_on: [boundaryIssue(threadId, 33, '4')], editor: { kind: 'reading_list', label: 'reading order', list_id: 9 } },
+        { kind: 'reading_cycle', origin: 'reading_list', reason: 'The reading order has a cycle to repair.', waiting_on: [boundaryIssue(threadId, 34, '5')], editor: { kind: 'reading_list', label: 'reading order', list_id: 10 } },
+        { kind: 'release_date', origin: 'publication', reason: 'The next issue is not on sale yet.', release_date: '2027-01-06', waiting_on: [boundaryIssue(threadId, 35, '6')], editor: null },
       ],
     }]))
     await route.fulfill({ json: { evaluator: 'enabled', threads } })
