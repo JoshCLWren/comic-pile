@@ -487,6 +487,8 @@ export default function RollPage() {
   const hasRolled = state.rolledResult != null
   const winner = state.isRatingView && !state.isRolling && hasRolled ? state.activeRatingThread : null
   const winnerIssue = winner?.issue_number ?? winner?.next_issue_number
+  // Roll in flight or settled pick not yet revealed: gate heavy Roll reads (#7491).
+  const rollPending = state.isRolling || actions.rerollPresentation != null
  
   const rollLoadError = eligibleRead.error ?? dieStateError
   const rollLoadStatus = getApiErrorStatus(rollLoadError)
@@ -662,7 +664,7 @@ export default function RollPage() {
                   </span>
                   Back to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance />
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance rollPending={rollPending} />
                 {actions.rerollPresentation && (
                   <RerollDieOverlay
                     sides={actions.rerollPresentation.sides}

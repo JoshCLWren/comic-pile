@@ -42,6 +42,10 @@
       ]
     ]
   },
+  "summariesAll": [
+    "creators",
+    "summaries"
+  ],
   "compare": {
     "samples": [
       [
