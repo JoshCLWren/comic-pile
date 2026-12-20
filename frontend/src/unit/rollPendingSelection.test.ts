@@ -12,6 +12,7 @@ import {
   clearRollPendingSelection,
   clearRollPendingSelectionForIssue,
   clearRollPendingSelectionForThread,
+  clearRollPendingSelectionsOnSignIn,
   readRollPendingSelection,
   rollPendingSelectionStorageKey,
   useRollPendingSelection,
@@ -191,5 +192,72 @@ describe('roll pending selection store (#6493)', () => {
     expect(writeRollPendingSelection(USER_ID, { threadId: 0, title: 'Saga' })).toBeNull()
     expect(writeRollPendingSelection(USER_ID, { threadId: 7, title: '' })).toBeNull()
     expect(readRollPendingSelection(USER_ID)).toBeNull()
+  })
+
+  it('never stores the unsnooze no-result sentinel as a rolled face', () => {
+    // The unsnooze response mirrors the offer shape with result 0: it restored
+    // a pending roll, but no die produced a face. 0 is the manual-pick
+    // tombstone, so persisting it would label the restore "Picked manually".
+    const seeded = writeRollPendingSelectionFromOffer(USER_ID, offerResponse({ result: 0 }))
+    expect(seeded?.result).toBeNull()
+    expect(readRollPendingSelection(USER_ID)?.result).toBeNull()
+  })
+
+  it('reads a legacy zero-faced record as no roll result', () => {
+    localStorage.setItem(
+      rollPendingSelectionStorageKey(USER_ID),
+      JSON.stringify({
+        userId: String(USER_ID),
+        threadId: 7,
+        issueId: 700,
+        title: 'Saga',
+        result: 0,
+        issuesRemaining: 1,
+        queuePosition: 1,
+        totalIssues: null,
+        readingProgress: null,
+        issueNumber: '4',
+        issueNumberAlias: null,
+        providerIssueNumber: null,
+        nextIssueId: null,
+        nextIssueNumber: null,
+        explanation: null,
+      }),
+    )
+    expect(readRollPendingSelection(USER_ID)?.result).toBeNull()
+  })
+
+  it('a sign-in discards every persisted pending selection', () => {
+    writeRollPendingSelection(USER_ID, { threadId: 7, title: 'Saga Owner A' })
+    writeRollPendingSelection(99, { threadId: 9, title: 'Saga Owner B' })
+
+    clearRollPendingSelectionsOnSignIn()
+
+    expect(readRollPendingSelection(USER_ID)).toBeNull()
+    expect(readRollPendingSelection(99)).toBeNull()
+    expect(localStorage.getItem(rollPendingSelectionStorageKey(USER_ID))).toBeNull()
+    expect(localStorage.getItem(rollPendingSelectionStorageKey(99))).toBeNull()
+  })
+
+  it('a cancelled pick superseded by Roll Again never reopens after sign-in', async () => {
+    // Roll the series that Roll Again will cancel.
+    writeRollPendingSelectionFromOffer(USER_ID, offerResponse({ thread_id: 7, title: 'The Monarchy', issue_id: 700, result: 2 }))
+    // Roll Again replaces it with the reroll.
+    writeRollPendingSelectionFromOffer(USER_ID, offerResponse({ thread_id: 8, title: 'What If Vol 2', issue_id: 800, result: 4 }))
+    // A stale unsnooze restore puts the cancelled series back with result 0.
+    writeRollPendingSelectionFromOffer(USER_ID, offerResponse({ thread_id: 7, title: 'The Monarchy', issue_id: 700, result: 0 }))
+    expect(readRollPendingSelection(USER_ID)?.threadId).toBe(7)
+
+    // Signing in discards browser-owned Roll state; the server offer is the
+    // only source of truth.
+    clearRollPendingSelectionsOnSignIn()
+
+    const { result } = renderHook(() => {
+      const state = useRollPageState()
+      useRollPendingSession({ state, pendingSelection: useRollPendingSelection(USER_ID), rollPool: [] })
+      return state
+    })
+    await waitFor(() => expect(result.current.isRatingView).toBe(false))
+    expect(result.current.activeRatingThread).toBeNull()
   })
 })
