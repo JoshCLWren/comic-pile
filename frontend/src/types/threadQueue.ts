@@ -22,9 +22,43 @@ export type ThreadMaintenanceSummary = components['schemas']['ThreadMaintenanceS
  * Represents a thread in list view (QueuePage).
  *
  * Canonical handler-documented item shape from GET /api/v2/threads (#6756):
- * the generated OpenAPI schema is the only wire authority.
+ * the generated OpenAPI schema is the only wire authority. The publication
+ * projection (#7404) is an additive runtime field the server ships ahead of
+ * the next contract regeneration, narrowed here instead of hand-editing the
+ * generated snapshot.
  */
-export type ThreadListItem = components['schemas']['ThreadListItem']
+type GeneratedThreadListItem = components['schemas']['ThreadListItem']
+
+/** Next solicited issue reported by the publication projection (#7404). */
+export interface SeriesNextIssue {
+  issue_number: string
+  store_date?: string | null
+  foc_date?: string | null
+}
+
+/** Publication status and solicitation, additive to the generated schema. */
+export interface SeriesPublication {
+  status:
+    | 'ongoing'
+    | 'hiatus'
+    | 'ended'
+    | 'probably_active'
+    | 'probably_ended'
+    | 'unknown'
+    | string
+  label: string
+  source: 'metron' | 'comicvine_release_gap' | 'none' | string
+  year_end?: number | null
+  next_issue?: SeriesNextIssue | null
+}
+
+export type QueueSeriesMetadata = NonNullable<
+  GeneratedThreadListItem['series_metadata']
+> & { publication?: SeriesPublication | null }
+
+export type ThreadListItem = Omit<GeneratedThreadListItem, 'series_metadata'> & {
+  series_metadata?: QueueSeriesMetadata | null
+}
 
 /**
  * Narrow exact-ID thread summary returned by `POST /api/v2/threads:batchGet`

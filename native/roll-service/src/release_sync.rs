@@ -984,6 +984,29 @@ async fn sync_released_issues_for_user_until(
 
     let exclusions = load_release_exclusions(&connection, user_id).await?;
 
+    // #7404: publication status is refreshed for every confirmed series
+    // identity, not only Reading List release subscriptions, so this runs
+    // before the no-enabled-sources return. It gets a bounded slice of the run
+    // deadline and its failures never fail the release sync it rides on.
+    let publication_deadline =
+        deadline.map(|limit| limit.min(Instant::now() + Duration::from_secs(15)));
+    match crate::series_publication::refresh_for_user(state, user_id, publication_deadline).await {
+        Ok(report) => tracing::info!(
+            user_id,
+            checked = report.checked,
+            matched = report.matched,
+            missing = report.missing,
+            unavailable = report.unavailable,
+            skipped = report.skipped,
+            failed = report.failed,
+            rate_limited = report.rate_limited,
+            "series publication refresh"
+        ),
+        Err(error) => {
+            tracing::warn!(user_id, error = %error.detail(), "series publication refresh failed")
+        }
+    }
+
     if enabled_sources == 0 {
         return Ok(SyncReport::empty(total_sources, enabled_sources));
     }
@@ -1747,7 +1770,15 @@ async fn run_scheduled_release_sync(
             "SELECT DISTINCT t.user_id \
              FROM thread_release_follows f \
              JOIN threads t ON t.id = f.thread_id \
-             WHERE f.enabled = TRUE ORDER BY t.user_id",
+             WHERE f.enabled = TRUE \
+             UNION \
+             SELECT DISTINCT t.user_id \
+             FROM thread_external_series_mappings m \
+             JOIN threads t ON t.id = m.thread_id \
+             JOIN external_identities ei ON ei.id = m.external_identity_id \
+             WHERE m.status = 'confirmed' \
+               AND ei.provider = 'comicvine' AND ei.entity_type = 'series' \
+             ORDER BY 1",
             &[],
         )
         .await

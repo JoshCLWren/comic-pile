@@ -102,6 +102,13 @@ pub struct QueueSeriesMetadata {
     pub year: Option<i32>,
     pub volume: Option<String>,
     pub publisher: Option<String>,
+    /// Publication status and next solicited issue (#7404). Additive runtime
+    /// field kept out of the committed contract until it can be regenerated
+    /// with `pnpm run generate:api-contract`; the frontend narrows the
+    /// generated type locally.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(ignore)]
+    pub publication: Option<crate::series_publication::SeriesPublication>,
 }
 
 /// Reader-owned source that spawned a bulk exclusion group; the exclusion
@@ -915,6 +922,7 @@ pub(crate) struct PageRow {
     manual_creator_credits: Value,
     tags: Vec<ThreadTag>,
     series_documents: Vec<Value>,
+    series_publication: Option<crate::series_publication::PublicationRow>,
     health: Option<MappingHealthRow>,
     series_cover_image_url: Option<String>,
     maintenance: Option<ThreadMaintenanceSummary>,
@@ -983,7 +991,11 @@ impl PageRow {
                 _ => Value::Array(Vec::new()),
             },
             tags: self.tags,
-            series_metadata: series_metadata(&self.series_documents, &self.title),
+            series_metadata: series_metadata(
+                &self.series_documents,
+                &self.title,
+                self.series_publication.as_ref(),
+            ),
             queue_exclusion_group: None,
             series_cover_image_url: self.series_cover_image_url,
             maintenance: self.maintenance,
@@ -1102,12 +1114,17 @@ fn publisher(metadata: &serde_json::Map<String, Value>) -> Option<String> {
     }
 }
 
-fn series_metadata(documents: &[Value], title: &str) -> Option<QueueSeriesMetadata> {
+fn series_metadata(
+    documents: &[Value],
+    title: &str,
+    publication: Option<&crate::series_publication::PublicationRow>,
+) -> Option<QueueSeriesMetadata> {
     let metadata = documents.first()?.as_object()?;
     Some(QueueSeriesMetadata {
         year: publication_year(metadata),
         volume: run_label(metadata, title),
         publisher: publisher(metadata),
+        publication: publication.and_then(crate::series_publication::publication_display),
     })
 }
 
@@ -1496,7 +1513,6 @@ impl utoipa::Modify for ThreadsSecurityAddon {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1617,15 +1633,16 @@ mod tests {
             "volume": {"name": "Uncanny X-Men"},
             "publisher": {"name": "Marvel"}
         })];
-        let metadata = series_metadata(&documents, "X-Men").expect("metadata");
+        let metadata = series_metadata(&documents, "X-Men", None).expect("metadata");
         assert_eq!(metadata.year, Some(1995));
         assert_eq!(metadata.volume.as_deref(), Some("Uncanny X-Men"));
         assert_eq!(metadata.publisher.as_deref(), Some("Marvel"));
-        assert!(series_metadata(&[], "X-Men").is_none());
+        assert!(metadata.publication.is_none());
+        assert!(series_metadata(&[], "X-Men", None).is_none());
         // A confirmed volume that repeats the title is still real metadata.
         // Suppressing it made the Queue claim the volume was unknown (#5487).
         assert_eq!(
-            series_metadata(&documents, "Uncanny X-Men")
+            series_metadata(&documents, "Uncanny X-Men", None)
                 .expect("metadata")
                 .volume
                 .as_deref(),
