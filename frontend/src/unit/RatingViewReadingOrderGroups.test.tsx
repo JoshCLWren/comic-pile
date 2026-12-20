@@ -136,7 +136,7 @@ function renderRatingView(overrides: Partial<RatingViewData> = {}) {
 }
 
 describe('RatingView crossovers behind the optional context card (#2764)', () => {
-  it('keeps crossover chrome collapsed behind Show context until it is opened', () => {
+  it('keeps crossover chrome collapsed behind Reading order until it is opened', () => {
     renderRatingView({
       activeRatingThread: {
         id: 42,
@@ -152,7 +152,7 @@ describe('RatingView crossovers behind the optional context card (#2764)', () =>
       },
     })
 
-    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Crossovers' })).not.toBeInTheDocument()
     expect(screen.queryByText('Cosmic bridge')).not.toBeInTheDocument()
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()

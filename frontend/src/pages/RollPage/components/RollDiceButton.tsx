@@ -235,6 +235,10 @@ export function RollDiceButton({
             launch={launch}
             onSettled={onSettled}
             reducedMotion={reducedMotion}
+            // Continuous idle rotation (#7233) pauses only for keyboard focus.
+            // A pointer that happens to rest over the die after the size menu
+            // closes must not freeze the showcase (it left some denominations
+            // static on short canvases, #6045).
             idlePaused={hasFocus}
             idlePointer={idlePointer}
             onPreviewFace={setPreviewFace}
