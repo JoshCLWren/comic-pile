@@ -126,7 +126,8 @@ Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
 - No SQL in loops over rows. Prefer set-based joins/CTEs and `= ANY($1)`.
 - Ownership failures return `404`, not another account's resource existence.
 - New or changed writers need a concurrent DB test against sibling writers.
-- Durable reading history is `ReadingSession`, never `Session`. See
+- Durable reading history is owner-scoped `events`/`activity`; reading-session
+  storage and APIs are retired (#5886). See
   [docs/READING_SESSION_NAMING.md](docs/READING_SESSION_NAMING.md).
 
 Do not require numeric per-route SQL budgets or `pg_stat_statements` proof. That
