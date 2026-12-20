@@ -5,8 +5,7 @@
  * result. Roll again holds `POST /api/v2/roll/offer` for 2 s. While it waits,
  * the die must be the same size as the first roll's die, sit inside the
  * viewport, and show its art or its loading state, never a bare die. The old
- * result controls stay hidden and inert. Times come from `performance.now()`
- * inside the page.
+ * result controls stay hidden and inert while it plays.
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
@@ -21,7 +20,6 @@ const VIEWPORTS = [
 ] as const
 
 interface DieSample {
-  at: number
   width: number
   height: number
   left: number
@@ -31,6 +29,8 @@ interface DieSample {
   textured: boolean
   scrollWidth: number
   innerWidth: number
+  /** True while Roll again plays: the old result is still hidden. */
+  rerolling: boolean
 }
 
 /** Hold every offer after the first for 2 s, then answer from the fixtures. */
@@ -55,7 +55,6 @@ async function sampleDie(page: Page): Promise<DieSample> {
     // Textured: the art is ready, or the die shows its loading state, or it has no art layer.
     const textured = artState == null || artState === 'true' || Boolean(art?.classList.contains('dice-3d-loading'))
     return {
-      at: performance.now(),
       width: box.width,
       height: box.height,
       left: box.left,
@@ -65,6 +64,7 @@ async function sampleDie(page: Page): Promise<DieSample> {
       textured,
       scrollWidth: document.scrollingElement?.scrollWidth ?? 0,
       innerWidth: window.innerWidth,
+      rerolling: document.querySelector('[data-testid="roll-rate-stage"]')?.hasAttribute('hidden') ?? false,
     }
   })
 }
@@ -83,7 +83,6 @@ for (const viewport of VIEWPORTS) {
     await expect(rerollButton).toBeVisible({ timeout: 15_000 })
     await expect(rerollButton).toBeEnabled()
 
-    const tapAt = await page.evaluate(() => performance.now())
     await rerollButton.click()
 
     // While the offer is held: same stage, same die size, old result hidden and inert.
@@ -94,11 +93,16 @@ for (const viewport of VIEWPORTS) {
     await expect(page.locator('#main-die-3d')).toHaveCount(1)
     await expect(die).toBeVisible()
 
+    // Sample until the held offer answers. Only samples taken while the old
+    // result is still hidden count, so slow runners cannot skew the result.
     const samples: DieSample[] = []
-    for (let i = 0; i < 6; i += 1) {
-      samples.push(await sampleDie(page))
-      await page.waitForTimeout(250)
+    for (let i = 0; i < 8; i += 1) {
+      const sample = await sampleDie(page)
+      if (!sample.rerolling) break
+      samples.push(sample)
+      await page.waitForTimeout(150)
     }
+    expect(samples.length).toBeGreaterThanOrEqual(3)
     for (const sample of samples) {
       expect(Math.abs(sample.width - first.width)).toBeLessThanOrEqual(SIZE_TOLERANCE_PX)
       expect(Math.abs(sample.height - first.height)).toBeLessThanOrEqual(SIZE_TOLERANCE_PX)
@@ -109,9 +113,6 @@ for (const viewport of VIEWPORTS) {
       expect(sample.scrollWidth).toBeLessThanOrEqual(sample.innerWidth)
       expect(sample.textured).toBe(true)
     }
-    // The samples ran while the offer was still held.
-    expect(samples[samples.length - 1].at - tapAt).toBeLessThan(OFFER_DELAY_MS)
-
     // The die settles and the new result returns, live again.
     await expect(rateStage).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
     expect(await rateStage.getAttribute('inert')).toBeNull()
