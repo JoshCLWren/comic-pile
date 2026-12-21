@@ -384,10 +384,15 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .iter()
         .map(|migration| migration.version())
         .collect();
+    // The backfill plus everything still pending after it: the dependent
+    // session-storage drop and any additive tail migration that landed later
+    // on disk. Deriving the set keeps exact equality without pinning a list.
+    let mut pending = vec![BACKFILL];
+    pending.extend(versions_after(DROP_SESSIONS - 1));
     assert_eq!(
-        applied,
-        vec![BACKFILL, DROP_SESSIONS],
-        "only the backfill and the dependent session-storage drop may apply"
+        applied, pending,
+        "only the backfill and the migrations at or after the dependent \
+         session-storage drop may apply"
     );
 
     // The recheck saw the committed writer event: no backfill event for the

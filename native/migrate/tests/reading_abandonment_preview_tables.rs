@@ -121,7 +121,13 @@ async fn migrated_before_the_preview_tables() -> (Scratch, Client) {
 
 async fn apply_preview_migration(client: &mut Client) -> Result<(), String> {
     let all = all_migrations();
-    let mut runner = Runner::new(&all);
+    // Stop at the migration under test so later tail migrations do not join
+    // the run (the JSON column this test reads is dropped by #7662).
+    let through: Vec<Migration> = all
+        .into_iter()
+        .filter(|migration| migration.version() <= MIGRATION)
+        .collect();
+    let mut runner = Runner::new(&through);
     runner.set_migration_table_name("public.refinery_schema_history");
     runner
         .run_async(client)
@@ -184,10 +190,12 @@ async fn insert_operation(
 ) {
     client
         .execute(
+            // `$5::text::json` keeps the wire type text (a bare `$5::json`
+            // makes PostgreSQL infer a json parameter and reject the String).
             "INSERT INTO reading_abandonment_operations
                  (id, user_id, list_id, mode, anchor_issue_id, status, scope_hash,
                   preview, created_at)
-             VALUES ($1, 765200, 765230, $2, $3, 'committed', $4, $5::json, NOW())",
+             VALUES ($1, 765200, 765230, $2, $3, 'committed', $4, $5::text::json, NOW())",
             &[&id, &mode, &anchor_issue_id, &scope_hash, &preview],
         )
         .await
