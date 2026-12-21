@@ -3,8 +3,8 @@
 //! lookup are read-only. Only shared catalog tables and public external
 //! identities are read, so no private reader list can leak.
 //!
-//! `page_token` is an opaque cursor replay-checked against the filter, ordering,
-//! page size and limit before it can affect an offset.
+//! `page_token` is an opaque keyset cursor replay-checked against the filter,
+//! ordering and page size before it can select a page.
 
 use crate::{auth::AuthenticatedUser, cbl_catalog, db, issue_identity, ApiError, AppState};
 mod compare;
@@ -12,6 +12,7 @@ mod filter;
 pub(crate) mod loaders;
 pub mod openapi;
 mod plan_preview;
+mod source_page;
 pub use compare::*;
 pub use plan_preview::*;
 #[cfg(test)]
@@ -22,11 +23,12 @@ use axum::{
     Json,
 };
 use filter::{
-    encode_cursor, occurrence_cursor, order_by_sql, page_offset, parse_bounded_int,
-    parse_nonnegative_int, parse_occurrence_filter, parse_order_by, parse_source_filter,
-    source_cursor, OccurrencePageCursor, SourceFilter, SourcePageCursor, DEFAULT_PAGE_SIZE,
+    encode_cursor, occurrence_cursor, parse_bounded_int, parse_nonnegative_int,
+    parse_occurrence_filter, parse_order_by, parse_source_filter, source_cursor,
+    OccurrencePageCursor, SourceFilter, SourcePageCursor, DEFAULT_PAGE_SIZE,
     MAX_OCCURRENCE_PAGE_SIZE, MAX_PAGE_SIZE,
 };
+use source_page::{query_source_page, query_source_page_at_page, source_key, SourcePage};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -105,135 +107,6 @@ pub struct ListCblOccurrencesQuery {
     pub limit: Option<String>,
 }
 
-/// Set-based page query: one count statement and one bounded page statement,
-/// no per-row lookups. The `FILTER` clause yields the full match total and the
-/// whole active catalog total in the same round trip.
-async fn query_source_page(
-    conn: &deadpool_postgres::Object,
-    filter: &SourceFilter,
-    order_by: &str,
-    page_size: i64,
-    offset: i64,
-) -> Result<(Vec<CBLCatalogListItem>, i64, i64), ApiError> {
-    match filter {
-        SourceFilter::All => {
-            let count_row = conn
-                .query_one(
-                    "SELECT COUNT(*)::bigint, COUNT(*)::bigint
-                     FROM cbl_source_lists l
-                     WHERE l.active IS TRUE",
-                    &[],
-                )
-                .await
-                .map_err(db::query_error)?;
-            let total: i64 = count_row.get(0);
-            let catalog_total: i64 = count_row.get(1);
-            let sql = format!(
-                "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
-                        l.declared_issue_count, l.content_hash, l.revision_sha
-                 FROM cbl_source_lists l
-                 JOIN cbl_sources s ON s.id = l.source_id
-                 WHERE l.active IS TRUE
-                 ORDER BY {}
-                 LIMIT $1::bigint OFFSET $2::bigint",
-                order_by_sql(order_by)
-            );
-            let rows = conn
-                .query(&sql, &[&page_size, &offset])
-                .await
-                .map_err(db::query_error)?;
-            Ok((
-                rows.iter().map(cbl_catalog::map_item).collect(),
-                total,
-                catalog_total,
-            ))
-        }
-        SourceFilter::Search(term) => {
-            let pattern = format!("%{}%", cbl_catalog::escape_like(term));
-            let count_row = conn
-                .query_one(
-                    "SELECT COUNT(*) FILTER (
-                                WHERE l.name ILIKE $1 ESCAPE '\\'
-                                   OR l.source_path ILIKE $1 ESCAPE '\\'
-                            )::bigint AS total,
-                            COUNT(*)::bigint AS catalog_total
-                     FROM cbl_source_lists l
-                     WHERE l.active IS TRUE",
-                    &[&pattern],
-                )
-                .await
-                .map_err(db::query_error)?;
-            let total: i64 = count_row.get(0);
-            let catalog_total: i64 = count_row.get(1);
-            let sql = format!(
-                "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
-                        l.declared_issue_count, l.content_hash, l.revision_sha
-                 FROM cbl_source_lists l
-                 JOIN cbl_sources s ON s.id = l.source_id
-                 WHERE l.active IS TRUE
-                   AND (l.name ILIKE $1 ESCAPE '\\' OR l.source_path ILIKE $1 ESCAPE '\\')
-                 ORDER BY {}
-                 LIMIT $2::bigint OFFSET $3::bigint",
-                order_by_sql(order_by)
-            );
-            let rows = conn
-                .query(&sql, &[&pattern, &page_size, &offset])
-                .await
-                .map_err(db::query_error)?;
-            Ok((
-                rows.iter().map(cbl_catalog::map_item).collect(),
-                total,
-                catalog_total,
-            ))
-        }
-        SourceFilter::Folder(folder) => {
-            let (folder_like, prefix_len): (Option<String>, i32) = if folder.is_empty() {
-                (None, 0)
-            } else {
-                (
-                    Some(format!("{}/%", cbl_catalog::escape_like(folder))),
-                    folder.chars().count() as i32 + 1,
-                )
-            };
-            let count_row = conn
-                .query_one(
-                    "SELECT COUNT(*) FILTER (
-                                WHERE ($1::text IS NULL OR l.source_path LIKE $1 ESCAPE '\\')
-                                  AND strpos(substr(l.source_path, $2::int + 1), '/') = 0
-                            )::bigint AS total,
-                            COUNT(*)::bigint AS catalog_total
-                     FROM cbl_source_lists l
-                     WHERE l.active IS TRUE",
-                    &[&folder_like, &prefix_len],
-                )
-                .await
-                .map_err(db::query_error)?;
-            let total: i64 = count_row.get(0);
-            let catalog_total: i64 = count_row.get(1);
-            let sql = format!(
-                "SELECT l.id, l.name, l.source_path, s.repository AS source_repository,
-                        l.declared_issue_count, l.content_hash, l.revision_sha
-                 FROM cbl_source_lists l
-                 JOIN cbl_sources s ON s.id = l.source_id
-                 WHERE l.active IS TRUE
-                   AND ($1::text IS NULL OR l.source_path LIKE $1 ESCAPE '\\')
-                   AND strpos(substr(l.source_path, $2::int + 1), '/') = 0
-                 ORDER BY {}
-                 LIMIT $3::bigint OFFSET $4::bigint",
-                order_by_sql(order_by)
-            );
-            let rows = conn
-                .query(&sql, &[&folder_like, &prefix_len, &page_size, &offset])
-                .await
-                .map_err(db::query_error)?;
-            Ok((
-                rows.iter().map(cbl_catalog::map_item).collect(),
-                total,
-                catalog_total,
-            ))
-        }
-    }
-}
 
 /// `GET /api/v2/cblSources` — AIP-132 List over discovery and folder browse.
 #[utoipa::path(
@@ -307,57 +180,52 @@ pub async fn list_cbl_sources(
         }
     };
 
-    let (items, total, catalog_total) = query_source_page(
-        &conn,
-        &filter,
-        &order_by,
-        page_size,
-        page_offset(requested_page, page_size)?,
-    )
-    .await?;
+    let legacy_page_cursor = cursor.as_ref().is_some_and(|value| value.k.is_empty());
+    let SourcePage {
+        items,
+        total,
+        catalog_total,
+        has_more,
+    } = if legacy_page_cursor {
+        query_source_page_at_page(&conn, &filter, &order_by, page_size, requested_page).await?
+    } else {
+        query_source_page(&conn, &filter, &order_by, page_size, cursor.as_ref()).await?
+    };
 
     let total_pages = if total == 0 {
         0
     } else {
         (total + page_size - 1) / page_size
     };
-    let effective_page = if total > 0 && requested_page > total_pages {
-        total_pages
-    } else {
-        requested_page
-    };
-    // Re-read the clamped page: an out-of-range token must return the last real
-    // page, never an empty slice with a contradictory page indicator.
-    let items = if effective_page != requested_page {
-        query_source_page(
-            &conn,
-            &filter,
-            &order_by,
-            page_size,
-            page_offset(effective_page, page_size)?,
-        )
-        .await?
-        .0
-    } else {
-        items
-    };
-
-    let next_page_token = (effective_page < total_pages).then(|| {
-        encode_cursor(&SourcePageCursor {
-            p: effective_page + 1,
-            f: filter.canonical(),
-            o: order_by.clone(),
-            s: page_size,
+    let backwards = cursor.as_ref().is_some_and(|value| value.d);
+    let next_page_token = if (!backwards && has_more) || (backwards && !items.is_empty()) {
+        items.last().map(|last| {
+            encode_cursor(&SourcePageCursor {
+                k: source_key(last, &order_by),
+                f: filter.canonical(),
+                o: order_by.clone(),
+                s: page_size,
+                p: requested_page + 1,
+                d: false,
+            })
         })
-    });
-    let previous_page_token = (effective_page > 1).then(|| {
-        encode_cursor(&SourcePageCursor {
-            p: effective_page - 1,
-            f: filter.canonical(),
-            o: order_by.clone(),
-            s: page_size,
+    } else {
+        None
+    };
+    let previous_page_token = if requested_page > 1 && (!backwards || has_more) {
+        items.first().map(|first| {
+            encode_cursor(&SourcePageCursor {
+                k: source_key(first, &order_by),
+                f: filter.canonical(),
+                o: order_by.clone(),
+                s: page_size,
+                p: requested_page - 1,
+                d: true,
+            })
         })
-    });
+    } else {
+        None
+    };
 
     Ok(Json(ListCblSourcesResponse {
         scope,
@@ -366,13 +234,13 @@ pub async fn list_cbl_sources(
         breadcrumbs: response_breadcrumbs,
         folders,
         items,
-        page: effective_page,
+        page: requested_page,
         page_size,
         total,
         catalog_total,
         total_pages,
-        has_next: effective_page < total_pages,
-        has_previous: effective_page > 1,
+        has_next: next_page_token.is_some(),
+        has_previous: previous_page_token.is_some(),
         next_page_token,
         previous_page_token,
     }))
@@ -385,7 +253,7 @@ pub async fn list_cbl_sources(
     tag = "cbl-sources",
     params(
         ("source_id" = i32, Path, description = "Shared catalog source list id"),
-        ("offset" = Option<String>, Query, description = "Ordered entry offset"),
+        ("offset" = Option<String>, Query, description = "Inclusive entry position cursor (0 starts at the beginning)"),
         ("limit" = Option<String>, Query, description = "Bounded entry limit (1-2000, default 1000)")
     ),
     responses(
@@ -425,7 +293,7 @@ pub async fn get_cbl_source(
         ("filter" = Option<String>, Query, description = "comicvine_issue_id=<id> or a bare Comic Vine issue id"),
         ("page_size" = Option<String>, Query, description = "Bounded page size (1-200, default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor"),
-        ("offset" = Option<String>, Query, description = "Retained bounded occurrence offset"),
+        ("offset" = Option<String>, Query, description = "Retired; send page_token instead"),
         ("limit" = Option<String>, Query, description = "Bounded occurrence limit")
     ),
     responses(
@@ -456,22 +324,37 @@ pub async fn list_cbl_occurrences(
         MAX_OCCURRENCE_PAGE_SIZE,
     )?;
     let cursor = occurrence_cursor(query.page_token.as_deref(), &issue_id, page_size, limit)?;
-    let offset = match cursor {
-        Some(value) => value.o,
-        None => parse_nonnegative_int("offset", query.offset.as_deref(), 0)?,
+    if cursor.is_none() && query.offset.as_deref().is_some_and(|value| !value.is_empty()) {
+        return Err(ApiError::BadRequest(
+            "offset paging is retired; continue with page_token".to_string(),
+        ));
+    }
+    let after = match cursor.as_ref() {
+        Some(value) => Some(loaders::OccurrencePosition {
+            list_name: value.k[0].clone(),
+            source_path: value.k[1].clone(),
+            list_id: value.k[2].parse().map_err(|_| filter::bad_page_token())?,
+            position: value.k[3].parse().map_err(|_| filter::bad_page_token())?,
+        }),
+        None => None,
     };
 
     let conn = db::checkout(&state).await?;
-    let page = loaders::load_cbl_comicvine_occurrences(&conn, &issue_id, offset, limit).await?;
-    let next_page_token =
-        (page.occurrences_total as i64 > offset.saturating_add(limit)).then(|| {
-            encode_cursor(&OccurrencePageCursor {
-                o: offset.saturating_add(limit),
-                s: page_size,
-                l: limit,
-                f: issue_id.clone(),
-            })
-        });
+    let (page, next) =
+        loaders::load_cbl_comicvine_occurrences(&conn, &issue_id, after.as_ref(), limit).await?;
+    let next_page_token = next.map(|position| {
+        encode_cursor(&OccurrencePageCursor {
+            k: vec![
+                position.list_name,
+                position.source_path,
+                position.list_id.to_string(),
+                position.position.to_string(),
+            ],
+            s: page_size,
+            l: limit,
+            f: issue_id.clone(),
+        })
+    });
 
     Ok(Json(ListCblOccurrencesResponse {
         comicvine_issue_id: page.comicvine_issue_id,

@@ -1139,15 +1139,15 @@ async fn set_current_issue_marks_earlier_read_without_a_session() {
         .unwrap()
         .get(0);
     assert!(read_at_cleared);
-    let row = conn
+    let manual_events: i64 = conn
         .query_one(
-            "SELECT (SELECT count(*) FROM sessions WHERE user_id = $1), (SELECT session_id FROM events WHERE user_id = $1 AND selection_method = 'manual' ORDER BY id DESC LIMIT 1)",
+            "SELECT count(*) FROM events WHERE user_id = $1 AND selection_method = 'manual' AND type = 'roll'",
             &[&user_id],
         )
         .await
-        .unwrap();
-    assert_eq!(row.get::<_, i64>(0), 0);
-    assert_eq!(row.get::<_, Option<i32>>(1), None);
+        .unwrap()
+        .get(0);
+    assert_eq!(manual_events, 1);
     let thread_row = conn
         .query_one(
             "SELECT next_unread_issue_id, issues_remaining FROM threads WHERE id = $1",
@@ -1314,17 +1314,8 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
         .get(0);
     assert_eq!(event_count, 1);
 
-    // Legacy tail: a bridged session snooze list is inert. The accepted pick
-    // neither reads nor rewrites it and records no unsnooze (#6029).
-    conn.execute(
-        "INSERT INTO sessions
-             (id, user_id, started_at, start_die, pending_thread_id,
-              pending_issue_id, snoozed_thread_ids)
-         VALUES (1, $1, NOW(), 6, $2, $3, $4)",
-        &[&user_id, &thread, &ids[1], &json!([thread])],
-    )
-    .await
-    .unwrap();
+    // The accepted pick belongs to the reader and issue and records no
+    // unsnooze (#6029).
     let (status, body) = send(
         &state,
         post(&path, &token, &csrf, Some(json!({"issue_number": "3"}))),
@@ -1332,16 +1323,16 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["issue_id"], ids[2]);
-    // Even with a live legacy row the decision belongs to the reader and issue.
-    let manual = conn
+    let manual: i64 = conn
         .query_one(
-            "SELECT session_id FROM events WHERE user_id = $1 AND issue_id = $2
+            "SELECT count(*) FROM events WHERE user_id = $1 AND issue_id = $2
              AND selected_thread_id = $3 AND type = 'roll' AND selection_method = 'manual'",
             &[&user_id, &ids[2], &thread],
         )
         .await
-        .unwrap();
-    assert_eq!(manual.get::<_, Option<i32>>(0), None);
+        .unwrap()
+        .get(0);
+    assert_eq!(manual, 1);
     let unsnoozes: i64 = conn
         .query_one(
             "SELECT count(*) FROM events WHERE type = 'unsnooze' AND thread_id = $1",
@@ -1351,16 +1342,6 @@ async fn set_current_issue_exercises_manual_pick_and_rollback() {
         .unwrap()
         .get(0);
     assert_eq!(unsnoozes, 0);
-    let snoozed: Option<String> = conn
-        .query_one(
-            "SELECT snoozed_thread_ids::text FROM sessions \
-             WHERE user_id = $1 AND ended_at IS NULL",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(snoozed.as_deref(), Some(format!("[{thread}]").as_str()));
     assert_eq!(
         pending_pair(&conn, user_id).await,
         (Some(thread), Some(ids[2]))
@@ -1390,16 +1371,16 @@ async fn set_current_issue_rejects_inactive_threads() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["detail"], format!("Thread {untracked} is not active"));
-    // Rejected requests never create a reading session.
-    let sessions: i64 = conn
+    // Rejected requests never record a manual roll event.
+    let rolls: i64 = conn
         .query_one(
-            "SELECT count(*) FROM sessions WHERE user_id = $1",
+            "SELECT count(*) FROM events WHERE user_id = $1 AND type = 'roll'",
             &[&user_id],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(sessions, 0);
+    assert_eq!(rolls, 0);
 }
 
 /// Queue advisory-lock namespace mirrored from `queue::QUEUE_LOCK_NAMESPACE`

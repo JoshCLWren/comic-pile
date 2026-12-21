@@ -54,6 +54,8 @@ interface Props {
    * shared "Next:" pointer and keeps only blocked-row requirements (#6622).
    */
   showNext?: boolean
+  /** Roll result groups the evaluator's answers under reader-facing questions. */
+  editorial?: boolean
 }
 
 const UNAVAILABLE = <p className="text-sm text-[var(--theme-text-muted)]">Reading boundaries are unavailable.</p>
@@ -87,7 +89,7 @@ function CompactReadingRequirements({
 
 /** Present the evaluator's result; only current canonical requirements are presented. */
 export function ReadingBoundaryExplanation({
-  explanation, isPending, isError, onRetry, fallback, compact = false, showNext = true, cardsByIssue,
+  explanation, isPending, isError, onRetry, fallback, compact = false, showNext = true, editorial = false, cardsByIssue,
 }: Props) {
   if (isError) return <div role="alert" className="text-sm text-[var(--theme-error)]"><p>Reading boundaries could not be loaded.</p><button type="button" className="min-h-11 underline" onClick={onRetry}>Retry reading boundaries</button></div>
   if (isPending) return <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading reading boundaries…</p>
@@ -117,11 +119,9 @@ export function ReadingBoundaryExplanation({
       ))}
     </ul>
   ) : null
-  return (
-    <div className="min-w-0 space-y-2 break-words text-sm text-[var(--theme-text-muted)]" data-testid="canonical-reading-boundary">
-      <p className={`font-semibold ${explanation.state === 'blocked' ? 'text-[var(--theme-warning)]' : 'text-[var(--theme-text-primary)]'}`}>{explanation.summary}</p>
-      <ReadingListReferenceLinks references={references} heading="Reading lists for the next comic" label="Reading lists for the next comic" />
-      <ReadingListReferenceLinks references={blockerReferences} heading="Reading lists for prerequisite comics" label="Reading lists for prerequisite comics" />
+  const nextReferences = <ReadingListReferenceLinks references={references} heading="Reading lists for the next comic" label="Reading lists for the next comic" />
+  const nextComic = (
+    <>
       {showNext && explanation.next && (
         <div>
           <p>Next: <IssueLabel issue={explanation.next.issue} /></p>
@@ -129,9 +129,32 @@ export function ReadingBoundaryExplanation({
           <EditorLink editor={explanation.next.editor} />
         </div>
       )}
+    </>
+  )
+  const prerequisiteReferences = <ReadingListReferenceLinks references={blockerReferences} heading="Reading lists for prerequisite comics" label="Reading lists for prerequisite comics" />
+  const requirements = (
+    <>
       {compact && explanation.state === 'blocked' && primaryIssue ? (
         <CompactReadingRequirements primaryIssue={primaryIssue} editor={primaryBlocker?.editor} allRequirements={allRequirements} cardsByIssue={cardsByIssue} />
       ) : allRequirements}
+    </>
+  )
+  return (
+    <div className="min-w-0 space-y-2 break-words text-sm text-[var(--theme-text-muted)]" data-testid="canonical-reading-boundary">
+      {editorial && <h4 className="font-bold">Why now?</h4>}
+      <p className={`font-semibold ${explanation.state === 'blocked' ? 'text-[var(--theme-warning)]' : 'text-[var(--theme-text-primary)]'}`}>{explanation.summary}</p>
+      {editorial ? (
+        <>
+          <h4 className="font-bold">Anything to read first?</h4>
+          {prerequisiteReferences}
+          {requirements}
+          {blockers.length === 0 && explanation.state === 'available' && <p>No prerequisites to read first.</p>}
+          <h4 className="font-bold">What’s next?</h4>
+          {nextReferences}
+          {nextComic}
+          {!explanation.next && <p>No next comic is listed.</p>}
+        </>
+      ) : <>{nextReferences}{prerequisiteReferences}{nextComic}{requirements}</>}
     </div>
   )
 }

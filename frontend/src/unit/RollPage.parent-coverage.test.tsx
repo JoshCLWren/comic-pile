@@ -125,7 +125,18 @@ function enterPendingRating(overrides: Partial<PendingSeed> = {}) {
   if (currentUnmount) remount()
 }
 function setRating(value: string) {
-  fireEvent.change(screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5'), { target: { value } })
+  // SAFETY: the label query resolves the single rating slider rendered by
+  // ComicIssueRatingSlider as an <input>; the assertion exposes the input's
+  // value/dataset, which the HTMLElement returned by the query does not have.
+  const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
+  // #7506: an empty rating renders the range at its keyboard seed
+  // (RATING_THRESHOLD = 4.0), and React's value tracker drops a change to the
+  // value it already rendered. Step off the seed first so a reader pick of the
+  // seeded value still registers; Save then enables for the picked value.
+  if (slider.dataset.empty === 'true' && slider.value === value) {
+    fireEvent.change(slider, { target: { value: value === '0.5' ? '1' : '0.5' } })
+  }
+  fireEvent.change(slider, { target: { value } })
 }
 async function waitRating() {
   await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
@@ -433,6 +444,7 @@ describe('RollPage parent handlers', () => {
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Saga')
     // Saving through the rating transition is the real metadata refresh: the
     // rate response carries the next unread issue and the workspace stays usable.
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
   })
@@ -506,7 +518,9 @@ describe('RollPage parent handlers', () => {
     seedPending({ threadId: 2, title: 'Pending Comic', issueId: 21, result: 4, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '4', nextIssueId: 22 })
     renderRollPage()
     await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Pending Comic'))
-    await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
+    // #7543: the rating result keeps Pick manually in its Manage menu.
+    await user.click(screen.getByRole('button', { name: 'Manage' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Pick manually' }))
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
     await user.click(screen.getByRole('option', { name: 'Saga' }))
@@ -539,7 +553,7 @@ describe('RollPage parent handlers', () => {
     enterPendingRating()
     await waitRating()
     const coverBack = screen.getByTestId('roll-rate-back-to-queue')
-    expect(coverBack).toHaveAccessibleName('Back to queue')
+    expect(coverBack).toHaveAccessibleName('Go to queue')
     await user.click(coverBack)
     // The click reaches the real Back handler: the pending read survives.
     expect(readRollPendingSelection(null)?.threadId).toBe(1)
@@ -587,6 +601,7 @@ describe('RollPage parent handlers', () => {
     await waitFor(() => expect(patches()).toHaveLength(2))
     enterPendingRating()
     await waitRating()
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
     expect(errorSpy).toHaveBeenCalled()
@@ -683,9 +698,10 @@ describe('RollPage parent handlers', () => {
     offerMode = 'ok'
     await user.click(screen.getByTestId('reroll-offer'))
     await waitFor(
-      () => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(),
+      () => expect(screen.getByTestId('roll-rate-stage')).not.toHaveAttribute('hidden'),
       { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
     )
+    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
     expect(offers().length).toBeGreaterThanOrEqual(2)
     // Unsnooze from the pool restores through the native endpoint.
     await user.click(screen.getByTestId('cancel-roll'))
@@ -822,6 +838,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     enterPendingRating({ issuesRemaining: 0 })
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
     expect(rateCalls()).toHaveLength(1)
@@ -833,6 +850,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     enterPendingRating({ totalIssues: null })
     await waitRating()
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     expect(await screen.findByTestId('simple-migration-dialog')).toBeInTheDocument()
     const eligibleBefore = transport.calls('GET /api/v2/roll/eligible-issue-ids').length
@@ -856,6 +874,7 @@ describe('RollPage parent handlers', () => {
     enterPendingRating()
     await waitRating()
     const ledgerBefore = transport.ledger.requests().length
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
     expect(rateCalls()).toHaveLength(1)
@@ -905,6 +924,7 @@ describe('RollPage parent handlers', () => {
     seedPending({ threadId: 1, title: 'Pending Saga', issueId: 101, result: 4, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '4', nextIssueId: 201, nextIssueNumber: '5' })
     renderRollPage()
     await waitRating()
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
   })
@@ -920,6 +940,7 @@ describe('RollPage parent handlers', () => {
     await waitRating()
     expect(await screen.findByText('Complete pending')).toBeInTheDocument()
     expect(screen.getByText(/#4|issue 4/i)).toBeInTheDocument()
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
     expect(rateCalls()).toHaveLength(1)
@@ -932,6 +953,7 @@ describe('RollPage parent handlers', () => {
     await waitRating()
     // Without an issue id to rate, Save cannot commit: the rating workspace
     // stays available instead of being silently dismissed.
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
     expect(rateCalls()).toEqual([])
@@ -957,6 +979,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     enterPendingRating()
     await waitRating()
+    setRating('4')
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
     expect(rateCalls()).toHaveLength(1)
@@ -1018,6 +1041,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     enterPendingRating()
     await waitRating()
+    setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())
     // A committed save anchors instantly so the first visible Roll frame is
@@ -1036,9 +1060,10 @@ describe('RollPage parent handlers', () => {
     // of the workspace.
     await userEvent.setup().click(screen.getByTestId('reroll-offer'))
     await waitFor(
-      () => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(),
+      () => expect(screen.getByTestId('roll-rate-stage')).not.toHaveAttribute('hidden'),
       { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
     )
+    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
     expect(offers()).toHaveLength(1)
     await userEvent.setup().click(screen.getByTestId('cancel-roll'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())

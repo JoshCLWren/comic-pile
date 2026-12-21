@@ -106,7 +106,7 @@ pub async fn discover_cbl_source_lists(
     tag = "issue-identity",
     params(
         ("list_id" = i32, Path, description = "CBL source list identifier"),
-        ("offset" = Option<i32>, Query, description = "Entry offset, 0-based (default 0)"),
+        ("offset" = Option<i32>, Query, description = "Inclusive entry position cursor (default 0)"),
         ("limit" = Option<i32>, Query, description = "Entry limit, 1-2000 (default 1000)"),
     ),
     responses(
@@ -146,7 +146,7 @@ pub async fn get_cbl_source_list(
     tag = "issue-identity",
     params(
         ("comicvine_issue_id" = String, Path, description = "Comic Vine issue identifier, max 100 characters"),
-        ("offset" = Option<i32>, Query, description = "Occurrence offset, 0-based (default 0)"),
+        ("offset" = Option<i32>, Query, description = "Retired; only 0 is accepted"),
         ("limit" = Option<i32>, Query, description = "Occurrence limit, 1-200 (default 50)"),
     ),
     responses(
@@ -182,6 +182,16 @@ pub async fn find_cbl_sources_by_comicvine_issue(
         Ok(offset) => offset,
         Err(errors) => return Err(IdentityError::Validation(errors)),
     };
+    if offset != 0 {
+        // The shared loader is keyset-only now (#7605). The v1 shape has no
+        // continuation token, so a non-zero row offset cannot be honored
+        // without scanning the skipped rows; v2 `/cblOccurrences` carries the
+        // opaque `page_token` instead.
+        return Err(ApiError::Unprocessable(
+            "offset paging is retired; use /api/v2/cblOccurrences page_token".to_string(),
+        )
+        .into());
+    }
     let limit = match parse_int(
         "limit",
         params.limit.as_deref(),
@@ -194,7 +204,7 @@ pub async fn find_cbl_sources_by_comicvine_issue(
     };
 
     let pool = checkout(&state).await?;
-    Ok(Json(
-        load_cbl_comicvine_occurrences(&pool, &normalized_issue_id, offset, limit).await?,
-    ))
+    let (page, _next) =
+        load_cbl_comicvine_occurrences(&pool, &normalized_issue_id, None, limit).await?;
+    Ok(Json(page))
 }

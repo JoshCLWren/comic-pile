@@ -95,13 +95,10 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
         .batch_execute(&format!(
             "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, reading_progress, queue_position, status, is_blocked)
              VALUES (9711, {owner_id}, 'Owned Comic', 2, 2, NULL, 1, 'active', false);
-             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, reading_mode_suggested, snoozed_thread_ids)
-             VALUES (9701, {owner_id}, NOW(), NULL, 6, false, '[]'::json),
-                    (9702, {foreign_id}, NOW(), NULL, 6, false, '[]'::json);
-             INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, selected_thread_id, die, result, die_after, rating)
-             VALUES (9751, {owner_id}, 9701, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
-                    (9752, {owner_id}, 9701, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0),
-                    (9753, {foreign_id}, 9702, 'rate', NOW(), NULL, NULL, 6, NULL, 8, 4.0);
+             INSERT INTO events (id, user_id, type, timestamp, thread_id, selected_thread_id, die, result, die_after, rating)
+             VALUES (9751, {owner_id}, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
+                    (9752, {owner_id}, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0),
+                    (9753, {foreign_id}, 'rate', NOW(), NULL, NULL, 6, NULL, 8, 4.0);
              INSERT INTO snapshots (id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
              VALUES (9721, {owner_id}, NULL, '{{}}'::json, '{{}}'::json, NOW(), NOW(), 'Session start', 'session_start', NULL),
                     (9722, {owner_id}, 9752, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
@@ -211,11 +208,9 @@ async fn undo_restore_http_rejects_unbound_delta_identity_and_replay_payloads() 
              INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
              VALUES (9741, 9711, '1', 'read', NOW(), NOW(), 1),
                     (9742, 9711, '2', 'unread', NULL, NOW(), 2);
-             INSERT INTO sessions (id, user_id, started_at, ended_at, start_die, reading_mode_suggested, snoozed_thread_ids)
-             VALUES (9701, {owner}, NOW(), NULL, 6, false, '[]'::json);
-             INSERT INTO events (id, user_id, session_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after)
-             VALUES (9751, {owner}, 9701, 'rate', NOW(), 9711, 9741, '1', 4.0, 6, 8),
-                    (9753, {foreign}, NULL, 'rate', NOW(), NULL, NULL, NULL, 4.0, 6, 8);
+             INSERT INTO events (id, user_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after)
+             VALUES (9751, {owner}, 'rate', NOW(), 9711, 9741, '1', 4.0, 6, 8),
+                    (9753, {foreign}, 'rate', NOW(), NULL, NULL, NULL, 4.0, 6, 8);
              INSERT INTO snapshots (id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
              VALUES (9724, {owner}, 9751, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_states\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
                     (9725, {owner}, NULL, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '2 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2),
@@ -390,9 +385,9 @@ async fn switch_post(
 }
 
 /// #4350 sessionless switch end to end: the pending offer is derived from the
-/// seeded `roll` event, the `dependency_recovery` event is stamped with a NULL
-/// session, and no session row is created. The retired session gate used to
-/// answer 404 ("No active session") here.
+/// seeded `roll` event and the `dependency_recovery` event carries the new
+/// pending selection. The retired session gate used to answer 404
+/// ("No active session") here.
 #[tokio::test]
 async fn switch_prerequisite_without_a_session_switches_the_event_derived_offer() {
     let (state, token, csrf, user_id, _guard) = setup_user("swsessionless").await;
@@ -408,23 +403,17 @@ async fn switch_prerequisite_without_a_session_switches_the_event_derived_offer(
     assert_eq!(body["changed"], true);
 
     let connection = state.pool.get().await.unwrap();
-    let sessions = connection
-        .query_one("SELECT count(*)::int FROM sessions", &[])
-        .await
-        .unwrap();
-    assert_eq!(sessions.get::<_, i32>(0), 0);
     let event = connection
         .query_one(
-            "SELECT session_id,selected_thread_id,issue_id,selection_method
+            "SELECT selected_thread_id,issue_id,selection_method
              FROM events WHERE type='roll' ORDER BY id DESC LIMIT 1",
             &[],
         )
         .await
         .unwrap();
-    assert_eq!(event.get::<_, Option<i32>>(0), None);
-    assert_eq!(event.get::<_, i32>(1), 20);
-    assert_eq!(event.get::<_, i32>(2), 200);
-    assert_eq!(event.get::<_, String>(3), "dependency_recovery");
+    assert_eq!(event.get::<_, i32>(0), 20);
+    assert_eq!(event.get::<_, i32>(1), 200);
+    assert_eq!(event.get::<_, String>(2), "dependency_recovery");
 }
 
 /// Precedence for a sessionless reader with no pending offer at all: naming a
@@ -441,11 +430,4 @@ async fn switch_prerequisite_without_a_session_or_a_pending_offer_reports_no_pen
 
     let (status, body) = switch_post(&state, &token, &csrf, 999999).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
-
-    let connection = state.pool.get().await.unwrap();
-    let sessions = connection
-        .query_one("SELECT count(*)::int FROM sessions", &[])
-        .await
-        .unwrap();
-    assert_eq!(sessions.get::<_, i32>(0), 0);
 }

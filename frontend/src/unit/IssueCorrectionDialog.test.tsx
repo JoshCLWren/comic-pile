@@ -350,6 +350,7 @@ describe('IssueCorrectionDialog', () => {
     await userEvent.click(action)
     await screen.findByRole('button', { name: 'Read now' })
     await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '3.5' } })
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
     await waitFor(() => expect(patchIssue).toHaveBeenCalledWith(10, expect.objectContaining({ status: 'read', rating: 3.5 })))
     await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce())
@@ -443,7 +444,7 @@ describe('IssueCorrectionDialog', () => {
     expect(preview).toHaveTextContent('Marking 2 issues as read before #6.')
     expect(preview).toHaveTextContent('rated 4.5')
     expect(preview).toHaveTextContent('no rating')
-    expect(preview).toHaveTextContent('Dependent frontier: Test Comic #4')
+    expect(preview).toHaveTextContent('Issues that depend on these: Test Comic #4')
     expect(preview).toHaveTextContent('Series completion effect: series will remain active.')
     expect(preview).toHaveTextContent('Read states explained')
   })
@@ -481,7 +482,7 @@ describe('IssueCorrectionDialog', () => {
 
     const preview = await screen.findByTestId('bulk-read-preview')
     expect(preview).toHaveTextContent('Marking 2 issues as read before #6.')
-    expect(preview).toHaveTextContent('Dependent frontier: Dependent Series #1')
+    expect(preview).toHaveTextContent('Issues that depend on these: Dependent Series #1')
     expect(preview).not.toHaveTextContent('no direct dependent issues detected')
   })
 
@@ -559,5 +560,4 @@ describe('IssueCorrectionDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Increase issue number' }))
     expect(input).toHaveValue('999')
   })
-
 })

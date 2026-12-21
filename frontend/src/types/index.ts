@@ -15,7 +15,7 @@ export type * from './readingMode'
 export type * from './session'
 export * from './thread'
 
-export type { RollResponse, SetCurrentIssueResponse } from './roll'
+export type { RollResponse, RollResultView, SetCurrentIssueResponse } from './roll'
 
 export type {
   QueueBrowseFilter,

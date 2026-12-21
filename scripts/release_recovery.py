@@ -86,6 +86,10 @@ if __package__:
         require_verdict_evidence,
         single_revision_verdict,
     )
+    from .release_recovery_output import (
+        _write_coverage_markdown as _write_coverage_markdown,
+        _write_outputs as _write_outputs,
+    )
 else:  # `python scripts/release_recovery.py` from the repository root
     from release_recovery_core import (
         DEFAULT_LOOKBACK_HOURS,
@@ -128,6 +132,10 @@ else:  # `python scripts/release_recovery.py` from the repository root
         fetch_deployed_revision_verdict,
         require_verdict_evidence,
         single_revision_verdict,
+    )
+    from release_recovery_output import (
+        _write_coverage_markdown as _write_coverage_markdown,
+        _write_outputs as _write_outputs,
     )
 
 
@@ -365,6 +373,11 @@ def select_sources(
         for source in deployed
         if (source.number, source.merge_commit_sha) not in existing_identities
     ]
+    covered_sources = [
+        {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
+        for source in deployed
+        if (source.number, source.merge_commit_sha) in existing_identities
+    ]
     summary: JsonObject = {
         "deployed_revision": verdict.alias_revision,
         "alias_revision": verdict.alias_revision,
@@ -372,6 +385,8 @@ def select_sources(
         "anchor": since.isoformat() if since is not None else None,
         "candidates": len(candidates),
         "deployed_candidates": len(deployed),
+        "covered_count": len(covered_sources),
+        "covered_sources": covered_sources,
         "missing_count": len(missing_sources),
         "missing_sources": missing_sources,
     }
@@ -657,60 +672,6 @@ def ground_candidate(
     return grounded, True
 
 
-def _write_outputs(outputs: JsonObject) -> None:
-    """Write step outputs to ``GITHUB_OUTPUT`` and mirror them to stdout.
-
-    Args:
-        outputs: Mapping of output names to values.
-    """
-    rendered = {
-        key: json.dumps(value, separators=(",", ":"))
-        if isinstance(value, (bool, list))
-        else ("" if value is None else str(value))
-        for key, value in outputs.items()
-    }
-    destination = os.getenv("GITHUB_OUTPUT", "").strip()
-    if destination:
-        with Path(destination).open("a", encoding="utf-8") as output:
-            for key, value in rendered.items():
-                output.write(f"{key}={value}\n")
-    print(json.dumps(rendered, sort_keys=True))
-
-
-def _write_coverage_markdown(summary: JsonObject, path: Path) -> None:
-    """Write a bounded coverage report for the workflow step summary.
-
-    Args:
-        summary: Coverage summary from :func:`verify_coverage`.
-        path: Destination markdown file.
-    """
-    lines = [
-        "## Release ledger coverage",
-        "",
-        f"- Deployed revision: `{summary['deployed_revision']}`",
-        f"- Alias revision: `{summary.get('alias_revision', summary['deployed_revision'])}`",
-        f"- Content revision: `{summary.get('content_revision', summary['deployed_revision'])}`",
-        f"- Window anchor: {summary['anchor'] or 'relative lookback'}",
-        f"- Qualifying deployed sources: {summary['deployed_candidates']}",
-        f"- Ledger rows confirmed: {summary['covered_count']}",
-        f"- Still missing: {summary['missing_count']}",
-    ]
-    covered = summary["covered_sources"]
-    missing = summary["missing_sources"]
-    if not isinstance(covered, list) or not isinstance(missing, list):
-        raise RecoveryError("coverage summary lacks source lists")
-    for item in covered:
-        if isinstance(item, dict):
-            lines.append(
-                f"- PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`, "
-                f"ledger id {item['ledger_id']}"
-            )
-    for item in missing:
-        if isinstance(item, dict):
-            lines.append(f"- Missing PR #{item['pr_number']}, merge SHA `{item['merge_sha']}`")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
 def _load_candidate(path: Path) -> JsonObject:
     """Load a bounded staged candidate from disk.
 
@@ -741,6 +702,7 @@ def _parser() -> argparse.ArgumentParser:
     select_parser.add_argument("--lookback-hours", type=int, default=DEFAULT_LOOKBACK_HOURS)
     select_parser.add_argument("--since")
     select_parser.add_argument("--health-url", default=PRODUCTION_HEALTH_URL)
+    select_parser.add_argument("--summary-markdown", type=Path)
 
     coverage_parser = subparsers.add_parser("verify-coverage")
     coverage_parser.add_argument("--repository", required=True)
@@ -783,6 +745,8 @@ def main() -> int:
                     since=anchor,
                     fetch_verdict=fetch_verdict,
                 )
+                if args.summary_markdown is not None:
+                    _write_coverage_markdown(summary, args.summary_markdown)
             else:
                 summary = verify_coverage(
                     args.repository,

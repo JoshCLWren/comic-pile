@@ -240,6 +240,25 @@ describe('SearchPage', () => {
     expect(cblCalls()).toHaveLength(2)
   })
 
+  it('keeps one Reading Lists read across debounced search terms', async () => {
+    // The list fetch is term-independent (matches are filtered in memory), so
+    // every term must share the canonical key instead of re-issuing the same
+    // request under a term-specific key (#7620).
+    renderPage()
+    const input = screen.getByLabelText(/Search your collection/i)
+
+    fireEvent.change(input, { target: { value: 'Saga' } })
+    await waitFor(() => expect(cblCalls()).toHaveLength(1))
+
+    fireEvent.change(input, { target: { value: 'Moore' } })
+    await waitFor(() => expect(creatorCalls()).toHaveLength(2))
+    expect(cblCalls()).toHaveLength(1)
+
+    fireEvent.change(input, { target: { value: 'Vaughan' } })
+    await waitFor(() => expect(creatorCalls()).toHaveLength(3))
+    expect(cblCalls()).toHaveLength(1)
+  })
+
   it('retries the creators category and renders unparseable creator keys as plain rows', async () => {
     resolveAllEmpty()
     failCreatorsOnce = true

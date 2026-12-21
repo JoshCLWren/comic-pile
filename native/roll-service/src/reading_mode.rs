@@ -7,15 +7,12 @@
 //!
 //! Parity notes (Python oracle is `app/services/reading_mode.py` +
 //! `app/services/reading_quiz.py`):
-//! - All four operations are sessionless (#4350): no `initialize`, no
-//!   session row created. Writers record each transition as a
-//!   `reading_mode` event; the newest such event is the only state source
-//!   (#3230: the legacy row fallback was migrated onto event identity and
-//!   the `sessions` table is inert). Responses never expose a session id.
+//! - All four operations are sessionless (#4350): no session storage is
+//!   created or read. Writers record each transition as a `reading_mode`
+//!   event; the newest such event is the only state source (#3230, #5886).
+//!   Responses never expose a session id.
 //! - `PUT /api/v2/reading-mode` validates `source` then resolves quiz answers
-//!   before any session work (no session is created on a 422), mirroring the
-//!   Python service order (`if source not in values`, `resolve_quiz_answers`,
-//!   `is_valid_reading_mode`, then `_get_active_session`).
+//!   before any database work (no event is written on a 422).
 //! - Quiz mapping is the shared contract: `brainpower` easy/normal/substantial
 //!   -> light/balanced/deep, `pick` momentum/familiar/explore/random ->
 //!   momentum/familiar/explore/random. Both axes must resolve.

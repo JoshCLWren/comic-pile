@@ -39,7 +39,6 @@ describe('recovery cache effects (#6159)', () => {
       queryKeys.thread.all,
       queryKeys.dependencies.all,
       queryKeys.readerContext.all,
-      queryKeys.session.all,
       queryKeys.completed.pages(),
       queryKeys.creators.showcase(),
     ]) {
@@ -66,7 +65,6 @@ describe('recovery cache effects (#6159)', () => {
       queryKeys.roll.dieState(),
       queryKeys.roll.eligibleIssueIdsAll(),
       queryKeys.roll.issueCardsAll(),
-      queryKeys.session.snapshotsAll(),
       queryKeys.undo.all,
       queryKeys.activity.all,
       queryKeys.readerStats.all,

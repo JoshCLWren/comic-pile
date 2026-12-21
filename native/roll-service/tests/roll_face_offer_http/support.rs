@@ -24,6 +24,16 @@ pub(super) async fn reader_with_series(count: i32) -> Reader {
     let (token, csrf, user_id) =
         comicpile_roll_service::test_support::seeded_user::seed_user(&state, &username).await;
     let client = state.pool.get().await.unwrap();
+    // This suite covers the Deep Cut face, so the reader turns special faces
+    // on (#7528). They are off by default.
+    client
+        .execute(
+            "INSERT INTO user_preferences (user_id, special_faces_enabled, created_at, updated_at)
+             VALUES ($1, true, NOW(), NOW())",
+            &[&user_id],
+        )
+        .await
+        .unwrap();
     for position in 1..=count {
         let thread_id: i32 = client
             .query_one(

@@ -255,8 +255,7 @@ async function enterRatingView(
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 20000 })
   await expect(page.getByTestId('comic-header-title')).toContainText(title)
   await expect(page.getByTestId('rating-actions')).toBeVisible()
-  await expect(page.getByTestId('reading-context-card')).toBeVisible()
-  await expect(page.getByTestId('reading-boundaries-card')).toBeVisible()
+  await expect(page.getByTestId('rating-region-reading-optional')).toBeVisible()
   await page.evaluate(async () => {
     if (document.fonts) {
       await document.fonts.ready
@@ -283,8 +282,7 @@ interface RatingGeometry {
   grid: Box
   comic: Box
   decision: Box
-  contextCard: Box
-  boundariesCard: Box
+  readingOrder: Box
   actions: Box
   cover: Box
 }
@@ -305,8 +303,7 @@ async function readRatingGeometry(page: Page): Promise<RatingGeometry> {
       grid: box(grid),
       comic: box(document.querySelector('[data-testid="rating-region-comic"]')),
       decision: box(document.querySelector('[data-testid="rating-region-decision"]')),
-      contextCard: box(document.querySelector('[data-testid="reading-context-card"]')),
-      boundariesCard: box(document.querySelector('[data-testid="reading-boundaries-card"]')),
+      readingOrder: box(document.querySelector('[data-testid="rating-region-reading-optional"]')),
       actions: box(document.querySelector('[data-testid="rating-actions"]')),
       cover: box(document.querySelector('[data-testid="comic-cover"]')),
     }
@@ -351,18 +348,17 @@ test.describe('Roll desktop layout packs regions into the viewport (issue #1943)
     const g = await readRatingGeometry(page)
     expect(g.comic).not.toBeNull()
     expect(g.decision).not.toBeNull()
-    expect(g.contextCard).not.toBeNull()
-    expect(g.boundariesCard).not.toBeNull()
+    expect(g.readingOrder).not.toBeNull()
     const tops = [g.comic!.top, g.decision!.top]
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2)
     expect(g.comic!.x).toBeLessThan(g.decision!.x)
 
     // Optional cards live inside the decision stack, not in a peer column.
-    expect(g.contextCard!.left).toBeGreaterThanOrEqual(g.decision!.left - 1)
-    expect(g.contextCard!.right).toBeLessThanOrEqual(g.decision!.right + 1)
+    expect(g.readingOrder!.left).toBeGreaterThanOrEqual(g.decision!.left - 1)
+    expect(g.readingOrder!.right).toBeLessThanOrEqual(g.decision!.right + 1)
 
     // Rich optional content is reachable by opening the disclosure.
-    await page.getByTestId('reading-context-button').click()
+    await page.getByTestId('reading-order-button').click()
     await expect(page.getByTestId('reading-context-content')).toBeVisible()
     await expect(page.getByText('Crisis Crossover').first()).toBeVisible()
     await expect(page.getByText('Main route').first()).toBeVisible()
@@ -385,13 +381,12 @@ test.describe('Roll desktop layout packs regions into the viewport (issue #1943)
     await enterRatingView(page, 'Sparse Layout Thread', RATING_STATES.sparse)
 
     const g = await readRatingGeometry(page)
-    expect(g.contextCard).not.toBeNull()
+    expect(g.readingOrder).not.toBeNull()
 
     // Collapsed optional cards stay compact: no reserved content acreage.
-    expect(g.contextCard!.height).toBeLessThanOrEqual(160)
-    expect(g.boundariesCard!.height).toBeLessThanOrEqual(160)
+    expect(g.readingOrder!.height).toBeLessThanOrEqual(160)
 
-    await page.getByTestId('reading-context-button').click()
+    await page.getByTestId('reading-order-button').click()
     await expect(page.getByText('Solo route').first()).toBeVisible()
 
     assertActionsPackWithDecision(g)
@@ -426,7 +421,7 @@ test.describe('Roll desktop layout packs regions into the viewport (issue #1943)
     expect(g.decision).not.toBeNull()
 
     // With no continuity content the optional cards still collapse cleanly.
-    await page.getByTestId('reading-context-button').click()
+    await page.getByTestId('reading-order-button').click()
     await expect(page.getByTestId('reading-context-content')).toBeVisible()
     await expect(page.getByText('Solo route')).toHaveCount(0)
 

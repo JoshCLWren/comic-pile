@@ -175,7 +175,7 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders the creator-only wall foreground with roles, full-population stats and no ambient pool', async () => {
+  it('keeps the mosaic and accessible attribution without painting a creator card on the stage', async () => {
     renderStage()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
 
@@ -183,7 +183,9 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     expect(screen.queryByTestId('creator-showcase-bank-left')).toBeNull()
     expect(screen.queryByTestId('creator-showcase-bank-right')).toBeNull()
     expect(wall.querySelectorAll('[data-showcase-issue-id]')).toHaveLength(0)
-    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.getByTestId('creator-showcase-meta')).toHaveClass('sr-only')
+    expect(screen.queryByRole('link', { name: 'Grant Morrison' })).not.toBeInTheDocument()
     expect(screen.getByTestId('creator-showcase-meta')).toHaveTextContent('Grant Morrison · Writer')
     expect(screen.getByText(/Avg 8.4\/5/)).toBeInTheDocument()
     expect(screen.getByText(/12 rated comics/)).toBeInTheDocument()
@@ -198,22 +200,22 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     renderStage()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     const die = screen.getByTestId('measured-die')
-    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
-    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
 
-    expect(screen.getByRole('link', { name: 'Jeff Lemire' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Grant Morrison' })).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Jeff Lemire' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Grant Morrison' })).not.toBeInTheDocument()
     expect(screen.getByText(/Avg 8.4\/5/)).toBeInTheDocument()
     expect(screen.getByTestId('creator-showcase-issue-list')).toHaveTextContent('Jeff Lemire Series #0, rated 9.0')
     expect(screen.getByTestId('measured-die')).toBe(die)
 
     fireEvent.click(screen.getByRole('button', { name: 'Previous creator' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Jeff Lemire' })).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Jeff Lemire' })).not.toBeInTheDocument()
     expect(screen.getByTestId('measured-die')).toBe(die)
   })
 
@@ -244,8 +246,8 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     act(() => {
       vi.advanceTimersByTime(30000)
     })
-    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Jeff Lemire' })).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Jeff Lemire' })).not.toBeInTheDocument()
 
     rerender(
       <QueryWrapper>
@@ -284,7 +286,7 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
       vi.advanceTimersByTime(15000)
     })
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Jeff Lemire' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Jeff Lemire' })).toBeInTheDocument()
   })
 
   it('mounts the wall at a measured phone size but does not mount or read without measured space', async () => {
@@ -294,7 +296,7 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     const { unmount } = renderStage()
     expect(await screen.findByTestId('creator-showcase-wall')).toBeInTheDocument()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Grant Morrison' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
     unmount()
 
     queryClient.clear()
