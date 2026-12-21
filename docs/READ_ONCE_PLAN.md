@@ -33,7 +33,7 @@ The server loads it through these entry points:
 | `load_option_inputs`, `load_option_inputs_contained`, `load_validated_contained_in_transaction`, `load_inputs_in_transaction` | `option_inputs.rs` |
 | `load_option_diagnostics`, `load_frontier_diagnostics` | `option_inputs.rs` |
 | `eligible_statement()` (snapshot inlined in one statement) | `roll_resources.rs` |
-| cutover reconciliation | `global_cbl/cutover.rs` |
+| cutover reconciliation | `native/roll-service/src/global_cbl/cutover.rs` |
 
 ### Routes and writers that load it
 
@@ -56,7 +56,7 @@ Writes:
 
 | Writer family | Functions | Loads per request |
 |---|---|---|
-| Roll pool reconcile | `roll_offer/write.rs::reconcile_pool` | 1 (validated) |
+| Roll pool reconcile | `native/roll-service/src/roll_offer/write.rs` `reconcile_pool` | 1 (validated) |
 | Mark read, rate | `issue_service` (eligible ids), `issue_mutation::graph_preflight`, `preview_projection` | 2 |
 | Prerequisite switch | `roll_switch_prerequisite::switch` | 1 |
 | Stop reading, lifecycle | `stop_reading_support` (3 paths), `thread_lifecycle::canonical_eligibility_inputs` | 1 to 2 |
@@ -68,7 +68,7 @@ Writes:
 | Catalog and identity | `write_guard::before_issue_identity_change`, `validate_transition`, `shared_catalog::snapshot`, `catalog_commit::before_overlap_volume_change`, `issue_identity_cbl_reading_graph_preview::load` | 1 |
 | Imports | `comicvine_v2::import_series`, `issue_import::import_issue` | 1 |
 | Release sync | `release_sync::sync_released_issues_for_user_until` | 1 |
-| Abandonment preview | `reading_abandonment/store::preview_with_inputs` | 1 |
+| Abandonment preview | `native/roll-service/src/reading_abandonment/store/mod.rs` `preview_with_inputs` | 1 |
 
 ### What the browser refetches after one action
 
@@ -135,7 +135,7 @@ frontier is at most one next-unread issue per active series
    until a read issue or a satisfied gate. Stop at the same caps the
    engine uses now (`MAX_ANALYSIS_NODES_VISITED` = 8,192 and
    `MAX_ANALYSIS_EDGES_FOLLOWED` = 32,768 in
-   `reading_constraints/recovery_bounds.rs`). Return only the visited
+   `native/roll-service/src/reading_constraints/recovery_bounds.rs`). Return only the visited
    issues and edges.
 3. The Rust engine (`reading_constraints.rs`, `reading_graph.rs`) runs
    the same rules over that subgraph.
@@ -172,9 +172,9 @@ not.
 
 | # | Child | Depends on | Files it owns |
 |---|---|---|---|
-| C1 | `db_bytes` load counter in test builds | #7614 | `option_inputs/timing.rs`, new test helper |
+| C1 | `db_bytes` load counter in test builds | #7614 | `native/roll-service/src/option_inputs/timing.rs`, new test helper |
 | C2 | One load per mutation: `issue_mutation` | C1 | `issue_mutation.rs` |
-| C3 | One load per mutation: Reading List writers | C1 | `custom_cbl.rs`, `reading_graph/write_guard.rs` |
+| C3 | One load per mutation: Reading List writers | C1 | `custom_cbl.rs`, `native/roll-service/src/reading_graph/write_guard.rs` |
 | C4 | One load per mutation: reading graph repair | C1 | `reading_graph.rs` |
 | C5 | Write responses fill client caches: read and rate | C2, #7512 to #7515 | `readingProgressCacheEffects.ts` and its route |
 | C6 | Drop unused snapshot columns and ship arrays | C1, #7578 | `reading_snapshot_sql.rs`, `option_inputs.rs` row types |
@@ -182,7 +182,7 @@ not.
 | C8 | Subgraph loader and property test oracle | C7 | new `reading_subgraph/` module |
 | C9 | Roll eligible ids on the subgraph | C8, #7501 | `roll_resources.rs` |
 | C10 | Queue keyset walk | C8 | `queue.rs` |
-| C11 | Thread list and detail on per-series slices | C8 | `threads.rs`, `threads/thread_list_pages.rs` |
+| C11 | Thread list and detail on per-series slices | C8 | `threads.rs`, `native/roll-service/src/threads/thread_list_pages.rs` |
 | C12 | Reading List reader on the list slice | C8 | `reading_list.rs` |
 
 C2, C3 and C4 run in parallel. C9 to C12 run in parallel after C8. No two
