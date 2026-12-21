@@ -170,40 +170,40 @@ jobs:
           machine=json.dumps({"snapshot_at":now,"deploy":dep,"metrics":metrics,"source":"gh pr list --state open + live label/read + commit trailer + review threads","queue":rows}, indent=2)
           body=f"""# Factory Board (LIVE view) — work ready to be claimed
 
-> **Read-only derived view, not source of truth.** Source of truth = GitHub issue/PR state + `factory:*` labels + baste leases/store. Regenerated in place by a single-writer script/automation.
->
-> **Snapshot:** {now} · **Deploy:** {dep}
-> **If snapshot >30 min old, or a row's head SHA differs from live, treat as stale. Live state wins.**
+          > **Read-only derived view, not source of truth.** Source of truth = GitHub issue/PR state + `factory:*` labels + baste leases/store. Regenerated in place by a single-writer script/automation.
+          >
+          > **Snapshot:** {now} · **Deploy:** {dep}
+          > **If snapshot >30 min old, or a row's head SHA differs from live, treat as stale. Live state wins.**
 
-## Fleet metrics
+          ## Fleet metrics
 
-- Open PRs: **{metrics['total_open_prs']}** · external-worker executable now: **{metrics['external_worker_executable']}** · owned/conflict: **{metrics['owned_or_conflict']}** · CI pending: **{metrics['awaiting_ci']}** · CI failing: **{metrics['failing_ci']}**
-- By class: {", ".join(f"{k}={v}" for k,v in sorted(metrics['by_class'].items()))}
+          - Open PRs: **{metrics['total_open_prs']}** · external-worker executable now: **{metrics['external_worker_executable']}** · owned/conflict: **{metrics['owned_or_conflict']}** · CI pending: **{metrics['awaiting_ci']}** · CI failing: **{metrics['failing_ci']}**
+          - By class: {", ".join(f"{k}={v}" for k,v in sorted(metrics['by_class'].items()))}
 
-## Queue (ranked — work top to bottom)
+          ## Queue (ranked — work top to bottom)
 
-| Rank | PR | Head | Owned? | Linked issue | Review/Merge/CI | Class | Ext? | One concrete instruction |
-|---:|---|---|---|---|---|---|---|---|
-{table}
+          | Rank | PR | Head | Owned? | Linked issue | Review/Merge/CI | Class | Ext? | One concrete instruction |
+          |---:|---|---|---|---|---|---|---|---|
+          {table}
 
-## Claim / act rules (NO baste required)
+          ## Claim / act rules (NO baste required)
 
-External agents usually **do not have `baste`**. Use GitHub labels/PRs directly.
+          External agents usually **do not have `baste`**. Use GitHub labels/PRs directly.
 
-1. **Read the PR live first** (exact head SHA, CI by name, reviews, mergeability, labels). If live head SHA != board SHA, re-read and ignore this row.
-2. **Ownership precedence:** owned if **any** `agent:*` or numeric `factory:<digits>` label is present (even if `factory:unowned` also appears = CONFLICT; do not claim, report it). Also `factory:claimed` with no `agent:*` = CONFLICT. Check the linked issue too.
-3. **Claim atomically:** add your own unique `agent:<name>-<4chars>` label, then reread labels. If another owner appeared, remove only your label and pick another item.
-4. **Do the work.** Post evidence on the target PR/issue (exact head SHA, checks/CI observed, verdict). Include `Model:` on every comment/review/commit. Never self-review. **Never native-approve as the PR author account.** Formal approval is posted by `RotisserieOven` (or mirrored from a JoshCLWren approval comment).
-5. **Release:** remove only your own `agent:*` label and leave a handoff comment (head SHA, what changed, blocker/next step). No comments here.
+          1. **Read the PR live first** (exact head SHA, CI by name, reviews, mergeability, labels). If live head SHA != board SHA, re-read and ignore this row.
+          2. **Ownership precedence:** owned if **any** `agent:*` or numeric `factory:<digits>` label is present (even if `factory:unowned` also appears = CONFLICT; do not claim, report it). Also `factory:claimed` with no `agent:*` = CONFLICT. Check the linked issue too.
+          3. **Claim atomically:** add your own unique `agent:<name>-<4chars>` label, then reread labels. If another owner appeared, remove only your label and pick another item.
+          4. **Do the work.** Post evidence on the target PR/issue (exact head SHA, checks/CI observed, verdict). Include `Model:` on every comment/review/commit. Never self-review. **Never native-approve as the PR author account.** Formal approval is posted by `RotisserieOven` (or mirrored from a JoshCLWren approval comment).
+          5. **Release:** remove only your own `agent:*` label and leave a handoff comment (head SHA, what changed, blocker/next step). No comments here.
 
-Rules: `AGENTS.md` + `docs/AUTONOMOUS_FACTORY_POLICY.md`.
+          Rules: `AGENTS.md` + `docs/AUTONOMOUS_FACTORY_POLICY.md`.
 
-## Machine-readable queue
+          ## Machine-readable queue
 
-```json
-{machine}
-```
-"""
+          ```json
+          {machine}
+          ```
+          """
           subprocess.run(["gh","api","graphql","-f","query=mutation($id:ID!){ unlockLockable(input:{lockableId:$id}) { unlockedRecord { __typename } } }","-f","id="+DISCUSSION_ID], text=True, capture_output=True)
           mutation='mutation($id:ID!,$title:String!,$body:String!){ updateDiscussion(input:{discussionId:$id,title:$title,body:$body}){ discussion{ number updatedAt } } }'
           out=run(["gh","api","graphql","-f","query="+mutation,"-f","id="+DISCUSSION_ID,"-f","title="+TITLE,"-f","body="+body])
