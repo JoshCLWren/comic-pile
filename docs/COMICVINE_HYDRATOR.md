@@ -4,8 +4,10 @@
 > and local SQLite workflow were deleted with the Python application. There is no
 > replacement operator CLI: search/import/identity/metadata operations run through
 > the native `/api/v2/comicvine` app endpoints. Metadata hydration now completes
-> inside the exact-issue request or an explicit authenticated `metadata:refresh`
-> (Retry) request; there is no durable repair queue or maintenance worker. See
+> at import/append and through a finite catch-up on the existing daily
+> release-sync cron; an explicit authenticated `metadata:refresh` (Retry)
+> request remains for admins. There is no durable repair queue or maintenance
+> worker. See
 > [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md#comicvine-metadata-hydration-retired-background-repair)
 > and [API.md](API.md). Do not run the commands below.
 <!-- docs-path-check: historical -->
