@@ -310,11 +310,17 @@ mod transaction_budget {
     // recorder logged 36 commands on the source-231 empty-library shape
     // (#7121); the scoped fallback load (#7109 remainder) issues one extra
     // statement because source entries carry confirmed series identities,
-    // and logged 37 on that same shape. A 38-command regression in either
-    // the fresh or the warm commit must fail here, so these ceilings are the
-    // recorded values, not the product-wide upper bound.
-    pub(super) const FRESH_MAX_COMMANDS: usize = 37;
-    pub(super) const WARM_MAX_COMMANDS: usize = 37;
+    // and logged 37 on that same shape. The #7648 receipt dual-write adds
+    // four set-based statements to the same commit transaction, after the
+    // pre-existing receipt upsert: DELETE positions, DELETE overlap
+    // decisions, INSERT positions, INSERT overlap decisions. None is
+    // eliminable waste: the receipt is upserted per (reader, source list),
+    // so stale typed children must be deleted before the replace, and each
+    // insert is one statement regardless of entry count. The recorded value
+    // is therefore 41, and a 42-command regression in either the fresh or
+    // the warm commit must fail here.
+    pub(super) const FRESH_MAX_COMMANDS: usize = 41;
+    pub(super) const WARM_MAX_COMMANDS: usize = 41;
 
     thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
     struct Recorder;

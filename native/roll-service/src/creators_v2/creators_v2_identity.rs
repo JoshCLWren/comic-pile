@@ -1,20 +1,25 @@
 //! Identity-level deduplication for `/api/v2/creators*` (#6241).
 //!
 //! Unmerged duplicate threads can hold the same comic twice: both rows carry a
-//! confirmed mapping to one ComicVine issue. Creator analytics used to project
-//! both rows, so a single comic counted twice in rated/read-unrated totals and
-//! in a creator's own issue list. Reconciliation merges (#3580 / #6220) already
-//! suppress `merged_into_issue_id` rows; this module extends the same rule to
-//! live copies that merely share a confirmed provider identity.
+//! confirmed mapping to one ComicVine issue, or one carries the shared catalog
+//! link (`issues.catalog_issue_id`) to that same issue identity. Creator
+//! analytics used to project both rows, so a single comic counted twice in
+//! rated/read-unrated totals and in a creator's own issue list. Reconciliation
+//! merges (#3580 / #6220) already suppress `merged_into_issue_id` rows; this
+//! module extends the same rule to live copies that merely share a provider
+//! identity.
 //!
 //! The canonical copy is the oldest live owned issue in the identity group.
-//! Evidence (credits, ratings, metadata) from the suppressed copies is folded
-//! onto that canonical issue instead of being discarded, so no creator credit
-//! is lost and every denominator sees exactly one row per comic. Nothing about
-//! the reader's library rows, threads, mappings or history is changed.
+//! Evidence (credits, ratings, read state, metadata) from the suppressed copies
+//! is folded onto that canonical issue instead of being discarded, so no
+//! creator credit or saved rating is lost, a comic read in any copy is not
+//! reported upcoming, and every denominator sees exactly one row per comic.
+//! Nothing about the reader's library rows, threads, mappings or history is
+//! changed.
 
 use super::{
-    creator_credits::CV_CREDIT_ARRAYS, query_error, CreatorCredit, CreatorSummaryCoverage,
+    creator_credits::{CV_CREDIT_ARRAYS, CV_METADATA_FOR_IDENTITY},
+    query_error, CreatorCredit, CreatorSummaryCoverage,
     OwnedIssue, CV_CREDIT_VALID, MANUAL_CREDIT_VALID,
 };
 use crate::ApiError;
@@ -41,10 +46,12 @@ impl IdentityDedupe {
 }
 
 /// Elect one canonical issue per confirmed ComicVine identity among the live
-/// owned issues in scope. `$2` narrows the population to the issues already
-/// loaded by `load_library`; passing NULL elects across the whole library.
-/// `MIN(external_identity_id)` picks the confirmed ComicVine issue when a row
-/// has more than one confirmed mapping; `external_identities` is unique on
+/// owned issues in scope. An issue joins its group through either a confirmed
+/// direct mapping or the shared catalog link (`issues.catalog_issue_id` ->
+/// `catalog_issues.canonical_external_identity_id`). `$2` narrows the
+/// population to the issues already loaded by `load_library`; passing NULL
+/// elects across the whole library. `MIN(identity_id)` picks one provider
+/// identity when a row has more than one; `external_identities` is unique on
 /// `(provider, entity_type, external_id)`, so the id is the provider identity.
 pub(crate) async fn load_dedupe<C>(
     connection: &C,
@@ -59,15 +66,29 @@ where
                    FROM issues i JOIN threads t ON t.id = i.thread_id
                    WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
                          AND ($2::bigint[] IS NULL OR i.id::bigint = ANY($2::bigint[]))),
-               identity AS (
+               identity_evidence AS (
                    SELECT m.issue_id::bigint AS issue_id,
-                          MIN(m.external_identity_id::bigint) AS identity_id
+                          m.external_identity_id::bigint AS identity_id
                    FROM issue_external_identity_mappings m
                    JOIN external_identities e ON e.id = m.external_identity_id
                    JOIN live l ON l.id = m.issue_id::bigint
                    WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
                          AND e.entity_type = 'issue'
-                   GROUP BY m.issue_id),
+                   UNION ALL
+                   -- #7630: the shared catalog is the same ComicVine issue
+                   -- evidence as a direct mapping. A release-adopted copy may
+                   -- carry only issues.catalog_issue_id, so grouping on direct
+                   -- mappings alone listed one comic twice.
+                   SELECT i.id::bigint, ci.canonical_external_identity_id::bigint
+                   FROM issues i
+                   JOIN live l ON l.id = i.id::bigint
+                   JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
+                   JOIN external_identities e ON e.id = ci.canonical_external_identity_id
+                   WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'),
+               identity AS (
+                   SELECT issue_id, MIN(identity_id) AS identity_id
+                   FROM identity_evidence
+                   GROUP BY issue_id),
                groups AS (
                    SELECT l.id, COALESCE(i.identity_id, -l.id) AS grp
                    FROM live l LEFT JOIN identity i ON i.issue_id = l.id),
@@ -108,7 +129,27 @@ pub(crate) fn apply(
     rating_timestamps: &mut HashMap<i64, DateTime<Utc>>,
     metadata_issues: &mut HashSet<i64>,
 ) {
+    // Read state is per comic, not per row: a duplicate copy can be the one
+    // marked read. Fold it before dropping suppressed rows so the surviving
+    // canonical issue is not misreported as unread (and listed as upcoming).
+    let mut group_read: HashMap<i64, bool> = HashMap::new();
+    for issue in issues.iter() {
+        let read = issue.status == "read";
+        group_read
+            .entry(dedupe.canonical(issue.id))
+            .and_modify(|value| *value |= read)
+            .or_insert(read);
+    }
     issues.retain(|issue| dedupe.canonical(issue.id) == issue.id);
+    for issue in issues.iter_mut() {
+        if group_read
+            .get(&dedupe.canonical(issue.id))
+            .copied()
+            .unwrap_or(false)
+        {
+            issue.status = "read".to_string();
+        }
+    }
     *issue_index = issues
         .iter()
         .enumerate()
@@ -172,18 +213,30 @@ pub(crate) async fn load_coverage(
     let sql = format!(
         "WITH live AS (
               SELECT i.id::bigint AS id, i.status,
-                     t.manual_creator_credits::jsonb AS manual
+                     t.manual_creator_credits::jsonb AS manual,
+                     i.catalog_issue_id::bigint AS catalog_issue_id
               FROM issues i JOIN threads t ON t.id = i.thread_id
               WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL),
-          identity AS (
+          identity_evidence AS (
               SELECT m.issue_id::bigint AS issue_id,
-                     MIN(m.external_identity_id::bigint) AS identity_id
+                     m.external_identity_id::bigint AS identity_id
               FROM issue_external_identity_mappings m
               JOIN external_identities e ON e.id = m.external_identity_id
               WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
                     AND e.entity_type = 'issue'
                     AND m.issue_id IN (SELECT id::integer FROM live)
-              GROUP BY m.issue_id),
+              UNION ALL
+              -- #7630: catalog-linked copies are the same ComicVine issue as
+              -- directly mapped copies, so coverage counts the group once.
+              SELECT l.id, ci.canonical_external_identity_id::bigint
+              FROM live l
+              JOIN catalog_issues ci ON ci.id = l.catalog_issue_id
+              JOIN external_identities e ON e.id = ci.canonical_external_identity_id
+              WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'),
+          identity AS (
+              SELECT issue_id, MIN(identity_id) AS identity_id
+              FROM identity_evidence
+              GROUP BY issue_id),
           groups AS (
               SELECT l.id, l.status, l.manual, COALESCE(i.identity_id, -l.id) AS grp
               FROM live l LEFT JOIN identity i ON i.issue_id = l.id),
@@ -192,18 +245,28 @@ pub(crate) async fn load_coverage(
           deduped AS (
               SELECT g.* FROM groups g JOIN canonical c
                 ON c.grp = g.grp AND c.canonical_id = g.id),
+          -- Mirrors `apply`: read state is folded across the identity group.
+          group_read AS (
+              SELECT grp, bool_or(status = 'read') AS is_read FROM groups GROUP BY grp),
           rated_groups AS (
               SELECT DISTINCT g.grp
               FROM events ev JOIN groups g ON g.id = ev.issue_id
               WHERE ev.type = 'rate' AND ev.rating IS NOT NULL
                     AND ev.context->>'undone_by_snapshot_id' IS NULL),
-          cv_groups AS (
-              SELECT DISTINCT g.grp
+          -- #7579: the reader's own confirmed identities first, so credit
+          -- parsing never touches another reader's mappings.
+          reader_identities AS MATERIALIZED (
+              SELECT DISTINCT g.grp, m.external_identity_id
               FROM groups g
               JOIN issue_external_identity_mappings m ON m.issue_id = g.id::integer
-              JOIN external_identities e ON e.id = m.external_identity_id,
-              LATERAL jsonb_array_elements({CV_CREDIT_ARRAYS}) c
-              WHERE m.status = 'confirmed' AND e.provider = 'comicvine' AND {CV_CREDIT_VALID}),
+              WHERE m.status = 'confirmed'),
+          cv_groups AS (
+              SELECT DISTINCT r.grp
+              FROM reader_identities r
+              {CV_METADATA_FOR_IDENTITY}
+              WHERE EXISTS (
+                  SELECT 1 FROM jsonb_array_elements({CV_CREDIT_ARRAYS}) c
+                  WHERE {CV_CREDIT_VALID})),
           manual_groups AS (
               SELECT DISTINCT g.grp FROM groups g
               WHERE EXISTS (
@@ -212,10 +275,11 @@ pub(crate) async fn load_coverage(
                            THEN g.manual ELSE '[]'::jsonb END) c
                   WHERE {MANUAL_CREDIT_VALID})),
           classified AS (
-              SELECT d.status,
+              SELECT CASE WHEN gr.is_read THEN 'read' ELSE d.status END AS status,
                      (r.grp IS NOT NULL) AS rated,
                      (cv.grp IS NOT NULL OR m.grp IS NOT NULL) AS has_meta
               FROM deduped d
+              JOIN group_read gr ON gr.grp = d.grp
               LEFT JOIN rated_groups r ON r.grp = d.grp
               LEFT JOIN cv_groups cv ON cv.grp = d.grp
               LEFT JOIN manual_groups m ON m.grp = d.grp)

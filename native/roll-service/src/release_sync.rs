@@ -663,6 +663,8 @@ async fn fetch_volume_issues(
         return Err("COMICVINE_API_KEY is required".to_string());
     }
     let mut rows = Vec::new();
+    // not-pagination: ComicVine's own issues API is offset-paged; this loop
+    // drains provider pages, it is not a local list endpoint.
     let mut offset = 0_usize;
     let mut expected_total: Option<usize> = None;
     loop {
@@ -1133,6 +1135,11 @@ async fn sync_released_issues_for_user_until(
                 .await
                 .map_err(db::query_error)?;
 
+            // (issue id, ComicVine issue id) for rows this source just added.
+            // Details are fetched after the commit, never inside the
+            // transaction; a rolled-back source hydrates nothing.
+            let mut newly_adopted: Vec<(i32, String)> = Vec::new();
+
             let source_result: Option<SourceTxOutcome> = within_deadline(deadline, async {
                 // Serialize with every authored Reading List/dependency/issue
                 // writer before taking any thread, issue, or list row lock.
@@ -1368,6 +1375,7 @@ async fn sync_released_issues_for_user_until(
                             ensure_confirmed_issue_mapping(&tx, *issue_id, identity_id).await?;
                             mapping_changed = true;
                             adopted_for_extension.push(*issue_id);
+                            newly_adopted.push((*issue_id, item.cv_issue_id.clone()));
                         }
                     }
                 }
@@ -1477,6 +1485,29 @@ async fn sync_released_issues_for_user_until(
                     }
                     tx.commit().await.map_err(db::query_error)?;
                     report.successful_sources += 1;
+                    // One provider call per issue this source just added, in
+                    // the same request that made the append durable. A
+                    // failure never undoes the commit; the daily catch-up
+                    // retries it.
+                    if !newly_adopted.is_empty() {
+                        let hydrated = crate::comicvine_detail_catchup::hydrate_adopted(
+                            state,
+                            user_id,
+                            &newly_adopted,
+                            &api_key,
+                            deadline,
+                        )
+                        .await;
+                        tracing::info!(
+                            user_id,
+                            source_id = source.source_id,
+                            checked = hydrated.checked,
+                            filled = hydrated.filled,
+                            failed = hydrated.failed,
+                            rate_limited = hydrated.rate_limited,
+                            "release append detail hydration"
+                        );
+                    }
                 }
                 Err(ApiError::RequestTimeout) => {
                     // A database phase ran out of request budget: same as the
@@ -1815,6 +1846,24 @@ async fn run_scheduled_release_sync(
                     error: format!("User sync failed: {}", error.detail()),
                 });
             }
+        }
+    }
+    // Finite detail catch-up on the same daily run: at most a few dozen
+    // confirmed roster-only issues, stopping at the first throttle. It is the
+    // backfill for rows whose import-time fetch failed or predates it, and it
+    // never blocks the release sync (a failure only logs).
+    let catchup_api_key = crate::comicvine_provider::provider_api_key();
+    match crate::comicvine_detail_catchup::run(state, catchup_api_key.as_deref(), Some(deadline)).await
+    {
+        Ok(catchup) => tracing::info!(
+            checked = catchup.checked,
+            filled = catchup.filled,
+            failed = catchup.failed,
+            rate_limited = catchup.rate_limited,
+            "comicvine detail catch-up"
+        ),
+        Err(error) => {
+            tracing::warn!(error = %error.detail(), "comicvine detail catch-up failed")
         }
     }
     lock_transaction.commit().await.map_err(db::query_error)?;

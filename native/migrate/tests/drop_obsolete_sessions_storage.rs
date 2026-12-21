@@ -121,6 +121,13 @@ async fn drop_preserves_history_and_rebuilds_event_owner_trigger() {
         .filter(|migration| migration.version() < DROP_SESSIONS)
         .cloned()
         .collect();
+    // Everything at or after the drop is pending; derive it from the same
+    // listing instead of pinning a list that a later migration extends.
+    let pending: Vec<i32> = all
+        .iter()
+        .map(refinery::Migration::version)
+        .filter(|version| *version >= DROP_SESSIONS)
+        .collect();
     let mut runner = Runner::new(&before);
     runner.set_migration_table_name("public.refinery_schema_history");
     runner.run_async(&mut client).await.unwrap();
@@ -146,16 +153,9 @@ async fn drop_preserves_history_and_rebuilds_event_owner_trigger() {
         .iter()
         .map(|migration| migration.version())
         .collect();
-    // Additive migrations that landed after the drop are pending too; derive
-    // the exact set from the same disk listing instead of pinning one version.
-    let expected: Vec<i32> = all
-        .iter()
-        .filter(|migration| migration.version() >= DROP_SESSIONS)
-        .map(|migration| migration.version())
-        .collect();
     assert_eq!(
-        applied, expected,
-        "only the drop migration and the migrations after it are pending"
+        applied, pending,
+        "only migrations at or after the drop are pending"
     );
 
     // Every retired object is gone, including indexes that referenced the

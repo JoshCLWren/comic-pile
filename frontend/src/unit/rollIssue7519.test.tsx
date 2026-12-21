@@ -255,7 +255,7 @@ describe('Roll Again result screen issue binding (#7519)', () => {
     )
 
     // Roll A: Daredevil #174, ComicVine #21508.
-    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the d6' }))
     await waitFor(
       () => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Daredevil'),
       { timeout: SETTLE_TIMEOUT },
