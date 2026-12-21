@@ -27,4 +27,5 @@ CASE WHEN sl.id IS NULL THEN NULL ELSE (
             ), '[]'::jsonb)
         )
     )::text
+    )
 END
