@@ -104,6 +104,13 @@ async fn apply_response(
     {
         return response;
     }
+    // A handler that sets its own validator (for example the Roll pool
+    // version's cheap 304) owns the ETag and the conditional GET. Replacing
+    // it with the body hash would make the handler's validator unreachable,
+    // so preserve it verbatim instead of running the shared body-hash boundary.
+    if selected == Policy::Revalidate && response.headers().contains_key(header::ETAG) {
+        return response;
+    }
     if selected == Policy::NoStore
         || response.status() != StatusCode::OK
         || response.headers().contains_key(header::SET_COOKIE)

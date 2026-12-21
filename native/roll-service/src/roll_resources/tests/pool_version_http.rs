@@ -62,7 +62,6 @@ async fn an_unchanged_pool_answers_304_without_the_eligibility_query() {
     let version_before = POOL_VERSION_STATEMENTS_ISSUED.load(Ordering::Relaxed);
     let started = std::time::Instant::now();
     let response = fixture.conditional(&token, &etag).await;
-    eprintln!("TEST conditional status={}", response.status());
     let elapsed = started.elapsed();
     assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(response.headers()[header::ETAG], etag);
@@ -171,7 +170,6 @@ async fn every_pool_writer_rotates_the_validator() {
         let (etag, version) = fixture.validator(&token).await;
         fixture.write(sql).await;
         let response = fixture.conditional(&token, &etag).await;
-    eprintln!("TEST conditional status={}", response.status());
         assert_eq!(
             response.status(),
             StatusCode::OK,
@@ -209,7 +207,6 @@ async fn writes_that_cannot_change_the_pool_keep_the_validator() {
         let (etag, _) = fixture.validator(&token).await;
         fixture.write(sql).await;
         let response = fixture.conditional(&token, &etag).await;
-    eprintln!("TEST conditional status={}", response.status());
         assert_eq!(
             response.status(),
             StatusCode::NOT_MODIFIED,

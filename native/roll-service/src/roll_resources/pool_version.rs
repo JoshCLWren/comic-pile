@@ -149,7 +149,6 @@ pub(super) async fn not_modified(
     request_headers: &HeaderMap,
     snoozed: &HashSet<i32>,
 ) -> Result<Option<Response>, ApiError> {
-    eprintln!("NOT_MODIFIED entry eligible={}", crate::roll_resources::ELIGIBLE_STATEMENTS_ISSUED.load(std::sync::atomic::Ordering::Relaxed));
     if !request_headers.contains_key(header::IF_NONE_MATCH) {
         return Ok(None);
     }
@@ -178,7 +177,6 @@ pub(super) async fn not_modified(
     }
     let mut response = StatusCode::NOT_MODIFIED.into_response();
     set_validator(response.headers_mut(), &etag)?;
-    eprintln!("NOT_MODIFIED exit eligible={}", crate::roll_resources::ELIGIBLE_STATEMENTS_ISSUED.load(std::sync::atomic::Ordering::Relaxed));
     Ok(Some(response))
 }
 
