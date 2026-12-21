@@ -9,6 +9,7 @@
 //! disposable server named by `MIGRATE_TEST_DATABASE_URL`.
 
 use comicpile_migrate::connect;
+use std::error::Error as _;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
@@ -398,9 +399,29 @@ async fn candidate_factors_backfill_round_trips_and_replays_without_duplicates()
     db.drop_database().await;
 }
 
+/// The server's own refusal message behind a refinery failure.
+///
+/// Refinery wraps a failed migration as `Kind::Connection(msg, source)`, and
+/// `tokio-postgres`'s Display for that source is the literal `db error`: the
+/// message the DO block raised only exists on `as_db_error()` behind the
+/// source. This walks the chain exactly like the runner's #6570 unwrapping in
+/// `native/migrate/src/error.rs`.
+fn refusal_message(error: &refinery::Error) -> String {
+    let mut source = error.source();
+    while let Some(current) = source {
+        if let Some(db) = current.downcast_ref::<tokio_postgres::Error>() {
+            return db
+                .as_db_error()
+                .map_or_else(|| db.to_string(), |db| db.message().to_string());
+        }
+        source = current.source();
+    }
+    panic!("refinery error has no database cause: {error}");
+}
+
 /// One unnormalizable payload per scratch database: the migration raises with
 /// its own message and the transaction rolls back, so no partial copy exists.
-async fn assert_malformed_raises(label: &str, candidate_factors: &str) {
+async fn assert_malformed_raises(label: &str, candidate_factors: &str, expected: &str) {
     let migrations = real_migrations();
     let version = target_version(&migrations);
     let prior = refinery_migrations(&migrations, Some(version));
@@ -418,11 +439,8 @@ async fn assert_malformed_raises(label: &str, candidate_factors: &str) {
     let mut runner = refinery::Runner::new(&all);
     runner.set_migration_table_name("public.refinery_schema_history");
     let error = runner.run_async(&mut client).await.unwrap_err();
-    let message = error.to_string();
-    assert!(
-        message.contains("recommendation_candidates normalization refused"),
-        "{label}: expected the #7646 refusal, got {message}"
-    );
+    let message = refusal_message(&error);
+    assert_eq!(message, expected, "{label}: unexpected #7646 refusal");
 
     let exists: bool = client
         .query_one(
@@ -443,7 +461,12 @@ async fn assert_malformed_raises(label: &str, candidate_factors: &str) {
 
 #[tokio::test]
 async fn non_array_candidate_factors_abort_the_migration() {
-    assert_malformed_raises("non-array", r#"{"not": "an array"}"#).await;
+    assert_malformed_raises(
+        "non-array",
+        r#"{"not": "an array"}"#,
+        "recommendation_candidates normalization refused: 1 recommendation_contexts rows hold a non-array candidate_factors; nothing was copied",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -454,6 +477,7 @@ async fn candidate_factor_element_outside_the_pinned_shape_aborts_the_migration(
              "effort_minutes": null, "effort_band": "unknown",
              "effort_source": "unknown", "effort_confidence": 0.0,
              "effort_sample_count": 0}]"#,
+        "recommendation_candidates normalization refused: 1 candidate_factors elements do not match the pinned CandidateFactor shape; nothing was copied",
     )
     .await;
 }
