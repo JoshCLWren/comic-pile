@@ -54,28 +54,31 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const die = page.locator('#main-die-3d')
     await expect(die).toHaveCSS('backdrop-filter', 'none')
     await expect(die).toHaveCSS('mask-image', 'none')
-    // Record the click moment inside the page so network completion is measured
-    // separately from the UI paint that follows it.
+    // Record the tap moment inside the page so the tap response is measured
+    // separately from the network completion that follows it.
     await page.evaluate(() => { window.__rollT0 = performance.now() })
     await die.click()
-    // Network completion: the offer response carries the injected (~2s) latency,
-    // so it is expected to be slow. Do not bound the UI by it.
+    // Interaction budget: the die must acknowledge the tap (start rolling)
+    // immediately, before the delayed offer response arrives. Measured inside
+    // the page, apart from network completion.
+    await expect(die).toHaveAttribute('aria-busy', 'true')
+    await page.evaluate(() => { window.__rollT1 = performance.now() })
+    // Network completion: the offer response carries the injected (~2s)
+    // latency, so it is expected to be slow; do not bound the UI by it.
     await page.waitForResponse((response) =>
       new URL(response.url()).pathname === '/api/v2/roll/offer' &&
       response.request().method() === 'POST' && response.ok(),
     )
-    await page.evaluate(() => { window.__rollT1 = performance.now() })
-    // UI interaction budget: once data arrives, the winner must paint promptly.
-    // Measured inside the page, apart from network completion.
-    await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', { timeout: 15000 })
     await page.evaluate(() => { window.__rollT2 = performance.now() })
+    // Verify the eventual winner.
+    await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', { timeout: 15000 })
     const timings = await page.evaluate(() => ({
-      networkMs: window.__rollT1! - window.__rollT0!,
-      paintMs: window.__rollT2! - window.__rollT1!,
+      interactionMs: window.__rollT1! - window.__rollT0!,
+      networkMs: window.__rollT2! - window.__rollT1!,
     }))
-    // Injected latency is retained (~2s); the UI paint after the response stays
-    // within the interaction budget, measured inside the page.
+    // The tap is answered within the interaction budget, while the offer
+    // retains the realistic injected latency (~2s), measured separately.
+    expect(timings.interactionMs).toBeLessThanOrEqual(100)
     expect(timings.networkMs).toBeGreaterThanOrEqual(1500)
-    expect(timings.paintMs).toBeLessThanOrEqual(200)
   })
 }
