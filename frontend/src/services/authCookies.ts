@@ -17,12 +17,14 @@ export interface AccessTokenClaims {
   exp?: number
 }
 
-function isAccessTokenClaims(value: unknown): value is AccessTokenClaims {
-  if (typeof value !== 'object' || value === null) return false
-  if ('alg' in value && typeof value.alg !== 'string') return false
-  if ('typ' in value && typeof value.typ !== 'string') return false
-  if ('sub' in value && typeof value.sub !== 'string') return false
-  return !('exp' in value) || typeof value.exp === 'number'
+function parseAccessTokenClaims(encodedPayload: string): AccessTokenClaims | null {
+  const value: unknown = JSON.parse(encodedPayload)
+  if (value === null || Object.prototype.toString.call(value) !== '[object Object]') {
+    return null
+  }
+
+  const exp = Reflect.get(Object(value), 'exp')
+  return { exp: Number.isFinite(exp) ? exp : undefined }
 }
 
 /**
@@ -83,8 +85,8 @@ export function isAccessTokenExpired(token: string): boolean {
       .replace(/-/g, '+')
       .replace(/_/g, '/')
       .padEnd(Math.ceil(payload.length / 4) * 4, '=')
-    const claims: unknown = JSON.parse(atob(padded))
-    if (!isAccessTokenClaims(claims)) return false
+    const claims = parseAccessTokenClaims(atob(padded))
+    if (!claims) return false
     return claims.exp !== undefined && claims.exp * 1000 <= Date.now()
   } catch {
     return false
