@@ -358,13 +358,8 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
 
     // Hold the racing owner's advisory lock in an open transaction, then run
     // the backfill on a second connection: it blocks on the lock. The runner
-    // carries every migration through the session-storage drop so the
-    // applied history validates and later migrations do not join the run.
-    let through_drop: Vec<Migration> = all
-        .iter()
-        .filter(|migration| migration.version() <= DROP_SESSIONS)
-        .cloned()
-        .collect();
+    // carries the full migration set so the applied history validates; only
+    // the backfill is pending, so exactly it applies.
     let racing = client.build_transaction().start().await.unwrap();
     racing
         .execute("SELECT pg_advisory_xact_lock($1::bigint)", &[&7974507i64])
@@ -373,7 +368,7 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
     let racing_client = db.client().await;
     let migration = tokio::spawn(async move {
         let mut client = racing_client;
-        let mut runner = Runner::new(&through_drop);
+        let mut runner = Runner::new(&all);
         runner.set_migration_table_name("public.refinery_schema_history");
         runner.run_async(&mut client).await
     });
