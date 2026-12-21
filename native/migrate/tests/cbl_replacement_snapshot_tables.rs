@@ -245,7 +245,8 @@ async fn replacement_snapshot_tables_backfill_round_trip_and_cascade() {
                                WHERE decision.snapshot_id = state.snapshot_id
                                  AND decision.side = state.side
                            ), '[]'::jsonb)
-                       ) AS payload
+                       ) || CASE WHEN state.updated_at IS NULL THEN '{}'::jsonb
+                                 ELSE jsonb_build_object('updated_at', state.updated_at) END AS payload
                 FROM public.cbl_replacement_states AS state
             )
             SELECT count(*)

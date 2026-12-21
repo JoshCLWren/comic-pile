@@ -78,7 +78,8 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
     let snapshot_id = commit["snapshot_id"].as_i64().unwrap() as i32;
 
     // before (2 entries, 1 checkpoint target, 1 overlap) + after (3 entries,
-    // 1 checkpoint target, 1 overlap), and the response id rows.
+    // 2 checkpoint targets: the ISSUE_B intent plus the retained manual entry,
+    // 1 overlap), and the response id rows.
     assert_eq!(
         typed_count(&fixture, "cbl_replacement_states", snapshot_id).await,
         2
@@ -94,7 +95,7 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
             snapshot_id
         )
         .await,
-        2
+        3
     );
     assert_eq!(
         typed_count(
