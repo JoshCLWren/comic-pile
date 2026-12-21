@@ -386,10 +386,19 @@ async fn malformed_payloads_abort_the_migration_before_any_copy() {
 
         let mut runner = refinery::Runner::new(&all);
         runner.set_migration_table_name("public.refinery_schema_history");
-        let error = runner.run_async(&mut client).await.unwrap_err().to_string();
+        let error = runner.run_async(&mut client).await.unwrap_err();
+        // Refinery's Display keeps only the top-level kind, so read the whole
+        // source chain to see the PostgreSQL message the migration raised.
+        let mut chain = error.to_string();
+        let mut source = std::error::Error::source(&error);
+        while let Some(cause) = source {
+            chain.push_str(": ");
+            chain.push_str(&cause.to_string());
+            source = cause.source();
+        }
         assert!(
-            error.contains("normalization refused"),
-            "{case}: expected the #7647 refusal, got {error}"
+            chain.contains("normalization refused"),
+            "{case}: expected the #7647 refusal, got {chain}"
         );
         let exists: bool = client
             .query_one(
