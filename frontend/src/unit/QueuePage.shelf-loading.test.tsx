@@ -1,20 +1,22 @@
 import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PropsWithChildren } from 'react'
+import userEvent from '@testing-library/user-event'
 import { BrowserRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { PositionMenuProvider } from '../contexts/PositionMenuProvider'
 import QueuePage from '../pages/QueuePage'
-import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
+import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
+import type { ThreadListItem } from '../types'
 
 /**
- * #7620: the finished and removed shelves are bounded reads of their own, but
- * they render below the active list (collapsed). While the active Queue still
- * has a continuation cursor they must stay unread, so opening the Library sends
- * exactly one `/threads` request instead of three in parallel.
+ * #7620: the finished shelf is a bounded read of its own rendered below the
+ * active list (collapsed). While the active Queue still has a continuation
+ * cursor it stays unread. The removed shelf is read once so the Queue header
+ * can show Removed (n) and open it in one tap (#7726).
  */
 class NoopIntersectionObserver {
   observe(): void {
@@ -32,6 +34,7 @@ class NoopIntersectionObserver {
 }
 
 let transport: ReadingListTransport
+let servedRemoved: ThreadListItem[] = []
 
 function sagaThread() {
   return {
@@ -71,6 +74,7 @@ function collectionCalls(collection: 'completed' | 'excluded') {
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
+  servedRemoved = []
   const handlers: HandlerMap = {
     'GET /api/v2/threads': (request) => {
       const collection = request.query.collection?.[0]
@@ -86,7 +90,22 @@ beforeEach(() => {
           },
         }
       }
+      if (collection === 'excluded') {
+        return {
+          data: {
+            threads: servedRemoved,
+            next_page_token: null,
+            total_count: servedRemoved.length,
+            active_count: 0,
+            filtered_count: servedRemoved.length,
+          },
+        }
+      }
       return { data: { threads: [], next_page_token: null, total_count: 0, active_count: 0, filtered_count: 0 } }
+    },
+    'POST /api/v2/queue-exclusions/restore': (request) => {
+      const body = jsonBody<{ thread_ids: number[] }>(request)
+      return { data: { restored_thread_ids: body.thread_ids } }
     },
     'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
     'POST /api/v2/threads:explainEligibility': () => ({ data: { threads: {} } }),
@@ -104,13 +123,13 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
-it('defers the finished and removed shelves while the active queue has another page', async () => {
+it('defers the finished shelf and reads removed series once for the header count while the active queue has another page', async () => {
   renderQueue()
 
   expect(await screen.findByText('Saga')).toBeInTheDocument()
   await waitFor(() => expect(transport.ledger.requests().some((r) => r.path === '/api/v2/threads')).toBe(true))
   expect(collectionCalls('completed')).toHaveLength(0)
-  expect(collectionCalls('excluded')).toHaveLength(0)
+  await waitFor(() => expect(collectionCalls('excluded')).toHaveLength(1))
 })
 
 it('reads each shelf once when a search needs their rows', async () => {
@@ -123,4 +142,29 @@ it('reads each shelf once when a search needs their rows', async () => {
 
   await waitFor(() => expect(collectionCalls('completed')).toHaveLength(1))
   expect(collectionCalls('excluded')).toHaveLength(1)
+})
+
+it('shows Removed (1) in the Queue header and restores in one tap with a toast (#7726)', async () => {
+  servedRemoved = [
+    {
+      id: 9, title: 'East of West', status: 'excluded', queue_position: 0, issues_remaining: 4,
+      total_issues: null, is_blocked: false, blocking_reasons: [],
+      created_at: '2024-01-01T00:00:00Z', last_activity_at: null,
+      manual_creator_credits: [], tags: [],
+    },
+  ]
+  const user = userEvent.setup()
+  renderQueue()
+
+  await user.click(await screen.findByRole('button', { name: 'Removed (1)' }))
+  expect(await screen.findByRole('button', { name: 'Restore East of West to queue' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Restore East of West to queue' }))
+
+  await waitFor(() => expect(transport.calls('POST /api/v2/queue-exclusions/restore')).toHaveLength(1))
+  expect(jsonBody<{ thread_ids: number[] }>(transport.calls('POST /api/v2/queue-exclusions/restore')[0]!)).toEqual({
+    thread_ids: [9],
+  })
+  expect(await screen.findByTestId('toast-notification')).toHaveTextContent(
+    'Restored "East of West" at the top of the queue.',
+  )
 })

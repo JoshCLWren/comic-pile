@@ -7,6 +7,9 @@ interface ExcludedThreadsSectionProps {
   error: string | null
   onRestore: (threadId: number) => void
   onRestoreGroup: (groupId: number) => void
+  /** Controlled expansion when the Queue header opens this section (#7726). */
+  expanded?: boolean
+  onExpandedChange?: (expanded: boolean) => void
 }
 
 interface ExclusionGroupView {
@@ -34,8 +37,15 @@ export default function ExcludedThreadsSection({
   error,
   onRestore,
   onRestoreGroup,
+  expanded,
+  onExpandedChange,
 }: ExcludedThreadsSectionProps) {
-  const [isExpanded, setIsExpanded] = useState(false)
+  const [localExpanded, setLocalExpanded] = useState(false)
+  const isExpanded = expanded ?? localExpanded
+  const toggleExpanded = () => {
+    if (onExpandedChange) onExpandedChange(!isExpanded)
+    else setLocalExpanded((value) => !value)
+  }
 
   const { groups, ungrouped } = useMemo(() => {
     const groupMap = new Map<number, ExclusionGroupView>()
@@ -60,6 +70,7 @@ export default function ExcludedThreadsSection({
 
   return (
     <section
+      id="excluded-threads-section"
       className="space-y-4"
       aria-labelledby="removed-from-queue-heading"
       data-testid="excluded-threads-section"
@@ -78,7 +89,7 @@ export default function ExcludedThreadsSection({
         </div>
         <button
           type="button"
-          onClick={() => setIsExpanded((expanded) => !expanded)}
+          onClick={toggleExpanded}
           aria-expanded={isExpanded}
           aria-controls="excluded-thread-list"
           className="action-quiet h-8 md:h-10 px-3 md:px-4 rounded-xl text-sm font-bold"

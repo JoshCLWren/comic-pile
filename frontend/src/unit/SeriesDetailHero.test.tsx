@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '../test/renderWithQueryClient'
+import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '../contexts/ToastProvider'
 import SeriesDetailHero from '../pages/SeriesDetailHero'
+import { threadsApi } from '../services/api-threads'
 
 function testWrapper({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({
@@ -11,16 +13,23 @@ function testWrapper({ children }: { children: React.ReactNode }) {
   })
   return (
     <QueryClientProvider client={client}>
-      <MemoryRouter>{children}</MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter>{children}</MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>
   )
 }
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 function renderHero(overrides: Partial<Parameters<typeof SeriesDetailHero>[0]> = {}) {
   const onEdit = vi.fn()
   const props = {
     threadId: 42,
     title: 'Saga',
+    status: 'active',
     coverImageUrl: 'https://comicvine.gamespot.com/a/uploads/scale_medium/saga-1.jpg',
     lastRating: 4.5,
     readCount: 8,
@@ -99,5 +108,32 @@ describe('series Stop reading (#6746)', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Stop reading Saga' }))
 
     expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
+  })
+})
+
+describe('series Resume reading (#7726)', () => {
+  it('shows Resume reading and never Stop reading for a stopped series', () => {
+    renderHero({ status: 'excluded' })
+
+    expect(screen.getByRole('button', { name: 'Resume reading Saga' })).toHaveTextContent('Resume reading')
+    expect(screen.queryByRole('button', { name: /Stop reading/ })).not.toBeInTheDocument()
+  })
+
+  it('resumes through the canonical endpoint and shows a toast', async () => {
+    const resume = vi.spyOn(threadsApi, 'resumeReadingSeries').mockResolvedValue({
+      thread_id: 42,
+      removed_scopes: ['volume'],
+      volume_exclusion_retained: false,
+      restored_thread_ids: [42],
+      list_skips_preserved: true,
+    })
+    renderHero({ status: 'excluded' })
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Resume reading Saga' }))
+
+    await waitFor(() => expect(resume).toHaveBeenCalledWith({ thread_id: 42 }))
+    expect(await screen.findByTestId('toast-notification')).toHaveTextContent(
+      'Resumed "Saga" at the top of the queue.',
+    )
   })
 })

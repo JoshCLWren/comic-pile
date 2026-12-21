@@ -312,6 +312,7 @@ export default function ThreadDetailView() {
       <SeriesDetailHero
         threadId={thread.id}
         title={thread.title}
+        status={thread.status}
         coverImageUrl={heroCoverImageUrl}
         lastRating={thread.last_rating ?? null}
         readCount={progress.status === 'known' ? progress.readCount : null}

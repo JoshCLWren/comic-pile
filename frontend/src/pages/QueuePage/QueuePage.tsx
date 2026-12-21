@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useRollNudge } from './useRollNudge'
 import { useQueueCompletedSearch } from './useQueueCompletedSearch'
 import LoadingSpinner from '../../components/LoadingSpinner'
@@ -69,8 +69,19 @@ export default function QueuePage() {
   const queueSettled = threads !== null || isError
   const shelvesEnabled = queueSettled && (!nextPageToken || isSearching || isFiltering)
   const completed = useCompletedThreads(shelvesEnabled)
-  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
+  // Removed series always load once so the Queue header can show Removed (n)
+  // and open the list in one tap (#7726); the finished shelf stays deferred.
+  const { threads: excludedThreads } = useExcludedThreads(true)
+  const [removedExpanded, setRemovedExpanded] = useState(false)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
+
+  const openRemoved = useCallback(() => {
+    setRemovedExpanded(true)
+    requestAnimationFrame(() => document.getElementById('excluded-threads-section')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }))
+  }, [])
+  const restoreRemoved = useCallback((id: number) => {
+    void handleRestore(id, excludedThreads.find((thread) => thread.id === id)?.title)
+  }, [excludedThreads, handleRestore])
 
   const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
   const authoritativeActiveCount = activeCount ?? activeThreads.length
@@ -79,7 +90,7 @@ export default function QueuePage() {
 
   // Completed/excluded rows carry maintenance counts and honor the issue filter,
   // sharing the page's shelf gate so a deferred read is never re-enabled (#6204/#7620).
-  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter, shelvesEnabled)
+  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter, shelvesEnabled, excludedThreads)
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
@@ -175,6 +186,8 @@ export default function QueuePage() {
           onBrowseFilterChange={browse.setBrowseFilter}
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
+          removedCount={excludedThreads.length}
+          onOpenRemoved={openRemoved}
         />
         <LibrarySearchPanel initialScope="queue" />
         <QueueBulkReadOperations />
@@ -229,8 +242,10 @@ export default function QueuePage() {
           threads={excludedThreads}
           isRestoring={isRestoring}
           error={restoreError}
-          onRestore={handleRestore}
+          onRestore={restoreRemoved}
           onRestoreGroup={handleRestoreGroup}
+          expanded={removedExpanded}
+          onExpandedChange={setRemovedExpanded}
         />
 
         {isError && threads !== null && (
