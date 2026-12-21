@@ -18,13 +18,8 @@ export interface AccessTokenClaims {
 }
 
 function parseAccessTokenClaims(encodedPayload: string): AccessTokenClaims | null {
-  const value: unknown = JSON.parse(encodedPayload)
-  if (value === null || Object.prototype.toString.call(value) !== '[object Object]') {
-    return null
-  }
-
-  const exp = Reflect.get(Object(value), 'exp')
-  return { exp: Number.isFinite(exp) ? exp : undefined }
+  const claims: AccessTokenClaims = JSON.parse(encodedPayload)
+  return { exp: Number.isFinite(claims.exp) ? claims.exp : undefined }
 }
 
 /**
