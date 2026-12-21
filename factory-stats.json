@@ -8041,7 +8041,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-21T09:00:16.430226+00:00",
+  "generated_at": "2026-12-21T09:03:48+00:00",
   "models": [
     {
       "health": {
@@ -36580,7 +36580,7 @@
   },
   "counts_generated_at": "2026-12-21T09:00:16.430226+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-21T09:00:17Z",
+    "generated_at": "2026-12-21T09:03:49Z",
     "sources": {
       "@credit_pool": [
         "deepseek"
@@ -36620,7 +36620,7 @@
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-21T09:00:18.803971+00:00",
+    "generated_at": "2026-12-21T09:03:50.775707+00:00",
     "schema_version": 1,
     "sources": {
       "bazaarlink": {
@@ -36692,7 +36692,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-21T09:00:18.954045+00:00",
+    "checked_at": "2026-12-21T09:03:50.932486+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -36701,7 +36701,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-21T09:00:20+00:00",
+    "checked_at": "2026-12-21T09:03:51+00:00",
     "code_version": 10,
     "last_upgrade": {
       "at": "2026-12-21T08:26:26+00:00",
@@ -36906,7 +36906,7 @@
     "stored_version": 10
   },
   "crashes": {
-    "generated_at": "2026-12-21T09:00:20Z",
+    "generated_at": "2026-12-21T09:03:52Z",
     "groups": [
       {
         "count": 1,
@@ -37199,7 +37199,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-21T08:57:12+00:00",
+    "generated_at": "2026-12-21T09:02:11+00:00",
     "items": [
       {
         "action": "implement",
@@ -37209,52 +37209,22 @@
         "stage": "new",
         "target": "issue:6756",
         "title": "Simplify API contract vertically: Threads, Queue and ordering"
+      },
+      {
+        "action": "review",
+        "lane": 3,
+        "priority": 0,
+        "rank": 2,
+        "stage": "factory:review",
+        "target": "pr:7619",
+        "title": "fix(scripts): run test determinism guard in agent_check gates (SUGGESTION-10)"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-21T09:00:22Z",
+    "generated_at": "2026-12-21T09:03:54Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1797842151,
-          "buckets": {
-            "reader": 136,
-            "workflow": 44
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4262,
-            "reset": 1797843064
-          },
-          "cache_hits": 2,
-          "github": 180,
-          "label": "dispatch roster",
-          "paginated": 39,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              31
-            ],
-            [
-              "api GET repos/R/issues/N",
-              30
-            ],
-            [
-              "api GET rate_limit",
-              26
-            ],
-            [
-              "api GET repos/R/issues/N/dependencies/blocked_by",
-              22
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              19
-            ]
-          ],
-          "writes": 7
-        },
         {
           "at": 1797842217,
           "buckets": {
@@ -37683,6 +37653,45 @@
             ]
           ],
           "writes": 6
+        },
+        {
+          "at": 1797843733,
+          "buckets": {
+            "reader": 125,
+            "workflow": 36
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4709,
+            "reset": 1797846686
+          },
+          "cache_hits": 0,
+          "github": 161,
+          "label": "dispatch roster",
+          "paginated": 42,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              26
+            ],
+            [
+              "api GET repos/R/issues/N",
+              25
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              23
+            ],
+            [
+              "api GET rate_limit",
+              22
+            ],
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              18
+            ]
+          ],
+          "writes": 7
         }
       ],
       "merge": [
