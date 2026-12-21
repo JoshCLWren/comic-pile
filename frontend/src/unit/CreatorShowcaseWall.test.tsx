@@ -266,7 +266,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(screen.getByTestId('creator-showcase-meta')).toHaveTextContent('Cover Artist · Cover artist')
   })
 
-  it('holds the prior scene while a delayed next page resolves and skips a page below six covers', async () => {
+  it('never pages while idle and holds the prior scene while a manual next page resolves', async () => {
     const sceneA = makeScene('creator:a', 'Creator A', 6, 100)
     const sceneB = makeScene('creator:b', 'Creator B', 6, 200)
     let releasePage: (value: CreatorShowcaseResponse) => void = () => {}
@@ -302,9 +302,20 @@ describe('CreatorShowcaseWall (#7225)', () => {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     }
 
+    // Ten idle minutes neither fetch another page nor leave the committed scene.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(15000)
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
     })
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Creator B' })).toBeNull()
+    expect(ledger.requests().filter((request) => request.query.page_token)).toEqual([])
+
+    // A manual browse still pages, and the wall keeps the prior scene meanwhile.
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(ledger.requests().filter((request) => request.query.page_token)).toHaveLength(1)
     expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Creator B' })).toBeNull()
 
@@ -318,6 +329,10 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
+    // Both scenes are loaded now; browsing stays available and the manual step
+    // fetched the second page exactly once.
+    expect(screen.getByRole('button', { name: 'Browse the pool' })).toBeInTheDocument()
+    expect(ledger.requests().filter((request) => request.query.page_token)).toHaveLength(1)
   })
 
   it('backfills a failed cover from the same creator and skips a scene below six usable covers', async () => {
