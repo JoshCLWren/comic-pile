@@ -22,7 +22,6 @@ import { RollLoading } from './pages/RollPage/components/RollPageFallbacks'
 import type { BugReportReceipt, ReportType } from './components/BugReportModal'
 import ResumeRecovery from './components/ResumeRecovery'
 import {
-  buildSessionRejectedError,
   clearAccessToken,
   getAccessToken,
   isSessionRefreshRejected,
@@ -30,7 +29,6 @@ import {
   refreshSession,
   setAccessToken,
 } from './services/api'
-import { clearSessionHint, hasSessionHint, isAccessTokenExpired } from './services/authCookies'
 import { authApi } from './services/api-auth'
 import { isDefinitiveAuthenticationFailure, createAuthError, type AuthState, calculateRetryDelay } from './services/authState'
 import type { AuthUser } from './types'
@@ -127,7 +125,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resetQueryRetryBudget()
     recoveryPromise.current = null
     clearAccessToken()
-    clearSessionHint()
     clearSessionCache(client)
     // Cover pixels belong to the ended session; never carry them into the
     // next account in this tab (#6723).
@@ -157,13 +154,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const attempt = (async () => {
         try {
           if (isSessionRefreshRejected()) {
-            throw buildSessionRejectedError()
-          }
-          const accessToken = getAccessToken()
-          // No credential and no session hint: this browser has never held a
-          // session, so any probe could only fail (#7622).
-          if (!accessToken && !hasSessionHint()) {
-            throw buildSessionRejectedError()
+            throw Object.assign(new Error('Session refresh unavailable'), {
+              isAxiosError: true,
+              response: { status: 401 },
+            })
           }
           // AuthProvider owns this recovery attempt. Suppress the interceptor's
           // automatic refresh so an exhausted retry cannot rotate the cookie twice.
@@ -173,22 +167,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             skipAuthRefresh: true,
           })
           let response: AuthUser
-          if (!accessToken || isAccessTokenExpired(accessToken)) {
-            // A cookie-only session or expired bearer token cannot authorize
-            // /auth/me. Refresh first; a refresh 401 is terminal below.
+          try {
+            response = await validate()
+          } catch (error) {
+            if (generation !== sessionGeneration.current) return
+            if (!isDefinitiveAuthenticationFailure(error) || isSessionRefreshRejected()) throw error
             await refreshSession({ skipAuthRedirect: true })
             if (generation !== sessionGeneration.current) return
             response = await validate()
-          } else {
-            try {
-              response = await validate()
-            } catch (error) {
-              if (generation !== sessionGeneration.current) return
-              if (!isDefinitiveAuthenticationFailure(error) || isSessionRefreshRejected()) throw error
-              await refreshSession({ skipAuthRedirect: true })
-              if (generation !== sessionGeneration.current) return
-              response = await validate()
-            }
           }
           if (generation !== sessionGeneration.current) return
           // A successful recovery ends the outage for this bootstrap
@@ -318,18 +304,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (storedToken) {
           setAccessToken(storedToken)
         }
-      }
-
-      // No stored credential and no readable session hint: render the guest
-      // surface immediately instead of paying a guaranteed-401 probe (#7622).
-      if (!getAccessToken() && !hasSessionHint()) {
-        resetBootstrapRetry()
-        setAuthState(prev => ({
-          ...prev,
-          status: 'unauthenticated',
-          isLoading: false,
-        }))
-        return
       }
 
       try {

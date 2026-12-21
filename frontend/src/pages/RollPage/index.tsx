@@ -220,8 +220,7 @@ export default function RollPage() {
   const moveToBackMutation = useMoveToBack()
   const unsnoozeMutation = useUnsnooze()
   const shuffleQueueMutation = useShuffleQueue()
-  // The liked line is read by the rating panel, never by Roll's mount.
-  const rateMutation = useRate({ likedThresholdEnabled: state.isRatingView })
+  const rateMutation = useRate()
   const { setRestoreAction, clearRestoreAction } = useBugReportRestore()
   const { showToast } = useToast()
 
