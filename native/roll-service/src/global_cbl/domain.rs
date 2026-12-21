@@ -150,7 +150,7 @@ pub(crate) struct EditOutcome {
 
 const SUMMARY_SELECT: &str = r#"
 SELECT d.id, d.definition_key, d.name, d.description, d.mode,
-       d.authority_user_id, d.authority_custom_cbl_list_id,
+       d.authority_user_id, authored.id AS authority_custom_cbl_list_id,
        d.source_cbl_source_list_id, d.source_revision_sha, d.source_content_hash,
        d.updated_at::text, d.created_at::text,
        (SELECT count(*)::int FROM global_cbl_definition_entries e WHERE e.definition_id = d.id),
@@ -165,6 +165,8 @@ FROM global_cbl_definitions d
 LEFT JOIN LATERAL (
     SELECT a.id, a.custom_cbl_list_id
     FROM global_cbl_definition_adoptions a
+    JOIN custom_cbl_lists personal
+      ON personal.id = a.custom_cbl_list_id AND personal.user_id = a.user_id
     WHERE a.definition_id = d.id AND a.user_id = $1
     ORDER BY a.id
     LIMIT 1
