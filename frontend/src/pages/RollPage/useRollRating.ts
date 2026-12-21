@@ -232,6 +232,7 @@ export function useRollRating({
               total_issues: rateResponse.total_issues ?? null,
               reading_progress: rateResponse.reading_progress ?? null,
               last_rolled_result: null,
+              last_rolled_die_size: null,
             })
           }
           setLastRated({
@@ -347,6 +348,7 @@ export function useRollRating({
           issue_id: rateResponse.next_unread_issue_id ?? null,
           issue_number: rateResponse.next_unread_issue_number ?? null,
           last_rolled_result: null,
+          last_rolled_die_size: null,
         })
       }
 

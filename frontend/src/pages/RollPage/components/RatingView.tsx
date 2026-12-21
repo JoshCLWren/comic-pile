@@ -83,7 +83,6 @@ export function RatingView({
               key={`comic-${optionalCardsKey}`}
               activeRatingThread={activeRatingThread}
               coverUrl={coverUrl}
-              currentDie={currentDie}
               manual={manual}
               onRefreshThread={onRefreshThread}
               rollPending={rollPending}

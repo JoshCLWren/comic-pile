@@ -46,6 +46,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const die = page.locator('#main-die-3d')
     await expect(die).toHaveCSS('backdrop-filter', 'none')
     await expect(die).toHaveCSS('mask-image', 'none')
+    const startTime = await page.evaluate(() => performance.now());
     await Promise.all([
       page.waitForResponse((response) =>
         new URL(response.url()).pathname === '/api/v2/roll/offer' &&
@@ -53,6 +54,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       ),
       die.click(),
     ])
+    const endTime = await page.evaluate(() => performance.now());
+    const duration = endTime - startTime;
+    expect(duration).toBeLessThanOrEqual(2000);
     await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', { timeout: 15000 })
   })
 }
