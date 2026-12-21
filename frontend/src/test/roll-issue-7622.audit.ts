@@ -102,8 +102,10 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/glossary', { waitUntil: 'domcontentloaded' })
 
     await expect(page.locator('[data-authenticated-shell]')).toBeVisible()
+    // The response event can arrive after the shell paints; wait for the recorded
+    // status before the strict assertion, then confirm the request ledger.
+    await expect.poll(() => traffic.statuses).toEqual([200])
     expect(traffic.requests).toEqual(['GET /api/v2/auth/me'])
-    expect(traffic.statuses).toEqual([200])
   })
 
   test(`#7622 audit: an expired access token refreshes before /auth/me at ${viewport.width}px`, async ({ page }) => {
@@ -114,11 +116,11 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/glossary', { waitUntil: 'domcontentloaded' })
 
     await expect(page.locator('[data-authenticated-shell]')).toBeVisible()
+    await expect.poll(() => traffic.statuses).toEqual([200, 200])
     expect(traffic.requests).toEqual([
       'POST /api/v2/auth/refresh',
       'GET /api/v2/auth/me',
     ])
-    expect(traffic.statuses).toEqual([200, 200])
   })
 
   test(`#7622 audit: a cookie-only session refreshes before /auth/me at ${viewport.width}px`, async ({ page }) => {
@@ -129,11 +131,11 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/glossary', { waitUntil: 'domcontentloaded' })
 
     await expect(page.locator('[data-authenticated-shell]')).toBeVisible()
+    await expect.poll(() => traffic.statuses).toEqual([200, 200])
     expect(traffic.requests).toEqual([
       'POST /api/v2/auth/refresh',
       'GET /api/v2/auth/me',
     ])
-    expect(traffic.statuses).toEqual([200, 200])
   })
 
   test(`#7622 audit: a rejected refresh is terminal at ${viewport.width}px`, async ({ page }) => {
@@ -145,8 +147,8 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/glossary', { waitUntil: 'domcontentloaded' })
 
     await expect(page.getByRole('heading', { name: /welcome back|welcome to comic pile/i })).toBeVisible()
+    await expect.poll(() => traffic.statuses).toEqual([401])
     expect(traffic.requests).toEqual(['POST /api/v2/auth/refresh'])
-    expect(traffic.statuses).toEqual([401])
 
     // Terminal means no retry during the full 30-second recovery window.
     await page.clock.fastForward(30_000)
