@@ -20,38 +20,49 @@ permissions:
   contents: read
   pull-requests: read
   issues: read
-  discussions: write
+  discussions: read
   actions: read
 
 concurrency:
-  group: factory-board-refresh-${{ github.event_name }}
-  cancel-in-progress: true
+  group: factory-board-refresh-${{ github.event_name }}-${{ github.event.pull_request.number || 'default' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_review' }}
 
 jobs:
-  refresh:
-    name: Refresh factory board discussion
+  render:
+    name: Render and validate factory board
+    outputs:
+      board: ${{ steps.board.outputs.body64 }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Refresh board
+      - name: Render queue without publishing
+        id: board
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           python3 - <<'PY'
-          import json, subprocess, datetime, re, os
+          import base64, json, subprocess, datetime, re, os
           REPO=os.environ.get("REPO","JoshCLWren/comic-pile")
           OWNER,NAME=REPO.split("/",1)
-          DISCUSSION_ID="D_kwDOQxSQh84AsWfw"
-          TITLE="Factory Board (LIVE view) — work ready to be claimed"
           def run(cmd):
               r=subprocess.run(cmd,text=True,capture_output=True)
               if r.returncode!=0: raise RuntimeError((r.stderr or r.stdout).strip())
               return r.stdout
           def gh_json(args): return json.loads(run(["gh",*args]))
-          def first_linked_issue(body,title):
-              m=re.search(r"#(\d{3,5})\b",(body or "")+" "+(title or ""))
-              return int(m.group(1)) if m else None
+          def linked_issues(body):
+              # Incidental references (including discussion numbers) are not links.
+              close, related = [], []
+              fenced = False
+              reference = rf"(?:#|https://github\.com/{re.escape(REPO)}/issues/)(\d+)\b"
+              declarative = rf"(?i)^\s*(?:[-*]\s+)?(close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part\s+of)\s+{reference}"
+              for line in (body or "").splitlines():
+                  if line.lstrip().startswith(("```", "~~~")):
+                      fenced = not fenced
+                  elif not fenced and (match := re.match(declarative, line)):
+                      relation, number = match.groups()
+                      (related if relation.lower().startswith(("ref", "part")) else close).append(int(number))
+              return list(dict.fromkeys(close + related))
           def owned(factory,agents):
               has_agent=bool(agents); has_num=any(f.startswith("factory:") and f.split(":",1)[1].isdigit() for f in factory)
               has_claimed="factory:claimed" in factory; has_unowned="factory:unowned" in factory
@@ -70,8 +81,23 @@ jobs:
               rollup=pr.get("statusCheckRollup") or []
               if not rollup: return "none"
               states=[]
+              latest_non_cancelled={}
+              def attempt(check):
+                  return (check.get("workflowName"), check.get("name")), (
+                      check.get("startedAt") or check.get("completedAt") or ""
+                  )
               for c in rollup:
-                  if c.get("__typename")=="CheckRun": states.append((c.get("status"),c.get("conclusion")))
+                  if c.get("__typename") != "CheckRun" or c.get("conclusion") == "CANCELLED":
+                      continue
+                  key, timestamp = attempt(c)
+                  if all(key) and timestamp:
+                      latest_non_cancelled[key] = max(timestamp, latest_non_cancelled.get(key, ""))
+              for c in rollup:
+                  if c.get("__typename")=="CheckRun":
+                      key, timestamp=attempt(c)
+                      if c.get("conclusion") == "CANCELLED" and timestamp and latest_non_cancelled.get(key, "") > timestamp:
+                          continue
+                      states.append((c.get("status"),c.get("conclusion")))
                   elif c.get("__typename")=="StatusContext": states.append((c.get("state"),c.get("state")))
               pending=any(s in ("IN_PROGRESS","QUEUED","PENDING","WAITING") for s,_ in states)
               failing=any(c in ("FAILURE","ERROR","CANCELLED","TIMED_OUT","ACTION_REQUIRED") or s in ("FAILURE","ERROR") for s,c in states)
@@ -102,12 +128,12 @@ jobs:
                       out[n]=sum(1 for t in threads if not t.get("isResolved"))
                   return out
               except Exception: return {n:None for n in numbers}
-          def action_for(pr, own, issue_owner, via_count):
-              n=pr["number"]; review=pr.get("reviewDecision") or "NONE"; merge=pr.get("mergeStateStatus") or "UNKNOWN"
+          def action_for(pr, own, issue_owner):
+              review=pr.get("reviewDecision") or "NONE"; merge=pr.get("mergeStateStatus") or "UNKNOWN"
               labels=[l["name"] for l in pr.get("labels",[])]; cr=latest_cr(pr); cis=ci_state(pr); reasons=[]; req_caps=["github_read"]; req_indep=False; ext_elig=True
+              if issue_owner=="unknown": return "BLOCKED","Linked issue ownership could not be read; verify live before claiming.",reasons+["linked_issue_ownership_unknown"],req_caps,False,False
               if own=="CONFLICT" or issue_owner=="CONFLICT": return "BLOCKED","Ownership labels conflict (agent/factory/unowned mismatch). Coordinator resolves; do not claim.",reasons+["ownership_conflict"],req_caps,False,False
               if own=="yes" or issue_owner=="yes": return "OWNED","Owned/claimed — skip unless you are the owner.",reasons+["owned"],req_caps,False,False
-              if n==7698: return "COORDINATOR-ONLY","Superseded by merged #7697 (same migration fix) — close as superseded with evidence. Do not merge both.",["coordinator_only"],req_caps,False,False
               if "factory:migration-wait" in labels: reasons.append("migration_wait")
               if merge=="DIRTY": reasons.append("dirty")
               if review=="CHANGES_REQUESTED":
@@ -141,61 +167,148 @@ jobs:
           rows=[]
           for pr in prs:
               labels=[l["name"] for l in pr.get("labels",[])]; factory=[l for l in labels if l.startswith("factory:")]; agents=[l for l in labels if l.startswith("agent:")]; via=[l for l in labels if l.startswith("via:")]
-              own=owned(factory,agents); issue=first_linked_issue(pr.get("body"), pr.get("title")); issue_owner=None
-              if issue:
+              own=owned(factory,agents); issue=None; issue_owner=None
+              for candidate in linked_issues(pr.get("body")):
                   try:
-                      idata=gh_json(["issue","view",str(issue),"--repo",REPO,"--json","labels,state"]); il=[l["name"] for l in idata.get("labels",[])]; issue_owner=owned([l for l in il if l.startswith("factory:")],[l for l in il if l.startswith("agent:")])
-                  except Exception: issue_owner="unknown"
-              cr=latest_cr(pr); aclass,instruction,reasons,req_caps,req_indep,ext_elig=action_for(pr,own,issue_owner,len(via))
+                      idata=gh_json(["issue","view",str(candidate),"--repo",REPO,"--json","labels,state"])
+                  except RuntimeError as error:
+                      if "Could not resolve to an Issue" in str(error):
+                          continue
+                      # Authentication and transient read failures are not evidence of no owner.
+                      issue,issue_owner=candidate,"unknown"
+                      break
+                  il=[l["name"] for l in idata.get("labels",[])]
+                  candidate_owner=owned([l for l in il if l.startswith("factory:")],[l for l in il if l.startswith("agent:")])
+                  if issue is None or (issue_owner == "no" and candidate_owner != "no"):
+                      issue,issue_owner=candidate,candidate_owner
+              cr=latest_cr(pr); aclass,instruction,reasons,req_caps,req_indep,ext_elig=action_for(pr,own,issue_owner)
               model=head_commit_model(pr["headRefOid"])
               if req_indep and model: reasons.append(f"reviewer_must_not_match_head_model:{model}")
               ut=unresolved.get(pr["number"])
               if ut: reasons.append(f"unresolved_review_threads:{ut}")
-              ext_elig_final=ext_elig and aclass not in ("OWNED","CONFLICT","COORDINATOR-ONLY")
+              ext_elig_final=ext_elig and aclass!="OWNED"
               rows.append({"rank":0,"pr":pr["number"],"title":pr["title"],"url":pr["url"],"head_sha":pr["headRefOid"][:10],"checked_at":now,"pr_author_login":(pr.get("author") or {}).get("login",""),"head_author_model":model,"owned":own,"linked_issue":issue,"linked_issue_owner":issue_owner,"review":pr.get("reviewDecision") or "NONE","merge":pr.get("mergeStateStatus") or "UNKNOWN","ci":ci_state(pr),"via_count":len(via),"action_class":aclass,"action":instruction,"last_change_request_sha":(cr or {}).get("sha","")[:10],"unresolved_threads":ut,"required_capabilities":req_caps,"requires_independent_identity":req_indep,"external_worker_eligible":ext_elig_final,"ineligibility_reasons":reasons})
-          order={"REVIEW":0,"MERGE-READY":1,"REPAIR":2,"REBASE":3,"AWAITING_CI":4,"BLOCKED":5,"COORDINATOR-ONLY":6,"OWNED":7,"CONFLICT":8}
+          order={"REVIEW":0,"MERGE-READY":1,"REPAIR":2,"REBASE":3,"AWAITING_CI":4,"BLOCKED":5,"OWNED":6}
           rows.sort(key=lambda r:(order.get(r["action_class"],9), 0 if r["external_worker_eligible"] else 1, 0 if r["owned"]=="no" else 1, r["via_count"], -r["pr"]))
           for i,r in enumerate(rows,1): r["rank"]=i
           counts={}
           for r in rows: counts[r["action_class"]]=counts.get(r["action_class"],0)+1
           metrics={"total_open_prs":len(rows),"external_worker_executable":sum(1 for r in rows if r["external_worker_eligible"]),"owned_or_conflict":sum(1 for r in rows if r["owned"] in ("yes","CONFLICT") or r["linked_issue_owner"] in ("yes","CONFLICT")),"awaiting_ci":sum(1 for r in rows if r["ci"]=="pending"),"failing_ci":sum(1 for r in rows if r["ci"]=="failing"),"by_class":counts}
+          def table_text(value):
+              # Display text, never Markdown syntax or a mention. Preserve raw values in JSON.
+              text = " ".join(str(value).splitlines())
+              return "".join(ch if ch.isalnum() or ch in " .,:;/-" else f"&#{ord(ch)};" for ch in text)
           lines=[]
           for r in rows:
               li=f"#{r['linked_issue']}({r['linked_issue_owner']})" if r["linked_issue"] else "-"
               elig="yes" if r["external_worker_eligible"] else "no"
               reasons="; ".join(r["ineligibility_reasons"]) if r["ineligibility_reasons"] else ""
-              title_cell = r['title'].replace('|', '\\|').replace('@', '@')
-              lines.append(f"| {r['rank']} | [#{r['pr']} {title_cell}]({r['url']}) | `{r['head_sha']}` | {r['owned']} | {li} | {r['review']}/{r['merge']}/{r['ci']} | {r['action_class']} | ext:{elig} | {r['action']} {'(skip: '+reasons+')' if reasons and not r['external_worker_eligible'] else ''} |")
+              lines.append(f"| {r['rank']} | [#{r['pr']} {table_text(r['title'])}]({r['url']}) | `{r['head_sha']}` | {r['owned']} | {li} | {r['review']}/{r['merge']}/{r['ci']} | {r['action_class']} | ext:{elig} | {table_text(r['action'])} {'(skip: '+table_text(reasons)+')' if reasons and not r['external_worker_eligible'] else ''} |")
           table="\n".join(lines) if lines else "| - | (no open PRs) | - | - | - | - | - | - | - |"
           machine=json.dumps({"snapshot_at":now,"deploy":dep,"metrics":metrics,"source":"gh pr list --state open + live label/read + commit trailer + review threads","queue":rows}, indent=2)
-          body = (
-              "# Factory Board (LIVE view) — work ready to be claimed\n\n"
-              "> **Read-only derived view, not source of truth.** Source of truth = GitHub issue/PR state + `factory:*` labels + baste leases/store. Regenerated in place by a single-writer script/automation.\n>\n"
-              f"> **Snapshot:** {now} · **Deploy:** {dep}\n"
-              "> **If snapshot >30 min old, or a row's head SHA differs from live, treat as stale. Live state wins.**\n\n"
-              "## Fleet metrics\n\n"
-              f"- Open PRs: **{metrics['total_open_prs']}** · external-worker executable now: **{metrics['external_worker_executable']}** · owned/conflict: **{metrics['owned_or_conflict']}** · CI pending: **{metrics['awaiting_ci']}** · CI failing: **{metrics['failing_ci']}**\n"
-              f"- By class: {', '.join(f'{k}={v}' for k,v in sorted(metrics['by_class'].items()))}\n\n"
-              "## Queue (ranked — work top to bottom)\n\n"
-              "| Rank | PR | Head | Owned? | Linked issue | Review/Merge/CI | Class | Ext? | One concrete instruction |\n"
-              "|---:|---|---|---|---|---|---|---|---|\n"
-              f"{table}\n\n"
-              "## Claim / act rules (NO baste required)\n\n"
-              "External agents usually **do not have `baste`**. Use GitHub labels/PRs directly.\n\n"
-              "1. **Read the PR live first** (exact head SHA, CI by name, reviews, mergeability, labels). If live head SHA != board SHA, re-read and ignore this row.\n"
-              "2. **Ownership precedence:** owned if **any** `agent:*` or numeric `factory:<digits>` label is present (even if `factory:unowned` also appears = CONFLICT; do not claim, report it). Also `factory:claimed` with no `agent:*` = CONFLICT. Check the linked issue too.\n"
-              "3. **Claim atomically:** add your own unique `agent:<name>-<4chars>` label, then reread labels. If another owner appeared, remove only your label and pick another item.\n"
-              "4. **Do the work.** Post evidence on the target (exact head SHA, checks/CI observed, verdict/findings). Include `Model:` on every comment/review/commit. Never self-review. Never merge into red/pending/conflicting/stale-approval states.\n"
-              "5. **Release:** remove only your own `agent:*` label and leave a handoff comment (head SHA, what changed, blocker/next step). No comments here.\n\n"
-              "Rules: `AGENTS.md` + `docs/AUTONOMOUS_FACTORY_POLICY.md`.\n\n"
-              "## Machine-readable queue\n\n"
-              "```json\n"
-              f"{machine}\n"
-              "```\n"
-          )
-          subprocess.run(["gh","api","graphql","-f","query=mutation($id:ID!){ unlockLockable(input:{lockableId:$id}) { unlockedRecord { __typename } } }","-f","id="+DISCUSSION_ID], text=True, capture_output=True)
-          mutation='mutation($id:ID!,$title:String!,$body:String!){ updateDiscussion(input:{discussionId:$id,title:$title,body:$body}){ discussion{ number updatedAt } } }'
-          out=run(["gh","api","graphql","-f","query="+mutation,"-f","id="+DISCUSSION_ID,"-f","title="+TITLE,"-f","body="+body])
-          subprocess.run(["gh","api","graphql","-f","query=mutation($id:ID!){ lockLockable(input:{lockableId:$id}) { lockedRecord { __typename } } }","-f","id="+DISCUSSION_ID], text=True, capture_output=True)
-          print(f"updated {now} rows={len(rows)} deploy={dep} executable={metrics['external_worker_executable']}")
+          body=f"""# Factory Board (LIVE view) — work ready to be claimed
+
+          > **Read-only derived view, not source of truth.** Source of truth = GitHub issue/PR state + `factory:*` labels + baste leases/store. Regenerated in place by a single-writer script/automation.
+          >
+          > **Snapshot:** {now} · **Deploy:** {dep}
+          > **If snapshot >30 min old, or a row's head SHA differs from live, treat as stale. Live state wins.**
+
+          ## Fleet metrics
+
+          - Open PRs: **{metrics['total_open_prs']}** · external-worker executable now: **{metrics['external_worker_executable']}** · owned/conflict: **{metrics['owned_or_conflict']}** · CI pending: **{metrics['awaiting_ci']}** · CI failing: **{metrics['failing_ci']}**
+          - By class: {", ".join(f"{k}={v}" for k,v in sorted(metrics['by_class'].items()))}
+
+          ## Queue (ranked — work top to bottom)
+
+          | Rank | PR | Head | Owned? | Linked issue | Review/Merge/CI | Class | Ext? | One concrete instruction |
+          |---:|---|---|---|---|---|---|---|---|
+          {table}
+
+          ## Claim / act rules (NO baste required)
+
+          External agents usually **do not have `baste`**. Use GitHub labels/PRs directly.
+
+          1. **Read the PR live first** (exact head SHA, CI by name, reviews, mergeability, labels). If live head SHA != board SHA, re-read and ignore this row.
+          2. **Ownership precedence:** owned if **any** `agent:*` or numeric `factory:<digits>` label is present (even if `factory:unowned` also appears = CONFLICT; do not claim, report it). Also `factory:claimed` with no `agent:*` = CONFLICT. Check the linked issue too.
+          3. **Claim atomically:** add your own unique `agent:<name>-<4chars>` label, then reread labels. If another owner appeared, remove only your label and pick another item.
+          4. **Do the work.** Post evidence on the target PR/issue (exact head SHA, checks/CI observed, verdict). Include `Model:` on every comment/review/commit. Never self-review. **Never native-approve as the PR author account.** Formal approval is posted by `RotisserieOven` (or mirrored from a JoshCLWren approval comment).
+          5. **Release:** remove only your own `agent:*` label and leave a handoff comment (head SHA, what changed, blocker/next step). No comments here.
+
+          Rules: `AGENTS.md` + `docs/AUTONOMOUS_FACTORY_POLICY.md`.
+
+          ## Machine-readable queue
+
+          ```json
+          {machine}
+          ```
+          """
+          # Check the machine-readable queue actually embedded in the Markdown.
+          block = body.rsplit("\n## Machine-readable queue\n", 1)[1].strip().splitlines()
+          if block[0] != "```json" or block[-1] != "```":
+              raise ValueError("missing machine-readable board")
+          rendered = json.loads("\n".join(block[1:-1]))
+          if rendered["queue"] != rows or rendered["snapshot_at"] != now:
+              raise ValueError("rendered board differs from live queue")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("body64=" + base64.b64encode(body.encode()).decode("ascii"), file=output)
+          print(f"rendered {now} rows={len(rows)} deploy={dep}; not published by this job")
+          PY
+
+  publish:
+    name: Publish validated board from default branch
+    needs: render
+    if: ${{ contains(fromJSON('["issues","issue_comment","workflow_run","schedule","workflow_dispatch"]'), github.event_name) && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      discussions: write
+    steps:
+      - name: Update discussion body without unlocking comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOARD64: ${{ needs.render.outputs.board }}
+        run: |
+          python3 - <<'PY'
+          import base64, datetime, json, os, subprocess
+          body = base64.b64decode(os.environ["BOARD64"], validate=True).decode()
+          if not body.strip():
+              raise ValueError("no rendered board")
+          def graphql(query, variables):
+              result = subprocess.run(
+                  ["gh", "api", "graphql", "--input", "-"],
+                  input=json.dumps({"query": query, "variables": variables}),
+                  text=True, capture_output=True,
+              )
+              if result.returncode:
+                  raise SystemExit(result.stderr.strip() or "discussion request failed")
+              return json.loads(result.stdout)["data"]
+          def fresh_baste_snapshot(current):
+              # The local updater also reads leases, which this job cannot see. Its board
+              # wins until it passes the 30-minute staleness limit the board itself states.
+              try:
+                  block = current.rsplit("\n## Machine-readable queue\n", 1)[1].split("```json\n", 1)[1]
+                  board = json.loads(block.rsplit("\n```", 1)[0])
+                  if board["baste"]["ok"] is not True:
+                      return None
+                  taken = datetime.datetime.strptime(board["snapshot_at"], "%Y-%m-%d %H:%M:%SZ")
+              except (IndexError, KeyError, TypeError, ValueError):
+                  return None
+              age = datetime.datetime.now(datetime.timezone.utc) - taken.replace(tzinfo=datetime.timezone.utc)
+              return board["snapshot_at"] if abs(age) <= datetime.timedelta(minutes=30) else None
+          discussion = "D_kwDOQxSQh84AsWfw"
+          read = "query($id:ID!){node(id:$id){... on Discussion{body}}}"
+          snapshot = fresh_baste_snapshot(graphql(read, {"id": discussion})["node"]["body"])
+          if snapshot:
+              print(f"kept the baste-backed board from {snapshot}; nothing published")
+              raise SystemExit(0)
+          variables = {
+              "id": discussion,
+              "title": "Factory Board (LIVE view) — work ready to be claimed",
+              "body": body,
+          }
+          query = "mutation($id:ID!,$title:String!,$body:String!){updateDiscussion(input:{discussionId:$id,title:$title,body:$body}){discussion{number updatedAt}}}"
+          record = graphql(query, variables)["updateDiscussion"]["discussion"]
+          if record["number"] != 7704 or not record["updatedAt"]:
+              raise ValueError("GitHub did not confirm publication to #7704")
+          print(f"updated discussion #7704 at {record['updatedAt']}")
           PY

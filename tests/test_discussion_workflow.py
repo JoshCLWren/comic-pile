@@ -1,5 +1,6 @@
 """Exercise the inline Factory Board jobs without GitHub credentials or network."""
 import base64
+from datetime import datetime, timedelta, UTC
 import json
 import os
 from pathlib import Path
@@ -38,7 +39,7 @@ class BoardPublicationTests(unittest.TestCase):
             machine = body.rsplit("```json\n", 1)[1].split("\n```", 1)[0]
             self.assertEqual(json.loads(machine)["queue"], [])
 
-    def render_rows(self, prs, issues):
+    def render_rows(self, prs, issues, *, with_body=False):
         """Render fixture PRs through the real workflow, then read the embedded queue."""
         issue_reads = []
         with tempfile.TemporaryDirectory() as directory:
@@ -68,7 +69,24 @@ class BoardPublicationTests(unittest.TestCase):
             encoded = output.read_text().strip().split("=", 1)[1]
         body = base64.b64decode(encoded, validate=True).decode()
         machine = body.rsplit("```json\n", 1)[1].split("\n```", 1)[0]
-        return {row["pr"]: row for row in json.loads(machine)["queue"]}, issue_reads
+        rows = {row["pr"]: row for row in json.loads(machine)["queue"]}
+        return (rows, body) if with_body else (rows, issue_reads)
+
+    def test_repair_ranks_before_owned_and_titles_are_literal_text(self):
+        """Repairs outrank owned rows, and a hostile title stays literal text."""
+        title = "Correct | @owner [tab] ## Machine-readable queue"
+        fixture = {"title": title, "url": "https://example.test/pr", "headRefOid": "f" * 40,
+                   "mergeStateStatus": "CLEAN", "statusCheckRollup": []}
+        prs = [{**fixture, "number": 10, "reviewDecision": "CHANGES_REQUESTED"},
+               {**fixture, "number": 20, "labels": [{"name": "agent:another"}]}]
+        rows, body = self.render_rows(prs, {}, with_body=True)
+        self.assertEqual(rows[10]["action_class"], "REPAIR")
+        self.assertLess(rows[10]["rank"], rows[20]["rank"])
+        self.assertEqual(rows[10]["title"], title)
+        line = next(line for line in body.splitlines() if "[#10 " in line)
+        self.assertEqual(line.count("|"), 10)
+        self.assertIn("&#124; &#64;owner &#91;tab&#93;", line)
+        self.assertNotIn("@owner", line)
 
     def test_only_newer_attempt_replaces_a_cancelled_check(self):
         """A superseding same-workflow attempt wins; real and ambiguous failures stay visible."""
@@ -131,15 +149,54 @@ class BoardPublicationTests(unittest.TestCase):
         self.assertIn("&& github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", guard)
         self.assertNotIn("uses: actions/checkout", PUBLISH)
 
+    def publish(self, current, denied=False):
+        """Run the real publisher against a fixture discussion; return its requests."""
+        requests = []
+
+        def graphql(cmd, **kwargs):
+            self.assertEqual(cmd, ["gh", "api", "graphql", "--input", "-"])
+            requests.append(json.loads(kwargs["input"]))
+            if "updateDiscussion(" not in requests[-1]["query"]:
+                data = {"node": {"body": current}}
+            elif denied:
+                return CompletedProcess(cmd, 1, "", "Resource not accessible by integration")
+            else:
+                data = {"updateDiscussion": {"discussion": {"number": 7704, "updatedAt": "2026-12-21T20:00:00Z"}}}
+            return CompletedProcess(cmd, 0, json.dumps({"data": data}), "")
+
+        encoded = base64.b64encode(b"# Factory Board").decode()
+        with patch.dict(os.environ, BOARD64=encoded), patch("subprocess.run", graphql):
+            try:
+                exec(inline(PUBLISH), {})
+            except SystemExit as stop:
+                if stop.code:
+                    raise
+            finally:
+                self.requests = requests
+        return requests
+
+    def test_publisher_yields_only_to_a_fresh_baste_backed_board(self):
+        """The lease-aware local board survives until it is stale, broken or absent."""
+        def board(minutes, baste):
+            taken = datetime.now(UTC) - timedelta(minutes=minutes)
+            machine = {"snapshot_at": taken.strftime("%Y-%m-%d %H:%M:%SZ"), "queue": []}
+            if baste is not None:
+                machine["baste"] = {"ok": baste}
+            return f"# Board\n\n## Machine-readable queue\n\n```json\n{json.dumps(machine, indent=2)}\n```\n"
+
+        self.assertEqual(len(self.publish(board(5, True))), 1)
+        for current in (board(31, True), board(5, False), board(5, None), "edited by hand", ""):
+            with self.subTest(current=current):
+                requests = self.publish(current)
+                self.assertEqual(len(requests), 2)
+                self.assertEqual(requests[1]["variables"]["body"], "# Factory Board")
+
     def test_denied_publish_fails_without_changing_lock_or_reporting_success(self):
         """A denied publish fails without locking or reporting success."""
-        encoded = base64.b64encode(b"# Factory Board").decode()
-        with patch.dict(os.environ, BOARD64=encoded), patch("subprocess.run") as gh:
-            gh.return_value = CompletedProcess([], 1, "", "Resource not accessible by integration")
-            with self.assertRaisesRegex(SystemExit, "Resource not accessible"):
-                exec(inline(PUBLISH), {})
-            gh.assert_called_once()
-            request = json.loads(gh.call_args.kwargs["input"])
-            self.assertIn("updateDiscussion(", request["query"])
+        with self.assertRaisesRegex(SystemExit, "Resource not accessible"):
+            self.publish("", denied=True)
+        self.assertEqual(len(self.requests), 2)
+        self.assertIn("updateDiscussion(", self.requests[1]["query"])
+        self.assertEqual(self.requests[1]["variables"]["body"], "# Factory Board")
+        for request in self.requests:
             self.assertNotIn("Lockable", request["query"])
-            self.assertEqual(request["variables"]["body"], "# Factory Board")
