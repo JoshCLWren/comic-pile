@@ -64,7 +64,7 @@ pub async fn ingress_default(request: Request, next: Next) -> Response {
     response
 }
 
-fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
+pub(crate) fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
     let strong = etag.strip_prefix("W/").unwrap_or(etag);
     headers
         .get_all(header::IF_NONE_MATCH)
@@ -91,6 +91,16 @@ async fn apply_response(
     request_headers: &HeaderMap,
     mut response: Response,
 ) -> Response {
+    // A revalidated handler may answer 304 itself from a cheap version, before
+    // any body exists (#7501). Keep its validator and policy as they are.
+    if selected == Policy::Revalidate
+        && response.status() == StatusCode::NOT_MODIFIED
+        && response.headers().contains_key(header::ETAG)
+        && response.headers().contains_key(header::CACHE_CONTROL)
+        && !response.headers().contains_key(header::SET_COOKIE)
+    {
+        return response;
+    }
     if selected == Policy::NoStore
         || response.status() != StatusCode::OK
         || response.headers().contains_key(header::SET_COOKIE)
@@ -218,6 +228,29 @@ mod tests {
             assert_eq!(result.headers()[header::CACHE_CONTROL], "no-store");
             assert!(!result.headers().contains_key(header::ETAG));
         }
+    }
+
+    #[tokio::test]
+    async fn a_handler_304_with_its_own_validator_passes_through_only_when_revalidated() {
+        let headers = HeaderMap::new();
+        let handler_304 = || {
+            let mut response = StatusCode::NOT_MODIFIED.into_response();
+            response
+                .headers_mut()
+                .insert(header::ETAG, HeaderValue::from_static("W/\"pool\""));
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            );
+            response
+        };
+        let kept = apply_response(Policy::Revalidate, &headers, handler_304()).await;
+        assert_eq!(kept.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(kept.headers()[header::ETAG], "W/\"pool\"");
+        assert_eq!(kept.headers()[header::CACHE_CONTROL], "private, no-cache");
+        let stripped = apply_response(Policy::NoStore, &headers, handler_304()).await;
+        assert_eq!(stripped.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(!stripped.headers().contains_key(header::ETAG));
     }
 
     #[tokio::test]
