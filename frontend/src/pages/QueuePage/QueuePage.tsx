@@ -9,7 +9,6 @@ import { useExcludedThreads, useMoveToPosition, useQueueThreads } from '../../ho
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { readRollSnoozes } from '../../services/api-roll'
 import { useRollPendingSync } from './useRollPendingSync'
-import { useToast } from '../../contexts/useToast'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../../query/cacheEffects'
 import { queryClient } from '../../query/queryClient'
 import { PositionMenuProvider } from '../../contexts/PositionMenuProvider'
@@ -33,6 +32,7 @@ import { useQueueThreadCards } from './useQueueThreadCards'
 import { useQueueIssueSheet } from './useQueueIssueSheet'
 import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
+import { useQueueReposition } from './useQueueReposition'
 import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
 /**
@@ -44,7 +44,6 @@ import LibrarySearchPanel from '../../components/LibrarySearchPanel'
  * never introduced.
  */
 export default function QueuePage() {
-  const { showToast } = useToast()
   const browse = useQueueBrowseState()
   const { sortBy, searchQuery, browseFilter, isSearching, isFiltering } = browse
 
@@ -136,26 +135,12 @@ export default function QueuePage() {
     onOpenIssueSheet: issueSheet.openIssueSheet,
   })
 
-  const handleRepositionConfirm = useCallback(
-    async (targetPosition: number) => {
-      if (!modals.repositioningThread) return
-      if (targetPosition < 1 || targetPosition > authoritativeActiveCount) {
-        showToast('Invalid position specified. Please choose a valid position.', 'error')
-        return
-      }
-      try {
-        await moveToPositionMutation.mutate({
-          id: modals.repositioningThread.id,
-          position: targetPosition,
-        })
-        modals.closeRepositionModal()
-      } catch {
-        modals.closeRepositionModal()
-        showToast('Failed to reposition thread. Please try again.', 'error')
-      }
-    },
-    [modals, moveToPositionMutation, authoritativeActiveCount, showToast],
-  )
+  const { handleRepositionConfirm } = useQueueReposition({
+    repositioningThread: modals.repositioningThread,
+    closeRepositionModal: modals.closeRepositionModal,
+    queueSize: authoritativeActiveCount,
+    moveToPosition: moveToPositionMutation.mutate,
+  })
 
   const handleLoadMore = useCallback(() => void loadMore().catch(() => undefined), [loadMore])
 

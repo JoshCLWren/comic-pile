@@ -8,7 +8,6 @@ import { excludedKeys } from './excludedKeys'
 import { readerStatsKeys } from './readerStatsKeys'
 import { readingGraphKeys } from './readingGraphKeys'
 import { rollKeys } from './rollKeys'
-import { sessionKeys } from './sessionKeys'
 import { threadKeys } from './threadKeys'
 import { coversKeys } from './coversKeys'
 import { cblSourcesKeys } from './cblSourcesKeys'
@@ -34,7 +33,6 @@ export const queryKeys = {
   queue: queueKeys,
   excluded: excludedKeys,
   completed: completedKeys,
-  session: sessionKeys,
   activity: activityKeys,
   readerStats: readerStatsKeys,
   roll: rollKeys,

@@ -983,6 +983,19 @@ pub async fn search_custom_cbl_issues(
 
         let conn = db::checkout(&state).await?;
         let normalized = raw_q.trim();
+        // #7631: match every whitespace-separated token independently, so a
+        // title + number query ("Exiles 53") finds "Exiles" #53. The previous
+        // contiguous ILIKE required the literal "Exiles 53" inside one field,
+        // which neither the series title nor the issue number contains.
+        let mut tokens: Vec<&str> = normalized
+            .split_whitespace()
+            .map(|token| token.trim_start_matches('#'))
+            .filter(|token| !token.is_empty())
+            .collect();
+        if tokens.is_empty() && !normalized.is_empty() {
+            tokens.push(normalized);
+        }
+        let patterns: Vec<String> = tokens.iter().map(|token| format!("%{token}%")).collect();
         let cover = crate::issue_cover::cover_sql("x.metadata_json");
         let mut query = format!(
             "SELECT i.id, i.thread_id, t.title, i.issue_number, i.status,
@@ -1004,12 +1017,13 @@ pub async fn search_custom_cbl_issues(
              ) mapping ON true
              WHERE t.user_id=$1"
         );
-        let pattern;
         let mut params_vec: Vec<&(dyn ToSql + Sync)> = vec![&user_id];
-        if !normalized.is_empty() {
-            query.push_str(" AND (t.title ILIKE $2 OR i.issue_number ILIKE $2 OR (t.title || ' #' || i.issue_number) ILIKE $2)");
-            pattern = format!("%{}%", normalized);
-            params_vec.push(&pattern);
+        for (index, pattern) in patterns.iter().enumerate() {
+            let parameter = index + 2;
+            query.push_str(&format!(
+                " AND (t.title ILIKE ${parameter} OR i.issue_number ILIKE ${parameter})"
+            ));
+            params_vec.push(pattern);
         }
         query.push_str(" ORDER BY t.title ASC, i.position ASC, i.id ASC");
         query.push_str(" LIMIT $");

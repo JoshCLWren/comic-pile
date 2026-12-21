@@ -40,7 +40,8 @@ const activeRatingThread = {
   issue_number: '3',
   next_issue_id: 101,
   next_issue_number: '4',
-  last_rolled_result: null,
+  last_rolled_result: 7,
+  last_rolled_die_size: 20,
 }
 
 function buildContext(): ReaderContextResponse {
@@ -140,8 +141,6 @@ describe('ReadingContextPillar rendered typography (#1873)', () => {
         readingOrders={[]}
         connectedThreads={[]}
         onRefreshThread={vi.fn()}
-        rolledResult={7}
-        currentDie={20}
         readerContext={context}
         isReaderContextLoading={false}
         readerContextError={null}

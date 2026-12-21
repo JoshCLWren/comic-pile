@@ -96,7 +96,6 @@ it('reconciles Roll, Queue, list reader and History after another tab commits pr
     queryKeys.dependencies.all,
     queryKeys.readerContext.all,
     queryKeys.completed.pages(),
-    queryKeys.session.all,
   ]) {
     expect(invalidateQueries).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: key }),

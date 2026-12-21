@@ -518,7 +518,9 @@ describe('RollPage parent handlers', () => {
     seedPending({ threadId: 2, title: 'Pending Comic', issueId: 21, result: 4, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '4', nextIssueId: 22 })
     renderRollPage()
     await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Pending Comic'))
-    await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
+    // #7543: the rating result keeps Pick manually in its Manage menu.
+    await user.click(screen.getByRole('button', { name: 'Manage' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Pick manually' }))
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
     await user.click(screen.getByRole('option', { name: 'Saga' }))
@@ -551,7 +553,7 @@ describe('RollPage parent handlers', () => {
     enterPendingRating()
     await waitRating()
     const coverBack = screen.getByTestId('roll-rate-back-to-queue')
-    expect(coverBack).toHaveAccessibleName('Back to queue')
+    expect(coverBack).toHaveAccessibleName('Go to queue')
     await user.click(coverBack)
     // The click reaches the real Back handler: the pending read survives.
     expect(readRollPendingSelection(null)?.threadId).toBe(1)

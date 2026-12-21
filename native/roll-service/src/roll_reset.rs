@@ -1,9 +1,9 @@
 //! Explicit Reset Dice command for the sessionless Roll flow.
 //!
 //! Reset records one `reset_dice` event (die becomes d6), discards any pending
-//! offer, and never deletes reading progress or past ratings. The retired
-//! session bridge is not written (#3230); the browser clears its snooze
-//! cookie, and the `reset_dice` event retires the event-derived pending offer.
+//! offer, and never deletes reading progress or past ratings. The browser
+//! clears its snooze cookie, and the `reset_dice` event retires the
+//! event-derived pending offer (#3230).
 use crate::{
     auth::AuthenticatedUser,
     db,
@@ -30,8 +30,7 @@ pub struct ResetDiceResponse {
 
 /// Record the reset event in one transaction. The `reset_dice` event is the
 /// durable record: it retires the event-derived pending offer and steps the
-/// die, and no sessions row is read or written (#3230: the legacy bridge is
-/// retired). Extracted so the real write path can run against disposable
+/// die (#3230). Extracted so the real write path can run against disposable
 /// PostgreSQL.
 pub(crate) async fn persist_reset(
     tx: &tokio_postgres::Transaction<'_>,
@@ -182,8 +181,7 @@ mod tests {
     }
 
     /// #3230: reset records the `reset_dice` event, which retires the
-    /// event-derived pending offer; the legacy sessions bridge is inert and
-    /// is never read or written.
+    /// event-derived pending offer.
     #[tokio::test]
     async fn persist_reset_records_d6_and_retires_the_event_derived_pending() {
         let _admin = crate::test_support::required_test_admin_url();
@@ -199,10 +197,6 @@ mod tests {
                      (id, thread_id, issue_number, status, created_at, position)
                  VALUES (100, 10, '1', 'unread', now(), 1),
                         (200, 20, '1', 'unread', now(), 1);
-                 INSERT INTO sessions
-                     (id, user_id, started_at, start_die, pending_thread_id,
-                      pending_issue_id, pending_thread_updated_at)
-                 VALUES (1, 1, NOW(), 6, 10, 100, NOW());
                  INSERT INTO events (user_id, type, selected_thread_id, issue_id,
                                      die, result, context, timestamp)
                  VALUES (1, 'roll', 10, 100, 6, 1,
@@ -247,17 +241,6 @@ mod tests {
             None,
             "reset retires the event-derived pending offer"
         );
-        // #3230: the legacy bridge is inert storage — reset leaves it alone.
-        let untouched = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id
-                 FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(untouched.get::<_, i32>(0), 10);
-        assert_eq!(untouched.get::<_, Option<i32>>(1), Some(100));
 
         // A committed retry is a read-only replay: no second event and the
         // newer event-derived state is untouched.
@@ -293,49 +276,4 @@ mod tests {
         assert_eq!(count.get::<_, i32>(0), 1);
     }
 
-    /// #3230: reset never writes the sessions table; a legacy bridge row
-    /// survives untouched while the event stream carries the reset.
-    #[tokio::test]
-    async fn persist_reset_leaves_the_legacy_bridge_untouched() {
-        let _admin = crate::test_support::required_test_admin_url();
-        let url = crate::test_support::database_url().await;
-        let (mut client, _db) = seeded(
-            &url,
-            r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
-                 INSERT INTO threads
-                     (id, user_id, title, issues_remaining, status, queue_position)
-                 VALUES (10, 1, 'First', 1, 'active', 1),
-                        (20, 1, 'Second', 1, 'active', 2);
-                 INSERT INTO issues
-                     (id, thread_id, issue_number, status, created_at, position)
-                 VALUES (100, 10, '1', 'unread', now(), 1),
-                        (200, 20, '1', 'unread', now(), 1);
-                 INSERT INTO sessions
-                     (id, user_id, started_at, start_die, pending_thread_id,
-                      pending_issue_id, pending_thread_updated_at)
-                 VALUES (1, 1, NOW(), 6, 10, 100, NOW());"#,
-        )
-        .await;
-        let user = AuthenticatedUser::for_test(1);
-
-        let tx = client.transaction().await.unwrap();
-        let mutation = persist_reset(&tx, user, "reset-dice-clear-001")
-            .await
-            .unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(mutation.die_after, 6);
-
-        let untouched = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id,
-                        (pending_thread_updated_at IS NOT NULL)
-                 FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(untouched.get::<_, i32>(0), 10);
-        assert_eq!(untouched.get::<_, Option<i32>>(1), Some(100));
-        assert!(untouched.get::<_, bool>(2));
-    }
 }

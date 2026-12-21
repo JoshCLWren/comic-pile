@@ -407,22 +407,6 @@ async fn failed_resort_commit_then_safe_retry_preserves_state() {
     );
 }
 
-async fn seed_session(state: &Arc<AppState>, user_id: i32) -> i32 {
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "INSERT INTO sessions (user_id, started_at, start_die, reading_mode_suggested)
-             VALUES ($1, NOW(), 20, false) RETURNING id",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0)
-}
-
 #[tokio::test]
 async fn plain_same_number_issue_is_not_offered_as_an_alias() {
     let (state, token, csrf, user_id, _guard) = setup_user("bprd-4654-noalias").await;
@@ -537,7 +521,6 @@ async fn stale_preview_is_rejected_before_any_write_and_fresh_preview_retries() 
 #[tokio::test]
 async fn committed_create_writes_undo_snapshot_that_restores_ids_order_and_history() {
     let (state, token, csrf, user_id, _guard) = setup_user("bprd-4654-undo").await;
-    seed_session(&state, user_id).await;
     let thread_id = seed_thread(&state, user_id, "Undo series").await;
     let first = seed_issue(&state, thread_id, "129", 1).await;
     let second = seed_issue(&state, thread_id, "140", 2).await;
@@ -677,28 +660,15 @@ async fn committed_create_writes_undo_snapshot_that_restores_ids_order_and_histo
     assert_eq!(dependencies, 1, "undo must preserve prerequisite edges");
 }
 
-/// #3230 review P1 (writer-level): Edit Series with NO session row still
-/// writes its undo delta keyed by the `issues_created` event; the response
-/// carries no session routing field at all.
+/// #3230 review P1 (writer-level): Edit Series still writes its undo delta
+/// keyed by the `issues_created` event; the response carries no session
+/// routing field at all.
 #[tokio::test]
 async fn committed_create_without_session_still_writes_undo_evidence() {
     let (state, token, csrf, user_id, _guard) = setup_user("bprd-3230-nosession").await;
     let thread_id = seed_thread(&state, user_id, "Sessionless undo series").await;
     seed_issue(&state, thread_id, "129", 1).await;
     seed_issue(&state, thread_id, "140", 2).await;
-    let session_count: i64 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT count(*) FROM sessions WHERE user_id=$1",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(session_count, 0, "fixture deliberately has no session row");
 
     let created = router(state.clone())
         .oneshot(authed(
@@ -741,22 +711,6 @@ async fn committed_create_without_session_still_writes_undo_evidence() {
     assert!(
         snapshot.get::<_, bool>(4),
         "evidence carries a live 90-day expiry"
-    );
-    let sessions_after: i64 = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT count(*) FROM sessions WHERE user_id=$1",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(
-        sessions_after, 0,
-        "the Edit Series writer creates no session row"
     );
 }
 
