@@ -320,10 +320,14 @@ async fn malformed_source_link_json_aborts_the_backfill_before_copying() {
         .batch_execute(MIGRATION)
         .await
         .expect_err("an unknown overlap choice must abort the migration");
+    // tokio-postgres puts the server message on the error source, not in its
+    // own Display, so assert against the database error text itself.
+    let message = error
+        .as_db_error()
+        .map(|error| error.message().to_string())
+        .unwrap_or_else(|| error.to_string());
     assert!(
-        error
-            .to_string()
-            .contains("overlap_decisions elements do not match"),
+        message.contains("overlap_decisions elements do not match"),
         "{error}"
     );
 
