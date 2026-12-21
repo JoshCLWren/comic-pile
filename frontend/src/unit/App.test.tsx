@@ -12,6 +12,7 @@ import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
+import { readRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 const POOL = [
@@ -216,6 +217,15 @@ test('logs in successfully and logs out without BroadcastChannel support', async
   expect(getAccessToken()).toBeNull()
   if (originalBroadcastChannel) vi.stubGlobal('BroadcastChannel', originalBroadcastChannel)
   else vi.unstubAllGlobals()
+})
+
+test('a new sign-in discards a persisted Roll pending selection', async () => {
+  signIn()
+  writeRollPendingSelection(1, { threadId: 7, issueId: 700, title: 'The Monarchy', result: 0 })
+  renderWithAuth('/login')
+  await waitFor(() => expect(authContextValue).not.toBeNull())
+  await act(async () => authContextValue?.login('valid-token'))
+  expect(readRollPendingSelection(1)).toBeNull()
 })
 
 test('mounts the application shell with landing page for unauthenticated users', async () => {

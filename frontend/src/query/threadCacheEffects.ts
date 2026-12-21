@@ -79,11 +79,9 @@ export async function applyRatedThreadCache(
   }
 
   await Promise.all([
-    // A rating writes a new "After rating" snapshot (#3468). Both snapshot
-    // lists read the same rows, so they must stop serving the pre-rating
-    // state the moment the rating commits.
+    // A rating writes a new "After rating" snapshot (#3468), so the undo
+    // surface must stop serving the pre-rating state the moment it commits.
     client.invalidateQueries({ queryKey: queryKeys.undo.all }),
-    client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
     // A rating marks the current issue read, which can clear (or create) a
     // canonical reading blocker for any series. Every reading-boundaries read
     // lives under this prefix, so refresh it with the rest of the read state.

@@ -1,9 +1,11 @@
 import { useState, useMemo } from 'react'
+import { resolveQueueMove } from '../utils/queuePosition'
 
 interface PositionSliderThread {
   id: number
   title: string
   queue_position: number
+  is_blocked?: boolean
 }
 
 interface PositionSliderProps {
@@ -24,7 +26,10 @@ interface PositionSliderProps {
  * A visual position slider for repositioning threads in the queue.
  *
  * The slider spans the authoritative queue size rather than the loaded page,
- * so target positions beyond the fetched slice remain selectable.
+ * so target positions beyond the fetched slice remain selectable. The preview
+ * and the submitted position both come from `resolveQueueMove`, so the row the
+ * preview shows at a position is exactly the position the request targets
+ * (#7625).
  */
 export default function PositionSlider({
   threads,
@@ -37,32 +42,29 @@ export default function PositionSlider({
     if (text.length <= maxLen) return text
     return text.slice(0, maxLen - 1) + '…'
   }
-  const sortedThreads = useMemo(() => {
-    return [...threads].sort((a, b) => a.queue_position - b.queue_position)
-  }, [threads])
 
-  const queueTotal = Math.max(queueSize ?? sortedThreads.length, 0)
+  const queueTotal = Math.max(queueSize ?? threads.length, 0)
   const maxPosition = Math.max(queueTotal - 1, 0)
 
-  // Prefer the authoritative queue position; fall back to the loaded slice for
-  // threads whose position is missing or outside the known queue (issue #2568).
-  const currentIndex = useMemo(() => {
-    const authoritative = currentThread.queue_position - 1
-    if (authoritative >= 0 && authoritative <= maxPosition) {
-      return authoritative
-    }
-    return sortedThreads.findIndex((t) => t.id === currentThread.id)
-  }, [currentThread, maxPosition, sortedThreads])
+  // Null means "still at the current position"; a value is an absolute
+  // zero-based destination index chosen on the slider.
+  const [sliderValue, setSliderValue] = useState<number | null>(null)
 
-  const [sliderValue, setSliderValue] = useState(Math.max(0, currentIndex))
-  const clampedValue = Math.min(Math.max(sliderValue, 0), maxPosition)
-
-  const selectedOffset = currentIndex - clampedValue
-  const formattedOffset = selectedOffset > 0 ? `+${selectedOffset}` : `${selectedOffset}`
+  // One computation builds both the preview order and the request target.
+  const move = useMemo(
+    () => resolveQueueMove(threads, currentThread.id, sliderValue, {
+      maxIndex: maxPosition,
+      fallbackPosition: currentThread.queue_position,
+    }),
+    [threads, currentThread.id, currentThread.queue_position, sliderValue, maxPosition],
+  )
+  const currentIndex = move.currentIndex
+  const clampedValue = move.destinationIndex
+  const formattedOffset = move.offset > 0 ? `+${move.offset}` : `${move.offset}`
 
   const threadsByPosition = useMemo(() => {
-    return new Map(sortedThreads.map((thread) => [thread.queue_position, thread]))
-  }, [sortedThreads])
+    return new Map(move.order.map((thread, index) => [index + 1, thread]))
+  }, [move.order])
 
   // Get context positions (2-3 above and below current slider position).
   // Positions beyond the loaded page render as placeholders rather than being
@@ -81,7 +83,9 @@ export default function PositionSlider({
     return preview
   }, [clampedValue, queueTotal, threadsByPosition])
 
-  // Determine position context message
+  // Determine position context message. `threadsByPosition` is the order after
+  // the move, so the moved entry sits at `clampedValue + 1`: its neighbours are
+  // the entries at `clampedValue` and `clampedValue + 2`.
   const positionContext = useMemo(() => {
     if (clampedValue === currentIndex) {
       return 'Current position (no change)'
@@ -96,9 +100,8 @@ export default function PositionSlider({
     }
 
     const threadAbove = threadsByPosition.get(clampedValue)
-    const threadBelow = threadsByPosition.get(clampedValue + 1)
+    const threadBelow = threadsByPosition.get(clampedValue + 2)
 
-    // If moving to a position occupied by another thread
     if (threadBelow && threadBelow.id !== currentThread.id) {
       if (threadAbove && threadAbove.id !== currentThread.id) {
         return `Between "${truncate(threadAbove.title)}" and "${truncate(threadBelow.title)}"`
@@ -106,14 +109,16 @@ export default function PositionSlider({
       return `Before "${truncate(threadBelow.title)}"`
     }
 
+    if (threadAbove && threadAbove.id !== currentThread.id) {
+      return `After "${truncate(threadAbove.title)}"`
+    }
+
     return `Position ${clampedValue + 1}`
   }, [clampedValue, currentIndex, maxPosition, threadsByPosition, currentThread.id])
 
   const handleConfirm = () => {
-    // Convert slider index to normalized position (1-based)
-    // The UI displays sequential positions (1, 2, 3...) regardless of gaps in queue_position values
-    const targetPosition = clampedValue + 1
-    onPositionSelect(targetPosition)
+    // The preview row and this target come from the same `move`.
+    onPositionSelect(move.targetPosition)
   }
 
   return (
@@ -156,9 +161,8 @@ export default function PositionSlider({
         {/* Position marks positioned against the authoritative queue range */}
         <div className="absolute top-1/2 left-0 right-0 -translate-y-1/2 pointer-events-none px-[10px]">
           <div className="relative h-1.5">
-            {sortedThreads.map((thread) => {
-              const positionIndex = thread.queue_position - 1
-              if (positionIndex < 0 || positionIndex > maxPosition) return null
+            {move.ordered.map((thread, positionIndex) => {
+              if (positionIndex > maxPosition) return null
               const left = maxPosition === 0 ? 0 : (positionIndex / maxPosition) * 100
               return (
                 <div
@@ -191,11 +195,12 @@ export default function PositionSlider({
           {contextThreads.map(({ thread, position }) => {
             const isCurrentThread = thread?.id === currentThread.id
             const isTargetPosition = position - 1 === clampedValue
-            const willBeDisplaced = !!thread && !isCurrentThread && isTargetPosition && clampedValue !== currentIndex
 
             return (
               <div
                 key={thread?.id ?? `position-${position}`}
+                data-testid="position-preview-row"
+                data-position={position}
                 className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-all ${
                   isCurrentThread
                     ? 'bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/40'
@@ -219,7 +224,7 @@ export default function PositionSlider({
                 {isCurrentThread && (
                   <span className="text-xs font-bold text-[var(--theme-comic-accent)]">Moving</span>
                 )}
-                {willBeDisplaced && (
+                {isCurrentThread && move.offset !== 0 && (
                   <span
                     data-testid="position-slider-offset"
                     className="text-xs font-bold text-[var(--theme-comic-accent)]"

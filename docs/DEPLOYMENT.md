@@ -136,7 +136,7 @@ Notes:
 Neon is not only an incidental development database in this project:
 
 - Production application data is stored in Neon PostgreSQL.
-- The production delivery workflow runs database migrations before deploying the application.
+- The production delivery workflow runs database migrations before deploying the application only when migration files changed since the live production revision; otherwise it logs `no migration files changed since <sha>; database not contacted` and skips the Neon connector (#7623). An unknown live revision or an inconclusive comparison still runs the migration check.
 - Runtime database access uses the Rust `deadpool-postgres` pool over `tokio-postgres`.
 - Migration tooling supports direct Neon connections and the Neon API integration described in `.env.example`.
 - Process liveness is checked independently at `/api/v2/health`; database readiness is verified with a real data request or the migration planner.

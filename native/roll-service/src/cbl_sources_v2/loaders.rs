@@ -10,14 +10,27 @@ use issue_identity::{
     CblComicvineOccurrencePage, CblSourceEntryDetail, CblSourceListDetail,
 };
 
-/// Load one active shared source list and one bounded page of its ordered
-/// occurrences. Shared by the retained v1 path and the canonical v2 Get (#5712).
+/// One position in the total order of shared Comic Vine occurrences:
+/// `(list_name, source_path, list_id, position)`. `(list_id, position)` is
+/// unique in `cbl_source_entries`, so the key is total without the entry id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OccurrencePosition {
+    pub list_name: String,
+    pub source_path: String,
+    pub list_id: i32,
+    pub position: i32,
+}
+
+/// Load one active shared source list and one bounded keyset page of its
+/// ordered occurrences. `from_position` is an inclusive lower bound on
+/// `cbl_source_entries.position`, which is unique per list. Shared by the
+/// retained v1 path and the canonical v2 Get (#5712, #7605).
 /// Ownership-free: only the shared catalog tables are read, never a reader-owned
 /// list, so no private list can leak through either path.
 pub(crate) async fn load_cbl_source_detail(
     pool: &deadpool_postgres::Object,
     list_id: i32,
-    offset: i64,
+    from_position: i64,
     limit: i64,
 ) -> Result<CblSourceListDetail, ApiError> {
     let list_row = pool
@@ -53,6 +66,7 @@ pub(crate) async fn load_cbl_source_detail(
     let source_repository = public_cbl_repository(&repository);
     let source_ref = public_cbl_source_ref(&repository, &raw_source_path);
 
+    let from_position_i32 = i32::try_from(from_position).unwrap_or(i32::MAX);
     let entries_rows = pool
         .run_query(
             r#"
@@ -67,10 +81,11 @@ pub(crate) async fn load_cbl_source_detail(
                ON ev.id = cse.external_series_identity_id
               AND ev.provider = 'comicvine' AND ev.entity_type = 'series'
         WHERE cse.list_id = $1
+          AND cse.position >= $3
         ORDER BY cse.position ASC, cse.id ASC
-        LIMIT $2 OFFSET $3
+        LIMIT $2
         "#,
-            &[&list_id, &limit, &offset],
+            &[&list_id, &limit, &from_position_i32],
         )
         .await
         .map_err(|error| {
@@ -119,23 +134,28 @@ pub(crate) async fn load_cbl_source_detail(
         content_hash,
         revision_sha,
         entries_total: total_count as i32,
-        entries_offset: offset as i32,
+        entries_offset: i32::try_from(from_position).unwrap_or(i32::MAX),
         entries_limit: limit as i32,
         entries,
     })
 }
 
-/// Load every active shared source occurrence that holds one exact Comic Vine
-/// issue identity. Shared by the retained v1 path and the canonical v2
-/// `/cblOccurrences` List (#5712). The subquery matches the persisted external
-/// identity by provider and entity type, so a coincidental string match from
-/// another provider can never leak into the result.
+/// Load one keyset page of active shared source occurrences that hold one exact
+/// Comic Vine issue identity, plus the position of the last served row when a
+/// further page exists. Shared by the retained v1 path and the canonical v2
+/// `/cblOccurrences` List (#5712, #7605). The subquery matches the persisted
+/// external identity by provider and entity type, so a coincidental string
+/// match from another provider can never leak into the result.
 pub(crate) async fn load_cbl_comicvine_occurrences(
     pool: &deadpool_postgres::Object,
     comicvine_issue_id: &str,
-    offset: i64,
+    after: Option<&OccurrencePosition>,
     limit: i64,
-) -> Result<CblComicvineOccurrencePage, ApiError> {
+) -> Result<(CblComicvineOccurrencePage, Option<OccurrencePosition>), ApiError> {
+    let after_name = after.map(|value| value.list_name.clone());
+    let after_path = after.map(|value| value.source_path.clone());
+    let after_list = after.map(|value| value.list_id);
+    let after_position = after.map(|value| value.position);
     let rows = pool
         .run_query(
             r#"
@@ -155,11 +175,21 @@ pub(crate) async fn load_cbl_comicvine_occurrences(
                 AND ei.entity_type = 'issue'
                 AND ei.external_id = $1
           )
+          AND ($2::text IS NULL OR
+               (csl.name, csl.source_path, csl.id, cse.position) >
+               ($2::text, $3::text, $4::int, $5::int))
         ORDER BY csl.name ASC, csl.source_path ASC, csl.id ASC,
                  cse.position ASC, cse.id ASC
-        LIMIT $2 OFFSET $3
+        LIMIT $6
         "#,
-            &[&comicvine_issue_id, &limit, &offset],
+            &[
+                &comicvine_issue_id,
+                &after_name,
+                &after_path,
+                &after_list,
+                &after_position,
+                &limit.saturating_add(1),
+            ],
         )
         .await
         .map_err(|error| {
@@ -170,8 +200,21 @@ pub(crate) async fn load_cbl_comicvine_occurrences(
             ApiError::Internal("CBL comicvine lookup failed".to_string())
         })?;
 
+    let has_more = rows.len() > limit as usize;
+    let rows = &rows[..rows.len().min(limit as usize)];
+    let next = if has_more {
+        rows.last().map(|row| OccurrencePosition {
+            list_name: row.get(1),
+            source_path: row.get(2),
+            list_id: row.get(0),
+            position: row.get(5),
+        })
+    } else {
+        None
+    };
+
     let occurrences = rows
-        .into_iter()
+        .iter()
         .map(|row| {
             let raw_source_path: &str = row.get(2);
             let repository: &str = row.get(3);
@@ -221,12 +264,19 @@ pub(crate) async fn load_cbl_comicvine_occurrences(
     let occurrences_total: i64 = totals.get(0);
     let lists_total: i64 = totals.get(1);
 
-    Ok(CblComicvineOccurrencePage {
-        comicvine_issue_id: comicvine_issue_id.to_string(),
-        occurrences_total: occurrences_total as i32,
-        lists_total: lists_total as i32,
-        occurrences_offset: offset as i32,
-        occurrences_limit: limit as i32,
-        occurrences,
-    })
+    Ok((
+        CblComicvineOccurrencePage {
+            comicvine_issue_id: comicvine_issue_id.to_string(),
+            occurrences_total: occurrences_total as i32,
+            lists_total: lists_total as i32,
+            // Deprecated compatibility echo: the position this page resumed
+            // after. Paging itself is the opaque cursor returned alongside.
+            occurrences_offset: after
+                .map(|value| value.position.saturating_add(1))
+                .unwrap_or(0),
+            occurrences_limit: limit as i32,
+            occurrences,
+        },
+        next,
+    ))
 }

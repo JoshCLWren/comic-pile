@@ -132,6 +132,15 @@ function distinctRows(buttons: ReflowGeometry['secondaryButtons']): number {
   return new Set(tops).size
 }
 
+/** The two peer actions stay full-weight; Manage is a quiet menu trigger (#7543). */
+function peerButtons(g: ReflowGeometry): ReflowGeometry['secondaryButtons'] {
+  return g.secondaryButtons.filter((button) => !button.text.startsWith('Manage'))
+}
+
+function manageButton(g: ReflowGeometry): ReflowGeometry['secondaryButtons'][number] | undefined {
+  return g.secondaryButtons.find((button) => button.text.startsWith('Manage'))
+}
+
 function assertNoHorizontalOverflow(g: ReflowGeometry): void {
   expect(g.scrollWidth).toBeLessThanOrEqual(g.viewport.width + 1)
 }
@@ -161,17 +170,21 @@ test.describe('rating action cluster reflow (issue #2350)', () => {
     // phone-width column beside empty space (acceptance criterion #1/#6).
     expect(g.actionsCell!.width / g.grid!.width).toBeGreaterThan(0.85)
 
-    // The live decision card ships two secondary actions (Roll again /
-    // Cancel roll); the retired third control no longer exists.
-    expect(g.secondaryButtons).toHaveLength(2)
-    // At tablet the secondaries lay out on one spread row, each with a
+    // Two peer actions (Roll again / Cancel roll) plus the quiet Manage menu
+    // trigger that now owns the rare actions (#7543).
+    expect(g.secondaryButtons).toHaveLength(3)
+    const peers = peerButtons(g)
+    expect(peers).toHaveLength(2)
+    // At tablet the peer secondaries lay out on one spread row, each with a
     // comfortable tap width instead of a phone-sized squeezed lane.
-    const rows = distinctRows(g.secondaryButtons)
+    const rows = distinctRows(peers)
     expect(rows).toBe(1)
-    for (const button of g.secondaryButtons) {
+    for (const button of peers) {
       expect(button.width).toBeGreaterThanOrEqual(120)
       expect(button.height).toBeGreaterThanOrEqual(44)
     }
+    // The menu trigger stays a real tap target without claiming peer width.
+    expect(manageButton(g)!.height).toBeGreaterThanOrEqual(44)
 
     assertNoHorizontalOverflow(g)
   })
@@ -193,16 +206,18 @@ test.describe('rating action cluster reflow (issue #2350)', () => {
     expect(g.actionsCell).not.toBeNull()
     expect(g.secondary).not.toBeNull()
 
-    expect(g.secondaryButtons).toHaveLength(2)
+    expect(g.secondaryButtons).toHaveLength(3)
     expect(g.comic).not.toBeNull()
     expect(g.decision).not.toBeNull()
     expect(g.decision!.top).toBeGreaterThanOrEqual(g.comic!.bottom)
     expect(g.actionsCell!.width / g.grid!.width).toBeGreaterThan(0.85)
     for (const button of g.secondaryButtons) {
-      expect(button.width).toBeGreaterThanOrEqual(96)
       expect(button.height).toBeGreaterThanOrEqual(44)
       expect(button.left).toBeGreaterThanOrEqual(g.actionsCell!.left)
       expect(button.right).toBeLessThanOrEqual(g.actionsCell!.right + 1)
+    }
+    for (const button of peerButtons(g)) {
+      expect(button.width).toBeGreaterThanOrEqual(96)
     }
 
     const stars = page.getByTestId('phone-rating-stars')
