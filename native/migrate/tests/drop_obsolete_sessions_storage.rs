@@ -145,7 +145,13 @@ async fn drop_preserves_history_and_rebuilds_event_owner_trigger() {
         "the pre-drop trigger infers owner from the session"
     );
 
-    let mut runner = Runner::new(&all);
+    // Stop at the drop migration so later migrations do not join the run.
+    let through_drop: Vec<refinery::Migration> = all
+        .iter()
+        .filter(|migration| migration.version() <= DROP_SESSIONS)
+        .cloned()
+        .collect();
+    let mut runner = Runner::new(&through_drop);
     runner.set_migration_table_name("public.refinery_schema_history");
     let report = runner.run_async(&mut client).await.unwrap();
     let applied: Vec<i32> = report
