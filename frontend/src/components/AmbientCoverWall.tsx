@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline'
 import type { CreatorShowcaseIssue } from '../services/api-creators'
 
 export interface DisplayScene {
@@ -69,7 +68,7 @@ export function Controls({
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         aria-label="Previous creator"
       >
-        <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
+        Previous creator
       </button>
       <button
         type="button"
@@ -79,11 +78,14 @@ export function Controls({
         aria-label={label}
         aria-pressed={!isExplicitlyPaused}
       >
-        {isExplicitlyPaused || !isPlaying ? (
-          <PlayIcon className="h-5 w-5" aria-hidden="true" />
-        ) : (
-          <PauseIcon className="h-5 w-5" aria-hidden="true" />
-        )}
+        <span className="inline-grid" aria-hidden="true">
+          <span className={label === 'Pause slideshow' ? 'col-start-1 row-start-1' : 'invisible col-start-1 row-start-1'}>
+            Pause slideshow
+          </span>
+          <span className={label === 'Play slideshow' ? 'col-start-1 row-start-1' : 'invisible col-start-1 row-start-1'}>
+            Play slideshow
+          </span>
+        </span>
       </button>
       <button
         type="button"
@@ -92,7 +94,7 @@ export function Controls({
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         aria-label="Next creator"
       >
-        <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
+        Next creator
       </button>
     </div>
   )
