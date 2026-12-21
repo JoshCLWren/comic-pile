@@ -186,7 +186,7 @@ async fn seed_malformed_context(client: &Client, candidate_factors: &str) {
     client
         .execute(
             "UPDATE public.recommendation_contexts
-             SET candidate_factors = $1::json WHERE id = 764620",
+             SET candidate_factors = $1::text::json WHERE id = 764620",
             &[&candidate_factors],
         )
         .await
