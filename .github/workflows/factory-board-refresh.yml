@@ -20,30 +20,31 @@ permissions:
   contents: read
   pull-requests: read
   issues: read
-  discussions: write
+  discussions: read
   actions: read
 
 concurrency:
-  group: factory-board-refresh
+  group: factory-board-refresh-${{ github.event.pull_request.number || 'default' }}
   cancel-in-progress: true
 
 jobs:
-  refresh:
-    name: Refresh factory board discussion
+  render:
+    name: Render and validate factory board
+    outputs:
+      board: ${{ steps.board.outputs.body64 }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Refresh board
+      - name: Render queue without publishing
+        id: board
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           python3 - <<'PY'
-          import json, subprocess, datetime, re, os
+          import base64, json, subprocess, datetime, re, os
           REPO=os.environ.get("REPO","JoshCLWren/comic-pile")
           OWNER,NAME=REPO.split("/",1)
-          DISCUSSION_ID="D_kwDOQxSQh84AsWfw"
-          TITLE="Factory Board (LIVE view) — work ready to be claimed"
           def run(cmd):
               r=subprocess.run(cmd,text=True,capture_output=True)
               if r.returncode!=0: raise RuntimeError((r.stderr or r.stdout).strip())
@@ -204,9 +205,52 @@ jobs:
           {machine}
           ```
           """
-          subprocess.run(["gh","api","graphql","-f","query=mutation($id:ID!){ unlockLockable(input:{lockableId:$id}) { unlockedRecord { __typename } } }","-f","id="+DISCUSSION_ID], text=True, capture_output=True)
-          mutation='mutation($id:ID!,$title:String!,$body:String!){ updateDiscussion(input:{discussionId:$id,title:$title,body:$body}){ discussion{ number updatedAt } } }'
-          out=run(["gh","api","graphql","-f","query="+mutation,"-f","id="+DISCUSSION_ID,"-f","title="+TITLE,"-f","body="+body])
-          subprocess.run(["gh","api","graphql","-f","query=mutation($id:ID!){ lockLockable(input:{lockableId:$id}) { lockedRecord { __typename } } }","-f","id="+DISCUSSION_ID], text=True, capture_output=True)
-          print(f"updated {now} rows={len(rows)} deploy={dep} executable={metrics['external_worker_executable']}")
+          # Check the machine-readable queue actually embedded in the Markdown.
+          block = body.rsplit("## Machine-readable queue", 1)[1].strip().splitlines()
+          if block[0] != "```json" or block[-1] != "```":
+              raise ValueError("missing machine-readable board")
+          rendered = json.loads("\n".join(block[1:-1]))
+          if rendered["queue"] != rows or rendered["snapshot_at"] != now:
+              raise ValueError("rendered board differs from live queue")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("body64=" + base64.b64encode(body.encode()).decode("ascii"), file=output)
+          print(f"rendered {now} rows={len(rows)} deploy={dep}; not published by this job")
+          PY
+
+  publish:
+    name: Publish validated board from default branch
+    needs: render
+    if: ${{ contains(fromJSON('["issues","issue_comment","workflow_run","schedule","workflow_dispatch"]'), github.event_name) && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      discussions: write
+    steps:
+      - name: Update discussion body without unlocking comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOARD64: ${{ needs.render.outputs.board }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, subprocess
+          body = base64.b64decode(os.environ["BOARD64"], validate=True).decode()
+          if not body.strip():
+              raise ValueError("no rendered board")
+          variables = {
+              "id": "D_kwDOQxSQh84AsWfw",
+              "title": "Factory Board (LIVE view) — work ready to be claimed",
+              "body": body,
+          }
+          query = "mutation($id:ID!,$title:String!,$body:String!){updateDiscussion(input:{discussionId:$id,title:$title,body:$body}){discussion{number updatedAt}}}"
+          result = subprocess.run(
+              ["gh", "api", "graphql", "--input", "-"],
+              input=json.dumps({"query": query, "variables": variables}),
+              text=True, capture_output=True,
+          )
+          if result.returncode:
+              raise SystemExit(result.stderr.strip() or "updateDiscussion failed")
+          record = json.loads(result.stdout)["data"]["updateDiscussion"]["discussion"]
+          if record["number"] != 7704 or not record["updatedAt"]:
+              raise ValueError("GitHub did not confirm publication to #7704")
+          print(f"updated discussion #7704 at {record['updatedAt']}")
           PY
