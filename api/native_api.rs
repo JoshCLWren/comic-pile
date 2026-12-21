@@ -57,10 +57,6 @@ fn resolve_roll_state() -> Result<Arc<AppState>, &'static str> {
 
 async fn native_dispatch(request: Request) -> Response {
     init_tracing();
-    // Log only the fixed ingress path, status and elapsed time. Never log query,
-    // authorization headers, response JSON or other user data.
-    let ingress_path = request.uri().path().to_owned();
-    let started = std::time::Instant::now();
     // Cold-start the native Roll pool only for authenticated traffic.
     // Keep health independent of DB secrets and failures.
     let mut result = match resolve_roll_state() {
@@ -86,12 +82,6 @@ async fn native_dispatch(request: Request) -> Response {
     result.headers_mut().insert(
         "x-comicpile-api-runtime",
         axum::http::HeaderValue::from_static("rust"),
-    );
-    eprintln!(
-        "native_api route={} runtime=rust status={} elapsed_ms={}",
-        ingress_path,
-        result.status().as_u16(),
-        started.elapsed().as_millis()
     );
     result
 }

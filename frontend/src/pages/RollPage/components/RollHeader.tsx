@@ -11,12 +11,12 @@ import {
 import type { DieStateResponse } from '../../../services/rollResourcesApi'
 
 /**
- * Presentation shared by both renderings of the one Back to queue action
- * (#6671). The header keeps it on desktop and in manual Rate; the winning
- * Rate stage renders the same control over the cover on phones, where #6663
- * can put a scrim behind it. Each call site owns only its responsive
- * display/position, so the two renderings cannot drift apart while exactly
- * one of them is exposed at any width.
+ * Presentation shared by both renderings of the one Go to queue action
+ * (#6671, renamed by #7543). The header keeps it on desktop and in manual
+ * Rate; the winning Rate stage renders the same control over the cover on
+ * phones, where #6663 can put a scrim behind it. Each call site owns only its
+ * responsive display/position, so the two renderings cannot drift apart while
+ * exactly one of them is exposed at any width.
  */
 export const ROLL_BACK_ACTION_CLASSES =
   'min-h-11 items-center gap-2 rounded-lg border border-[var(--theme-border)] px-3 py-1.5 text-xs font-semibold text-[var(--theme-text-muted)] transition-colors hover:border-[var(--theme-comic-accent)] hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]'
@@ -134,21 +134,17 @@ export function RollHeader({
         >
           {onBackToQueue && (
             <div className="flex min-w-0 flex-wrap items-start gap-2 lg:col-start-2">
-              {!manualRead && (
-                <button type="button" onClick={onOpenOverride} className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-xs font-bold">
-                  Pick manually
-                </button>
-              )}
               <button
                 type="button"
                 onClick={onBackToQueue}
                 data-testid="roll-back-to-queue"
+                title="Opens your queue. You can come back to this comic."
                 className={`${backActionOnCover ? 'hidden md:flex' : 'flex'} ${ROLL_BACK_ACTION_CLASSES}`}
               >
                 <span aria-hidden="true" className="text-xs">
                   &larr;
                 </span>
-                Back to queue
+                Go to queue
               </button>
             </div>
           )}
@@ -211,7 +207,7 @@ export function RollHeader({
                   key: 'pick-manually',
                   label: 'Pick manually',
                   ariaLabel: 'Pick manually',
-                  description: 'Pick a specific series for the next result.',
+                  description: 'Choose a specific series to read directly.',
                   onSelect: onOpenOverride,
                 },
                 ...(onShuffle

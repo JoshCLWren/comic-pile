@@ -27,7 +27,8 @@ export interface BlockedPoolRecoveryState {
 export function useBlockedPoolRecovery(enabled: boolean): BlockedPoolRecoveryState {
   const threads = useQuery({
     queryKey: queryKeys.roll.blockedPoolThreads(),
-    queryFn: () => threadsApi.list({ sort: 'position', page_size: BLOCKED_POOL_PAGE_SIZE }),
+    queryFn: ({ signal }) =>
+      threadsApi.list({ sort: 'position', page_size: BLOCKED_POOL_PAGE_SIZE }, null, { signal }),
     enabled,
   })
   const threadIds = useMemo(

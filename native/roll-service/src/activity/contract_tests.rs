@@ -232,8 +232,8 @@ async fn reading_mode_storage_events_never_appear_in_activity() {
             INSERT INTO events (id, type, timestamp, user_id, selected_thread_id,
                                 issue_id, issue_number, die, result)
             VALUES (1, 'roll', '2026-11-08 15:42:35.000+00', 1, 10, 100, '1', 6, 2);
-            INSERT INTO events (id, type, timestamp, user_id, session_id, context)
-            VALUES (2, 'reading_mode', '2026-11-08 16:00:00.000+00', 1, NULL,
+            INSERT INTO events (id, type, timestamp, user_id, context)
+            VALUES (2, 'reading_mode', '2026-11-08 16:00:00.000+00', 1,
                     '{"bandwidth":"deep","intent":"explore","source":"manual","suggested":false}'::json);
             "#,
     )

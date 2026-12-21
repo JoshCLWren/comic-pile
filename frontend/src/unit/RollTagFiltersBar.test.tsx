@@ -69,7 +69,7 @@ function renderWithRollResources(ui: React.ReactNode) {
   const eligible = vi.fn(async () => ({ issue_ids: [1] }))
   const observers = [
     new QueryObserver(queryClient, { queryKey: queryKeys.roll.dieState(), queryFn: dieState }),
-    new QueryObserver(queryClient, { queryKey: queryKeys.roll.eligibleIssueIds([]), queryFn: eligible }),
+    new QueryObserver(queryClient, { queryKey: queryKeys.roll.eligibleIssueIdsAll(), queryFn: eligible }),
   ]
   const unsubscribers = observers.map((observer) => observer.subscribe(() => undefined))
   render(

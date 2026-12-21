@@ -8,7 +8,7 @@ import { queryClient } from '../query/queryClient'
 import { queryKeys } from '../query/queryKeys'
 import { queueApi } from '../services/api-queue'
 import { threadsApi } from '../services/api-threads'
-import { getApiErrorDetail } from '../utils/apiError'
+import { getApiErrorDetail, getApiErrorStatus } from '../utils/apiError'
 import type { MoveToPositionPayload, QueueBrowseFilter, Thread, ThreadListItem, ThreadListResponse, ThreadQueryParams } from '../types'
 import type { QueueSortBy } from '../pages/QueuePage/useQueueFilters'
 import type { QueueSort } from '../query/queryKeys'
@@ -55,6 +55,19 @@ function toApiSort(sort: QueueSortBy): ApiSort {
 }
 
 /**
+ * Whether a failed Queue page request was rejected because its continuation
+ * cursor no longer matches the current queue read.
+ *
+ * The list endpoint answers a cursor it cannot accept with 400 and a
+ * page-token detail (for example after a reorder changed the underlying
+ * order). That is not a reader-actionable failure: the canonical paginator
+ * restarts the chain from the first page instead of showing it.
+ */
+function isStaleQueuePageToken(error: unknown): boolean {
+  return getApiErrorStatus(error) === 400 && /page token/i.test(getApiErrorDetail(error))
+}
+
+/**
  * Canonical bounded Queue list query options: the documented `queue.pages`
  * key plus the exact first-page fetch contract consumed by the canonical
  * paginator (`useInfiniteCollection`) in `useQueueThreads`.
@@ -96,6 +109,9 @@ export function queueThreadsQueryOptions(
     // SAFETY: null is the intentional first pageParam; the canonical paginator types it as string after the first page.
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage: ThreadListResponse) => lastPage.next_page_token ?? undefined,
+    // A cursor rejected after the queue reordered restarts from page one
+    // silently; the reader never sees a dead-cursor error they cannot fix.
+    isStalePageError: isStaleQueuePageToken,
     /**
      * Keep previously rendered queue rows on screen while a search/sort key
      * transition fetches its first page. Without this the changing key resets

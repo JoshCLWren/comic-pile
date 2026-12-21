@@ -1214,13 +1214,6 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
     )
     .await
     .unwrap();
-    pool.execute(
-        "INSERT INTO sessions (user_id, started_at, start_die, snoozed_thread_ids)
-         VALUES ($1, NOW(), 6, $2::text::json)",
-        &[&ctx.user_id, &format!("[{snoozed}]")],
-    )
-    .await
-    .unwrap();
     drop(pool);
 
     let (status, body) = call(&ctx, "GET", "/api/v2/threads?collection=stale", None).await;
@@ -1230,8 +1223,8 @@ async fn stale_lists_old_unblocked_threads_oldest_first_ignoring_legacy_snoozes(
     assert_eq!(
         ids,
         vec![never as i64, older as i64, snoozed as i64, old as i64],
-        "NULL activity first, then oldest; blocked/fresh/foreign excluded. The \
-         legacy session snooze list carries no authority (#6029)"
+        "NULL activity first, then oldest; blocked/fresh/foreign excluded. \
+         Browser-only snoozes are not server state (#6029)"
     );
     assert_eq!(stale[0]["queue_position"], 1);
     assert!(stale[1]["last_activity_at"]

@@ -3,10 +3,10 @@
 //! `POST /api/v2/undo/snapshots/{snapshot_id}/restore` is the durable
 //! event/operation-keyed correction path. The legacy session-keyed route
 //! (`/api/v2/undo/{session_id}/snapshots/{snapshot_id}/restore`) is deleted
-//! (#3230) and tombstoned at the ingress. This path never reads or writes a
-//! reading-session row: ownership comes from the snapshot and its bound
-//! event, and the recorded undo event has `session_id = NULL` so
-//! owner-scoped die/activity projections see it.
+//! (#3230) and tombstoned at the ingress. This path never touches session
+//! storage: ownership comes from the snapshot and its bound event, and the
+//! recorded undo event is owner/action-scoped so owner-scoped die/activity
+//! projections see it.
 
 use super::*;
 
@@ -336,8 +336,8 @@ mod tests {
         (state, AuthenticatedUser::for_test(9201), guard)
     }
 
-    /// #3230: exact issue-create correction works with no session row, records
-    /// its undo event with `session_id = NULL`, and consumes only the evidence.
+    /// #3230: exact issue-create correction works without session storage,
+    /// records its event-keyed undo event, and consumes only the evidence.
     #[tokio::test]
     async fn sessionless_restore_applies_the_delta_without_creating_a_session() {
         let (state, user, _guard) = sessionless_fixture().await;
@@ -362,21 +362,15 @@ mod tests {
             restored, "unread",
             "the captured issue preimage is restored"
         );
-        let undo_event: (Option<i32>, i32) = connection
+        let undo_thread: i32 = connection
             .query_one(
-                "SELECT session_id, thread_id FROM events WHERE type = 'undo' AND user_id = 9201",
+                "SELECT thread_id FROM events WHERE type = 'undo' AND user_id = 9201",
                 &[],
             )
             .await
-            .map(|row| (row.get(0), row.get(1)))
+            .map(|row| row.get(0))
             .expect("one owner-scoped undo event");
-        assert_eq!(undo_event, (None, 9301), "history is not session-bound");
-        let sessions: i64 = connection
-            .query_one("SELECT count(*) FROM sessions WHERE user_id = 9201", &[])
-            .await
-            .expect("session count")
-            .get(0);
-        assert_eq!(sessions, 0, "the correction creates no session object");
+        assert_eq!(undo_thread, 9301, "history keeps the action's thread");
         let snapshots: i64 = connection
             .query_one("SELECT count(*) FROM snapshots WHERE id = 9501", &[])
             .await

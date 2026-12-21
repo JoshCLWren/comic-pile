@@ -127,12 +127,13 @@ export function RollStage({
           type="button"
           ref={candidatesTriggerRef}
           data-testid="roll-candidates-trigger"
+          aria-label={`Candidates (${pool.length})`}
           aria-haspopup="dialog"
           onClick={() => setCandidatesOpen(true)}
           disabled={isRolling || pool.length === 0}
           className="min-h-11 rounded px-3 text-sm font-medium text-[var(--theme-text-muted)] underline underline-offset-4 transition-colors hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
         >
-          Candidates ({pool.length})
+          Candidates<span aria-hidden="true" className="sr-only">{` (${pool.length})`}</span>
         </button>
       </div>
       <Modal

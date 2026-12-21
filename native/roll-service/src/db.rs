@@ -407,7 +407,7 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
             };
         }
         match state.pool.get().await {
-            Ok(connection) => Ok(connection),
+            Ok(connection) => Ok(crate::request_cancel::registered(connection)),
             Err(error) => Err(classify_pool_error(error)),
         }
     })
@@ -731,24 +731,6 @@ pub async fn require_owned_thread(
     )
     .await?
     .ok_or(ApiError::NotFound("Thread not found".to_string()))?;
-    Ok(())
-}
-
-/// Reading history is owned data, never a substitute for an access credential.
-pub async fn require_owned_reading_session(
-    state: &AppState,
-    user: AuthenticatedUser,
-    id: i32,
-) -> Result<(), ApiError> {
-    let connection = checkout(state).await?;
-    query_one_optional(
-        state,
-        connection,
-        "SELECT id FROM sessions WHERE id = $1 AND user_id = $2",
-        &[&id, &user.id()],
-    )
-    .await?
-    .ok_or(ApiError::NotFound("Session not found".to_string()))?;
     Ok(())
 }
 
@@ -1113,10 +1095,6 @@ mod resilience_matrix_tests {
         VALUES (101, 10, '1', 'unread', now(), 1),
                (102, 10, '2', 'unread', now(), 2);
         UPDATE threads SET next_unread_issue_id = 101 WHERE id = 10;
-        INSERT INTO sessions
-            (id, user_id, pending_thread_id, pending_issue_id, started_at, start_die,
-             pending_thread_updated_at)
-        VALUES (1, 1, 10, 101, '2026-10-01T00:00:00Z', 6, now());
     "#;
 
     #[derive(Debug, Clone, Copy)]
@@ -1531,7 +1509,7 @@ mod resilience_matrix_tests {
             ),
             (
                 "mutation",
-                "SELECT pg_sleep(5), (SELECT COUNT(*) FROM sessions)",
+                "SELECT pg_sleep(5), (SELECT COUNT(*) FROM snapshots)",
             ),
             (
                 "transaction_probe",
