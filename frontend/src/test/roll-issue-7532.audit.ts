@@ -45,20 +45,30 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
 
       // Capture the activation and rendered result on the page's own clock,
       // not the test runner's clock (which includes Playwright/CI scheduling).
+      // The button's keydown handler consumes Enter/Space and prevents the
+      // native click, so start on either activation path: tap/click at 390px,
+      // Tab+Enter at 1440px.
       await die.evaluate(button => {
-        button.addEventListener('click', () => {
-          const started = performance.now()
+        let started: number | null = null
+        const start = (at: number) => {
+          if (started !== null) return
+          started = at
           const observer = new MutationObserver(() => {
             const rating = document.querySelector('#rating-input')
             if (!rating || rating.getBoundingClientRect().height === 0) return
             performance.measure('roll-7532:activation-to-rating', {
-              start: started,
+              start: at,
               end: performance.now(),
             })
             observer.disconnect()
           })
           observer.observe(document.body, { childList: true, subtree: true, attributes: true })
-        }, { capture: true, once: true })
+        }
+        button.addEventListener('click', () => start(performance.now()), { capture: true, once: true })
+        button.addEventListener('keydown', (event) => {
+          const key = (event as KeyboardEvent).key
+          if (key === 'Enter' || key === ' ') start(performance.now())
+        }, { capture: true })
       })
 
       const request = page.waitForRequest(req =>
