@@ -32,6 +32,8 @@ beforeEach(() => {
   localStorage.clear()
   setAccessToken('test-token')
   const handlers: HandlerMap = {
+    'GET /api/v2/users/me/preferences': () => ({ data: { user_id: 1, liked_threshold: 4 } }),
+    'PATCH /api/v2/users/me/preferences': () => ({ data: { user_id: 1, liked_threshold: 3 } }),
     'GET /api/v2/auth/me': () => servedUser
       ? { data: servedUser }
       : { status: 401, data: { detail: 'unauthenticated' } },
@@ -71,6 +73,17 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('radio', { name: 'Monokai Pro' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('radio', { name: 'Newsprint' })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByText(/Showing Light with the Monokai Pro palette\. System follows your device\./)).toBeInTheDocument()
+  })
+
+  it('saves a half-step liked line through the account preference API', async () => {
+    render(<MemoryRouter><AuthProvider><SettingsPage /></AuthProvider></MemoryRouter>)
+    const line = await screen.findByRole('combobox', { name: 'Liked it' })
+    await waitFor(() => expect(line).toHaveValue('4'))
+    await userEvent.setup().selectOptions(line, '3')
+    await waitFor(() => expect(line).toHaveValue('3'))
+    expect(transport.ledger.requests()).toContainEqual(expect.objectContaining({
+      method: 'PATCH', path: '/api/v2/users/me/preferences', body: '{"liked_threshold":3}',
+    }))
   })
 
   it('persists an explicit appearance choice and applies it immediately', async () => {
