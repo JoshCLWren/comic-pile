@@ -489,9 +489,10 @@ pub async fn eligible_issue_ids(
 ) -> Result<Response, ApiError> {
     let snoozed = parse_snoozed(query.snoozed.as_deref())?;
     eprintln!("HANDLER entry eligible={}", ELIGIBLE_STATEMENTS_ISSUED.load(std::sync::atomic::Ordering::Relaxed));
-    if let Some(unchanged) =
-        pool_version::not_modified(&state, &claims, &request_headers, &snoozed).await?
-    {
+    let unchanged = pool_version::not_modified(&state, &claims, &request_headers, &snoozed).await?;
+    eprintln!("HANDLER after not_modified unchanged_is_some={} eligible={}", unchanged.is_some(), ELIGIBLE_STATEMENTS_ISSUED.load(std::sync::atomic::Ordering::Relaxed));
+    if let Some(unchanged) = unchanged {
+        eprintln!("HANDLER returning 304-ish status={}", unchanged.status());
         return Ok(unchanged);
     }
     let payload = load_eligible_payload(&state, &claims).await?;
