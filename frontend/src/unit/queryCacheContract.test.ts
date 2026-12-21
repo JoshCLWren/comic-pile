@@ -322,6 +322,87 @@ describe('targeted cache effects', () => {
     expect(affinityCalls).toHaveLength(1)
   })
 
+  it('resets the paginated Queue after a direct read that wrote a rating (#7627)', async () => {
+    const { client, resetQueries, invalidateQueries } = createSpiedClient()
+
+    const response = {
+      die_after: null,
+      final_rating: 4,
+      issue: {
+        issue_id: 12,
+        thread_id: thread.id,
+        issue_number: '12',
+        status: 'read',
+        read_at: '2026-08-03T10:00:00Z',
+        rating: 4,
+        has_confirmed_identity: false,
+        mapping_state: 'none',
+        comicvine_issue_id: null,
+        cover_image_url: null,
+        thread_title: thread.title,
+      },
+      rating_event_created: true,
+      read_event_created: true,
+      replayed: false,
+      thread: {
+        thread_id: thread.id,
+        issues_remaining: 3,
+        status: 'active',
+        last_rating: 4,
+        reading_progress: '1/12',
+        next_unread_issue_id: null,
+      },
+    } satisfies Parameters<typeof applyIssueCardMutation>[1]
+
+    await applyIssueCardMutation(client, response)
+
+    // A rating can reorder the Queue, so loaded pages must not be refetched
+    // through their pre-mutation cursors (#933, #7627).
+    expect(resetQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: queryKeys.queue.activeCount(),
+      exact: true,
+    })
+  })
+
+  it('keeps ordinary Queue invalidation for a direct read without a new rating', async () => {
+    const { client, resetQueries, invalidateQueries } = createSpiedClient()
+
+    const response = {
+      die_after: null,
+      final_rating: null,
+      issue: {
+        issue_id: 13,
+        thread_id: thread.id,
+        issue_number: '13',
+        status: 'read',
+        read_at: '2026-08-03T11:00:00Z',
+        rating: null,
+        has_confirmed_identity: false,
+        mapping_state: 'none',
+        comicvine_issue_id: null,
+        cover_image_url: null,
+        thread_title: thread.title,
+      },
+      rating_event_created: false,
+      read_event_created: true,
+      replayed: false,
+      thread: {
+        thread_id: thread.id,
+        issues_remaining: 2,
+        status: 'active',
+        last_rating: null,
+        reading_progress: '2/12',
+        next_unread_issue_id: null,
+      },
+    } satisfies Parameters<typeof applyIssueCardMutation>[1]
+
+    await applyIssueCardMutation(client, response)
+
+    expect(resetQueries).not.toHaveBeenCalledWith({ queryKey: queryKeys.queue.pages() })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.queue.all })
+  })
+
   it('restarts an initial canonical blocker request that began before the read committed (#5537)', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const key = queryKeys.dependencies.readingBoundaries([7])
