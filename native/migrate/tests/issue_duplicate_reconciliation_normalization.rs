@@ -429,8 +429,16 @@ async fn duplicate_reconciliation_tables_backfill_round_trip_and_replay() {
         .await
         .unwrap();
     let error = client.batch_execute(backfill_sql()).await.unwrap_err();
-    assert!(
-        error.to_string().contains("normalization refused"),
+    // tokio-postgres's Display is only "db error"; the RAISE text lives on the
+    // DbError, so assert the exact counted refusal there.
+    let message = error
+        .as_db_error()
+        .expect("the refused backfill is a database error")
+        .message();
+    assert_eq!(
+        message,
+        "issue_duplicate_reconciliations normalization refused: 1 details id \
+         elements are not positive integers; nothing was copied",
         "unexpected error: {error}"
     );
     assert_backfill_counts(&client).await;
