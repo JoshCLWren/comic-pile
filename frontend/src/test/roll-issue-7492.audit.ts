@@ -29,10 +29,11 @@ async function instrumentPoolReads(page: Page): Promise<void> {
     const open = XMLHttpRequest.prototype.open
     XMLHttpRequest.prototype.open = function (
       this: XMLHttpRequest,
-      method: string, url: string | URL, async = true, username?: string | null, password?: string | null,
+      ...args: [method: string, url: string | URL, async?: boolean, username?: string | null, password?: string | null]
     ) {
+      const [method, url] = args
       this.addEventListener('loadstart', () => sample(String(url)), { once: true })
-      return open.call(this, method, url, async, username, password)
+      return open.call(this, method, url, args[2] ?? true, args[3], args[4])
     }
   }, POOL)
 }
