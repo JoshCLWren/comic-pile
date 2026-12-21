@@ -488,6 +488,7 @@ pub async fn eligible_issue_ids(
     Query(query): Query<EligibleIssueIdsQuery>,
 ) -> Result<Response, ApiError> {
     let snoozed = parse_snoozed(query.snoozed.as_deref())?;
+    eprintln!("HANDLER entry eligible={}", ELIGIBLE_STATEMENTS_ISSUED.load(std::sync::atomic::Ordering::Relaxed));
     if let Some(unchanged) =
         pool_version::not_modified(&state, &claims, &request_headers, &snoozed).await?
     {
