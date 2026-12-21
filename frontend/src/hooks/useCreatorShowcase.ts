@@ -52,11 +52,19 @@ const SHOWCASE_QUERY = {
   retry: false,
 } as const
 
+/** TanStack measures staleTime from dataUpdatedAt, not from the current render. */
+function untilLocalMidnight({ state }: { state: { dataUpdatedAt: number } }): number {
+  if (!state.dataUpdatedAt) return 0
+  const midnight = new Date(state.dataUpdatedAt)
+  midnight.setHours(24, 0, 0, 0)
+  return midnight.getTime() - state.dataUpdatedAt
+}
+
 /**
  * Walk the seeded creator showcase traversal (#6867, #6869).
  *
  * The first page lives on the auth-scoped `creators.showcase` key with an
- * infinite stale time, so a visit costs one request and cache effects that
+ * expiry at the next local midnight, so same-day visits reuse it and effects that
  * invalidate the showcase still apply. Later pages are fetched only when
  * `loadMore` asks for them (the slideshow does so at the end of the loaded
  * scenes), each on its own cursor key, and at most
@@ -76,6 +84,9 @@ export function useCreatorShowcase(
     enabled,
     gcTime: Infinity,
     ...SHOWCASE_QUERY,
+    staleTime: untilLocalMidnight,
+    refetchOnMount: true,
+    refetchInterval: false,
   })
   const exhibition = first.data?.seed
   const [windowState, setWindowState] = useState<PageWindow>({
