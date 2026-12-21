@@ -268,6 +268,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn handler_etag_and_cache_control_pass_through_on_revalidate_ok() {
+        let headers = HeaderMap::new();
+        let mut response = json(1);
+        response.headers_mut().insert(
+            header::ETAG,
+            HeaderValue::from_static("\"handler-version-17\""),
+        );
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, max-age=45"),
+        );
+
+        let result = apply_response(Policy::Revalidate, &headers, response).await;
+
+        assert_eq!(result.status(), StatusCode::OK);
+        assert_eq!(result.headers()[header::ETAG], "\"handler-version-17\"");
+        assert_eq!(result.headers()[header::CACHE_CONTROL], "private, max-age=45");
+    }
+
+    #[tokio::test]
     async fn never_cache_mutations_errors_or_cookie_setting_responses() {
         let mut conditional = HeaderMap::new();
         conditional.insert(header::IF_NONE_MATCH, HeaderValue::from_static("*"));
