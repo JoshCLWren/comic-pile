@@ -7,6 +7,7 @@ import {
   displayCblSourceTitle,
   displayReadingListName,
   isFilesystemSourceLocation,
+  ownedListTitle,
   readerDescription,
   sharedDefinitionTitle,
 } from '../utils/cblSourceDisplay'
@@ -195,6 +196,56 @@ describe('one catalog display rule for results, preview and Following (#7358)', 
     })
     expect(sharedDefinitionTitle({ name: '[Volume 2] Crisis_Order B by Doe', source_path: '[Volume 2] Crisis_Order B by Doe.cbl' })).toEqual({
       title: '[Volume 2] Crisis_Order B by Doe',
+      context: '',
+    })
+  })
+
+  it('sanitizes path and custom-cbl names and gives no context to a tags-only title', () => {
+    expect(ownedListTitle({ name: 'custom-cbl:42', catalog_name: 'custom-cbl:42' })).toEqual({
+      title: 'Custom Reading List',
+      context: '',
+    })
+    expect(ownedListTitle({ name: 'custom-cbl:42', catalog_name: null })).toEqual({
+      title: 'Custom Reading List',
+      context: '',
+    })
+    expect(
+      ownedListTitle({
+        name: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl',
+        catalog_name: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl',
+      }),
+    ).toEqual({ title: 'Alpha Flight', context: '' })
+    expect(
+      ownedListTitle({
+        name: '/mnt/bigdata/CBL-ReadingLists',
+        catalog_name: '/mnt/bigdata/CBL-ReadingLists',
+      }),
+    ).toEqual({ title: 'Reading List', context: '' })
+    expect(ownedListTitle({ name: '[DC]', catalog_name: '[DC]' })).toEqual({
+      title: 'Reading List',
+      context: '',
+    })
+    expect(ownedListTitle({ name: raw, catalog_name: raw })).toEqual({
+      title: 'Supergirl: Woman of Tomorrow by Tom King',
+      context: 'DC · 2021–2022',
+    })
+
+    expect(sharedDefinitionTitle({ name: 'custom-cbl:42', source_path: 'custom-cbl:42' })).toEqual({
+      title: 'Custom Reading List',
+      context: '',
+    })
+    expect(sharedDefinitionTitle({ name: 'custom-cbl:42', source_path: 'DC/Other.cbl' })).toEqual({
+      title: 'Custom Reading List',
+      context: '',
+    })
+    expect(
+      sharedDefinitionTitle({
+        name: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl',
+        source_path: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl',
+      }),
+    ).toEqual({ title: 'Alpha Flight', context: '' })
+    expect(sharedDefinitionTitle({ name: '[DC]', source_path: '[DC].cbl' })).toEqual({
+      title: 'Shared Reading List',
       context: '',
     })
   })

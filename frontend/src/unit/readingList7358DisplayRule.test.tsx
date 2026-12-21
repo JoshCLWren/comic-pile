@@ -184,6 +184,35 @@ describe('catalog display rule in results and preview (#7358)', () => {
     expect(await within(ownPreview).findByText('My reading plan for winter')).toBeVisible()
   })
 
+  it('never shows a raw path or custom-cbl: name and drops context for a tags-only name', async () => {
+    const user = userEvent.setup()
+    const customRef = definition({ id: 74, definition_key: 'ref', name: 'custom-cbl:42', source_path: 'custom-cbl:42' })
+    const mirrorPath = definition({
+      id: 76,
+      definition_key: 'path',
+      name: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl',
+      source_path: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl',
+    })
+    const tagsOnly = definition({ id: 75, definition_key: 'tags', name: '[DC]', source_path: '[DC].cbl' })
+    renderDefinitions([customRef, mirrorPath, tagsOnly])
+
+    const custom = await screen.findByRole('article', { name: 'Custom Reading List' })
+    expect(within(custom).getByRole('heading', { name: 'Custom Reading List' })).toBeVisible()
+    const path = screen.getByRole('article', { name: 'Alpha Flight' })
+    expect(within(path).getByRole('heading', { name: 'Alpha Flight' })).toBeVisible()
+    const tags = screen.getByRole('article', { name: 'Shared Reading List' })
+    expect(within(tags).getByRole('heading', { name: 'Shared Reading List' })).toBeVisible()
+    expect(screen.queryByText(/custom-cbl:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\/mnt\//)).not.toBeInTheDocument()
+    expect(screen.queryByText('[DC]')).not.toBeInTheDocument()
+    expect(screen.queryByText('DC')).not.toBeInTheDocument()
+
+    await user.click(within(tags).getByRole('button', { name: 'Preview' }))
+    const preview = await screen.findByRole('dialog', { name: 'Shared Reading List' })
+    expect(await within(preview).findByText('Strict order · 2 issues')).toBeVisible()
+    expect(within(preview).queryByText('DC')).not.toBeInTheDocument()
+  })
+
   it('shows the title and context secondary in catalog results and the source preview heading', () => {
     const source: CBLSourceListDiscoveryItem = {
       id: 7,

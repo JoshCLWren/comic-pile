@@ -29,10 +29,27 @@ function catalogTitleParts(value: string) {
   }
 }
 
-/** One display rule for a recognized catalog title: title text plus catalog context. */
-function catalogTitle(value: string) {
-  const parts = catalogTitleParts(value.replace(/\.cbl$/i, '').trim())
-  return { title: parts.title || value, context: parts.context }
+/**
+ * One display rule for a recognized catalog title: sanitized visible title plus
+ * context that belongs to that title.
+ *
+ * A filesystem location or `custom-cbl:` reference never returns its raw value;
+ * it uses the sanitized display or the supplied fallback. A tags-only name has
+ * no title of its own, so it keeps the fallback and gets no context.
+ */
+function catalogTitle(value: string, fallback: string) {
+  const supplied = value.trim()
+  const readable =
+    supplied && !CUSTOM_SOURCE_REFERENCE.test(supplied) && !isFilesystemSourceLocation(supplied)
+      ? supplied.replace(/\.cbl$/i, '').trim()
+      : ''
+  const title = displayCblSourceTitle(value, '') ?? fallback
+  if (!readable) return { title, context: '' }
+  const parts = catalogTitleParts(readable)
+  return {
+    title,
+    context: parts.title && parts.title === title ? parts.context : '',
+  }
 }
 
 /** Raw file name of a stored CBL path: directory and `.cbl` removed, no rewrite. */
@@ -43,8 +60,10 @@ function sourceFileName(sourcePath: string): string {
 }
 
 export function ownedListTitle(list: { name: string; catalog_name?: string | null }) {
-  if (list.catalog_name !== list.name) return { title: list.name, context: '' }
-  return catalogTitle(list.name)
+  if (list.catalog_name !== list.name) {
+    return { title: displayReadingListName(list.name) ?? 'Reading List', context: '' }
+  }
+  return catalogTitle(list.name, 'Reading List')
 }
 
 /**
@@ -81,8 +100,15 @@ export function sharedDefinitionTitle(definition: {
   source_path?: string | null
 }) {
   const fileName = definition.source_path ? sourceFileName(definition.source_path) : ''
-  if (!fileName || fileName !== definition.name) return { title: definition.name, context: '' }
-  return catalogTitle(definition.name)
+  if (!fileName || fileName !== definition.name) {
+    // Renamed and personal names stay verbatim, but stored references and
+    // host filesystem locations are not names and never show raw.
+    return {
+      title: displayReadingListName(definition.name) ?? 'Shared Reading List',
+      context: '',
+    }
+  }
+  return catalogTitle(definition.name, 'Shared Reading List')
 }
 
 export function readerDescription(description: string | null | undefined) {
