@@ -254,3 +254,76 @@ INSERT INTO public.releases (id, provenance_json) VALUES
     drop(client);
     db.drop_database().await;
 }
+
+/// A JSON null is a valid value for every array key (the guard accepts it, and
+/// the trigger and the Rust writer keep it in `null_keys`). The backfill must
+/// copy such a release without asking `jsonb_array_elements` to expand it.
+const NULL_ARRAYS_SEED: &str = r#"
+INSERT INTO public.releases (id, provenance_json) VALUES
+(4, $json${
+  "classification": "public",
+  "inspected_issue_numbers": null,
+  "scope_fences": null,
+  "contradicting_evidence": null,
+  "linked_issues": null,
+  "closes": null,
+  "changed_files": null,
+  "internal_engineering_terms": null
+}$json$::json),
+(5, $json${
+  "scope_fences": ["kept"],
+  "closes": null
+}$json$::json);
+"#;
+
+#[tokio::test]
+async fn backfills_null_arrays_without_expanding_them() {
+    let db = Scratch::create().await;
+    let client = db.client().await;
+    client.batch_execute(MINIMAL_RELEASES).await.unwrap();
+    client.batch_execute(NULL_ARRAYS_SEED).await.unwrap();
+    client.batch_execute(&migration_sql()).await.unwrap();
+
+    let row = client
+        .query_one(
+            "SELECT null_keys FROM release_provenance WHERE release_id = 4",
+            &[],
+        )
+        .await
+        .unwrap();
+    let mut nulls: Vec<String> = row.get(0);
+    nulls.sort();
+    assert_eq!(
+        nulls,
+        [
+            "changed_files",
+            "closes",
+            "contradicting_evidence",
+            "inspected_issue_numbers",
+            "internal_engineering_terms",
+            "linked_issues",
+            "scope_fences",
+        ]
+    );
+
+    let counts = client
+        .query_one(
+            "SELECT \
+                 (SELECT count(*) FROM release_inspected_issue_numbers) \
+               + (SELECT count(*) FROM release_contradicting_evidence) \
+               + (SELECT count(*) FROM release_linked_issues) \
+               + (SELECT count(*) FROM release_changed_files) \
+               + (SELECT count(*) FROM release_internal_terms) AS other_children, \
+                 (SELECT count(*) FROM release_scope_fences WHERE release_id = 4) AS null_fences, \
+                 (SELECT count(*) FROM release_scope_fences WHERE release_id = 5) AS kept_fences",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(counts.get::<_, i64>("other_children"), 0);
+    assert_eq!(counts.get::<_, i64>("null_fences"), 0);
+    assert_eq!(counts.get::<_, i64>("kept_fences"), 1);
+
+    drop(client);
+    db.drop_database().await;
+}

@@ -283,7 +283,11 @@ INSERT INTO public.release_inspected_issue_numbers (release_id, position, issue_
 SELECT r.id, (item.position - 1)::integer, (item.value #>> '{}')::bigint
 FROM public.releases r
 CROSS JOIN LATERAL (SELECT r.provenance_json::jsonb AS p) AS parsed
-CROSS JOIN LATERAL jsonb_array_elements(parsed.p -> 'inspected_issue_numbers')
+-- A JSON null is valid here, so never hand it to the set-returning call.
+CROSS JOIN LATERAL jsonb_array_elements(
+    CASE WHEN jsonb_typeof(parsed.p -> 'inspected_issue_numbers') = 'array'
+        THEN parsed.p -> 'inspected_issue_numbers' ELSE '[]'::jsonb END
+)
     WITH ORDINALITY AS item(value, position)
 WHERE jsonb_typeof(parsed.p -> 'inspected_issue_numbers') = 'array'
 ON CONFLICT DO NOTHING;
@@ -292,7 +296,11 @@ INSERT INTO public.release_scope_fences (release_id, position, fence)
 SELECT r.id, (item.position - 1)::integer, item.value #>> '{}'
 FROM public.releases r
 CROSS JOIN LATERAL (SELECT r.provenance_json::jsonb AS p) AS parsed
-CROSS JOIN LATERAL jsonb_array_elements(parsed.p -> 'scope_fences')
+-- A JSON null is valid here, so never hand it to the set-returning call.
+CROSS JOIN LATERAL jsonb_array_elements(
+    CASE WHEN jsonb_typeof(parsed.p -> 'scope_fences') = 'array'
+        THEN parsed.p -> 'scope_fences' ELSE '[]'::jsonb END
+)
     WITH ORDINALITY AS item(value, position)
 WHERE jsonb_typeof(parsed.p -> 'scope_fences') = 'array'
 ON CONFLICT DO NOTHING;
@@ -301,7 +309,11 @@ INSERT INTO public.release_contradicting_evidence (release_id, position, evidenc
 SELECT r.id, (item.position - 1)::integer, item.value #>> '{}'
 FROM public.releases r
 CROSS JOIN LATERAL (SELECT r.provenance_json::jsonb AS p) AS parsed
-CROSS JOIN LATERAL jsonb_array_elements(parsed.p -> 'contradicting_evidence')
+-- A JSON null is valid here, so never hand it to the set-returning call.
+CROSS JOIN LATERAL jsonb_array_elements(
+    CASE WHEN jsonb_typeof(parsed.p -> 'contradicting_evidence') = 'array'
+        THEN parsed.p -> 'contradicting_evidence' ELSE '[]'::jsonb END
+)
     WITH ORDINALITY AS item(value, position)
 WHERE jsonb_typeof(parsed.p -> 'contradicting_evidence') = 'array'
 ON CONFLICT DO NOTHING;
@@ -312,7 +324,11 @@ INSERT INTO public.release_linked_issues (
 SELECT r.id, 'linked', (item.position - 1)::integer, (item.value #>> '{}')::bigint
 FROM public.releases r
 CROSS JOIN LATERAL (SELECT r.provenance_json::jsonb AS p) AS parsed
-CROSS JOIN LATERAL jsonb_array_elements(parsed.p -> 'linked_issues')
+-- A JSON null is valid here, so never hand it to the set-returning call.
+CROSS JOIN LATERAL jsonb_array_elements(
+    CASE WHEN jsonb_typeof(parsed.p -> 'linked_issues') = 'array'
+        THEN parsed.p -> 'linked_issues' ELSE '[]'::jsonb END
+)
     WITH ORDINALITY AS item(value, position)
 WHERE jsonb_typeof(parsed.p -> 'linked_issues') = 'array'
 ON CONFLICT DO NOTHING;
@@ -323,7 +339,11 @@ INSERT INTO public.release_linked_issues (
 SELECT r.id, 'closes', (item.position - 1)::integer, (item.value #>> '{}')::bigint
 FROM public.releases r
 CROSS JOIN LATERAL (SELECT r.provenance_json::jsonb AS p) AS parsed
-CROSS JOIN LATERAL jsonb_array_elements(parsed.p -> 'closes')
+-- A JSON null is valid here, so never hand it to the set-returning call.
+CROSS JOIN LATERAL jsonb_array_elements(
+    CASE WHEN jsonb_typeof(parsed.p -> 'closes') = 'array'
+        THEN parsed.p -> 'closes' ELSE '[]'::jsonb END
+)
     WITH ORDINALITY AS item(value, position)
 WHERE jsonb_typeof(parsed.p -> 'closes') = 'array'
 ON CONFLICT DO NOTHING;
@@ -332,7 +352,11 @@ INSERT INTO public.release_changed_files (release_id, position, path)
 SELECT r.id, (item.position - 1)::integer, item.value #>> '{}'
 FROM public.releases r
 CROSS JOIN LATERAL (SELECT r.provenance_json::jsonb AS p) AS parsed
-CROSS JOIN LATERAL jsonb_array_elements(parsed.p -> 'changed_files')
+-- A JSON null is valid here, so never hand it to the set-returning call.
+CROSS JOIN LATERAL jsonb_array_elements(
+    CASE WHEN jsonb_typeof(parsed.p -> 'changed_files') = 'array'
+        THEN parsed.p -> 'changed_files' ELSE '[]'::jsonb END
+)
     WITH ORDINALITY AS item(value, position)
 WHERE jsonb_typeof(parsed.p -> 'changed_files') = 'array'
 ON CONFLICT DO NOTHING;
@@ -341,7 +365,11 @@ INSERT INTO public.release_internal_terms (release_id, position, term)
 SELECT r.id, (item.position - 1)::integer, item.value #>> '{}'
 FROM public.releases r
 CROSS JOIN LATERAL (SELECT r.provenance_json::jsonb AS p) AS parsed
-CROSS JOIN LATERAL jsonb_array_elements(parsed.p -> 'internal_engineering_terms')
+-- A JSON null is valid here, so never hand it to the set-returning call.
+CROSS JOIN LATERAL jsonb_array_elements(
+    CASE WHEN jsonb_typeof(parsed.p -> 'internal_engineering_terms') = 'array'
+        THEN parsed.p -> 'internal_engineering_terms' ELSE '[]'::jsonb END
+)
     WITH ORDINALITY AS item(value, position)
 WHERE jsonb_typeof(parsed.p -> 'internal_engineering_terms') = 'array'
 ON CONFLICT DO NOTHING;
