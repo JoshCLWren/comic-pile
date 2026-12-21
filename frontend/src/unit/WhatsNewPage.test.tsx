@@ -203,7 +203,7 @@ describe('release time-of-day formatting', () => {
         releases: [release({ id: 11, title: 'Timed release note' })],
         total: 1,
         limit: RELEASE_PAGE_SIZE,
-        offset: 0,
+        next_cursor: null,
       })
 
       renderPage()
@@ -215,14 +215,14 @@ describe('release time-of-day formatting', () => {
 
 describe('WhatsNewPage', () => {
     it('shows loading and then the empty release-ledger state', async () => {
-      let resolveList: ((value: { releases: Release[]; total: number; limit: number; offset: number }) => void) | undefined
+      let resolveList: ((value: { releases: Release[]; total: number; limit: number; next_cursor: string | null }) => void) | undefined
       servePage.mockImplementation(() => new Promise(resolve => { resolveList = resolve }))
 
       renderPage()
       expect(screen.getByRole('status')).toHaveTextContent('Loading release notes')
 
       await waitFor(() => expect(resolveList).toBeDefined())
-      resolveList?.({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, offset: 0 })
+      resolveList?.({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, next_cursor: null })
       expect(await screen.findByText('No release notes have been published yet.')).toBeInTheDocument()
     })
 
@@ -231,7 +231,7 @@ describe('WhatsNewPage', () => {
         releases: [release({ id: 10 })],
         total: 1,
         limit: RELEASE_PAGE_SIZE,
-        offset: 0,
+        next_cursor: null,
       })
 
       renderPage()
@@ -256,7 +256,7 @@ describe('WhatsNewPage', () => {
         ],
         total: 1,
         limit: RELEASE_PAGE_SIZE,
-        offset: 0,
+        next_cursor: null,
       })
 
       renderPage()
@@ -279,7 +279,7 @@ describe('WhatsNewPage', () => {
         ],
         total: 2,
         limit: RELEASE_PAGE_SIZE,
-        offset: 0,
+        next_cursor: null,
       })
 
       renderPage()
@@ -288,19 +288,19 @@ describe('WhatsNewPage', () => {
       expect(screen.getByText('2 updates published this day.')).toBeInTheDocument()
     })
 
-    it('loads older releases incrementally using the current offset', async () => {
+    it('loads older releases incrementally using the server cursor', async () => {
       servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'Newest release' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 0,
+          next_cursor: 'cursor-1',
         })
         .mockResolvedValueOnce({
           releases: [release({ id: 1, title: 'Older release', released_at: '2026-08-10T20:00:00Z' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 1,
+          next_cursor: null,
         })
 
       renderPage()
@@ -309,19 +309,19 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Load older updates' }))
 
       expect(await screen.findByText('Older release')).toBeInTheDocument()
-      expect(servePage).toHaveBeenNthCalledWith(1, String(RELEASE_PAGE_SIZE), '0')
-      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '1')
+      expect(servePage).toHaveBeenNthCalledWith(1, String(RELEASE_PAGE_SIZE), null)
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), 'cursor-1')
       expect(screen.queryByRole('button', { name: 'Load older updates' })).not.toBeInTheDocument()
     })
 
     it('shows a pending label while an older release page is loading', async () => {
-      let resolveOlder: ((value: { releases: Release[]; total: number; limit: number; offset: number }) => void) | undefined
+      let resolveOlder: ((value: { releases: Release[]; total: number; limit: number; next_cursor: string | null }) => void) | undefined
       servePage
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'Newest release' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 0,
+          next_cursor: 'cursor-1',
         })
         .mockImplementationOnce(() => new Promise(resolve => { resolveOlder = resolve }))
 
@@ -336,7 +336,7 @@ describe('WhatsNewPage', () => {
         releases: [release({ id: 1, title: 'Older release', released_at: '2026-08-10T20:00:00Z' })],
         total: 2,
         limit: RELEASE_PAGE_SIZE,
-        offset: 1,
+        next_cursor: null,
       })
       expect(await screen.findByText('Older release')).toBeInTheDocument()
     })
@@ -347,14 +347,14 @@ describe('WhatsNewPage', () => {
           releases: [release({ id: 2, title: 'Newest release' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 0,
+          next_cursor: 'cursor-1',
         })
         .mockRejectedValueOnce(new Error('older page unavailable'))
         .mockResolvedValueOnce({
           releases: [release({ id: 1, title: 'Recovered older release', released_at: '2026-08-10T20:00:00Z' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 1,
+          next_cursor: null,
         })
 
       renderPage()
@@ -365,14 +365,14 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
       expect(await screen.findByText('Recovered older release')).toBeInTheDocument()
-      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '1')
-      expect(servePage).toHaveBeenNthCalledWith(3, String(RELEASE_PAGE_SIZE), '1')
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), 'cursor-1')
+      expect(servePage).toHaveBeenNthCalledWith(3, String(RELEASE_PAGE_SIZE), 'cursor-1')
     })
 
     it('keeps retry behavior when the initial release API request fails', async () => {
       servePage
         .mockRejectedValueOnce(new Error('release API unavailable'))
-        .mockResolvedValueOnce({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, offset: 0 })
+        .mockResolvedValueOnce({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, next_cursor: null })
 
       renderPage()
 
@@ -380,7 +380,7 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
       await waitFor(() => expect(servePage).toHaveBeenCalledTimes(2))
-      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '0')
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), null)
       expect(await screen.findByText('No release notes have been published yet.')).toBeInTheDocument()
     })
 
@@ -398,7 +398,7 @@ describe('WhatsNewPage', () => {
         ],
         total: 2,
         limit: RELEASE_PAGE_SIZE,
-        offset: 0,
+        next_cursor: null,
       })
 
       renderPage()
@@ -430,7 +430,7 @@ describe('WhatsNewPage', () => {
         ],
         total: 3,
         limit: RELEASE_PAGE_SIZE,
-        offset: 0,
+        next_cursor: null,
       })
 
       renderPage()
@@ -455,7 +455,7 @@ describe('WhatsNewPage', () => {
         ],
         total: 1,
         limit: RELEASE_PAGE_SIZE,
-        offset: 0,
+        next_cursor: null,
       })
 
       renderPage()
@@ -477,7 +477,7 @@ describe('WhatsNewPage', () => {
         ],
         total: 1,
         limit: RELEASE_PAGE_SIZE,
-        offset: 0,
+        next_cursor: null,
       })
 
       renderPage()
@@ -493,19 +493,19 @@ describe('WhatsNewPage', () => {
           releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 0,
+          next_cursor: 'cursor-1',
         })
         .mockResolvedValueOnce({
           releases: [release({ id: 1, title: 'Real release note' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 1,
+          next_cursor: null,
         })
 
       renderPage()
 
       expect(await screen.findByText('Real release note')).toBeInTheDocument()
-      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '1')
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), 'cursor-1')
       expect(screen.queryByRole('button', { name: 'Load older updates' })).not.toBeInTheDocument()
     })
 
@@ -514,7 +514,7 @@ describe('WhatsNewPage', () => {
         releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
         total: 1,
         limit: RELEASE_PAGE_SIZE,
-        offset: 0,
+        next_cursor: null,
       })
 
       renderPage()
@@ -530,7 +530,7 @@ describe('WhatsNewPage', () => {
           releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 0,
+          next_cursor: 'cursor-1',
         })
         .mockRejectedValueOnce(new Error('older page unavailable'))
 
@@ -538,7 +538,7 @@ describe('WhatsNewPage', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent('older page unavailable')
       expect(servePage).toHaveBeenCalledTimes(2)
-      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), '1')
+      expect(servePage).toHaveBeenNthCalledWith(2, String(RELEASE_PAGE_SIZE), 'cursor-1')
 
       // The failed page must not be re-requested on its own; the reader owns
       // the retry through the visible "Try again" control.
@@ -552,14 +552,14 @@ describe('WhatsNewPage', () => {
           releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 0,
+          next_cursor: 'cursor-1',
         })
         .mockRejectedValueOnce(new Error('older page unavailable'))
         .mockResolvedValueOnce({
           releases: [release({ id: 1, title: 'Recovered release note', released_at: '2026-08-10T20:00:00Z' })],
           total: 2,
           limit: RELEASE_PAGE_SIZE,
-          offset: 1,
+          next_cursor: null,
         })
 
       renderPage()
@@ -569,7 +569,7 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
       expect(await screen.findByText('Recovered release note')).toBeInTheDocument()
-      expect(servePage).toHaveBeenNthCalledWith(3, String(RELEASE_PAGE_SIZE), '1')
+      expect(servePage).toHaveBeenNthCalledWith(3, String(RELEASE_PAGE_SIZE), 'cursor-1')
     })
 
     it('resumes the automatic traversal after a reader-driven retry succeeds', async () => {
@@ -578,20 +578,20 @@ describe('WhatsNewPage', () => {
           releases: [release({ id: 3, title: 'T', summary: 'S', category: 'bug' })],
           total: 3,
           limit: RELEASE_PAGE_SIZE,
-          offset: 0,
+          next_cursor: 'cursor-1',
         })
         .mockRejectedValueOnce(new Error('older page unavailable'))
         .mockResolvedValueOnce({
           releases: [release({ id: 2, title: 'S', summary: 'S', category: 'bug' })],
           total: 3,
           limit: RELEASE_PAGE_SIZE,
-          offset: 1,
+          next_cursor: 'cursor-2',
         })
         .mockResolvedValueOnce({
           releases: [release({ id: 1, title: 'Real release note', released_at: '2026-08-10T20:00:00Z' })],
           total: 3,
           limit: RELEASE_PAGE_SIZE,
-          offset: 2,
+          next_cursor: null,
         })
 
       renderPage()
@@ -601,8 +601,8 @@ describe('WhatsNewPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
 
       expect(await screen.findByText('Real release note')).toBeInTheDocument()
-      expect(servePage).toHaveBeenNthCalledWith(3, String(RELEASE_PAGE_SIZE), '1')
-      expect(servePage).toHaveBeenNthCalledWith(4, String(RELEASE_PAGE_SIZE), '2')
+      expect(servePage).toHaveBeenNthCalledWith(3, String(RELEASE_PAGE_SIZE), 'cursor-1')
+      expect(servePage).toHaveBeenNthCalledWith(4, String(RELEASE_PAGE_SIZE), 'cursor-2')
     })
 
     it('stops the automatic page traversal when the ledger returns an empty page', async () => {
@@ -611,13 +611,13 @@ describe('WhatsNewPage', () => {
           releases: [release({ id: 2, title: 'T', summary: 'S', category: 'bug' })],
           total: 5,
           limit: RELEASE_PAGE_SIZE,
-          offset: 0,
+          next_cursor: 'cursor-1',
         })
         .mockResolvedValue({
           releases: [],
           total: 5,
           limit: RELEASE_PAGE_SIZE,
-          offset: 1,
+          next_cursor: null,
         })
 
       renderPage()
@@ -625,7 +625,7 @@ describe('WhatsNewPage', () => {
       await waitFor(() => expect(servePage).toHaveBeenCalledTimes(2))
 
       // The empty page ends the traversal instead of re-requesting the same
-      // offset forever.
+      // cursor forever.
       await drainSettledWork()
       expect(servePage).toHaveBeenCalledTimes(2)
     })

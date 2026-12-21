@@ -90,7 +90,7 @@ test('the full result screen renders from the offer while every other route hang
   hang.on = true
   const click = app.ledger.mark()
   await app.perform('roll the dice', () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the d20' }))
   })
   // The landing plays on the fallback clock in jsdom (no WebGL), so wait for
   // the rendered result rather than for a quiet event loop. The request count

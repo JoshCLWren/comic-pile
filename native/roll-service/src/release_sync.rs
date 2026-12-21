@@ -663,6 +663,8 @@ async fn fetch_volume_issues(
         return Err("COMICVINE_API_KEY is required".to_string());
     }
     let mut rows = Vec::new();
+    // not-pagination: ComicVine's own issues API is offset-paged; this loop
+    // drains provider pages, it is not a local list endpoint.
     let mut offset = 0_usize;
     let mut expected_total: Option<usize> = None;
     loop {

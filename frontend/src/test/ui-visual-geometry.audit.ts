@@ -103,7 +103,7 @@ async function enterDeterministicRatingState(page: Page): Promise<void> {
   const offerResponse = page.waitForResponse(
     (response) => response.url().includes('/api/v2/roll/offer') && response.request().method() === 'POST',
   )
-  await page.getByRole('button', { name: 'Roll the dice' }).click()
+  await page.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ }).click()
   const offer = await offerResponse
   expect(offer.ok(), `roll offer failed: ${offer.status()}`).toBe(true)
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible()
@@ -119,7 +119,7 @@ const SCENARIOS: Scenario[] = [
     route: '/',
     checkBlankRegions: true,
     prepare: async (page) => {
-      await expect(page.getByRole('button', { name: 'Roll the dice' })).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeVisible()
       await waitForRollDiceMounted(page)
     },
   },
