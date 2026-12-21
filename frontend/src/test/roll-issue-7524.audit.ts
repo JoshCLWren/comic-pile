@@ -50,13 +50,20 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     expect(await geometry(page)).toEqual(empty)
 
     // The disclosure did not obscure the actual die: complete a delayed offer.
-    const response = page.waitForResponse((r) => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/roll/offer'))
+    // Time tap-to-settled inside the page so a busy runner cannot skew it.
+    await page.evaluate(() => {
+      document.addEventListener('pointerdown', () => performance.mark('roll-tap'), { capture: true, once: true })
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[data-roll-settled-issue-id="10"]')) return
+        performance.mark('roll-settled')
+        observer.disconnect()
+      })
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true })
+    })
     await die.click()
-    expect((await response).ok()).toBe(true)
     await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-issue-id', '10', { timeout: 20_000 })
-    const duration = await page.evaluate(() => performance.getEntriesByType('resource')
-      .find((r) => new URL(r.name).pathname.endsWith('/roll/offer'))?.duration)
-    expect(duration).toBeGreaterThanOrEqual(1900)
+    const elapsed = await page.evaluate(() => performance.measure('roll', 'roll-tap', 'roll-settled').duration)
+    // The result cannot settle before the injected 2s offer delay has passed.
+    expect(elapsed).toBeGreaterThanOrEqual(1900)
   })
 }

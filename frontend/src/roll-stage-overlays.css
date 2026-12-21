@@ -51,3 +51,13 @@
   overscroll-behavior: contain;
   background: var(--theme-bg-panel);
 }
+
+/* Idle face names are pool previews, subordinate to the Roll action. */
+.roll-dice-caption[data-preview] .roll-dice-caption-meta,
+.roll-dice-caption[data-preview] .roll-dice-caption-title {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--theme-text-muted);
+  text-transform: none;
+  letter-spacing: normal;
+}
