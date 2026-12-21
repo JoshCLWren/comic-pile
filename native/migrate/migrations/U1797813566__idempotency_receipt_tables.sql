@@ -329,8 +329,13 @@ BEGIN
         )
         OR json_typeof(element.value -> 'status') IS DISTINCT FROM 'string'
         OR (element.value ->> 'status') NOT IN ('saved', 'unchanged', 'unresolved')
+        -- reason_code is optional: CoverOutcome.reason_code is
+        -- skip_serializing_if = Option::is_none (cover_persist.rs:56), so a
+        -- legitimate saved/unchanged row omits the key entirely. Absent is the
+        -- writer's canonical encoding; a present value must still be a string
+        -- or null.
         OR coalesce(json_typeof(element.value -> 'reason_code'), 'missing')
-            NOT IN ('string', 'null')
+            NOT IN ('string', 'null', 'missing')
       );
 
     IF invalid_cover_elements > 0 THEN

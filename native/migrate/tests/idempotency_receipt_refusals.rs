@@ -41,7 +41,24 @@ async fn seed_malformed_base(client: &Client) {
 
 /// One malformed payload per scratch database: the migration raises with its
 /// own message and the transaction rolls back, so no partial copy exists.
-async fn assert_malformed_raises(label: &str, seed_sql: &str, payload: &str) {
+///
+/// The server's refusal text is nested, not top-level: `refinery::Error`
+/// displays `error applying migration …, db error`, and the
+/// `tokio_postgres::Error` beneath it displays only `db error`. The real
+/// message lives in the `DbError` at the end of the source chain, so assert on
+/// the whole chain (Display and Debug of every cause) and on this case's
+/// expected refusal text with its count.
+fn error_chain(error: &refinery::Error) -> String {
+    let mut text = format!("{error}\n{error:?}");
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        text.push_str(&format!("\n{cause}\n{cause:?}"));
+        source = cause.source();
+    }
+    text
+}
+
+async fn assert_malformed_raises(label: &str, seed_sql: &str, payload: &str, expected: &str) {
     let migrations = real_migrations();
     let version = target_version(&migrations);
     let prior = refinery_migrations(&migrations, Some(version));
@@ -56,10 +73,14 @@ async fn assert_malformed_raises(label: &str, seed_sql: &str, payload: &str) {
     let mut runner = refinery::Runner::new(&all);
     runner.set_migration_table_name("public.refinery_schema_history");
     let error = runner.run_async(&mut client).await.unwrap_err();
-    let message = error.to_string();
+    let chain = error_chain(&error);
     assert!(
-        message.contains("idempotency receipt normalization refused"),
-        "{label}: expected the #7648 refusal, got {message}"
+        chain.contains("idempotency receipt normalization refused"),
+        "{label}: expected the #7648 refusal, got {chain}"
+    );
+    assert!(
+        chain.contains(expected),
+        "{label}: expected the refusal {expected:?}, got {chain}"
     );
 
     for table in [
@@ -96,6 +117,7 @@ async fn catalog_issue_id_outside_the_pinned_shape_aborts_the_migration() {
          VALUES (764850, 764800, 'bad', 'catalog_series_mapping_commit', 'fp',
                  $1::text::json, NOW(), NOW())",
         r#"{"confirmed_issue_ids": ["not-an-id"]}"#,
+        "1 catalog issue id elements are not integers",
     )
     .await;
 }
@@ -112,6 +134,7 @@ async fn catalog_series_mapping_without_identity_aborts_the_migration() {
         r#"{"series_mapping": {"provider": "comicvine",
              "external_id": "missing-series", "status": "confirmed",
              "evidence_source": "user_series_confirmation"}}"#,
+        "1 catalog series_mapping objects name no external_identities row",
     )
     .await;
 }
@@ -125,6 +148,26 @@ async fn cbl_overlap_decision_outside_the_pinned_shape_aborts_the_migration() {
             response_json)
          VALUES (764860, 764800, 764831, 'fp', NOW(), $1::text::jsonb)",
         r#"{"overlap_decisions": [{"overlap_id": "ov-1"}]}"#,
+        "1 cbl overlap_decisions elements do not match the pinned",
+    )
+    .await;
+}
+
+/// An absent reason_code is the writer's canonical encoding for None
+/// (cover_persist.rs:56 skips it), but a present value of the wrong type is
+/// still outside the pinned shape and must refuse.
+#[tokio::test]
+async fn catalog_cover_reason_code_outside_the_pinned_shape_aborts_the_migration() {
+    assert_malformed_raises(
+        "bad cover reason",
+        "INSERT INTO public.catalog_commit_receipts
+           (id, user_id, idempotency_key, endpoint, request_fingerprint,
+            response_json, created_at, updated_at)
+         VALUES (764850, 764800, 'bad', 'catalog_series_mapping_commit', 'fp',
+                 $1::text::json, NOW(), NOW())",
+        r#"{"cover_outcomes": [{"row_id": "row-x", "issue_id": 764810,
+             "thread_id": null, "status": "saved", "reason_code": 12}]}"#,
+        "1 catalog cover_outcomes elements do not match the pinned shape",
     )
     .await;
 }
