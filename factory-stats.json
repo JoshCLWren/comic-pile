@@ -8121,7 +8121,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-21T14:39:22+00:00",
+  "generated_at": "2026-12-21T14:47:45+00:00",
   "models": [
     {
       "health": {
@@ -36820,7 +36820,7 @@
   },
   "counts_generated_at": "2026-12-21T14:07:25.010632+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-21T14:39:24Z",
+    "generated_at": "2026-12-21T14:47:46Z",
     "sources": {
       "@credit_pool": [
         "deepseek"
@@ -36864,7 +36864,7 @@
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-21T14:39:25.403109+00:00",
+    "generated_at": "2026-12-21T14:47:48.410663+00:00",
     "schema_version": 1,
     "sources": {
       "bazaarlink": {
@@ -36950,7 +36950,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-21T14:39:25.519233+00:00",
+    "checked_at": "2026-12-21T14:47:48.567807+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -36959,7 +36959,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-21T14:39:27+00:00",
+    "checked_at": "2026-12-21T14:47:49+00:00",
     "code_version": 10,
     "last_upgrade": {
       "at": "2026-12-21T10:10:57+00:00",
@@ -37164,7 +37164,7 @@
     "stored_version": 10
   },
   "crashes": {
-    "generated_at": "2026-12-21T14:39:27Z",
+    "generated_at": "2026-12-21T14:47:50Z",
     "groups": [
       {
         "count": 1,
@@ -37367,7 +37367,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-21T14:34:22+00:00",
+    "generated_at": "2026-12-21T14:42:44+00:00",
     "items": [
       {
         "action": "implement",
@@ -37379,98 +37379,29 @@
         "title": "Simplify API contract vertically: Threads, Queue and ordering"
       },
       {
+        "action": "review-findings",
+        "lane": 3,
+        "priority": 0,
+        "rank": 2,
+        "stage": "factory:changes-requested",
+        "target": "pr:7702",
+        "title": "Keep Library results tied to their cursor when opening a source"
+      },
+      {
         "action": "review",
         "lane": 3,
-        "priority": 2,
-        "rank": 2,
+        "priority": 0,
+        "rank": 3,
         "stage": "factory:review",
-        "target": "pr:7672",
-        "title": "feat(releases): normalize provenance into typed tables with dual write (#7645)"
+        "target": "pr:7707",
+        "title": "Fix Roll eligible-ids 304 by keeping the handler pool-version ETag"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-21T14:39:30Z",
+    "generated_at": "2026-12-21T14:47:53Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1797862260,
-          "buckets": {
-            "reader": 155,
-            "workflow": 34
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4584,
-            "reset": 1797864706
-          },
-          "cache_hits": 0,
-          "github": 189,
-          "label": "dispatch roster",
-          "paginated": 51,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              36
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              33
-            ],
-            [
-              "api GET repos/R/issues",
-              26
-            ],
-            [
-              "api GET rate_limit",
-              22
-            ],
-            [
-              "api GET repos/R/issues/N/dependencies/blocked_by",
-              18
-            ]
-          ],
-          "writes": 5
-        },
-        {
-          "at": 1797862325,
-          "buckets": {
-            "reader": 128,
-            "workflow": 34
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4581,
-            "reset": 1797864706
-          },
-          "cache_hits": 0,
-          "github": 162,
-          "label": "dispatch roster",
-          "paginated": 42,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              27
-            ],
-            [
-              "api GET repos/R/issues",
-              26
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              24
-            ],
-            [
-              "api GET rate_limit",
-              22
-            ],
-            [
-              "api GET repos/R/issues/N/dependencies/blocked_by",
-              18
-            ]
-          ],
-          "writes": 5
-        },
         {
           "at": 1797862446,
           "buckets": {
@@ -37856,6 +37787,84 @@
             ],
             [
               "api GET repos/R/issues/N/dependencies/blocked_by",
+              10
+            ]
+          ],
+          "writes": 5
+        },
+        {
+          "at": 1797864103,
+          "buckets": {
+            "reader": 116,
+            "workflow": 38
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3804,
+            "reset": 1797864706
+          },
+          "cache_hits": 2,
+          "github": 154,
+          "label": "dispatch roster",
+          "paginated": 35,
+          "top": [
+            [
+              "api GET repos/R/issues/N",
+              29
+            ],
+            [
+              "api GET repos/R/issues",
+              23
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              20
+            ],
+            [
+              "api GET rate_limit",
+              18
+            ],
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              12
+            ]
+          ],
+          "writes": 7
+        },
+        {
+          "at": 1797864167,
+          "buckets": {
+            "reader": 101,
+            "workflow": 31
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3783,
+            "reset": 1797864706
+          },
+          "cache_hits": 3,
+          "github": 132,
+          "label": "dispatch roster",
+          "paginated": 30,
+          "top": [
+            [
+              "api GET repos/R/issues/N",
+              29
+            ],
+            [
+              "api GET repos/R/issues",
+              20
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              17
+            ],
+            [
+              "api GET rate_limit",
+              15
+            ],
+            [
+              "gh pr checks",
               10
             ]
           ],
