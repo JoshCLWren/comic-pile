@@ -62,7 +62,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(credit).toContainText('Creator A')
     expect(pages).toEqual([null])
 
-    const next = wall.getByTestId('showcase-next')
+    // #7536 replaced the prev/pause/next trio with one labelled browse control.
+    const next = wall.getByTestId('showcase-browse')
     await next.click()
     await expect(credit).toContainText('Creator B')
     await next.click()
