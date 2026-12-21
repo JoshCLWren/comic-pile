@@ -120,7 +120,18 @@ test('#7628 a cancelled pick never restores after signing in again', async ({ pa
 
   // Signing out and in starts from the server's current offer: the record is
   // discarded and the cancelled pick never becomes the session state.
-  await page.getByRole('button', { name: 'Log out', exact: true }).click()
+  // The desktop sidebar is hidden at phone width, where the only sign-out
+  // path is the bottom "More" tray and its action is labelled "Sign out"
+  // (Navigation.tsx); both widths must complete the real logout before re-login.
+  const desktopNav = page.getByRole('navigation', { name: 'Desktop navigation' })
+  if (await desktopNav.isVisible()) {
+    await desktopNav.getByRole('button', { name: 'Log out', exact: true }).click()
+  } else {
+    await page.getByRole('navigation', { name: 'Mobile navigation' })
+      .getByRole('button', { name: 'More pages' }).click()
+    await page.getByRole('navigation', { name: 'More pages' })
+      .getByRole('button', { name: 'Sign out' }).click()
+  }
   await page.getByLabel('Username', { exact: true }).fill('reader')
   await page.getByLabel('Password', { exact: true }).fill('password')
   await page.getByRole('button', { name: 'Sign In', exact: true }).click()
