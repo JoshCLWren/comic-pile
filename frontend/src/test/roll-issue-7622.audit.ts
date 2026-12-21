@@ -140,6 +140,7 @@ for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport)
     await bootScenario(page, { token: expiredToken(), hint: true, refreshStatus: 401 })
     const traffic = recordAuthTraffic(page)
+    await page.clock.install()
 
     await page.goto('/glossary', { waitUntil: 'domcontentloaded' })
 
@@ -147,20 +148,9 @@ for (const viewport of VIEWPORTS) {
     expect(traffic.requests).toEqual(['POST /api/v2/auth/refresh'])
     expect(traffic.statuses).toEqual([401])
 
-    // Terminal means no retry. Instead of sleeping a fixed second, wait for
-    // the auth request that a retry would emit, bounded: a retry resolves the
-    // wait and fails immediately, while absence is proven by the timeout.
-    const retried = await page
-      .waitForEvent('request', {
-        predicate: request => new URL(request.url()).pathname.startsWith('/api/v2/auth/'),
-        timeout: 1000,
-      })
-      .then(() => true)
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name === 'TimeoutError') return false
-        throw error
-      })
-    expect(retried, 'a terminal refresh must not retry').toBe(false)
+    // Terminal means no retry during the full 30-second recovery window.
+    await page.clock.fastForward(30_000)
+    await expect(page.getByRole('heading', { name: /welcome back|welcome to comic pile/i })).toBeVisible()
     expect(traffic.requests).toEqual(['POST /api/v2/auth/refresh'])
   })
 }

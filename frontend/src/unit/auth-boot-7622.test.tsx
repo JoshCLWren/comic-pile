@@ -157,8 +157,10 @@ describe('auth boot request counts (#7622)', () => {
     setSessionHint(true)
     refreshResponder = rejected
 
+    vi.useFakeTimers()
     renderProvider()
-    await waitFor(() => expect(auth?.authState.status).toBe('unauthenticated'))
+    await act(async () => { await vi.runAllTimersAsync() })
+    expect(auth?.authState.status).toBe('unauthenticated')
 
     expect(refreshCalls()).toHaveLength(1)
     expect(meCalls()).toEqual([])
@@ -171,7 +173,6 @@ describe('auth boot request counts (#7622)', () => {
 
     // No automatic retry exists for a terminal refresh: 30 simulated seconds
     // must not produce another auth call.
-    vi.useFakeTimers()
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
     expect(refreshCalls()).toHaveLength(1)
     expect(meCalls()).toEqual([])
