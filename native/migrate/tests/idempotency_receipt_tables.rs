@@ -4,6 +4,7 @@
 //! exactly what both `response_json` columns held (including list order and the
 //! nullable issue/thread ids), a replay copies nothing twice, malformed JSON
 //! aborts the migration before anything is copied, and the real FKs cascade.
+//! The malformed-JSON refusal cases live in `idempotency_receipt_refusals.rs`.
 //!
 //! Fixtures cover every key and type variant in the issue inventory plus the
 //! odd ones: NULL cbl payload, a whole custom_cbl_lists object, a legacy
@@ -13,115 +14,17 @@
 //! Each test creates and drops its own scratch database on the local
 //! disposable server named by `MIGRATE_TEST_DATABASE_URL`.
 
-use comicpile_migrate::connect;
-use std::sync::atomic::{AtomicU32, Ordering};
 use tokio_postgres::Client;
 
 #[path = "support/local_server.rs"]
 mod local_server;
+#[path = "support/receipt_migrations.rs"]
+mod receipt_migrations;
+#[path = "support/receipt_scratch.rs"]
+mod receipt_scratch;
 
-static NEXT: AtomicU32 = AtomicU32::new(0);
-
-fn admin_url() -> String {
-    let url = std::env::var("MIGRATE_TEST_DATABASE_URL")
-        .expect("MIGRATE_TEST_DATABASE_URL is required for migration runner tests");
-    local_server::assert_local_server(&url);
-    url
-}
-
-fn with_database(url: &str, database: &str) -> String {
-    let (head, tail) = url.rsplit_once('/').expect("URL has a database path");
-    format!(
-        "{head}/{database}{}",
-        tail.find('?').map_or("", |index| &tail[index..])
-    )
-}
-
-struct Scratch {
-    name: String,
-    url: String,
-}
-
-impl Scratch {
-    async fn create() -> Scratch {
-        let name = format!(
-            "migrate_test_receipts_{}_{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::SeqCst)
-        );
-        let admin = connect(&admin_url()).await.unwrap();
-        admin
-            .batch_execute(&format!("CREATE DATABASE {name}"))
-            .await
-            .unwrap();
-        let url = with_database(&admin_url(), &name);
-        Scratch { name, url }
-    }
-
-    async fn client(&self) -> Client {
-        connect(&self.url).await.unwrap()
-    }
-
-    async fn drop_database(self) {
-        let admin = connect(&admin_url()).await.unwrap();
-        admin
-            .batch_execute(&format!("DROP DATABASE {} WITH (FORCE)", self.name))
-            .await
-            .unwrap();
-    }
-}
-
-/// The repository's real migrations, sorted the way the runner applies them,
-/// as `(version, filename stem, SQL)`.
-fn real_migrations() -> Vec<(i32, String, String)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    let mut migrations: Vec<(i32, String, String)> = std::fs::read_dir(&dir)
-        .unwrap_or_else(|error| panic!("read migrations directory {}: {error}", dir.display()))
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|extension| extension == "sql"))
-        .map(|path| {
-            let stem = path.file_stem().unwrap().to_str().unwrap().to_string();
-            let (prefix, _) = stem
-                .split_once("__")
-                .unwrap_or_else(|| panic!("invalid migration filename: {}", path.display()));
-            let version: i32 = prefix
-                .get(1..)
-                .unwrap_or_else(|| panic!("invalid migration prefix: {}", path.display()))
-                .parse()
-                .unwrap_or_else(|_| panic!("invalid migration version: {}", path.display()));
-            (version, stem, std::fs::read_to_string(&path).unwrap())
-        })
-        .collect();
-    migrations.sort_by_key(|(version, _, _)| *version);
-    migrations
-}
-
-/// Version of the #7648 migration under test.
-fn target_version(migrations: &[(i32, String, String)]) -> i32 {
-    migrations
-        .iter()
-        .find(|(_, name, _)| name.ends_with("__idempotency_receipt_tables"))
-        .map(|(version, _, _)| *version)
-        .expect("the #7648 idempotency receipt migration exists")
-}
-
-/// Refinery migrations, optionally excluding one version.
-fn refinery_migrations(
-    migrations: &[(i32, String, String)],
-    exclude: Option<i32>,
-) -> Vec<refinery::Migration> {
-    migrations
-        .iter()
-        .filter(|(version, _, _)| Some(*version) != exclude)
-        .map(|(_, name, sql)| refinery::Migration::unapplied(name, sql).unwrap())
-        .collect()
-}
-
-async fn run_migrations(client: &mut Client, migrations: &[refinery::Migration]) {
-    let mut runner = refinery::Runner::new(migrations);
-    runner.set_migration_table_name("public.refinery_schema_history");
-    runner.run_async(client).await.unwrap();
-}
+use receipt_migrations::{real_migrations, refinery_migrations, run_migrations, target_version};
+use receipt_scratch::Scratch;
 
 async fn count(client: &Client, table: &str) -> i64 {
     client
@@ -260,73 +163,6 @@ async fn seed_cbl_receipts(client: &Client) {
         )
         .await
         .unwrap();
-}
-
-/// Malformed seeds run before the target migration; each must refuse it.
-async fn seed_malformed_base(client: &Client) {
-    client
-        .batch_execute(
-            r#"
-            INSERT INTO public.users (id, username, created_at)
-            VALUES (764800, 'receipt-owner', NOW());
-            INSERT INTO public.cbl_sources
-              (id, repository, revision_sha, synced_at, created_at, updated_at)
-            VALUES (764830, 'fixture/receipts', 'rev-receipts', NOW(), NOW(), NOW());
-            INSERT INTO public.cbl_source_lists
-              (id, source_id, source_path, name, declared_issue_count, content_hash,
-               revision_sha, active, created_at, updated_at)
-            VALUES (764831, 764830, 'Fixture/Bad.cbl', 'Bad', 1, 'hash', 'rev', TRUE, NOW(), NOW());
-            "#,
-        )
-        .await
-        .unwrap();
-}
-
-/// One malformed payload per scratch database: the migration raises with its
-/// own message and the transaction rolls back, so no partial copy exists.
-async fn assert_malformed_raises(label: &str, seed_sql: &str, payload: &str) {
-    let migrations = real_migrations();
-    let version = target_version(&migrations);
-    let prior = refinery_migrations(&migrations, Some(version));
-    let all = refinery_migrations(&migrations, None);
-
-    let db = Scratch::create().await;
-    let mut client = db.client().await;
-    run_migrations(&mut client, &prior).await;
-    seed_malformed_base(&client).await;
-    client.execute(seed_sql, &[&payload]).await.unwrap();
-
-    let mut runner = refinery::Runner::new(&all);
-    runner.set_migration_table_name("public.refinery_schema_history");
-    let error = runner.run_async(&mut client).await.unwrap_err();
-    let message = error.to_string();
-    assert!(
-        message.contains("idempotency receipt normalization refused"),
-        "{label}: expected the #7648 refusal, got {message}"
-    );
-
-    for table in [
-        "catalog_commit_receipt_series",
-        "catalog_commit_receipt_issues",
-        "cbl_adoption_receipt_positions",
-        "cbl_adoption_receipt_overlap_decisions",
-    ] {
-        let exists: bool = client
-            .query_one(
-                &format!("SELECT to_regclass('public.{table}') IS NOT NULL"),
-                &[],
-            )
-            .await
-            .unwrap()
-            .get(0);
-        assert!(
-            !exists,
-            "{label}: the failed migration must not leave {table} behind"
-        );
-    }
-
-    drop(client);
-    db.drop_database().await;
 }
 
 async fn assert_round_trip(client: &Client) {
@@ -594,47 +430,4 @@ async fn receipt_tables_backfill_round_trip_replay_and_cascade() {
 
     drop(client);
     db.drop_database().await;
-}
-
-#[tokio::test]
-async fn catalog_issue_id_outside_the_pinned_shape_aborts_the_migration() {
-    assert_malformed_raises(
-        "bad issue id",
-        "INSERT INTO public.catalog_commit_receipts
-           (id, user_id, idempotency_key, endpoint, request_fingerprint,
-            response_json, created_at, updated_at)
-         VALUES (764850, 764800, 'bad', 'catalog_series_mapping_commit', 'fp',
-                 $1::text::json, NOW(), NOW())",
-        r#"{"confirmed_issue_ids": ["not-an-id"]}"#,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn catalog_series_mapping_without_identity_aborts_the_migration() {
-    assert_malformed_raises(
-        "orphan series",
-        "INSERT INTO public.catalog_commit_receipts
-           (id, user_id, idempotency_key, endpoint, request_fingerprint,
-            response_json, created_at, updated_at)
-         VALUES (764850, 764800, 'bad', 'catalog_series_mapping_commit', 'fp',
-                 $1::text::json, NOW(), NOW())",
-        r#"{"series_mapping": {"provider": "comicvine",
-             "external_id": "missing-series", "status": "confirmed",
-             "evidence_source": "user_series_confirmation"}}"#,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cbl_overlap_decision_outside_the_pinned_shape_aborts_the_migration() {
-    assert_malformed_raises(
-        "bad overlap",
-        "INSERT INTO public.cbl_adoption_receipts
-           (id, user_id, cbl_source_list_id, request_fingerprint, created_at,
-            response_json)
-         VALUES (764860, 764800, 764831, 'fp', NOW(), $1::text::jsonb)",
-        r#"{"overlap_decisions": [{"overlap_id": "ov-1"}]}"#,
-    )
-    .await;
 }
