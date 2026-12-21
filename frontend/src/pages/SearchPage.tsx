@@ -62,14 +62,16 @@ export default function SearchPage() {
 
   const activeThreads = useQuery({
     queryKey: queryKeys.search.threads('active', searchTerm),
-    queryFn: () => threadsApi.list({ search: searchTerm, page_size: RESULT_LIMIT }),
+    queryFn: ({ signal }) =>
+      threadsApi.list({ search: searchTerm, page_size: RESULT_LIMIT }, null, { signal }),
     enabled,
     staleTime: 30_000,
   })
 
   const completedThreads = useQuery({
     queryKey: queryKeys.search.threads('completed', searchTerm),
-    queryFn: () => threadsApi.listCompleted(searchTerm, 'title', null, RESULT_LIMIT),
+    queryFn: ({ signal }) =>
+      threadsApi.listCompleted(searchTerm, 'title', null, RESULT_LIMIT, { signal }),
     enabled,
     staleTime: 30_000,
   })
