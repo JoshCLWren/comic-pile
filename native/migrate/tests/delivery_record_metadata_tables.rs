@@ -49,6 +49,19 @@ fn migration_sql() -> String {
     panic!("delivery record metadata migration is missing");
 }
 
+/// The server's own message: `Display` for a database error is the opaque
+/// `db error`, and the raised text only exists on the `DbError` in the source
+/// chain (the same reason the runner walks it, #6570).
+fn error_chain_message(error: &tokio_postgres::Error) -> String {
+    let mut message = error.to_string();
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        message.push_str(&format!(": {cause}"));
+        source = std::error::Error::source(cause);
+    }
+    message
+}
+
 struct Scratch {
     name: String,
     url: String,
@@ -291,7 +304,7 @@ INSERT INTO public.delivery_records (id, metadata_json) VALUES
         .await
         .expect_err("unrepresentable metadata blocks the migration");
     client.batch_execute("ROLLBACK").await.unwrap();
-    let message = format!("{error}");
+    let message = error_chain_message(&error);
     assert!(
         message.contains("delivery metadata normalization"),
         "{message}"
