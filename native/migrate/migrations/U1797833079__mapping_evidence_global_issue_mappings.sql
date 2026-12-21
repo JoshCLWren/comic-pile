@@ -41,6 +41,12 @@
 -- stops the migration with a report by key, so a deploy cannot lose data
 -- silently. At run time the same write keeps the value in
 -- `mapping_evidence_repairs` and never fails the user's write.
+--
+-- `confirmed_mapping`, `prior_global_mapping_id` and `prior_link` are legacy
+-- provenance keys with no typed column. They are not dropped: the writer keeps
+-- their exact JSON in `mapping_evidence_repairs` and the read path returns it,
+-- so the backfill reports how many it kept instead of stopping. Any other
+-- unparsed key still stops the deploy.
 
 ALTER TABLE public.mapping_evidence ADD COLUMN proof TEXT;
 
@@ -444,12 +450,14 @@ CREATE TRIGGER tr_global_comicvine_issue_mappings_evidence
     AFTER INSERT OR UPDATE OF evidence_json ON public.global_comicvine_issue_mappings
     FOR EACH ROW EXECUTE FUNCTION public.mapping_evidence_global_issue_mapping_trigger();
 
--- Backfill. Strict: any value that does not fit stops the migration with a
--- report by key, and nothing is copied.
+-- Backfill. Strict: any value that does not fit (except the legacy provenance
+-- keys kept in repairs) stops the migration with a report by key, and nothing
+-- is copied.
 DO $$
 DECLARE
     unparsed_total INTEGER;
     report TEXT;
+    legacy_total INTEGER;
     copied INTEGER;
     confirmed INTEGER;
     dangling INTEGER;
@@ -457,10 +465,17 @@ BEGIN
     PERFORM public.mapping_evidence_sync_global_issue_mapping(m.id, m.evidence_json)
     FROM public.global_comicvine_issue_mappings m;
 
-    SELECT COALESCE(sum(n), 0), string_agg(field || '=' || n, ', ' ORDER BY field)
-    INTO unparsed_total, report
+    -- `legacy` marks the provenance keys documented in the header: they have
+    -- no typed column, and the read path returns their exact JSON from
+    -- repairs, so they are counted separately instead of stopping the deploy.
+    SELECT COALESCE(sum(n) FILTER (WHERE NOT legacy), 0),
+           string_agg(field || '=' || n, ', ' ORDER BY field)
+               FILTER (WHERE NOT legacy),
+           COALESCE(sum(n) FILTER (WHERE legacy), 0)
+    INTO unparsed_total, report, legacy_total
     FROM (
-        SELECT r.field, count(*) AS n
+        SELECT r.field, count(*) AS n,
+               r.field IN ('confirmed_mapping', 'prior_global_mapping_id', 'prior_link') AS legacy
         FROM public.mapping_evidence_repairs r
         JOIN public.mapping_evidence e ON e.id = r.evidence_id
         WHERE e.global_issue_mapping_id IS NOT NULL AND r.repair_tag = 'unparsed'
@@ -479,7 +494,7 @@ BEGIN
     WHERE e.global_issue_mapping_id IS NOT NULL
       AND r.repair_tag = 'dangling'
       AND r.field = 'confirmed_issue_mapping_ids';
-    RAISE NOTICE 'public.mapping_evidence global issue backfill: % global issue mapping rows copied, % confirmed issue mapping links, % dangling confirmation ids kept as repairs',
-        copied, confirmed, dangling;
+    RAISE NOTICE 'public.mapping_evidence global issue backfill: % global issue mapping rows copied, % confirmed issue mapping links, % dangling confirmation ids kept as repairs, % legacy provenance values kept as repairs',
+        copied, confirmed, dangling, legacy_total;
 END
 $$;
