@@ -1,3 +1,4 @@
+import { useLikedThreshold } from '../../hooks/useLikedThreshold'
 import { useReaderContext } from '../../hooks/useReaderContext'
 import { useReadingBoundaries } from '../../hooks/useReadingBoundaries'
 import type { ReadingBoundaryExplanation } from '../../services/api-reading-boundaries'
@@ -116,6 +117,9 @@ export function useRatingView({
   rerollInFlight = false,
   ratingViewTopRef,
 }: UseRatingViewParams): RatingViewData {
+  // The predicted die only shows inside the rating panel, so the read waits for
+  // it instead of joining Roll's mount set (#4276).
+  const likedThreshold = useLikedThreshold({ enabled: state.activeRatingThread != null })
   const {
     activeRatingThread,
     rolledResult,
@@ -133,7 +137,7 @@ export function useRatingView({
     error: readerContextError,
   } = useReaderContext(ratingIssueId, readerContextRequested)
 
-  const predictedDie = computePredictedDie(currentDie, ratingValue)
+  const predictedDie = computePredictedDie(currentDie, ratingValue, likedThreshold)
 
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
 
