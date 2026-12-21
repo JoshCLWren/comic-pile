@@ -97,16 +97,18 @@ pub(crate) async fn discard_unstarted_adoption(
         ));
     }
 
-    let receipt_row = tx
+    // The source link mirrors the committed selections (#7648), so creation
+    // evidence no longer has to be read back out of the receipt JSON.
+    let selections_row = tx
         .query_opt(
-            "SELECT response_json
-             FROM cbl_adoption_receipts
+            "SELECT selections_json
+             FROM custom_cbl_source_links
              WHERE user_id = $1 AND cbl_source_list_id = $2",
             &[&user_id, &generation.source_list_id],
         )
         .await
         .map_err(db::query_error)?;
-    let created = parse_created_artifacts(receipt_row.and_then(|row| row.get(0)));
+    let created = parse_created_artifacts(selections_row.and_then(|row| row.get(0)));
     let created_issue_ids = normalize_ids(created.issue_ids);
     let created_thread_ids = normalize_ids(created.thread_ids);
 

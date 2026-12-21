@@ -85,14 +85,17 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
         .get(0);
     conn.execute(
         "INSERT INTO custom_cbl_source_links \
-             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, NOW(), NOW())",
+             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, selections_json, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())",
         &[
             &ctx.user_id,
             &list_id,
             &source_list_id,
             &format!("{prefix}-rev"),
             &format!("{prefix}-hash"),
+            // The live source link mirrors the committed selections; discard
+            // reads creation evidence from here (#7648).
+            &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
         ],
     )
     .await
@@ -259,14 +262,17 @@ pub async fn seed_personal_adoption_for(ctx: &CtxRef<'_>, prefix: &str) -> Adopt
         .get(0);
     conn.execute(
         "INSERT INTO custom_cbl_source_links \
-             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, NOW(), NOW())",
+             (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, selections_json, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())",
         &[
             &ctx.user_id,
             &list_id,
             &source_list_id,
             &format!("{prefix}-rev"),
             &format!("{prefix}-hash"),
+            // The live source link mirrors the committed selections; discard
+            // reads creation evidence from here (#7648).
+            &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
         ],
     )
     .await
