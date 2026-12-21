@@ -331,7 +331,11 @@ BEGIN
     END IF;
 
     -- Overlap decisions: pairs of distinct, existing external identities.
-    WITH overlaps AS (
+    -- Each check is a plain SELECT ... INTO over one aliased subquery: a bare
+    -- CTE before INTO is not a query PL/pgSQL can assign from, and OVERLAPS is
+    -- a reserved word, so neither can be a CTE name here.
+    SELECT count(*) INTO invalid_overlaps
+    FROM (
         SELECT s.id AS snapshot_id, state.side, decision.value AS payload
         FROM public.custom_cbl_replacement_snapshots AS s
         CROSS JOIN LATERAL (VALUES ('before', s.before_state_json),
@@ -343,9 +347,7 @@ BEGIN
                 ELSE '[]'::jsonb
             END
         ) AS decision(value)
-    )
-    SELECT count(*) INTO invalid_overlaps
-    FROM overlaps
+    ) AS overlap_rows
     WHERE jsonb_typeof(payload) IS DISTINCT FROM 'object'
        OR jsonb_typeof(payload -> 'continuing_external_identity_id') IS DISTINCT FROM 'number'
        OR jsonb_typeof(payload -> 'waiting_external_identity_id') IS DISTINCT FROM 'number'
@@ -360,7 +362,8 @@ BEGIN
             invalid_overlaps;
     END IF;
 
-    WITH overlaps AS (
+    SELECT count(*) INTO missing_overlap_identities
+    FROM (
         SELECT s.id AS snapshot_id, state.side, decision.value AS payload
         FROM public.custom_cbl_replacement_snapshots AS s
         CROSS JOIN LATERAL (VALUES ('before', s.before_state_json),
@@ -372,9 +375,7 @@ BEGIN
                 ELSE '[]'::jsonb
             END
         ) AS decision(value)
-    )
-    SELECT count(*) INTO missing_overlap_identities
-    FROM overlaps
+    ) AS overlap_rows
     WHERE NOT EXISTS (
             SELECT 1 FROM public.external_identities AS ei
             WHERE ei.id = (payload ->> 'continuing_external_identity_id')::integer
@@ -390,22 +391,22 @@ BEGIN
             missing_overlap_identities;
     END IF;
 
-    WITH overlaps AS (
-        SELECT s.id AS snapshot_id, state.side, decision.value AS payload
-        FROM public.custom_cbl_replacement_snapshots AS s
-        CROSS JOIN LATERAL (VALUES ('before', s.before_state_json),
-                                   ('after', s.after_state_json)) AS state(side, payload)
-        CROSS JOIN LATERAL jsonb_array_elements(
-            CASE
-                WHEN jsonb_typeof(state.payload -> 'overlap_decisions') = 'array'
-                    THEN state.payload -> 'overlap_decisions'
-                ELSE '[]'::jsonb
-            END
-        ) AS decision(value)
-    )
     SELECT count(*) INTO duplicate_overlap_pairs
     FROM (
-        SELECT 1 FROM overlaps
+        SELECT 1
+        FROM (
+            SELECT s.id AS snapshot_id, state.side, decision.value AS payload
+            FROM public.custom_cbl_replacement_snapshots AS s
+            CROSS JOIN LATERAL (VALUES ('before', s.before_state_json),
+                                       ('after', s.after_state_json)) AS state(side, payload)
+            CROSS JOIN LATERAL jsonb_array_elements(
+                CASE
+                    WHEN jsonb_typeof(state.payload -> 'overlap_decisions') = 'array'
+                        THEN state.payload -> 'overlap_decisions'
+                    ELSE '[]'::jsonb
+                END
+            ) AS decision(value)
+        ) AS overlap_rows
         GROUP BY snapshot_id, side,
                  payload ->> 'continuing_external_identity_id',
                  payload ->> 'waiting_external_identity_id'
