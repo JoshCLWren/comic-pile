@@ -86,7 +86,7 @@ test.describe('Rate Back control placement (#6671)', () => {
 
     // Exactly one Back control is exposed at 375 px: role queries skip the
     // display:none header copy, and the stage copy is the live action.
-    await expect(page.getByRole('button', { name: 'Back to queue' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Go to queue' })).toHaveCount(1)
     await expect(headerBack).toBeHidden()
     await expect(coverBack).toBeVisible()
 
@@ -139,7 +139,7 @@ test.describe('Rate Back control placement (#6671)', () => {
     const coverBack = page.getByTestId('roll-rate-back-to-queue')
     await expect(headerBack).toBeVisible()
     await expect(coverBack).toBeHidden()
-    await expect(page.getByRole('button', { name: 'Back to queue' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Go to queue' })).toHaveCount(1)
 
     // The header action never touched the artwork rectangle (#6638 contract).
     const geometry = await artworkGeometry(page)
@@ -176,7 +176,7 @@ test.describe('Rate Back control placement (#6671)', () => {
     // Manual (non-winning) Rate is untouched: no cover copy of the action and
     // exactly one exposed control, still the header's.
     await expect(page.getByTestId('roll-rate-back-to-queue')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Back to queue' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Go to queue' })).toHaveCount(1)
     await expect(page.getByTestId('roll-back-to-queue')).toBeVisible()
   })
 })

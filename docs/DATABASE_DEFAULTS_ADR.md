@@ -177,7 +177,7 @@ There is no numeric time budget. The gate is the plan shape, not milliseconds
 
 **Why.** A seq scan is invisible on a test fixture and fatal at production
 size. The unindexed predicates already visible in code include
-`sessions.pending_issue_id` / `pending_thread_id` (`reading_session.rs:181`),
+`sessions.pending_issue_id` / `pending_thread_id` (`reading_session_write.rs:26`),
 `reading_order_items.reading_order_id` (`reading_orders.rs:56,64,66`;
 `thread_ordering.rs:859,874`), `events.issue_id` / `thread_id` (`activity.rs`),
 and `threads.next_unread_issue_id` (`thread_issues.rs:597`).
@@ -365,7 +365,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 29 | `release_sync_runs.failures` | jsonb | Payload | Run report |
 | 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report |
 | 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:593-618`); dual-written beside the typed `release_provenance` tables (#7645) until the drop issue (#7656-7662) |
-| 32 | `sessions.snoozed_thread_ids` | json | **Violation** | Thread-id list parsed into `Vec<i32>` (`reading_session.rs:55,142`; `roll_offer.rs:43,297`) - #7595 |
+| 32 | `sessions.snoozed_thread_ids` | json | **Violation** | Thread-id list parsed into `Vec<i32>` (`roll_resources.rs:298`; `roll_offer.rs:43,297`) - #7595 |
 | 33 | `snapshots.session_state` | json | Borderline | Undo restore payload (`undo_apply.rs:372-401`) |
 | 34 | `snapshots.thread_states` | json | Borderline | Undo restore keyed by thread id (`native/roll-service/src/undo_apply/sessionless.rs:20-101`) |
 | 35 | `threads.manual_creator_credits` | json | Borderline | Credit array read/written whole (`threads.rs:648,732`) - #7586 plans a table |

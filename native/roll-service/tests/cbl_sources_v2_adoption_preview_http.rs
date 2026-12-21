@@ -129,7 +129,6 @@ async fn row_counts(state: &Arc<AppState>) -> Value {
                     (SELECT count(*) FROM cbl_adoption_receipts),
                     (SELECT count(*) FROM threads),
                     (SELECT count(*) FROM issues),
-                    (SELECT count(*) FROM sessions),
                     (SELECT count(*) FROM snapshots),
                     (SELECT count(*) FROM collection_exclusions)",
             &[],
@@ -143,9 +142,8 @@ async fn row_counts(state: &Arc<AppState>) -> Value {
         "cbl_adoption_receipts": row.get::<_, i64>(3),
         "threads": row.get::<_, i64>(4),
         "issues": row.get::<_, i64>(5),
-        "sessions": row.get::<_, i64>(6),
-        "snapshots": row.get::<_, i64>(7),
-        "collection_exclusions": row.get::<_, i64>(8),
+        "snapshots": row.get::<_, i64>(6),
+        "collection_exclusions": row.get::<_, i64>(7),
     })
 }
 
