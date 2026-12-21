@@ -343,7 +343,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 7 | `custom_cbl_replacement_snapshots.undo_response_json` | jsonb | Payload | Stored undo response, read whole |
 | 8 | `custom_cbl_source_links.overlap_decisions_json` | jsonb | Payload | Read whole (`native/roll-service/src/global_cbl/adoption.rs:41`) |
 | 9 | `custom_cbl_source_links.selections_json` | jsonb | **Violation** | `selections_json -> 'adopted_issue_ids'` (`native/roll-service/src/issue_identity_cbl_reading_graph_preview/source_update.rs:19`) |
-| 10 | `delivery_records.metadata_json` | json | Payload | No relational reader found |
+| 10 | `delivery_records.metadata_json` | json | Payload | No relational reader found; entries copied into `delivery_record_metadata` (#7653), column drops in #7662 |
 | 11 | `events.context` | json | **Violation** | Joined/filtered by key (`activity.rs:352-373`, `undo_apply.rs:458-460`); expression unique index `V1:3294` - #7602 |
 | 12 | `events.recommendation_context` | json | Borderline | Selected whole, projected in Rust (`recommendation_explanation.rs:345,396`) |
 | 13 | `events.rolling_recommendation_context` | json | Payload | No relational reader found |
