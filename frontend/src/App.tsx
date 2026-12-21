@@ -17,6 +17,8 @@ import type { ComponentRouteDeclaration, RouteDeclaration } from './routes/route
 import Seo from './seo/Seo'
 import { useRoutePrefetch } from './hooks/useRoutePrefetch'
 import Navigation from './components/Navigation'
+import LoadingSpinner from './components/LoadingSpinner'
+import { RollLoading } from './pages/RollPage/components/RollPageFallbacks'
 import type { BugReportReceipt, ReportType } from './components/BugReportModal'
 import ResumeRecovery from './components/ResumeRecovery'
 import {
@@ -442,11 +444,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { authState } = useAuth()
   const location = useLocation()
-  
-  if (authState.isLoading) {
-    return <div className="flex min-h-screen items-center justify-center text-center text-[var(--theme-text-dim)]" data-app-shell-ready>Checking authentication...</div>
-  }
-  
+
+  // A pending probe is not a signed-out reader: the pending layout in
+  // `declaredRouteElement` already paints the normal app frame (#7685).
   if (authState.status === 'unauthenticated') {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
@@ -496,10 +496,6 @@ function ParamRedirect({ to }: { to: string }) {
 function RootRoute({ onBugReportSubmit, route, children }: { onBugReportSubmit: BugReportSubmit; route: ComponentRouteDeclaration; children: ReactNode }) {
   const { authState } = useAuth()
   const GuestPage = route.guestKey ? routedComponent(route.guestKey) : null
-
-  if (authState.isLoading) {
-    return <div className="flex min-h-screen items-center justify-center text-center text-[var(--theme-text-dim)]" data-app-shell-ready>Checking authentication...</div>
-  }
 
   // Only a definitively unauthenticated visitor sees the logged-out landing page.
   // Degraded states (service_unavailable/network_error) must keep the authenticated
@@ -551,7 +547,7 @@ function RouteChunkPrefetcher({ enabled }: { enabled: boolean }) {
 function declaredRouteElement(
   route: RouteDeclaration,
   submit: BugReportSubmit,
-  isAuthenticated: boolean,
+  authState: AuthState,
   ServiceUnavailableWrapper: ComponentType<{ children: ReactNode }>,
   rollPage?: ReactNode,
 ): ReactNode {
@@ -562,6 +558,32 @@ function declaredRouteElement(
   }
 
   const Page = routedComponent(route.key)
+  const isAuthenticated = authState.status === 'authenticated'
+
+  // The session probe is still pending: paint the normal signed-in frame with
+  // the page's own loading surface. A bare auth message - or the public layout
+  // chosen by treating "checking" as signed out - read as signed out on a cold
+  // open (#7685). Public credential pages keep their guest-first pending screen.
+  if (authState.isLoading) {
+    switch (route.layout) {
+      case 'root':
+        return (
+          <AuthenticatedLayout wide roll onBugReportSubmit={submit}>
+            {rollPage ?? <RollLoading isRetrying={false} onRetry={() => undefined} />}
+          </AuthenticatedLayout>
+        )
+      case 'demo':
+        // DemoRollPage paints its own seeding skeleton until the answer
+        // arrives, so its guest sign-in CTA cannot flash at a signed-in reader.
+        return <AuthenticatedLayout onBugReportSubmit={submit}><Page /></AuthenticatedLayout>
+      case 'private':
+        return <AuthenticatedLayout onBugReportSubmit={submit}><LoadingSpinner /></AuthenticatedLayout>
+      case 'public':
+      case 'notFound':
+        break
+    }
+  }
+
   switch (route.layout) {
     case 'root':
       return <RootRoute onBugReportSubmit={submit} route={route}>{rollPage ?? <Page />}</RootRoute>
@@ -608,7 +630,7 @@ function AppRoutes({ rollPage }: { rollPage?: ReactNode } = {}) {
           <Route
             key={route.path}
             path={route.path}
-            element={declaredRouteElement(route, submit, isAuthenticated, ServiceUnavailableWrapper, rollPage)}
+            element={declaredRouteElement(route, submit, authState, ServiceUnavailableWrapper, rollPage)}
           />
         ))}
       </Routes>
