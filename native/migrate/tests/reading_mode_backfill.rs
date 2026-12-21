@@ -336,6 +336,15 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .filter(|migration| migration.version() != BACKFILL && migration.version() < DROP_SESSIONS)
         .cloned()
         .collect();
+    // The full set runs after `prior`, so everything outside it is pending:
+    // the backfill itself plus every migration at or after the dependent
+    // session-storage drop. Derive that from the same directory listing instead
+    // of pinning a list that a later migration renumbers/extends.
+    let pending: Vec<i32> = migrations
+        .iter()
+        .map(|(version, _, _)| *version)
+        .filter(|version| *version == BACKFILL || *version >= DROP_SESSIONS)
+        .collect();
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
@@ -349,8 +358,13 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
 
     // Hold the racing owner's advisory lock in an open transaction, then run
     // the backfill on a second connection: it blocks on the lock. The runner
-    // carries the full migration set so the applied history validates; only
-    // the backfill is pending, so exactly it applies.
+    // carries every migration through the session-storage drop so the
+    // applied history validates and later migrations do not join the run.
+    let through_drop: Vec<Migration> = all
+        .iter()
+        .filter(|migration| migration.version() <= DROP_SESSIONS)
+        .cloned()
+        .collect();
     let racing = client.build_transaction().start().await.unwrap();
     racing
         .execute("SELECT pg_advisory_xact_lock($1::bigint)", &[&7974507i64])
@@ -359,7 +373,7 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
     let racing_client = db.client().await;
     let migration = tokio::spawn(async move {
         let mut client = racing_client;
-        let mut runner = Runner::new(&all);
+        let mut runner = Runner::new(&through_drop);
         runner.set_migration_table_name("public.refinery_schema_history");
         runner.run_async(&mut client).await
     });
@@ -385,9 +399,8 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .map(|migration| migration.version())
         .collect();
     assert_eq!(
-        applied,
-        vec![BACKFILL, DROP_SESSIONS],
-        "only the backfill and the dependent session-storage drop may apply"
+        applied, pending,
+        "only the backfill and migrations at or after the drop may apply"
     );
 
     // The recheck saw the committed writer event: no backfill event for the

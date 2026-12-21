@@ -62,7 +62,6 @@ function HydrationPanel({ metadata }: PanelProps) {
     issueId: 1,
     metadata,
     refetchIntelligence: async () => metadata,
-    enabled: false,
   })
   return (
     <div>
