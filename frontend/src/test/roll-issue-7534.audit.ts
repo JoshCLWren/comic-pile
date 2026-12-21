@@ -3,6 +3,14 @@ import { expect } from '@playwright/test'
 import { test } from './fixtures'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 
+declare global {
+  interface Window {
+    __rollT0?: number
+    __rollT1?: number
+    __rollT2?: number
+  }
+}
+
 const issues = Array.from({ length: 6 }, (_, index) => ({
   issue_id: index + 1,
   issue_number: String(index + 1),
@@ -62,8 +70,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', { timeout: 15000 })
     await page.evaluate(() => { window.__rollT2 = performance.now() })
     const timings = await page.evaluate(() => ({
-      networkMs: window.__rollT1 - window.__rollT0,
-      paintMs: window.__rollT2 - window.__rollT1,
+      networkMs: window.__rollT1! - window.__rollT0!,
+      paintMs: window.__rollT2! - window.__rollT1!,
     }))
     // Injected latency is retained (~2s); the UI paint after the response stays
     // within the interaction budget, measured inside the page.
