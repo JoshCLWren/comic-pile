@@ -22,9 +22,7 @@ interface DemoRollPageProps {
 }
 
 export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
-  const auth = useContext(AuthContext)
-  const signedIn = auth?.isAuthenticated
-  const authPending = auth?.isLoading ?? false
+  const signedIn = useContext(AuthContext)?.isAuthenticated
   const [rating, setRating] = useState(DEFAULT_RATING)
   const [rated, setRated] = useState(false)
 
@@ -35,10 +33,7 @@ export default function DemoRollPage({ api = demoApi }: DemoRollPageProps) {
 
   const ratingFillPct = ((rating - RATING_MIN) / (RATING_MAX - RATING_MIN)) * 100
 
-  // While the session probe is pending the route already shows the signed-in
-  // frame (#7685); this reader's identity is not known yet, so paint the
-  // page's own seeding skeleton rather than guest content with a sign-in CTA.
-  if (isPending || authPending) {
+  if (isPending) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[var(--theme-bg-page)]" data-testid="demo-roll-loading">
         <div className="text-center space-y-3">
