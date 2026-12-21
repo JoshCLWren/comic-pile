@@ -170,9 +170,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             skipAuthRefresh: true,
           })
           let response: AuthUser
-          if (accessToken && isAccessTokenExpired(accessToken)) {
-            // An expired bearer token guarantees a 401 from /auth/me. Refresh
-            // first; a 401 from refresh is terminal in the catch below.
+          if (!accessToken || isAccessTokenExpired(accessToken)) {
+            // A cookie-only session or expired bearer token cannot authorize
+            // /auth/me. Refresh first; a refresh 401 is terminal below.
             await refreshSession({ skipAuthRedirect: true })
             if (generation !== sessionGeneration.current) return
             response = await validate()

@@ -119,6 +119,21 @@ for (const viewport of VIEWPORTS) {
     expect(traffic.statuses).toEqual([200, 200])
   })
 
+  test(`#7622 audit: a cookie-only session refreshes before /auth/me at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await bootScenario(page, { hint: true })
+    const traffic = recordAuthTraffic(page)
+
+    await page.goto('/glossary', { waitUntil: 'domcontentloaded' })
+
+    await expect(page.locator('[data-authenticated-shell]')).toBeVisible()
+    expect(traffic.requests).toEqual([
+      'POST /api/v2/auth/refresh',
+      'GET /api/v2/auth/me',
+    ])
+    expect(traffic.statuses).toEqual([200, 200])
+  })
+
   test(`#7622 audit: a rejected refresh is terminal at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await bootScenario(page, { token: expiredToken(), hint: true, refreshStatus: 401 })

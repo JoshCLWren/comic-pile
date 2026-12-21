@@ -13,6 +13,7 @@ import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestL
  * - cookieless: zero auth requests
  * - signed in: one /auth/me, no refresh
  * - expired access token: one refresh before /auth/me, no 401 probe
+ * - cookie-only session: one refresh before /auth/me, no 401 probe
  * - dead session: exactly one cycle, and no re-entry afterwards
  * - concurrent recovery: one in-flight /auth/me
  */
@@ -128,8 +129,11 @@ describe('auth boot request counts (#7622)', () => {
     expect(auth?.user).toEqual(READER)
   })
 
-  it('refreshes an expired access token before /auth/me instead of paying a 401', async () => {
-    setAccessToken(tokenExpiredSecondsAgo(60))
+  it.each([
+    ['an expired access token', tokenExpiredSecondsAgo(60)],
+    ['a cookie-only session', null],
+  ])('refreshes %s before /auth/me instead of paying a 401', async (_scenario, token) => {
+    setAccessToken(token)
     setSessionHint(true)
 
     renderProvider()
@@ -144,8 +148,11 @@ describe('auth boot request counts (#7622)', () => {
     ).toEqual(['POST /api/v2/auth/refresh', 'GET /api/v2/auth/me'])
   })
 
-  it('treats a 401 from /auth/refresh as terminal: one cycle and no re-entry', async () => {
-    setAccessToken(tokenExpiredSecondsAgo(60))
+  it.each([
+    ['an expired access token', tokenExpiredSecondsAgo(60)],
+    ['a cookie-only session', null],
+  ])('treats a refresh 401 for %s as terminal: one cycle and no re-entry', async (_scenario, token) => {
+    setAccessToken(token)
     setSessionHint(true)
     refreshResponder = rejected
 
