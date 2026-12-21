@@ -131,9 +131,9 @@ export function RollDiceButton({
   const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : captionPreviewFace)) ?? faceArt?.[0]
   const focusedAction = normalizeDiceSpecialFace(focused?.action)
   const isCoin = displaySides === 2
-  const label = isCoin ? 'Flip the coin' : `Roll the d${displaySides}`
+  const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
-  const hint = isCoin ? 'Tap the coin to flip' : 'Tap the die to roll'
+  const hint = isCoin ? 'Tap or click to flip' : 'Tap or click to roll'
   const awaitingFace = useRollAwaitingFace(isRolling, spin != null, reducedMotion)
   // `presentationFace` is a presentation-only reverse-transition override
   // (orient the die to the return target after Rate). It must reach the

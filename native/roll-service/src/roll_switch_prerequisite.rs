@@ -191,8 +191,9 @@ async fn switch(
         )));
     }
 
-    // The pending offer is event-derived for every reader (#4350, #3230);
-    // the locked transaction reads no session storage.
+    // No session is resolved or initialized before the locked transaction
+    // (#4350, completed by #3230): the pending offer is event-derived for
+    // every reader and no sessions row is read or written.
     // Read-only Reading List snapshot before the write connection so this request
     // never nests two pool checkouts.
     let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
@@ -311,9 +312,9 @@ async fn switch(
         return Err(stale(Some(recovery)));
     }
 
-    // #3230: temporary snoozes are cookie-owned, so there is no server-side
-    // snooze cleanup to write; the original blocked roll and its audit trail
-    // stay intact.
+    // #3230: temporary snoozes are cookie-owned and the legacy session
+    // snooze list is inert, so there is no snooze cleanup to write; the
+    // original blocked roll and its audit trail stay intact.
     let die = current_die(&tx, user).await?;
     persist_switch_prerequisite(&tx, user, &target, die).await?;
 
@@ -332,7 +333,8 @@ async fn switch(
 
 /// Persist the accepted prerequisite: the `dependency_recovery` roll event,
 /// which carries the new pending offer for every event-derived reader
-/// (#3230). Extracted so the real write path can be exercised against
+/// (#3230: no sessions row is read or written, and the event session ID is
+/// NULL). Extracted so the real write path can be exercised against
 /// disposable PostgreSQL.
 pub(crate) async fn persist_switch_prerequisite(
     tx: &tokio_postgres::Transaction<'_>,

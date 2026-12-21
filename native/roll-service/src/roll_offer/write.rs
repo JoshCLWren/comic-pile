@@ -123,8 +123,9 @@ pub(crate) async fn existing_offer(
 /// type text and casts to JSON server-side; a direct JSON cast rejected it.
 ///
 /// #3230: events are keyed by operation/identity, never by reading session.
-/// The offer event alone carries the pending offer for every reader; session
-/// storage was dropped in #5886.
+/// `session_id` is not stamped on roll-offer events, and the retired legacy
+/// pending bridge is not updated: the offer event alone carries the pending
+/// offer for every reader.
 pub(crate) const OFFER_EVENT_INSERT: &str = "INSERT INTO events
    (type,user_id,selected_thread_id,die,result,issue_id,
     issue_number,selection_method,context,timestamp)
@@ -179,8 +180,9 @@ pub(crate) struct OfferWrite<'a> {
 }
 
 /// Write the roll offer event. The event is the single durable record of the
-/// offer and of the pending selection it creates (#3230). Extracted so the
-/// real write path can be exercised against disposable Postgres.
+/// offer and of the pending selection it creates (#3230: the legacy session
+/// bridge is retired, so no sessions row is read or written). Extracted so
+/// the real write path can be exercised against disposable Postgres.
 pub(crate) async fn persist_offer(
     tx: &tokio_postgres::Transaction<'_>,
     user: AuthenticatedUser,

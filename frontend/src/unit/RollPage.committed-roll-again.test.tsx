@@ -301,7 +301,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     renderRollPage()
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
 
-    fireEvent.click(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
     await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: SETTLE_SEQUENCE_TIMEOUT_MS })
     expect(serverState.pending).toBe(1)
 
@@ -329,7 +329,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     await waitFor(() => expect(faces()).toEqual(series(1, 2, 3, 4, 5, 6)))
 
     // Roll: series 1 is the pending winner.
-    fireEvent.click(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
     await waitFor(() => expect(screen.getByTestId('reroll-offer')).toBeInTheDocument(), { timeout: SETTLE_SEQUENCE_TIMEOUT_MS })
     expect(serverState.pending).toBe(1)
 
@@ -404,12 +404,12 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // say so: Rate never opens, so a rating-only channel would be silent.
     offerMode = 'unmatched999'
 
-    fireEvent.click(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
 
     await waitFor(() => expect(screen.getByTestId('roll-error-notice')).toHaveTextContent(
       'The roll result could not be matched to a die face. Please roll again.',
     ))
     expect(screen.queryByTestId('reroll-offer')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 })

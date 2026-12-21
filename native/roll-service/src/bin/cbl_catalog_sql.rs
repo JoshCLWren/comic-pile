@@ -84,7 +84,6 @@ fn render(out: &mut impl Write, revision: &str, lists: &[CBLList]) -> Result<(),
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
-    // not-pagination: CLI argument parsing.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [mirror, revision] = args.as_slice() else {
         return Err("usage: cbl_catalog_sql <mirror> <40-character Git commit SHA>".into());

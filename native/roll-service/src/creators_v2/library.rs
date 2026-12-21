@@ -164,20 +164,16 @@ pub(super) async fn candidate_threads(
 ) -> Result<Vec<i64>, ApiError> {
     let wanted: Vec<String> = creator_ids.iter().map(|id| id.to_string()).collect();
     let sql = format!(
-        "WITH reader_identities AS MATERIALIZED (
-             SELECT DISTINCT i.thread_id::bigint AS thread_id, m.external_identity_id
-             FROM issues i
-             JOIN threads t ON t.id = i.thread_id
-             JOIN issue_external_identity_mappings m ON m.issue_id = i.id
-             WHERE t.user_id = $1 AND m.status = 'confirmed'
-                   AND i.merged_into_issue_id IS NULL)
-         SELECT DISTINCT r.thread_id
-         FROM reader_identities r
-         {CV_METADATA_FOR_IDENTITY}
-         WHERE EXISTS (
-             SELECT 1 FROM jsonb_array_elements({CV_CREDIT_ARRAYS}) c
-             WHERE {CV_CREDIT_VALID}
-                   AND COALESCE(NULLIF(ltrim(c->>'id', '0'), ''), '0') = ANY($2::text[]))"
+        "SELECT DISTINCT i.thread_id::bigint
+         FROM issues i
+         JOIN threads t ON t.id = i.thread_id
+         JOIN issue_external_identity_mappings m ON m.issue_id = i.id
+         JOIN external_identities e ON e.id = m.external_identity_id,
+         LATERAL jsonb_array_elements({CV_CREDIT_ARRAYS}) c
+         WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
+               AND i.merged_into_issue_id IS NULL
+               AND {CV_CREDIT_VALID}
+               AND COALESCE(NULLIF(ltrim(c->>'id', '0'), ''), '0') = ANY($2::text[])"
     );
     let mut threads: BTreeSet<i64> = connection
         .query(sql.as_str(), &[&user_id, &wanted])

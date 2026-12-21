@@ -137,10 +137,6 @@ pub(super) async fn upsert_global_issue_confirmed(
     external_id: &str,
     evidence_source: &str,
 ) -> Result<i32, ApiError> {
-    // Serialize the authority check with the write even for callers that use
-    // this shared operation directly. Higher-level correction routes already
-    // take the same re-entrant transaction lock before their other writes.
-    lock_corrections(tx).await?;
     let identity_key = gid::comicvine_issue_identity_key(external_id);
     if let Some(existing) = tx
         .query_opt(

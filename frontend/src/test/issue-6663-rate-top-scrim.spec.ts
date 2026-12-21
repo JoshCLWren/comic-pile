@@ -102,7 +102,7 @@ test.describe('Rate phone top scrim (#6663)', () => {
     await expect(scrim).toBeVisible()
     await expect(coverBack).toBeVisible()
     // The scrim adds no control: exactly one Back action is still exposed.
-    await expect(page.getByRole('button', { name: 'Go to queue' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Back to queue' })).toHaveCount(1)
 
     // Static and pointer-inert: theme-token gradient, never a tap target.
     await expect(scrim).toHaveCSS('pointer-events', 'none')
@@ -173,6 +173,6 @@ test.describe('Rate phone top scrim (#6663)', () => {
     await expect(page.getByTestId('roll-rate-top-scrim')).toBeHidden()
     await expect(page.getByTestId('roll-rate-back-to-queue')).toBeHidden()
     await expect(page.getByTestId('roll-back-to-queue')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Go to queue' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Back to queue' })).toHaveCount(1)
   })
 })

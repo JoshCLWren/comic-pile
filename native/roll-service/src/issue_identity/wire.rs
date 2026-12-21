@@ -43,7 +43,6 @@ pub struct CblSourceListDetail {
     pub content_hash: String,
     pub revision_sha: String,
     pub entries_total: i32,
-    // Keyset conversion is owned by #7605 (CBL sources paging).
     pub entries_offset: i32,
     pub entries_limit: i32,
     pub entries: Vec<CblSourceEntryDetail>,
@@ -73,7 +72,6 @@ pub struct CblComicvineOccurrencePage {
     pub comicvine_issue_id: String,
     pub occurrences_total: i32,
     pub lists_total: i32,
-    // Keyset conversion is owned by #7605 (CBL occurrences paging).
     pub occurrences_offset: i32,
     pub occurrences_limit: i32,
     pub occurrences: Vec<CblComicvineOccurrence>,
@@ -94,7 +92,6 @@ pub struct DiscoverCblSourcesParams {
 
 #[derive(Debug, Deserialize)]
 pub struct GetCblSourceListParams {
-    // Keyset conversion is owned by #7605 (CBL sources paging).
     #[serde(default)]
     pub offset: Option<String>,
     #[serde(default)]
@@ -103,7 +100,6 @@ pub struct GetCblSourceListParams {
 
 #[derive(Debug, Deserialize)]
 pub struct CblOccurrenceParams {
-    // Keyset conversion is owned by #7605 (CBL occurrences paging).
     #[serde(default)]
     pub offset: Option<String>,
     #[serde(default)]

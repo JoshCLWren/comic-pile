@@ -56,11 +56,6 @@ interface ThreadPoolProps {
    * rather than shown from a stale projection. Defaults to `ready`.
    */
   poolStatus?: RollPoolStatus
-  /**
-   * Last count a Roll read named while the pool is `updating` (#7626). The
-   * status line keeps it instead of rendering a loading refetch as zero.
-   */
-  lastKnownPoolCount?: number | null
   /** Refresh-only recovery for an `unavailable` pool; never repeats a write. */
   onRetryPool?: () => void
   /** Named first blocker and recovery links for the `all_blocked` empty state (#6156). */
@@ -107,7 +102,6 @@ export function ThreadPool({
   resetDiceError = '',
   presentation,
   poolStatus = 'ready',
-  lastKnownPoolCount = null,
   onRetryPool,
   blockedRecovery,
   candidatesTriggerRef,
@@ -170,14 +164,7 @@ export function ThreadPool({
       {!isRatingView && (
         <RollStatusLine
           poolStatus={poolStatus}
-          // While a refetch recomputes the window there are no committed faces
-          // to count, but the last named count is still true-enough to show
-          // with an "Updating…" marker. Never fall back to zero (#7626).
-          inPlay={
-            poolStatus === 'updating' && displayPool.length === 0
-              ? lastKnownPoolCount
-              : displayPool.length
-          }
+          inPlay={displayPool.length}
           dieSize={dieSize}
           snoozedOffset={snoozeOffsetActive ? snoozedThreads.length : 0}
           atMaxDie={atMaxDie}

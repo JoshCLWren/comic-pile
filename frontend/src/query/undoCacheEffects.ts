@@ -10,12 +10,18 @@ import { invalidateAfterQueueMovement } from './queueCacheEffects'
  */
 
 /**
- * Refresh every surface an undo rewrites (#3194).
+ * Refresh every surface an undo (or session restore) rewrites (#3194).
  *
- * An undo restores queue order/membership, the roll-scoped Roll, and the
- * history aggregates that count reads and ratings, so this composes the
- * queue-movement refresh and adds the undo-specific surfaces: the next undo
- * evidence (`undo.all`) and the Activity/Reader Stats history.
+ * An undo restores queue order/membership, the current session, the roll
+ * scoped Roll, and the session-history aggregates that count reads and ratings,
+ * so this composes the queue-movement refresh and adds the three undo-specific
+ * spaces: the paginated Session history cards (whose "N issues read" total
+ * must stop counting an undone rating), the snapshot lists the next undo reads
+ * from, and the session detail page's snapshot list — the same rows the
+ * History card counts, so both must refresh together (#3468).
+ *
+ * Session detail stays on its callers' explicit refetch because that is the
+ * surface the caller already owns.
  *
  * TanStack Query refetches invalidated active queries — callers must not also
  * call `refetch()` for a key this helper already refreshes.
@@ -30,6 +36,7 @@ export async function invalidateAfterUndo(client: QueryClient): Promise<void> {
   void refreshIssueAffinity(client)
   await Promise.all([
     invalidateAfterQueueMovement(client),
+    client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
     client.invalidateQueries({ queryKey: queryKeys.undo.all }),
     // Undo restores read state, ratings, blockers, and history across views.
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),

@@ -23,18 +23,6 @@ export interface TagSectionProps {
   editorOpen?: boolean
   /** Required with `editorOpen` so the page can reflect open/close in the URL. */
   onEditorOpenChange?: (open: boolean) => void
-  /**
-   * Group namespaced tags under human headings and collapse long groups
-   * (#7540). The stored tag names are unchanged; only this view is grouped.
-   */
-  grouped?: boolean
-  /** Maximum chips per group before a "+N more" expander (default 6). */
-  collapseAfter?: number
-  /**
-   * Where direct-tag removal lives. `inline` (default) keeps the × on the read
-   * chips; `editor` hides it there so × appears only in Edit tags mode (#7540).
-   */
-  removal?: 'inline' | 'editor'
 }
 
 /**
@@ -52,9 +40,6 @@ export function TagSection({
   title = 'Tags',
   editorOpen,
   onEditorOpenChange,
-  grouped = false,
-  collapseAfter,
-  removal = 'inline',
 }: TagSectionProps) {
   const [internalEditorOpen, setInternalEditorOpen] = useState(false)
   const open = editorOpen ?? internalEditorOpen
@@ -94,26 +79,20 @@ export function TagSection({
         data={effective.data}
         isPending={effective.isPending}
         isError={effective.isError}
-        canEdit={removal === 'inline'}
+        canEdit
         canRemoveTag={(tag) => tag.scope === 'private' || canManageGlobals}
-        onRemoveDirect={
-          removal === 'inline'
-            ? (tag) => {
-                setFailure(null)
-                void unassign
-                  .mutateAsync({
-                    id: tag.id,
-                    data: { target_type: targetType, target_id: targetId },
-                  })
-                  .catch((error: unknown) => {
-                    setFailure(tagErrorMessage(error, `Could not remove “${tag.name}”.`))
-                  })
-              }
-            : undefined
-        }
+        onRemoveDirect={(tag) => {
+          setFailure(null)
+          void unassign
+            .mutateAsync({
+              id: tag.id,
+              data: { target_type: targetType, target_id: targetId },
+            })
+            .catch((error: unknown) => {
+              setFailure(tagErrorMessage(error, `Could not remove “${tag.name}”.`))
+            })
+        }}
         onRetry={() => void effective.refetch()}
-        groupTags={grouped}
-        collapseAfter={collapseAfter}
       />
       <TagEditor
         targetType={targetType}

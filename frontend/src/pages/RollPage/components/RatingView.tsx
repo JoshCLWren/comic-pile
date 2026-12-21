@@ -25,8 +25,6 @@ interface RatingViewProps {
    * keeps the normal padding so the workspace geometry never changes.
    */
   phoneBackClearance?: boolean
-  /** Opens the existing manual series picker from the result's Manage menu. */
-  onOpenOverride?: () => void
   /**
    * True while a Roll is in flight or its result is still settling. Gates the
    * heavy creator-summaries and affinity reads to the settled result (#7491).
@@ -41,7 +39,6 @@ export function RatingView({
   alreadyRead = false,
   embedded = false,
   phoneBackClearance = false,
-  onOpenOverride,
   rollPending = false,
 }: RatingViewProps) {
   const {
@@ -61,13 +58,9 @@ export function RatingView({
     isReaderContextLoading,
     ratingViewTopRef,
   } = data
-  // Local component state (identity, tags, mapping, cards) resets with each
-  // offered issue so no frame can pair the new title with the old issue's
-  // ComicVine identity, cover or controls (#7519).
-  const optionalCardsKey = data.activeRatingThread?.issue_id
-    ?? data.activeRatingThread?.next_issue_id
-    ?? data.activeRatingThread?.id
-    ?? 'none'
+  // Local card open state resets with each rated issue so an opened surface
+  // can never leak into the next rating session.
+  const optionalCardsKey = data.activeRatingThread?.issue_id ?? data.activeRatingThread?.id ?? 'none'
 
     return (
       <div
@@ -83,9 +76,9 @@ export function RatingView({
         {!embedded && (
           <div className="min-w-0" data-testid="rating-region-comic">
             <ComicPillar
-              key={`comic-${optionalCardsKey}`}
               activeRatingThread={activeRatingThread}
               coverUrl={coverUrl}
+              currentDie={currentDie}
               manual={manual}
               onRefreshThread={onRefreshThread}
               rollPending={rollPending}
@@ -95,7 +88,6 @@ export function RatingView({
 
         <div className="min-w-0 space-y-4 w-full lg:w-auto lg:sticky lg:top-4" data-testid="rating-region-decision">
           <DecisionCard
-            key={`decision-${optionalCardsKey}`}
             activeRatingThread={activeRatingThread}
             currentDie={currentDie}
             manual={manual}
@@ -110,11 +102,10 @@ export function RatingView({
             onResetDice={data.onResetDice}
             rerollIsPending={rerollIsPending}
             onCancel={onCancel}
-            onOpenOverride={onOpenOverride}
           />
 
           <OptionalReadingCards
-            key={`reading-${optionalCardsKey}`}
+            key={optionalCardsKey}
             activeRatingThread={data.activeRatingThread}
             readerContext={readerContext}
             isReaderContextLoading={isReaderContextLoading}

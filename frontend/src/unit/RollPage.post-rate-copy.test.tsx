@@ -286,7 +286,7 @@ describe('RollPage post-rate copy prompt', () => {
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
 
-    expect(screen.getByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
     expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument()
   })
 
@@ -301,7 +301,7 @@ describe('RollPage post-rate copy prompt', () => {
 
     await user.click(screen.getByRole('button', { name: 'Dismiss rating saved notice' }))
     expect(screen.queryByTestId('post-rate-copy-prompt')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 
   it('reports the failure/retry state when clipboard access is denied', async () => {

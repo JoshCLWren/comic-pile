@@ -28,13 +28,6 @@ export type ResumeReadingSeriesRequest = components['schemas']['ResumeReadingSer
 /** Response for `POST /api/v2/queue-exclusions:resumeReadingSeries`. */
 export type ResumeReadingSeriesResponse = components['schemas']['ResumeReadingSeriesResponse']
 
-/**
- * Optional cancellation for a list read. TanStack Query aborts the signal when
- * the reader leaves, so the browser drops the request and the server stops
- * the query (#7621).
- */
-type AbortOptions = { signal?: AbortSignal }
-
 /** Documented query contract of `GET /api/v2/threads`, inferred from its handler (#6756). */
 type ListThreadsQuery = NonNullable<operations['list_threads']['parameters']['query']>
 
@@ -46,18 +39,13 @@ type ListThreadsQuery = NonNullable<operations['list_threads']['parameters']['qu
  */
 export function createThreadsApi(client: HttpClient) {
   return {
-    list: (
-      params?: ThreadQueryParams,
-      pageToken?: string | null,
-      { signal }: AbortOptions = {},
-    ): Promise<ThreadListResponse> => {
+    list: (params?: ThreadQueryParams, pageToken?: string | null): Promise<ThreadListResponse> => {
       const query = { ...(params ?? {}) } satisfies ThreadQueryParams
       if (pageToken) {
         query.page_token = pageToken
       }
       return typedOperation(client, 'get', '/api/v2/threads', {
         query: Object.keys(query).length ? query : undefined,
-        config: signal ? { signal } : undefined,
       })
     },
     listCompleted: (
@@ -65,17 +53,13 @@ export function createThreadsApi(client: HttpClient) {
       sort?: ThreadQueryParams['sort'],
       pageToken?: string | null,
       pageSize?: number,
-      { signal }: AbortOptions = {},
     ): Promise<ThreadListResponse> => {
       const query: ListThreadsQuery = { collection: 'completed' }
       if (search) query.search = search
       if (sort) query.sort = sort
       if (pageSize) query.page_size = pageSize
       if (pageToken) query.page_token = pageToken
-      return typedOperation(client, 'get', '/api/v2/threads', {
-        query,
-        config: signal ? { signal } : undefined,
-      })
+      return typedOperation(client, 'get', '/api/v2/threads', { query })
     },
     listExcluded: (
       search?: string,

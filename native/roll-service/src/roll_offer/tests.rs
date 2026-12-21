@@ -255,6 +255,7 @@ async fn offer_event_insert_binds_text_json_context() {
     let (client, _db) = seeded(
         &url,
         r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
+             INSERT INTO sessions (id, user_id, start_die) VALUES (1, 1, 6);
              INSERT INTO threads
                  (id, user_id, title, issues_remaining, status, queue_position)
              VALUES (10, 1, 'First', 1, 'active', 1);
@@ -272,7 +273,7 @@ async fn offer_event_insert_binds_text_json_context() {
     // This is the production binding: a Rust String for a text parameter
     // cast server-side by `$7::text::json`. The old direct JSON cast
     // rejected the String and caused a 500.
-    // #3230: the event insert carries no session linkage.
+    // #3230: no session_id is bound to the event insert.
     let row = client
         .query_one(
             OFFER_EVENT_INSERT,
@@ -291,15 +292,16 @@ async fn offer_event_insert_binds_text_json_context() {
     assert!(row.get::<_, i32>(0) > 0);
 }
 
-/// #3230: the offer event is the single durable record and carries the
-/// pending selection for event-derived readers.
+/// #3230: the offer event is the single durable record; a legacy
+/// sessions row is inert and is never advanced.
 #[tokio::test]
-async fn persist_offer_writes_the_event_that_carries_pending_offer() {
+async fn persist_offer_writes_the_event_and_leaves_the_bridge_inert() {
     let _admin = crate::test_support::required_test_admin_url();
     let url = crate::test_support::database_url().await;
     let (mut client, _db) = seeded(
         &url,
         r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
+             INSERT INTO sessions (id, user_id, start_die) VALUES (1, 1, 6);
              INSERT INTO threads
                  (id, user_id, title, issues_remaining, status, queue_position)
              VALUES (10, 1, 'First', 1, 'active', 1);
@@ -336,7 +338,7 @@ async fn persist_offer_writes_the_event_that_carries_pending_offer() {
 
     let event = client
         .query_one(
-            "SELECT type,user_id,selected_thread_id,die,result,
+            "SELECT type,user_id,session_id,selected_thread_id,die,result,
                     issue_id,issue_number,context->>'roll_offer_key',
                     context->>'snoozed_thread_id',context->'face_landings',
                     context->>'resolving_face',context->>'direct_face'
@@ -347,17 +349,30 @@ async fn persist_offer_writes_the_event_that_carries_pending_offer() {
         .unwrap();
     assert_eq!(event.get::<_, String>(0), "roll");
     assert_eq!(event.get::<_, i32>(1), 1);
-    assert_eq!(event.get::<_, i32>(2), 10);
-    assert_eq!(event.get::<_, i32>(3), 8);
-    assert_eq!(event.get::<_, i32>(4), 2);
-    assert_eq!(event.get::<_, i32>(5), 100);
-    assert_eq!(event.get::<_, String>(6), "1");
-    assert_eq!(event.get::<_, String>(7), "test-offer-write-001");
-    assert_eq!(event.get::<_, String>(8), "9");
-    assert_eq!(event.get::<_, serde_json::Value>(9), json!([6, 2]));
-    assert_eq!(event.get::<_, String>(10), "2");
+    // #3230: events are keyed by operation/identity, never by reading
+    // session — session_id is NULL on new roll-offer events.
+    assert_eq!(event.get::<_, Option<i32>>(2), None);
+    assert_eq!(event.get::<_, i32>(3), 10);
+    assert_eq!(event.get::<_, i32>(4), 8);
+    assert_eq!(event.get::<_, i32>(5), 2);
+    assert_eq!(event.get::<_, i32>(6), 100);
+    assert_eq!(event.get::<_, String>(7), "1");
+    assert_eq!(event.get::<_, String>(8), "test-offer-write-001");
+    assert_eq!(event.get::<_, String>(9), "9");
+    assert_eq!(event.get::<_, serde_json::Value>(10), json!([6, 2]));
     assert_eq!(event.get::<_, String>(11), "2");
+    assert_eq!(event.get::<_, String>(12), "2");
 
+    // The legacy bridge is inert storage: the offer never writes it.
+    let pending = client
+        .query_one(
+            "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert!(pending.get::<_, Option<i32>>(0).is_none());
+    assert!(pending.get::<_, Option<i32>>(1).is_none());
     // The event itself carries the pending offer for event-derived readers.
     let tx = client.transaction().await.unwrap();
     let derived = crate::reading_session_write::event_pending_offer(&tx, user)
@@ -412,12 +427,16 @@ async fn stale_authenticated_queue_offer_returns_conflict_without_mutation() {
              VALUES (8, 1, 'Eight', 1, 'active', 1);
              INSERT INTO issues
                  (id, thread_id, issue_number, status, created_at, position)
-             VALUES (80, 8, '1', 'unread', now(), 1);"#,
+             VALUES (80, 8, '1', 'unread', now(), 1);
+             INSERT INTO sessions (id, user_id, start_die, pending_thread_id,
+                 pending_issue_id, pending_thread_updated_at)
+             VALUES (1, 1, 6, 8, 80, now());"#,
         )
         .await
         .expect("seed canonical schema");
-    // No offer event exists, so the stale expected id conflicts against the
-    // event-derived pending offer.
+    // The seeded sessions row is inert legacy storage (#3230): its bridge
+    // pointer grants no pending offer, so the stale expected id conflicts
+    // against the event-derived pending (no offer events exist).
 
     let app = router(state);
     let token = jsonwebtoken::encode(
@@ -451,10 +470,16 @@ async fn stale_authenticated_queue_offer_returns_conflict_without_mutation() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::CONFLICT);
 
+    let pending: i32 = client
+        .query_one("SELECT pending_thread_id FROM sessions WHERE id = 1", &[])
+        .await
+        .unwrap()
+        .get(0);
     let events: i64 = client
         .query_one("SELECT count(*) FROM events WHERE user_id = 1", &[])
         .await
         .unwrap()
         .get(0);
+    assert_eq!(pending, 8);
     assert_eq!(events, 0);
 }

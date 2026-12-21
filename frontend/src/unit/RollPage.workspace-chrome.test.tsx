@@ -71,10 +71,8 @@ describe('Roll rating header chrome (#2712)', () => {
 
     const actions = workspace.firstElementChild!
     expect(actions.className).toContain('lg:col-start-2')
-    // #7543: Pick manually moved into the result Manage menu; the header keeps
-    // only the queue exit, renamed to say where it goes.
-    expect(actions.contains(screen.getByRole('button', { name: 'Go to queue' }))).toBe(true)
-    expect(screen.queryByRole('button', { name: 'Pick manually' })).not.toBeInTheDocument()
+    expect(actions.contains(screen.getByRole('button', { name: 'Pick manually' }))).toBe(true)
+    expect(actions.contains(screen.getByRole('button', { name: 'Back to queue' }))).toBe(true)
   })
 
   it('keeps the page heading accessible while hiding the oversized title on mobile (#6664)', () => {
@@ -100,9 +98,8 @@ describe('Roll rating header chrome (#2712)', () => {
     const user = userEvent.setup()
     renderHeader({ isRatingView: true, onBackToQueue })
 
-    const action = screen.getByRole('button', { name: 'Go to queue' })
+    const action = screen.getByRole('button', { name: 'Back to queue' })
     expect(action).toHaveAttribute('data-testid', 'roll-back-to-queue')
-    expect(action).toHaveAttribute('title', 'Opens your queue. You can come back to this comic.')
 
     await user.click(action)
     expect(onBackToQueue).toHaveBeenCalledTimes(1)
@@ -121,7 +118,7 @@ describe('Roll rating header chrome (#2712)', () => {
     expect(action.classList.contains('md:flex')).toBe(true)
     // Moving the control never changes the action itself: same name, target
     // and keyboard reachability at both renderings.
-    expect(action).toHaveAccessibleName('Go to queue')
+    expect(action).toHaveAccessibleName('Back to queue')
   })
 
   it('keeps the queue action in the header for manual Rate at every width (#6671)', () => {

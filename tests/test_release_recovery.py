@@ -278,39 +278,6 @@ def test_select_sources_reports_no_work_when_deployed_source_already_recorded() 
     assert summary["missing_count"] == 0
 
 
-def test_select_sources_reports_coverage_from_one_ledger_read(tmp_path: Path) -> None:
-    """Selection and coverage share a single lookup (one DB connection, #7623)."""
-    reads: list[list[int]] = []
-
-    def lookup(
-        repository: str, numbers: list[int], shas: list[str]
-    ) -> list[tuple[int | None, str | None]]:
-        reads.append(numbers)
-        return [(4, DEPLOYED_SHA)]
-
-    summary = recovery.select_sources(
-        "JoshCLWren/comic-pile",
-        request_json=_pull_pages([_pull(4, DEPLOYED_SHA, hours_ago=2), _pull(5, OLDER_SHA)]),
-        fetch_revision=lambda: DEPLOYED_SHA,
-        is_ancestor=lambda sha, live: True,
-        lookup=lookup,
-    )
-
-    assert reads == [[4, 5]]
-    assert summary["covered_count"] == 1
-    assert summary["covered_sources"] == [{"pr_number": 4, "merge_sha": DEPLOYED_SHA}]
-    assert summary["missing_count"] == 1
-    assert summary["missing_sources"] == [{"pr_number": 5, "merge_sha": OLDER_SHA}]
-
-    markdown = tmp_path / "coverage.md"
-    recovery._write_coverage_markdown(summary, markdown)
-    text = markdown.read_text(encoding="utf-8")
-    assert "Ledger rows confirmed: 1" in text
-    assert "Still missing: 1" in text
-    assert "PR #4" in text
-    assert "PR #5" in text
-
-
 def test_select_sources_rejects_a_lookback_beyond_its_bound() -> None:
     """Discovery lookback is bounded."""
     with pytest.raises(recovery.RecoveryError, match="lookback"):

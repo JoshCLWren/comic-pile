@@ -97,34 +97,3 @@ def test_dispatched_runs_reuse_the_merge_time_candidate_before_the_model() -> No
     # The merge-time candidate never carries a database credential.
     for step in (find, download, adopt):
         assert "NEON" not in str(step)
-
-
-def test_recovery_reads_the_ledger_once_per_deployed_revision() -> None:
-    """#7623: one connection answers selection plus coverage.
-
-    A watermark suppresses a repeat read for a deployed revision that is fully
-    covered.
-    """
-    select = _step("recover", "Select oldest missing deployed source")
-    script = str(select["run"])
-    assert "release_recovery.py select" in script
-    assert "verify-coverage" not in script
-    assert "--summary-markdown" in script
-
-    restore = _step("recover", "Restore the last completed recovery for this deploy")
-    assert restore["with"]["key"] == (
-        "release-recovery-watermark-${{ steps.deployed_revision.outputs.sha }}"
-    )
-    assert "steps.recovery_watermark.outputs.cache-hit != 'true'" in str(select["if"])
-
-    save = _step("recover", "Record the completed recovery for this deploy")
-    condition = " ".join(str(save["if"]).split())
-    assert "steps.select.outputs.needed == 'false'" in condition
-    assert "success()" in condition
-
-
-def test_overlapping_recoveries_cancel_instead_of_queueing() -> None:
-    """#7623: a newer deploy event replaces a queued duplicate recovery."""
-    concurrency = _workflow()["jobs"]["recover"]["concurrency"]
-    assert concurrency["group"] == "release-writer-recovery"
-    assert concurrency["cancel-in-progress"] is True
