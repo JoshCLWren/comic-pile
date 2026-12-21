@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AuthContextValue } from '../contexts/AuthContext'
 import { AuthProvider, useAuth } from '../App'
 import { clearAccessToken, setAccessToken } from '../services/api'
+import type { AccessTokenClaims } from '../services/authCookies'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
@@ -49,7 +50,7 @@ const FIXED_EPOCH_SECONDS = 1_700_000_000
 
 /** A JWT-shaped token that expired `secondsAgo` before the fixed epoch. */
 function tokenExpiredSecondsAgo(secondsAgo: number): string {
-  const encode = (value: object) =>
+  const encode = (value: AccessTokenClaims) =>
     btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({
     sub: 'reader',

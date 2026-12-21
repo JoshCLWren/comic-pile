@@ -140,7 +140,7 @@ export function refreshSession(options?: { skipAuthRedirect?: boolean }): Promis
 
 async function refreshSessionOn(
   client: ApiClient,
-  options?: { skipAuthRedirect?: boolean },
+  options?: { skipAuthRedirect?: boolean; allowWithoutCredential?: boolean },
 ): Promise<string> {
   if (sessionRefreshRejected) {
     throw buildSessionRejectedError()
@@ -148,7 +148,7 @@ async function refreshSessionOn(
   // Without a credential or a session hint a refresh can only 401. Every
   // refresh path (bootstrap and the 401 interceptor) funnels through here, so
   // this is the one place that makes the probe structurally impossible (#7622).
-  if (!getAccessToken() && !hasSessionHint()) {
+  if (!options?.allowWithoutCredential && !getAccessToken() && !hasSessionHint()) {
     markSessionRefreshRejected()
     throw buildSessionRejectedError()
   }
@@ -392,6 +392,10 @@ function createResponseErrorInterceptor(client: ApiClient) {
       try {
         const access_token = await refreshSessionOn(client, {
           skipAuthRedirect: originalRequest.skipAuthRedirect,
+          // A 401 response is proof that this request reached the API and
+          // needs the legacy refresh-and-retry contract even if its bearer
+          // token was already discarded by another tab or interceptor.
+          allowWithoutCredential: true,
         })
 
         processQueue(null, access_token)

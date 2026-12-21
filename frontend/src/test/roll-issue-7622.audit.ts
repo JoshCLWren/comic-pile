@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
+import type { AccessTokenClaims } from '../services/authCookies'
 
 /**
  * #7622 browser-observable boot request counts.
@@ -14,6 +15,7 @@ const VIEWPORTS = [
 ]
 
 const USER = { id: 7, username: 'audit-reader', email: 'audit@example.test' }
+const FIXED_EPOCH_SECONDS = 1_700_000_000
 
 interface BootOptions {
   token?: string
@@ -24,10 +26,10 @@ interface BootOptions {
 
 /** JWT-shaped token with a past `exp`; only the client-side decode reads it. */
 function expiredToken(): string {
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const encode = (value: AccessTokenClaims) => Buffer.from(JSON.stringify(value)).toString('base64url')
   return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({
     sub: 'audit-reader',
-    exp: Math.floor(Date.now() / 1000) - 60,
+    exp: FIXED_EPOCH_SECONDS - 60,
   })}.signature`
 }
 

@@ -9,6 +9,22 @@
 /** Readable session hint cookie; holds no credential. */
 export const SESSION_HINT_COOKIE = 'cp_session'
 
+/** Claims understood from the access-token payload at the browser boundary. */
+export interface AccessTokenClaims {
+  alg?: string
+  typ?: string
+  sub?: string
+  exp?: number
+}
+
+function isAccessTokenClaims(value: unknown): value is AccessTokenClaims {
+  if (typeof value !== 'object' || value === null) return false
+  if ('alg' in value && typeof value.alg !== 'string') return false
+  if ('typ' in value && typeof value.typ !== 'string') return false
+  if ('sub' in value && typeof value.sub !== 'string') return false
+  return !('exp' in value) || typeof value.exp === 'number'
+}
+
 /**
  * Read one cookie value from `document.cookie`.
  *
@@ -68,11 +84,8 @@ export function isAccessTokenExpired(token: string): boolean {
       .replace(/_/g, '/')
       .padEnd(Math.ceil(payload.length / 4) * 4, '=')
     const claims: unknown = JSON.parse(atob(padded))
-    if (typeof claims !== 'object' || claims === null) {
-      return false
-    }
-    const exp = (claims as { exp?: unknown }).exp
-    return typeof exp === 'number' && exp * 1000 <= Date.now()
+    if (!isAccessTokenClaims(claims)) return false
+    return claims.exp !== undefined && claims.exp * 1000 <= Date.now()
   } catch {
     return false
   }

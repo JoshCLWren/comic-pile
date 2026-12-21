@@ -6,7 +6,7 @@ import { AppRoutes, AuthProvider } from '../../App'
 import { BugReportRestoreProvider } from '../../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../../contexts/NavCollapseContext'
 import { ToastProvider } from '../../contexts/ToastProvider'
-import api from '../../services/api'
+import api, { setAccessToken } from '../../services/api'
 import { routeModules } from '../../routes/routeModules'
 import {
   installNetworkLedger,
@@ -189,6 +189,9 @@ export function renderAppAtRoute(path: string, options: RenderAppOptions = {}): 
   if (auth === 'authenticated') {
     document.cookie = 'cp_session=1; Path=/; SameSite=Lax'
   }
+  // Authenticated harness renders represent an already signed-in browser, so
+  // boot should validate the stored bearer token rather than rotate a cookie.
+  setAccessToken(auth === 'authenticated' ? 'harness-token' : null)
   const queryClient = createFreshQueryClient()
   const ledgerOptions: NetworkLedgerOptions = {
     handlers: { ...defaultHandlers(auth, user), ...(options.handlers ?? {}) },
