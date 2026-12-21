@@ -298,6 +298,9 @@ export function createCustomCBLApi(client: HttpClient) {
           '/api/v2/reading-lists/{list_id}/replacement-snapshots/latest',
           { path: { list_id: listId } },
         )
+        // The endpoint answers 200 with null when there is nothing to undo
+        // (#7631); a 404 only means the list itself is missing or foreign.
+        if (!snapshot) return null
         return {
           listId,
           snapshotId: snapshot.snapshot_id,
@@ -305,6 +308,9 @@ export function createCustomCBLApi(client: HttpClient) {
           sourceLabel: snapshot.source_label,
         }
       } catch (error) {
+        // Rolling-deploy tolerance: servers before #7631 answered 404 for
+        // "nothing yet". This does not mask a missing list on current servers,
+        // which still 404 and would be indistinguishable here.
         if (getApiErrorStatus(error) === 404) return null
         throw error
       }
