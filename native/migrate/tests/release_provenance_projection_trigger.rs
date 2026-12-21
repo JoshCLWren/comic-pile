@@ -219,9 +219,8 @@ async fn an_update_replaces_the_typed_rows_and_an_equal_update_keeps_them() {
 }
 
 #[tokio::test]
-async fn a_malformed_object_is_published_and_leaves_the_typed_row_alone() {
+async fn a_malformed_object_is_published_and_clears_the_typed_projection() {
     let (db, client) = migrated().await;
-    let before = snapshot(&client, 1).await;
     client
         .batch_execute(
             r#"UPDATE public.releases SET provenance_json = '{"classification": "reader"}'::json WHERE id = 1;
@@ -229,7 +228,19 @@ async fn a_malformed_object_is_published_and_leaves_the_typed_row_alone() {
         )
         .await
         .unwrap();
-    assert_eq!(snapshot(&client, 1).await, before);
+    assert_eq!(
+        snapshot(&client, 1).await,
+        serde_json::json!({
+            "provenance": null,
+            "inspected": null,
+            "fences": null,
+            "contradicting": null,
+            "linked": null,
+            "files": null,
+            "terms": null,
+        }),
+        "a malformed update clears the stale typed projection"
+    );
     let projected: i64 = client
         .query_one(
             "SELECT count(*) FROM release_provenance WHERE release_id = 3",
