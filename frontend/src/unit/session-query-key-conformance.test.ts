@@ -8,10 +8,14 @@ const THIS_FILE = import.meta.filename
 // Every production query key must be built through `queryKeys.*` in
 // `frontend/src/query/queryKeys.ts`. The sessions index historically invented
 // an inline `['sessions', params]` key (issue #2584) that escaped the `session`
-// namespace. The session index/list was retired under #4343/#4839; any inline
-// `['sessions'` or `['session','pages']` key is a regression back to the split
-// or retired cache namespace.
-const FORBIDDEN_PATTERNS = ["queryKey: ['sessions'", "queryKey: ['session','pages'"]
+// namespace. The session index/list/cache namespace was retired under
+// #4343/#4839/#5886; any inline `['sessions'`, `['session','pages']`, or
+// `queryKeys.session` reference is a regression back to the retired namespace.
+const FORBIDDEN_PATTERNS = [
+  "queryKey: ['sessions'",
+  "queryKey: ['session','pages'",
+  'queryKeys.session',
+]
 
 function collectSourceFiles(dir: string): string[] {
   const files: string[] = []
@@ -26,7 +30,7 @@ function collectSourceFiles(dir: string): string[] {
   return files
 }
 
-it('production query keys for the session index are built through queryKeys.session', () => {
+it('production query keys never resurrect the retired session namespace', () => {
   const files = collectSourceFiles(SOURCE_ROOT).filter((file) => !file.includes('/unit/'))
   const violations: string[] = []
 
@@ -40,7 +44,7 @@ it('production query keys for the session index are built through queryKeys.sess
   }
 
   const hint =
-    'Session query keys must be built through queryKeys.session.*; the retired ' +
-    'session index namespace must not reappear as inline query keys.'
+    'The retired reading-session query namespace must not reappear as inline ' +
+    'or queryKeys.session.* keys.'
   expect(violations, `${hint}\n${violations.join('\n')}`).toHaveLength(0)
 })
