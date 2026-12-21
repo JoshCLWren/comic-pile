@@ -146,6 +146,15 @@
   color: var(--theme-text-primary);
 }
 
+.roll-dice-caption[data-preview] .roll-dice-caption-meta,
+.roll-dice-caption[data-preview] .roll-dice-caption-title {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--theme-text-muted);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
 .roll-dice-caption-title-text {
   min-width: 0;
   overflow: hidden;
