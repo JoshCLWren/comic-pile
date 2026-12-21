@@ -2,6 +2,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
+import { makeRollShowcaseResponse, installCoverRoutes } from './rollShowcaseFixtures'
 
 async function assertNoHorizontalOverflow(page: import('@playwright/test').Page) {
   const overflow = await page.evaluate(() => {
@@ -68,48 +69,6 @@ test.describe('Scoped More and Reading Stats artwork (#6514)', () => {
  * the active creator's rated covers and never requests the generic ambient
  * pool.
  */
-function rollCoverUrl(issueId: number): string {
-  return `https://cdn.example.test/covers/${issueId}.svg`
-}
-
-function makeRollShowcaseResponse(mikeCoverCount = 6) {
-  const scene = (
-    creatorKey: string,
-    displayName: string,
-    averageRating: number,
-    ratingsCount: number,
-    issueBase: number,
-    seriesTitle: string,
-    scoreFor: (index: number) => number,
-    issueCount: number,
-    creditedRoles: string[],
-  ) => ({
-    canonical_creator_key: creatorKey,
-    display_name: displayName,
-    average_rating: averageRating,
-    ratings_count: ratingsCount,
-    credited_roles: creditedRoles,
-    coverage: { status: 'complete', rated_issue_count: ratingsCount, unrated_attributed_issue_count: 0 },
-    issues: Array.from({ length: issueCount }, (_, index) => ({
-      issue_id: issueBase + index,
-      issue_number: String(index + 1),
-      thread_id: Math.floor(issueBase / 100),
-      thread_title: seriesTitle,
-      effective_rating: scoreFor(index),
-      cover_url: rollCoverUrl(issueBase + index),
-    })),
-  })
-  return {
-    scenes: [
-      scene('creator:9', 'Mike Chiarello', 9.2, 14, 101, 'Daredevil', (index) => 9.5 - index * 0.2, mikeCoverCount, ['writer', 'artist']),
-      scene('creator:2', 'Jeff Lemire', 7.1, 20, 201, 'Animal Man', (index) => 7.5 - index * 0.1, 15, ['writer']),
-    ],
-    fallback: { issues: [] },
-    seed: 1,
-    next_page_token: null,
-  }
-}
-
 interface WallTile {
   src: string
   x: number
@@ -137,25 +96,6 @@ async function readWallTiles(page: Page): Promise<WallTile[]> {
       }
     })
   })
-}
-
-async function installCoverRoutes(page: Page, failIssueId?: number): Promise<string[]> {
-  const requests: string[] = []
-  await page.route('**/covers/**', async (route) => {
-    const url = route.request().url()
-    requests.push(url)
-    const issueId = Number(url.match(/covers\/(\d+)\.svg/)?.[1] ?? 0)
-    if (issueId === failIssueId) {
-      await route.fulfill({ status: 404, body: '' })
-      return
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: 'image/svg+xml',
-      body: `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#334455"/><text x="20" y="160" fill="white" font-size="24">${issueId}</text></svg>`,
-    })
-  })
-  return requests
 }
 
 function countShowcaseRequests(page: Page): string[] {
@@ -201,7 +141,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
 
     const wall = page.getByTestId('creator-showcase-wall')
     await expect(wall).toBeVisible()
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toBeAttached()
     const meta = wall.getByTestId('creator-showcase-meta')
     await expect(meta).toContainText('Mike Chiarello · Writer / Artist')
     await expect(meta).toContainText('Avg 9.2/5 · 14 rated comics')
@@ -251,18 +191,16 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     // browse control replaces them.
     const controls = [wall.getByTestId('showcase-browse')]
     const before = await Promise.all(controls.map((control) => control.boundingBox()))
-    const metaBox = await meta.boundingBox()
-    const foreground = [
-      ...before.map((box, index) => ({ id: 100 + index, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 })),
-      { id: 200, x: metaBox?.x ?? 0, y: metaBox?.y ?? 0, width: metaBox?.width ?? 0, height: metaBox?.height ?? 0 },
-    ]
+    await expect(meta).toHaveCSS('width', '1px')
+    await expect(meta).toHaveCSS('height', '1px')
+    const foreground = before.map((box, index) => ({ id: 100 + index, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 }))
     for (const box of foreground) {
       for (const other of reserved) expect(intersects(box, other)).toBe(false)
     }
 
     await controls[0]!.click()
-    await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toHaveCount(0)
+    await expect(wall.getByRole('group', { name: 'Jeff Lemire' })).toBeAttached()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toHaveCount(0)
     await expect(meta).toContainText('Jeff Lemire · Writer')
     await expect(meta).toContainText('Avg 7.1/5 · 20 rated comics')
     await expect(issueList).toContainText('Animal Man #1, rated 7.5')
@@ -319,12 +257,12 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     await expect(wall).toBeVisible()
     await expect(wall.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
     await expect.poll(async () => (await readWallTiles(page)).length).toBeGreaterThan(4)
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toBeAttached()
     await assertNoHorizontalOverflow(page)
 
     const dieBefore = await page.locator('#main-die-3d').boundingBox()
     await wall.getByTestId('showcase-browse').click()
-    await expect(wall.getByRole('link', { name: 'Jeff Lemire' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Jeff Lemire' })).toBeAttached()
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
     await assertNoHorizontalOverflow(page)
     expect(showcaseRequests.length).toBeGreaterThan(0)
@@ -341,7 +279,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     await expect(wall).toBeVisible()
     await expect(wall.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
     await expect.poll(async () => (await readWallTiles(page)).length).toBeGreaterThan(4)
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toBeAttached()
     await assertNoHorizontalOverflow(page)
   })
 
@@ -381,7 +319,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     const tiles = await readWallTiles(page)
     expect(tiles.every((tile) => /\/covers\/10[2-7]\.svg$/.test(tile.src))).toBe(true)
     expect(new Set(tiles.map((tile) => tile.src)).size).toBe(6)
-    await expect(wall.getByRole('link', { name: 'Mike Chiarello' })).toBeVisible()
+    await expect(wall.getByRole('group', { name: 'Mike Chiarello' })).toBeAttached()
     const issueList = wall.getByTestId('creator-showcase-issue-list')
     await expect(issueList.locator('li')).toHaveCount(6)
     await expect(issueList).toContainText('Daredevil #2, rated 9.3')

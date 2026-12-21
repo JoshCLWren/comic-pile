@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
-import { Link } from 'react-router-dom'
 import CreatorExhibitCanvas from './CreatorExhibitCanvas'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import { useShowcaseSlideshow } from '../hooks/useShowcaseSlideshow'
@@ -47,26 +46,10 @@ function CreatorSceneMeta({ exhibit }: { exhibit: CreatorExhibit }) {
       : null
   const roles = formatCreatorRoles(exhibit.roles)
   return (
-    <div className="min-w-0">
-      <p className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
-        <Link
-          to={`/creators/${encodeURIComponent(exhibit.creatorKey)}`}
-          className="rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-        >
-          {exhibit.title}
-        </Link>
-        {roles ? (
-          <span className="font-normal text-[var(--theme-text-muted)]"> · {roles}</span>
-        ) : null}
-      </p>
-      <p className="mt-0.5 text-xs text-[var(--theme-text-muted)]">
-        {avg ? `Avg ${avg}/5` : null}
-        {avg ? ' · ' : null}
-        {exhibit.ratingsCount} rated comics
-      </p>
-      <p className="mt-0.5 text-[11px] text-[var(--theme-text-dim)]">
-        Your ratings of these comics
-      </p>
+    <div className="sr-only" role="group" aria-label={exhibit.title} data-testid="creator-showcase-meta">
+      <p>{exhibit.title}{roles ? ` · ${roles}` : ''}</p>
+      <p>{avg ? `Avg ${avg}/5 · ` : ''}{exhibit.ratingsCount} rated comics</p>
+      <p>Your ratings of these comics</p>
     </div>
   )
 }
@@ -287,13 +270,7 @@ function CreatorShowcaseWallInner({
       {committedExhibit ? (
         <>
           <div className="roll-showcase-foreground">
-            <div
-              key={`meta:${committedExhibit.key}:${committedExhibit.signature}`}
-              className={`roll-showcase-meta ${animate ? 'creator-exhibit-enter' : ''}`}
-              data-testid="creator-showcase-meta"
-            >
-              <CreatorSceneMeta exhibit={committedExhibit} />
-            </div>
+            <CreatorSceneMeta exhibit={committedExhibit} />
             {browse ? <div className="roll-showcase-controls">{browse}</div> : null}
           </div>
           <ul className="sr-only" data-testid="creator-showcase-issue-list">

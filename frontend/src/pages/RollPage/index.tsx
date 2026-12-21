@@ -62,7 +62,6 @@ import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollT
 import { useBlockedPoolRecovery } from './useBlockedPoolRecovery'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader, ROLL_BACK_ACTION_CLASSES } from './components/RollHeader'
-import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
 import { RollLoading, RollSessionError } from './components/RollPageFallbacks'
 import { CoverFlight } from './components/CoverFlight'
@@ -72,7 +71,6 @@ import type { RatingExitIntent } from './rateTransition'
 import { useRateTransition } from './useRateTransition'
 import { useRollPageHandlers } from './useRollPageHandlers'
 import { RollDiceButton } from './components/RollDiceButton'
-import { RerollDieOverlay } from './components/RerollDieOverlay'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
@@ -137,7 +135,9 @@ export default function RollPage() {
   // ordered thread ids for the current die, with the browser snooze cookie
   // passed exactly as Roll's offer sends it.
   const browserSnoozedThreadIds = readRollSnoozes()
-  const eligibleRead = useRollEligibleIssueIds(browserSnoozedThreadIds)
+  // The hook reads the same browser snooze cookie at request time, so every
+  // consumer shares one canonical pool query (#7492).
+  const eligibleRead = useRollEligibleIssueIds()
   const scopedEligibleIssueIds = eligibleRead.data
   // All-blocked empty state (#6156): name the first readable comic and its
   // blocker from one bounded Queue page and boundary batch, only while blocked.
@@ -398,9 +398,9 @@ export default function RollPage() {
     snoozeMutation,
     rerollMutation,
     rerollInFlight: actions.rerollPresentation != null,
-    onReroll: () => {
+    onReroll: (threadId) => {
       resetSettleSignal()
-      return actions.handleReroll()
+      return actions.handleReroll(threadId)
     },
     onResetDice: () => state.setIsDieModalOpen(true),
     ratingViewTopRef,
@@ -487,9 +487,22 @@ export default function RollPage() {
   const hasRolled = state.rolledResult != null
   const winner = state.isRatingView && !state.isRolling && hasRolled ? state.activeRatingThread : null
   const winnerIssue = winner?.issue_number ?? winner?.next_issue_number
+  // Roll in flight or settled pick not yet revealed: gate heavy Roll reads (#7491).
+  const rollPending = state.isRolling || actions.rerollPresentation != null
+  // Roll again plays on the first roll's full-size stage (#7494): the result
+  // stays mounted but hidden and inert, so none of its controls stay live.
+  const rerollStageOpen = actions.rerollPresentation != null
+  const workspaceShown = rateWorkspaceOpen && !rerollStageOpen
  
   const rollLoadError = eligibleRead.error ?? dieStateError
   const rollLoadStatus = getApiErrorStatus(rollLoadError)
+  // First load gates on the pool read, not the die read: the die is
+  // render-derived with a d6 default while die-state settles (#4768), so
+  // waiting for it would replace a known die with a loading surface. Until the
+  // pool read answers, the count is unknown, so render the loading surface
+  // instead of a fabricated empty pool (#7626). A refetch keeps its data (and
+  // is not pending), so this never hides the page while a snooze or die write
+  // refreshes it.
   const rollIsLoading =
     scopedEligibleIssueIds == null &&
     !eligibleRead.isError &&
@@ -534,7 +547,7 @@ export default function RollPage() {
       <RollHeader
         currentDie={selectedDie}
         pool={pool}
-        isRatingView={rateWorkspaceOpen}
+        isRatingView={workspaceShown}
         manualRead={manualReadOpen}
         setDiePending={setDieMutation.isPending}
         onSetDie={actions.handleSetDie}
@@ -564,7 +577,7 @@ export default function RollPage() {
         )}
       </div>
 
-      <div className={`flex flex-col ${rateWorkspaceOpen ? 'shrink-0' : 'flex-1 min-h-0'}`}>
+      <div className={`flex flex-col ${workspaceShown ? 'shrink-0' : 'flex-1 min-h-0'}`}>
         {/* Rating mode is a page-level composition, not one giant generic
             rounded panel: the workspace keeps its own region framing and the
             comic art supplies the visual emphasis (issues #2712, #6043). */}
@@ -575,9 +588,9 @@ export default function RollPage() {
           data-roll-settled-thread-id={effectiveSettleSignal != null ? String(effectiveSettleSignal.threadId ?? '') : undefined}
           data-roll-transition-stage={transition.stage}
           data-roll-reverse-face={transition.reverseTargetFace ?? undefined}
-          className={`flex flex-col relative ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1 md:surface-panel md:rounded-xl'}`}
+          className={`flex flex-col relative ${workspaceShown ? 'shrink-0' : 'min-h-0 flex-1 md:surface-panel md:rounded-xl'}`}
         >
-          {state.isRatingView && !manualReadOpen ? (
+          {state.isRatingView && !manualReadOpen && !rerollStageOpen ? (
             <RateCoverBackdrop
               originalUrl={ratingFullArtUrl}
               warmUrl={transition.warmCover}
@@ -587,14 +600,14 @@ export default function RollPage() {
               onOriginalLoad={transition.markOriginalReady}
             />
           ) : null}
-          {state.isRatingView && !manualReadOpen && transition.flight ? (
+          {state.isRatingView && !manualReadOpen && !rerollStageOpen && transition.flight ? (
             <CoverFlight
               flight={transition.flight}
               resolveTarget={readRateRect}
               onDone={transition.finishFlight}
             />
           ) : null}
-          <div className={`flex flex-col ${rateWorkspaceOpen ? 'shrink-0' : 'min-h-0 flex-1'}`}>
+          <div className={`flex flex-col ${workspaceShown ? 'shrink-0' : 'min-h-0 flex-1'}`}>
             {manualReadOpen && state.selectedThread ? (
               <div ref={ratingViewTopRef} tabIndex={-1} className="roll-rate-stage" data-testid="manual-rating-workspace">
                 <DirectReadIssuePanel
@@ -644,7 +657,7 @@ export default function RollPage() {
                 />
               </div>
             ) : state.isRatingView ? (
-              <div className="roll-rate-stage">
+              <div className="roll-rate-stage" data-testid="roll-rate-stage" hidden={rerollStageOpen} inert={rerollStageOpen}>
                 {/* #6671: on phones the winning cover owns the one Back to
                     queue action, over the art where #6663 can put a scrim
                     behind it. Absolute placement keeps the artwork rectangle
@@ -660,31 +673,9 @@ export default function RollPage() {
                   <span aria-hidden="true" className="text-xs">
                     &larr;
                   </span>
-                  Back to queue
+                  Go to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance />
-                {actions.rerollPresentation && (
-                  <RerollDieOverlay
-                    sides={actions.rerollPresentation.sides}
-                    rolledResult={state.rolledResult}
-                    isRolling={state.isRolling}
-                    faceArt={actions.rerollPresentation.faceArt}
-                    spin={actions.spin}
-                    launch={actions.launch}
-                    reducedMotion={reducedMotion}
-                    announcement={actions.landingAnnouncement}
-                    onSettled={(token, face) => {
-                      if (!actions.isResolvingSettle(token)) {
-                        actions.handleSettled(token, face)
-                        return
-                      }
-                      if (!actions.acknowledgeResolvedSettle(token, face)) return
-                      const signal = { face, issueId: actions.spin?.issueId ?? null, threadId: actions.spin?.threadId ?? null }
-                      settleDie(signal)
-                      transition.beginSettledPresentation(token, face, signal)
-                    }}
-                  />
-                )}
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
               </div>
             ) : null}
 
@@ -724,7 +715,7 @@ export default function RollPage() {
               dieSize={dieSize}
               actionFaceCount={committedPool.facePlan?.die === displayDie ? countActionFaces(committedPool.facePlan) : 0}
               maxDie={maxLadderDie}
-              isRatingView={state.isRatingView}
+              isRatingView={state.isRatingView && !rerollStageOpen}
               selectedThreadId={state.selectedThreadId}
               candidatesTriggerRef={candidatesTriggerRef}
               // Empty-pool explanation migration (#4719): server-computed reason is authoritative once settled.
@@ -735,6 +726,7 @@ export default function RollPage() {
               snoozedCovers={snoozedCovers}
               snoozedCount={snoozedCount}
               poolStatus={actions.rerollPresentation ? 'updating' : committedPool.status}
+              lastKnownPoolCount={committedPool.knownCount}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
               issueCards={scopedIssueCards ?? null}
@@ -750,9 +742,12 @@ export default function RollPage() {
                 isRolling: state.isRolling,
                 dieSlot: (
                   <RollDiceButton
-                    disabled={(committedPool.status === 'updating' && committedPool.pool.length === 0) || transition.stage === 'settled'}
+                    // A count that is still loading is not a reason to disable
+                    // the one Roll action (#7626): the offer is authoritative,
+                    // and only a presentation transition in progress blocks it.
+                    disabled={transition.stage === 'settled'}
                     sides={actions.rerollPresentation?.sides ?? displayDie}
-                    value={Math.max(1, Math.min(state.rolledResult ?? 1, displayDie))}
+                    value={Math.max(1, Math.min(state.rolledResult ?? 1, actions.rerollPresentation?.sides ?? displayDie))}
                     isRolling={state.isRolling}
                     hasRolled={hasRolled}
                     dieRef={mainDieRef}
@@ -800,8 +795,6 @@ export default function RollPage() {
 
         <div id="explosion-layer" className="explosion-wrap"></div>
 
-        {rateWorkspaceOpen && <RollFooter />}
-
         <RollModals
           showMigrationDialog={state.showMigrationDialog}
           threadToMigrate={state.threadToMigrate}
@@ -810,7 +803,7 @@ export default function RollPage() {
           onMigrationClose={() => { if (closeDirectMigration()) return; rating.handleMigrationClose() }}
           showSimpleMigration={state.showSimpleMigration}
           activeRatingThread={state.activeRatingThread}
-          onSimpleMigrationComplete={rating.handleSimpleMigrationComplete}
+          onSimpleMigrationComplete={(issueNumber) => { rating.handleSimpleMigrationComplete(issueNumber, ratingIssueId) }}
           onCloseSimpleMigration={() => state.setShowSimpleMigration(false)}
           isOverrideOpen={state.isOverrideOpen}
           overrideThreads={modals.overrideThreads}

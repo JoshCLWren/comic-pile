@@ -129,8 +129,7 @@ afterEach(() => {
 describe('RatingView continuity correction retired (#2711); optional cards restored (#2764)', () => {
   it('renders collapsed optional cards and no Correct continuity button', () => {
     renderRatingView()
-    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
-    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /correct continuity/i })).not.toBeInTheDocument()
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
   })
@@ -138,6 +137,6 @@ describe('RatingView continuity correction retired (#2711); optional cards resto
   it('does not render the Correct continuity button without an active thread', () => {
     renderRatingView({ activeRatingThread: null })
     expect(screen.queryByRole('button', { name: /correct continuity/i })).not.toBeInTheDocument()
-    expect(screen.queryByTestId('reading-context-button')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('reading-order-button')).not.toBeInTheDocument()
   })
 })

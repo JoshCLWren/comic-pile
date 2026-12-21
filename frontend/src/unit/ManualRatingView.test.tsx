@@ -87,7 +87,7 @@ describe('manual Rate workspace', () => {
     expect(screen.getByTestId('rating-pillars-grid')).toBeVisible()
     expect(screen.getByTestId('rating-region-comic')).toHaveTextContent('Saga #3')
     expect(screen.getByTestId('rating-region-decision')).toHaveTextContent('d12 stays unchanged')
-    expect(screen.queryByRole('button', { name: 'Roll again' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /roll again/i })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel reading' }))
     expect(onClose).toHaveBeenCalledOnce()
     expect(patch).not.toHaveBeenCalled()
@@ -103,9 +103,25 @@ describe('manual Rate workspace', () => {
     expect(patch).toHaveBeenCalledExactlyOnceWith(91, expect.objectContaining({ status: 'read', rating: 4.5 }))
   })
 
+  it('starts an unrated issue empty and keeps Save disabled until a value is picked', () => {
+    setup()
+
+    expect(screen.getByText('–')).toBeInTheDocument()
+    expect(screen.getByTestId('rating-empty-prompt')).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Mark read & save' })
+    expect(save).toBeDisabled()
+    fireEvent.click(save)
+    expect(patch).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '3.5' } })
+
+    expect(save).toBeEnabled()
+  })
+
   it('retries the exact failed direct intent with the original idempotency key', async () => {
     patch.mockRejectedValueOnce(new Error('save offline'))
     const { onClose } = setup()
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '4.5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('save offline')
     expect(onClose).not.toHaveBeenCalled()

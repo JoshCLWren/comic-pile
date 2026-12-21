@@ -34,6 +34,33 @@ async fn two_router_queue_entry_stack_repositions_without_path_extraction_500() 
             assert_eq!(body["thread_id"], 13);
             assert_eq!(body["position"], 3);
 
+            // One step up from 3 lands at 2, one step down lands back at 3.
+            let (status, body, text) = queue_request(
+                "PATCH",
+                13,
+                &access,
+                &csrf,
+                Some(serde_json::json!({"position": 2})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{text}");
+            assert_eq!(body["thread_id"], 13);
+            assert_eq!(body["position"], 2);
+            assert_eq!(stored_order(user_id).await, vec![11, 13, 12]);
+
+            let (status, body, text) = queue_request(
+                "PATCH",
+                13,
+                &access,
+                &csrf,
+                Some(serde_json::json!({"position": 3})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{text}");
+            assert_eq!(body["thread_id"], 13);
+            assert_eq!(body["position"], 3);
+            assert_eq!(stored_order(user_id).await, vec![11, 12, 13]);
+
             let (status, body, text) = queue_request(
                 "PATCH",
                 13,

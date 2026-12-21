@@ -4,10 +4,10 @@
 //! `reading_mode` event identity. Exact before/after data: the winning live
 //! legacy row becomes exactly one event for its user; users who already have
 //! a mode event are never backfilled; ended, stale, and empty-mode rows
-//! produce nothing; the `sessions` table itself is untouched. Re-running the
-//! migration adds nothing, and a mode writer that commits while the
-//! migration waits on the owner advisory lock supersedes the backfill
-//! through the per-owner recheck.
+//! produce nothing. Re-running the migration adds nothing, and a mode writer
+//! that commits while the migration waits on the owner advisory lock
+//! supersedes the backfill through the per-owner recheck. The final
+//! #5886 migration then drops the retired session storage.
 
 use comicpile_migrate::{
     connect, embedded_versions, run, BASELINE_ALEMBIC_HEAD, BASELINE_SCHEMA_ALEMBIC_HEAD,
@@ -23,8 +23,7 @@ static NEXT: AtomicU32 = AtomicU32::new(0);
 /// The migration under test: unique epoch-seconds number, later than every
 /// migration it could depend on (it depends only on landed schema).
 const BACKFILL: i32 = 1797453837;
-const BACKFILL_SQL: &str =
-    include_str!("../migrations/U1797453837__backfill_reading_mode_events.sql");
+const DROP_SESSIONS: i32 = 1797800098;
 
 fn versions_through(through: i32) -> Vec<i32> {
     embedded_versions()
@@ -204,7 +203,7 @@ async fn assert_event_shape(client: &Client, user_id: i32, expected_json: &str) 
             // makes PostgreSQL infer a json parameter and reject the String);
             // `json` itself has no equality operator, so both sides compare
             // as `jsonb`, which is structural rather than textual.
-            "SELECT context::jsonb = $2::text::jsonb, session_id IS NULL
+            "SELECT context::jsonb = $2::text::jsonb
              FROM events WHERE type = 'reading_mode' AND user_id = $1",
             &[&user_id, &expected_json],
         )
@@ -216,14 +215,10 @@ async fn assert_event_shape(client: &Client, user_id: i32, expected_json: &str) 
         row.get::<_, bool>(0),
         "event context must be {expected_json}"
     );
-    assert!(
-        row.get::<_, bool>(1),
-        "backfilled event must not carry a session id"
-    );
 }
 
 #[tokio::test]
-async fn winning_live_rows_backfill_exactly_one_event_and_never_touch_sessions() {
+async fn winning_live_rows_backfill_exactly_one_event_and_sessions_storage_is_dropped() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
     alembic_managed_at_head(&client).await;
@@ -288,39 +283,24 @@ async fn winning_live_rows_backfill_exactly_one_event_and_never_touch_sessions()
         "three backfilled events plus the pre-existing one"
     );
 
-    // The `sessions` table itself is untouched: no row modified or removed,
-    // and no historical event rewritten.
-    let sessions: i64 = client
-        .query_one("SELECT count(*) FROM sessions", &[])
+    // #5886: the obsolete session storage is dropped by the later migration.
+    let sessions_table: bool = client
+        .query_one("SELECT to_regclass('public.sessions') IS NOT NULL", &[])
         .await
         .unwrap()
         .get(0);
-    assert_eq!(sessions, 10);
-    let row = client
+    assert!(!sessions_table, "sessions storage must be dropped");
+    let event_session_column: bool = client
         .query_one(
-            "SELECT reading_bandwidth, reading_intent, reading_mode_source,
-                    reading_mode_suggested
-             FROM sessions WHERE id = 7974511",
-            &[],
-        )
-        .await
-        .unwrap();
-    assert_eq!(row.get::<_, Option<String>>(0).as_deref(), Some("deep"));
-    assert_eq!(row.get::<_, Option<String>>(1).as_deref(), Some("explore"));
-    assert_eq!(row.get::<_, Option<String>>(2).as_deref(), Some("quiz"));
-    assert!(row.get::<_, bool>(3));
-
-    // Idempotent: re-running adds nothing (the per-owner NOT EXISTS guard).
-    client.batch_execute(BACKFILL_SQL).await.unwrap();
-    let total: i64 = client
-        .query_one(
-            "SELECT count(*) FROM events WHERE type = 'reading_mode'",
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'events'
+               AND column_name = 'session_id')",
             &[],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(total, 4, "a re-run must not duplicate backfilled events");
+    assert!(!event_session_column, "events.session_id must be dropped");
 
     db.drop_database().await;
 }
@@ -353,8 +333,17 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .collect();
     let prior: Vec<Migration> = all
         .iter()
-        .filter(|migration| migration.version() != BACKFILL)
+        .filter(|migration| migration.version() != BACKFILL && migration.version() < DROP_SESSIONS)
         .cloned()
+        .collect();
+    // The full set runs after `prior`, so everything outside it is pending:
+    // the backfill itself plus every migration at or after the dependent
+    // session-storage drop. Derive that from the same directory listing instead
+    // of pinning a list that a later migration renumbers/extends.
+    let pending: Vec<i32> = migrations
+        .iter()
+        .map(|(version, _, _)| *version)
+        .filter(|version| *version == BACKFILL || *version >= DROP_SESSIONS)
         .collect();
 
     let db = Scratch::create().await;
@@ -404,7 +393,10 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .iter()
         .map(|migration| migration.version())
         .collect();
-    assert_eq!(applied, vec![BACKFILL], "only the backfill may apply");
+    assert_eq!(
+        applied, pending,
+        "only the backfill and migrations at or after the drop may apply"
+    );
 
     // The recheck saw the committed writer event: no backfill event for the
     // racing owner, and the writer's event is the only (newest) one.

@@ -22,6 +22,7 @@ use std::{collections::HashSet, sync::Arc, time::Instant};
 use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
 
+pub(crate) mod result_view;
 mod timing;
 mod write;
 use timing::{timed, Phase};
@@ -62,6 +63,8 @@ pub struct RollOfferResponse {
     pub resolving_face: usize,
     /// One-based direct comic face of the final comic.
     pub direct_face: usize,
+    // not-pagination: legacy Roll offer display field kept for wire
+    // compatibility; it is not a list page position.
     pub offset: i32,
     pub snoozed_count: i32,
     #[schema(required)]
@@ -83,6 +86,11 @@ pub struct RollOfferResponse {
     /// Thread snoozed by this request so the browser can extend its cookie.
     #[schema(required)]
     pub snoozed_thread_id: Option<i32>,
+    /// Display data for the offered comic, from stored data only (#7497).
+    /// The server always sends it, and null only when the offer names no
+    /// issue. The schema keeps it optional so the change stays additive for
+    /// clients and fixtures written before it.
+    pub result_view: Option<result_view::RollResultView>,
 }
 
 fn invalid_key() -> ApiError {
@@ -173,8 +181,34 @@ async fn offer_metadata(
     })
 }
 
-fn response(
+/// Load the thread projection and the result view on one connection.
+///
+/// Both reads are sent together, so tokio-postgres pipelines them and the
+/// result view adds no network round trip to the offer.
+async fn offer_display(
+    conn: &tokio_postgres::Client,
+    user: AuthenticatedUser,
+    thread_id: i32,
+    candidates: Vec<i32>,
+    issue_id: Option<i32>,
+) -> Result<OfferDisplay, ApiError> {
+    // The offer never sets `explanation`, so the view's reason matches it.
+    let explanation: Option<String> = None;
+    let (metadata, view) = tokio::try_join!(
+        offer_metadata(conn, user, thread_id, candidates),
+        result_view::load(conn, user, issue_id, explanation),
+    )?;
+    Ok(OfferDisplay { metadata, view })
+}
+
+/// Thread projection plus the offered comic's result view.
+struct OfferDisplay {
     metadata: OfferMetadata,
+    view: Option<result_view::RollResultView>,
+}
+
+fn response(
+    display: OfferDisplay,
     issue_id: Option<i32>,
     issue_number: Option<String>,
     die: i32,
@@ -182,6 +216,10 @@ fn response(
     snoozed_thread_id: Option<i32>,
     sequence: &OfferSequence,
 ) -> RollOfferResponse {
+    let OfferDisplay {
+        metadata,
+        view: result_view,
+    } = display;
     RollOfferResponse {
         thread_id: metadata.thread_id,
         title: metadata.title,
@@ -203,6 +241,7 @@ fn response(
         explanation: None,
         last_rolled_result: Some(result),
         snoozed_thread_id,
+        result_view,
     }
 }
 
@@ -336,20 +375,21 @@ pub async fn offer(
         existing_offer(tx.client(), user, &request.idempotency_key).await?
     ) {
         tx.rollback().await.map_err(db::query_error)?;
-        let metadata = timed!(
+        let display = timed!(
             phases,
             Phase::Metadata,
-            offer_metadata(
+            offer_display(
                 &*pending.connection(),
                 user,
                 stored.thread_id,
                 eligible_ids.clone(),
+                stored.issue_id,
             )
             .await?
         );
         phases.log(total_started.elapsed());
         return Ok(Json(response(
-            metadata,
+            display,
             stored.issue_id,
             stored.issue_number,
             stored.die,
@@ -384,6 +424,9 @@ pub async fn offer(
 
     let mut die = timed!(phases, Phase::Die, dice_state::current_die(&tx, user).await?);
     let mut snoozed_thread_id = None;
+    // The snooze event is linked to the offer event written below, in this
+    // same transaction, so Activity never re-matches their JSON keys.
+    let mut snooze_event_id = None;
     // The browser owns the pending selection (#6541) and Cancel is a local
     // clear (#4340), so the stored pointer can outlive a cancelled offer. Only
     // a Roll Again that names the offer it is passing snoozes it and steps the
@@ -403,6 +446,7 @@ pub async fn offer(
             )
             .await?
         );
+        snooze_event_id = Some(mutation.event_id);
         die = mutation.die_after;
         excluded.insert(previous);
         snoozed_thread_id = Some(previous);
@@ -427,23 +471,10 @@ pub async fn offer(
     // included: both rank the bounded pool with the same owner-scoped history
     // statement (#6790). The draw is pure: an automatic Roll Again repeats on
     // the frozen plan and never re-enters the snooze/die-step path above.
-    let deep_cut = timed!(
-        phases,
-        Phase::DeepCut,
-        roll_faces::deep_cut::resolve_in(tx.client(), user.id(), &pool, die).await?
-    );
-    let finish_him = timed!(
-        phases,
-        Phase::FinishHim,
-        roll_faces::finish_him::resolve_in(
-            tx.client(),
-            user.id(),
-            &pool,
-            die,
-            deep_cut.is_some(),
-        )
-        .await?
-    );
+    // Deep Cut and Finish Him! rank only for a reader who turned special
+    // faces on (#7528). Otherwise both stay `None`: comic faces only.
+    let (deep_cut, finish_him) =
+        special_faces::targets_in(tx.client(), user.id(), &pool, die, &mut phases).await?;
     let (selected, sequence) = timed!(
         phases,
         Phase::Draw,
@@ -460,7 +491,7 @@ pub async fn offer(
         .iter()
         .find(|issue| issue.id == selected.issue_id)
         .map(|issue| issue.issue_number.clone());
-    timed!(
+    let roll_event_id = timed!(
         phases,
         Phase::Persist,
         persist_offer(
@@ -479,26 +510,37 @@ pub async fn offer(
         )
         .await?
     );
+    if let Some(snooze_id) = snooze_event_id {
+        // persist_offer returned the offer row it just inserted; link the
+        // snooze directly to that id instead of resolving the offer key again.
+        tx.execute(
+            "UPDATE events SET linked_roll_event_id = $1 WHERE id = $2 AND user_id = $3",
+            &[&roll_event_id, &snooze_id, &user.id()],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
     timed!(
         phases,
         Phase::Commit,
         tx.commit().await.map_err(db::query_error)?
     );
-    let metadata = timed!(
+    let display = timed!(
         phases,
         Phase::Metadata,
-        offer_metadata(
+        offer_display(
             &*pending.connection(),
             user,
             selected.thread_id,
             eligible_ids,
+            Some(selected.issue_id),
         )
         .await?
     );
     pending.release();
     phases.log(total_started.elapsed());
     Ok(Json(response(
-        metadata,
+        display,
         Some(selected.issue_id),
         issue_number,
         die,
@@ -525,6 +567,8 @@ pub struct UnsnoozeResponse {
     pub queue_position: i32,
     pub die_size: i32,
     pub result: i32,
+    // not-pagination: legacy Roll offer display field kept for wire
+    // compatibility; it is not a list page position.
     pub offset: i32,
     #[schema(required)]
     pub issue_id: Option<i32>,
@@ -698,6 +742,28 @@ pub async fn unsnooze(
     }))
 }
 
+/// The newest Roll offer event for one issue, if any.
+///
+/// A Roll completion rates the issue its offer presented, so the receipt traces
+/// to that offer instead of to any roll of the same series. Kept beside the
+/// offer writer so the ordering rule has one home.
+pub(crate) async fn latest_roll_for_issue(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+    issue_id: i32,
+) -> Result<Option<i32>, ApiError> {
+    Ok(tx
+        .query_opt(
+            "SELECT id FROM events
+             WHERE user_id=$1 AND type='roll' AND issue_id=$2
+             ORDER BY timestamp DESC, id DESC LIMIT 1",
+            &[&user_id, &issue_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .map(|row| row.get(0)))
+}
+
 /// The documented operations in this module, registered from their handlers
 /// for both the application router and the canonical OpenAPI document (#6758).
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
@@ -705,6 +771,8 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(offer))
         .routes(utoipa_axum::routes!(unsnooze))
 }
+
+mod special_faces;
 
 #[cfg(test)]
 mod face_tests;

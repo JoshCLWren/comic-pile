@@ -199,7 +199,7 @@ calls the same `fetchNextPage`.
 
 `frontend/src/pagination/bespokePagers.baseline.json` records the migrated
 surfaces and every remaining non-opaque backend cursor contract (creator
-detail, releases, CBL source detail and ComicVine provider search offset paging).
+detail, CBL source detail and ComicVine provider search offset paging).
 Those exceptions keep their cursor in `pageParam` and
 must not reintroduce client-side token loops. The two ComicVine provider-search
 dialogs (`ComicVineSearchDialog.tsx` and `AddSeriesFromComicVineDialog.tsx`)

@@ -36,7 +36,7 @@ use axum::{
     Json, Router,
 };
 use config::{Config, ConfigError, JwtSecret};
-use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod, Runtime, Timeouts};
+use deadpool_postgres::{Hook, Manager, ManagerConfig, Pool, RecyclingMethod, Runtime, Timeouts};
 use postgres_native_tls::MakeTlsConnector;
 use request_timeout::request_timeout_for_uri;
 use std::{
@@ -117,12 +117,14 @@ impl AppState {
             );
             ConfigError("TLS initialization failed")
         })?;
+        request_cancel::install_tls(MakeTlsConnector::new(tls.clone()));
         let manager = Manager::from_config(
             config.database,
             MakeTlsConnector::new(tls),
             ManagerConfig { recycling_method },
         );
         let pool = Pool::builder(manager)
+            .pre_recycle(Hook::sync_fn(request_cancel::pre_recycle))
             .max_size(config.pool_size)
             .runtime(Runtime::Tokio1)
             .timeouts(Timeouts {
@@ -173,6 +175,7 @@ pub async fn serve(
         let _ = shutdown_send.send(true);
     });
     let mut graceful_receive = shutdown_receive.clone();
+    let app = app.layer(middleware::from_fn(ingress::log_completion));
     let server = axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             let _ = graceful_receive.changed().await;
@@ -224,7 +227,6 @@ async fn bound_request(
     request: Request,
     next: Next,
 ) -> Response {
-    let method = request.method().clone();
     let started = Instant::now();
     // Cron drains are explicitly awaited, and bounded by the Vercel invocation.
     let timeout = request_timeout_for_uri(request.uri(), state.request_timeout);
@@ -236,19 +238,28 @@ async fn bound_request(
         Some(deadline) => deadline,
         None => started,
     };
-    let response =
-        tokio::time::timeout(timeout, REQUEST_DEADLINE.scope(deadline, next.run(request)))
-            .await
-            .unwrap_or_else(|e| {
-                tracing::debug!(
-                    error_kind = crate::error_kind(&e),
-                    "preserved underlying error before mapping"
-                );
-                ApiError::RequestTimeout.into_response()
-            });
-    // No URI, query, headers, credentials, SQL or upstream error strings in request logs.
-    tracing::info!(method = %method, status = response.status().as_u16(), elapsed_ms = started.elapsed().as_millis() as u64, "request completed");
-    response
+    // Dropping the request (client gone, or deadline reached) cancels the
+    // PostgreSQL statements it still runs (#7621).
+    let route = request.uri().path().to_owned();
+    let handler = request_cancel::Cancellable::new(
+        route.clone(),
+        REQUEST_DEADLINE.scope(deadline, next.run(request)),
+    );
+    tokio::time::timeout(timeout, handler)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::debug!(
+                error_kind = crate::error_kind(&e),
+                "preserved underlying error before mapping"
+            );
+            tracing::warn!(
+                route,
+                elapsed_ms = started.elapsed().as_millis() as u64,
+                timeout_ms = timeout.as_millis() as u64,
+                "request deadline exceeded"
+            );
+            ApiError::RequestTimeout.into_response()
+        })
 }
 
 /// Replace Rust's default panic hook in production with a payload-free signal.

@@ -473,7 +473,13 @@ pub async fn eligible_issue_ids(
     // Deep Cut (#6790) and Finish Him! (#6795) rank the same bounded pool the
     // offer will rank: each is one owner-scoped statement over at most `die`
     // threads, issued only when the die has a vacancy it could fill.
+    //
+    // A reader with special faces off (#7528, the default) gets no ranked
+    // targets, so the face plan sends comic faces only, as the offer draws.
     let (pool, die) = (&selection.pool, selection.die);
+    if !special_faces::enabled(&state, user_id).await? {
+        return Ok(Json(eligible_response(selection, None, None)));
+    }
     let deep_cut = crate::roll_faces::deep_cut::resolve(&state, user_id, pool, die).await?;
     let finish_him =
         crate::roll_faces::finish_him::resolve(&state, user_id, pool, die, deep_cut.is_some())
@@ -488,6 +494,8 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(die_state))
         .routes(utoipa_axum::routes!(eligible_issue_ids))
 }
+
+mod special_faces;
 
 #[cfg(test)]
 mod graph_health_tests;

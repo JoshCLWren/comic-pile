@@ -507,6 +507,18 @@ pub struct Creator {
     roles: Vec<String>,
 }
 
+impl Creator {
+    /// Credited display name.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Merged provider roles, in provider order.
+    pub(crate) fn roles(&self) -> &[String] {
+        &self.roles
+    }
+}
+
 /// Owner-scoped local representations of a related ComicVine issue.
 #[derive(Debug, Clone, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct ComicPileMatch {
@@ -578,7 +590,7 @@ pub struct IssueIntelligence {
 }
 
 /// Convert a JSON value to a string if it's non-empty.
-fn as_string(value: &Value) -> Option<String> {
+pub(crate) fn as_string(value: &Value) -> Option<String> {
     match value {
         Value::String(s) if !s.trim().is_empty() => Some(s.clone()),
         Value::Number(n) => Some(n.to_string()),
@@ -607,7 +619,7 @@ fn refs<'a>(metadata: &'a Value, primary: &str, fallback: &str) -> &'a [Value] {
 ///
 /// Creates a unified list of creators by merging duplicate IDs while
 /// preserving all roles. Uses person_credits first, then creator_credits.
-fn creators(metadata: &Value) -> Vec<Creator> {
+pub(crate) fn creators(metadata: &Value) -> Vec<Creator> {
     let mut result: Vec<Creator> = Vec::new();
     for credit in refs(metadata, "person_credits", "creator_credits") {
         let Some(name) = as_string(&credit["name"]) else {

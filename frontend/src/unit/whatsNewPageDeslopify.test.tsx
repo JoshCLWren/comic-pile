@@ -50,7 +50,7 @@ afterEach(() => {
 describe('WhatsNewPage presentation (issue #6403)', () => {
   it('renders day sections and release cards without nested bordered panels', async () => {
     serveReleases(() => ({
-      data: { releases: [release({ id: 10 })], total: 1, limit: RELEASE_PAGE_SIZE, offset: 0 },
+      data: { releases: [release({ id: 10 })], total: 1, limit: RELEASE_PAGE_SIZE, next_cursor: null },
     }))
 
     renderPage()
@@ -89,7 +89,7 @@ describe('WhatsNewPage presentation (issue #6403)', () => {
     expect(loadingStatus.className).not.toMatch(/border|bg-/)
 
     await waitFor(() => expect(resolveList).toBeDefined())
-    resolveList?.({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, offset: 0 })
+    resolveList?.({ releases: [], total: 0, limit: RELEASE_PAGE_SIZE, next_cursor: null })
     const emptyState = await screen.findByText('No release notes have been published yet.')
     expect(emptyState).toBeInTheDocument()
     expect(emptyState.tagName).toBe('P')

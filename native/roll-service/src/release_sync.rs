@@ -663,6 +663,8 @@ async fn fetch_volume_issues(
         return Err("COMICVINE_API_KEY is required".to_string());
     }
     let mut rows = Vec::new();
+    // not-pagination: ComicVine's own issues API is offset-paged; this loop
+    // drains provider pages, it is not a local list endpoint.
     let mut offset = 0_usize;
     let mut expected_total: Option<usize> = None;
     loop {
@@ -835,9 +837,10 @@ async fn extend_adopted_issues_to_subscribed_lists(
 
             if !appended.is_empty() {
                 appended_any = true;
-                // #6509: backfill legacy (source-linked, unlinked) lists BEFORE
-                // the append INSERT so the fingerprint covers pre-release
-                // entries only; released issues never enter the definition.
+                // #7111: link legacy (source-linked, unlinked) lists to their
+                // catalog definition. Identity comes from the catalog authored
+                // sequence, so released appends never enter it; a list with no
+                // personal entries yet still stays unlinked.
                 for list_id in &appended_lists {
                     let link = tx
                         .query_opt(
@@ -1132,6 +1135,11 @@ async fn sync_released_issues_for_user_until(
                 .await
                 .map_err(db::query_error)?;
 
+            // (issue id, ComicVine issue id) for rows this source just added.
+            // Details are fetched after the commit, never inside the
+            // transaction; a rolled-back source hydrates nothing.
+            let mut newly_adopted: Vec<(i32, String)> = Vec::new();
+
             let source_result: Option<SourceTxOutcome> = within_deadline(deadline, async {
                 // Serialize with every authored Reading List/dependency/issue
                 // writer before taking any thread, issue, or list row lock.
@@ -1367,6 +1375,7 @@ async fn sync_released_issues_for_user_until(
                             ensure_confirmed_issue_mapping(&tx, *issue_id, identity_id).await?;
                             mapping_changed = true;
                             adopted_for_extension.push(*issue_id);
+                            newly_adopted.push((*issue_id, item.cv_issue_id.clone()));
                         }
                     }
                 }
@@ -1476,6 +1485,29 @@ async fn sync_released_issues_for_user_until(
                     }
                     tx.commit().await.map_err(db::query_error)?;
                     report.successful_sources += 1;
+                    // One provider call per issue this source just added, in
+                    // the same request that made the append durable. A
+                    // failure never undoes the commit; the daily catch-up
+                    // retries it.
+                    if !newly_adopted.is_empty() {
+                        let hydrated = crate::comicvine_detail_catchup::hydrate_adopted(
+                            state,
+                            user_id,
+                            &newly_adopted,
+                            &api_key,
+                            deadline,
+                        )
+                        .await;
+                        tracing::info!(
+                            user_id,
+                            source_id = source.source_id,
+                            checked = hydrated.checked,
+                            filled = hydrated.filled,
+                            failed = hydrated.failed,
+                            rate_limited = hydrated.rate_limited,
+                            "release append detail hydration"
+                        );
+                    }
                 }
                 Err(ApiError::RequestTimeout) => {
                     // A database phase ran out of request budget: same as the
@@ -1814,6 +1846,24 @@ async fn run_scheduled_release_sync(
                     error: format!("User sync failed: {}", error.detail()),
                 });
             }
+        }
+    }
+    // Finite detail catch-up on the same daily run: at most a few dozen
+    // confirmed roster-only issues, stopping at the first throttle. It is the
+    // backfill for rows whose import-time fetch failed or predates it, and it
+    // never blocks the release sync (a failure only logs).
+    let catchup_api_key = crate::comicvine_provider::provider_api_key();
+    match crate::comicvine_detail_catchup::run(state, catchup_api_key.as_deref(), Some(deadline)).await
+    {
+        Ok(catchup) => tracing::info!(
+            checked = catchup.checked,
+            filled = catchup.filled,
+            failed = catchup.failed,
+            rate_limited = catchup.rate_limited,
+            "comicvine detail catch-up"
+        ),
+        Err(error) => {
+            tracing::warn!(error = %error.detail(), "comicvine detail catch-up failed")
         }
     }
     lock_transaction.commit().await.map_err(db::query_error)?;
@@ -2235,14 +2285,15 @@ mod tests {
         assert_eq!((entry_count, issue_count), (3, 3));
     }
 
-    /// #6509: release backfill fingerprints PRE-append entries only.
-    /// List with 1 entry + 2 released -> definition holds the 1 authored
-    /// entry; empty list -> no definition at all.
+    /// #7111: release backfill links by the catalog authored sequence.
+    /// List with 1 entry + 2 released -> definition holds the 1 catalog
+    /// entry; empty list -> no definition at all (the link call runs before
+    /// the append, and an empty personal list stays unlinked).
     #[tokio::test]
     async fn release_append_backfills_shared_definition_link_6509() {
         let _guard = DB_LOCK.lock().await;
         let state = test_state().await;
-        let link_sql = "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (387450, 'repo', 'rev-3874', NOW(), NOW(), NOW()); INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES (387451, 387450, 'DC/Test/3874.cbl', 'Sync Source', 3, 'h-3874', 'rev-3874', TRUE, NOW(), NOW()); INSERT INTO custom_cbl_source_links (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at) VALUES (3874, 387451, 387430, 'rev-3874', 'h-3874', NOW(), NOW());";
+        let link_sql = "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (387450, 'repo', 'rev-3874', NOW(), NOW(), NOW()); INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES (387451, 387450, 'DC/Test/3874.cbl', 'Sync Source', 3, 'h-3874', 'rev-3874', TRUE, NOW(), NOW()); INSERT INTO cbl_source_entries (id, list_id, \"position\", series_name, issue_number, volume_year, publication_year, external_series_identity_id, external_issue_identity_id, created_at) VALUES (387452, 387451, 0, 'List sync', '1', 2024, 2024, 387410, 387411, NOW()); INSERT INTO custom_cbl_source_links (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at) VALUES (3874, 387451, 387430, 'rev-3874', 'h-3874', NOW(), NOW());";
         async fn count(conn: &deadpool_postgres::Client, sql: &str, list: Option<i32>) -> i64 {
             match list {
                 Some(v) => conn.query_one(sql, &[&v]).await.expect("count").get(0),

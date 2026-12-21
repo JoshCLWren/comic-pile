@@ -462,12 +462,6 @@ async fn consumer_reads_never_mutate_queue_position_read_state_or_ratings() {
     .await;
 
     let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO sessions (user_id, started_at, start_die) VALUES ($1, NOW(), 6)",
-        &[&owner.id],
-    )
-    .await
-    .unwrap();
     let before = observed_state(&conn, thread_id, list_id).await;
     drop(conn);
 

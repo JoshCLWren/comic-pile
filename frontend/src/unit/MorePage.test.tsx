@@ -15,7 +15,7 @@ describe('MorePage', () => {
     expect(screen.getByRole('link', { name: /Settings/i })).toHaveAttribute('href', '/settings')
     expect(screen.getByRole('link', { name: /What's New/i })).toHaveAttribute('href', '/whats-new')
     expect(screen.getByRole('link', { name: /Glossary & help/i })).toHaveAttribute('href', '/glossary')
-    expect(screen.getByRole('link', { name: /Public demo/i })).toHaveAttribute('href', '/demo')
+    expect(screen.queryByRole('link', { name: /Public demo/i })).not.toBeInTheDocument()
   })
 
   it('renders group titles as plain h2 headings without an eyebrow treatment', () => {
