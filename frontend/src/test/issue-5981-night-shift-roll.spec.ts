@@ -81,7 +81,7 @@ test.describe('Night Shift Roll (#5981 / #6045)', () => {
 
     await expect(page.getByTestId('roll-stage')).toBeVisible()
     await expect(page.locator('#main-die-3d')).toBeVisible()
-    await expect(page.getByRole('button', { name: /Roll the dice|Flip the coin/i })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /Roll the d(?:4|6|8|10|12|20)\b|Flip the coin/i })).toHaveCount(1)
 
     const trigger = page.getByTestId('roll-candidates-trigger')
     await expect(trigger).toBeVisible()

@@ -27,7 +27,7 @@ pub(super) fn reader_timezone(headers: &HeaderMap) -> Result<String, ApiError> {
         .filter(|value| !value.is_empty());
     match raw {
         None => Ok("UTC".to_owned()),
-        Some(value) => crate::reading_session::browser_timezone(value)
+        Some(value) => crate::timezone::browser_timezone(value)
             .ok_or_else(|| super::super::bad_request("Invalid IANA timezone")),
     }
 }

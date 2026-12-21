@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Cursor {
     pub seed: u32,
+    // Keyset conversion is owned by #7606 (creator list/detail paging).
     pub offset: usize,
 }
 

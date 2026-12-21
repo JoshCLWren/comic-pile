@@ -9,7 +9,6 @@ import { useExcludedThreads, useMoveToPosition, useQueueThreads } from '../../ho
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { readRollSnoozes } from '../../services/api-roll'
 import { useRollPendingSync } from './useRollPendingSync'
-import { useToast } from '../../contexts/useToast'
 import { invalidateAfterIssueEdit, invalidateAfterQueueMutation } from '../../query/cacheEffects'
 import { queryClient } from '../../query/queryClient'
 import { PositionMenuProvider } from '../../contexts/PositionMenuProvider'
@@ -33,6 +32,7 @@ import { useQueueThreadCards } from './useQueueThreadCards'
 import { useQueueIssueSheet } from './useQueueIssueSheet'
 import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
+import { useQueueReposition } from './useQueueReposition'
 import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
 /**
@@ -44,7 +44,6 @@ import LibrarySearchPanel from '../../components/LibrarySearchPanel'
  * never introduced.
  */
 export default function QueuePage() {
-  const { showToast } = useToast()
   const browse = useQueueBrowseState()
   const { sortBy, searchQuery, browseFilter, isSearching, isFiltering } = browse
 
@@ -65,10 +64,12 @@ export default function QueuePage() {
   const updateMutation = useUpdateThread()
   const reactivateMutation = useReactivateThread()
   const moveToPositionMutation = useMoveToPosition()
-  // Completed and excluded series have their own bounded, cursor-owned reads.
-  // The active Queue endpoint cannot return finished rows (#5171).
-  const completed = useCompletedThreads()
-  const { threads: excludedThreads } = useExcludedThreads(true)
+  // Finished/removed shelves are separate bounded reads (#5171) rendered below
+  // the active list: read them only once it is exhausted or a search needs them (#7620).
+  const queueSettled = threads !== null || isError
+  const shelvesEnabled = queueSettled && (!nextPageToken || isSearching || isFiltering)
+  const completed = useCompletedThreads(shelvesEnabled)
+  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
 
   const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
@@ -76,8 +77,9 @@ export default function QueuePage() {
   // True while the Queue list is still fetching, told apart from a settled zero-match (#3912).
   const queueListLoading = useQueueListLoading()
 
-  // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
-  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
+  // Completed/excluded rows carry maintenance counts and honor the issue filter,
+  // sharing the page's shelf gate so a deferred read is never re-enabled (#6204/#7620).
+  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter, shelvesEnabled)
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
@@ -133,26 +135,12 @@ export default function QueuePage() {
     onOpenIssueSheet: issueSheet.openIssueSheet,
   })
 
-  const handleRepositionConfirm = useCallback(
-    async (targetPosition: number) => {
-      if (!modals.repositioningThread) return
-      if (targetPosition < 1 || targetPosition > authoritativeActiveCount) {
-        showToast('Invalid position specified. Please choose a valid position.', 'error')
-        return
-      }
-      try {
-        await moveToPositionMutation.mutate({
-          id: modals.repositioningThread.id,
-          position: targetPosition,
-        })
-        modals.closeRepositionModal()
-      } catch {
-        modals.closeRepositionModal()
-        showToast('Failed to reposition thread. Please try again.', 'error')
-      }
-    },
-    [modals, moveToPositionMutation, authoritativeActiveCount, showToast],
-  )
+  const { handleRepositionConfirm } = useQueueReposition({
+    repositioningThread: modals.repositioningThread,
+    closeRepositionModal: modals.closeRepositionModal,
+    queueSize: authoritativeActiveCount,
+    moveToPosition: moveToPositionMutation.mutate,
+  })
 
   const handleLoadMore = useCallback(() => void loadMore().catch(() => undefined), [loadMore])
 

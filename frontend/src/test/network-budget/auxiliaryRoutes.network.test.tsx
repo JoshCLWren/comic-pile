@@ -65,7 +65,7 @@ describe('auxiliary route network budgets', () => {
 
     await app.navigate('/whats-new')
     const toWhatsNew = app.rows(app.ledger.since(first))
-    expect(toWhatsNew).toEqual(['GET /api/v2/releases?limit=20&offset=0 x1'])
+    expect(toWhatsNew).toEqual(['GET /api/v2/releases?limit=20 x1'])
 
     const second = app.ledger.mark()
     await app.navigate('/glossary')

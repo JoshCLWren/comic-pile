@@ -52,6 +52,8 @@ export default function CblBrowserPage() {
   const submittedQuery = searchParams.get('q')?.trim() ?? ''
   const requestedPage = Number.parseInt(searchParams.get('page') ?? '', 10)
   const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
+  // Opaque continuation from the server; page is only the display hint.
+  const pageToken = searchParams.get('token') ?? undefined
   // A `list` query parameter opens one shared source list in place, so a
   // comparison result can link straight to the source detail it names.
   const requestedListId = searchParams.get('list')
@@ -76,7 +78,7 @@ export default function CblBrowserPage() {
   const browseQuery = useQuery({
     queryKey: queryKeys.cblSources.browse(folder, submittedQuery, page),
     queryFn: () =>
-      cblSourcesApi.browse({ folder, query: submittedQuery, page, pageSize: PAGE_SIZE }),
+      cblSourcesApi.browse({ folder, query: submittedQuery, page, pageSize: PAGE_SIZE, pageToken }),
     placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 15 * 60 * 1000, // 15 minutes
@@ -84,9 +86,9 @@ export default function CblBrowserPage() {
   const browsePage = browseQuery.data ?? null
   const browseStale = isStaleBrowsePosition(browsePage, browseQuery.isFetching, folder, submittedQuery, page)
 
-  // The server clamps an out-of-range page to the last valid page (#5381).
-  // Adopt the returned page in the URL so Previous/Next step from the page
-  // actually shown instead of the stale requested one.
+  // A legacy page-only request resolves through the server's bounded keyset
+  // walk and can land on a different page; adopt the served page in the URL so
+  // Previous/Next step from the page actually shown instead of the stale one.
   const servedPage = browsePage && !browseQuery.isPlaceholderData ? browsePage.page : null
   useEffect(() => {
     if (servedPage === null || servedPage === page) return
@@ -95,6 +97,7 @@ export default function CblBrowserPage() {
         const params = new URLSearchParams(current)
         if (servedPage > 1) params.set('page', String(servedPage))
         else params.delete('page')
+        params.delete('token')
         return params
       },
       { replace: true },
@@ -395,7 +398,7 @@ export default function CblBrowserPage() {
             {...(isObject(location.state) && isString(location.state.from)
               ? {}
               : {
-                  backHref: browseHref(folder, submittedQuery, page, discover, includeMine),
+                  backHref: browseHref(folder, submittedQuery, page, discover, includeMine, pageToken),
                   // `CblSourceDetailPanel` already prefixes "Back to", so the
                   // label is the destination only — at the root too.
                   backLabel: 'results',
@@ -430,7 +433,14 @@ export default function CblBrowserPage() {
           }}
           onOpenFolder={openFolder}
           onOpenSource={openSource}
-          onOpenPage={openPage}
+          onOpenPage={(nextPage) =>
+            openPage(
+              nextPage,
+              (nextPage > page
+                ? browsePage?.next_page_token
+                : browsePage?.previous_page_token) ?? undefined,
+            )
+          }
         />
       )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { ComicIssueRatingSlider } from '../../../components/ComicIssueCard'
 import { RATING_THRESHOLD, getRatingColorClass } from '../utils'
@@ -10,7 +10,8 @@ import {
 } from '../actionClasses'
 import type { RatingThread } from '../types'
 import { RollErrorNotice } from './RollErrorNotice'
-import StopReadingSeriesAction from '../../../components/StopReadingSeriesAction'
+import OverflowMenu, { type OverflowMenuItem } from '../../../components/OverflowMenu'
+import { useStopReadingDialog } from '../../../hooks/useStopReadingDialog'
 
 interface DecisionCardProps {
   activeRatingThread: RatingThread | null
@@ -27,6 +28,8 @@ interface DecisionCardProps {
   onReroll?: () => Promise<void>
   onResetDice?: () => void
   onCancel: () => void
+  /** Opens the existing manual series picker (#7543). */
+  onOpenOverride?: () => void
 }
 
 /**
@@ -52,12 +55,41 @@ export function DecisionCard({
   rerollIsPending = false,
   onCancel,
   onResetDice,
+  onOpenOverride,
 }: DecisionCardProps) {
+  const snoozeDescriptionId = useId()
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
   const isLastIssue = !manual && issuesRemaining === 1
   const threadTitle = activeRatingThread?.title ?? null
   const issueNumber = activeRatingThread?.next_issue_number ?? activeRatingThread?.issue_number ?? null
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const stopReading = useStopReadingDialog()
+
+  // #7543: the rare, consequential actions leave the primary row and keep one
+  // discoverable management surface. The labels say what each does; the
+  // descriptions match the handlers' real effects (stop the series through the
+  // shared confirmation, or open the existing manual picker).
+  const manageItems: OverflowMenuItem[] = []
+  const ratingThreadId = activeRatingThread?.id ?? null
+  if (ratingThreadId != null) {
+    manageItems.push({
+      key: 'stop-reading-this-series',
+      label: 'Stop reading this series',
+      ariaLabel: 'Stop reading this series',
+      description: 'Drops its unread issues from your reading order. Reading history and ratings stay.',
+      disabled: rateIsPending,
+      onSelect: () => stopReading.start(ratingThreadId, threadTitle ?? 'this series'),
+    })
+  }
+  if (onOpenOverride) {
+    manageItems.push({
+      key: 'pick-manually',
+      label: 'Pick manually',
+      ariaLabel: 'Pick manually',
+      description: 'Choose a specific series to read directly.',
+      onSelect: onOpenOverride,
+    })
+  }
 
   useEffect(() => {
     setCopyStatus('idle')
@@ -186,10 +218,11 @@ export function DecisionCard({
               type="button"
               onClick={() => { void onReroll() }}
               disabled={rerollIsPending}
+              aria-describedby={snoozeDescriptionId}
               data-testid="reroll-offer"
               className={rollSecondaryActionClass}
             >
-              {rerollIsPending ? 'Rolling…' : 'Roll again'}
+              {rerollIsPending ? 'Rolling…' : 'Snooze & roll again'}
             </button>
           )}
           <button
@@ -201,15 +234,27 @@ export function DecisionCard({
           >
             {manual ? 'Cancel reading' : 'Cancel roll'}
           </button>
-          {activeRatingThread && (
-            <StopReadingSeriesAction
-              threadId={activeRatingThread.id}
-              seriesTitle={threadTitle ?? 'this series'}
-              disabled={rateIsPending}
-              className={rollSecondaryActionClass}
+          {manageItems.length > 0 && (
+            <OverflowMenu
+              label="Manage"
+              triggerTestId="roll-manage-menu"
+              triggerContent={(
+                <>
+                  Manage
+                  <span aria-hidden="true">&#x22EF;</span>
+                </>
+              )}
+              triggerClassName={`${rollUtilityActionClass()} min-h-11`}
+              items={manageItems}
             />
           )}
         </div>
+        {stopReading.dialog}
+        {onReroll && (
+          <p id={snoozeDescriptionId} className="text-xs text-[var(--theme-text-muted)]">
+            This series stays out of rolls until tomorrow.
+          </p>
+        )}
       </div>
     </section>
   )

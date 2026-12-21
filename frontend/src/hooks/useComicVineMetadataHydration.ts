@@ -158,29 +158,24 @@ export interface UseComicVineMetadataHydrationOptions {
   metadata: ComicVineIssueIntelligence | null
   /** Awaitable refetch of the exact owned-issue intelligence query. */
   refetchIntelligence: () => Promise<ComicVineIssueIntelligence | null>
-  /**
-   * False for list/queue/series rows or other non-detail surfaces. Only an
-   * exact issue the reader deliberately opened may hydrate automatically.
-   */
-  enabled?: boolean
 }
 
 /**
  * Shared presentation and action contract for exact owned-issue ComicVine
- * metadata (issue #5841).
+ * metadata (issue #5841, revised by #7635).
  *
- * One bounded `metadata:refresh` request is fired for a deliberately opened
- * roster-only issue. Every other attempt is the reader's explicit Retry. There
- * are no timers, no polling, no automatic repeats and no detached work. The
- * request is single-flight, identity-scoped and generation-guarded, so a late
- * response for identity A cannot repaint a remapped identity B, and navigating
- * away or unmounting cannot refetch a stale issue.
+ * Details are fetched when an issue enters the library and by the daily
+ * catch-up, never when the reader opens it: mounting this hook issues no
+ * request. The only request it can make is the reader's explicit Retry, and
+ * there are no timers, no polling, no automatic repeats and no detached work.
+ * The request is single-flight, identity-scoped and generation-guarded, so a
+ * late response for identity A cannot repaint a remapped identity B, and
+ * navigating away or unmounting cannot refetch a stale issue.
  */
 export function useComicVineMetadataHydration({
   issueId,
   metadata,
   refetchIntelligence,
-  enabled = true,
 }: UseComicVineMetadataHydrationOptions): ComicVineMetadataHydrationState {
   const [outcomeState, setOutcomeState] = useState<OutcomeState | null>(null)
   const [isHydrating, setIsHydrating] = useState(false)
@@ -197,7 +192,6 @@ export function useComicVineMetadataHydration({
   // One-shot UI unlock for the provider delay. It never schedules a retry; it
   // only makes the explicit Retry button available again once the delay elapsed.
   const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const autoHydrationKeyRef = useRef<string | null>(null)
   const identityKeyRef = useRef<string | null>(null)
 
   issueIdRef.current = issueId
@@ -225,7 +219,6 @@ export function useComicVineMetadataHydration({
     }
     setRetryLocked(false)
     setOutcomeState(null)
-    autoHydrationKeyRef.current = null
   }, [issueId, identity])
 
   // The setup must remount the flag: React StrictMode runs setup -> cleanup ->
@@ -247,8 +240,7 @@ export function useComicVineMetadataHydration({
   const runHydration = useCallback(async (respectRetryAfter: boolean) => {
     const targetIssueId = issueIdRef.current
     // An explicit Retry is identity-scoped: without a currently confirmed
-    // ComicVine identity there is nothing bounded to refresh. Auto-hydration
-    // already requires an identity, so this guard only gates manual retries.
+    // ComicVine identity there is nothing bounded to refresh.
     const targetIdentity = identityRef.current
     if (targetIssueId == null || targetIdentity == null || inFlightRef.current) return
 
@@ -360,18 +352,6 @@ export function useComicVineMetadataHydration({
   const retry = useCallback(async () => {
     await runHydration(true)
   }, [runHydration])
-
-  // Missing eligible deep metadata gets one awaited hydration on deliberate
-  // exact-issue open. List/queue/series surfaces remain excluded.
-  useEffect(() => {
-    if (!enabled || issueId == null || identity == null || metadata == null) return
-    if (metadata.creators.length > 0 || outcomeState != null) return
-    if (metadata.metadata_status !== 'not_deep_fetched' && metadata.metadata_status !== 'needs_hydration') return
-    const key = `${issueId}:${identity}`
-    if (autoHydrationKeyRef.current === key) return
-    autoHydrationKeyRef.current = key
-    void runHydration(false)
-  }, [enabled, issueId, identity, metadata, outcomeState, runHydration])
 
   const hasCredits = (metadata?.creators.length ?? 0) > 0
   const storedDetails = hasCredits ? null : detailsForStoredStatus(metadata?.metadata_status)

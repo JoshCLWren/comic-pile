@@ -317,6 +317,70 @@ describe('useInfiniteCollection', () => {
     expect(firstPage.current.isFetchNextPageError).toBe(false)
   })
 
+  it('restarts from the first page when a next-page cursor is stale', async () => {
+    type CursorPage = { items: number[]; nextToken: string | null }
+    const staleCursor = Object.assign(new Error('Request failed with status code 400'), {
+      response: { status: 400 },
+    })
+    const queryFn = vi.fn<() => Promise<CursorPage>>()
+      .mockResolvedValueOnce({ items: [1], nextToken: 't1' })
+      .mockRejectedValueOnce(staleCursor)
+      .mockResolvedValueOnce({ items: [2], nextToken: null })
+
+    const { result } = renderHook(
+      () => useInfiniteCollection({
+        queryKey: ['stale-cursor'],
+        queryFn,
+        initialPageParam: null,
+        getNextPageParam: (p: CursorPage) => p.nextToken,
+        selectPage: (p: CursorPage) => p.items,
+        isStalePageError: (error) => {
+          // SAFETY: the test rejects with the object it shaped above, so the
+          // optional response status is the only field read here.
+          return (error as { response?: { status?: number } }).response?.status === 400
+        },
+        retry: false,
+      }),
+      { wrapper: createWrapper() }
+    )
+
+    await waitFor(() => expect(result.current.items).toEqual([1]))
+
+    await act(async () => { await result.current.fetchNextPage() })
+
+    // The dead cursor is not a reader error: the chain restarts at page one.
+    await waitFor(() => expect(result.current.items).toEqual([2]))
+    expect(result.current.isError).toBe(false)
+    expect(queryFn).toHaveBeenLastCalledWith(expect.objectContaining({ pageParam: null }))
+  })
+
+  it('keeps a non-cursor next-page failure on the error surface', async () => {
+    type CursorPage = { items: number[]; nextToken: string | null }
+    const queryFn = vi.fn<() => Promise<CursorPage>>()
+      .mockResolvedValueOnce({ items: [1], nextToken: 't1' })
+      .mockRejectedValueOnce(new Error('Fetch failed'))
+
+    const { result } = renderHook(
+      () => useInfiniteCollection({
+        queryKey: ['non-cursor-error'],
+        queryFn,
+        initialPageParam: null,
+        getNextPageParam: (p: CursorPage) => p.nextToken,
+        selectPage: (p: CursorPage) => p.items,
+        isStalePageError: () => false,
+        retry: false,
+      }),
+      { wrapper: createWrapper() }
+    )
+
+    await waitFor(() => expect(result.current.items).toEqual([1]))
+
+    await act(async () => { await result.current.fetchNextPage() })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.isFetchNextPageError).toBe(true)
+  })
+
   it('forwards a background refresh interval to TanStack', async () => {
     vi.useFakeTimers()
     try {
