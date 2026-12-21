@@ -69,6 +69,10 @@ export function RollStage({
     // unmount the committed wall while the stage itself stays mounted.
     const node = stageRef.current
     if (node == null || isRatingView) return
+    // A hidden stage reports 0x0. A stale ResizeObserver callback can run
+    // while the rating workspace hides the stage; ignore that zero so the
+    // measured stage and its committed wall survive to the next reveal.
+    if (node.clientWidth === 0 && node.clientHeight === 0) return
     setStageBox({ width: node.clientWidth, height: node.clientHeight })
     setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
   }, [isRatingView])
