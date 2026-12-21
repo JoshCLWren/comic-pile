@@ -106,10 +106,11 @@ describe('Roll More Roll actions menu (#6939)', () => {
     expect(within(menu).getByRole('menuitem', { name: /Shuffle queue/ })).toHaveAttribute('aria-disabled', 'true')
   })
 
-  it('keeps the rating header actions out of the menu', () => {
+  it('keeps the rating header to the queue exit, with Pick manually owned by the result Manage menu (#7543)', () => {
     renderHeader({ isRatingView: true, onBackToQueue: vi.fn() })
     expect(screen.queryByRole('button', { name: 'More Roll actions' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pick manually' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pick manually' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to queue' })).toBeInTheDocument()
     expect(screen.getByTestId('roll-back-to-queue')).toBeInTheDocument()
   })
 })

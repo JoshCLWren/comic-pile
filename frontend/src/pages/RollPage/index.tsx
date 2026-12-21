@@ -673,9 +673,9 @@ export default function RollPage() {
                   <span aria-hidden="true" className="text-xs">
                     &larr;
                   </span>
-                  Back to queue
+                  Go to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance rollPending={rollPending} />
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
               </div>
             ) : null}
 
