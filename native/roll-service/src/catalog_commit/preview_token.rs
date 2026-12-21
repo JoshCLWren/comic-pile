@@ -158,131 +158,27 @@ pub(super) fn request_fingerprint(preview_token: &str, canonical_rows: &[String]
     sha256_hex(&s)
 }
 
-/// Rebuild the committed response from the typed receipt rows (#7648). The
-/// JSON column is still dual-written but is no longer read here: rows and
-/// lists reproduce exactly what the stored response held, including order.
 pub(super) async fn replay_receipt(
     conn: &tokio_postgres::Client,
     user_id: i32,
     idempotency_key: &str,
     fingerprint: &str,
 ) -> Result<Option<CommitResponse>, ApiError> {
-    use super::cover_persist::CoverOutcomeStatus;
-
     let row = conn
         .query_opt(
-            "SELECT id, request_fingerprint, idempotency_key FROM catalog_commit_receipts
+            "SELECT request_fingerprint, response_json FROM catalog_commit_receipts
              WHERE user_id = $1 AND idempotency_key = $2",
             &[&user_id, &idempotency_key],
         )
         .await
         .map_err(db::query_error)?;
     let Some(row) = row else { return Ok(None) };
-    let receipt_id: i32 = row.try_get(0).map_err(db::query_error)?;
-    let stored_fp: String = row.try_get(1).map_err(db::query_error)?;
+    let stored_fp: String = row.try_get(0).map_err(db::query_error)?;
     if stored_fp != fingerprint {
         return Err(conflict(ERROR_IDEMPOTENCY_CONFLICT));
     }
-    let response_key: String = row.try_get(2).map_err(db::query_error)?;
-
-    let series = conn
-        .query_opt(
-            "SELECT e.provider, e.external_id, s.status, s.evidence_source
-             FROM catalog_commit_receipt_series s
-             JOIN external_identities e ON e.id = s.external_identity_id
-             WHERE s.receipt_id = $1",
-            &[&receipt_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let Some(series) = series else {
-        return Err(conflict(ERROR_IDEMPOTENCY_CONFLICT));
-    };
-
-    let mut confirmed_issue_ids = Vec::new();
-    let mut already_confirmed_issue_ids = Vec::new();
-    let mut needs_review_issue_ids = Vec::new();
-    let mut hydration_queued_issue_ids = Vec::new();
-    for issue in conn
-        .query(
-            "SELECT outcome, issue_id FROM catalog_commit_receipt_issues
-             WHERE receipt_id = $1 ORDER BY outcome, position",
-            &[&receipt_id],
-        )
-        .await
-        .map_err(db::query_error)?
-    {
-        let outcome: String = issue.try_get(0).map_err(db::query_error)?;
-        let issue_id: i32 = issue.try_get(1).map_err(db::query_error)?;
-        match outcome.as_str() {
-            "confirmed" => confirmed_issue_ids.push(issue_id),
-            "already_confirmed" => already_confirmed_issue_ids.push(issue_id),
-            "needs_review" => needs_review_issue_ids.push(issue_id),
-            "hydration_queued" => hydration_queued_issue_ids.push(issue_id),
-            _ => {
-                return Err(ApiError::Internal(
-                    "unknown catalog receipt issue outcome".to_string(),
-                ))
-            }
-        }
-    }
-
-    let mut cover_outcomes = Vec::new();
-    for cover in conn
-        .query(
-            "SELECT row_id, issue_id, thread_id, status, reason_code
-             FROM catalog_commit_receipt_covers
-             WHERE receipt_id = $1 ORDER BY position",
-            &[&receipt_id],
-        )
-        .await
-        .map_err(db::query_error)?
-    {
-        let status_text: String = cover.try_get(3).map_err(db::query_error)?;
-        let status: CoverOutcomeStatus = serde_json::from_value(Value::String(status_text))
-            .map_err(|_| ApiError::Internal("unknown catalog receipt cover status".to_string()))?;
-        cover_outcomes.push(CoverOutcome {
-            row_id: cover.try_get(0).map_err(db::query_error)?,
-            issue_id: cover.try_get(1).map_err(db::query_error)?,
-            thread_id: cover.try_get(2).map_err(db::query_error)?,
-            status,
-            reason_code: cover.try_get(4).map_err(db::query_error)?,
-        });
-    }
-
-    let mut refused_rows = Vec::new();
-    for refused in conn
-        .query(
-            "SELECT row_id, issue_id, thread_id, reason_code, correlation_id
-             FROM catalog_commit_receipt_refused_rows
-             WHERE receipt_id = $1 ORDER BY position",
-            &[&receipt_id],
-        )
-        .await
-        .map_err(db::query_error)?
-    {
-        refused_rows.push(RefusedRow {
-            row_id: refused.try_get(0).map_err(db::query_error)?,
-            issue_id: refused.try_get(1).map_err(db::query_error)?,
-            thread_id: refused.try_get(2).map_err(db::query_error)?,
-            reason_code: refused.try_get(3).map_err(db::query_error)?,
-            correlation_id: refused.try_get(4).map_err(db::query_error)?,
-        });
-    }
-
-    Ok(Some(CommitResponse {
-        idempotency_key: response_key,
-        confirmed_issue_ids,
-        already_confirmed_issue_ids,
-        needs_review_issue_ids,
-        hydration_queued_issue_ids,
-        series_mapping: CommitSeriesMapping {
-            provider: series.try_get(0).map_err(db::query_error)?,
-            external_id: series.try_get(1).map_err(db::query_error)?,
-            status: series.try_get(2).map_err(db::query_error)?,
-            evidence_source: series.try_get(3).map_err(db::query_error)?,
-        },
-        refused_rows,
-        cover_outcomes,
-    }))
+    let stored: Value = row.try_get(1).map_err(db::query_error)?;
+    let resp: CommitResponse =
+        serde_json::from_value(stored).map_err(|_| conflict(ERROR_IDEMPOTENCY_CONFLICT))?;
+    Ok(Some(resp))
 }

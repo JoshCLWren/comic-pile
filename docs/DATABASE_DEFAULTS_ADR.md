@@ -334,8 +334,8 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 
 | # | Column | Type | Verdict | Evidence / owner |
 | --- | --- | --- | --- | --- |
-| 1 | `catalog_commit_receipts.response_json` | json | Payload | Normalized into `catalog_commit_receipt_*` (#7648); dual-written until the drop issue |
-| 2 | `cbl_adoption_receipts.response_json` | jsonb | Payload | Normalized into `cbl_adoption_receipt_*` (#7648); dual-written until the drop issue |
+| 1 | `catalog_commit_receipts.response_json` | json | Payload | Read whole by idempotency key (`native/roll-service/src/catalog_commit/preview_token.rs:169`) |
+| 2 | `cbl_adoption_receipts.response_json` | jsonb | Payload | Read whole (`native/roll-service/src/issue_identity/commit_request.rs:288`) |
 | 3 | `custom_cbl_entries.checkpoint_target_issue_ids` | json | **Violation** | Issue-id list unnested in SQL (`V13:50`); parsed to gate entries (`reading_list_replacement.rs:214`) - #7596 |
 | 4 | `custom_cbl_replacement_snapshots.after_state_json` | jsonb | Payload | Write-once snapshot |
 | 5 | `custom_cbl_replacement_snapshots.before_state_json` | jsonb | Payload | Write-once snapshot |
@@ -343,7 +343,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 7 | `custom_cbl_replacement_snapshots.undo_response_json` | jsonb | Payload | Stored undo response, read whole |
 | 8 | `custom_cbl_source_links.overlap_decisions_json` | jsonb | Payload | Read whole (`native/roll-service/src/global_cbl/adoption.rs:41`) |
 | 9 | `custom_cbl_source_links.selections_json` | jsonb | **Violation** | `selections_json -> 'adopted_issue_ids'` (`native/roll-service/src/issue_identity_cbl_reading_graph_preview/source_update.rs:19`) |
-| 10 | `delivery_records.metadata_json` | json | Payload | No relational reader found; entries copied into `delivery_record_metadata` (#7653), column drops in #7662 |
+| 10 | `delivery_records.metadata_json` | json | Payload | No relational reader found |
 | 11 | `events.context` | json | **Violation** | Joined/filtered by key (`activity.rs:352-373`, `undo_apply.rs:458-460`); expression unique index `V1:3294` - #7602 |
 | 12 | `events.recommendation_context` | json | Borderline | Selected whole, projected in Rust (`recommendation_explanation.rs:345,396`) |
 | 13 | `events.rolling_recommendation_context` | json | Payload | No relational reader found |
