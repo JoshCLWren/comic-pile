@@ -18,7 +18,8 @@
 //! changed.
 
 use super::{
-    creator_credits::CV_CREDIT_ARRAYS, query_error, CreatorCredit, CreatorSummaryCoverage,
+    creator_credits::{CV_CREDIT_ARRAYS, CV_METADATA_FOR_IDENTITY},
+    query_error, CreatorCredit, CreatorSummaryCoverage,
     OwnedIssue, CV_CREDIT_VALID, MANUAL_CREDIT_VALID,
 };
 use crate::ApiError;
@@ -252,13 +253,20 @@ pub(crate) async fn load_coverage(
               FROM events ev JOIN groups g ON g.id = ev.issue_id
               WHERE ev.type = 'rate' AND ev.rating IS NOT NULL
                     AND ev.context->>'undone_by_snapshot_id' IS NULL),
-          cv_groups AS (
-              SELECT DISTINCT g.grp
+          -- #7579: the reader's own confirmed identities first, so credit
+          -- parsing never touches another reader's mappings.
+          reader_identities AS MATERIALIZED (
+              SELECT DISTINCT g.grp, m.external_identity_id
               FROM groups g
               JOIN issue_external_identity_mappings m ON m.issue_id = g.id::integer
-              JOIN external_identities e ON e.id = m.external_identity_id,
-              LATERAL jsonb_array_elements({CV_CREDIT_ARRAYS}) c
-              WHERE m.status = 'confirmed' AND e.provider = 'comicvine' AND {CV_CREDIT_VALID}),
+              WHERE m.status = 'confirmed'),
+          cv_groups AS (
+              SELECT DISTINCT r.grp
+              FROM reader_identities r
+              {CV_METADATA_FOR_IDENTITY}
+              WHERE EXISTS (
+                  SELECT 1 FROM jsonb_array_elements({CV_CREDIT_ARRAYS}) c
+                  WHERE {CV_CREDIT_VALID})),
           manual_groups AS (
               SELECT DISTINCT g.grp FROM groups g
               WHERE EXISTS (
