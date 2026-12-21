@@ -23,8 +23,18 @@
 -- threads(id) reference (the target `position` is the JSON array index, 0-based).
 --
 -- Backfill: set-based INSERT ... SELECT ... ON CONFLICT DO NOTHING, so a replay
--- copies nothing twice. NULL and [] both mean "no candidates" and normalize to
--- zero rows; no candidate is lost by that equivalence. Elements that do not
+-- copies nothing twice. SQL NULL, the JSON value null and [] all mean "no
+-- candidates" and normalize to zero rows; no candidate is lost by that
+-- equivalence. Production holds 28 rows whose candidate_factors is the JSON
+-- value null (#7670 deploy failure, 2026-12-21); the migration counts them in
+-- a NOTICE and copies nothing for them. Every json_array_elements call reads
+-- the column through a CASE that turns anything but an array into [], so it
+-- never sees a scalar, whatever order the planner picks for the WHERE filter.
+-- Two more production shapes are handled and counted in a NOTICE: elements
+-- that predate the effort keys copy them as NULL (pydantic reads a missing
+-- Optional key as None), and elements whose candidate_id names a deleted
+-- thread are not copied, as the candidate_id ON DELETE CASCADE would have
+-- removed them. Other elements that do not
 -- match the pinned shape are counted and the migration RAISEs before copying
 -- anything, rather than silently dropping them.
 --
@@ -102,11 +112,13 @@ DECLARE
     invalid_factor_elements bigint;
     orphan_candidates bigint;
     invalid_effort bigint;
+    json_null_contexts bigint;
+    missing_effort_elements bigint;
 BEGIN
     SELECT count(*) INTO invalid_contexts
     FROM public.recommendation_contexts AS rc
     WHERE rc.candidate_factors IS NOT NULL
-      AND json_typeof(rc.candidate_factors) IS DISTINCT FROM 'array';
+      AND json_typeof(rc.candidate_factors) NOT IN ('array', 'null');
 
     IF invalid_contexts > 0 THEN
         RAISE EXCEPTION
@@ -116,7 +128,10 @@ BEGIN
 
     SELECT count(*) INTO invalid_elements
     FROM public.recommendation_contexts AS rc
-    CROSS JOIN LATERAL json_array_elements(rc.candidate_factors)
+    CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(rc.candidate_factors) = 'array'
+            THEN rc.candidate_factors ELSE '[]'::json END
+    )
          WITH ORDINALITY AS element(value, ordinality)
     WHERE rc.candidate_factors IS NOT NULL
       AND (
@@ -126,15 +141,15 @@ BEGIN
         OR json_typeof(element.value -> 'weight') IS DISTINCT FROM 'number'
         OR json_typeof(element.value -> 'factors') IS DISTINCT FROM 'array'
         OR coalesce(json_typeof(element.value -> 'effort_minutes'), 'missing')
-            NOT IN ('number', 'null')
+            NOT IN ('number', 'null', 'missing')
         OR coalesce(json_typeof(element.value -> 'effort_band'), 'missing')
-            NOT IN ('string', 'null')
+            NOT IN ('string', 'null', 'missing')
         OR coalesce(json_typeof(element.value -> 'effort_source'), 'missing')
-            NOT IN ('string', 'null')
+            NOT IN ('string', 'null', 'missing')
         OR coalesce(json_typeof(element.value -> 'effort_confidence'), 'missing')
-            NOT IN ('number', 'null')
+            NOT IN ('number', 'null', 'missing')
         OR coalesce(json_typeof(element.value -> 'effort_sample_count'), 'missing')
-            NOT IN ('number', 'null')
+            NOT IN ('number', 'null', 'missing')
         OR (
             json_typeof(element.value -> 'effort_sample_count') = 'number'
             AND (element.value ->> 'effort_sample_count') !~ '^[0-9]+$'
@@ -149,7 +164,10 @@ BEGIN
 
     SELECT count(*) INTO invalid_factor_elements
     FROM public.recommendation_contexts AS rc
-    CROSS JOIN LATERAL json_array_elements(rc.candidate_factors) AS element(value)
+    CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(rc.candidate_factors) = 'array'
+            THEN rc.candidate_factors ELSE '[]'::json END
+    ) AS element(value)
     CROSS JOIN LATERAL json_array_elements(
         CASE
             WHEN json_typeof(element.value -> 'factors') = 'array'
@@ -168,7 +186,10 @@ BEGIN
 
     SELECT count(*) INTO invalid_effort
     FROM public.recommendation_contexts AS rc
-    CROSS JOIN LATERAL json_array_elements(rc.candidate_factors) AS element(value)
+    CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(rc.candidate_factors) = 'array'
+            THEN rc.candidate_factors ELSE '[]'::json END
+    ) AS element(value)
     WHERE rc.candidate_factors IS NOT NULL
       AND (
            (
@@ -191,18 +212,46 @@ BEGIN
 
     SELECT count(*) INTO orphan_candidates
     FROM public.recommendation_contexts AS rc
-    CROSS JOIN LATERAL json_array_elements(rc.candidate_factors) AS element(value)
+    CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(rc.candidate_factors) = 'array'
+            THEN rc.candidate_factors ELSE '[]'::json END
+    ) AS element(value)
     WHERE rc.candidate_factors IS NOT NULL
       AND NOT EXISTS (
           SELECT 1 FROM public.threads AS t
           WHERE t.id = (element.value ->> 'candidate_id')::integer
       );
 
-    IF orphan_candidates > 0 THEN
-        RAISE EXCEPTION
-            'recommendation_candidates normalization refused: % candidate_factors elements name a candidate_id with no threads row; nothing was copied',
-            orphan_candidates;
-    END IF;
+    -- A candidate whose thread is gone is exactly a row that the
+    -- candidate_id ON DELETE CASCADE would have removed had these tables
+    -- existed when the thread was deleted. It is not copied; the count is
+    -- reported and the JSON column keeps it as the rollback copy.
+    RAISE NOTICE
+        'recommendation_candidates normalization: % candidate_factors elements name a deleted thread and are not copied (candidate_id cascade)',
+        orphan_candidates;
+
+    SELECT count(*) INTO missing_effort_elements
+    FROM public.recommendation_contexts AS rc
+    CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(rc.candidate_factors) = 'array'
+            THEN rc.candidate_factors ELSE '[]'::json END
+    ) AS element(value)
+    WHERE NOT (element.value::jsonb ?| ARRAY[
+        'effort_minutes', 'effort_band', 'effort_source',
+        'effort_confidence', 'effort_sample_count'
+    ]);
+
+    RAISE NOTICE
+        'recommendation_candidates normalization: % candidate_factors elements predate the effort keys and copy them as NULL',
+        missing_effort_elements;
+
+    SELECT count(*) INTO json_null_contexts
+    FROM public.recommendation_contexts AS rc
+    WHERE json_typeof(rc.candidate_factors) = 'null';
+
+    RAISE NOTICE
+        'recommendation_candidates normalization: % recommendation_contexts rows hold the JSON value null and copy as zero candidates',
+        json_null_contexts;
 END;
 $$;
 
@@ -228,9 +277,16 @@ SELECT
     (element.value ->> 'effort_confidence')::double precision,
     (element.value ->> 'effort_sample_count')::integer
 FROM public.recommendation_contexts AS rc
-CROSS JOIN LATERAL json_array_elements(rc.candidate_factors)
+CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(rc.candidate_factors) = 'array'
+            THEN rc.candidate_factors ELSE '[]'::json END
+    )
      WITH ORDINALITY AS element(value, ordinality)
 WHERE rc.candidate_factors IS NOT NULL
+  AND EXISTS (
+      SELECT 1 FROM public.threads AS t
+      WHERE t.id = (element.value ->> 'candidate_id')::integer
+  )
 ON CONFLICT (context_id, position) DO NOTHING;
 
 INSERT INTO public.recommendation_candidate_factors (
@@ -245,9 +301,16 @@ SELECT
     (factor.ordinality - 1)::integer,
     factor.value #>> '{}'
 FROM public.recommendation_contexts AS rc
-CROSS JOIN LATERAL json_array_elements(rc.candidate_factors)
+CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(rc.candidate_factors) = 'array'
+            THEN rc.candidate_factors ELSE '[]'::json END
+    )
      WITH ORDINALITY AS element(value, ordinality)
 CROSS JOIN LATERAL json_array_elements(element.value -> 'factors')
      WITH ORDINALITY AS factor(value, ordinality)
 WHERE rc.candidate_factors IS NOT NULL
+  AND EXISTS (
+      SELECT 1 FROM public.threads AS t
+      WHERE t.id = (element.value ->> 'candidate_id')::integer
+  )
 ON CONFLICT (context_id, position, factor_position) DO NOTHING;
