@@ -34,9 +34,18 @@ export function useRollDieState(api: RollResourcesApi = rollResourcesApi) {
  * @param api - Roll resources transport, injectable in tests.
  */
 export function useRollEligibleIssueIds(api: RollResourcesApi = rollResourcesApi) {
+  const client = useQueryClient()
   return useQuery({
     queryKey: queryKeys.roll.eligibleIssueIdsAll(),
     queryFn: () => api.eligibleIssueIds(readRollSnoozes()),
+    // The offer writes the result without reading the pool; the page reads it
+    // once the result shows (#7511). A page that unmounts before that read
+    // must not mount on the pre-write pool, so a committed write newer than
+    // the last read forces one read on mount.
+    refetchOnMount: (query) =>
+      query.state.dataUpdatedAt < (client.getQueryData<number>(queryKeys.roll.committedWriteAt()) ?? 0)
+        ? 'always'
+        : true,
     // A snooze or unsnooze keeps this key and its last read while the scoped
     // refetch runs, so the Roll page never drops back to its full-page loader,
     // which looks like a page refresh (#6778). The committed-pool projection

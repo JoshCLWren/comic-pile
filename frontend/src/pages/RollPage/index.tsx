@@ -62,7 +62,6 @@ import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollT
 import { useBlockedPoolRecovery } from './useBlockedPoolRecovery'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader, ROLL_BACK_ACTION_CLASSES } from './components/RollHeader'
-import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
 import { RollLoading, RollSessionError } from './components/RollPageFallbacks'
 import { CoverFlight } from './components/CoverFlight'
@@ -399,9 +398,9 @@ export default function RollPage() {
     snoozeMutation,
     rerollMutation,
     rerollInFlight: actions.rerollPresentation != null,
-    onReroll: () => {
+    onReroll: (threadId) => {
       resetSettleSignal()
-      return actions.handleReroll()
+      return actions.handleReroll(threadId)
     },
     onResetDice: () => state.setIsDieModalOpen(true),
     ratingViewTopRef,
@@ -497,6 +496,13 @@ export default function RollPage() {
  
   const rollLoadError = eligibleRead.error ?? dieStateError
   const rollLoadStatus = getApiErrorStatus(rollLoadError)
+  // First load gates on the pool read, not the die read: the die is
+  // render-derived with a d6 default while die-state settles (#4768), so
+  // waiting for it would replace a known die with a loading surface. Until the
+  // pool read answers, the count is unknown, so render the loading surface
+  // instead of a fabricated empty pool (#7626). A refetch keeps its data (and
+  // is not pending), so this never hides the page while a snooze or die write
+  // refreshes it.
   const rollIsLoading =
     scopedEligibleIssueIds == null &&
     !eligibleRead.isError &&
@@ -667,9 +673,9 @@ export default function RollPage() {
                   <span aria-hidden="true" className="text-xs">
                     &larr;
                   </span>
-                  Back to queue
+                  Go to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance rollPending={rollPending} />
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
               </div>
             ) : null}
 
@@ -720,6 +726,7 @@ export default function RollPage() {
               snoozedCovers={snoozedCovers}
               snoozedCount={snoozedCount}
               poolStatus={actions.rerollPresentation ? 'updating' : committedPool.status}
+              lastKnownPoolCount={committedPool.knownCount}
               onRetryPool={retryPoolRefresh}
               browserSnoozedThreadIds={browserSnoozedThreadIds}
               issueCards={scopedIssueCards ?? null}
@@ -735,7 +742,10 @@ export default function RollPage() {
                 isRolling: state.isRolling,
                 dieSlot: (
                   <RollDiceButton
-                    disabled={(committedPool.status === 'updating' && committedPool.pool.length === 0) || transition.stage === 'settled'}
+                    // A count that is still loading is not a reason to disable
+                    // the one Roll action (#7626): the offer is authoritative,
+                    // and only a presentation transition in progress blocks it.
+                    disabled={transition.stage === 'settled'}
                     sides={actions.rerollPresentation?.sides ?? displayDie}
                     value={Math.max(1, Math.min(state.rolledResult ?? 1, actions.rerollPresentation?.sides ?? displayDie))}
                     isRolling={state.isRolling}
@@ -785,8 +795,6 @@ export default function RollPage() {
 
         <div id="explosion-layer" className="explosion-wrap"></div>
 
-        {workspaceShown && <RollFooter />}
-
         <RollModals
           showMigrationDialog={state.showMigrationDialog}
           threadToMigrate={state.threadToMigrate}
@@ -795,7 +803,7 @@ export default function RollPage() {
           onMigrationClose={() => { if (closeDirectMigration()) return; rating.handleMigrationClose() }}
           showSimpleMigration={state.showSimpleMigration}
           activeRatingThread={state.activeRatingThread}
-          onSimpleMigrationComplete={rating.handleSimpleMigrationComplete}
+          onSimpleMigrationComplete={(issueNumber) => { rating.handleSimpleMigrationComplete(issueNumber, ratingIssueId) }}
           onCloseSimpleMigration={() => state.setShowSimpleMigration(false)}
           isOverrideOpen={state.isOverrideOpen}
           overrideThreads={modals.overrideThreads}

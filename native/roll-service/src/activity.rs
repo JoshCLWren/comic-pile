@@ -1,16 +1,18 @@
 //! Owner-scoped activity history resource.
 //!
 //! `GET /api/v2/activity` is the native replacement for the legacy session-based
-//! History read path. It returns one chronological, owner-scoped activity stream
+//! History read path. It returns one newest-first, owner-scoped activity stream
 //! with stable cursor pagination. Events remain durable and are never rewritten;
 //! reader-visible logical actions are derived at read time from durable command
 //! linkage only — never from timestamp proximity.
 //!
 //! ## Logical actions and ordering
 //!
-//! Pagination walks *primary* events in `(timestamp, id)` order. Every owned
-//! event is a primary except the two durable command companions below, which
-//! are emitted with (or folded into) the primary they belong to:
+//! Pagination walks *primary* events newest first, in `(timestamp, id)`
+//! descending order, so the first page is today's activity rather than the
+//! oldest row. Every owned event is a primary except the two durable command
+//! companions below, which are emitted with (or folded into) the primary they
+//! belong to:
 //!
 //! * **Roll offer after a snooze.** `POST /api/v2/roll/offer` writes the snooze
 //!   (`context.dice_command_key = "<roll_offer_key>-snooze"`, `clock_timestamp()`)
@@ -26,11 +28,14 @@
 //!   database untouched.
 //!
 //! Records without these keys (legacy and pre-cutover rows) have no durable
-//! linkage, so the deterministic fallback is the raw `(timestamp, id)` order with
-//! every row shown on its own: nothing is merged or reordered by guesswork.
+//! linkage, so the deterministic fallback is the raw `(timestamp, id)`
+//! descending order with every row shown on its own: nothing is merged or
+//! reordered by guesswork.
 //!
-//! The cursor is `(primary timestamp, primary id, sub-position)`, so a page can
-//! end between a snooze and its roll without omitting or repeating either.
+//! The cursor is `(primary timestamp, primary id, sub-position)` and the
+//! stream order is `(timestamp, id)` descending with the sub-position ascending
+//! inside one primary, so a page can end between a snooze and its roll without
+//! omitting or repeating either.
 //!
 //! ## Reader filters
 //!
@@ -51,11 +56,11 @@
 //! ## Ownership
 //!
 //! Ownership is `events.user_id`. Migration `c44050000001` attributed every
-//! historical session-linked row from `sessions.user_id`, and the
-//! `trg_assign_event_owner` trigger attributes every new row (including legacy
-//! session writers that pass only `session_id`). Rows left with a NULL owner are
-//! the ones that migration deliberately quarantined because their references
-//! disagree; owner-scoped history must never return them.
+//! historical row, and the `trg_assign_event_owner` trigger attributes every
+//! new row from its owned references (thread, issue, selected thread or
+//! source roll event). Rows left with a NULL owner are the ones that migration
+//! deliberately quarantined because their references disagree; owner-scoped
+//! history must never return them.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -287,7 +292,10 @@ const SUB_PRIMARY: i16 = 0;
 const SUB_LINKED_ROLL: i16 = 1;
 
 /// Position of one logical item in the activity stream.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+///
+/// Field order is not stream order: the stream is newest first, so
+/// [`stream_after`] is the only ordering comparator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct StreamKey {
     micros: i64,
     id: i32,
@@ -389,7 +397,7 @@ primaries AS (
        AND dice.dice_id IS NULL
        -- A snoozed roll is emitted as the snooze's companion, never twice.
        AND NOT EXISTS (SELECT 1 FROM snooze_rolls sr2 WHERE sr2.roll_id = e.id)
-       AND ($2::timestamptz IS NULL OR (e.timestamp, e.id) >= ($2::timestamptz, $3::int))
+       AND ($2::timestamptz IS NULL OR (e.timestamp, e.id) <= ($2::timestamptz, $3::int))
        -- `q` must match what the reader sees, not the durable row type: a
        -- coalesced rating is `rate`/`Rated`, and a snooze carries its `roll`
        -- companion. Labels mirror activityLabels.ts / activityHeadline.
@@ -425,7 +433,7 @@ primaries AS (
        AND ($7::text IS NULL
             OR CASE WHEN rp.receipt_id IS NOT NULL THEN 'rate' ELSE e.type END = $7
             OR ($7 = 'roll' AND sr.roll_id IS NOT NULL))
-     ORDER BY e.timestamp ASC, e.id ASC
+     ORDER BY e.timestamp DESC, e.id DESC
      LIMIT $4
 )
 SELECT p.id, p.type,
@@ -445,7 +453,7 @@ SELECT p.id, p.type,
   LEFT JOIN events d ON d.id = p.rating_dice_id
   LEFT JOIN events r ON r.id = p.linked_roll_id
   LEFT JOIN threads rt ON rt.id = COALESCE(r.thread_id, r.selected_thread_id)
- ORDER BY p.timestamp ASC, p.id ASC
+ ORDER BY p.timestamp DESC, p.id DESC
 "#;
 
 /// Turn one primary row into its logical items, in stream order.
@@ -529,7 +537,17 @@ fn logical_items(row: &tokio_postgres::Row) -> Vec<(StreamKey, ActivityItem)> {
     items
 }
 
-/// Select one page from logical items already in stream order.
+/// True when `key` comes after `cursor` in the newest-first stream order.
+///
+/// Stream order is `(timestamp, id)` descending; inside one primary the
+/// sub-position ascends so the primary precedes the roll it caused. A cursor can
+/// name either member of a pair, so this comparison alone decides boundaries.
+fn stream_after(key: StreamKey, cursor: StreamKey) -> bool {
+    (key.micros, key.id) < (cursor.micros, cursor.id)
+        || ((key.micros, key.id) == (cursor.micros, cursor.id) && key.sub > cursor.sub)
+}
+
+/// Select one page from logical items already in newest-first stream order.
 ///
 /// Returns the page and the continuation token, which is the stream key of the
 /// last returned item whenever more items exist.
@@ -540,7 +558,7 @@ fn paginate(
 ) -> (Vec<ActivityItem>, Option<String>) {
     let mut remaining = items
         .into_iter()
-        .filter(|(key, _)| after.is_none_or(|after| *key > after));
+        .filter(|(key, _)| after.is_none_or(|after| stream_after(*key, after)));
     let page: Vec<(StreamKey, ActivityItem)> = remaining.by_ref().take(limit).collect();
     let has_more = remaining.next().is_some();
     let token = if has_more {
@@ -692,8 +710,12 @@ mod tests {
         let (first, token) = paginate(items.clone(), None, 1);
         assert_eq!(first, vec![item(2)]);
         let after = parse_cursor(&token.expect("more")).unwrap();
-        let (second, token) = paginate(items, Some(after), 1);
+        let (second, token) = paginate(items.clone(), Some(after), 1);
         assert_eq!(second, vec![item(1)]);
+        assert!(token.is_none());
+        // A cursor on the companion must not replay the primary above it.
+        let (repeated, token) = paginate(items, Some(roll), 1);
+        assert!(repeated.is_empty());
         assert!(token.is_none());
     }
 
@@ -884,8 +906,8 @@ mod tests {
 
     /// The November 8, 2026 production sequence for user 1 (America/Chicago
     /// 09:42–10:01, stored as UTC), including the timestamp-inverted
-    /// snooze/roll pairs and the two-row rating. Legacy Roll offers are written
-    /// with only `session_id`, so the ownership trigger attributes them.
+    /// snooze/roll pairs and the two-row rating. Roll offers carry only their
+    /// owned issue reference, so the ownership trigger attributes them.
     /// User 2 owns interleaved activity that must never appear for user 1.
     const PRODUCTION_SEQUENCE: &str = r#"
         INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
@@ -901,15 +923,13 @@ mod tests {
                (25301, 3469, '7', 'unread', now(), 1),
                (52329, 8417, '2', 'read', now(), 1),
                (90001, 9001, '1', 'unread', now(), 1);
-        INSERT INTO sessions (id, user_id, start_die) VALUES (1018133, 1, 6);
-        INSERT INTO sessions (id, user_id, start_die) VALUES (2000001, 2, 6);
-        INSERT INTO events (id, type, timestamp, session_id, selected_thread_id, die,
+        INSERT INTO events (id, type, timestamp, selected_thread_id, die,
                             result, issue_id, issue_number, context)
-        VALUES (1050511, 'roll', '2026-11-08 15:42:35.028+00', 1018133, 3153, 6, 2,
+        VALUES (1050511, 'roll', '2026-11-08 15:42:35.028+00', 3153, 6, 2,
                 1121330, '4', '{"roll_offer_key":"roll-offer-a1","snoozed_thread_id":null}'),
-               (1050513, 'roll', '2026-11-08 15:46:25.467+00', 1018133, 3469, 8, 5,
+               (1050513, 'roll', '2026-11-08 15:46:25.467+00', 3469, 8, 5,
                 25301, '7', '{"roll_offer_key":"roll-offer-b2","snoozed_thread_id":3153}'),
-               (1050515, 'roll', '2026-11-08 15:46:34.066+00', 1018133, 8417, 10, 7,
+               (1050515, 'roll', '2026-11-08 15:46:34.066+00', 8417, 10, 7,
                 52329, '2', '{"roll_offer_key":"roll-offer-c3","snoozed_thread_id":3469}');
         INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, context)
         VALUES (1050512, 'snooze', '2026-11-08 15:46:25.515+00', 1, 6, 8, 3153,
@@ -924,9 +944,9 @@ mod tests {
                             rating, context)
         VALUES (1050516, 'rate', '2026-11-08 16:01:54.440+00', 1, 10, 8, 8417, 52329, 4.5,
                 '{"dice_command_key":"roll-rating-8417-rate-key-1"}');
-        INSERT INTO events (id, type, timestamp, session_id, selected_thread_id, die,
+        INSERT INTO events (id, type, timestamp, selected_thread_id, die,
                             result, issue_id, issue_number, context)
-        VALUES (1050518, 'roll', '2026-11-08 15:46:30.000+00', 2000001, 9001, 6, 1,
+        VALUES (1050518, 'roll', '2026-11-08 15:46:30.000+00', 9001, 6, 1,
                 90001, '1', '{"roll_offer_key":"roll-offer-b2"}');
         INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, context)
         VALUES (1050519, 'snooze', '2026-11-08 15:46:30.100+00', 2, 6, 8, 9001,
@@ -935,14 +955,15 @@ mod tests {
 
     type Summary<'a> = (i32, &'a str, Option<i32>, Option<i32>, Option<f64>);
 
-    /// (event id, type, die_before, die_after, rating) the owner must see.
+    /// (event id, type, die_before, die_after, rating) the owner must see,
+    /// newest first.
     const EXPECTED: [Summary<'static>; 6] = [
-        (1050511, "roll", Some(6), None, None),
-        (1050512, "snooze", Some(6), Some(8), None),
-        (1050513, "roll", Some(8), None, None),
+        (1050517, "rate", Some(10), Some(8), Some(4.5)),
         (1050514, "snooze", Some(8), Some(10), None),
         (1050515, "roll", Some(10), None, None),
-        (1050517, "rate", Some(10), Some(8), Some(4.5)),
+        (1050512, "snooze", Some(6), Some(8), None),
+        (1050513, "roll", Some(8), None, None),
+        (1050511, "roll", Some(6), None, None),
     ];
 
     pub(super) async fn seeded_state(
@@ -1065,13 +1086,77 @@ mod tests {
             assert_eq!(summary(&items), EXPECTED.to_vec(), "limit={limit}");
         }
         let items = all_pages(&state, 1, 50).await;
-        let rating = items.last().unwrap();
+        let rating = items.first().unwrap();
         assert_eq!(rating.issue_id, Some(52329));
         assert_eq!(rating.issue_number.as_deref(), Some("2"));
         assert_eq!(rating.thread_title.as_deref(), Some("Astro City: Astra"));
         assert_eq!(rating.timestamp, "2026-11-08T16:01:54.388000Z");
-        assert_eq!(items[1].thread_title.as_deref(), Some("Saga"));
-        assert_eq!(items[2].thread_title.as_deref(), Some("Paper Girls"));
+        assert_eq!(items[3].thread_title.as_deref(), Some("Saga"));
+        assert_eq!(items[1].thread_title.as_deref(), Some("Paper Girls"));
+    }
+
+    /// The first page is the newest activity, including an action taken today,
+    /// and the id breaks a timestamp tie. A cursor issued before a newer insert
+    /// still walks the older tail with no duplicate and no gap.
+    #[tokio::test]
+    async fn newest_first_page_leads_with_today_and_the_cursor_survives_an_insert() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
+            VALUES (1, 'roll', '2026-10-01 12:00:00+00', 1, '1', '{}'),
+                   (2, 'roll', '2026-10-01 12:00:00+00', 1, '2', '{}'),
+                   (3, 'roll', now(), 1, '3', '{}'),
+                   (4, 'roll', now(), 1, '4', '{}');
+            "#,
+        )
+        .await;
+
+        // `now()` rows tie on timestamp, so id DESC decides: 4 before 3.
+        let first = page(&state, 1, 2, None).await.expect("first page");
+        assert_eq!(ids(&first.items), vec![4, 3]);
+        let token = first.next_page_token.expect("older page exists");
+
+        // A new action arrives between pages. It is newer than the cursor, so
+        // it belongs to no later page, and the anchored tail stays exact.
+        let connection = db::checkout(&state).await.expect("test connection");
+        connection
+            .execute(
+                "INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
+                 VALUES (5, 'roll', clock_timestamp(), 1, '5', '{}')",
+                &[],
+            )
+            .await
+            .expect("insert a newer action");
+
+        let second = page(&state, 1, 2, Some(token)).await.expect("second page");
+        assert_eq!(ids(&second.items), vec![2, 1]);
+        assert!(second.next_page_token.is_none());
+
+        // A fresh walk sees the insert at the top and every older row once.
+        assert_eq!(ids(&all_pages(&state, 1, 2).await), vec![5, 4, 3, 2, 1]);
+    }
+
+    #[tokio::test]
+    async fn page_size_is_clamped_to_the_bounded_range() {
+        let (state, _db) = seeded_state(
+            r#"
+            INSERT INTO users (id, username) VALUES (1, 'reader');
+            INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
+            VALUES (1, 'roll', '2026-10-01 12:00:00+00', 1, '1', '{}'),
+                   (2, 'roll', '2026-10-02 12:00:00+00', 1, '2', '{}'),
+                   (3, 'roll', '2026-10-03 12:00:00+00', 1, '3', '{}');
+            "#,
+        )
+        .await;
+        for limit in [0, -7] {
+            let response = page(&state, 1, limit, None).await.expect("clamped low");
+            assert_eq!(response.items.len(), 1, "limit={limit}");
+            assert!(response.next_page_token.is_some(), "limit={limit}");
+        }
+        let response = page(&state, 1, 10_000, None).await.expect("clamped high");
+        assert_eq!(ids(&response.items), vec![3, 2, 1]);
+        assert!(response.next_page_token.is_none());
     }
 
     #[tokio::test]
@@ -1092,12 +1177,11 @@ mod tests {
 
     #[tokio::test]
     async fn activity_items_do_not_expose_session_id() {
-        // #4350 bridge retirement: the response shape carries no session_id
-        // even for legacy events stamped with one, and reads create no row.
+        // The response shape carries no session_id, and reads create no rows.
         let (state, _db) = seeded_state(PRODUCTION_SEQUENCE).await;
         let conn = db::checkout(&state).await.expect("test connection");
         let before = conn
-            .query_one("SELECT count(*)::int FROM sessions", &[])
+            .query_one("SELECT count(*)::int FROM events", &[])
             .await
             .unwrap()
             .get::<_, i32>(0);
@@ -1108,7 +1192,7 @@ mod tests {
             assert!(value.get("session_id").is_none(), "{value}");
         }
         let after = conn
-            .query_one("SELECT count(*)::int FROM sessions", &[])
+            .query_one("SELECT count(*)::int FROM events", &[])
             .await
             .unwrap()
             .get::<_, i32>(0);
@@ -1153,10 +1237,10 @@ mod tests {
             assert_eq!(
                 summary(&items),
                 vec![
-                    (1, "rate", Some(10), Some(8), Some(4.5)),
-                    (3, "rate", Some(8), Some(6), Some(4.5)),
-                    (4, "rate", None, None, Some(4.5)),
                     (5, "rate", None, None, Some(4.5)),
+                    (4, "rate", None, None, Some(4.5)),
+                    (3, "rate", Some(8), Some(6), Some(4.5)),
+                    (1, "rate", Some(10), Some(8), Some(4.5)),
                 ],
                 "limit={limit}"
             );
@@ -1221,7 +1305,6 @@ mod tests {
         let (state, _db) = seeded_state(
             r#"
             INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
-            INSERT INTO sessions (id, user_id, start_die) VALUES (1, 1, 6), (2, 2, 6);
             INSERT INTO threads
                 (id, user_id, title, issues_remaining, status,
                  queue_position, total_issues, reading_progress)
@@ -1339,25 +1422,25 @@ mod tests {
             let types: Vec<&str> = items.iter().map(|item| item.event_type.as_str()).collect();
             assert_eq!(
                 types,
-                ["roll", "snooze", "roll", "rate", "rate", "reset_dice"]
+                ["reset_dice", "rate", "rate", "snooze", "roll", "roll"]
             );
-            assert_eq!(items[0].thread_id, Some(first.thread_id));
-            assert_eq!(items[0].die_before, Some(6));
-            assert_eq!(items[1].thread_id, Some(first.thread_id));
-            assert_eq!(items[1].die_before, Some(6));
-            assert_eq!(items[1].die_after, Some(8));
-            assert_eq!(items[2].thread_id, Some(second.thread_id));
+            assert_eq!(items[0].die_before, Some(rated_die));
+            assert_eq!(items[0].die_after, Some(6));
+            assert_eq!(items[1].issue_id, Some(direct_issue_id));
+            assert_eq!(items[1].rating, Some(4.0));
+            assert_eq!(items[1].die_before, None);
+            assert_eq!(items[1].die_after, None);
+            assert_eq!(items[2].issue_id, Some(rolled_issue_id));
+            assert_eq!(items[2].rating, Some(3.0));
             assert_eq!(items[2].die_before, Some(8));
-            assert_eq!(items[3].issue_id, Some(rolled_issue_id));
-            assert_eq!(items[3].rating, Some(3.0));
-            assert_eq!(items[3].die_before, Some(8));
-            assert_eq!(items[3].die_after, Some(rated_die));
-            assert_eq!(items[4].issue_id, Some(direct_issue_id));
-            assert_eq!(items[4].rating, Some(4.0));
-            assert_eq!(items[4].die_before, None);
-            assert_eq!(items[4].die_after, None);
-            assert_eq!(items[5].die_before, Some(rated_die));
-            assert_eq!(items[5].die_after, Some(6));
+            assert_eq!(items[2].die_after, Some(rated_die));
+            assert_eq!(items[3].thread_id, Some(first.thread_id));
+            assert_eq!(items[3].die_before, Some(6));
+            assert_eq!(items[3].die_after, Some(8));
+            assert_eq!(items[4].thread_id, Some(second.thread_id));
+            assert_eq!(items[4].die_before, Some(8));
+            assert_eq!(items[5].thread_id, Some(first.thread_id));
+            assert_eq!(items[5].die_before, Some(6));
         }
         let other = all_pages(&state, 2, 1).await;
         assert_eq!(other.len(), 1);
@@ -1430,7 +1513,7 @@ mod tests {
         for limit in [1, 2, 10] {
             assert_eq!(
                 ids(&all_pages_with_filters(&state, 1, limit, rolls.clone()).await),
-                vec![1050511, 1050513, 1050515],
+                vec![1050515, 1050513, 1050511],
                 "roll limit={limit}"
             );
         }
@@ -1440,7 +1523,7 @@ mod tests {
         };
         assert_eq!(
             ids(&all_pages_with_filters(&state, 1, 2, snoozes).await),
-            vec![1050512, 1050514]
+            vec![1050514, 1050512]
         );
 
         // Combined filters intersect, and clear/reset is the unfiltered stream.
@@ -1455,7 +1538,7 @@ mod tests {
         );
         assert_eq!(
             ids(&all_pages(&state, 1, 50).await),
-            vec![1050511, 1050512, 1050513, 1050514, 1050515, 1050517]
+            vec![1050517, 1050514, 1050515, 1050512, 1050513, 1050511]
         );
     }
 
@@ -1543,7 +1626,7 @@ mod tests {
             };
             assert_eq!(
                 ids(&all_pages_with_filters(&state, 1, 10, filters).await),
-                vec![1050511, 1050512, 1050513, 1050514, 1050515],
+                vec![1050514, 1050515, 1050512, 1050513, 1050511],
                 "q={term}"
             );
         }
@@ -1553,7 +1636,7 @@ mod tests {
         };
         assert_eq!(
             ids(&all_pages_with_filters(&state, 1, 10, snoozed).await),
-            vec![1050512, 1050513, 1050514, 1050515]
+            vec![1050514, 1050515, 1050512, 1050513]
         );
     }
 
@@ -1662,122 +1745,6 @@ mod tests {
         ));
     }
 
-    #[tokio::test]
-    async fn reader_local_date_filters_handle_dst_and_one_sided_ranges() {
-        let (state, _db) = seeded_state(
-            r#"
-            INSERT INTO users (id, username) VALUES (1, 'reader');
-            INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
-            VALUES (1, 'roll', '2026-11-01 05:30:00+00', 1, '1', '{}'),
-                   (2, 'roll', '2026-11-02 05:59:00+00', 1, '2', '{}'),
-                   (3, 'roll', '2026-11-02 06:01:00+00', 1, '3', '{}'),
-                   (4, 'roll', '2026-11-01 04:59:00+00', 1, '4', '{}');
-            "#,
-        )
-        .await;
-
-        // 2026-11-01 is a 25-hour America/Chicago day: 05:00Z through 06:00Z
-        // the next day. Both boundary events stay on the reader's day.
-        let dst_day = ActivityFilters {
-            date_from: Some("2026-11-01".into()),
-            date_to: Some("2026-11-01".into()),
-            timezone: "America/Chicago".into(),
-            ..ActivityFilters::default()
-        };
-        assert_eq!(
-            ids(&all_pages_with_filters(&state, 1, 10, dst_day).await),
-            vec![1, 2]
-        );
-
-        // Each one-sided branch is independent of the other.
-        let from_only = ActivityFilters {
-            date_from: Some("2026-11-02".into()),
-            timezone: "America/Chicago".into(),
-            ..ActivityFilters::default()
-        };
-        assert_eq!(
-            ids(&all_pages_with_filters(&state, 1, 10, from_only).await),
-            vec![3]
-        );
-        let to_only = ActivityFilters {
-            date_to: Some("2026-11-01".into()),
-            timezone: "America/Chicago".into(),
-            ..ActivityFilters::default()
-        };
-        assert_eq!(
-            ids(&all_pages_with_filters(&state, 1, 10, to_only).await),
-            vec![4, 1, 2]
-        );
-    }
-
-    #[tokio::test]
-    async fn reader_local_date_filters_resolve_midnight_and_validate_timezone() {
-        let (state, _db) = seeded_state(
-            r#"
-            INSERT INTO users (id, username) VALUES (1, 'reader');
-            INSERT INTO events (id, type, timestamp, user_id, issue_number, context)
-            VALUES (1, 'roll', '2026-11-08 05:30:00+00', 1, '1', '{}'),
-                   (2, 'rate', '2026-11-08 06:30:00+00', 1, '2', '{}');
-            "#,
-        )
-        .await;
-
-        // 05:30 UTC is 2026-11-07 23:30 in Chicago; 06:30 UTC is already the
-        // reader's 2026-11-08. A UTC-bound filter would include both.
-        let chicago_day = ActivityFilters {
-            date_from: Some("2026-11-08".into()),
-            date_to: Some("2026-11-08".into()),
-            timezone: "America/Chicago".into(),
-            ..ActivityFilters::default()
-        };
-        assert_eq!(
-            ids(&all_pages_with_filters(&state, 1, 10, chicago_day).await),
-            vec![2]
-        );
-        let utc_day = ActivityFilters {
-            date_from: Some("2026-11-08".into()),
-            date_to: Some("2026-11-08".into()),
-            ..ActivityFilters::default()
-        };
-        assert_eq!(
-            ids(&all_pages_with_filters(&state, 1, 10, utc_day).await),
-            vec![1, 2]
-        );
-        let chicago_range = ActivityFilters {
-            date_from: Some("2026-11-07".into()),
-            date_to: Some("2026-11-08".into()),
-            timezone: "America/Chicago".into(),
-            ..ActivityFilters::default()
-        };
-        assert_eq!(
-            ids(&all_pages_with_filters(&state, 1, 10, chicago_range).await),
-            vec![1, 2]
-        );
-
-        let bad_zone = ActivityFilters {
-            date_from: Some("2026-11-08".into()),
-            timezone: "Not/AZone".into(),
-            ..ActivityFilters::default()
-        };
-        assert!(matches!(
-            page_with_filters(&state, 1, 10, None, bad_zone).await,
-            Err(ApiError::BadRequest(_))
-        ));
-    }
-
-    #[tokio::test]
-    async fn filtered_activity_stays_owner_scoped() {
-        let (state, _db) = seeded_state(PRODUCTION_SEQUENCE).await;
-        let other_series = ActivityFilters {
-            search: Some("Other Reader Series".into()),
-            ..ActivityFilters::default()
-        };
-        assert!(all_pages_with_filters(&state, 1, 10, other_series.clone())
-            .await
-            .is_empty());
-        assert_eq!(
-            ids(&all_pages_with_filters(&state, 2, 1, other_series).await),
-            vec![1050519, 1050518]
-        );
-    }
+    /// Reader-local date bounds and owner scoping for filtered History reads.
+    mod filter_tests;
 }

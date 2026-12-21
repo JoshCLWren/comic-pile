@@ -1243,7 +1243,7 @@
             "type": "array"
           },
           "page": {
-            "description": "Echoed requested page number; preserved for extreme values (e.g. 2^63).",
+            "description": "Keyset cursor for the next page: the last served row id plus one, or\nthe requested position when the page is empty. Kept as a number so the\npublished v1 shape is unchanged; it is not a page ordinal.",
             "format": "int64",
             "type": "integer"
           },
@@ -20112,7 +20112,7 @@
             }
           },
           {
-            "description": "Occurrence offset, 0-based (default 0)",
+            "description": "Retired; only 0 is accepted",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -20262,7 +20262,7 @@
             }
           },
           {
-            "description": "Entry offset, 0-based (default 0)",
+            "description": "Inclusive entry position cursor (default 0)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -21718,7 +21718,7 @@
             }
           },
           {
-            "description": "Retained bounded occurrence offset",
+            "description": "Retired; send page_token instead",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -21864,7 +21864,7 @@
             }
           },
           {
-            "description": "Ordered entry offset",
+            "description": "Inclusive entry position cursor (0 starts at the beginning)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -24363,7 +24363,7 @@
             }
           },
           {
-            "description": "Opaque offset token returned as `next_page_token`.",
+            "description": "Opaque keyset cursor returned as `next_page_token`.",
             "in": "query",
             "name": "page_token",
             "required": false,
@@ -27642,7 +27642,7 @@
     },
     "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest": {
       "get": {
-        "description": "Returns the newest un-undone replacement snapshot only when it still applies\nto the list's current version. A later save, completed Undo, missing list, or\nforeign owner all resolve to 404.",
+        "description": "Returns the newest un-undone replacement snapshot only when it still applies\nto the list's current version. No snapshot yet, a completed Undo, or a later\nsave all answer 200 with `null`; only a missing or foreign-owned Reading List\nanswers 404.",
         "operationId": "replacement_snapshot_latest",
         "parameters": [
           {
@@ -27661,17 +27661,24 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReplacementSnapshotLatestResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ReplacementSnapshotLatestResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Latest reversible replacement snapshot"
+            "description": "Latest reversible replacement snapshot, or null when none applies"
           },
           "401": {
             "description": "Unauthorized"
           },
           "404": {
-            "description": "Reading List or reversible snapshot not found"
+            "description": "Reading List not found"
           }
         },
         "security": [

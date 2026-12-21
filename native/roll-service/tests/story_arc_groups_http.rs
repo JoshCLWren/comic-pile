@@ -137,7 +137,8 @@ async fn confirm(state: &Arc<AppState>, issue_id: i32, identity_id: i32) {
 async fn seed_history(state: &Arc<AppState>, user_id: i32) -> i32 {
     let conn = state.pool.get().await.unwrap();
     conn.query_one(
-        "INSERT INTO sessions (started_at, start_die, user_id) VALUES (NOW(),1,$1) RETURNING id",
+        "INSERT INTO events (user_id, type, timestamp, context)
+         VALUES ($1, 'rate', NOW(), '{}'::json) RETURNING id",
         &[&user_id],
     )
     .await
@@ -385,13 +386,10 @@ async fn explicit_reviewed_creation_preserves_order_history_and_collection() {
         "story arc creation must not fabricate CBL provenance"
     );
     assert_eq!(
-        conn.query_one(
-            "SELECT count(*)::int FROM sessions WHERE id=$1",
-            &[&history]
-        )
-        .await
-        .unwrap()
-        .get::<_, i32>(0),
+        conn.query_one("SELECT count(*)::int FROM events WHERE id=$1", &[&history])
+            .await
+            .unwrap()
+            .get::<_, i32>(0),
         1,
         "reading history was removed"
     );

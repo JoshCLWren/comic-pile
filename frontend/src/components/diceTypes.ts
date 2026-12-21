@@ -105,6 +105,8 @@ export interface Dice3DProps {
   reducedMotion?: boolean
   /** Pause idle motion while a candidate/inspection surface owns attention. */
   idlePaused?: boolean
+  /** Live mouse position on the idle die; absent on touch and other renderers. */
+  idlePointer?: { readonly current: { x: number; y: number } | null }
   /** Presentation-only comic showcase; reports the face most directly facing the reader. */
   onPreviewFace?: ((face: number | null) => void) | null
 }

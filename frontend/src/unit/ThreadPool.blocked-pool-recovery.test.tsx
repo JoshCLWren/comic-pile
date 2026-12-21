@@ -184,7 +184,9 @@ describe('useBlockedPoolRecovery', () => {
     mount(true)
     await waitFor(() => expect(screen.getByTestId('out')).toHaveTextContent('thread 3'))
     expect(list).toHaveBeenCalledTimes(1)
-    expect(list).toHaveBeenCalledWith({ sort: 'position', page_size: 50 })
+    expect(list).toHaveBeenCalledWith({ sort: 'position', page_size: 50 }, null, {
+      signal: expect.any(AbortSignal),
+    })
     expect(batch).toHaveBeenCalledTimes(1)
     expect(batch).toHaveBeenCalledWith([2, 3])
   })

@@ -129,7 +129,7 @@ test.describe('issue #5841: exact-issue ComicVine hydration and truthful outcome
     const calls = { count: 0 }
     await openUnhydratedComicIdentity(page, 'Hydration Complete Thread', 'complete', null, calls)
     await expect(page.getByTestId('creator-status-complete')).toHaveText(
-      'Creator credits refresh completed.',
+      'Creator details updated.',
     )
     await expect(page.getByTestId('creator-status-failed')).toHaveCount(0)
     await expect(page.getByTestId('creator-metadata-retry')).toHaveCount(0)
@@ -141,33 +141,33 @@ test.describe('issue #5841: exact-issue ComicVine hydration and truthful outcome
     const calls = { count: 0 }
     await openUnhydratedComicIdentity(page, 'Hydration No Credits Thread', 'no_credits', null, calls)
     await expect(page.getByTestId('creator-status-no_credits')).toHaveText(
-      'ComicVine currently has no creator credits',
+      'No creator credits listed.',
     )
     await expect(page.getByTestId('creator-metadata-retry')).toHaveCount(0)
     expect(calls.count).toBe(1)
   })
 
-  test('rate_limited communicates the delay and locks Retry', async ({ authenticatedPage }) => {
+  test('rate_limited shows a quiet failure and locks Retry', async ({ authenticatedPage }) => {
     const page = authenticatedPage
     const calls = { count: 0 }
     await openUnhydratedComicIdentity(page, 'Hydration Rate Limit Thread', 'rate_limited', 45, calls)
-    await expect(page.getByTestId('creator-status-rate_limited')).toContainText('Try again in 45s.')
+    await expect(page.getByTestId('creator-status-rate_limited')).toHaveText("Creator details aren't available right now.")
     const retry = page.getByTestId('creator-metadata-retry')
     await expect(retry).toBeDisabled()
-    await expect(retry).toContainText('Retry in 45s')
+    await expect(retry).toHaveText('Try again')
     expect(calls.count).toBe(1)
   })
 
-  test('failure outcomes stay retryable with distinct truthful copy', async ({ authenticatedPage }) => {
+  test('failure outcomes offer a quiet, enabled retry', async ({ authenticatedPage }) => {
     const page = authenticatedPage
     const calls = { count: 0 }
     await openUnhydratedComicIdentity(page, 'Hydration Failure Thread', 'invalid_response', null, calls)
     await expect(page.getByTestId('creator-status-invalid_response')).toHaveText(
-      'ComicVine returned an invalid response. Try again.',
+      "Creator details aren't available right now.",
     )
     const retry = page.getByTestId('creator-metadata-retry')
     await expect(retry).toBeEnabled()
-    await expect(retry).toHaveText('Retry refresh')
+    await expect(retry).toHaveText('Try again')
     expect(calls.count).toBe(1)
   })
 })
