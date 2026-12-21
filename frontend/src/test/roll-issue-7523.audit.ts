@@ -15,6 +15,9 @@ const scene = {
 
 async function watchThrow(page: Page, trigger: Locator, measurement: string) {
   // Sample the actual settled exhibit, not the backdrop, offscreen staging canvas or an empty wall.
+  await expect(trigger).toBeVisible()
+  await expect(trigger).toBeEnabled()
+  await trigger.click({ trial: true })
   await trigger.evaluate((button, name) => {
     button.addEventListener('click', () => {
       const start = performance.now()
@@ -89,11 +92,28 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       }
       await route.fallback()
     })
-    await openRollPage(page, viewport, { value: 6 }, { showcase: { scenes: [scene], fallback: { issues: [] } } })
+    await openRollPage(page, viewport, { value: 6 }, {
+      showcase: { scenes: [scene], fallback: { issues: [] } },
+      offers: [
+        { threadId: 1, issueId: 10, title: 'First Wall Pick', issueNumber: '1', result: 1 },
+        { threadId: 2, issueId: 20, title: 'Second Wall Pick', issueNumber: '2', result: 2, snoozedCount: 1 },
+      ],
+      identityByIssue: {
+        10: { threadId: 1, title: 'First Wall Pick', comicVineIssueId: '752301' },
+        20: { threadId: 2, title: 'Second Wall Pick', comicVineIssueId: '752302' },
+      },
+    })
     await expect(page.getByTestId('creator-showcase-wall').getByTestId('ambient-cover-canvas'))
       .toHaveAttribute('data-art-ready', 'true')
     await watchThrow(page, page.getByTestId('main-die-3d'), 'first-throw')
+    const header = page.getByTestId('comic-header-title')
+    const result = page.getByTestId('rating-view-top')
+    await expect(header).toContainText('First Wall Pick')
+    await expect(result).toContainText('COMICVINE #752301')
     await watchThrow(page, page.getByTestId('reroll-offer'), 'reroll')
+    await expect(header).toContainText('Second Wall Pick')
+    await expect(result).toContainText('COMICVINE #752302')
+    await expect(result).not.toContainText('COMICVINE #752301')
     expect(posts).toBe(2)
   })
 }
