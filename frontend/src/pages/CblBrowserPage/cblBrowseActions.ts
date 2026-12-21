@@ -9,6 +9,7 @@ interface BrowseActionsInput {
   folder: string
   submittedQuery: string
   page: number
+  pageToken?: string
   includeMine: boolean
   isCommitting: boolean
   commitMutation: { isPending: boolean; reset: () => void }
@@ -24,7 +25,7 @@ interface BrowseActionsInput {
  * @returns The handlers the page passes to its search form and results.
  */
 export function cblBrowseActions({
-  state, discover, folder, submittedQuery, page, includeMine, isCommitting, commitMutation,
+  state, discover, folder, submittedQuery, page, pageToken, includeMine, isCommitting, commitMutation,
   selectedSourceId, refetchPreview, setSearchParams,
 }: BrowseActionsInput) {
   const {
@@ -112,7 +113,7 @@ export function cblBrowseActions({
       setSeriesDecisions(saved.series)
       setEntryDecisions(saved.entries)
     }
-    applyBrowseState({ folder, query: submittedQuery, page, list: source.id, include: includeMine })
+    applyBrowseState({ folder, query: submittedQuery, page, token: pageToken, list: source.id, include: includeMine })
     // Re-selecting the source already on screen keeps the same URL, so ask for
     // fresh preview data explicitly instead of trusting the cached copy.
     if (selectedSourceId === source.id) refetchPreview()
