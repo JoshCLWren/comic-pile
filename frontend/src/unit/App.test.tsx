@@ -194,7 +194,12 @@ function signIn() {
 test('renders retained navigation labels', async () => {
   signIn()
   renderWithAuth('/')
-  const mobileNav = await screen.findByRole('navigation', { name: /mobile navigation/i }, { timeout: 5000 })
+  // #7685 paints the signed-in frame while the session probe is pending, so a
+  // navigation captured from the first paint can be torn down or hidden when
+  // the lazy Roll page suspends on the auth handoff. Read the labels from the
+  // settled Roll stage instead (the re-query pattern in Navigation.test.tsx).
+  await screen.findByRole('button', { name: 'Roll the d6' }, { timeout: 5000 })
+  const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
@@ -578,7 +583,7 @@ describe('auth-pending frame (issue #7685)', () => {
   }
 
   /** Record the text of every subtree the DOM gains, in insertion order. */
-  function recordInsertions(): { texts: string[]; stop: () => void } {
+  function recordInsertions() {
     const texts: string[] = []
     const observer = new MutationObserver((records) => {
       for (const record of records) {
