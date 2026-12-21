@@ -141,15 +141,20 @@ async fn publish_dual_writes_and_reads_typed_provenance() {
     assert!(keys.iter().any(|key| key == "reader_reachable_path"));
     assert_eq!(nulls, vec!["reader_reachable_path".to_string()]);
 
-    // A read that consults the JSON column would now see the wrong value.
+    // Reads come from the typed tables, not from the JSON column. Change only
+    // the typed row: a read that consulted the JSON column would miss it. (A
+    // JSON write would not prove this, because the projection trigger copies
+    // every JSON write into the typed tables.)
     connection
         .execute(
-            "UPDATE releases SET provenance_json = '{\"classification\":\"public\"}'::json WHERE id = $1",
+            "UPDATE release_provenance SET classification = 'public' WHERE release_id = $1",
             &[&created.id],
         )
         .await
-        .expect("mutate legacy column");
+        .expect("mutate typed row only");
     drop(connection);
+    let mut typed_expected = expected.clone();
+    typed_expected["classification"] = json!("public");
 
     let Json(reconciled) = reconcile(
         State(state.clone()),
@@ -164,7 +169,40 @@ async fn publish_dual_writes_and_reads_typed_provenance() {
     .expect("source reconciles from typed tables");
     assert_eq!(
         reconciled.release.expect("release").provenance_json,
-        expected
+        typed_expected
+    );
+
+    // The production release writer inserts and updates releases with raw
+    // SQL and sets only provenance_json. The trigger keeps the typed tables,
+    // and so the API read, in step with that writer.
+    let outside_write = json!({
+        "classification": "public",
+        "reason": "outside writer",
+        "closes": [7672]
+    });
+    let connection = db::checkout(&state).await.expect("fixture connection");
+    connection
+        .execute(
+            "UPDATE releases SET provenance_json = $1::text::json WHERE id = $2",
+            &[&outside_write.to_string(), &created.id],
+        )
+        .await
+        .expect("raw JSON write");
+    drop(connection);
+    let Json(projected) = reconcile(
+        State(state.clone()),
+        writer_headers(),
+        Query(SourceQuery {
+            source_repository: Some("JoshCLWren/comic-pile".to_string()),
+            source_pr_number: Some("1501".to_string()),
+            source_merge_sha: None,
+        }),
+    )
+    .await
+    .expect("source reconciles after a raw JSON write");
+    assert_eq!(
+        projected.release.expect("release").provenance_json,
+        outside_write
     );
 
     // Replacing a provenance object must replace its positional child sets,

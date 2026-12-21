@@ -87,8 +87,12 @@ safe. The additive migration backfills in one set-based pass, is idempotent on
 re-run, and raises instead of silently losing an object it cannot represent.
 
 The direct-Neon publisher used by this workflow is installed from the
-Rotisserie factory runtime, not this repository. Its typed projection is part
-of the same normalization and is coordinated in Rotisserie (#7645/#7623).
+Rotisserie factory runtime, not this repository. It inserts into `releases`
+and sets only `provenance_json`. The `trg_releases_project_provenance` trigger
+copies each inserted or changed object into the typed tables, so a release
+from any writer reads back with its provenance. An object that does not fit
+the typed shape is stored but not copied. The trigger logs a WARNING and keeps
+the old typed row.
 The legacy column and the dual write are removed by the drop issue
 (#7656-7662), never by this step.
 
