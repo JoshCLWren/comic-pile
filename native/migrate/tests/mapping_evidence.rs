@@ -55,7 +55,11 @@ fn unknown_key_fixtures() -> Vec<(&'static str, Value, i32)> {
         ("work", json!("Batman"), 3),
         ("corrected_at", json!("2026-12-01T00:00:00Z"), 3),
         ("verified_from", json!("comicvine"), 3),
-        ("verified_external_issue_url", json!("https://example.test/issue"), 3),
+        (
+            "verified_external_issue_url",
+            json!("https://example.test/issue"),
+            3,
+        ),
         ("note", json!("checked by owner"), 3),
         ("edition", json!("deluxe"), 3),
         ("external_issue_id", json!("4050-1"), 3),
@@ -310,7 +314,10 @@ async fn production_unfit_shapes_copy_and_a_rerun_is_idempotent() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(unparsed, 0, "every measured production shape fits a typed column");
+    assert_eq!(
+        unparsed, 0,
+        "every measured production shape fits a typed column"
+    );
     for (index, evidence) in rows.iter().enumerate() {
         assert_eq!(
             rebuilt(&client, 76410 + index as i32 + 1).await,
@@ -338,7 +345,11 @@ async fn production_unfit_shapes_copy_and_a_rerun_is_idempotent() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(evidence_after, rows.len() as i64, "rerun adds no evidence row");
+    assert_eq!(
+        evidence_after,
+        rows.len() as i64,
+        "rerun adds no evidence row"
+    );
     assert_eq!(repairs_after, 0, "rerun adds no repair row");
     db.drop_database().await;
 }
