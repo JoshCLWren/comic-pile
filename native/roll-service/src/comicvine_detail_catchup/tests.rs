@@ -62,7 +62,7 @@ async fn seed_roster_only_issue(state: &AppState) {
     .expect("seed owned roster-only issue");
 }
 
-fn stored_metadata(conn: &deadpool_postgres::Object) -> Value {
+async fn stored_metadata(conn: &deadpool_postgres::Object) -> Value {
     let text: String = conn
         .query_one(
             "SELECT metadata_json::text FROM external_identities WHERE id = 1",
@@ -101,7 +101,7 @@ async fn one_pass_fills_a_missing_detail_row_and_never_reselects_it() {
             rate_limited: false
         }
     );
-    let stored = stored_metadata(&conn);
+    let stored = stored_metadata(&conn).await;
     assert_eq!(stored["creator_credits"][0]["name"], "Writer");
     assert_eq!(stored["raw_provider_payload"]["id"], json!(501));
     assert!(stored["deep_metadata_refreshed_at"].is_string());
@@ -143,7 +143,8 @@ async fn an_append_hydrates_each_new_issue_once() {
         }
     );
     assert_eq!(fake(&state).calls().len(), 1);
-    assert_eq!(stored_metadata(&conn)["creator_credits"][0]["name"], "Writer");
+    let stored = stored_metadata(&conn).await;
+    assert_eq!(stored["creator_credits"][0]["name"], "Writer");
 }
 
 #[tokio::test]
@@ -164,6 +165,7 @@ async fn a_throttled_fetch_leaves_the_row_for_the_next_run_to_fill() {
     assert!(first.rate_limited);
     assert!(
         stored_metadata(&conn)
+            .await
             .get("deep_metadata_refreshed_at")
             .is_none(),
         "nothing is stored on a throttle"
@@ -175,8 +177,6 @@ async fn a_throttled_fetch_leaves_the_row_for_the_next_run_to_fill() {
         .expect("retry pass");
     assert_eq!(second.filled, 1);
     assert!(!second.rate_limited);
-    assert!(
-        stored_metadata(&conn)["deep_metadata_refreshed_at"].is_string(),
-        "the retry fills the row"
-    );
+    let stored = stored_metadata(&conn).await;
+    assert!(stored["deep_metadata_refreshed_at"].is_string(), "the retry fills the row");
 }
