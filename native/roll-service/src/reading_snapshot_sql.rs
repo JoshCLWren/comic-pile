@@ -88,7 +88,7 @@ owned_issues AS MATERIALIZED (
 -- The owned list supplies the executable mode and entries. The shared name
 -- is only a display label, never an input to order evaluation.
 owned_lists AS (
-    SELECT l.id, COALESCE(d.mode, l.mode) AS mode, COALESCE(d.name, l.name) AS name
+    SELECT l.id, l.mode AS mode, COALESCE(d.name, l.name) AS name
     FROM custom_cbl_lists l
     LEFT JOIN global_cbl_definition_adoptions a
            ON a.custom_cbl_list_id = l.id AND a.user_id = (SELECT user_id FROM me)
