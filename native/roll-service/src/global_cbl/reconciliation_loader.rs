@@ -29,25 +29,15 @@ async fn load_conflicts(
     Ok(rows.iter().map(conflict_from_row_pub).collect())
 }
 
-/// Parses a snapshot document that a read function rebuilt from the typed
-/// tables (#7651). The function returns NULL for a snapshot with no copy, which
-/// reads the same as a document that does not parse.
-fn parse_rebuilt(raw: Option<String>) -> Value {
-    raw.and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or(Value::Null)
-}
-
 async fn load_migrated_sequence(
     conn: &deadpool_postgres::Object,
     definition_key: &str,
     authority_custom_cbl_list_id: Option<i32>,
 ) -> Result<Vec<IdentitySequenceEntry>, ApiError> {
     // Prefer the authority list's migration snapshot; fall back to any snapshot for the key.
-    // The snapshot JSON is rebuilt from the typed tables (#7651).
     let row = if let Some(list_id) = authority_custom_cbl_list_id {
         conn.query_opt(
-            "SELECT public.global_cbl_migration_snapshot_json(id)::text \
-             FROM global_cbl_migration_snapshots WHERE custom_cbl_list_id = $1",
+            "SELECT snapshot_json::text FROM global_cbl_migration_snapshots WHERE custom_cbl_list_id = $1",
             &[&list_id],
         )
         .await
@@ -59,9 +49,7 @@ async fn load_migrated_sequence(
         Some(r) => Some(r),
         None => conn
             .query_opt(
-                "SELECT public.global_cbl_migration_snapshot_json(id)::text \
-                 FROM global_cbl_migration_snapshots WHERE definition_key = $1 \
-                 ORDER BY custom_cbl_list_id LIMIT 1",
+                "SELECT snapshot_json::text FROM global_cbl_migration_snapshots WHERE definition_key = $1 ORDER BY custom_cbl_list_id LIMIT 1",
                 &[&definition_key],
             )
             .await
@@ -70,7 +58,8 @@ async fn load_migrated_sequence(
     let Some(row) = row else {
         return Ok(Vec::new());
     };
-    let value = parse_rebuilt(row.get(0));
+    let raw: String = row.get(0);
+    let value: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
     let entries = value.get("entries").cloned().unwrap_or(Value::Null);
     let Some(items) = entries.as_array() else {
         return Ok(Vec::new());
@@ -162,9 +151,7 @@ async fn load_personal_snapshot(
 ) -> Result<Option<SnapshotRow>, ApiError> {
     let row = conn
         .query_opt(
-            "SELECT id, captured_at::text, \
-             public.global_cbl_identity_sequence_json(id)::text, \
-             public.global_cbl_personal_state_json(id)::text \
+            "SELECT id, captured_at::text, definition_identity_sequence::text, personal_state_json::text \
              FROM global_cbl_personal_state_snapshots WHERE definition_id = $1 AND user_id = $2",
             &[&definition_id, &user_id],
         )
@@ -173,8 +160,9 @@ async fn load_personal_snapshot(
     Ok(row.map(|r| SnapshotRow {
         id: r.get(0),
         captured_at: r.get(1),
-        _definition_identity_sequence: parse_rebuilt(r.get(2)),
-        personal_state_json: parse_rebuilt(r.get(3)),
+        _definition_identity_sequence: serde_json::from_str(&r.get::<_, String>(2))
+            .unwrap_or(Value::Null),
+        personal_state_json: serde_json::from_str(&r.get::<_, String>(3)).unwrap_or(Value::Null),
     }))
 }
 
