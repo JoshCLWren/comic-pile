@@ -6,9 +6,7 @@ use axum::{
     http::Request,
 };
 use comicpile_roll_service::{
-    config::Config,
-    roll_resources::DIE_STATEMENTS_ISSUED,
-    router, AppState,
+    config::Config, roll_resources::DIE_STATEMENTS_ISSUED, router, AppState,
 };
 use std::sync::{atomic::Ordering, Arc};
 use tower::ServiceExt;
