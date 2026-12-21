@@ -13,7 +13,7 @@ import {
   refetchRollScopedResources,
 } from './rollMutationReconciliation'
 import { addRollSnooze } from '../services/api-roll'
-import { RATING_THRESHOLD } from '../pages/RollPage/utils'
+import { useLikedThreshold } from './useLikedThreshold'
 
 /**
  * Whether a committed Roll-offer rating should temporarily snooze its thread
@@ -22,9 +22,10 @@ import { RATING_THRESHOLD } from '../pages/RollPage/utils'
 function shouldSnoozeAfterRating(
   data: RatePayload,
   issuesRemaining: number | undefined,
+  likedThreshold: number,
 ): boolean {
   if (data.source !== 'roll_offer') return false
-  if (!(data.rating < RATING_THRESHOLD)) return false
+  if (!(data.rating < likedThreshold)) return false
   if (issuesRemaining !== undefined && issuesRemaining <= 0) return false
   return true
 }
@@ -41,6 +42,7 @@ export interface RateDeps {
 }
 
 export function useRate(deps: RateDeps = {}) {
+  const likedThreshold = useLikedThreshold()
   const { protectedApi, cacheEffects, queryClientInstance } = deps
   const protectedRollApi = protectedApi ?? protectedRollMutationApi
   const applyCache = cacheEffects?.applyRatedThreadCache ?? applyRatedThreadCache
@@ -66,7 +68,7 @@ export function useRate(deps: RateDeps = {}) {
       }
       await applyCache(client, result)
 
-      if (shouldSnoozeAfterRating(data, result?.issues_remaining)) {
+      if (shouldSnoozeAfterRating(data, result?.issues_remaining, likedThreshold)) {
         addRollSnooze(data.thread_id)
       }
 
@@ -107,7 +109,7 @@ export function useRate(deps: RateDeps = {}) {
           try {
             const reconciliation = await reconcileAmbiguousRollRating(data.issue_id, client)
             if (reconciliation.committed) {
-              if (shouldSnoozeAfterRating(data, undefined)) {
+              if (shouldSnoozeAfterRating(data, undefined, likedThreshold)) {
                 addRollSnooze(data.thread_id)
                 await refetchRollScopedResources(client)
               }

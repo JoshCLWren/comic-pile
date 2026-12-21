@@ -130,7 +130,7 @@ function setRating(value: string) {
   // value/dataset, which the HTMLElement returned by the query does not have.
   const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
   // #7506: an empty rating renders the range at its keyboard seed
-  // (RATING_THRESHOLD = 4.0), and React's value tracker drops a change to the
+  // (default liked threshold = 4.0), and React's value tracker drops a change to the
   // value it already rendered. Step off the seed first so a reader pick of the
   // seeded value still registers; Save then enables for the picked value.
   if (slider.dataset.empty === 'true' && slider.value === value) {

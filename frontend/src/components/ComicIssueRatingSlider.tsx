@@ -13,6 +13,7 @@ export function ComicIssueRatingSlider({
   showValue = true,
   phoneStars = false,
   emptyStartValue = 3,
+  likedThreshold,
 }: {
   /** Null means the reader has not picked a rating yet. */
   value: number | null
@@ -30,6 +31,7 @@ export function ComicIssueRatingSlider({
    * Keyboard seed while nothing is picked. The range input needs a real
    * position, so the first arrow key starts here (Roll passes its liked line).
    */
+  likedThreshold?: number
   emptyStartValue?: number
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -98,6 +100,12 @@ export function ComicIssueRatingSlider({
               </span>
             )
           })}
+        </div>
+      )}
+      {likedThreshold != null && (
+        <div className="relative h-5" aria-label={`Liked at ${likedThreshold.toFixed(1)}`}>
+          <span aria-hidden="true" className="absolute top-0 h-1 border-s border-[var(--theme-focus-ring)]" style={{ left: `${(likedThreshold - 0.5) / 4.5 * 100}%` }} />
+          <span className="absolute top-1 whitespace-nowrap text-xs" style={{ left: `${(likedThreshold - 0.5) / 4.5 * 100}%`, transform: `translateX(-${(likedThreshold - 0.5) / 4.5 * 100}%)` }}>Liked {likedThreshold.toFixed(1)}</span>
         </div>
       )}
       {showScaleNote && <p className="text-[11px] text-[var(--theme-text-dim)]">0.5 – 5.0 in half steps</p>}

@@ -1,3 +1,4 @@
+import { useLikedThreshold } from '../../hooks/useLikedThreshold'
 import { useReaderContext } from '../../hooks/useReaderContext'
 import { useReadingBoundaries } from '../../hooks/useReadingBoundaries'
 import type { ReadingBoundaryExplanation } from '../../services/api-reading-boundaries'
@@ -116,6 +117,7 @@ export function useRatingView({
   rerollInFlight = false,
   ratingViewTopRef,
 }: UseRatingViewParams): RatingViewData {
+  const likedThreshold = useLikedThreshold()
   const {
     activeRatingThread,
     rolledResult,
@@ -133,7 +135,7 @@ export function useRatingView({
     error: readerContextError,
   } = useReaderContext(ratingIssueId, readerContextRequested)
 
-  const predictedDie = computePredictedDie(currentDie, ratingValue)
+  const predictedDie = computePredictedDie(currentDie, ratingValue, likedThreshold)
 
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
 

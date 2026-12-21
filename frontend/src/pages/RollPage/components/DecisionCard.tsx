@@ -1,7 +1,9 @@
+import { queueConsequence } from '../../../utils/likedThreshold'
+import { useLikedThreshold } from '../../../hooks/useLikedThreshold'
 import { useEffect, useId, useState } from 'react'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { ComicIssueRatingSlider } from '../../../components/ComicIssueCard'
-import { RATING_THRESHOLD, getRatingColorClass } from '../utils'
+import { getRatingColorClass } from '../utils'
 import {
   rollPrimaryActionClass,
   rollSecondaryActionClass,
@@ -57,6 +59,7 @@ export function DecisionCard({
   onResetDice,
   onOpenOverride,
 }: DecisionCardProps) {
+  const likedThreshold = useLikedThreshold()
   const snoozeDescriptionId = useId()
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
   const isLastIssue = !manual && issuesRemaining === 1
@@ -156,7 +159,7 @@ export function DecisionCard({
 
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
-          <p id="rating-value" className={`font-black max-md:text-sm md:text-5xl ${getRatingColorClass(rating)}`}>
+          <p id="rating-value" className={`font-black max-md:text-sm md:text-5xl ${getRatingColorClass(rating, likedThreshold)}`}>
             {rating === null ? '–' : rating.toFixed(1)}
           </p>
           <p className="text-[11px] font-bold text-[var(--theme-text-muted)]">
@@ -172,16 +175,15 @@ export function DecisionCard({
         describedBy="rating-value queue-effect"
         showScaleNote={false}
         showValue={false}
-        emptyStartValue={RATING_THRESHOLD}
+        emptyStartValue={likedThreshold}
+        likedThreshold={likedThreshold}
         phoneStars
       />
 
       <p id="queue-effect" className="text-[11px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
         {rating === null
           ? 'Pick a rating first.'
-          : manual ? 'Keeps your queue position and any pending roll unchanged.' : rating >= RATING_THRESHOLD
-            ? 'Moves this series to the front of the queue.'
-            : 'Moves this series beyond the next roll range.'}
+          : manual ? 'Keeps your queue position and any pending roll unchanged.' : queueConsequence(rating, likedThreshold)}
       </p>
 
       {isLastIssue && (
