@@ -54,15 +54,24 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const die = page.locator('#main-die-3d')
     await expect(die).toHaveCSS('backdrop-filter', 'none')
     await expect(die).toHaveCSS('mask-image', 'none')
-    // Record the tap moment inside the page so the tap response is measured
-    // separately from the network completion that follows it.
-    await page.evaluate(() => { window.__rollT0 = performance.now() })
+    // Record the tap start inside the page and measure how quickly the die
+    // acknowledges the tap (starts rolling), independently of the ~2s network.
+    await page.evaluate(() => {
+      window.__rollT0 = performance.now()
+      window.__rollT1 = undefined
+      const die = document.getElementById('main-die-3d')!
+      const obs = new MutationObserver(() => {
+        if (window.__rollT1 === undefined && die.getAttribute('aria-busy') === 'true') {
+          window.__rollT1 = performance.now()
+          obs.disconnect()
+        }
+      })
+      obs.observe(die, { attributes: true, attributeFilter: ['aria-busy'] })
+    })
     await die.click()
-    // Interaction budget: the die must acknowledge the tap (start rolling)
-    // immediately, before the delayed offer response arrives. Measured inside
-    // the page, apart from network completion.
-    await expect(die).toHaveAttribute('aria-busy', 'true')
-    await page.evaluate(() => { window.__rollT1 = performance.now() })
+    // Wait for the page to record the tap acknowledgement (interaction), which
+    // happens before the delayed offer response arrives.
+    await page.waitForFunction(() => window.__rollT1 !== undefined)
     // Network completion: the offer response carries the injected (~2s)
     // latency, so it is expected to be slow; do not bound the UI by it.
     await page.waitForResponse((response) =>
@@ -76,8 +85,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       interactionMs: window.__rollT1! - window.__rollT0!,
       networkMs: window.__rollT2! - window.__rollT1!,
     }))
-    // The tap is answered within the interaction budget, while the offer
-    // retains the realistic injected latency (~2s), measured separately.
+    // The tap is acknowledged within the interaction budget (measured inside
+    // the page), while the offer retains the realistic injected latency (~2s),
+    // which is asserted separately from the UI interaction.
     expect(timings.interactionMs).toBeLessThanOrEqual(100)
     expect(timings.networkMs).toBeGreaterThanOrEqual(1500)
   })
