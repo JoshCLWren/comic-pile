@@ -38,7 +38,7 @@ test.describe('Roll primary-action hierarchy (#2197, #5981)', () => {
 
     // No parallel BEGIN / ROLL CTA may own the happy path.
     await expect(page.getByRole('button', { name: /^begin$/i })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^roll again$/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /roll again$/i })).toHaveCount(0)
 
     // Pick manually now sits in the quiet More Roll actions menu (#6939).
     const pick = rollMoreActionsTrigger(page)
