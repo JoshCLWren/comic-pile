@@ -61,12 +61,14 @@ pub async fn get_latest_replacement_snapshot(
         connection,
         r#"
         SELECT s.id,
-               s.after_state_json ->> 'updated_at' AS written_version,
+               state.updated_at::text AS written_version,
                cbl.name,
                l.updated_at::text AS current_updated_at
         FROM custom_cbl_lists l
         JOIN custom_cbl_replacement_snapshots s
           ON s.list_id = l.id AND s.user_id = l.user_id
+        JOIN cbl_replacement_states state
+          ON state.snapshot_id = s.id AND state.side = 'after'
         JOIN cbl_source_lists cbl ON cbl.id = s.source_list_id
         WHERE l.id = $1
           AND l.user_id = $2
