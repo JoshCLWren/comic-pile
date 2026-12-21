@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  catalogSourceTitle,
   displayCblRepository,
   displayCblSourceName,
   displayCblSourcePath,
   displayCblSourceTitle,
   displayReadingListName,
   isFilesystemSourceLocation,
+  readerDescription,
+  sharedDefinitionTitle,
 } from '../utils/cblSourceDisplay'
 
 describe('cblSourceDisplay', () => {
@@ -151,4 +154,55 @@ it('recognizes the catalog subtitle but preserves ambiguous punctuation, volumes
     .toBe('Supergirl: Woman of Tomorrow by Tom King')
   expect(displayCblSourceTitle('[DC] [Volume 2] Crisis_Order B by Doe', 'source.cbl'))
     .toBe('[Volume 2] Crisis_Order B by Doe')
+})
+
+describe('one catalog display rule for results, preview and Following (#7358)', () => {
+  const raw = '[DC] [2021-2022] Supergirl_ Woman of Tomorrow by Tom King'
+
+  it('returns a reader-facing title with recognized publisher and years as context', () => {
+    expect(catalogSourceTitle(raw, `DC/Elseworlds/${raw}.cbl`)).toEqual({
+      title: 'Supergirl: Woman of Tomorrow by Tom King',
+      context: 'DC · 2021–2022',
+    })
+    expect(catalogSourceTitle(null, 'Marvel/Events/Ultimate.cbl')).toEqual({
+      title: 'Ultimate',
+      context: '',
+    })
+    // A tags-only name falls back to the file name without borrowing its tags.
+    expect(catalogSourceTitle('[Marvel]', 'Marvel/Events/Ultimate.cbl')).toEqual({
+      title: 'Ultimate',
+      context: '',
+    })
+  })
+
+  it('formats a shared definition only while its name matches its catalog source', () => {
+    expect(sharedDefinitionTitle({ name: raw, source_path: `DC/Elseworlds/${raw}.cbl` })).toEqual({
+      title: 'Supergirl: Woman of Tomorrow by Tom King',
+      context: 'DC · 2021–2022',
+    })
+    // Renamed or personal names stay verbatim, including brackets and underscores.
+    expect(sharedDefinitionTitle({ name: '[DC] My_List', source_path: 'DC/My_List.cbl' })).toEqual({
+      title: '[DC] My_List',
+      context: '',
+    })
+    expect(sharedDefinitionTitle({ name: raw, source_path: 'DC/Renamed.cbl' })).toEqual({
+      title: raw,
+      context: '',
+    })
+    expect(sharedDefinitionTitle({ name: raw, source_path: null })).toEqual({
+      title: raw,
+      context: '',
+    })
+    expect(sharedDefinitionTitle({ name: '[Volume 2] Crisis_Order B by Doe', source_path: '[Volume 2] Crisis_Order B by Doe.cbl' })).toEqual({
+      title: '[Volume 2] Crisis_Order B by Doe',
+      context: '',
+    })
+  })
+
+  it('drops only the generated migration description and keeps real notes', () => {
+    expect(readerDescription('Preserved from existing Reading Plan 20; owned issue references only.')).toBeNull()
+    expect(readerDescription('Preserved from existing Reading Plan 20; owned issue references only…')).toBeNull()
+    expect(readerDescription('My reading plan for winter')).toBe('My reading plan for winter')
+    expect(readerDescription('  ')).toBeNull()
+  })
 })
