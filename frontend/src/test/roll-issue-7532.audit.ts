@@ -66,6 +66,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         }
         button.addEventListener('click', () => start(performance.now()), { capture: true, once: true })
         button.addEventListener('keydown', (event) => {
+          // SAFETY: this listener is registered for `keydown` only, and the DOM
+          // dispatches keydown as a KeyboardEvent (GlobalEventHandlersEventMap:
+          // "keydown": KeyboardEvent), so the cast preserves the real runtime
+          // type and `.key` is defined.
           const key = (event as KeyboardEvent).key
           if (key === 'Enter' || key === ' ') start(performance.now())
         }, { capture: true })
