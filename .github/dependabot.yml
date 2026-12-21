@@ -20,6 +20,9 @@ updates:
       - factory:review
       - factory:unowned
       - infrastructure
+    ignore:
+      # The seeded Faker sequence is part of an existing factory App identity.
+      - dependency-name: faker
     groups:
       python-minor-patch:
         update-types:
