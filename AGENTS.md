@@ -130,8 +130,9 @@ Native Rust only: axum plus `tokio-postgres` / `deadpool-postgres` in
   storage and APIs are retired (#5886). See
   [docs/READING_SESSION_NAMING.md](docs/READING_SESSION_NAMING.md).
 
-Do not require numeric per-route SQL budgets or `pg_stat_statements` proof. That
-program is canceled. Profile a demonstrated slow query and add a focused test.
+Do not gate routes on wall-clock timings or require `pg_stat_statements` proof.
+Do enforce R8's deterministic `db_bytes` budget on the 1,000-series fixture.
+Profile a demonstrated slow query and add a focused test.
 
 ### Database defaults
 
