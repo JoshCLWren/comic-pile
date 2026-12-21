@@ -671,7 +671,7 @@ async fn insert_rating_snapshot(
     )
     .await
     .map_err(db::query_error)?;
-    Ok(())
+    crate::undo_apply::purge_expired_snapshots(tx, user.id()).await
 }
 
 /// Apply the exact issue action inside an existing owner-serialized transaction.

@@ -62,7 +62,6 @@ import { RollTagFiltersBar, RollTagFiltersClearButton } from './components/RollT
 import { useBlockedPoolRecovery } from './useBlockedPoolRecovery'
 import { resolveSnoozedSeriesCovers } from './resolveSnoozedSeriesCovers'
 import { RollHeader, ROLL_BACK_ACTION_CLASSES } from './components/RollHeader'
-import { RollFooter } from './components/RollFooter'
 import { RollModals } from './components/RollModals'
 import { RollLoading, RollSessionError } from './components/RollPageFallbacks'
 import { CoverFlight } from './components/CoverFlight'
@@ -399,9 +398,9 @@ export default function RollPage() {
     snoozeMutation,
     rerollMutation,
     rerollInFlight: actions.rerollPresentation != null,
-    onReroll: () => {
+    onReroll: (threadId) => {
       resetSettleSignal()
-      return actions.handleReroll()
+      return actions.handleReroll(threadId)
     },
     onResetDice: () => state.setIsDieModalOpen(true),
     ratingViewTopRef,
@@ -785,8 +784,6 @@ export default function RollPage() {
 
         <div id="explosion-layer" className="explosion-wrap"></div>
 
-        {workspaceShown && <RollFooter />}
-
         <RollModals
           showMigrationDialog={state.showMigrationDialog}
           threadToMigrate={state.threadToMigrate}
@@ -795,7 +792,7 @@ export default function RollPage() {
           onMigrationClose={() => { if (closeDirectMigration()) return; rating.handleMigrationClose() }}
           showSimpleMigration={state.showSimpleMigration}
           activeRatingThread={state.activeRatingThread}
-          onSimpleMigrationComplete={rating.handleSimpleMigrationComplete}
+          onSimpleMigrationComplete={(issueNumber) => { rating.handleSimpleMigrationComplete(issueNumber, ratingIssueId) }}
           onCloseSimpleMigration={() => state.setShowSimpleMigration(false)}
           isOverrideOpen={state.isOverrideOpen}
           overrideThreads={modals.overrideThreads}

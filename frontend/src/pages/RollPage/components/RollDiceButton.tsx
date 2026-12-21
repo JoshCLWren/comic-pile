@@ -101,7 +101,7 @@ export function RollDiceButton({
   onRoll,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
-
+  const idlePointer = useRef<{ x: number; y: number } | null>(null)
   const [hasFocus, setHasFocus] = useState(false)
   const pointerActivationRef = useRef<{ x: number; y: number } | null>(null)
   // `previewFace` bridges the renderer's last announced face into the idle
@@ -164,6 +164,11 @@ export function RollDiceButton({
     if (!disabled && !isRolling) onRoll(createDiceLaunchContext(0, 0))
   }
 
+  const handleHover = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType !== 'mouse') return
+    idlePointer.current = localActivationCoordinates(event.currentTarget, event.clientX, event.clientY)
+  }
+
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     pointerActivationRef.current = localActivationCoordinates(
       event.currentTarget,
@@ -204,7 +209,10 @@ export function RollDiceButton({
         onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
         onTouchStart={handleTouchStart}
-        onFocus={() => setHasFocus(true)}
+        onPointerEnter={handleHover}
+        onPointerMove={handleHover}
+        onPointerLeave={() => { idlePointer.current = null }}
+        onFocus={() => setHasFocus(idlePointer.current === null)}
         onBlur={() => setHasFocus(false)}
         disabled={disabled || isRolling}
         aria-label={accessibleLabel}
@@ -232,6 +240,7 @@ export function RollDiceButton({
             // closes must not freeze the showcase (it left some denominations
             // static on short canvases, #6045).
             idlePaused={hasFocus}
+            idlePointer={idlePointer}
             onPreviewFace={setPreviewFace}
           />
         </span>

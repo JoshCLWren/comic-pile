@@ -20,8 +20,9 @@ also reacts to `Factory Ready Merge Drain` and `Fixed Model Factory Dispatcher`
 recently merged PRs (bounded lookback, not a historical reconciliation).
 
 Recovery after a missed event, a failed generation, or a failed persistence step
-is driven by `Deploy Production` completions rather than by a schedule. The
-trusted `recover` job uses the single deployed-revision verdict
+is driven by `Deploy Production` completions and a bounded six-hour sweep rather
+than by an unbounded schedule. The trusted `recover` job uses the single
+deployed-revision verdict
 (`deployed_revision_verdict` in `scripts/deployed_revision.py`): the Vercel
 production-alias API is deployment truth, the live `/api/v2/health` build
 identity is content truth, and repository HEAD is never deployment evidence
@@ -35,6 +36,16 @@ passes on alias truth while recovery waits for the serving content to catch
 up; in an alias-behind-content window recovery waits for the alias. The
 bounded publication delay is therefore **one successful production deployment
 plus one complete writer run**; a failed write is retried by the next deployment.
+
+Recovery is serialized and reads the ledger at most once per deployed revision
+(#7623). One read-only connection answers both the oldest-missing selection and
+the coverage proof; a recovery that proved every deployed source covered leaves
+a cache watermark keyed by the deployed revision, so repeated deploy events,
+reruns and the six-hour sweep for the same revision skip the connection
+entirely. A recovery that dispatched a writer leaves no watermark, so the next
+run still confirms the publication. Overlapping recoveries share one
+concurrency group with `cancel-in-progress`, so a newer event replaces a stale
+queued or running duplicate instead of adding another ledger read.
 
 Each PR gets its own release-writer concurrency group so a later merge cannot
 replace an earlier pending PR. Single-writer publication is preserved by the
