@@ -20,15 +20,24 @@ async function watchThrow(page: Page, trigger: Locator, measurement: string) {
       const start = performance.now()
       let frames = 0
       let brokenFrames = 0
+      let firstVisibleAt: number | undefined
+      let lastVisibleAt: number | undefined
       let firstCanvas: Element | null = null
       const frame = () => {
         const die = document.querySelector('#main-die-3d')
         const result = document.querySelector('[data-testid="roll-rate-stage"]')
         if (frames && result?.getBoundingClientRect().height && !result.hasAttribute('hidden')) {
-          performance.measure(name, { start, end: performance.now(), detail: { frames, brokenFrames } })
+          performance.measure(name, {
+            start, end: performance.now(), detail: {
+              frames, brokenFrames, firstVisibleAt, lastVisibleAt,
+            },
+          })
           return
         }
         if (die?.getBoundingClientRect().height) {
+          const now = performance.now() - start
+          firstVisibleAt ??= now
+          lastVisibleAt = now
           frames += 1
           const canvas = document.querySelector('[data-testid="creator-showcase-wall"] [data-testid="ambient-cover-canvas"]')
           const image = canvas?.querySelector('img')
@@ -49,10 +58,19 @@ async function watchThrow(page: Page, trigger: Locator, measurement: string) {
   const observation = await page.evaluate(name => {
     const record = performance.getEntriesByType('measure').find(entry => entry.name === name)
     if (!(record instanceof PerformanceMeasure)) throw new Error('missing throw observation')
-    return { duration: record.duration, frames: Number(record.detail.frames), broken: Number(record.detail.brokenFrames) }
+    return {
+      duration: record.duration,
+      frames: Number(record.detail.frames),
+      broken: Number(record.detail.brokenFrames),
+      sampledSpan: Number(record.detail.lastVisibleAt) - Number(record.detail.firstVisibleAt),
+    }
   }, measurement)
   expect(observation.duration).toBeGreaterThanOrEqual(2000)
-  expect(observation.frames).toBeGreaterThan(0)
+  // The delayed response alone cannot satisfy coverage: require visible samples
+  // across most of the throw, with headroom for frames missed on a busy runner.
+  expect(observation.frames, `${measurement}: painted sample count`).toBeGreaterThanOrEqual(10)
+  expect(observation.sampledSpan, `${measurement}: sampled throw span`)
+    .toBeGreaterThanOrEqual(observation.duration * 0.75)
   expect(observation.broken, `${measurement}: blank or replaced committed art`).toBe(0)
 }
 
