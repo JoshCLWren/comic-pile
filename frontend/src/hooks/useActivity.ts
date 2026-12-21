@@ -19,12 +19,12 @@ function normalizeQueryError(error: unknown, fallbackMessage: string): Error | n
 /**
  * Read the authenticated reader's owner-scoped activity stream.
  *
- * The native `GET /api/v2/activity` resource returns logical actions in causal
- * order (a snooze and the roll it caused, one coalesced rating) with a stable
- * cursor. This hook keeps the pages in the order the resource issued them,
- * removes a repeated page boundary row, and remembers a failed first load so
- * the History page can offer in-place recovery (#3429) instead of an
- * indefinite loading splash.
+ * The native `GET /api/v2/activity` resource returns logical actions newest
+ * first in causal order (a snooze and the roll it caused, one coalesced rating)
+ * with a stable cursor. This hook keeps the pages in the order the resource
+ * issued them, removes a repeated page boundary row, and remembers a failed
+ * first load so the History page can offer in-place recovery (#3429) instead
+ * of an indefinite loading splash.
  *
  * @param filters - Optional server-side filters applied to the whole stream.
  * @param api - Activity service override for tests; production uses the

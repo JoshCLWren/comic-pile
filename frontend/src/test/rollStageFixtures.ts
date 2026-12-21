@@ -36,6 +36,39 @@ export interface RollStageFixtureOptions {
   showcase?: unknown
   /** Ambient cover pool payload for the connected wall canvas (#6870). */
   ambientPool?: unknown
+  /**
+   * Distinct authoritative offers in request order (#7519). Absent keeps the
+   * original single fixed offer; a shorter list repeats its last entry.
+   */
+  offers?: readonly RollStageOfferFixture[]
+  /**
+   * Confirmed ComicVine identities for exact issues (#7519), so an audit can
+   * prove the new offer's header never shows the previous issue's id.
+   */
+  identityByIssue?: Record<number, RollStageIdentityFixture>
+}
+
+/** One deterministic `POST /api/v2/roll/offer` result. */
+export interface RollStageOfferFixture {
+  threadId: number
+  issueId: number
+  title: string
+  issueNumber: string
+  result: number
+  dieSize?: number
+  totalIssues?: number
+  issuesRemaining?: number
+  queuePosition?: number
+  snoozedCount?: number
+  explanation?: string | null
+  resultView?: unknown
+}
+
+/** One deterministic exact-issue ComicVine identity response. */
+export interface RollStageIdentityFixture {
+  threadId: number
+  title: string
+  comicVineIssueId?: string | null
 }
 
 const COVER_DATA_URI =
@@ -60,6 +93,7 @@ export async function installFixtures(
   const rollableCount = options.rollableCount ?? 20
   const poolReason = options.poolReason ?? 'ready'
   const longTitle = options.longTitle ?? false
+  let offerCount = 0
   // Eligibility is resolved per request: selecting a larger die refetches this
   // read, and the matrix must see the new face count.
   const eligibleCount = () => options.eligibleCount ?? Math.min(selectedDie.value, rollableCount)
@@ -108,7 +142,7 @@ export async function installFixtures(
       return route.fulfill({ json: { items: (body.issue_ids ?? []).map((issueId) => ({
         issue_id: issueId,
         thread_id: issueId / 10,
-        thread_title: threadTitle(issueId / 10, longTitle),
+        thread_title: options.identityByIssue?.[issueId]?.title ?? threadTitle(issueId / 10, longTitle),
         issue_number: '1',
         status: 'unread',
         mapping_state: 'unmapped',
@@ -119,22 +153,80 @@ export async function installFixtures(
     if (path.endsWith('/roll/offer')) {
       // Deterministic winner so the real activation path reaches Rate without
       // reading or writing owner data.
-      return route.fulfill({ json: {
-        thread_id: 1,
-        result: 1,
+      const configured = options.offers?.length
+        ? options.offers[Math.min(offerCount, options.offers.length - 1)]
+        : null
+      offerCount += 1
+      const offer: RollStageOfferFixture = configured ?? {
+        threadId: 1,
+        issueId: 10,
         title: threadTitle(1, longTitle),
+        issueNumber: '1',
+        result: 1,
+        dieSize: selectedDie.value,
+        totalIssues: 2,
+        issuesRemaining: 2,
+        queuePosition: 1,
+        snoozedCount: 0,
+        explanation: null,
+      }
+      return route.fulfill({ json: {
+        thread_id: offer.threadId,
+        result: offer.result,
+        title: offer.title,
         format: 'issue',
-        issues_remaining: 2,
-        queue_position: 1,
-        die_size: selectedDie.value,
+        issues_remaining: offer.issuesRemaining ?? 2,
+        queue_position: offer.queuePosition ?? offer.threadId,
+        die_size: offer.dieSize ?? selectedDie.value,
         offset: 0,
-        snoozed_count: 0,
-        issue_id: 10,
-        issue_number: '1',
+        snoozed_count: offer.snoozedCount ?? 0,
+        issue_id: offer.issueId,
+        issue_number: offer.issueNumber,
         next_issue_id: null,
         next_issue_number: null,
-        total_issues: 2,
+        total_issues: offer.totalIssues ?? 2,
         reading_progress: null,
+        explanation: offer.explanation ?? null,
+        result_view: offer.resultView ?? null,
+      } })
+    }
+    const identityMatch = /\/v2\/comicvine\/issues\/(\d+)\/identity$/.exec(path)
+    if (identityMatch) {
+      const issueId = Number(identityMatch[1])
+      const identity = options.identityByIssue?.[issueId]
+      return route.fulfill({ json: {
+        issue_id: issueId,
+        thread_id: identity?.threadId ?? Math.floor(issueId / 10),
+        thread_title: identity?.title ?? threadTitle(Math.floor(issueId / 10), longTitle),
+        has_confirmed_identity: Boolean(identity?.comicVineIssueId),
+        comicvine_issue_id: identity?.comicVineIssueId ?? null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      } })
+    }
+    const issueRateMatch = /\/v2\/issues\/(\d+)$/.exec(path)
+    if (issueRateMatch && route.request().method() === 'PATCH') {
+      const issueId = Number(issueRateMatch[1])
+      const identity = options.identityByIssue?.[issueId]
+      const threadId = identity?.threadId ?? Math.floor(issueId / 10)
+      return route.fulfill({ json: {
+        thread: {
+          thread_id: threadId,
+          issues_remaining: 1,
+          status: 'active',
+          last_rating: 4,
+          reading_progress: '50.0%',
+          next_unread_issue_id: null,
+        },
+        issue: {
+          issue_id: issueId,
+          issue_number: '1',
+          thread_title: identity?.title ?? threadTitle(threadId, longTitle),
+          read_at: '2026-12-20T00:00:00Z',
+        },
+        read_event_created: false,
+        die_after: offerCount > 1 ? 8 : selectedDie.value,
       } })
     }
     if (path.endsWith('/reading-graph')) {
@@ -142,6 +234,19 @@ export async function installFixtures(
         status: 'ok', cycles: [], cyclic_issue_ids: [], repairs: [],
         affected_lists: [], affected_threads: [], unresolved_reference_count: 0,
       } })
+    }
+    if (path.endsWith('/v2/threads:batchGet')) {
+      // The Roll snooze shelf resolves titles for browser-snoozed ids with one
+      // exact-ID batch read (#6684); answer every requested id deterministically.
+      // SAFETY: this fixture route only receives the threads:batchGet body,
+      // which is a plain object with a `thread_ids` array by contract; the
+      // `?? []` below also tolerates a missing field in an empty body.
+      const body = route.request().postDataJSON() as { thread_ids?: number[] }
+      return route.fulfill({ json: { threads: (body.thread_ids ?? []).map((id) => ({
+        id,
+        title: threadTitle(id, longTitle),
+        series_cover_image_url: null,
+      })) } })
     }
     if (path.endsWith('/v2/threads')) {
       return route.fulfill({ json: { threads: [], active_count: 0, next_page_token: null, filtered_count: 0 } })

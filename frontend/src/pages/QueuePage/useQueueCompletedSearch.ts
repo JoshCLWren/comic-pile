@@ -34,13 +34,14 @@ export interface QueueCompletedSearchResult {
 export function useQueueCompletedSearch(
   searchQuery: string,
   browseFilter: QueueBrowseFilter = 'all',
+  shelvesEnabled = true,
 ): QueueCompletedSearchResult {
   const { showToast } = useToast()
   const navigate = useNavigate()
   const isSearching = searchQuery.trim() !== ''
   const normalizedSearch = searchQuery.trim().toLowerCase()
-  const completed = useCompletedThreads()
-  const { threads: excludedThreads } = useExcludedThreads(true)
+  const completed = useCompletedThreads(shelvesEnabled)
+  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
   const isFiltering = browseFilter !== 'all'
 
   const matchesBrowse = useCallback(

@@ -175,6 +175,31 @@ it('shows an incremental-load error without discarding the loaded queue', async 
   expect(alert).toHaveTextContent("Couldn't load the next batch of series.Try again")
 })
 
+it('mark-read-then-paginate: restarts the queue when the next-page cursor is stale', async () => {
+  // The queue reordered after a read/rating commit, so the cursor page 2 was
+  // requested with is no longer accepted by the list endpoint.
+  nextPageResponses.push({
+    status: 400,
+    data: { detail: 'Queue page token does not match current search, sort or browse filter' },
+  })
+
+  renderQueue()
+
+  expect(await screen.findByText('Saga')).toBeInTheDocument()
+  await waitFor(() => expect(nextPageCalls().length).toBeGreaterThan(0))
+
+  // The loader drops its pages, re-requests the first page and continues...
+  await waitFor(() => {
+    const firstPageCalls = transport.ledger.requests().filter(
+      (r) => r.method === 'GET' && r.path === '/api/v2/threads' && r.query.page_token?.[0] === undefined,
+    )
+    expect(firstPageCalls.length).toBeGreaterThanOrEqual(2)
+  })
+  expect(await screen.findByText('Spawn')).toBeInTheDocument()
+  // ...and the dead cursor never becomes a reader-facing error banner.
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
 it('does not show an incremental error before the queue has produced a data snapshot', async () => {
   firstPageFails = true
 

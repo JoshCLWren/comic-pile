@@ -182,6 +182,56 @@ fn discovery_trend_counts_only_headline_eligible_credits() {
 }
 
 #[test]
+fn detail_partitions_rated_read_and_upcoming_issues() {
+    let mut library = fixture_library();
+    // Issue 5 is the fixture's only unread issue; rating it makes it both
+    // rated and upcoming, the shape that used to be listed twice.
+    library.ratings.insert(5, 4.5);
+    library
+        .rating_timestamps
+        .insert(5, Utc.with_ymd_and_hms(2026, 4, 1, 0, 0, 0).unwrap());
+    let detail = build_detail(
+        &library,
+        "creator:7",
+        7,
+        &attribution(&library, 7).unwrap(),
+        50,
+        0,
+    );
+
+    let ids = |rows: &[CreatorIssueRow]| -> Vec<i64> {
+        rows.iter().map(|row| row.issue_id).collect()
+    };
+    let rated = ids(&detail.rated_issues);
+    let read_unrated = ids(&detail.read_unrated_issues);
+    let upcoming = ids(&detail.upcoming_issues);
+
+    // Issue 1 is read and rated: it is rated, never "read, not rated".
+    assert!(rated.contains(&1));
+    assert!(!read_unrated.contains(&1));
+    // Issue 5 is unread and rated: the rated collection owns its single row.
+    assert!(rated.contains(&5));
+    assert!(!upcoming.contains(&5));
+    assert_eq!(detail.summary.upcoming_count, 0);
+    // Issue 4 is read and unrated: the only read-not-rated row.
+    assert_eq!(read_unrated, vec![4]);
+    // No issue appears in more than one collection.
+    let mut all = rated.clone();
+    all.extend(read_unrated);
+    all.extend(upcoming);
+    let unique: BTreeSet<i64> = all.iter().copied().collect();
+    assert_eq!(all.len(), unique.len(), "{all:?}");
+    // A rated row keeps its real read state instead of implying read.
+    let unread_rated = detail
+        .rated_issues
+        .iter()
+        .find(|row| row.issue_id == 5)
+        .unwrap();
+    assert_eq!(unread_rated.status, "unread");
+    assert_eq!(unread_rated.effective_rating, Some(4.5));
+}
+
+#[test]
 fn rating_distribution_exposes_every_bucket_and_rounded_statistics() {
     let distribution = rating_distribution(&[4.0, 5.0, 3.0]).expect("rated sample");
     assert_eq!(distribution.sample_count, 3);

@@ -41,6 +41,11 @@ function replaceCachedCard(client: QueryClient, updated: IssueCard): void {
  * merged into the detail/summary caches without clobbering unrelated
  * thread metadata; then the shared eligibility invalidation refreshes
  * Thread, CBL/List/Plan, Queue, Roll and History reads.
+ *
+ * A committed rating can reorder the Queue (liked-line promotion, blocked
+ * grouping), so the paginated Queue loader is reset rather than refetched
+ * through its pre-mutation cursors (#933, #7627). Reads that wrote no rating
+ * keep ordinary invalidation semantics.
  */
 export async function applyIssueCardMutation(
   client: QueryClient,
@@ -69,7 +74,7 @@ export async function applyIssueCardMutation(
     client.setQueryData<Thread>(queryKeys.thread.summary(progress.thread_id), mergeProgress(cachedSummary))
   }
   await Promise.all([
-    invalidateAfterReaderProgress(client),
+    invalidateAfterReaderProgress(client, { resetQueuePages: response.rating_event_created }),
     // CBL adoption previews render the read label,
     // progress and Next Up from their own parent queries, which none of the
     // reader-progress prefixes above cover. Refresh them so a direct read on

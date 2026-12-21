@@ -104,4 +104,39 @@ describe('Roll status line (#6940)', () => {
     expect(line).not.toHaveTextContent('in the pool')
     expect(within(line).queryByTestId('roll-status-snoozed-offset')).not.toBeInTheDocument()
   })
+
+  it('keeps the last known count while a refetch recomputes the pool (#7626)', () => {
+    const line = renderPool({ pool: [], poolStatus: 'updating', lastKnownPoolCount: 5 })
+
+    expect(line).toHaveTextContent('5 comics in the pool')
+    expect(line).toHaveTextContent('Updating…')
+    expect(line).not.toHaveTextContent('0 comics')
+  })
+
+  it('never renders a loading refetch as an empty pool (#7626)', () => {
+    const line = renderPool({ pool: [], poolStatus: 'updating', lastKnownPoolCount: null })
+
+    expect(line).toHaveTextContent('Updating the pool…')
+    expect(line).not.toHaveTextContent('0 comics')
+    expect(within(line).queryByTestId('roll-status-updating')).not.toBeInTheDocument()
+  })
+
+  it('scripts pending to loaded without an intermediate zero (#7626)', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <ThreadPool {...baseProps} pool={[]} poolStatus="updating" lastKnownPoolCount={3} />
+      </MemoryRouter>,
+    )
+    // The refetch keeps the last named count; it never paints an empty pool.
+    expect(screen.getByTestId('roll-status-line')).toHaveTextContent('3 comics in the pool')
+    expect(screen.getByTestId('roll-status-line')).not.toHaveTextContent(/(?:^|\s)0 comics/)
+
+    rerender(
+      <MemoryRouter>
+        <ThreadPool {...baseProps} pool={poolOf(2)} poolStatus="ready" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByTestId('roll-status-line')).toHaveTextContent('2 comics in the pool')
+    expect(screen.queryByTestId('roll-status-updating')).not.toBeInTheDocument()
+  })
 })

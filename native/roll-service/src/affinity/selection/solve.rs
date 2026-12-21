@@ -26,6 +26,7 @@ fn solve(a: &[Vec<f64>], b: &[f64]) -> Vec<f64> {
     for col in 0..n {
         let mut best: Option<usize> = None;
         let mut best_val = 1e-12f64;
+        // not-pagination: advances the pivot row in elimination, not a page.
         for (r, row) in m.iter().enumerate().skip(next_row) {
             if row[col].abs() > best_val {
                 best_val = row[col].abs();

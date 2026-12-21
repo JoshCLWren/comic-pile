@@ -55,7 +55,6 @@ export type CBLComicvineOccurrencePage = components['schemas']['CblComicvineOccu
 /** Optional paging bounds accepted by the shared-occurrence read. */
 interface CblOccurrenceQuery {
   filter: string
-  offset?: string
   limit?: string
 }
 
@@ -206,11 +205,22 @@ export function createCblSourcesApi(client: HttpClient) {
      * carried as an opaque `page_token`; the API bounds pages at 100 items and
      * `total`/`total_pages` still describe the whole matching set.
      */
-    browse: (options: { folder?: string; query?: string; page?: number; pageSize?: number }) => {
+    browse: (options: {
+      folder?: string
+      query?: string
+      page?: number
+      pageSize?: number
+      pageToken?: string
+    }) => {
       const page = options.page ?? 1
       const pageSize = options.pageSize ?? 50
       const filter = sourceFilter(options)
       const query = { filter, order_by: 'name', page_size: String(pageSize) }
+      if (options.pageToken) {
+        return typedOperation(client, 'get', '/api/v2/cblSources', {
+          query: { ...query, page_token: options.pageToken },
+        })
+      }
       if (page <= 1) return typedOperation(client, 'get', '/api/v2/cblSources', { query })
       const pageToken = encodeSourcePageToken(page, filter, 'name', pageSize)
       return typedOperation(client, 'get', '/api/v2/cblSources', {
@@ -227,12 +237,8 @@ export function createCblSourcesApi(client: HttpClient) {
         },
       }),
     /** Find every shared source occurrence that holds one exact Comic Vine issue ID. */
-    findByComicvineIssue: (
-      comicvineIssueId: string,
-      options?: { offset?: number; limit?: number },
-    ) => {
+    findByComicvineIssue: (comicvineIssueId: string, options?: { limit?: number }) => {
       const query: CblOccurrenceQuery = { filter: `comicvine_issue_id:${comicvineIssueId}` }
-      if (options?.offset !== undefined) query.offset = String(options.offset)
       if (options?.limit !== undefined) query.limit = String(options.limit)
       return typedOperation(client, 'get', '/api/v2/cblOccurrences', { query })
     },

@@ -166,18 +166,16 @@ describe('ComicVine hydration under real StrictMode effects (#5841)', () => {
     api.defaults.adapter = originalAdapter
   })
 
-  it.each(['not_deep_fetched', 'needs_hydration'] as const)('settles automatic hydration for %s instead of leaving a permanent hydrating state', async (status) => {
-    refreshAnswer = response({ outcome: 'complete' })
+  it.each(['not_deep_fetched', 'needs_hydration'] as const)('opening a %s issue never starts a provider refresh', async (status) => {
     const metadata = intelligence(status)
 
     await mountStrict(metadata, async () => metadata)
     await settle()
 
-    expect(refreshCalls()).toHaveLength(1)
+    expect(refreshCalls()).toHaveLength(0)
     expect(hydrating()).toBe('false')
-    // A `complete` outcome renders its own truthful success copy instead of
-    // falling through to the generic stored "not hydrated" fallback.
-    expect(presentation()).toBe('complete')
+    // The quiet stored state is all the reader sees on open.
+    expect(presentation()).toBe('not_hydrated')
   })
 
   it('settles an explicit Retry to its terminal outcome after StrictMode remount', async () => {
