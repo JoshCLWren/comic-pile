@@ -24,7 +24,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: factory-board-refresh
+  group: factory-board-refresh-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -153,8 +153,7 @@ jobs:
               if ut: reasons.append(f"unresolved_review_threads:{ut}")
               ext_elig_final=ext_elig and aclass not in ("OWNED","CONFLICT","COORDINATOR-ONLY")
               rows.append({"rank":0,"pr":pr["number"],"title":pr["title"],"url":pr["url"],"head_sha":pr["headRefOid"][:10],"checked_at":now,"pr_author_login":(pr.get("author") or {}).get("login",""),"head_author_model":model,"owned":own,"linked_issue":issue,"linked_issue_owner":issue_owner,"review":pr.get("reviewDecision") or "NONE","merge":pr.get("mergeStateStatus") or "UNKNOWN","ci":ci_state(pr),"via_count":len(via),"action_class":aclass,"action":instruction,"last_change_request_sha":(cr or {}).get("sha","")[:10],"unresolved_threads":ut,"required_capabilities":req_caps,"requires_independent_identity":req_indep,"external_worker_eligible":ext_elig_final,"ineligibility_reasons":reasons})
-          order={"REVIEW":0,"MERGE-READY":1,"FIX-CR":2,"REBASE":3,"AWAITING_CI":4,"BLOCKED":5,"COORDINATOR-ONLY":6,"OWNED":7,"CONFLICT":8}
-          pr_updated={p["number"]:p.get("updatedAt","") for p in prs}
+          order={"REVIEW":0,"MERGE-READY":1,"REPAIR":2,"REBASE":3,"AWAITING_CI":4,"BLOCKED":5,"COORDINATOR-ONLY":6,"OWNED":7,"CONFLICT":8}
           rows.sort(key=lambda r:(order.get(r["action_class"],9), 0 if r["external_worker_eligible"] else 1, 0 if r["owned"]=="no" else 1, r["via_count"], -r["pr"]))
           for i,r in enumerate(rows,1): r["rank"]=i
           counts={}
@@ -165,7 +164,8 @@ jobs:
               li=f"#{r['linked_issue']}({r['linked_issue_owner']})" if r["linked_issue"] else "-"
               elig="yes" if r["external_worker_eligible"] else "no"
               reasons="; ".join(r["ineligibility_reasons"]) if r["ineligibility_reasons"] else ""
-              lines.append(f"| {r['rank']} | [#{r['pr']} {r['title']}]({r['url']}) | `{r['head_sha']}` | {r['owned']} | {li} | {r['review']}/{r['merge']}/{r['ci']} | {r['action_class']} | ext:{elig} | {r['action']} {'(skip: '+reasons+')' if reasons and not r['external_worker_eligible'] else ''} |")
+              title_cell = r['title'].replace('|', '\\|').replace('@', '@')
+              lines.append(f"| {r['rank']} | [#{r['pr']} {title_cell}]({r['url']}) | `{r['head_sha']}` | {r['owned']} | {li} | {r['review']}/{r['merge']}/{r['ci']} | {r['action_class']} | ext:{elig} | {r['action']} {'(skip: '+reasons+')' if reasons and not r['external_worker_eligible'] else ''} |")
           table="\n".join(lines) if lines else "| - | (no open PRs) | - | - | - | - | - | - | - |"
           machine=json.dumps({"snapshot_at":now,"deploy":dep,"metrics":metrics,"source":"gh pr list --state open + live label/read + commit trailer + review threads","queue":rows}, indent=2)
           body = (
