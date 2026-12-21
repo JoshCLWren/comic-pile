@@ -191,7 +191,7 @@ export function renderAppAtRoute(path: string, options: RenderAppOptions = {}): 
   }
   // Authenticated harness renders represent an already signed-in browser, so
   // boot should validate the stored bearer token rather than rotate a cookie.
-  setAccessToken(auth === 'authenticated' ? 'harness-token' : null)
+  if (auth === 'authenticated') setAccessToken('harness-token')
   const queryClient = createFreshQueryClient()
   const ledgerOptions: NetworkLedgerOptions = {
     handlers: { ...defaultHandlers(auth, user), ...(options.handlers ?? {}) },
