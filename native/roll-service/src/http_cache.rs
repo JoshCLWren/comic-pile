@@ -111,6 +111,16 @@ async fn apply_response(
         no_store(response.headers_mut());
         return response;
     }
+    // A handler that sets its own validator owns revalidation for this
+    // representation. Replacing it with the body digest would make the
+    // handler's cheap conditional path unreachable: the browser could only
+    // ever send the digest back, never the validator the handler compares
+    // against (#7501).
+    if response.headers().contains_key(header::ETAG)
+        && response.headers().contains_key(header::CACHE_CONTROL)
+    {
+        return response;
+    }
     // An explicit handler policy (for example the showcase's reader-day
     // freshness) wins over the default, but the shared ETag/304 boundary below
     // still applies to its JSON body.
@@ -303,6 +313,46 @@ mod tests {
         let stripped = apply_response(Policy::NoStore, &headers, handler_304()).await;
         assert_eq!(stripped.headers()[header::CACHE_CONTROL], "no-store");
         assert!(!stripped.headers().contains_key(header::ETAG));
+    }
+
+    #[tokio::test]
+    async fn a_handler_validator_is_never_replaced_by_the_body_digest() {
+        let headers = HeaderMap::new();
+        let handler_owned = || {
+            let mut response = json(1);
+            response.headers_mut().insert(
+                header::ETAG,
+                HeaderValue::from_static("W/\"pool-version\""),
+            );
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            );
+            response.headers_mut().append(
+                header::VARY,
+                HeaderValue::from_static("Authorization, Cookie"),
+            );
+            response
+        };
+
+        let kept = apply_response(Policy::Revalidate, &headers, handler_owned()).await;
+        assert_eq!(kept.status(), StatusCode::OK);
+        assert_eq!(kept.headers()[header::ETAG], "W/\"pool-version\"");
+        assert_eq!(kept.headers()[header::CACHE_CONTROL], "private, no-cache");
+        assert_eq!(kept.headers()[header::VARY], "Authorization, Cookie");
+
+        // A body digest the handler did not emit must not turn its response
+        // into a 304 behind the handler's back: the handler already decided
+        // revalidation from its own cheap validator.
+        let digested = apply_response(Policy::Revalidate, &headers, json(1)).await;
+        let mut conditional = HeaderMap::new();
+        conditional.insert(
+            header::IF_NONE_MATCH,
+            digested.headers()[header::ETAG].clone(),
+        );
+        let kept = apply_response(Policy::Revalidate, &conditional, handler_owned()).await;
+        assert_eq!(kept.status(), StatusCode::OK);
+        assert_eq!(kept.headers()[header::ETAG], "W/\"pool-version\"");
     }
 
     #[tokio::test]
