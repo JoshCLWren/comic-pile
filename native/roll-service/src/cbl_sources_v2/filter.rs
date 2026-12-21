@@ -104,13 +104,6 @@ pub(crate) fn parse_order_by(raw: Option<&str>) -> Result<String, ApiError> {
     }
 }
 
-pub(crate) fn order_by_sql(order_by: &str) -> &'static str {
-    match order_by {
-        "path" => "l.source_path ASC, l.name ASC, l.id ASC",
-        _ => "l.name ASC, l.source_path ASC, l.id ASC",
-    }
-}
-
 /// Parse a bounded positive integer query parameter.
 pub(crate) fn parse_bounded_int(
     field: &str,
@@ -151,15 +144,28 @@ pub(crate) fn parse_nonnegative_int(
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SourcePageCursor {
-    pub(crate) p: i64,
+    /// Last served row's sort key values, ordered exactly like the page SQL:
+    /// `(name, source_path, id)` for name order, `(source_path, name, id)` for
+    /// path order. The unique id makes the key total. Absent on a pre-keyset
+    /// page-only token, which stays accepted as a bounded legacy walk.
+    #[serde(default)]
+    pub(crate) k: Vec<String>,
     pub(crate) f: String,
     pub(crate) o: String,
     pub(crate) s: i64,
+    /// Page hint carried for display; it never selects rows.
+    pub(crate) p: i64,
+    /// True when `k` is the first row of the current page and the client is
+    /// asking for the page before it.
+    #[serde(default)]
+    pub(crate) d: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OccurrencePageCursor {
-    pub(crate) o: i64,
+    /// Last served occurrence's total-order key:
+    /// `(list_name, source_path, list_id, position)`.
+    pub(crate) k: Vec<String>,
     pub(crate) s: i64,
     /// The effective page limit: binding it prevents a replay with a different
     /// `limit` from silently changing the continuation stride.
@@ -194,6 +200,8 @@ pub(crate) fn source_cursor(
         || cursor.o != order_by
         || cursor.s != page_size
         || cursor.p < 1
+        || (!cursor.k.is_empty()
+            && (cursor.k.len() != 3 || cursor.k[2].parse::<i32>().is_err()))
     {
         return Err(bad_page_token());
     }
@@ -210,16 +218,16 @@ pub(crate) fn occurrence_cursor(
         return Ok(None);
     };
     let cursor: OccurrencePageCursor = decode_cursor(token)?;
-    if cursor.f != issue_id || cursor.s != page_size || cursor.l != limit || cursor.o < 0 {
+    if cursor.f != issue_id
+        || cursor.s != page_size
+        || cursor.l != limit
+        || cursor.k.len() != 4
+        || cursor.k[2].parse::<i32>().is_err()
+        || cursor.k[3].parse::<i32>().is_err()
+    {
         return Err(bad_page_token());
     }
     Ok(Some(cursor))
-}
-
-pub(crate) fn page_offset(page: i64, page_size: i64) -> Result<i64, ApiError> {
-    page.checked_sub(1)
-        .and_then(|value| value.checked_mul(page_size))
-        .ok_or_else(bad_page_token)
 }
 
 /// Parse one exact Comic Vine issue id out of the occurrence filter.

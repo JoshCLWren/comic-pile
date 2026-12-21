@@ -142,7 +142,9 @@ export function useRollRating({
       setReadingContextRequested(false)
       setReadingBoundariesRequested(false)
 
-      setRating(3.0)
+      // The owner decision (#7506) is that a fresh rating starts empty: no
+      // pre-filled value may be submitted without the reader picking one.
+      setRating(null)
       setErrorMessage('')
       submitGuardRef.current = false
       setIsRatingView(true)
@@ -194,12 +196,19 @@ export function useRollRating({
   }, [setShowMigrationDialog, setThreadToMigrate])
 
   const handleSimpleMigrationComplete = useCallback(
-    (issueNumber: string) => {
+    (issueNumber: string, offerIssueId?: number | null) => {
+      // Save is disabled while no rating is picked (#7506); this guard keeps
+      // the migration completion from submitting a value the reader never
+      // chose even if it is reached another way.
+      if (rating === null) return
+      const pickedRating = rating
       // The Rate mutation already fetches and publishes authoritative Roll
       // state, so this handler consumes that snapshot instead of issuing a
       // second bootstrap request.
       setShowSimpleMigration(false)
-      const issueId = activeRatingThread!.issue_id ?? activeRatingThread!.next_issue_id
+      const issueId = offerIssueId !== undefined
+        ? offerIssueId
+        : activeRatingThread!.issue_id ?? activeRatingThread!.next_issue_id
       if (issueId == null) {
         setErrorMessage('Unable to determine issue ID for rating')
         return
@@ -207,7 +216,7 @@ export function useRollRating({
       rateMutation
         .mutate({
           thread_id: activeRatingThread!.id,
-          rating,
+          rating: pickedRating,
           issue_id: issueId,
           source: 'roll_offer',
         })
@@ -223,12 +232,13 @@ export function useRollRating({
               total_issues: rateResponse.total_issues ?? null,
               reading_progress: rateResponse.reading_progress ?? null,
               last_rolled_result: null,
+              last_rolled_die_size: null,
             })
           }
           setLastRated({
             title: activeRatingThread!.title,
             issueNumber,
-            rating,
+            rating: pickedRating,
             coverUrl,
             issueId,
             threadId: activeRatingThread!.id,
@@ -273,11 +283,15 @@ export function useRollRating({
   // nor that flag, and no caller requests it, so the parameter stays to keep
   // the rating-view contract intact without pretending the rating can finish a
   // session.
-  async function handleSubmitRating(_finishSession = false) {
+  async function handleSubmitRating(_finishSession = false, offerIssueId?: number | null) {
+    // Save is disabled while no rating is picked (#7506); the submit path
+    // itself refuses too, so no default can ever reach the mutation.
+    if (rating === null) return
+    const pickedRating = rating
     if (submitGuardRef.current) return
     submitGuardRef.current = true
     navigator.vibrate?.(20)
-    if (rating >= RATING_THRESHOLD) createExplosion()
+    if (pickedRating >= RATING_THRESHOLD) createExplosion()
 
     suppressPendingAutoOpenRef.current = true
 
@@ -302,7 +316,11 @@ export function useRollRating({
     // bootstrap refetch.
 
     try {
-      const ratedIssueId = activeRatingThread.issue_id ?? activeRatingThread.next_issue_id
+      // The result screen passes the exact issue id of the offer it rendered
+      // (#7519); never fall back to another issue or the current pending offer.
+      const ratedIssueId = offerIssueId !== undefined
+        ? offerIssueId
+        : activeRatingThread.issue_id ?? activeRatingThread.next_issue_id
       if (ratedIssueId == null) {
         submitGuardRef.current = false
         setErrorMessage('Unable to determine issue ID for rating')
@@ -310,7 +328,7 @@ export function useRollRating({
       }
       const outcome = await rateMutation.mutate({
         thread_id: activeRatingThread.id,
-        rating,
+        rating: pickedRating,
         issue_id: ratedIssueId,
         source: 'roll_offer',
       })
@@ -330,6 +348,7 @@ export function useRollRating({
           issue_id: rateResponse.next_unread_issue_id ?? null,
           issue_number: rateResponse.next_unread_issue_number ?? null,
           last_rolled_result: null,
+          last_rolled_die_size: null,
         })
       }
 
@@ -340,7 +359,7 @@ export function useRollRating({
         title: activeRatingThread.title,
         issueNumber:
           activeRatingThread.next_issue_number ?? activeRatingThread.issue_number ?? '',
-        rating,
+        rating: pickedRating,
         coverUrl,
         issueId,
         threadId: activeRatingThread.id,
@@ -399,8 +418,17 @@ export function useRollRating({
    * decision card's cancel (issue #2712).
    */
   const handleCancelRating = useCallback(
-    async () => {
-      pendingSelection?.clear()
+    async (
+      offer?: { threadId: number | null; issueId: number | null } | null,
+    ) => {
+      if (offer) {
+        // A cancelled result screen only clears the offer it was rendered
+        // from; a newer pending offer stays intact (#7519).
+        if (offer.issueId != null) pendingSelection?.clearForIssue(offer.issueId)
+        else if (offer.threadId != null) pendingSelection?.clearForThread(offer.threadId)
+      } else {
+        pendingSelection?.clear()
+      }
       suppressPendingAutoOpenRef.current = true
       submitGuardRef.current = false
       setIsRatingView(false)

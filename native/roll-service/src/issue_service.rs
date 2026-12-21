@@ -663,7 +663,7 @@ async fn insert_rating_snapshot(
     )
     .await
     .map_err(db::query_error)?;
-    Ok(())
+    crate::undo_apply::purge_expired_snapshots(tx, user.id()).await
 }
 
 /// Apply the exact issue action inside an existing owner-serialized transaction.
@@ -1200,18 +1200,15 @@ mod tests {
                           WHEN 10 THEN 101 WHEN 20 THEN 201 WHEN 30 THEN 301
                           WHEN 40 THEN 401 WHEN 60 THEN 601 END
                     WHERE id IN (10,20,30,40,60);
-                   INSERT INTO sessions
-                       (id, user_id, pending_thread_id, pending_issue_id, started_at, start_die)
-                   VALUES (1,1,10,101,'2026-10-01T00:00:00Z',6);
                    INSERT INTO dependencies
                        (id,source_issue_id,target_issue_id,origin,created_at)
                    VALUES (1,102,401,'reader',now());
                    INSERT INTO events (user_id,type,rating,die_after)
                    VALUES (1,'rate',4.5,8);
                    INSERT INTO events
-                       (user_id,type,session_id,selected_thread_id,die,result,
+                       (user_id,type,selected_thread_id,die,result,
                         issue_id,issue_number,context)
-                   VALUES (1,'roll',1,10,6,1,101,'1','{}'::json);"#,
+                   VALUES (1,'roll',10,6,1,101,'1','{}'::json);"#,
             )
             .await
             .expect("seed canonical Roll offer fixture");
@@ -1289,9 +1286,8 @@ mod tests {
         assert!(validate_cards(&IssueCardsRequest { issue_ids: vec![0] }).is_err());
     }
 
-    /// #3230 (review P1): a direct rating with NO reading session row at all
-    /// still writes its undo delta, keyed by user + rating event with
-    /// `session_id IS NULL`, and the writer creates no session row.
+    /// #3230 (review P1): a direct rating with no session storage writes its
+    /// undo delta keyed by user + rating event.
     #[tokio::test]
     async fn direct_rating_without_any_session_writes_event_keyed_undo() {
         let _admin = crate::test_support::required_test_admin_url();
@@ -1320,15 +1316,6 @@ mod tests {
             )
             .await
             .expect("seed sessionless rating fixture");
-        assert_eq!(
-            client
-                .query_one("SELECT COUNT(*) FROM sessions WHERE user_id = 1", &[])
-                .await
-                .unwrap()
-                .get::<_, i64>(0),
-            0,
-            "fixture deliberately has no session row"
-        );
 
         let user = AuthenticatedUser::for_test(1);
         let tx = client.transaction().await.unwrap();
@@ -1339,15 +1326,6 @@ mod tests {
         assert!(result.read_event_created);
         assert_eq!(result.final_rating, Some(4.5));
 
-        assert_eq!(
-            client
-                .query_one("SELECT COUNT(*) FROM sessions WHERE user_id = 1", &[])
-                .await
-                .unwrap()
-                .get::<_, i64>(0),
-            0,
-            "the rating writer must not create a session row"
-        );
         let snapshot = client
             .query_one(
                 "SELECT user_id, event_id, snapshot_kind,
@@ -1421,10 +1399,6 @@ mod tests {
                  VALUES
                      (1, now(), 102, 301, NULL),
                      (2, now(), 101, 401, 'cbl-order:legacy-materialization');
-                 INSERT INTO sessions
-                     (id, user_id, started_at, start_die, pending_thread_id,
-                      pending_issue_id, pending_thread_updated_at, ended_at)
-                 VALUES (1, 1, now(), 6, 10, 101, NULL, NULL);
                  INSERT INTO events
                      (user_id,type,selected_thread_id,die,result,issue_id,
                       issue_number,context,timestamp)
@@ -1831,22 +1805,13 @@ mod tests {
         assert_eq!(linked.get::<_, Option<i32>>(2), Some(offering_roll));
         assert_eq!(linked.get::<_, Option<i32>>(3), Some(6));
         // The completion event retires the pending offer for the exact rated
-        // issue (#3230); the legacy bridge is inert and never written.
+        // issue (#3230).
         let tx = client.transaction().await.unwrap();
         let pending = crate::reading_session_write::event_pending_offer(&tx, user)
             .await
             .unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(pending, None);
-        let bridge = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
 
         // The rating writes the version-two undo delta the Python undo service
         // consumes, so the Roll "Undo rating" action still restores this state.
@@ -1954,23 +1919,13 @@ mod tests {
             queue_positions(&client, &[10, 20, 30, 40]).await,
             vec![1, 2, 3, 4]
         );
-        // The completion event retires the pending offer for every reader;
-        // the legacy bridge is inert and is never written.
+        // The completion event retires the pending offer for every reader.
         let tx = client.transaction().await.unwrap();
         let retired = crate::reading_session_write::event_pending_offer(&tx, user)
             .await
             .unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(retired, None);
-        let bridge = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
         assert_eq!(
             client
                 .query_one(
@@ -2282,8 +2237,8 @@ mod tests {
 
         // #4453: eligibility decides what Roll offers; it never revokes
         // permission to finish the comic that was offered. Reorder the queue,
-        // push this series to the back, block it, snooze it, and drop the
-        // pending session offer, then rate the exact offered issue.
+        // push this series to the back, block it, and record a newer rating
+        // step, then rate the exact offered issue.
         client
             .batch_execute(
                 "UPDATE threads SET queue_position=4 WHERE id=10;
@@ -2291,8 +2246,6 @@ mod tests {
                  UPDATE threads SET queue_position=2 WHERE id=20;
                  UPDATE threads SET queue_position=3 WHERE id=40;
                  UPDATE threads SET is_blocked=true WHERE id=10;
-                 UPDATE sessions SET pending_thread_id=NULL,pending_issue_id=NULL
-                     WHERE id=1;
                  INSERT INTO events
                      (user_id,type,rating,die_after,thread_id)
                      VALUES (1,'rate',4.0,12,10);",
@@ -2429,16 +2382,6 @@ mod tests {
                 .unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(pending, None);
-        // The legacy bridge is inert storage and is never written.
-        let bridge = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
     }
 
     #[test]

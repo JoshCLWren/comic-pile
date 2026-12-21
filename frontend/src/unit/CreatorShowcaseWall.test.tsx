@@ -211,7 +211,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     // First load: no falsely named empty gallery while the first scene stages.
     expect(screen.queryByTestId('creator-showcase-meta')).toBeNull()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument())
 
     const aSources = committedSources()
     expect(aSources.every((src) => src.startsWith('https://comicvine.gamespot.com/a/uploads/scale_small/1/1'))).toBe(true)
@@ -220,11 +220,11 @@ describe('CreatorShowcaseWall (#7225)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
     // The prior complete scene and caption stay coherent until B is ready.
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     expect(committedSources()).toEqual(aSources)
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument())
-    expect(screen.queryByRole('link', { name: 'Creator A' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument())
+    expect(screen.queryByRole('group', { name: 'Creator A' })).not.toBeInTheDocument()
     const bSources = committedSources()
     expect(bSources.every((src) => src.includes('/scale_small/1/2'))).toBe(true)
     expect(new Set(bSources.slice(0, 15)).size).toBe(15)
@@ -232,7 +232,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator C' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Creator C' })).toBeInTheDocument())
     const cSources = committedSources()
     expect(cSources.every((src) => src.includes('/scale_small/1/3'))).toBe(true)
     expect(cSources.length).toBeLessThanOrEqual(64)
@@ -251,7 +251,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     })
     renderWall(makeShowcase([alan, coverOnly]))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Alan Moore' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Alan Moore' })).toBeInTheDocument())
 
     const meta = screen.getByTestId('creator-showcase-meta')
     expect(meta).toHaveTextContent('Alan Moore · Writer / Artist')
@@ -260,7 +260,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Cover Artist' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Cover Artist' })).toBeInTheDocument())
     expect(screen.getByTestId('creator-showcase-meta')).toHaveTextContent('Cover Artist · Cover artist')
   })
 
@@ -292,7 +292,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
     expect(screen.getByRole('button', { name: 'Next creator' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pause slideshow' })).toBeInTheDocument()
@@ -300,8 +300,8 @@ describe('CreatorShowcaseWall (#7225)', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15000)
     })
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Creator B' })).toBeNull()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Creator B' })).toBeNull()
 
     await act(async () => {
       releasePage(makeShowcase([sceneB]))
@@ -310,9 +310,9 @@ describe('CreatorShowcaseWall (#7225)', () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
   })
 
   it('backfills a failed cover from the same creator and skips a scene below six usable covers', async () => {
@@ -329,7 +329,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(remaining.length).toBeGreaterThan(0)
     expect(remaining.every((image) => image.getAttribute('src') !== compact(100))).toBe(true)
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument())
     expect(committedSources()).not.toContain(compact(100))
 
     // Fail one committed cover: six become five, so the scene is skipped to B.
@@ -339,9 +339,9 @@ describe('CreatorShowcaseWall (#7225)', () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(screen.queryByRole('link', { name: 'Creator A' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Creator A' })).toBeNull()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
   })
 
   it('commits a backfilled staging scene when a non-first cover fails', async () => {
@@ -363,7 +363,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(remaining.length).toBeGreaterThan(0)
     expect(remaining.every((image) => image.getAttribute('src') !== failedSrc)).toBe(true)
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument())
     expect(committedSources()).not.toContain(failedSrc)
   })
 
@@ -383,13 +383,13 @@ describe('CreatorShowcaseWall (#7225)', () => {
     }
     vi.stubGlobal('ResizeObserver', ControlledResizeObserver)
     renderWall(makeShowcase([makeScene('creator:a', 'Creator A', 6, 100)]))
-    expect(screen.queryByRole('link', { name: 'Creator A' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Creator A' })).toBeNull()
     expect(resize).not.toBeNull()
     await act(async () => {
       resize!(900, 600)
     })
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument())
     expect(committedSources().length).toBeGreaterThan(0)
   })
 
@@ -400,15 +400,15 @@ describe('CreatorShowcaseWall (#7225)', () => {
     const oldStaging = screen.getByTestId('creator-exhibit-staging')
     const oldImage = oldStaging.querySelector('img')!
     await loadImages(oldStaging)
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator A' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument())
     fireEvent.load(oldImage)
     await act(async () => {
       await Promise.resolve()
     })
-    expect(screen.getByRole('link', { name: 'Creator B' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Creator A' })).toBeNull()
+    expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Creator A' })).toBeNull()
   })
 })

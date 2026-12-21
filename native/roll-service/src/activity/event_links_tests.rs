@@ -56,10 +56,15 @@ primaries AS (
       LEFT JOIN snooze_rolls sr ON sr.snooze_id = e.id
       LEFT JOIN rating_pairs dice ON dice.dice_id = e.id
      WHERE e.user_id = $1
+       -- Internal reading-mode storage events (#4350) are not activity.
        AND e.type <> 'reading_mode'
        AND dice.dice_id IS NULL
+       -- A snoozed roll is emitted as the snooze's companion, never twice.
        AND NOT EXISTS (SELECT 1 FROM snooze_rolls sr2 WHERE sr2.roll_id = e.id)
-       AND ($2::timestamptz IS NULL OR (e.timestamp, e.id) >= ($2::timestamptz, $3::int))
+       AND ($2::timestamptz IS NULL OR (e.timestamp, e.id) <= ($2::timestamptz, $3::int))
+       -- `q` must match what the reader sees, not the durable row type: a
+       -- coalesced rating is `rate`/`Rated`, and a snooze carries its `roll`
+       -- companion. Labels mirror activityLabels.ts / activityHeadline.
        AND ($5::text IS NULL
             OR strpos(lower(coalesce(t.title, '')), lower($5)) > 0
             OR strpos(lower(coalesce(e.issue_number, '')), lower($5)) > 0
@@ -86,10 +91,13 @@ primaries AS (
             OR e.timestamp >= ((($8::text::date)::timestamp) AT TIME ZONE $10))
        AND ($9::text::date IS NULL
             OR e.timestamp < (((($9::text::date + 1)::timestamp)) AT TIME ZONE $10))
+       -- Type filtering happens before LIMIT: a bounded fetch of non-matching
+       -- primaries would otherwise end the stream early. Both the reader-visible
+       -- type and the snooze companion are tested here.
        AND ($7::text IS NULL
             OR CASE WHEN rp.receipt_id IS NOT NULL THEN 'rate' ELSE e.type END = $7
             OR ($7 = 'roll' AND sr.roll_id IS NOT NULL))
-     ORDER BY e.timestamp ASC, e.id ASC
+     ORDER BY e.timestamp DESC, e.id DESC
      LIMIT $4
 )
 SELECT p.id, p.type,
@@ -109,7 +117,7 @@ SELECT p.id, p.type,
   LEFT JOIN events d ON d.id = p.rating_dice_id
   LEFT JOIN events r ON r.id = p.linked_roll_id
   LEFT JOIN threads rt ON rt.id = COALESCE(r.thread_id, r.selected_thread_id)
- ORDER BY p.timestamp ASC, p.id ASC
+ ORDER BY p.timestamp DESC, p.id DESC
 "#;
 
 /// The migration that ships the columns and the one-time backfill.
@@ -301,7 +309,6 @@ async fn real_writers_set_links_and_a_deleted_roll_clears_the_snooze_link() {
     let (state, _db) = seeded_state(
         r#"
         INSERT INTO users (id, username) VALUES (1, 'reader-1');
-        INSERT INTO sessions (id, user_id, start_die) VALUES (1, 1, 6);
         INSERT INTO threads
             (id, user_id, title, issues_remaining, status,
              queue_position, total_issues, reading_progress)

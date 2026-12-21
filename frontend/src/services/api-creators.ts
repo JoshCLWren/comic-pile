@@ -175,7 +175,7 @@ export function createCreatorsApi(client: HttpClient) {
      * One bounded page of the creator showcase. With no params the server
      * starts a new exhibition and picks its seed; `pageToken` continues one.
      */
-    getShowcase: (params: CreatorShowcasePageParams = {}) => {
+    getShowcase: (params: CreatorShowcasePageParams = {}, { signal }: { signal?: AbortSignal } = {}) => {
       const queryParams: Record<string, string | number> = {}
       if (params.seed !== undefined) {
         queryParams.seed = params.seed
@@ -186,6 +186,9 @@ export function createCreatorsApi(client: HttpClient) {
       const config: ApiRequestConfig = { ...RECOVERY_CONFIG }
       if (Object.keys(queryParams).length > 0) {
         config.params = queryParams
+      }
+      if (signal) {
+        config.signal = signal
       }
       return client.get<CreatorShowcaseResponse>('/v2/creators/showcase', config)
     },

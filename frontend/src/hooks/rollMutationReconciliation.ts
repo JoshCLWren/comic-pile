@@ -63,7 +63,10 @@ export function rollEventAdvanced(
   after: DieStateLastRoll | undefined,
 ): boolean {
   if (after?.rolled_at == null) return false
-  if (before?.rolled_at == null) return true
+  // A successful offer seeds its own event without a roll time (#7511). A
+  // Roll Again never offers the series it passed, so a new event names
+  // another thread.
+  if (before?.rolled_at == null) return before?.thread_id == null || after.thread_id !== before.thread_id
   return after.rolled_at !== before.rolled_at || after.thread_id !== before.thread_id
 }
 
@@ -162,6 +165,9 @@ export function seedRollPendingSelectionFromLastRoll(
     issueId,
     title: card.thread_title,
     result: roll.result ?? null,
+    // The roll event names the die that produced the result; keep the pair
+    // together so a restored result never borrows the live die (#7626).
+    dieSize: roll.die ?? null,
     issueNumber: card.issue_number,
     issueNumberAlias: card.issue_number_alias ?? null,
     providerIssueNumber: card.provider_issue_number ?? null,

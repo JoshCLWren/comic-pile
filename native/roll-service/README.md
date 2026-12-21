@@ -76,10 +76,10 @@ and the access-token extractor rejects refresh tokens.
 
 `auth::AuthenticatedUser` verifies HS256 access credentials, expiry, string
 subject/jti, token type, revocation, user existence, and the password-change
-credential epoch. Reading-history `ReadingSession` rows are not login
-credentials. `db::require_owned_thread` and
-`db::require_owned_reading_session` scope SQL by `user_id`; missing and foreign
-rows both return 404.
+credential epoch. Reading history is durable owner-scoped `events`/`activity`
+data (#5886 retired all reading-session storage and routes), never a login
+credential. `db::require_owned_thread` scopes SQL by `user_id`; missing and
+foreign rows both return 404.
 
 See [docs/API.md](../../docs/API.md) for route families and
 [docs/rate_limiting.md](../../docs/rate_limiting.md) for authentication

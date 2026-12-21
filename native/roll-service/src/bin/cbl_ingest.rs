@@ -40,6 +40,7 @@ fn command_succeeded(failures: &[CBLParseFailure]) -> bool {
 }
 
 async fn run() -> Result<(bool, serde_json::Value), String> {
+    // not-pagination: CLI argument parsing.
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let options = parse_options(&arguments).map_err(|error| error.to_string())?;
 

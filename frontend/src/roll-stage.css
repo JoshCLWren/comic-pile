@@ -113,7 +113,7 @@
   /* Shadow follows the rendered silhouette only; the retired shared
      `dice-state-*` box-shadow painted a rectangular halo around the square
      button (#6045 owner regression). */
-  filter: drop-shadow(0 10px 16px rgb(0 0 0 / 42%));
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 42%));
 }
 
 .roll-dice-caption {
@@ -471,4 +471,26 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+/*
+ * An unpicked rating (#7506): the range still holds a keyboard seed at the
+ * reader's liked line, but nothing is shown as chosen until they move it.
+ */
+.rating-slider[data-empty='true']::-webkit-slider-thumb {
+  opacity: 0;
+}
+
+.rating-slider[data-empty='true']::-moz-range-thumb {
+  opacity: 0;
+}
+
+.rating-slider[data-empty='true']::-moz-range-progress {
+  background: var(--theme-border);
+}
+
+.rating-slider[data-empty='true']:focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
