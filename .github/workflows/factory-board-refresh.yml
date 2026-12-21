@@ -50,9 +50,19 @@ jobs:
               if r.returncode!=0: raise RuntimeError((r.stderr or r.stdout).strip())
               return r.stdout
           def gh_json(args): return json.loads(run(["gh",*args]))
-          def first_linked_issue(body,title):
-              m=re.search(r"#(\d{3,5})\b",(body or "")+" "+(title or ""))
-              return int(m.group(1)) if m else None
+          def linked_issues(body):
+              # Incidental references (including discussion numbers) are not links.
+              close, related = [], []
+              fenced = False
+              reference = rf"(?:#|https://github\.com/{re.escape(REPO)}/issues/)(\d+)\b"
+              declarative = rf"(?i)^\s*(?:[-*]\s+)?(close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part\s+of)\s+{reference}"
+              for line in (body or "").splitlines():
+                  if line.lstrip().startswith(("```", "~~~")):
+                      fenced = not fenced
+                  elif not fenced and (match := re.match(declarative, line)):
+                      relation, number = match.groups()
+                      (related if relation.lower().startswith(("ref", "part")) else close).append(int(number))
+              return list(dict.fromkeys(close + related))
           def owned(factory,agents):
               has_agent=bool(agents); has_num=any(f.startswith("factory:") and f.split(":",1)[1].isdigit() for f in factory)
               has_claimed="factory:claimed" in factory; has_unowned="factory:unowned" in factory
@@ -71,8 +81,23 @@ jobs:
               rollup=pr.get("statusCheckRollup") or []
               if not rollup: return "none"
               states=[]
+              latest_non_cancelled={}
+              def attempt(check):
+                  return (check.get("workflowName"), check.get("name")), (
+                      check.get("startedAt") or check.get("completedAt") or ""
+                  )
               for c in rollup:
-                  if c.get("__typename")=="CheckRun": states.append((c.get("status"),c.get("conclusion")))
+                  if c.get("__typename") != "CheckRun" or c.get("conclusion") == "CANCELLED":
+                      continue
+                  key, timestamp = attempt(c)
+                  if all(key) and timestamp:
+                      latest_non_cancelled[key] = max(timestamp, latest_non_cancelled.get(key, ""))
+              for c in rollup:
+                  if c.get("__typename")=="CheckRun":
+                      key, timestamp=attempt(c)
+                      if c.get("conclusion") == "CANCELLED" and timestamp and latest_non_cancelled.get(key, "") > timestamp:
+                          continue
+                      states.append((c.get("status"),c.get("conclusion")))
                   elif c.get("__typename")=="StatusContext": states.append((c.get("state"),c.get("state")))
               pending=any(s in ("IN_PROGRESS","QUEUED","PENDING","WAITING") for s,_ in states)
               failing=any(c in ("FAILURE","ERROR","CANCELLED","TIMED_OUT","ACTION_REQUIRED") or s in ("FAILURE","ERROR") for s,c in states)
@@ -106,6 +131,7 @@ jobs:
           def action_for(pr, own, issue_owner, via_count):
               n=pr["number"]; review=pr.get("reviewDecision") or "NONE"; merge=pr.get("mergeStateStatus") or "UNKNOWN"
               labels=[l["name"] for l in pr.get("labels",[])]; cr=latest_cr(pr); cis=ci_state(pr); reasons=[]; req_caps=["github_read"]; req_indep=False; ext_elig=True
+              if issue_owner=="unknown": return "BLOCKED","Linked issue ownership could not be read; verify live before claiming.",reasons+["linked_issue_ownership_unknown"],req_caps,False,False
               if own=="CONFLICT" or issue_owner=="CONFLICT": return "BLOCKED","Ownership labels conflict (agent/factory/unowned mismatch). Coordinator resolves; do not claim.",reasons+["ownership_conflict"],req_caps,False,False
               if own=="yes" or issue_owner=="yes": return "OWNED","Owned/claimed — skip unless you are the owner.",reasons+["owned"],req_caps,False,False
               if n==7698: return "COORDINATOR-ONLY","Superseded by merged #7697 (same migration fix) — close as superseded with evidence. Do not merge both.",["coordinator_only"],req_caps,False,False
@@ -142,11 +168,20 @@ jobs:
           rows=[]
           for pr in prs:
               labels=[l["name"] for l in pr.get("labels",[])]; factory=[l for l in labels if l.startswith("factory:")]; agents=[l for l in labels if l.startswith("agent:")]; via=[l for l in labels if l.startswith("via:")]
-              own=owned(factory,agents); issue=first_linked_issue(pr.get("body"), pr.get("title")); issue_owner=None
-              if issue:
+              own=owned(factory,agents); issue=None; issue_owner=None
+              for candidate in linked_issues(pr.get("body")):
                   try:
-                      idata=gh_json(["issue","view",str(issue),"--repo",REPO,"--json","labels,state"]); il=[l["name"] for l in idata.get("labels",[])]; issue_owner=owned([l for l in il if l.startswith("factory:")],[l for l in il if l.startswith("agent:")])
-                  except Exception: issue_owner="unknown"
+                      idata=gh_json(["issue","view",str(candidate),"--repo",REPO,"--json","labels,state"])
+                  except RuntimeError as error:
+                      if "Could not resolve to an Issue" in str(error):
+                          continue
+                      # Authentication and transient read failures are not evidence of no owner.
+                      issue,issue_owner=candidate,"unknown"
+                      break
+                  il=[l["name"] for l in idata.get("labels",[])]
+                  candidate_owner=owned([l for l in il if l.startswith("factory:")],[l for l in il if l.startswith("agent:")])
+                  if issue is None or (issue_owner == "no" and candidate_owner != "no"):
+                      issue,issue_owner=candidate,candidate_owner
               cr=latest_cr(pr); aclass,instruction,reasons,req_caps,req_indep,ext_elig=action_for(pr,own,issue_owner,len(via))
               model=head_commit_model(pr["headRefOid"])
               if req_indep and model: reasons.append(f"reviewer_must_not_match_head_model:{model}")
