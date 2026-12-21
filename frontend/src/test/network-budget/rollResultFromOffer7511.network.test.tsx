@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { setAccessToken } from '../../services/api'
+import api, { setAccessToken } from '../../services/api'
 import { writeRollSnoozes } from '../../services/api-roll'
 import { renderAppAtRoute } from './appNetworkHarness'
 import type { HandlerMap, LedgerHandler } from './requestLedger'
@@ -21,6 +21,7 @@ beforeEach(() => {
 })
 
 const OFFER = 'POST /api/v2/roll/offer'
+const RESULT_MARKER = 'roll-result-reason'
 const COVER = 'https://comicvine.example/covers/saga-5.jpg'
 
 /** The reads the rendered result starts; the test leaves every one hanging. */
@@ -31,6 +32,24 @@ const RESULT_READS = [
   'GET /api/v2/roll/eligible-issue-ids x1',
   'GET /api/v2/tags/effective/issues/401 x1',
 ]
+
+/**
+ * Ordering evidence at the offer boundary, recorded when a request starts.
+ *
+ * Counts alone cannot separate a read that started during the landing from the
+ * same read started after the result committed: both land in the same
+ * after-click window and both are one of the five allowed rows. The rendered
+ * result marker can: it exists only after the result commits, so a non-offer
+ * read that starts while it is absent crossed the boundary early.
+ */
+interface ResultBoundary {
+  reads: { url: string; resultRendered: boolean }[]
+}
+
+/** Reads that started before the rendered result existed. */
+function earlyReads(boundary: ResultBoundary): string[] {
+  return boundary.reads.filter(read => !read.resultRendered).map(read => read.url)
+}
 
 const card = (issueId: number, threadId: number, title: string, issueNumber: string) => ({
   issue_id: issueId, thread_id: threadId, thread_title: title, issue_number: issueNumber,
@@ -80,12 +99,29 @@ function loadHandlers(): HandlerMap {
   }
 }
 
-/** Wrap every handler so it hangs once `hang.on` is set, except the offer. */
-function hangingAfterLoad(handlers: HandlerMap, hang: { on: boolean }): HandlerMap {
+/**
+ * Wrap every handler so it hangs once `hang.on` is set, except the offer.
+ *
+ * At the start of each non-offer request after the roll begins, record whether
+ * the rendered result marker already exists. The handler runs at request
+ * start, before the request can settle, so this proves the request SET is
+ * ordered by the rendered boundary rather than by settle timing.
+ */
+function hangingAfterLoad(
+  handlers: HandlerMap,
+  hang: { on: boolean },
+  boundary: ResultBoundary,
+): HandlerMap {
   const wrapped: HandlerMap = {}
   for (const [key, handler] of Object.entries(handlers)) {
-    const run: LedgerHandler = (request) =>
-      hang.on && key !== OFFER ? new Promise(() => {}) : handler(request)
+    const run: LedgerHandler = (request) => {
+      if (!hang.on || key === OFFER) return handler(request)
+      boundary.reads.push({
+        url: request.url,
+        resultRendered: screen.queryByTestId(RESULT_MARKER) !== null,
+      })
+      return new Promise<never>(() => {})
+    }
     wrapped[key] = run
   }
   return wrapped
@@ -93,7 +129,8 @@ function hangingAfterLoad(handlers: HandlerMap, hang: { on: boolean }): HandlerM
 
 test('the full result screen renders from the offer while every other route hangs (#7511)', { timeout: 15000 }, async () => {
   const hang = { on: false }
-  const app = renderAppAtRoute('/', { auth: 'authenticated', handlers: hangingAfterLoad(loadHandlers(), hang) })
+  const boundary: ResultBoundary = { reads: [] }
+  const app = renderAppAtRoute('/', { auth: 'authenticated', handlers: hangingAfterLoad(loadHandlers(), hang, boundary) })
   await app.settle()
 
   hang.on = true
@@ -118,9 +155,16 @@ test('the full result screen renders from the offer while every other route hang
   // every route but the offer hangs, so nothing after that set can arrive
   // until the assertions below have run.
   await waitFor(() => {
-    expect(screen.getByTestId('roll-result-reason')).toBeInTheDocument()
+    expect(screen.getByTestId(RESULT_MARKER)).toBeInTheDocument()
     expect(app.rows(app.ledger.since(click).slice(beforeResult))).toEqual(RESULT_READS)
   }, { timeout: 8000 })
+
+  // Ordering proof, alongside the exact five: every non-offer read started
+  // only after the result marker was in the document. The capture above happens
+  // while the 1600ms landing is still pending, so this rejects a read that
+  // started during the landing even when the eventual rows are exactly five.
+  expect(earlyReads(boundary)).toEqual([])
+  expect(boundary.reads).toHaveLength(RESULT_READS.length)
 
   // After it shows: one pool read and the lazy issue reads, all hanging.
   const window = app.ledger.since(click)
@@ -132,7 +176,7 @@ test('the full result screen renders from the offer while every other route hang
   const comic = screen.getByTestId('comic-header-row').parentElement!.parentElement!
   expect(within(comic).getByTestId('comic-header-title')).toHaveTextContent('Saga')
   expect(within(comic).getByTestId('comic-story-title')).toHaveTextContent('Chapter Five')
-  expect(within(comic).getByTestId('roll-result-reason')).toHaveTextContent('Saga is next in your queue.')
+  expect(within(comic).getByTestId(RESULT_MARKER)).toHaveTextContent('Saga is next in your queue.')
   const credits = within(comic).getByTestId('roll-result-credits')
   expect(credits).toHaveTextContent('Brian K. Vaughan')
   expect(credits).toHaveTextContent('Fiona Staples')
@@ -140,4 +184,31 @@ test('the full result screen renders from the offer while every other route hang
   const tags = within(comic).getByTestId('roll-result-tags')
   for (const tag of ['Alana', 'The Will', 'space opera']) expect(tags).toHaveTextContent(tag)
   expect(document.querySelector(`img[src="${COVER}"]`)).not.toBeNull()
+})
+
+test('the ordering guard rejects one expected read moved into the landing', { timeout: 15000 }, async () => {
+  const hang = { on: false }
+  const boundary: ResultBoundary = { reads: [] }
+  const app = renderAppAtRoute('/', { auth: 'authenticated', handlers: hangingAfterLoad(loadHandlers(), hang, boundary) })
+  await app.settle()
+
+  hang.on = true
+  const click = app.ledger.mark()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+  })
+
+  // The landing owns the clock, so the result marker cannot exist yet: this is
+  // the interval the old boundary captured mid-burst.
+  expect(screen.queryByTestId(RESULT_MARKER)).toBeNull()
+
+  // Move one expected read into that interval. Its URL is one of the five the
+  // result screen starts later, so a count-only guard cannot tell the two
+  // orderings apart; only the request-start marker check can.
+  void api.get('/api/v2/issues/401/affinity')
+  await waitFor(() => {
+    expect(earlyReads(boundary)).toContain('GET /api/v2/issues/401/affinity')
+  })
+  expect(app.ledger.since(click).map(request => request.url)).toContain('GET /api/v2/issues/401/affinity')
+  expect(RESULT_READS).toContain('GET /api/v2/issues/401/affinity x1')
 })
