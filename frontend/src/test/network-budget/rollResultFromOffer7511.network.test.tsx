@@ -111,15 +111,18 @@ function hangingAfterLoad(
   handlers: HandlerMap,
   hang: { on: boolean },
   boundary: ResultBoundary,
+  onRecord?: (read: ResultBoundary['reads'][number]) => void,
 ): HandlerMap {
   const wrapped: HandlerMap = {}
   for (const [key, handler] of Object.entries(handlers)) {
     const run: LedgerHandler = (request) => {
       if (!hang.on || key === OFFER) return handler(request)
-      boundary.reads.push({
+      const read = {
         url: request.url,
         resultRendered: screen.queryByTestId(RESULT_MARKER) !== null,
-      })
+      }
+      boundary.reads.push(read)
+      onRecord?.(read)
       return new Promise<never>(() => {})
     }
     wrapped[key] = run
@@ -189,7 +192,14 @@ test('the full result screen renders from the offer while every other route hang
 test('the ordering guard rejects one expected read moved into the landing', { timeout: 15000 }, async () => {
   const hang = { on: false }
   const boundary: ResultBoundary = { reads: [] }
-  const app = renderAppAtRoute('/', { auth: 'authenticated', handlers: hangingAfterLoad(loadHandlers(), hang, boundary) })
+  let recordAffinity = (): void => {}
+  const affinityRecorded = new Promise<void>(resolve => { recordAffinity = () => resolve() })
+  const app = renderAppAtRoute('/', {
+    auth: 'authenticated',
+    handlers: hangingAfterLoad(loadHandlers(), hang, boundary, read => {
+      if (read.url === 'GET /api/v2/issues/401/affinity') recordAffinity()
+    }),
+  })
   await app.settle()
 
   hang.on = true
@@ -204,11 +214,13 @@ test('the ordering guard rejects one expected read moved into the landing', { ti
 
   // Move one expected read into that interval. Its URL is one of the five the
   // result screen starts later, so a count-only guard cannot tell the two
-  // orderings apart; only the request-start marker check can.
-  void api.get('/api/v2/issues/401/affinity')
-  await waitFor(() => {
-    expect(earlyReads(boundary)).toContain('GET /api/v2/issues/401/affinity')
-  })
+  // orderings apart; only the request-start marker check can. The client's
+  // baseURL is `/api`, so the service-relative path is what reaches the
+  // wrapped `GET /api/v2/issues/401/affinity` handler; await that handler's
+  // own record instead of polling for it.
+  void api.get('/v2/issues/401/affinity')
+  await affinityRecorded
+  expect(earlyReads(boundary)).toContain('GET /api/v2/issues/401/affinity')
   expect(app.ledger.since(click).map(request => request.url)).toContain('GET /api/v2/issues/401/affinity')
   expect(RESULT_READS).toContain('GET /api/v2/issues/401/affinity x1')
 })
