@@ -72,7 +72,6 @@ pub(super) async fn fetch_roster_page(
     state: &AppState,
     volume_id: i32,
     key: &str,
-    // not-pagination: page offset in ComicVine's roster API, not a local list.
     offset: usize,
     fresh: bool,
 ) -> Result<RosterPage, ProviderFailure> {

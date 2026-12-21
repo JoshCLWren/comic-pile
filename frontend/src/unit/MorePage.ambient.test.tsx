@@ -37,7 +37,6 @@ it.each(['empty', 'failed', 'filled'])('keeps More usable with %s ambient data',
     expect(pause).toHaveAttribute('aria-pressed', 'true')
     expect(menu.getByTestId('ambient-cover-canvas')).toBe(wall)
   }
-  expect(menu.queryByRole('link', { name: /^Public demo/ })).not.toBeInTheDocument()
-  await app.perform('open-glossary', () => menu.getByRole('link', { name: /^Glossary & help/ }).click())
-  expect(app.currentPath()).toBe('/glossary')
+  await app.perform('open-demo', () => menu.getByRole('link', { name: /^Public demo/ }).click())
+  expect(app.currentPath()).toBe('/demo')
 })

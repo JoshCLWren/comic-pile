@@ -107,10 +107,15 @@ describe('retired session/undo callers (#4839)', () => {
     expect(undoSource).not.toMatch(/client\.get\b/)
   })
 
-  it('does not rebuild the retired session cache namespace (#5886)', () => {
-    expect(Object.hasOwn(queryKeys, 'session')).toBe(false)
+  it('does not rebuild the retired session current/index cache namespace (#4839)', () => {
+    // `session.current` and `session.pages` described the retired v1 session
+    // reads with server lifetime/pending state. The canonical AIP-122 list key
+    // below is an event-derived history view, not a resurrection of that index.
+    expect(queryKeys.session).not.toHaveProperty('current')
+    expect(queryKeys.session).not.toHaveProperty('pages')
+    expect(queryKeys.session.list).toBeTypeOf('function')
 
-    const retiredKeyPattern = /\bqueryKeys\.session\b|\bsessionKeys\b/
+    const retiredKeyPattern = /queryKeys\.session\.(?:current|pages)\b/
     const violations = liveSourceFiles().flatMap((path) =>
       retiredKeyPattern.test(readFileSync(path, 'utf-8')) ? [path.replace(`${srcRoot}/`, '')] : [],
     )

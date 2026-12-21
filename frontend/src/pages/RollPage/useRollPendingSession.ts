@@ -28,7 +28,6 @@ export function ratingThreadFromPendingSelection(selection: RollPendingSelection
     next_issue_number: selection.nextIssueNumber,
     explanation: selection.explanation,
     last_rolled_result: selection.result,
-    last_rolled_die_size: selection.dieSize,
   }
 }
 
@@ -82,9 +81,7 @@ export function useRollPendingSession({ state, pendingSelection, rollPool }: Use
       issue_number: pendingSelection.issueNumber ?? pooled?.issue_number ?? null,
     })
     if (shouldInitializeRatingView) {
-      // A pending read reopens with no picked rating: the reader must choose
-      // one before Save can submit (#7506).
-      setRating(null)
+      setRating(3.0)
       setErrorMessage('')
       setIsRatingView(true)
     }

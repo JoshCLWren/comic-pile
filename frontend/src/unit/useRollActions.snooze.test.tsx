@@ -218,7 +218,7 @@ describe('Roll move/shuffle single-refresh feedback (#4276)', () => {
   async function seedPoolRefreshError(): Promise<void> {
     try {
       await queryClient.fetchQuery<string>({
-        queryKey: queryKeys.roll.eligibleIssueIdsAll(),
+        queryKey: queryKeys.roll.eligibleIssueIds([]),
         queryFn: async () => {
           throw new Error('pool refresh failed')
         },

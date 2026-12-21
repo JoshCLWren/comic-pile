@@ -110,41 +110,6 @@ describe('History activity timeline (#4822)', () => {
     expect(rows[5]).toHaveTextContent('Die d10 → d8')
   })
 
-  it('renders the newest-first stream as issued, so a just-taken action is on top', async () => {
-    // The resource now pages `timestamp DESC, id DESC`; the page must preserve
-    // that order instead of re-sorting or reversing the first page.
-    serve({
-      items: [
-        item({
-          event_id: 30,
-          type: 'roll',
-          timestamp: '2026-12-20T20:00:00.000000Z',
-          die_before: 6,
-          thread_id: 10,
-          thread_title: 'Saga',
-          issue_number: '3',
-        }),
-        item({
-          event_id: 20,
-          type: 'rate',
-          timestamp: '2026-10-01T12:00:00.000000Z',
-          rating: 4.0,
-          thread_id: 10,
-          thread_title: 'Saga',
-          issue_number: '2',
-        }),
-      ],
-      next_page_token: null,
-    })
-
-    renderHistory()
-
-    const list = await screen.findByRole('list', { name: 'Activity history' })
-    const rows = within(list).getAllByRole('listitem')
-    expect(rows[0]).toHaveTextContent('Rolled · Saga #3')
-    expect(rows[1]).toHaveTextContent('Rated 4.0 · Saga #2')
-  })
-
   it('shows the rating once and links the owned series to its thread', async () => {
     serve({ items: PRODUCTION_SEQUENCE, next_page_token: null })
 

@@ -488,10 +488,9 @@ export function createIssuesApi(client: HttpClient) {
      * Sparse history resolves as typed insufficient states with a null
      * estimate, not an error.
      */
-    getAffinity: async (issueId: number, config?: { signal?: AbortSignal }): Promise<IssueAffinityResponse> => {
+    getAffinity: async (issueId: number): Promise<IssueAffinityResponse> => {
       return typedOperation(client, 'get', '/api/v2/issues/{issue_id}/affinity', {
         path: { issue_id: issueId },
-        config,
       })
     },
   }

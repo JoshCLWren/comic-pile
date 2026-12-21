@@ -101,7 +101,7 @@ export function RollDiceButton({
   onRoll,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
-  const idlePointer = useRef<{ x: number; y: number } | null>(null)
+  const [hovered, setHovered] = useState(false)
   const [hasFocus, setHasFocus] = useState(false)
   const pointerActivationRef = useRef<{ x: number; y: number } | null>(null)
   // `previewFace` bridges the renderer's last announced face into the idle
@@ -131,9 +131,9 @@ export function RollDiceButton({
   const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : captionPreviewFace)) ?? faceArt?.[0]
   const focusedAction = normalizeDiceSpecialFace(focused?.action)
   const isCoin = displaySides === 2
-  const label = isCoin ? 'Flip the coin' : `Roll the d${displaySides}`
+  const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
-  const hint = isCoin ? 'Tap the coin to flip' : 'Tap the die to roll'
+  const hint = isCoin ? 'Tap or click to flip' : 'Tap or click to roll'
   const awaitingFace = useRollAwaitingFace(isRolling, spin != null, reducedMotion)
   // `presentationFace` is a presentation-only reverse-transition override
   // (orient the die to the return target after Rate). It must reach the
@@ -164,12 +164,8 @@ export function RollDiceButton({
     if (!disabled && !isRolling) onRoll(createDiceLaunchContext(0, 0))
   }
 
-  const handleHover = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.pointerType !== 'mouse') return
-    idlePointer.current = localActivationCoordinates(event.currentTarget, event.clientX, event.clientY)
-  }
-
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType === 'mouse') setHovered(true)
     pointerActivationRef.current = localActivationCoordinates(
       event.currentTarget,
       event.clientX,
@@ -209,10 +205,9 @@ export function RollDiceButton({
         onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
         onTouchStart={handleTouchStart}
-        onPointerEnter={handleHover}
-        onPointerMove={handleHover}
-        onPointerLeave={() => { idlePointer.current = null }}
-        onFocus={() => setHasFocus(idlePointer.current === null)}
+        onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }}
+        onPointerLeave={() => setHovered(false)}
+        onFocus={() => setHasFocus(true)}
         onBlur={() => setHasFocus(false)}
         disabled={disabled || isRolling}
         aria-label={accessibleLabel}
@@ -235,12 +230,7 @@ export function RollDiceButton({
             launch={launch}
             onSettled={onSettled}
             reducedMotion={reducedMotion}
-            // Continuous idle rotation (#7233) pauses only for keyboard focus.
-            // A pointer that happens to rest over the die after the size menu
-            // closes must not freeze the showcase (it left some denominations
-            // static on short canvases, #6045).
-            idlePaused={hasFocus}
-            idlePointer={idlePointer}
+            idlePaused={hovered || hasFocus}
             onPreviewFace={setPreviewFace}
           />
         </span>

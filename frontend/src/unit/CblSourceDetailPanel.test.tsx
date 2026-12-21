@@ -48,10 +48,8 @@ function entryAt(position: number): CBLSourceEntryDetail {
   }
 }
 
-function pageAt(afterPosition: number): CBLSourceListDetail {
-  // `offset` is an inclusive position lower bound: 0 starts at the first row.
-  const start = afterPosition === 0 ? 1 : afterPosition
-  const count = Math.max(0, Math.min(PAGE_SIZE, TOTAL_POSITIONS - start + 1))
+function pageAt(offset: number): CBLSourceListDetail {
+  const count = Math.min(PAGE_SIZE, TOTAL_POSITIONS - offset)
   return {
     id: 7,
     name: 'Ultimate Reading Order',
@@ -62,9 +60,9 @@ function pageAt(afterPosition: number): CBLSourceListDetail {
     content_hash: 'hash-1',
     revision_sha: 'abcdef1234567890',
     entries_total: TOTAL_POSITIONS,
-    entries_offset: afterPosition,
+    entries_offset: offset,
     entries_limit: PAGE_SIZE,
-    entries: Array.from({ length: count }, (_, index) => entryAt(start + index)),
+    entries: Array.from({ length: count }, (_, index) => entryAt(offset + index + 1)),
   }
 }
 
@@ -257,14 +255,14 @@ describe('CblSourceDetailPanel', () => {
       if (!button) throw new Error('Show more positions button is not rendered')
       return button
     }
-    for (let step = 1; step <= 10; step += 1) {
+    for (let offset = PAGE_SIZE; offset <= 2000; offset += PAGE_SIZE) {
       fireEvent.click(pager())
       // Wait for the rendered result of this page, not just the request: the
       // button is disabled while the next page is in flight, so clicking again
       // before it re-renders would be a no-op.
-      const loaded = Math.min((step + 1) * PAGE_SIZE, TOTAL_POSITIONS)
+      const loaded = Math.min(offset + PAGE_SIZE, TOTAL_POSITIONS)
       await waitFor(() => expect(pager().textContent).toContain(`${loaded} of ${TOTAL_POSITIONS}`))
-      expect(detailCalls().at(-1)?.query.offset?.[0]).toBe(String(step * PAGE_SIZE + 1))
+      expect(detailCalls().at(-1)?.query.offset?.[0]).toBe(String(offset))
     }
 
     expect(detailCalls()).toHaveLength(11)

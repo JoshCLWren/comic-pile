@@ -229,7 +229,7 @@ describe.each([
     expect(
       await screen.findByRole('button', { name: new RegExp(`^current die d${die}$`, 'i') }),
     ).toBeInTheDocument()
-    expect(await screen.findByText(`${inPlay} comics in the pool`)).toBeInTheDocument()
+    expect(await screen.findByText(`${inPlay} in play`)).toBeInTheDocument()
     await waitFor(() => expect(renderedFaces()).toEqual(pool.map((thread) => thread.title)))
     const faces = renderedFaces()
     expect(faces).not.toContain('Series 1')
@@ -245,6 +245,6 @@ describe.each([
 
     expect(await screen.findByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
     expect(await screen.findByTestId('roll-pool-unavailable')).toBeInTheDocument()
-    expect(screen.queryByText(/comics? in the pool$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/in play$/)).not.toBeInTheDocument()
   })
 })

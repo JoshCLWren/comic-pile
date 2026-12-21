@@ -18,12 +18,11 @@ function normalizeReleasesError(error: unknown): Error | null {
  * `releases.pages` key plus the exact first-page fetch contract consumed by
  * `useReleases`.
  *
- * The backend serves keyset pages: each response carries `next_cursor` (null
- * on the last page) and the cursor lives in `pageParam`, never in the key, so
- * every page of one page size shares the stable `queryKeys.releases.list(...)`
- * prefix.
+ * The backend serves `limit`/`offset` pages with an authoritative `total`;
+ * the offset lives in `pageParam`, never in the key, so every page of one
+ * page size shares the stable `queryKeys.releases.list(...)` prefix.
  *
- * @param limit - Page size for every keyset page.
+ * @param limit - Page size for every offset page.
  * @param listApi - Injectable release-list loader (defaults to the real service).
  */
 export function releasesQueryOptions(
@@ -32,11 +31,18 @@ export function releasesQueryOptions(
 ) {
   return {
     queryKey: queryKeys.releases.list({ pageSize: limit }),
-    queryFn: ({ pageParam }: { pageParam: string | null }) => listApi.list(limit, pageParam),
-    // SAFETY: the first page has no cursor; the cast pins the pageParam type
-    // so getNextPageParam may return the server's opaque next_cursor string.
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage: ReleaseListResponse) => lastPage.next_cursor ?? undefined,
+    queryFn: ({ pageParam }: { pageParam: number }) => listApi.list(limit, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage: ReleaseListResponse, allPages: ReleaseListResponse[]) => {
+      // An empty page means the ledger has nothing more at this offset. Stop
+      // instead of re-requesting the same offset, so the page traversal always
+      // terminates even when the server's total count is stale.
+      if (lastPage.releases.length === 0) {
+        return undefined
+      }
+      const loaded = allPages.reduce((sum, page) => sum + page.releases.length, 0)
+      return loaded < lastPage.total ? loaded : undefined
+    },
   }
 }
 
@@ -58,12 +64,12 @@ export interface ReleasesState {
  * query and the canonical `releases.pages` query key.
  *
  * The first render requests exactly one bounded page. Later pages append
- * through `loadMore` (driven by the server `next_cursor`), never by automatic
- * traversal. A failed next page retries the exact failed cursor through
+ * through `loadMore` (driven by the backend `total`), never by automatic
+ * traversal. A failed next page retries the exact failed offset through
  * `retry`; a failed first page retries through `refetch` inside the same
  * `retry` entry point.
  *
- * @param limit - Page size for every keyset page.
+ * @param limit - Page size for every offset page.
  * @param listApi - Injectable release-list loader (defaults to the real service).
  */
 export function useReleases(
@@ -71,7 +77,7 @@ export function useReleases(
   listApi: ReleasesListApi = releasesApi,
 ): ReleasesState {
   const options = releasesQueryOptions(limit, listApi)
-  const query = useInfiniteCollection<Release, ReleaseListResponse, string | null>({
+  const query = useInfiniteCollection<Release, ReleaseListResponse, number>({
     ...options,
     selectPage: (page) => page.releases,
     retry: false,
@@ -108,7 +114,7 @@ export function useReleases(
     isFetchingMore: query.isNextPageLoading,
     isError: query.isError,
     error: normalizeReleasesError(query.error),
-    hasMore: query.hasNextPage,
+    hasMore: query.hasNextPage || releases.length < total,
     loadMore,
     retry,
     refetch: () => {

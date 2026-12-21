@@ -4,7 +4,6 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from '
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { queryClient } from './query/queryClient'
 import { clearSessionCache, resumeQueriesAfterOutage } from './query/cacheEffects'
-import { clearRollPendingSelectionsOnSignIn } from './state/rollPendingSelection'
 import { clearCoverImageCache } from './utils/coverImageSource'
 import {
   markAuthDegraded,
@@ -358,9 +357,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resetBootstrapRetry()
     resetQueryRetryBudget()
     recoveryPromise.current = null
-    // A new sign-in starts from the server's current Roll offer: discard any
-    // browser-owned pending selection persisted by an earlier session (#7628).
-    clearRollPendingSelectionsOnSignIn()
     setAuthState(prev => ({ ...prev, status: 'checking', isLoading: true, user: null }))
     clearSessionCache(client)
     setAccessToken(accessToken)

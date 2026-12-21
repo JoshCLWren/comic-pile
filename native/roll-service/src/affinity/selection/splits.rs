@@ -29,7 +29,6 @@ fn assign_group_counts(sizes: &[usize]) -> Option<(usize, usize)> {
     for (idx, count) in sizes
         .iter()
         .enumerate()
-        // not-pagination: walks the training split of a size vector.
         .skip(train_groups)
         .take(sizes.len() - 1 - train_groups)
     {

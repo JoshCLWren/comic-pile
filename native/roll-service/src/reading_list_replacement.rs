@@ -977,9 +977,8 @@ pub async fn commit_replacement(
     )
     .await
     .map_err(db::query_error)?;
-    // #7111: link the replaced list into the shared-definition contract in
-    // this transaction. Catalog identity ignores the reader's final entries,
-    // and an existing adoption link is never re-pointed.
+    // #6509: link the replaced list into the shared-definition contract in
+    // this transaction (fingerprint of final entries; never re-points).
     integrate_shared_definition_adoption(
         &tx,
         user.id(),

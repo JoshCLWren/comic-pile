@@ -4,10 +4,9 @@
 //! case-insensitively (`strpos(lower(name), lower(q))`), so `%` and `_` are
 //! ordinary characters, never SQL wildcards. It excludes the caller's own or
 //! followed Reading Lists unless `include_mine=true` is requested (#7355).
-//! `page_token` is an opaque keyset cursor holding the last row's
-//! `(lower(name), id)` sort key and bound to the canonical search term and
-//! ownership filter: replaying a token under a different query or filter is
-//! rejected instead of silently returning an unrelated window.
+//! `page_token` is an opaque offset cursor bound to the canonical search term
+//! and ownership filter: replaying a token under a different query or filter
+//! is rejected instead of silently returning an unrelated window.
 
 use crate::ApiError;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -15,6 +14,10 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) const MAX_PAGE_SIZE: i32 = 50;
 pub(crate) const DEFAULT_PAGE_SIZE: i32 = 20;
+/// Upper bound for a cursor's row offset. At the maximum page size this is
+/// 20,000 pages — far beyond any plausible shared-definition catalog — while
+/// keeping a forged token from naming an arbitrary `i64` scan position.
+pub(crate) const MAX_PAGE_OFFSET: i64 = 1_000_000;
 /// Matches the shared catalog's search bound.
 pub(crate) const MAX_SEARCH_LENGTH: usize = 200;
 
@@ -23,13 +26,11 @@ fn bad_page_token() -> ApiError {
 }
 
 /// One validated page request: bounded size, bound search, replay-checked
-/// keyset position.
+/// offset.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DefinitionPageRequest {
     pub page_size: i32,
-    /// Last row already served, as `(lower(name), id)`. `None` starts at the
-    /// first row.
-    pub after: Option<(String, i32)>,
+    pub offset: i64,
     /// Trimmed literal search term; `None` browses the whole catalog.
     pub search: Option<String>,
     /// When false (the default), hide lists the caller follows or authored.
@@ -40,11 +41,8 @@ pub(crate) struct DefinitionPageRequest {
 /// every continuation request; the shape is private to this module.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct DefinitionPageCursor {
-    /// Name of the last served row (compared through the database's `lower`
-    /// so the cursor matches the ORDER BY expression exactly).
-    n: String,
-    /// Unique id tie-break of the last served row.
-    i: i32,
+    /// Row offset this token continues from.
+    o: i64,
     /// Canonical search term the token was issued under ("" browses).
     q: String,
     /// Ownership filter the token was issued under (default false for old tokens).
@@ -86,20 +84,14 @@ fn decode_cursor(token: &str) -> Result<DefinitionPageCursor, ApiError> {
 
 /// Encode the continuation cursor for the next page. The search term is part
 /// of the payload so it can be checked against the next request.
-pub(crate) fn encode_cursor(
-    last_name: &str,
-    last_id: i32,
-    search: Option<&str>,
-    include_mine: bool,
-) -> String {
+pub(crate) fn encode_cursor(offset: i64, search: Option<&str>, include_mine: bool) -> String {
     let cursor = DefinitionPageCursor {
-        n: last_name.to_string(),
-        i: last_id,
+        o: offset,
         q: canonical_query(search).to_string(),
         m: include_mine,
     };
     #[allow(clippy::expect_used)]
-    // A struct of a String and two scalars always serializes.
+    // A struct of an i64 and a String always serializes.
     let bytes = serde_json::to_vec(&cursor).expect("page cursor is serializable");
     URL_SAFE_NO_PAD.encode(bytes)
 }
@@ -119,22 +111,22 @@ pub(crate) fn parse_page_request(
     }
     let search = normalize_search(raw_search)?;
     let include_mine = include_mine.unwrap_or(false);
-    let after = match page_token.filter(|token| !token.is_empty()) {
-        None => None,
+    let offset = match page_token.filter(|token| !token.is_empty()) {
+        None => 0,
         Some(token) => {
             let cursor = decode_cursor(token)?;
-            if cursor.i < 0
+            if !(0..=MAX_PAGE_OFFSET).contains(&cursor.o)
                 || cursor.q != canonical_query(search.as_deref())
                 || cursor.m != include_mine
             {
                 return Err(bad_page_token());
             }
-            Some((cursor.n, cursor.i))
+            cursor.o
         }
     };
     Ok(DefinitionPageRequest {
         page_size,
-        after,
+        offset,
         search,
         include_mine,
     })
@@ -151,7 +143,7 @@ mod tests {
         assert_eq!(browse, blank);
         assert_eq!(browse.search, None);
         assert!(!browse.include_mine);
-        let token = encode_cursor("shared", 20, None, false);
+        let token = encode_cursor(20, None, false);
         assert!(parse_page_request(None, Some(&token), Some(""), None).is_ok());
     }
 
@@ -166,9 +158,9 @@ mod tests {
 
     #[test]
     fn cursor_round_trips_and_rejects_a_different_query_or_filter() {
-        let token = encode_cursor("Shared", 40, Some("Shared"), false);
+        let token = encode_cursor(40, Some("Shared"), false);
         let request = parse_page_request(Some(10), Some(&token), Some("Shared"), None).unwrap();
-        assert_eq!(request.after, Some(("Shared".to_string(), 40)));
+        assert_eq!(request.offset, 40);
         assert_eq!(request.page_size, 10);
         assert!(!request.include_mine);
         assert!(
@@ -183,7 +175,7 @@ mod tests {
             parse_page_request(Some(10), Some(&token), None, None).is_err(),
             "a filtered token must not resume an unfiltered browse"
         );
-        let mine_token = encode_cursor("Shared", 40, Some("Shared"), true);
+        let mine_token = encode_cursor(40, Some("Shared"), true);
         assert!(
             parse_page_request(Some(10), Some(&mine_token), Some("Shared"), Some(true)).is_ok(),
             "the same filter resumes its own token"
@@ -193,8 +185,21 @@ mod tests {
     #[test]
     fn malformed_and_negative_cursors_are_rejected() {
         assert!(parse_page_request(None, Some("not-base64"), None, None).is_err());
-        let negative = URL_SAFE_NO_PAD.encode(r#"{"n":"x","i":-1,"q":""}"#);
+        let negative = URL_SAFE_NO_PAD.encode(r#"{"o":-1,"q":""}"#);
         assert!(parse_page_request(None, Some(&negative), None, None).is_err());
+    }
+
+    #[test]
+    fn oversized_cursor_offsets_are_rejected_before_any_query() {
+        let at_cap = encode_cursor(MAX_PAGE_OFFSET, None, false);
+        assert!(parse_page_request(None, Some(&at_cap), None, None).is_ok());
+        for offset in [MAX_PAGE_OFFSET + 1, i64::MAX] {
+            let token = encode_cursor(offset, None, false);
+            assert!(
+                parse_page_request(None, Some(&token), None, None).is_err(),
+                "offset {offset} exceeds the cursor bound"
+            );
+        }
     }
 
     #[test]

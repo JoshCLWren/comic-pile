@@ -36,21 +36,12 @@ export default defineConfig({
   expect: {
     timeout: 15000,
   },
-  projects: coldPhone
-    ? [
-        {
-          name: 'cold-phone-queue',
-          use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } },
-        },
-      ]
-    : [
-        {
-          name: 'chromium-ui-audit-phone',
-          use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } },
-        },
-        {
-          name: 'chromium-ui-audit-desktop',
-          use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
-        },
-      ],
+  projects: [
+    {
+      name: coldPhone ? 'cold-phone-queue' : 'chromium-ui-audit',
+      use: coldPhone
+        ? { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }
+        : { ...devices['Desktop Chrome'] },
+    },
+  ],
 })

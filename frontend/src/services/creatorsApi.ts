@@ -1,4 +1,4 @@
-import { defaultHttpClient, type ApiRequestConfig, type HttpClient } from './httpClient'
+import { defaultHttpClient, type HttpClient } from './httpClient'
 import type { CreatorsSummariesResponse as NativeCreatorSummariesResponse } from '../generated/nativeV2Client'
 
 const RECOVERY_CONFIG = { skipAuthRedirect: true }
@@ -15,11 +15,10 @@ export type CreatorSummaryCoverage = CreatorSummariesResponse['coverage']
  */
 export function createCreatorSummariesApi(client: HttpClient) {
   return {
-    getSummaries: (keys: string[], config: ApiRequestConfig = {}) =>
+    getSummaries: (keys: string[]) =>
       client.get<CreatorSummariesResponse>('/v2/creators/summaries', {
         params: { keys: keys.join(',') },
         ...RECOVERY_CONFIG,
-        ...config,
       }),
   }
 }

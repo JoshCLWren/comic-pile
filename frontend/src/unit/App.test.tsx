@@ -12,7 +12,6 @@ import { NavCollapseProvider } from '../contexts/NavCollapseContext'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
-import { readRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 const POOL = [
@@ -219,15 +218,6 @@ test('logs in successfully and logs out without BroadcastChannel support', async
   else vi.unstubAllGlobals()
 })
 
-test('a new sign-in discards a persisted Roll pending selection', async () => {
-  signIn()
-  writeRollPendingSelection(1, { threadId: 7, issueId: 700, title: 'The Monarchy', result: 0 })
-  renderWithAuth('/login')
-  await waitFor(() => expect(authContextValue).not.toBeNull())
-  await act(async () => authContextValue?.login('valid-token'))
-  expect(readRollPendingSelection(1)).toBeNull()
-})
-
 test('mounts the application shell with landing page for unauthenticated users', async () => {
   render(<App />)
   expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
@@ -283,7 +273,7 @@ test.each([
 test('redirects the retired analytics route to Roll', async () => {
   signIn()
   renderWithAuth('/analytics')
-  expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   expect(screen.queryByText('Analytics')).not.toBeInTheDocument()
 })
 
@@ -319,13 +309,13 @@ describe('route guards', () => {
   test('shows landing page for unauthenticated users at root', async () => {
     renderWithAuth('/')
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Roll the d6' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Roll the dice' })).not.toBeInTheDocument()
   })
 
   test('allows authenticated users to land on RollPage at root route', async () => {
     signIn()
     renderWithAuth('/')
-    expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1 })).toBeInTheDocument()
   })
 
@@ -339,7 +329,7 @@ describe('route guards', () => {
     await waitFor(() => {
       expect(screen.getByTestId('degraded-service-state')).toBeInTheDocument()
     })
-    expect(screen.getAllByRole('button', { name: /^Roll the d6$/ })).toEqual([screen.getByTestId('main-die-3d')])
+    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /welcome to comic pile/i })).not.toBeInTheDocument()
   })
 
@@ -359,7 +349,7 @@ describe('route guards', () => {
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: /welcome back|welcome to comic pile/i })).not.toBeInTheDocument()
     })
-    expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 
   test('redirects authenticated users from /register to home', async () => {
@@ -368,7 +358,7 @@ describe('route guards', () => {
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: /create account/i })).not.toBeInTheDocument()
     })
-    expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 })
 
@@ -389,7 +379,7 @@ describe('auth state race condition regression', () => {
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: /welcome back|welcome to comic pile/i })).not.toBeInTheDocument()
     })
-    expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 
   test('auth state updates immediately after register - no redirect loop', async () => {
@@ -404,7 +394,7 @@ describe('auth state race condition regression', () => {
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: /create account/i })).not.toBeInTheDocument()
     })
-    expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 })
 
@@ -460,7 +450,7 @@ describe('anonymous no-token probe suppression', () => {
   test('unauthenticated users see landing page at root route', async () => {
     renderWithoutAuth('/')
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Roll the d6' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Roll the dice' })).not.toBeInTheDocument()
   })
 
   test('SSR token injection still triggers /auth/me when in-memory token is null', async () => {
@@ -472,7 +462,7 @@ describe('anonymous no-token probe suppression', () => {
     })
     expect(transport.calls('GET /api/v2/auth/me').length).toBeGreaterThan(0)
     expect(getAccessToken()).toBe('ssr-token')
-    expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 })
 
@@ -483,7 +473,7 @@ describe('bootstrap shell and route compatibility (issue #3242)', () => {
 
   test('redirects /roll compatibility route to root and renders RollPage', async () => {
     renderWithAuth('/roll')
-    expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Page not found' })).not.toBeInTheDocument()
   })
 
@@ -555,7 +545,7 @@ describe('slow auth recovery does not leave bootstrap shell mounted (issue #3242
     expect(readyShell).not.toBeNull()
     expect(readyShell?.textContent).toContain('Checking authentication')
     await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
-    expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
   })
 })
 

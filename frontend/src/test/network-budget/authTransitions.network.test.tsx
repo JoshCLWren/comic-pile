@@ -80,7 +80,7 @@ describe('authentication transitions', () => {
     })
     await app.settle()
     const firstAccountReleases = app.rows().filter(row => row.includes('/api/v2/releases'))
-    expect(firstAccountReleases).toEqual(['GET /api/v2/releases?limit=20 x1'])
+    expect(firstAccountReleases).toEqual(['GET /api/v2/releases?limit=20&offset=0 x1'])
 
     await app.perform('logout', async () => {
       screen.getAllByLabelText('Log out')[0].click()
@@ -97,6 +97,6 @@ describe('authentication transitions', () => {
     const secondAccountReleases = app.rows(app.ledger.since(base)).filter(row =>
       row.includes('/api/v2/releases'),
     )
-    expect(secondAccountReleases).toEqual(['GET /api/v2/releases?limit=20 x1'])
+    expect(secondAccountReleases).toEqual(['GET /api/v2/releases?limit=20&offset=0 x1'])
   })
 })

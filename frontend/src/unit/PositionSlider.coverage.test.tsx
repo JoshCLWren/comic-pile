@@ -39,8 +39,7 @@ it('describes before, between, after, and fallback positions', () => {
   const { unmount } = render(<PositionSlider threads={list} currentThread={current} onPositionSelect={vi.fn()} onCancel={vi.fn()} />)
   const slider = screen.getByRole('slider')
   fireEvent.change(slider, { target: { value: '2' } })
-  // Moving down past "Bottom": the moved row lands between Bottom and Fourth.
-  expect(screen.getByText(/Between/)).toBeInTheDocument()
+  expect(screen.getByText(/Before/)).toBeInTheDocument()
   unmount()
   const last = list[3]!
   render(<PositionSlider threads={list} currentThread={last} onPositionSelect={vi.fn()} onCancel={vi.fn()} />)

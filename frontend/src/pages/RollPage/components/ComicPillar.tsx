@@ -13,17 +13,14 @@ import { ComicIdentity } from './ComicIdentity'
 import { TagSection } from '../../../components/Tags/TagSection'
 import { useComicVineIssueIntelligence } from '../../../hooks/useComicVineIssueIntelligence'
 import { useComicIssueMapping } from '../../../hooks/useComicIssueMapping'
-import { useRollResultView } from '../../../hooks/useRollResultView'
-import { useEffectiveTags } from '../../../hooks/useTags'
-import { RollResultDetails } from './RollResultDetails'
 
 interface ComicPillarProps {
   activeRatingThread: RatingThread | null
   coverUrl?: string | null
   manual?: boolean
+  /** Die size the current roll used, so the winning face can be named on the card (issue #3126). */
+  currentDie?: number
   onRefreshThread: (options?: { forceRefresh?: boolean }) => Promise<void> | void
-  /** True while a Roll is in flight or its result is still settling (#7491). */
-  rollPending?: boolean
 }
 
 // A non-breaking space before the separator glues it to the item it follows, so
@@ -34,8 +31,8 @@ export function ComicPillar({
   activeRatingThread,
   coverUrl,
   manual = false,
+  currentDie,
   onRefreshThread,
-  rollPending = false,
 }: ComicPillarProps) {
   const [isCorrectionDialogOpen, setIsCorrectionDialogOpen] = useState(false)
   const [isSeriesMappingDialogOpen, setIsSeriesMappingDialogOpen] = useState(false)
@@ -59,11 +56,7 @@ export function ComicPillar({
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
   const progress = getProgressPercentage(activeRatingThread)
   const { metadata } = useComicVineIssueIntelligence(issueId)
-  // The offer's result view fills the screen until the issue's own reads
-  // answer, so a slow or hung read never leaves it half drawn (#7511).
-  const resultView = useRollResultView(issueId)
-  const effectiveTags = useEffectiveTags('Issue', issueId)
-  const storyTitle = metadata?.name ?? resultView?.story_title ?? null
+  const storyTitle = metadata?.name ?? null
   const providerIdentityUrl = identityState?.has_confirmed_identity && identityState.comicvine_issue_id
     ? metadata?.comicvine_url && isSafeExternalLink(metadata.comicvine_url)
       ? metadata.comicvine_url
@@ -91,17 +84,12 @@ export function ComicPillar({
   // manual thread-pick handler), so reporting "Rolled 0 of d6" invented a die result
   // that never happened (#3450). Result 0 is reserved for "picked manually".
   const rolledFace = activeRatingThread?.last_rolled_result ?? null
-  // The die comes from the same result object as the face (#7626). The live
-  // die-state is never consulted here: while a rating saves the die can move
-  // (d20 -> d12) before this result clears, and mixing the new die with the
-  // old face rendered the impossible "Rolled 20 of d12".
-  const rolledDie = activeRatingThread?.last_rolled_die_size ?? null
   const queuePosition = activeRatingThread?.queue_position ?? 0
   const rollResultLine =
     manual ? 'Picked manually' : rolledFace === 0
       ? `Picked manually${queuePosition > 0 ? ` · #${queuePosition} in queue` : ''}`
-      : rolledFace != null && rolledDie != null
-        ? `Rolled ${rolledFace} of d${rolledDie}${
+      : rolledFace != null && currentDie != null
+        ? `Rolled ${rolledFace} of d${currentDie}${
             queuePosition > 0 ? ` · #${queuePosition} in queue` : ''
           }`
         : null
@@ -168,7 +156,7 @@ export function ComicPillar({
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(11rem,1fr)_minmax(10rem,1fr)] xl:grid-cols-[minmax(17rem,1fr)_minmax(10rem,1fr)] gap-4 items-start">
         {/* Cover rail */}
         <div className="flex-shrink-0 w-full lg:w-auto">
-          <ComicIdentity quietCreatorStatus showPrediction issueId={issueId} coverUrl={coverUrl} rollPending={rollPending} />
+          <ComicIdentity showPrediction issueId={issueId} coverUrl={coverUrl} />
         </div>
 
         {/* Issue identity and details */}
@@ -229,13 +217,6 @@ export function ComicPillar({
             </div>
           </div>
 
-          <RollResultDetails
-            view={resultView}
-            reason={activeRatingThread?.explanation ?? resultView?.reason ?? null}
-            showMetadata={metadata == null}
-            showTags={effectiveTags.data == null}
-          />
-
           {/* Mapping is a first-class visible action (#4450), not overflow-only.
               Occasional correction actions still collapse into one overflow menu. */}
           {(identityState != null || correctionItems.length > 0) && (
@@ -281,9 +262,6 @@ export function ComicPillar({
                     ? `${threadTitle} #${issueNumber}`
                     : threadTitle
                 }
-                title="Characters & teams"
-                grouped
-                removal="editor"
               />
             </div>
           )}

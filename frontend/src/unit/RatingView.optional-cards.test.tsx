@@ -152,23 +152,30 @@ function readingOrdersFixture(): ReadingOrder[] {
 }
 
 describe('Roll optional reading cards collapsed state (#2764)', () => {
-  it('renders one collapsed Reading order disclosure below the decision', () => {
+  it('renders separate Reading Context and Reading Boundaries cards below the decision', () => {
     const { container } = render(ratingView())
-    expect(screen.getAllByRole('region', { name: 'Reading order' })).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Reading order' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('reading-context-card')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-card')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /show context/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /show boundaries/i })).toBeInTheDocument()
 
     const decisionRegion = container.querySelector('[data-testid="rating-region-decision"]')
     expect(decisionRegion).not.toBeNull()
     expect(decisionRegion!.contains(screen.getByTestId('decision-card'))).toBe(true)
     expect(decisionRegion!.contains(screen.getByTestId('rating-region-reading-optional'))).toBe(true)
     const decisionText = decisionRegion!.textContent ?? ''
-    expect(decisionText.indexOf('Your rating')).toBeLessThan(decisionText.indexOf('Reading order'))
+    expect(decisionText.indexOf('Your rating')).toBeLessThan(decisionText.indexOf('Reading Context'))
   })
 
-  it('keeps the reading-order details off the collapsed result', () => {
+  it('renders truthful collapsed copy with no settings implication', () => {
     render(ratingView())
-    expect(screen.queryByRole('heading', { name: 'Why now?' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/Reading Context \(optional\)|Reading Boundaries \(optional\)/i)).not.toBeInTheDocument()
+    expect(
+      screen.getByText('See how this issue fits into your reading lists and continuity.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('See what can be read next and which live requirements are waiting.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/preference|settings/i)).not.toBeInTheDocument()
   })
 
   it('renders no loading skeleton for unrequested data', () => {
@@ -193,13 +200,14 @@ describe('Roll optional reading cards collapsed state (#2764)', () => {
 
   it('renders no cards without an active rating thread', () => {
     render(ratingView({ activeRatingThread: null }))
-    expect(screen.queryByTestId('reading-order-button')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('reading-context-button')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('reading-boundaries-button')).not.toBeInTheDocument()
     expect(screen.queryByTestId('rating-region-reading-optional')).not.toBeInTheDocument()
   })
 })
 
 describe('Roll optional reading cards interaction (#2764)', () => {
-  it('one click requests both sources and reveals series and reading-plan content', async () => {
+  it('Show context requests only context and reveals series and reading-plan content', async () => {
     const user = userEvent.setup()
     const onShowContext = vi.fn()
     const onShowBoundaries = vi.fn()
@@ -207,9 +215,9 @@ describe('Roll optional reading cards interaction (#2764)', () => {
       ratingView({ onShowContext, onShowBoundaries }),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Reading order' }))
+    await user.click(screen.getByRole('button', { name: /show context/i }))
     expect(onShowContext).toHaveBeenCalledTimes(1)
-    expect(onShowBoundaries).toHaveBeenCalledTimes(1)
+    expect(onShowBoundaries).not.toHaveBeenCalled()
 
     rerender(
       ratingView({
@@ -224,10 +232,10 @@ describe('Roll optional reading cards interaction (#2764)', () => {
     expect(screen.getByText('Saga history')).toBeInTheDocument()
     expect(screen.getByText('Secret Wars Path')).toBeInTheDocument()
     expect(screen.queryByText('StoryArc 1')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-boundaries-content')).toBeInTheDocument()
+    expect(screen.queryByTestId('reading-boundaries-content')).not.toBeInTheDocument()
   })
 
-  it('the same disclosure reveals canonical prerequisites and next steps', async () => {
+  it('Show boundaries requests only boundaries and reveals edge content', async () => {
     const user = userEvent.setup()
     const onShowContext = vi.fn()
     const onShowBoundaries = vi.fn()
@@ -235,9 +243,9 @@ describe('Roll optional reading cards interaction (#2764)', () => {
       ratingView({ onShowContext, onShowBoundaries }),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Reading order' }))
+    await user.click(screen.getByRole('button', { name: /show boundaries/i }))
     expect(onShowBoundaries).toHaveBeenCalledTimes(1)
-    expect(onShowContext).toHaveBeenCalledTimes(1)
+    expect(onShowContext).not.toHaveBeenCalled()
 
     rerender(
       ratingView({
@@ -253,13 +261,10 @@ describe('Roll optional reading cards interaction (#2764)', () => {
     expect(screen.getByRole('link', { name: 'Edit prerequisites' })).toHaveAttribute('href', '/thread/1?prerequisites=1')
     expect(screen.queryByText('Historical associations — not active blockers')).not.toBeInTheDocument()
     expect(screen.getByText('Finish the previous issue first.')).toBeInTheDocument()
-    for (const name of ['Why now?', 'Anything to read first?', 'What’s next?']) {
-      expect(screen.getByRole('heading', { name })).toBeInTheDocument()
-    }
-    expect(screen.getByText('No next comic is listed.')).toBeInTheDocument()
+    expect(screen.queryByTestId('reading-context-content')).not.toBeInTheDocument()
   })
 
-  it('closing the single disclosure hides both data sources', async () => {
+  it('supports both cards open at once with independent hide controls', async () => {
     const user = userEvent.setup()
     render(
       ratingView({
@@ -272,9 +277,9 @@ describe('Roll optional reading cards interaction (#2764)', () => {
     expect(screen.getByTestId('reading-context-content')).toBeInTheDocument()
     expect(screen.getByTestId('reading-boundaries-content')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Reading order' }))
+    await user.click(screen.getByRole('button', { name: /hide context/i }))
     expect(screen.queryByTestId('reading-context-content')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('reading-boundaries-content')).not.toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-content')).toBeInTheDocument()
   })
 
   it('renders local loading state inside the opened card without touching the rating workflow', () => {
@@ -353,7 +358,8 @@ describe('Roll optional reading cards interaction (#2764)', () => {
     window.HTMLElement.prototype.scrollIntoView = scrollIntoView
     try {
       render(ratingView())
-      await user.click(screen.getByRole('button', { name: 'Reading order' }))
+      await user.click(screen.getByRole('button', { name: /show context/i }))
+      await user.click(screen.getByRole('button', { name: /show boundaries/i }))
       expect(scrollIntoView).not.toHaveBeenCalled()
     } finally {
       vi.restoreAllMocks()
@@ -377,12 +383,27 @@ describe('Roll optional reading cards responsive containment (#2764)', () => {
     expect(region!.className).toContain('min-w-0')
     expect(region!.className).toContain('space-y-3')
 
-    expect(region!.className).not.toMatch(/grid-cols-\d+/)
-    expect(region!.className).not.toMatch(/(md|lg|xl):(col|row)-(start|end|span)/)
-    const button = screen.getByRole('button', { name: 'Reading order' })
-    expect(button.className).toContain('min-h-11')
-    const content = screen.getByTestId('reading-order-content')
-    expect(content.className).toContain('min-w-0')
-    expect(content.className).toContain('max-w-full')
+    for (const testId of ['reading-context-card', 'reading-boundaries-card']) {
+      const card = container.querySelector(`[data-testid="${testId}"]`)
+      expect(card).not.toBeNull()
+      expect(card!.className).toContain('w-full')
+      expect(card!.className).toContain('min-w-0')
+      expect(card!.className).not.toMatch(/grid-cols-\d+/)
+      expect(card!.className).not.toMatch(/(md|lg|xl):(col|row)-(start|end|span)/)
+    }
+
+    for (const testId of ['reading-context-button', 'reading-boundaries-button']) {
+      const button = container.querySelector(`[data-testid="${testId}"]`)
+      expect(button).not.toBeNull()
+      expect(button!.className).toContain('min-h-9')
+      expect(button!.className).toContain('shrink-0')
+    }
+
+    for (const testId of ['reading-context-content', 'reading-boundaries-content']) {
+      const content = container.querySelector(`[data-testid="${testId}"]`)
+      expect(content).not.toBeNull()
+      expect(content!.className).toContain('min-w-0')
+      expect(content!.className).toContain('max-w-full')
+    }
   })
 })

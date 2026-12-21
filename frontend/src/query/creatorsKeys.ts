@@ -20,11 +20,6 @@ export const creatorsKeys = {
   summaries: (keys: string[]) =>
     ['creators', 'summaries', [...keys].sort()] as const,
   /**
-   * Prefix of every creator-summaries query. Roll cancels the family when a
-   * roll starts so a slow summaries read never overlaps the offer (#7491).
-   */
-  summariesAll: () => ['creators', 'summaries'] as const,
-  /**
    * Canonical bounded personal creator comparison key (issue #3091).
    * Comparison is limited to 2-4 creators. Keys are sorted for stability.
    */

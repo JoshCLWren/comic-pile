@@ -68,7 +68,13 @@ async fn post_offer(
     (status, serde_json::from_slice(&bytes).unwrap_or_default())
 }
 
-fn reader_seed(username: &str) -> String {
+fn reader_seed(username: &str, session_row: bool) -> String {
+    let session_seed = if session_row {
+        "INSERT INTO sessions (id, user_id, started_at, start_die)
+         VALUES (1, 1, now(), 6);"
+    } else {
+        ""
+    };
     format!(
         r#"INSERT INTO users (id, username) VALUES (1, '{username}');
          INSERT INTO threads
@@ -81,15 +87,17 @@ fn reader_seed(username: &str) -> String {
          VALUES (100, 10, '1', 'unread', now(), 1),
                 (110, 11, '1', 'unread', now(), 1);
          UPDATE threads SET next_unread_issue_id = 100 WHERE id = 10;
-         UPDATE threads SET next_unread_issue_id = 110 WHERE id = 11;"#
+         UPDATE threads SET next_unread_issue_id = 110 WHERE id = 11;
+         {session_seed}"#
     )
 }
 
-/// #4350: a reader rolls without any session storage — Roll Again snoozes the
+/// #4350: a reader with no session row rolls sessionlessly — no row is
+/// created, the roll event is sessionless, and Roll Again still snoozes the
 /// named offer (event-derived previous offer) and steps the die.
 #[tokio::test]
 async fn sessionless_offer_and_roll_again_create_no_session() {
-    let (state, _db) = seeded_state(&reader_seed("sessionless-offer")).await;
+    let (state, _db) = seeded_state(&reader_seed("sessionless-offer", false)).await;
     let app = router(state.clone());
     let token = token("sessionless-offer", "sessionless-offer-token");
 
@@ -122,22 +130,30 @@ async fn sessionless_offer_and_roll_again_create_no_session() {
     let connection = crate::db::checkout(&state)
         .await
         .expect("assertion connection");
-    let rolls: i64 = connection
+    let sessions: i64 = connection
+        .query_one("SELECT count(*) FROM sessions WHERE user_id = 1", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(sessions, 0, "offers must not initialize a session");
+    let sessionless_rolls: i64 = connection
         .query_one(
-            "SELECT count(*) FROM events WHERE user_id = 1 AND type = 'roll'",
+            "SELECT count(*) FROM events
+              WHERE user_id = 1 AND type = 'roll' AND session_id IS NULL",
             &[],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(rolls, 2);
+    assert_eq!(sessionless_rolls, 2);
 }
 
-/// #3230: the offer event alone carries the pending selection for every
-/// event-derived reader.
+/// #3230: a legacy session row is inert. The offer stamps no session id on
+/// its event and never advances the pending bridge; the offer event alone
+/// carries the pending selection for every event-derived reader.
 #[tokio::test]
-async fn offer_event_carries_the_pending_selection() {
-    let (state, _db) = seeded_state(&reader_seed("bridged-offer")).await;
+async fn offer_with_a_legacy_session_row_leaves_the_bridge_inert() {
+    let (state, _db) = seeded_state(&reader_seed("bridged-offer", true)).await;
     let app = router(state.clone());
     let token = token("bridged-offer", "bridged-offer-token");
 
@@ -153,6 +169,27 @@ async fn offer_event_carries_the_pending_selection() {
     let mut connection = crate::db::checkout(&state)
         .await
         .expect("assertion connection");
+    // #3230: events are keyed by operation/identity, never by reading session —
+    // even with a live session row, the roll event is not stamped with
+    // session_id.
+    let event_session: Option<i32> = connection
+        .query_one(
+            "SELECT session_id FROM events
+              WHERE user_id = 1 AND type = 'roll' ORDER BY id DESC LIMIT 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(event_session, None);
+    // The retired bridge is inert storage: the offer does not write it.
+    let pending: Option<i32> = connection
+        .query_one("SELECT pending_thread_id FROM sessions WHERE id = 1", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(pending, None);
+    // The offer event carries the pending selection instead.
     let derived: Option<(i32, Option<i32>)> = {
         let tx = connection.build_transaction().start().await.unwrap();
         let pending =
@@ -216,6 +253,12 @@ async fn foreign_expected_pending_conflicts_without_a_session() {
     let connection = crate::db::checkout(&state)
         .await
         .expect("assertion connection");
+    let sessions: i64 = connection
+        .query_one("SELECT count(*) FROM sessions", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(sessions, 0, "neither reader may gain a session row");
     let foreign_rolls: i64 = connection
         .query_one(
             "SELECT count(*) FROM events WHERE user_id = 2 AND type = 'roll'",
@@ -247,6 +290,12 @@ async fn empty_reader_offer_is_a_typed_bad_request_without_a_session() {
     let connection = crate::db::checkout(&state)
         .await
         .expect("assertion connection");
+    let sessions: i64 = connection
+        .query_one("SELECT count(*) FROM sessions WHERE user_id = 1", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(sessions, 0, "offers must not initialize a session");
     let rolls: i64 = connection
         .query_one(
             "SELECT count(*) FROM events WHERE user_id = 1 AND type = 'roll'",
@@ -326,13 +375,10 @@ async fn sessionless_roll_offer_completion_guard_uses_event_pending() {
     assert_eq!(err.status(), StatusCode::CONFLICT);
     tx.rollback().await.unwrap();
 
-    let rolls: i64 = connection
-        .query_one(
-            "SELECT count(*) FROM events WHERE user_id = 1 AND type = 'roll'",
-            &[],
-        )
+    let sessions: i64 = connection
+        .query_one("SELECT count(*) FROM sessions WHERE user_id = 1", &[])
         .await
         .unwrap()
         .get(0);
-    assert_eq!(rolls, 1, "the guard path records only the seeded roll event");
+    assert_eq!(sessions, 0, "guard path must not initialize a session");
 }

@@ -108,61 +108,6 @@ async fn search_finds_a_definition_beyond_page_one_and_binds_the_cursor_to_its_q
 }
 
 #[tokio::test]
-async fn keyset_continuation_does_not_repeat_or_gap_when_a_definition_is_inserted() {
-    let (state, _guard) = setup().await;
-    let authority = register(&state, "global-keyset-authority").await;
-    let reader = register(&state, "global-keyset-reader").await;
-    seed_world(&state, authority.id, reader.id, reader.id).await;
-    for (id, key, name) in [
-        (9450, "authored:searchable-one", "Searchable One"),
-        (9451, "authored:searchable-three", "Searchable Three"),
-        (9452, "authored:searchable-two", "Searchable Two"),
-    ] {
-        insert_definition(&state, id, key, name, "", authority.id, None).await;
-    }
-
-    let (status, first) = authed(
-        &state,
-        "GET",
-        "/api/v2/globalCblDefinitions?q=searchable&page_size=2",
-        &reader,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{first}");
-    assert_eq!(definition_ids(&first), vec![9450, 9451]);
-    let token = first["next_page_token"].as_str().unwrap().to_owned();
-
-    // Sorts after the cursor key ("searchable three"), so page two must see it.
-    insert_definition(
-        &state,
-        9453,
-        "authored:searchable-two-half",
-        "Searchable Two and a half",
-        "",
-        authority.id,
-        None,
-    )
-    .await;
-
-    let (status, second) = authed(
-        &state,
-        "GET",
-        &format!("/api/v2/globalCblDefinitions?q=searchable&page_size=2&page_token={token}"),
-        &reader,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{second}");
-    let ids = definition_ids(&second);
-    assert!(
-        !ids.iter().any(|id| *id == 9450 || *id == 9451),
-        "no row may repeat across the cursor: {ids:?}"
-    );
-    assert_eq!(ids, vec![9452, 9453], "no row may be skipped: {ids:?}");
-}
-
-#[tokio::test]
 async fn search_retains_distinct_same_name_adaptations_across_pages() {
     let (state, _guard) = setup().await;
     let authority = register(&state, "global-twin-authority").await;

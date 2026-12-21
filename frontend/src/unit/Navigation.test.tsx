@@ -345,6 +345,7 @@ test('puts every secondary destination directly in the desktop sidebar with no M
     [/settings page/i, '/settings'],
     [/what's new page/i, '/whats-new'],
     [/glossary page/i, '/glossary'],
+    [/public demo page/i, '/demo'],
   ]
   for (const [name, href] of expected) {
     expect(within(desktopNav).getByRole('link', { name })).toHaveAttribute('href', href)

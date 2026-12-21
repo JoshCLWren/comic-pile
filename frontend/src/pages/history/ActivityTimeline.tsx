@@ -138,7 +138,7 @@ interface ActivityTimelineProps {
 }
 
 /**
- * Newest-first, date-grouped activity timeline.
+ * Chronological, date-grouped activity timeline.
  *
  * Each row keeps the exact owned issue identity and its shared covered action
  * entrance; events without an owned issue remain visible as plain text without

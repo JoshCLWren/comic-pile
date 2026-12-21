@@ -46,7 +46,7 @@ describe('ThreadPool silent pool refresh (#6107)', () => {
     expect(within(rollPool).queryByRole('status')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('roll-candidates-trigger'))
     expect(screen.getAllByRole('button', { name: /die face/i })).toHaveLength(2)
-    expect(screen.getByText('2 comics in the pool')).toBeInTheDocument()
+    expect(screen.getByText('2 in play')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Roll die' })).toBeInTheDocument()
   })
 

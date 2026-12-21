@@ -190,7 +190,8 @@ describe('RatingView #2764: restored Reading Context/Boundaries optional cards',
     const { container } = renderRatingView()
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
     expect(screen.queryByTestId('context-disclosure')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
     expect(screen.queryByTestId('rating-region-reading-context')).not.toBeInTheDocument()
     expect(screen.queryByTestId('rating-region-reading-boundaries')).not.toBeInTheDocument()
@@ -204,7 +205,8 @@ describe('RatingView #2764: restored Reading Context/Boundaries optional cards',
 
   it('still renders rating workflow with collapsed cards even when readerContext is populated', () => {
     renderRatingView({ readerContext: populatedContext })
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
     expect(screen.getByText('Your rating')).toBeInTheDocument()
     expect(screen.getByRole('slider')).toBeInTheDocument()
@@ -214,7 +216,7 @@ describe('RatingView #2764: restored Reading Context/Boundaries optional cards',
   it('keeps optional content collapsed for loaded but empty context', () => {
     renderRatingView({ readerContext: minimalContext })
     expect(screen.queryByText('No reading context available.')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
     expect(screen.queryByTestId('reading-context-content')).not.toBeInTheDocument()
   })
 })
@@ -228,14 +230,14 @@ describe('Optional cards replace the generic disclosure (#2764 supersedes #2714)
     expect(screen.getByRole('slider')).toBeInTheDocument()
   })
 
-  it('keeps series history hidden behind Reading order until it is opened', async () => {
+  it('keeps series history hidden behind Show context until it is opened', async () => {
     const user = userEvent.setup()
     const onShowContext = vi.fn()
     renderRatingView({ readerContext: populatedContext, onShowContext })
     expect(screen.queryByTestId('reading-context-content')).not.toBeInTheDocument()
     expect(screen.getByText('Your rating')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Reading order' }))
+    await user.click(screen.getByRole('button', { name: /show context/i }))
     expect(onShowContext).toHaveBeenCalledTimes(1)
     expect(screen.getByText('Your rating')).toBeInTheDocument()
   })
@@ -281,7 +283,7 @@ describe('Optional cards replace the generic disclosure (#2764 supersedes #2714)
     renderRatingView({ readerContext: crossoverContext, readingContextRequested: true })
     expect(screen.queryByText('Crossovers')).not.toBeInTheDocument()
     expect(screen.queryByText('Secret Wars')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-boundaries-content')).toBeInTheDocument()
+    expect(screen.queryByTestId('reading-boundaries-content')).not.toBeInTheDocument()
   })
 })
 

@@ -52,16 +52,15 @@ function rolledThread(overrides: Partial<RatingThread> = {}): RatingThread {
     next_issue_id: 77,
     next_issue_number: '43',
     last_rolled_result: 14,
-    last_rolled_die_size: 20,
     ...overrides,
   }
 }
 
-function renderResultCard(thread: RatingThread | null) {
+function renderResultCard(thread: RatingThread | null, currentDie?: number) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <ComicPillar activeRatingThread={thread} onRefreshThread={vi.fn()} />
+        <ComicPillar activeRatingThread={thread} currentDie={currentDie} onRefreshThread={vi.fn()} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -103,7 +102,7 @@ describe('Roll result provenance on the result card (#3126)', () => {
   })
 
   it('names the winning face and the queue position of the picked series', async () => {
-    renderResultCard(rolledThread())
+    renderResultCard(rolledThread(), 20)
 
     const result = await screen.findByTestId('comic-roll-result')
     expect(result.textContent).toBe('Rolled 14 of d20 · #5 in queue')
@@ -116,7 +115,7 @@ describe('Roll result provenance on the result card (#3126)', () => {
   })
 
   it('drops the queue segment when the payload carries no position', async () => {
-    renderResultCard(rolledThread({ queue_position: 0, last_rolled_die_size: 6 }))
+    renderResultCard(rolledThread({ queue_position: 0 }), 6)
 
     const result = await screen.findByTestId('comic-roll-result')
     expect(result.textContent).toBe('Rolled 14 of d6')
@@ -124,37 +123,26 @@ describe('Roll result provenance on the result card (#3126)', () => {
   })
 
   it.each([0, 5])('labels a manual pick without inventing a die roll (queue %s)', async (position) => {
-    renderResultCard(rolledThread({ last_rolled_result: 0, queue_position: position }))
+    renderResultCard(rolledThread({ last_rolled_result: 0, queue_position: position }), 6)
     const result = await screen.findByTestId('comic-roll-result')
     expect(result).toHaveTextContent(position > 0 ? 'Picked manually · #5 in queue' : 'Picked manually')
     expect(result).not.toHaveTextContent('Rolled')
   })
 
   it('stays silent when the card was not produced by a roll', async () => {
-    renderResultCard(rolledThread({ last_rolled_result: null }))
+    renderResultCard(rolledThread({ last_rolled_result: null }), 6)
 
     expect(screen.queryByTestId('comic-roll-result')).toBeNull()
   })
 
   it('stays silent when the die size for the roll is unknown', async () => {
-    renderResultCard(rolledThread({ last_rolled_die_size: null }))
+    renderResultCard(rolledThread(), undefined)
 
     expect(screen.queryByTestId('comic-roll-result')).toBeNull()
   })
 
-  it('never borrows a different live die for the recorded face (#7626)', async () => {
-    // The rating save moves the live die (d20 -> d12) before this result clears.
-    // The line is built from the result object alone, so the only die it can
-    // name is the one that produced face 14.
-    renderResultCard(rolledThread({ last_rolled_result: 14, last_rolled_die_size: 20 }))
-
-    const result = await screen.findByTestId('comic-roll-result')
-    expect(result).toHaveTextContent('Rolled 14 of d20')
-    expect(result).not.toHaveTextContent('d12')
-  })
-
   it('stays silent when no thread is active', async () => {
-    renderResultCard(null)
+    renderResultCard(null, 6)
 
     expect(screen.queryByTestId('comic-roll-result')).toBeNull()
   })

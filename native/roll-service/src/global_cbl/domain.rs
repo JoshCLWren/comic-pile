@@ -9,10 +9,7 @@ use crate::{db, ApiError, AppState};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use tokio_postgres::Row;
-
-mod snapshot;
-pub(crate) use snapshot::{load_snapshot, load_snapshot_for_participation};
+use tokio_postgres::{Row, Transaction};
 
 /// Authored fields owned by the shared definition (see module docs).
 pub(crate) const AUTHORED_FIELDS: &[&str] = &[
@@ -272,42 +269,29 @@ pub(crate) fn not_found() -> ApiError {
 /// and case-insensitively. Unless `include_mine` is true, definitions the
 /// caller follows (an adoption row) or has a live personal original (a
 /// relationship resolved by owner independently of the adoption join) are
-/// excluded before the page bound so the caller sees new-to-them orders with no
+/// excluded before OFFSET/LIMIT so the caller sees new-to-them orders with no
 /// stale page count or empty first page (#7355). Administrative authority or
 /// having imported a public source alone does not mark a list as theirs.
-/// Ordering is `(lower(name), id)`; `after` continues strictly past the last
-/// served row, and the unique id makes the order total (#7605).
+/// Ordering is stable (name, then id) for token paging.
 pub(crate) async fn load_summaries(
     state: &Arc<AppState>,
     user_id: i32,
     search: Option<&str>,
     include_mine: bool,
-    after: Option<(&str, i32)>,
+    offset: i64,
     limit: i32,
 ) -> Result<Vec<DefinitionSummaryRecord>, ApiError> {
     let conn = db::checkout(state).await?;
     let limit = i64::from(limit);
-    let (after_name, after_id) = match after {
-        Some((name, id)) => (Some(name.to_string()), id),
-        None => (None, 0),
-    };
     let rows = conn
         .query(
             &format!(
                 "{SUMMARY_SELECT} \
                  WHERE ($2::text IS NULL OR strpos(lower(d.name), lower($2::text)) > 0) \
-                   AND ($4::bool OR NOT (my.id IS NOT NULL OR authored.id IS NOT NULL)) \
-                   AND ($5::text IS NULL OR (lower(d.name), d.id) > (lower($5::text), $6::int)) \
-                 ORDER BY lower(d.name), d.id LIMIT $3"
+                   AND ($5::bool OR NOT (my.id IS NOT NULL OR authored.id IS NOT NULL)) \
+                 ORDER BY lower(d.name), d.id OFFSET $3 LIMIT $4"
             ),
-            &[
-                &user_id,
-                &search,
-                &limit,
-                &include_mine,
-                &after_name,
-                &after_id,
-            ],
+            &[&user_id, &search, &offset, &limit, &include_mine],
         )
         .await
         .map_err(db::query_error)?;
@@ -469,4 +453,48 @@ pub(crate) fn validate_entry_writes(entries: &[AuthoredEntryWrite]) -> Result<()
         }
     }
     Ok(())
+}
+
+/// Snapshot read for the participation builder (no revision needed there).
+pub(crate) async fn load_snapshot_for_participation(
+    tx: &Transaction<'_>,
+    definition_id: i32,
+) -> Result<Option<DefinitionSnapshot>, ApiError> {
+    Ok(load_snapshot(tx, definition_id, false)
+        .await?
+        .map(|(snapshot, _revision)| snapshot))
+}
+
+pub(crate) async fn load_snapshot(
+    tx: &Transaction<'_>,
+    definition_id: i32,
+    for_update: bool,
+) -> Result<Option<(DefinitionSnapshot, String)>, ApiError> {
+    // The lock suffix is one of two literals chosen above, never caller text.
+    let lock = if for_update { " FOR UPDATE" } else { "" };
+    let row = tx
+        .query_opt(
+            &format!(
+                "SELECT id, name, description, mode, authority_user_id, \
+                        updated_at::text \
+                 FROM global_cbl_definitions WHERE id = $1{lock}"
+            ),
+            &[&definition_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let revision: String = row.get(5);
+    Ok(Some((
+        DefinitionSnapshot {
+            id: row.get(0),
+            name: row.get(1),
+            description: row.get(2),
+            mode: row.get(3),
+            authority_user_id: row.get(4),
+        },
+        revision,
+    )))
 }

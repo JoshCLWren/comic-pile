@@ -1243,7 +1243,7 @@
             "type": "array"
           },
           "page": {
-            "description": "Keyset cursor for the next page: the last served row id plus one, or\nthe requested position when the page is empty. Kept as a number so the\npublished v1 shape is unchanged; it is not a page ordinal.",
+            "description": "Echoed requested page number; preserved for extreme values (e.g. 2^63).",
             "format": "int64",
             "type": "integer"
           },
@@ -14968,17 +14968,15 @@
         "type": "object"
       },
       "ReleaseListResponse": {
-        "description": "One page of published releases for What's New.\n\nThe page is ordered by `(released_at DESC, sort_order DESC, id DESC)`; the\norder is total because `id` is the primary key. `next_cursor` is the opaque\ncontinuation for the next page and is null on the last page.",
+        "description": "Paginated published releases for What's New.",
         "properties": {
           "limit": {
             "format": "int32",
             "type": "integer"
           },
-          "next_cursor": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "offset": {
+            "format": "int32",
+            "type": "integer"
           },
           "releases": {
             "items": {
@@ -14995,7 +14993,7 @@
           "releases",
           "total",
           "limit",
-          "next_cursor"
+          "offset"
         ],
         "type": "object"
       },
@@ -16069,17 +16067,6 @@
             "format": "int32",
             "type": "integer"
           },
-          "result_view": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollResultView",
-                "description": "Display data for the offered comic, from stored data only (#7497).\nThe server always sends it, and null only when the offer names no\nissue. The schema keeps it optional so the change stays additive for\nclients and fixtures written before it."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "snoozed_count": {
             "format": "int32",
             "type": "integer"
@@ -16183,119 +16170,6 @@
           "target_issue_id",
           "target_issue_number",
           "changed"
-        ],
-        "type": "object"
-      },
-      "RollResultCredit": {
-        "description": "One credited creator for one shown role.",
-        "properties": {
-          "name": {
-            "description": "Credited display name.",
-            "type": "string"
-          },
-          "role": {
-            "description": "Provider role, for example `writer` or `artist`.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "role"
-        ],
-        "type": "object"
-      },
-      "RollResultTags": {
-        "description": "Effective tags of the offered issue, grouped for display.",
-        "properties": {
-          "characters": {
-            "description": "`character:` tags without the prefix.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "other": {
-            "description": "Every other effective tag, by its own name.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "teams": {
-            "description": "`team:` tags without the prefix.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "characters",
-          "teams",
-          "other"
-        ],
-        "type": "object"
-      },
-      "RollResultView": {
-        "description": "Display data for the offered comic, built from stored data only.",
-        "properties": {
-          "cover_date": {
-            "description": "Cover date from confirmed ComicVine metadata.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "cover_url": {
-            "description": "Stored provider cover URL for a confirmed mapping. Never image bytes.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "credits": {
-            "description": "Writer and artist credits from confirmed ComicVine metadata.",
-            "items": {
-              "$ref": "#/components/schemas/RollResultCredit"
-            },
-            "type": "array"
-          },
-          "issue_number": {
-            "description": "Reader's issue number, as the issue cards route returns it.",
-            "type": "string"
-          },
-          "reason": {
-            "description": "The offer's reading-order explanation, when it has one.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "series_title": {
-            "description": "Series (thread) title, as the issue cards route returns it.",
-            "type": "string"
-          },
-          "story_title": {
-            "description": "Story title from confirmed ComicVine metadata.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "tags": {
-            "$ref": "#/components/schemas/RollResultTags",
-            "description": "Effective tags (issue, thread and Reading Lists), grouped."
-          }
-        },
-        "required": [
-          "series_title",
-          "issue_number",
-          "story_title",
-          "cover_url",
-          "cover_date",
-          "credits",
-          "tags",
-          "reason"
         ],
         "type": "object"
       },
@@ -19533,21 +19407,6 @@
               "string",
               "null"
             ]
-          },
-          "liked_threshold": {
-            "description": "Roll rating at or above this value counts as liked: 0.5 to 5.0 in\nsteps of 0.5. Any other value returns 422.",
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "special_faces_enabled": {
-            "description": "Turn Deep Cut and Finish Him! on or off for new Roll offers. Only a\nJSON boolean is accepted.",
-            "type": [
-              "boolean",
-              "null"
-            ]
           }
         },
         "type": "object"
@@ -19558,15 +19417,6 @@
           "default_reading_list_mode": {
             "description": "Preferred ordering mode for future adopted/manual Reading Lists.",
             "type": "string"
-          },
-          "liked_threshold": {
-            "description": "Roll rating at or above this value counts as liked (0.5 to 5.0).",
-            "format": "double",
-            "type": "number"
-          },
-          "special_faces_enabled": {
-            "description": "Whether Deep Cut and Finish Him! can show on the Roll die. Off by\ndefault (#7528).",
-            "type": "boolean"
           },
           "user_id": {
             "format": "int32",
@@ -20112,7 +19962,7 @@
             }
           },
           {
-            "description": "Retired; only 0 is accepted",
+            "description": "Occurrence offset, 0-based (default 0)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -20262,7 +20112,7 @@
             }
           },
           {
-            "description": "Inclusive entry position cursor (default 0)",
+            "description": "Entry offset, 0-based (default 0)",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -21718,7 +21568,7 @@
             }
           },
           {
-            "description": "Retired; send page_token instead",
+            "description": "Retained bounded occurrence offset",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -21864,7 +21714,7 @@
             }
           },
           {
-            "description": "Inclusive entry position cursor (0 starts at the beginning)",
+            "description": "Ordered entry offset",
             "in": "query",
             "name": "offset",
             "required": false,
@@ -24363,7 +24213,7 @@
             }
           },
           {
-            "description": "Opaque keyset cursor returned as `next_page_token`.",
+            "description": "Opaque offset token returned as `next_page_token`.",
             "in": "query",
             "name": "page_token",
             "required": false,
@@ -27642,7 +27492,7 @@
     },
     "/api/v2/reading-lists/{list_id}/replacement-snapshots/latest": {
       "get": {
-        "description": "Returns the newest un-undone replacement snapshot only when it still applies\nto the list's current version. No snapshot yet, a completed Undo, or a later\nsave all answer 200 with `null`; only a missing or foreign-owned Reading List\nanswers 404.",
+        "description": "Returns the newest un-undone replacement snapshot only when it still applies\nto the list's current version. A later save, completed Undo, missing list, or\nforeign owner all resolve to 404.",
         "operationId": "replacement_snapshot_latest",
         "parameters": [
           {
@@ -27661,24 +27511,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/ReplacementSnapshotLatestResponse"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/ReplacementSnapshotLatestResponse"
                 }
               }
             },
-            "description": "Latest reversible replacement snapshot, or null when none applies"
+            "description": "Latest reversible replacement snapshot"
           },
           "401": {
             "description": "Unauthorized"
           },
           "404": {
-            "description": "Reading List not found"
+            "description": "Reading List or reversible snapshot not found"
           }
         },
         "security": [
@@ -28907,12 +28750,13 @@
             }
           },
           {
-            "description": "Opaque continuation from a previous page's next_cursor; omit for the first page",
+            "description": "Number of matching releases to skip (default 0)",
             "in": "query",
-            "name": "cursor",
+            "name": "offset",
             "required": false,
             "schema": {
-              "type": "string"
+              "format": "int32",
+              "type": "integer"
             }
           }
         ],
@@ -28927,16 +28771,6 @@
             },
             "description": "Published releases"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Invalid cursor"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -28945,7 +28779,7 @@
                 }
               }
             },
-            "description": "Invalid limit"
+            "description": "Invalid pagination"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -30061,7 +29895,7 @@
             }
           },
           {
-            "description": "Opaque keyset continuation returned as `next_page_token`: it carries\nthe last arc id of the previous page, never a row offset.",
+            "description": "Opaque offset token returned as `next_page_token`.",
             "in": "query",
             "name": "page_token",
             "required": false,
@@ -32880,7 +32714,7 @@
             "description": "Request is missing an application/json content type (plain-text Axum rejection)"
           },
           "422": {
-            "description": "Request body does not decode as a preferences patch (plain-text Axum rejection), or liked_threshold is not 0.5 to 5.0 in steps of 0.5"
+            "description": "Request body does not decode as a preferences patch (plain-text Axum rejection)"
           },
           "503": {
             "description": "Database temporarily unavailable while authenticating"

@@ -49,63 +49,6 @@ pub(crate) async fn default_reading_list_mode(
         .unwrap_or_else(default_mode))
 }
 
-/// Liked threshold for a reader who never chose one (#7504).
-///
-/// A Roll rating at or above the threshold steps the die down and moves the
-/// series to the front. 4.0 is the boundary Roll used before the preference
-/// existed, so an unset reader keeps the same die and queue behavior.
-pub(crate) const DEFAULT_LIKED_THRESHOLD: f64 = 4.0;
-
-fn default_liked_threshold() -> f64 {
-    DEFAULT_LIKED_THRESHOLD
-}
-
-/// The reader's liked threshold, or the default when no preference row exists.
-pub(crate) async fn liked_threshold(
-    conn: &impl tokio_postgres::GenericClient,
-    user_id: i32,
-) -> Result<f64, ApiError> {
-    let row = conn
-        .query_opt(
-            "SELECT liked_threshold::float8 FROM user_preferences WHERE user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(row.map_or_else(default_liked_threshold, |r| r.get(0)))
-}
-
-/// The reader's special faces switch, off when no preference row exists.
-///
-/// Deep Cut and Finish Him! show on the die only when this is on (#7528). The
-/// owner keeps them off by default until they are redesigned.
-pub(crate) async fn special_faces_enabled(
-    conn: &impl tokio_postgres::GenericClient,
-    user_id: i32,
-) -> Result<bool, ApiError> {
-    let row = conn
-        .query_opt(SPECIAL_FACES_SELECT, &[&user_id])
-        .await
-        .map_err(db::query_error)?;
-    Ok(row.is_some_and(|r| r.get(0)))
-}
-
-/// The special faces switch alone, for the Roll face plan readers (#7528).
-pub(crate) const SPECIAL_FACES_SELECT: &str =
-    "SELECT special_faces_enabled FROM user_preferences WHERE user_id = $1";
-
-/// Accept 0.5 to 5.0 in steps of 0.5, the rule the column check enforces.
-fn validate_liked_threshold(value: f64) -> Result<f64, ApiError> {
-    let doubled = value * 2.0;
-    if value.is_finite() && (0.5..=5.0).contains(&value) && doubled == doubled.trunc() {
-        Ok(value)
-    } else {
-        Err(ApiError::Unprocessable(
-            "liked_threshold must be from 0.5 to 5.0 in steps of 0.5".to_string(),
-        ))
-    }
-}
-
 fn validate_default_reading_list_mode(mode: &str) -> Result<String, ApiError> {
     match mode {
         "strict" | "loose" | "unordered" => Ok(mode.to_string()),
@@ -122,13 +65,6 @@ pub struct UserPreferencesResponse {
     /// Preferred ordering mode for future adopted/manual Reading Lists.
     #[serde(default = "default_mode")]
     pub default_reading_list_mode: String,
-    /// Roll rating at or above this value counts as liked (0.5 to 5.0).
-    #[serde(default = "default_liked_threshold")]
-    pub liked_threshold: f64,
-    /// Whether Deep Cut and Finish Him! can show on the Roll die. Off by
-    /// default (#7528).
-    #[serde(default)]
-    pub special_faces_enabled: bool,
 }
 
 /// Partial update of the authenticated user's preferences.
@@ -137,14 +73,6 @@ pub struct UserPreferencesPatchRequest {
     /// Preferred ordering mode for future adopted/manual Reading Lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_reading_list_mode: Option<String>,
-    /// Roll rating at or above this value counts as liked: 0.5 to 5.0 in
-    /// steps of 0.5. Any other value returns 422.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub liked_threshold: Option<f64>,
-    /// Turn Deep Cut and Finish Him! on or off for new Roll offers. Only a
-    /// JSON boolean is accepted.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub special_faces_enabled: Option<bool>,
 }
 
 /// Read the authenticated user's preferences.
@@ -167,27 +95,19 @@ pub async fn get_user_preferences(
     let conn = db::checkout(&state).await?;
     PREFERENCES_STATEMENTS_ISSUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let row = conn
-        .query_opt(PREFERENCES_SELECT, &[&user.id()])
+        .query_opt(
+            "SELECT default_reading_list_mode FROM user_preferences WHERE user_id = $1",
+            &[&user.id()],
+        )
         .await
         .map_err(db::query_error)?;
-    Ok(Json(response(user.id(), row.as_ref())))
-}
-
-/// The preference columns for one reader, as `(mode, threshold, special faces)`.
-const PREFERENCES_SELECT: &str =
-    "SELECT default_reading_list_mode, liked_threshold::float8, special_faces_enabled \
-     FROM user_preferences WHERE user_id = $1";
-
-/// Build the response from a preferences row, with defaults for a missing row.
-fn response(user_id: i32, row: Option<&tokio_postgres::Row>) -> UserPreferencesResponse {
-    UserPreferencesResponse {
-        user_id,
-        default_reading_list_mode: row
-            .and_then(|r| r.get::<_, Option<String>>(0))
-            .unwrap_or_else(default_mode),
-        liked_threshold: row.map_or_else(default_liked_threshold, |r| r.get(1)),
-        special_faces_enabled: row.is_some_and(|r| r.get(2)),
-    }
+    let default_reading_list_mode = row
+        .and_then(|r| r.get::<_, Option<String>>(0))
+        .unwrap_or_else(default_mode);
+    Ok(Json(UserPreferencesResponse {
+        user_id: user.id(),
+        default_reading_list_mode,
+    }))
 }
 
 /// Update the authenticated user's preferences.
@@ -202,7 +122,7 @@ fn response(user_id: i32, row: Option<&tokio_postgres::Row>) -> UserPreferencesR
         (status = 400, description = "Request body is not valid JSON (plain-text Axum rejection)"),
         (status = 401, description = "Not authenticated", body = crate::ErrorBody<'static>),
         (status = 415, description = "Request is missing an application/json content type (plain-text Axum rejection)"),
-        (status = 422, description = "Request body does not decode as a preferences patch (plain-text Axum rejection), or liked_threshold is not 0.5 to 5.0 in steps of 0.5"),
+        (status = 422, description = "Request body does not decode as a preferences patch (plain-text Axum rejection)"),
         (status = 503, description = "Database temporarily unavailable while authenticating")
     ),
     security(("HTTPBearer" = []))
@@ -212,53 +132,37 @@ pub async fn patch_user_preferences(
     user: AuthenticatedUser,
     Json(request): Json<UserPreferencesPatchRequest>,
 ) -> Result<Json<UserPreferencesResponse>, ApiError> {
-    let mode = request
-        .default_reading_list_mode
-        .as_deref()
-        .map(validate_default_reading_list_mode)
-        .transpose()?;
-    let threshold = request
-        .liked_threshold
-        .map(validate_liked_threshold)
-        .transpose()?;
-    let special_faces = request.special_faces_enabled;
     let conn = db::checkout(&state).await?;
-    PREFERENCES_STATEMENTS_ISSUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if mode.is_none() && threshold.is_none() && special_faces.is_none() {
-        // An empty patch reads only, so it never creates a preference row.
-        let row = conn
-            .query_opt(PREFERENCES_SELECT, &[&user.id()])
-            .await
-            .map_err(db::query_error)?;
-        return Ok(Json(response(user.id(), row.as_ref())));
-    }
-    // One upsert writes only the fields the patch names and keeps the rest.
-    let row = conn
-        .query_one(
-            "INSERT INTO user_preferences
-                 (user_id, default_reading_list_mode, liked_threshold,
-                  special_faces_enabled, created_at, updated_at)
-             VALUES ($1, $2, ($4::float8)::numeric(2,1), COALESCE($5, false), NOW(), NOW())
+    let default_reading_list_mode = if let Some(mode) = request.default_reading_list_mode.as_deref()
+    {
+        let mode = validate_default_reading_list_mode(mode)?;
+        PREFERENCES_STATEMENTS_ISSUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        conn.execute(
+            "INSERT INTO user_preferences (user_id, default_reading_list_mode, created_at, updated_at)
+             VALUES ($1, $2, NOW(), NOW())
              ON CONFLICT (user_id) DO UPDATE
-             SET default_reading_list_mode =
-                     COALESCE($2, user_preferences.default_reading_list_mode),
-                 liked_threshold =
-                     COALESCE(($3::float8)::numeric(2,1), user_preferences.liked_threshold),
-                 special_faces_enabled =
-                     COALESCE($5, user_preferences.special_faces_enabled),
-                 updated_at = NOW()
-             RETURNING default_reading_list_mode, liked_threshold::float8, special_faces_enabled",
-            &[
-                &user.id(),
-                &mode,
-                &threshold,
-                &threshold.unwrap_or(DEFAULT_LIKED_THRESHOLD),
-                &special_faces,
-            ],
+             SET default_reading_list_mode = EXCLUDED.default_reading_list_mode, updated_at = NOW()",
+            &[&user.id(), &mode],
         )
         .await
         .map_err(db::query_error)?;
-    Ok(Json(response(user.id(), Some(&row))))
+        mode
+    } else {
+        PREFERENCES_STATEMENTS_ISSUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let row = conn
+            .query_opt(
+                "SELECT default_reading_list_mode FROM user_preferences WHERE user_id = $1",
+                &[&user.id()],
+            )
+            .await
+            .map_err(db::query_error)?;
+        row.and_then(|r| r.get::<_, Option<String>>(0))
+            .unwrap_or_else(default_mode)
+    };
+    Ok(Json(UserPreferencesResponse {
+        user_id: user.id(),
+        default_reading_list_mode,
+    }))
 }
 
 /// The runtime mount and canonical contract share one registration (#6753).
@@ -394,7 +298,6 @@ mod tests {
             AuthenticatedUser::for_test(1),
             Json(UserPreferencesPatchRequest {
                 default_reading_list_mode: Some("nonsense".to_string()),
-                ..Default::default()
             }),
         )
         .await;
@@ -408,7 +311,6 @@ mod tests {
             AuthenticatedUser::for_test(1),
             Json(UserPreferencesPatchRequest {
                 default_reading_list_mode: Some("loose".to_string()),
-                ..Default::default()
             }),
         )
         .await
@@ -445,8 +347,3 @@ mod tests {
         assert_eq!(rows.get::<_, i64>(0), 0);
     }
 }
-
-#[cfg(test)]
-mod liked_threshold_tests;
-#[cfg(test)]
-mod special_faces_tests;

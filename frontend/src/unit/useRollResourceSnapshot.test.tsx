@@ -62,7 +62,7 @@ function api(eligible: number[] = [101, 102]): RollResourcesApi {
 describe('useRollResourceSnapshot', () => {
   it('composes die, eligible ids and cards without a URL surface', async () => {
     const fake = api()
-    const { result } = renderHook(() => useRollResourceSnapshot(fake), { wrapper: wrapper() })
+    const { result } = renderHook(() => useRollResourceSnapshot([], fake), { wrapper: wrapper() })
     await waitFor(() => expect(result.current.dieState?.die).toBe(20))
     expect(result.current.eligibleIssueIds?.issue_ids).toEqual([101, 102])
     await waitFor(() => expect(fake.issueCards).toHaveBeenCalledWith([101, 102]))
@@ -71,7 +71,7 @@ describe('useRollResourceSnapshot', () => {
 
   it('does not refetch an empty card batch', async () => {
     const fake = api([])
-    const { result } = renderHook(() => useRollResourceSnapshot(fake), { wrapper: wrapper() })
+    const { result } = renderHook(() => useRollResourceSnapshot([], fake), { wrapper: wrapper() })
     await waitFor(() =>
       expect(result.current.eligibleIssueIds).toEqual({
         die: 20,

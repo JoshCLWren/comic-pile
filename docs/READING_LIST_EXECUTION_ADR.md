@@ -193,31 +193,3 @@ definition and changes only the template. Existing participations are not
 rebuilt, even for the template authority. Personal updates, explicit source
 replacements, undo and new adoptions validate the affected reader's graph
 before commit. See the [cutover gate](READING_LIST_RUNTIME.md) before deployment.
-
-### Source-backed definition identity (#7111)
-
-A source-backed shared definition is identified by the catalog source and its
-authored entry sequence:
-`source_list:<cbl_source_list_id>:<md5(ordered catalog entry identities)>`.
-Catalog entry identity is the entry's external issue identity, falling back to
-its stored series/issue/year tuple while no identity exists. Reader mode,
-selected subset, exclusions, holds and progress belong to the adoption and
-never enter the shared key, so two readers of one catalog revision converge on
-one definition even when their personal adaptations differ. Definition entries
-mirror catalog identities and carry no reader-local issue id; catalog entries
-without an external issue identity are retained as shared unresolved evidence
-in `global_cbl_definition_unresolved_references` instead of being dropped. The
-definition's template mode default is deterministically `strict` rather than
-whichever reader adopted first.
-
-Linking is lazy at adoption time. The catalog was imported at commit
-`310f3a19d8347fc29a936c38fb1531200b1554b4` with 1,714 list files and 338,585
-entries ([catalog migration](CBL_CATALOG_DATA_MIGRATION.md)). Rebuilding every
-existing definition at ingestion time would have to re-point adoptions that
-readers already hold, and no forced backfill can preserve both those links and
-the personal adaptations attached to them. Existing definitions and adoptions
-are therefore never re-pointed or backfilled: a catalog revision creates a new
-definition for new adopters while earlier adopters keep the definition they
-first adopted, and an explicit version-guarded update stays on that original
-link. Personal selections, exclusions, overlap decisions, gates and holds stay
-on each reader's own Reading List.

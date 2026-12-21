@@ -268,8 +268,7 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
         "{body}"
     );
     assert_eq!(body["definition"]["adopter_count"], 2, "{body}");
-    // Reader C with a customized (excluded) selection shares the catalog
-    // definition: mode/subset/exclusions are personal, never shared identity.
+    // Reader C with a customized (excluded) selection is a distinct definition.
     let (token_c, csrf_c) = register_and_login(&state, "cp-6509-shared-c").await;
     let (status, third) = authed_json(
         &state,
@@ -286,9 +285,9 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
     let definition_c = definition_id_for_list(&conn, list_c)
         .await
         .expect("C linked");
-    assert_eq!(
+    assert_ne!(
         definition_c, definition_a,
-        "customized selection shares the catalog definition"
+        "customized selection stays distinct"
     );
     let c_entries: i64 = conn
         .query_one(
@@ -298,39 +297,38 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
         .await
         .expect("C entries")
         .get(0);
-    assert_eq!(c_entries, 1, "C's exclusion stays personal");
+    assert_eq!(c_entries, 1);
     drop(conn);
     let (status, body) = shared_definition(&state, list_c, &token_c, &csrf_c).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(
-        body["definition"]["entry_count"], 2,
-        "the shared template is the catalog, not C's subset: {body}"
-    );
-    // A repeat shared Add of the same definition is idempotent: it returns
-    // A's existing participation and never moves the link or creates another.
-    let (status, repeated) = authed_json(
+    assert_eq!(body["definition"]["entry_count"], 1, "{body}");
+    // Same reader and source, but a different definition. A shared Add must
+    // not silently move the link, create a second participation or return 500.
+    let (status, error) = authed_json(
         &state,
         "POST",
-        &format!("/api/v2/globalCblDefinitions/{definition_a}/adoptions"),
+        &format!("/api/v2/globalCblDefinitions/{definition_c}/adoptions"),
         &token_a,
         &csrf_a,
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{status} {repeated}");
-    assert_eq!(repeated["custom_cbl_list_id"], list_a, "{repeated}");
-    assert_eq!(repeated["already_adopted"], true, "{repeated}");
-    let conn = db::checkout(&state).await.expect("check repeat adoption");
-    let a_participations: i64 = conn
-        .query_one(
-            "SELECT count(*)::bigint FROM global_cbl_definition_adoptions \
-             WHERE user_id = $1 AND definition_id = $2",
-            &[&user_a, &definition_a],
+    assert_eq!(status, StatusCode::CONFLICT, "{status} {error}");
+    let conn = db::checkout(&state).await.expect("check source ownership");
+    let owned: Vec<i32> = conn
+        .query(
+            "SELECT a.custom_cbl_list_id FROM global_cbl_definition_adoptions a
+             JOIN custom_cbl_source_links sl ON sl.user_id = a.user_id
+             WHERE sl.custom_cbl_list_id = $1 AND sl.cbl_source_list_id = 650961
+               AND a.definition_id IN ($2, $3)",
+            &[&list_a, &definition_a, &definition_c],
         )
         .await
-        .expect("A participation count")
-        .get(0);
-    assert_eq!(a_participations, 1);
+        .expect("verify original source link and participation")
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    assert_eq!(owned, vec![list_a]);
     drop(conn);
     // Duplicate plain Add by A (#6634) still rejects with zero integration drift.
     let (status, error) = authed_json(
@@ -365,10 +363,7 @@ async fn adoption_commit_integrates_shared_definition_and_preserves_choices_6509
         .await
         .expect("definitions for source")
         .get(0);
-    assert_eq!(
-        defs_for_source, 1,
-        "one catalog definition; personal adaptations never fork it"
-    );
+    assert_eq!(defs_for_source, 2, "full + customized definitions only");
     let def_entries_after: i32 = conn
         .query_one(
             "SELECT count(*)::int FROM global_cbl_definition_entries WHERE definition_id = $1",
