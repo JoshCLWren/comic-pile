@@ -261,6 +261,65 @@ async fn backfill_copies_global_evidence_and_the_read_path_rebuilds_it() {
     db.drop_database().await;
 }
 
+/// The production deploy failed on these three legacy provenance keys: they
+/// have no typed column, so the writer keeps them in `mapping_evidence_repairs`.
+/// The backfill must accept them (they are preserved, not lost) and the read
+/// path must return the original JSON unchanged, including values that are not
+/// ids at all.
+#[tokio::test]
+async fn legacy_provenance_keys_are_preserved_and_do_not_stop_the_backfill() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    migrate_before(&mut client).await;
+    client.batch_execute(SEED).await.unwrap();
+    let stored = [
+        json!({
+            "volume_id": "4050",
+            "confirmed_mapping": 86421,
+            "prior_global_mapping_id": 96420,
+            "prior_link": 86422
+        }),
+        json!({
+            "confirmed_mapping": "confirmed",
+            "prior_global_mapping_id": "96421",
+            "prior_link": {"identity": "identity:comicvine:issue:5000-2"}
+        }),
+    ];
+    let expected = [
+        json!({
+            "volume_id": 4050,
+            "confirmed_mapping": 86421,
+            "prior_global_mapping_id": 96420,
+            "prior_link": 86422
+        }),
+        stored[1].clone(),
+    ];
+    for (index, evidence) in stored.iter().enumerate() {
+        insert_global(&client, index as i32 + 1, evidence).await;
+    }
+
+    migrate_all(&mut client)
+        .await
+        .expect("legacy provenance keys must not stop the backfill");
+
+    let (copied, confirmations, repairs) = global_counts(&client).await;
+    assert_eq!(copied, stored.len() as i64);
+    assert_eq!(confirmations, 0);
+    assert_eq!(
+        repairs,
+        3 * stored.len() as i64,
+        "each legacy key is kept verbatim as an unparsed repair"
+    );
+    for (index, evidence) in expected.iter().enumerate() {
+        assert_eq!(
+            rebuilt(&client, 96420 + index as i32 + 1).await,
+            *evidence,
+            "read path must reproduce the original JSON exactly"
+        );
+    }
+    db.drop_database().await;
+}
+
 #[tokio::test]
 async fn the_trigger_keeps_typed_rows_in_step_and_never_blocks_a_write() {
     let db = Scratch::create().await;
