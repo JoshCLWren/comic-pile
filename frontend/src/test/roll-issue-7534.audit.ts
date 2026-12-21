@@ -54,12 +54,20 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     const die = page.locator('#main-die-3d')
     await expect(die).toHaveCSS('backdrop-filter', 'none')
     await expect(die).toHaveCSS('mask-image', 'none')
-    // Record the tap start inside the page and measure how quickly the die
-    // acknowledges the tap (starts rolling), independently of the ~2s network.
+    // Record the tap start from the dispatched gesture inside the page and
+    // measure how quickly the die acknowledges it (starts rolling),
+    // independently of the ~2s network. Starting the clock before the click
+    // would also count Playwright's actionability wait: the audit shares the
+    // runner with the parallel P0 workers, so two stable animation frames can
+    // take a second under load even though the die never moves. That is
+    // harness time, not the die's response, so the budget starts at the tap.
     await page.evaluate(() => {
-      window.__rollT0 = performance.now()
+      window.__rollT0 = undefined
       window.__rollT1 = undefined
       const die = document.getElementById('main-die-3d')!
+      die.addEventListener('click', () => {
+        if (window.__rollT0 === undefined) window.__rollT0 = performance.now()
+      }, { capture: true, once: true })
       const obs = new MutationObserver(() => {
         if (window.__rollT1 === undefined && die.getAttribute('aria-busy') === 'true') {
           window.__rollT1 = performance.now()
@@ -69,9 +77,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       obs.observe(die, { attributes: true, attributeFilter: ['aria-busy'] })
     })
     await die.click()
-    // Wait for the page to record the tap acknowledgement (interaction), which
-    // happens before the delayed offer response arrives.
-    await page.waitForFunction(() => window.__rollT1 !== undefined)
+    // Wait for the page to record both the tap and its acknowledgement
+    // (interaction), which happens before the delayed offer response arrives.
+    await page.waitForFunction(() => window.__rollT0 !== undefined && window.__rollT1 !== undefined)
     // Network completion: the offer response carries the injected (~2s)
     // latency, so it is expected to be slow; do not bound the UI by it.
     await page.waitForResponse((response) =>
