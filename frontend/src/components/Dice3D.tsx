@@ -19,7 +19,7 @@ import {
 import type { Dice3DProps, DiceLaunchContext, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
-import { getProjectedCenterOffsetPx, getProjectedSolidOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
+import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
 import {
   getIdleRotation,
   hashIdleSeed,
@@ -372,7 +372,6 @@ export default function Dice3D({
     if (!rendererRef.current) return;
 
     let animationFrameId: number | null = null
-    let idleLensShift = false
     const contactShadowEl = contactShadowRef.current
     lastFrameAtRef.current = null
 
@@ -753,18 +752,7 @@ export default function Dice3D({
 
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
         const isIdleRotating = phaseRef.current === 'idle' && !isStable
-        const renderCamera = cameraRef.current
-        // Work from the original lens each frame. Camera and canvas stay
-        // anchored; adjust the optical centre *before* clipping/rasterizing.
-        if (idleLensShift) renderCamera.clearViewOffset()
-        idleLensShift = isIdleRotating
-        if (isIdleRotating) {
-          const { w, h } = viewportSizeRef.current
-          renderCamera.updateMatrixWorld(true)
-          const { y } = getProjectedSolidOffsetPx(currentMesh, renderCamera, w, h)
-          renderCamera.setViewOffset(w, h, 0, -y, w, h)
-        }
-        rendererRef.current.render(sceneRef.current, renderCamera);
+        rendererRef.current.render(sceneRef.current, cameraRef.current);
         // Winner-only art stays hidden while the die tumbles or spins to its winner.
         artLayerRef.current?.setHidden(
           phaseRef.current === 'tumble' || phaseRef.current === 'pending' || phaseRef.current === 'spin',
@@ -793,7 +781,6 @@ export default function Dice3D({
     animate();
 
     return () => {
-      if (idleLensShift) cameraRef.current?.clearViewOffset()
       if (animationFrameId !== null) {
         cancelAnimationFrame(animationFrameId);
       }

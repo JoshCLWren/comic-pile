@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { render } from '../../test/renderWithQueryClient'
 import { resolveHeroCameraDistance } from '../../pages/RollPage/rollStageLayout'
 import { expect, it } from 'vitest'
@@ -11,20 +12,51 @@ export function registerIdleClockRegression(frameDriver: () => { tick: (timestam
     const camera = diceMock.lastCamera
     const mesh = diceMock.lastMesh
     if (!camera || !mesh) throw new Error('Expected the production mesh and camera')
-    // The otherwise unconstrained jsdom stage uses the production fallback (200 CSS px).
-    const pixelsPerUnit = 200 / (2 * distance * Math.tan(25 * Math.PI / 180))
-    const samples: number[] = []
+    const projected = new THREE.Vector3()
+    const origin = new THREE.Vector3()
     const rotations = new Set<string>()
+    const bbox = { xmin: Infinity, xmax: -Infinity, ymin: Infinity, ymax: -Infinity }
+    let maxDrift = 0, arc = 0
+    let previous: THREE.Quaternion | null = null
+    const width = 242, height = 182 // measured 390x600 short-phone canvas
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
     for (let t = 0; t <= 60000; t += 50) {
-      camera.updateMatrixWorld(true) // RecordingRenderer does not run WebGLRenderer.render.
       frames.tick(1000 + t)
-      if (t >= 1000) {
-        samples.push(camera.position.y * pixelsPerUnit)
-        rotations.add(container.querySelector('.dice-3d')?.getAttribute('data-die-rotation') ?? '')
+      camera.updateMatrixWorld(true)
+      mesh.updateMatrixWorld(true)
+      projected.set(0, 0, 0).applyMatrix4(mesh.matrixWorld).project(camera)
+      projected.set(projected.x * width / 2, projected.y * height / 2, 0)
+      if (t === 0) origin.copy(projected)
+      maxDrift = Math.max(maxDrift, projected.distanceTo(origin))
+      rotations.add(container.querySelector('.dice-3d')?.getAttribute('data-die-rotation') ?? '')
+      if (previous) arc += previous.angleTo(mesh.quaternion)
+      previous = mesh.quaternion.clone()
+      const verts = mesh.geometry.getAttribute('position')
+      for (let i = 0; i < verts.count; i++) {
+        projected.set(verts.getX(i), verts.getY(i), verts.getZ(i)).applyMatrix4(mesh.matrixWorld).project(camera)
+        bbox.xmin = Math.min(bbox.xmin, projected.x); bbox.xmax = Math.max(bbox.xmax, projected.x)
+        bbox.ymin = Math.min(bbox.ymin, projected.y); bbox.ymax = Math.max(bbox.ymax, projected.y)
       }
     }
+    // A sphere about the pivot bounds every orientation, including poses
+    // between samples. Its projected tangent has slope r/sqrt(d²-r²).
+    const verts = mesh.geometry.getAttribute('position')
+    let radius = 0
+    for (let i = 0; i < verts.count; i++) radius = Math.max(radius, Math.hypot(verts.getX(i), verts.getY(i), verts.getZ(i)))
+    const depth = camera.position.z - mesh.position.z
+    const slope = radius / Math.sqrt(depth ** 2 - radius ** 2)
+    const projection = camera.projectionMatrix.elements
+    expect(slope * projection[0] + Math.abs(origin.x) * 2 / width).toBeLessThan(1)
+    expect(slope * projection[5] + Math.abs(origin.y) * 2 / height).toBeLessThan(1)
     expect(rotations.size).toBeGreaterThan(100)
-    expect(Math.max(...samples) - Math.min(...samples)).toBeLessThanOrEqual(0.5)
+    expect(maxDrift).toBeLessThanOrEqual(0.5)
+    expect(Math.max(bbox.xmax, -bbox.xmin, bbox.ymax, -bbox.ymin)).toBeLessThan(1)
+    if (sides !== 2) {
+      const degreesPerSecond = arc * 180 / Math.PI / 60
+      expect(degreesPerSecond).toBeGreaterThan(35)
+      expect(degreesPerSecond).toBeLessThan(45)
+    }
     unmount()
   })
 
