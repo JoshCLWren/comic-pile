@@ -108,6 +108,10 @@ describe('RollPage initial rating preview (issue #2533 regression)', () => {
 
     expect(await screen.findByText('d8 → d8')).toBeInTheDocument()
     expect(screen.queryByText('d8 → d10')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('roll-footer')).not.toBeInTheDocument()
+    expect(screen.queryByText('Enjoy the next adventure.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Read more comics.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Your collection. New discoveries. Greater stories.')).not.toBeInTheDocument()
     expect(screen.getByText('Pick a rating first.')).toBeInTheDocument()
     expect(screen.queryByText('3.0')).not.toBeInTheDocument()
     expect(screen.getByTestId('save-and-continue')).toBeDisabled()

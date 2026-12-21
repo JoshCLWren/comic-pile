@@ -407,7 +407,7 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
             };
         }
         match state.pool.get().await {
-            Ok(connection) => Ok(connection),
+            Ok(connection) => Ok(crate::request_cancel::registered(connection)),
             Err(error) => Err(classify_pool_error(error)),
         }
     })

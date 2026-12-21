@@ -696,9 +696,10 @@ describe('RollPage parent handlers', () => {
     offerMode = 'ok'
     await user.click(screen.getByTestId('reroll-offer'))
     await waitFor(
-      () => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(),
+      () => expect(screen.getByTestId('roll-rate-stage')).not.toHaveAttribute('hidden'),
       { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
     )
+    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
     expect(offers().length).toBeGreaterThanOrEqual(2)
     // Unsnooze from the pool restores through the native endpoint.
     await user.click(screen.getByTestId('cancel-roll'))
@@ -1057,9 +1058,10 @@ describe('RollPage parent handlers', () => {
     // of the workspace.
     await userEvent.setup().click(screen.getByTestId('reroll-offer'))
     await waitFor(
-      () => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(),
+      () => expect(screen.getByTestId('roll-rate-stage')).not.toHaveAttribute('hidden'),
       { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
     )
+    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
     expect(offers()).toHaveLength(1)
     await userEvent.setup().click(screen.getByTestId('cancel-roll'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())

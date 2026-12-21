@@ -451,14 +451,14 @@ export function useRollActions({
     void playOffer(launchContext)
   }
 
-  async function handleReroll(): Promise<void> {
+  async function handleReroll(passedThreadId?: number): Promise<void> {
     if (!isRatingView || isRolling || rerollInFlightRef.current) return
-    const passedThreadId = state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId
-    if (passedThreadId == null) return
+    const expectedThreadId = passedThreadId ?? state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId
+    if (expectedThreadId == null) return
     rollGuardRef.current = true
     setErrorMessage('')
     navigator.vibrate?.(15)
-    await playOffer(undefined, passedThreadId)
+    await playOffer(undefined, expectedThreadId)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {

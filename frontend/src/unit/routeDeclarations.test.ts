@@ -41,7 +41,6 @@ describe('collected route declarations', () => {
       '/settings',
       '/whats-new',
       '/glossary',
-      '/demo',
     ])
   })
 

@@ -36,7 +36,7 @@ use axum::{
     Json, Router,
 };
 use config::{Config, ConfigError, JwtSecret};
-use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod, Runtime, Timeouts};
+use deadpool_postgres::{Hook, Manager, ManagerConfig, Pool, RecyclingMethod, Runtime, Timeouts};
 use postgres_native_tls::MakeTlsConnector;
 use request_timeout::request_timeout_for_uri;
 use std::{
@@ -117,12 +117,14 @@ impl AppState {
             );
             ConfigError("TLS initialization failed")
         })?;
+        request_cancel::install_tls(MakeTlsConnector::new(tls.clone()));
         let manager = Manager::from_config(
             config.database,
             MakeTlsConnector::new(tls),
             ManagerConfig { recycling_method },
         );
         let pool = Pool::builder(manager)
+            .pre_recycle(Hook::sync_fn(request_cancel::pre_recycle))
             .max_size(config.pool_size)
             .runtime(Runtime::Tokio1)
             .timeouts(Timeouts {
@@ -236,12 +238,25 @@ async fn bound_request(
         Some(deadline) => deadline,
         None => started,
     };
-    tokio::time::timeout(timeout, REQUEST_DEADLINE.scope(deadline, next.run(request)))
+    // Dropping the request (client gone, or deadline reached) cancels the
+    // PostgreSQL statements it still runs (#7621).
+    let route = request.uri().path().to_owned();
+    let handler = request_cancel::Cancellable::new(
+        route.clone(),
+        REQUEST_DEADLINE.scope(deadline, next.run(request)),
+    );
+    tokio::time::timeout(timeout, handler)
         .await
         .unwrap_or_else(|e| {
             tracing::debug!(
                 error_kind = crate::error_kind(&e),
                 "preserved underlying error before mapping"
+            );
+            tracing::warn!(
+                route,
+                elapsed_ms = started.elapsed().as_millis() as u64,
+                timeout_ms = timeout.as_millis() as u64,
+                "request deadline exceeded"
             );
             ApiError::RequestTimeout.into_response()
         })
