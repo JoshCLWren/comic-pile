@@ -212,8 +212,11 @@
 }
 
 .roll-dice-hint {
-  color: var(--theme-text-muted);
-  font-size: 10px;
+  color: var(--theme-text-primary);
+  background-color: var(--theme-bg-panel);
+  border-radius: 0.35em;
+  padding-inline: 0.4em;
+  font-size: max(16px, 1rem);
   font-weight: 650;
   white-space: nowrap;
 }
