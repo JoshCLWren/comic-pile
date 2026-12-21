@@ -331,18 +331,25 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .iter()
         .map(|(_, name, sql)| Migration::unapplied(name, sql).unwrap())
         .collect();
+    // The run below stops at the dependent session-storage drop so the applied
+    // history validates and later migrations do not join the run.
+    let through_drop: Vec<Migration> = all
+        .iter()
+        .filter(|migration| migration.version() <= DROP_SESSIONS)
+        .cloned()
+        .collect();
     let prior: Vec<Migration> = all
         .iter()
         .filter(|migration| migration.version() != BACKFILL && migration.version() < DROP_SESSIONS)
         .cloned()
         .collect();
-    // The full set runs after `prior`, so everything outside it is pending:
-    // the backfill itself plus every migration at or after the dependent
-    // session-storage drop. Derive that from the same directory listing instead
-    // of pinning a list that a later migration renumbers/extends.
-    let pending: Vec<i32> = migrations
+    // The run set after `prior`, so everything outside it is pending: the
+    // backfill itself plus every migration at or after the dependent
+    // session-storage drop. Derive that from the set actually run instead of
+    // pinning a list that a later migration renumbers/extends.
+    let pending: Vec<i32> = through_drop
         .iter()
-        .map(|(version, _, _)| *version)
+        .map(Migration::version)
         .filter(|version| *version == BACKFILL || *version >= DROP_SESSIONS)
         .collect();
 
@@ -357,14 +364,7 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
     seed_legacy_mode_state(&client).await;
 
     // Hold the racing owner's advisory lock in an open transaction, then run
-    // the backfill on a second connection: it blocks on the lock. The runner
-    // carries every migration through the session-storage drop so the
-    // applied history validates and later migrations do not join the run.
-    let through_drop: Vec<Migration> = all
-        .iter()
-        .filter(|migration| migration.version() <= DROP_SESSIONS)
-        .cloned()
-        .collect();
+    // the backfill on a second connection: it blocks on the lock.
     let racing = client.build_transaction().start().await.unwrap();
     racing
         .execute("SELECT pg_advisory_xact_lock($1::bigint)", &[&7974507i64])
