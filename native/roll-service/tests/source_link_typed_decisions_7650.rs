@@ -45,11 +45,8 @@ async fn setup() -> Fixture {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let (token, _csrf, user_id) = test_support::seeded_user::seed_user(
-        &state,
-        &format!("source-link-7650-{suffix}"),
-    )
-    .await;
+    let (token, _csrf, user_id) =
+        test_support::seeded_user::seed_user(&state, &format!("source-link-7650-{suffix}")).await;
     Fixture {
         state,
         token,
