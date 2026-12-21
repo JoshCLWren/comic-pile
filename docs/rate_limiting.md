@@ -44,7 +44,12 @@ inside the request that made the call:
   bounded `Retry-After` (clamped to 60..3600 seconds).
 - Nothing is deferred to a worker and nothing retries automatically. An
   explicit authenticated Retry (`POST /api/v2/comicvine/issues/{issue_id}/
-  metadata:refresh`) is the only next attempt, so the user controls cadence.
+  metadata:refresh`) is the only user-driven attempt, so the user controls
+  cadence.
+- The existing daily release-sync cron runs a finite detail catch-up (at most
+  25 issues per run, least recently considered first, stopping at the first
+  throttle) for confirmed issues that never got deep metadata. Opening an
+  issue never calls the provider.
 
 ## Client guidance
 
