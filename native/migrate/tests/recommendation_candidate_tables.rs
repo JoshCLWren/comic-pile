@@ -211,6 +211,10 @@ async fn candidate_factors_backfill_round_trips_and_replays_without_duplicates()
     let db = Scratch::create().await;
     let mut client = db.client().await;
     run_migrations(&mut client, &prior).await;
+    // V1 leaves search_path empty at session level. The events owner trigger
+    // uses unqualified names, so seed fixtures with the default path restored,
+    // exactly as the sibling migrate tests do.
+    client.batch_execute("RESET ALL").await.unwrap();
     seed_valid_contexts(&client).await;
     run_migrations(&mut client, &all).await;
 
@@ -405,6 +409,10 @@ async fn assert_malformed_raises(label: &str, candidate_factors: &str) {
     let db = Scratch::create().await;
     let mut client = db.client().await;
     run_migrations(&mut client, &prior).await;
+    // V1 leaves search_path empty at session level. The events owner trigger
+    // uses unqualified names, so seed fixtures with the default path restored,
+    // exactly as the sibling migrate tests do.
+    client.batch_execute("RESET ALL").await.unwrap();
     seed_malformed_context(&client, candidate_factors).await;
 
     let mut runner = refinery::Runner::new(&all);
