@@ -146,10 +146,16 @@ async fn drop_preserves_history_and_rebuilds_event_owner_trigger() {
         .iter()
         .map(|migration| migration.version())
         .collect();
+    // Additive migrations that landed after the drop are pending too; derive
+    // the exact set from the same disk listing instead of pinning one version.
+    let expected: Vec<i32> = all
+        .iter()
+        .filter(|migration| migration.version() >= DROP_SESSIONS)
+        .map(|migration| migration.version())
+        .collect();
     assert_eq!(
-        applied,
-        vec![DROP_SESSIONS],
-        "only the drop migration is pending"
+        applied, expected,
+        "only the drop migration and the migrations after it are pending"
     );
 
     // Every retired object is gone, including indexes that referenced the

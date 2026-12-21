@@ -263,12 +263,30 @@ async fn seed_reconciliations(client: &Client) {
 }
 
 async fn assert_backfill_counts(client: &Client) {
-    assert_eq!(count(client, "issue_duplicate_reconciliation_undo_issues").await, 3);
-    assert_eq!(count(client, "issue_duplicate_reconciliation_moved_events").await, 3);
-    assert_eq!(count(client, "issue_duplicate_reconciliation_moved_mappings").await, 2);
-    assert_eq!(count(client, "issue_duplicate_reconciliation_moved_list_entries").await, 2);
-    assert_eq!(count(client, "issue_duplicate_reconciliation_suppressed_issues").await, 2);
-    assert_eq!(count(client, "issue_duplicate_reconciliation_warnings").await, 2);
+    assert_eq!(
+        count(client, "issue_duplicate_reconciliation_undo_issues").await,
+        3
+    );
+    assert_eq!(
+        count(client, "issue_duplicate_reconciliation_moved_events").await,
+        3
+    );
+    assert_eq!(
+        count(client, "issue_duplicate_reconciliation_moved_mappings").await,
+        2
+    );
+    assert_eq!(
+        count(client, "issue_duplicate_reconciliation_moved_list_entries").await,
+        2
+    );
+    assert_eq!(
+        count(client, "issue_duplicate_reconciliation_suppressed_issues").await,
+        2
+    );
+    assert_eq!(
+        count(client, "issue_duplicate_reconciliation_warnings").await,
+        2
+    );
 }
 
 #[tokio::test]
@@ -281,6 +299,9 @@ async fn duplicate_reconciliation_tables_backfill_round_trip_and_replay() {
     let db = Scratch::create().await;
     let mut client = db.client().await;
     run_migrations(&mut client, &prior).await;
+    // The baseline carries session-level settings (empty search_path, ...),
+    // exactly as the production runner resets after applying them.
+    client.batch_execute("RESET ALL").await.unwrap();
     seed_reconciliations(&client).await;
     run_migrations(&mut client, &all).await;
 
@@ -303,9 +324,19 @@ async fn duplicate_reconciliation_tables_backfill_round_trip_and_replay() {
     assert_eq!(
         undo,
         vec![
-            (765410, "canonical".into(), "read".into(), Some("2026-12-20 20:00:00".into())),
+            (
+                765410,
+                "canonical".into(),
+                "read".into(),
+                Some("2026-12-20 20:00:00".into())
+            ),
             (765411, "duplicate".into(), "unread".into(), None),
-            (765412, "duplicate".into(), "read".into(), Some("2026-12-20 21:30:00".into())),
+            (
+                765412,
+                "duplicate".into(),
+                "read".into(),
+                Some("2026-12-20 21:30:00".into())
+            ),
         ]
     );
 
@@ -398,7 +429,10 @@ async fn duplicate_reconciliation_tables_backfill_round_trip_and_replay() {
         .await
         .unwrap();
     let error = client.batch_execute(backfill_sql()).await.unwrap_err();
-    assert!(error.to_string().contains("normalization refused"), "unexpected error: {error}");
+    assert!(
+        error.to_string().contains("normalization refused"),
+        "unexpected error: {error}"
+    );
     assert_backfill_counts(&client).await;
     client
         .execute(
