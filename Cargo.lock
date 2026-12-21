@@ -262,6 +262,7 @@ dependencies = [
  "postgres-native-tls",
  "refinery",
  "regex",
+ "serde_json",
  "tokio",
  "tokio-postgres",
 ]

@@ -17,8 +17,6 @@ interface ReadingContextPillarProps {
   readingOrders: ReadingOrder[]
   connectedThreads: ConnectedThreadInfo[]
   onRefreshThread: (options?: { forceRefresh?: boolean }) => Promise<void> | void
-  rolledResult: number | null
-  currentDie: number
   readerContext: ReaderContextResponse | null
   isReaderContextLoading: boolean
   readerContextError: string | null
@@ -82,8 +80,6 @@ export function ReadingContextPillar({
   activeRatingThread,
   readingOrders,
   connectedThreads,
-  rolledResult,
-  currentDie,
   readerContext,
   isReaderContextLoading,
   readerContextError,
@@ -190,7 +186,11 @@ export function ReadingContextPillar({
             className="mt-1 font-bold text-[var(--theme-comic-accent)]"
             style={readingContextType('statValue')}
           >
-            {(rolledResult !== null && currentDie !== null) ? `Rolled ${rolledResult} on d${currentDie}` : '—'}
+            {/* Face and die from the one roll result object, never the live
+                die-state that can move while a rating saves (#7626). */}
+            {(activeRatingThread?.last_rolled_result != null && activeRatingThread?.last_rolled_die_size != null)
+              ? `Rolled ${activeRatingThread.last_rolled_result} on d${activeRatingThread.last_rolled_die_size}`
+              : '—'}
           </div>
         </div>
 

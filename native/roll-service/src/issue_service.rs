@@ -464,21 +464,21 @@ struct RollOfferEffects<'a> {
 /// only consulted to decide where a below-threshold rating seats the series; it
 /// never gates the rating itself (#4453).
 ///
-/// Returns the die after the step and the id of the roll event that offered
-/// this exact issue, when one is recorded.
+/// Returns the die after the step, the id of the roll event that offered this
+/// exact issue when one is recorded, and the dice step's event id.
 async fn apply_roll_offer_effects(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
     effects: &RollOfferEffects<'_>,
     placement_is_manual: bool,
-) -> Result<(i32, Option<i32>), ApiError> {
+) -> Result<(i32, Option<i32>, i32), ApiError> {
     // Step the die first: this is the durable dice command, and its returned
     // `die_after` is the die the queue placement below must bound against.
     let dice_key = format!(
         "roll-rating-{}-{}",
         effects.thread_id, effects.idempotency_key
     );
-    let stepped = dice_mutation::persist_in_transaction(
+    let dice = dice_mutation::persist_in_transaction(
         tx,
         user,
         &dice_key,
@@ -488,22 +488,14 @@ async fn apply_roll_offer_effects(
             rating: effects.rating,
         },
     )
-    .await?
-    .die_after;
+    .await?;
+    let stepped = dice.die_after;
 
     // Link the rating back to the roll that offered this exact issue, so the
     // completion can be traced to its offer instead of to any roll of the
     // same series.
-    let offered_by: Option<i32> = tx
-        .query_opt(
-            "SELECT id FROM events
-             WHERE user_id=$1 AND type='roll' AND issue_id=$2
-             ORDER BY timestamp DESC, id DESC LIMIT 1",
-            &[&user.id(), &effects.issue_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.get(0));
+    let offered_by =
+        crate::roll_offer::latest_roll_for_issue(tx, user.id(), effects.issue_id).await?;
 
     // Every queue writer for this reader takes the queue advisory lock before
     // it reads or rewrites positions, so a concurrent move or shuffle cannot
@@ -536,7 +528,7 @@ async fn apply_roll_offer_effects(
         }
     }
 
-    Ok((stepped, offered_by))
+    Ok((stepped, offered_by, dice.event_id))
 }
 
 /// The thread exclusions the next roll applies server-side (issue #3696): the
@@ -671,7 +663,7 @@ async fn insert_rating_snapshot(
     )
     .await
     .map_err(db::query_error)?;
-    Ok(())
+    crate::undo_apply::purge_expired_snapshots(tx, user.id()).await
 }
 
 /// Apply the exact issue action inside an existing owner-serialized transaction.
@@ -868,9 +860,9 @@ pub(crate) async fn persist(
         }
     }
 
-    // Track die_after and source_roll_event_id for roll_offer source
-    let mut die_after: Option<i32> = None;
-    let mut source_roll_event_id: Option<i32> = None;
+    // Track die_after and the durable companion ids for roll_offer source
+    let (mut die_after, mut source_roll_event_id, mut rating_dice_event_id) =
+        (None, None, None);
 
     if alias_changed {
         let new_alias = requested_alias.clone().unwrap_or(None);
@@ -931,10 +923,11 @@ pub(crate) async fn persist(
                 remaining,
                 idempotency_key: &request.idempotency_key,
             };
-            let (stepped, offered_by) =
+            let (stepped, offered_by, dice_event_id) =
                 apply_roll_offer_effects(tx, user, &effects, placement_is_manual).await?;
             die_after = Some(stepped);
             source_roll_event_id = offered_by;
+            rating_dice_event_id = Some(dice_event_id);
         } else if status_changed && remaining > 0 {
             // Direct source: existing logic for reactivating completed series
             tx.execute(
@@ -1003,8 +996,8 @@ pub(crate) async fn persist(
         .query_one(
             "INSERT INTO events
             (user_id,type,timestamp,thread_id,issue_id,issue_number,
-             rating,issues_read,die_after,source_roll_event_id,context)
-         VALUES ($1,$2,NOW(),$3,$4,$5,$6,$7,$8,$9,$10::text::json) RETURNING id",
+             rating,issues_read,die_after,source_roll_event_id,rating_dice_event_id,context)
+         VALUES ($1,$2,NOW(),$3,$4,$5,$6,$7,$8,$9,$10,$11::text::json) RETURNING id",
             &[
                 &user.id(),
                 &event_type,
@@ -1015,6 +1008,7 @@ pub(crate) async fn persist(
                 &issues_read,
                 &die_after,
                 &source_roll_event_id,
+                &rating_dice_event_id,
                 &context.to_string(),
             ],
         )
@@ -1206,18 +1200,15 @@ mod tests {
                           WHEN 10 THEN 101 WHEN 20 THEN 201 WHEN 30 THEN 301
                           WHEN 40 THEN 401 WHEN 60 THEN 601 END
                     WHERE id IN (10,20,30,40,60);
-                   INSERT INTO sessions
-                       (id, user_id, pending_thread_id, pending_issue_id, started_at, start_die)
-                   VALUES (1,1,10,101,'2026-10-01T00:00:00Z',6);
                    INSERT INTO dependencies
                        (id,source_issue_id,target_issue_id,origin,created_at)
                    VALUES (1,102,401,'reader',now());
                    INSERT INTO events (user_id,type,rating,die_after)
                    VALUES (1,'rate',4.5,8);
                    INSERT INTO events
-                       (user_id,type,session_id,selected_thread_id,die,result,
+                       (user_id,type,selected_thread_id,die,result,
                         issue_id,issue_number,context)
-                   VALUES (1,'roll',1,10,6,1,101,'1','{}'::json);"#,
+                   VALUES (1,'roll',10,6,1,101,'1','{}'::json);"#,
             )
             .await
             .expect("seed canonical Roll offer fixture");
@@ -1295,9 +1286,8 @@ mod tests {
         assert!(validate_cards(&IssueCardsRequest { issue_ids: vec![0] }).is_err());
     }
 
-    /// #3230 (review P1): a direct rating with NO reading session row at all
-    /// still writes its undo delta, keyed by user + rating event with
-    /// `session_id IS NULL`, and the writer creates no session row.
+    /// #3230 (review P1): a direct rating with no session storage writes its
+    /// undo delta keyed by user + rating event.
     #[tokio::test]
     async fn direct_rating_without_any_session_writes_event_keyed_undo() {
         let _admin = crate::test_support::required_test_admin_url();
@@ -1326,15 +1316,6 @@ mod tests {
             )
             .await
             .expect("seed sessionless rating fixture");
-        assert_eq!(
-            client
-                .query_one("SELECT COUNT(*) FROM sessions WHERE user_id = 1", &[])
-                .await
-                .unwrap()
-                .get::<_, i64>(0),
-            0,
-            "fixture deliberately has no session row"
-        );
 
         let user = AuthenticatedUser::for_test(1);
         let tx = client.transaction().await.unwrap();
@@ -1345,15 +1326,6 @@ mod tests {
         assert!(result.read_event_created);
         assert_eq!(result.final_rating, Some(4.5));
 
-        assert_eq!(
-            client
-                .query_one("SELECT COUNT(*) FROM sessions WHERE user_id = 1", &[])
-                .await
-                .unwrap()
-                .get::<_, i64>(0),
-            0,
-            "the rating writer must not create a session row"
-        );
         let snapshot = client
             .query_one(
                 "SELECT user_id, event_id, snapshot_kind,
@@ -1427,10 +1399,6 @@ mod tests {
                  VALUES
                      (1, now(), 102, 301, NULL),
                      (2, now(), 101, 401, 'cbl-order:legacy-materialization');
-                 INSERT INTO sessions
-                     (id, user_id, started_at, start_die, pending_thread_id,
-                      pending_issue_id, pending_thread_updated_at, ended_at)
-                 VALUES (1, 1, now(), 6, 10, 101, NULL, NULL);
                  INSERT INTO events
                      (user_id,type,selected_thread_id,die,result,issue_id,
                       issue_number,context,timestamp)
@@ -1837,22 +1805,13 @@ mod tests {
         assert_eq!(linked.get::<_, Option<i32>>(2), Some(offering_roll));
         assert_eq!(linked.get::<_, Option<i32>>(3), Some(6));
         // The completion event retires the pending offer for the exact rated
-        // issue (#3230); the legacy bridge is inert and never written.
+        // issue (#3230).
         let tx = client.transaction().await.unwrap();
         let pending = crate::reading_session_write::event_pending_offer(&tx, user)
             .await
             .unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(pending, None);
-        let bridge = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
 
         // The rating writes the version-two undo delta the Python undo service
         // consumes, so the Roll "Undo rating" action still restores this state.
@@ -1960,23 +1919,13 @@ mod tests {
             queue_positions(&client, &[10, 20, 30, 40]).await,
             vec![1, 2, 3, 4]
         );
-        // The completion event retires the pending offer for every reader;
-        // the legacy bridge is inert and is never written.
+        // The completion event retires the pending offer for every reader.
         let tx = client.transaction().await.unwrap();
         let retired = crate::reading_session_write::event_pending_offer(&tx, user)
             .await
             .unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(retired, None);
-        let bridge = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
         assert_eq!(
             client
                 .query_one(
@@ -2288,8 +2237,8 @@ mod tests {
 
         // #4453: eligibility decides what Roll offers; it never revokes
         // permission to finish the comic that was offered. Reorder the queue,
-        // push this series to the back, block it, snooze it, and drop the
-        // pending session offer, then rate the exact offered issue.
+        // push this series to the back, block it, and record a newer rating
+        // step, then rate the exact offered issue.
         client
             .batch_execute(
                 "UPDATE threads SET queue_position=4 WHERE id=10;
@@ -2297,8 +2246,6 @@ mod tests {
                  UPDATE threads SET queue_position=2 WHERE id=20;
                  UPDATE threads SET queue_position=3 WHERE id=40;
                  UPDATE threads SET is_blocked=true WHERE id=10;
-                 UPDATE sessions SET pending_thread_id=NULL,pending_issue_id=NULL
-                     WHERE id=1;
                  INSERT INTO events
                      (user_id,type,rating,die_after,thread_id)
                      VALUES (1,'rate',4.0,12,10);",
@@ -2435,16 +2382,6 @@ mod tests {
                 .unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(pending, None);
-        // The legacy bridge is inert storage and is never written.
-        let bridge = client
-            .query_one(
-                "SELECT pending_thread_id,pending_issue_id FROM sessions WHERE id=1",
-                &[],
-            )
-            .await
-            .unwrap();
-        assert_eq!(bridge.get::<_, Option<i32>>(0), Some(10));
-        assert_eq!(bridge.get::<_, Option<i32>>(1), Some(101));
     }
 
     #[test]

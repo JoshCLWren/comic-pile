@@ -39,7 +39,6 @@ describe('recovery cache effects (#6159)', () => {
       queryKeys.thread.all,
       queryKeys.dependencies.all,
       queryKeys.readerContext.all,
-      queryKeys.session.all,
       queryKeys.completed.pages(),
       queryKeys.creators.showcase(),
     ]) {
@@ -66,7 +65,6 @@ describe('recovery cache effects (#6159)', () => {
       queryKeys.roll.dieState(),
       queryKeys.roll.eligibleIssueIdsAll(),
       queryKeys.roll.issueCardsAll(),
-      queryKeys.session.snapshotsAll(),
       queryKeys.undo.all,
       queryKeys.activity.all,
       queryKeys.readerStats.all,
@@ -289,6 +287,20 @@ describe('affinity refresh non-blocking', () => {
         (call) => queryKeyOf(call[0])?.[0] === 'affinity',
       )
       expect(affinityCalls, label).toHaveLength(1)
+    }
+  })
+})
+
+describe('creator analytics after a Roll rating (#7630)', () => {
+  it('invalidates every creator query so a saved rating cannot stay stale', async () => {
+    const { client, invalidateQueries } = spiedClient()
+
+    await applyRatedThreadCache(client, { ...thread, last_rating: 4 })
+
+    for (const key of [queryKeys.creator.all, queryKeys.creators.all]) {
+      expect(invalidateQueries).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: key }),
+      )
     }
   })
 })

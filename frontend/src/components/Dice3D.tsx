@@ -1,3 +1,4 @@
+import { advanceIdleHover } from './diceIdleHover'
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
 import { clampHeroCameraDistance } from './diceGeometryPrimitives'
@@ -132,6 +133,7 @@ export default function Dice3D({
   onSettled = null,
   reducedMotion,
   idlePaused = false,
+  idlePointer,
   onPreviewFace = null,
 }: Dice3DProps & { resources?: typeof browserDiceResources }) {
   const [showArtFallback, setShowArtFallback] = useState(false)
@@ -174,6 +176,7 @@ export default function Dice3D({
   const restPositionRef = useRef<RotationVector>({ x: 0, y: 0, z: 0 })
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)
+  const idleHoverRef = useRef({ progress: 0, x: 0, y: 0 })
   const idlePausedRef = useRef(idlePaused)
   const reducedMotionRef = useRef(reducedMotion ?? prefersReducedMotionFallback())
   const faceArtSignature = serializeDiceFaceArt(faceArt)
@@ -743,9 +746,10 @@ export default function Dice3D({
         // time and the d2 flips continuously (#7233).
         const { x, y, z } = currentMesh.rotation
         const motion = idleMotionRef.current ?? (idleMotionRef.current = { base: { x, y, z }, elapsed: 0, seed: idleSeedRef.current })
-        motion.elapsed += frameElapsedMs
+        const hover = advanceIdleHover(idleHoverRef.current, idlePointer?.current ?? null, frameElapsedMs)
+        motion.elapsed += frameElapsedMs * hover.speed
         const raw = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
-        const pose = unwrapEulerNear(raw, { x, y, z })
+        const pose = unwrapEulerNear({ x: raw.x + hover.tiltX, y: raw.y + hover.tiltY, z: raw.z }, { x, y, z })
         currentMesh.rotation.set(pose.x, pose.y, pose.z)
         if (camera) frameIdleInStage(currentMesh, camera, viewportSizeRef.current)
       }
@@ -810,7 +814,7 @@ export default function Dice3D({
       }
     };
     // A new spin token or motion preference restarts the loop with fresh clocks.
-  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, launch, reducedMotion, idlePaused])
+  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, launch, reducedMotion, idlePaused, idlePointer])
 
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes. An

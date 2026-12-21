@@ -11,8 +11,8 @@
 //!
 //! The surviving correction path is
 //! `POST /api/v2/undo/snapshots/{snapshot_id}/restore`
-//! (`sessionless::undo_snapshot`), which never reads or writes a
-//! reading-session row and records its undo event with `session_id = NULL`.
+//! (`sessionless::undo_snapshot`), which never touches session storage and
+//! records an owner/action-scoped undo event.
 
 #![forbid(unsafe_code)]
 
@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 pub(crate) mod sessionless;
 
-const SNAPSHOT_SQL: &str = "SELECT id, event_id, thread_states, session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
+const SNAPSHOT_SQL: &str = "SELECT id, event_id, public.snapshot_thread_states_json(id) AS thread_states, public.snapshot_session_state_json(id) AS session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
 const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW() ORDER BY created_at DESC, id DESC LIMIT 1";
 
 const SNAPSHOT_VERSION: i32 = 2;
@@ -45,6 +45,28 @@ const DELETED_ISSUES_KEY: &str = "deleted_issues";
 // read unprefixed names, so undo never restored queue order or blocked flags.
 const QUEUE_CHANGES_KEY: &str = "_queue_changes";
 const BLOCKED_CHANGES_KEY: &str = "_blocked_changes";
+
+/// Delete one owner's expired undo evidence.
+///
+/// #7588: undo reads only unexpired deltas (`SNAPSHOT_SQL`,
+/// `LATEST_DELTA_SQL`), so every expired row is dead weight. Both snapshot
+/// writers call this in the same transaction as their insert, which keeps each
+/// owner's share of the table bounded without a cron job. The owner-scoped
+/// range scan is served by `ix_snapshots_user_expiry` (U1797230178); rows for
+/// other readers are never touched, and same-user writes are already
+/// serialized by the reader advisory lock.
+pub(crate) async fn purge_expired_snapshots(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "DELETE FROM snapshots WHERE user_id = $1 AND expires_at < NOW()",
+        &[&user_id],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
 
 fn snapshot_not_found() -> ApiError {
     ApiError::with_status(StatusCode::NOT_FOUND, "Snapshot not found".to_string())
@@ -354,8 +376,8 @@ const TARGET_EVENT_SQL: &str =
 
 /// Record an owner-scoped undo event with the restored die step (#5380).
 ///
-/// The event is never session-bound (`session_id = NULL`): corrections are
-/// keyed by the event/operation they reverse, not by a reading session.
+/// Corrections are keyed by the event/operation they reverse, not by any
+/// reading-session linkage.
 ///
 /// Mirrors Python `UndoSnapshotRepository.create_undo_event`: the undone
 /// event's references are preserved, `die` records the post-action step being
@@ -414,9 +436,9 @@ async fn record_undo_event(
     // die recorded by this undo.
     tx.execute(
         "INSERT INTO events
-            (user_id, session_id, type, timestamp, thread_id, selected_thread_id,
+            (user_id, type, timestamp, thread_id, selected_thread_id,
              die, die_after, rating, issue_id, issue_number, context)
-         VALUES ($1, NULL, 'undo', clock_timestamp(), $2, $3, $4, $5, $6, $7, $8, $9::text::json)",
+         VALUES ($1, 'undo', clock_timestamp(), $2, $3, $4, $5, $6, $7, $8, $9::text::json)",
         &[
             &user_id,
             &read_target(0),
