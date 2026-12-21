@@ -1,6 +1,8 @@
 """Exercise the inline Factory Board jobs without GitHub credentials or network."""
 import base64
+import contextlib
 from datetime import datetime, timedelta, UTC
+import io
 import json
 import os
 from pathlib import Path
@@ -85,8 +87,21 @@ class BoardPublicationTests(unittest.TestCase):
         self.assertEqual(rows[10]["title"], title)
         line = next(line for line in body.splitlines() if "[#10 " in line)
         self.assertEqual(line.count("|"), 10)
-        self.assertIn("&#124; &#64;owner &#91;tab&#93;", line)
+        self.assertIn("&#124; &#64;\u200bowner &#91;tab&#93;", line)
         self.assertNotIn("@owner", line)
+
+    def test_table_text_breaks_mentions_with_a_zero_width_space_after_the_at_sign(self):
+        """An encoded at sign gets a zero-width space so GitHub cannot make a live mention."""
+        title = "Ping @owner and @team"
+        fixture = {"title": title, "url": "https://example.test/pr", "headRefOid": "f" * 40,
+                   "mergeStateStatus": "CLEAN", "statusCheckRollup": []}
+        rows, body = self.render_rows([{**fixture, "number": 30}], {}, with_body=True)
+        self.assertEqual(rows[30]["title"], title)
+        line = next(line for line in body.splitlines() if "[#30 " in line)
+        self.assertIn("&#64;\u200bowner", line)
+        self.assertIn("&#64;\u200bteam", line)
+        self.assertNotIn("@owner", line)
+        self.assertNotIn("&#64;owner", line)
 
     def test_only_newer_attempt_replaces_a_cancelled_check(self):
         """A superseding same-workflow attempt wins; real and ambiguous failures stay visible."""
@@ -149,7 +164,35 @@ class BoardPublicationTests(unittest.TestCase):
         self.assertIn("&& github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", guard)
         self.assertNotIn("uses: actions/checkout", PUBLISH)
 
-    def publish(self, current, denied=False):
+    def test_publish_step_uses_pr_rebase_token_and_render_does_not(self):
+        """Only the publish step uses the approved secret; the render job keeps the default token."""
+        self.assertEqual(WORKFLOW.count("secrets.PR_REBASE_TOKEN"), 1)
+        self.assertIn("GH_TOKEN: ${{ secrets.PR_REBASE_TOKEN }}", PUBLISH)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", RENDER)
+        self.assertNotIn("secrets.PR_REBASE_TOKEN", RENDER)
+
+    def test_empty_publish_secret_fails_clearly_before_any_request(self):
+        """An empty PR_REBASE_TOKEN stops the publish with a clear message and no API call."""
+        encoded = base64.b64encode(b"# Factory Board").decode()
+
+        def fail(cmd, **kwargs):
+            self.fail("publisher must not call GitHub with an empty token")
+
+        for token in ("", "   "):
+            with self.subTest(token=token), patch.dict(os.environ, BOARD64=encoded, GH_TOKEN=token), patch("subprocess.run", fail):
+                with self.assertRaisesRegex(SystemExit, "PR_REBASE_TOKEN secret is empty"):
+                    exec(inline(PUBLISH), {})
+
+    def test_publish_never_prints_the_secret(self):
+        """A successful publish never echoes the token value."""
+        token = "secret-sentinel-value"
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            requests = self.publish("", token=token)
+        self.assertEqual(len(requests), 2)
+        self.assertNotIn(token, output.getvalue())
+
+    def publish(self, current, denied=False, token="test-token"):
         """Run the real publisher against a fixture discussion; return its requests."""
         requests = []
 
@@ -165,7 +208,7 @@ class BoardPublicationTests(unittest.TestCase):
             return CompletedProcess(cmd, 0, json.dumps({"data": data}), "")
 
         encoded = base64.b64encode(b"# Factory Board").decode()
-        with patch.dict(os.environ, BOARD64=encoded), patch("subprocess.run", graphql):
+        with patch.dict(os.environ, BOARD64=encoded, GH_TOKEN=token), patch("subprocess.run", graphql):
             try:
                 exec(inline(PUBLISH), {})
             except SystemExit as stop:
