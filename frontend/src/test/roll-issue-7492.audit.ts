@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Page, Request as PlaywrightRequest } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
 
@@ -9,21 +9,30 @@ const offers = [
   { threadId: 2, issueId: 20, title: 'Void Rivals', issueNumber: '3', result: 2 },
 ]
 
-/** Sample the actual visible result at request start, not later at route interception/response. */
+/** Sample the visible result at request start and retain every action's marks. */
 async function instrumentPoolReads(page: Page): Promise<void> {
   await page.addInitScript((path) => {
-    const sample = (url: string) => {
-      if (new URL(url, location.href).pathname !== path) return
+    let action = 0
+    document.addEventListener('click', ({ target }) => {
+      if (!(target instanceof Element) ||
+        !target.closest('[data-testid="main-die-3d"], [data-testid="reroll-offer"]')) return
+      action += 1
+      performance.mark(`pool-gesture:${action}`)
+    }, { capture: true })
+
+    const sample = (url: string, method: string) => {
+      if (method.toUpperCase() !== 'GET' || new URL(url, location.href).pathname !== path) return
       const headings = document.querySelectorAll<HTMLElement>(
         '[data-testid="roll-rate-stage"] [data-testid="comic-header-title"]',
       )
       const visible = Array.from(headings).find((heading) => heading.getClientRects().length > 0 &&
         !heading.closest('[hidden], [inert]') && getComputedStyle(heading).visibility === 'visible')
-      performance.mark('pool-read', { detail: visible?.textContent ?? null })
+      performance.mark(`pool-read:${action}`, { detail: visible?.textContent ?? null })
     }
     const fetch = window.fetch.bind(window)
     window.fetch = (input, init) => {
-      sample(input instanceof Request ? input.url : String(input))
+      const request = input instanceof Request ? input : null
+      sample(request?.url ?? String(input), init?.method ?? request?.method ?? 'GET')
       return fetch(input, init)
     }
     const open = XMLHttpRequest.prototype.open
@@ -32,15 +41,48 @@ async function instrumentPoolReads(page: Page): Promise<void> {
       ...args: [method: string, url: string | URL, async?: boolean, username?: string | null, password?: string | null]
     ) {
       const [method, url] = args
-      this.addEventListener('loadstart', () => sample(String(url)), { once: true })
+      this.addEventListener('loadstart', () => sample(String(url), method), { once: true })
       return open.call(this, method, url, args[2] ?? true, args[3], args[4])
     }
   }, POOL)
 }
 
+/** Wait for the reveal's animation-frame refresh and any work it schedules at completion. */
+async function settlePoolReads(page: Page, pending: Set<PlaywrightRequest>): Promise<void> {
+  for (let round = 0; round < 2; round += 1) {
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    }))
+    await expect.poll(() => pending.size, { message: 'eligibility responses completed' }).toBe(0)
+  }
+}
+
+function trackPoolReads(page: Page): Set<PlaywrightRequest> {
+  const pending = new Set<PlaywrightRequest>()
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname === POOL) pending.add(request)
+  })
+  page.on('requestfinished', (request) => pending.delete(request))
+  page.on('requestfailed', (request) => pending.delete(request))
+  return pending
+}
+
+async function poolReadsByAction(page: Page, action: number): Promise<string[]> {
+  return page.evaluate((current) =>
+    performance.getEntriesByName(`pool-read:${current}`)
+      .map((entry) => entry instanceof PerformanceMark ? String(entry.detail ?? '') : ''),
+  action)
+}
+
+function expectPoolReadBudget(observed: string[], title: string): void {
+  expect(observed.length, `eligibility request count for ${title}`).toBeLessThanOrEqual(1)
+  for (const atStart of observed) expect(atStart).toContain(title)
+}
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test(`#7492 the roll and reroll reveal before any pool read at ${viewport.width}px`, async ({ page }) => {
     await instrumentPoolReads(page)
+    const pending = trackPoolReads(page)
     let offerCount = 0
     await page.route('**/api/v2/roll/offer', async (route) => {
       if (route.request().method() === 'POST') {
@@ -52,8 +94,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await openRollPage(page, viewport, { value: 6 }, { offers })
     const die = page.getByTestId('main-die-3d')
     await expect(die).toBeEnabled()
-    // Positive control: the real initial read traveled through the instrumentation.
-    expect(await page.evaluate(() => performance.getEntriesByName('pool-read').length)).toBeGreaterThan(0)
+    // A real initial read proves the probe, without forcing a read after either offer.
+    expect(await poolReadsByAction(page, 0)).not.toHaveLength(0)
+    await settlePoolReads(page, pending)
 
     let poolGate: Promise<void> = Promise.resolve()
     await page.route('**/api/v2/roll/eligible-issue-ids*', async (route) => {
@@ -64,25 +107,53 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     for (const [index, offer] of offers.entries()) {
       let release!: () => void
       poolGate = new Promise<void>((resolve) => { release = resolve })
-      await page.evaluate(() => performance.clearMarks('pool-read'))
       try {
         await (index === 0 ? die : result.getByTestId('reroll-offer')).click()
         const heading = result.getByTestId('comic-header-title').first()
         await expect(heading).toBeVisible({ timeout: 15000 })
         await expect(heading).toContainText(offer.title, { timeout: 15000 })
-        // Still holding EVERY eligibility response: the matching result is usable without any of them.
+        // Still holding every eligibility response: the new result is usable without any of them.
         await expect(result.locator('#rating-input')).toBeEnabled()
         expect(offerCount).toBe(index + 1)
+        const elapsed = await page.evaluate((action) =>
+          performance.measure(`pool-reveal:${action}`, `pool-gesture:${action}`).duration,
+        index + 1)
+        expect(elapsed).toBeGreaterThanOrEqual(DELAY_MS)
       } finally {
         release()
       }
-      // Include work scheduled by the reveal or by completion of the optional pool refresh.
-      await page.waitForLoadState('networkidle')
-      const observed = await page.evaluate(() =>
-        performance.getEntriesByName('pool-read').map((entry) => entry instanceof PerformanceMark ? String(entry.detail ?? '') : ''),
-      )
-      expect(observed.length).toBeLessThanOrEqual(1)
-      for (const atStart of observed) expect(atStart).toContain(offer.title)
+      await settlePoolReads(page, pending)
+    }
+    // Check both actions at the end: a late first-roll read is never erased before the reroll.
+    for (const [index, offer] of offers.entries()) {
+      expectPoolReadBudget(await poolReadsByAction(page, index + 1), offer.title)
     }
   })
 }
+
+test('#7492 observer rejects a delayed duplicate after the first response', async ({ page }) => {
+  await instrumentPoolReads(page)
+  const pending = trackPoolReads(page)
+  await page.route('**/audit-7492-observer-control', (route) => route.fulfill({
+    contentType: 'text/html',
+    body: '<button data-testid="main-die-3d">Roll</button>' +
+      '<section data-testid="roll-rate-stage"><h1 data-testid="comic-header-title">Control</h1></section>',
+  }))
+  await page.route('**/api/v2/roll/eligible-issue-ids', (route) => route.fulfill({ json: {} }))
+  await page.goto('/audit-7492-observer-control')
+  await page.getByTestId('main-die-3d').click()
+  await page.evaluate(async (path) => { await (await fetch(path)).json() }, POOL)
+  const beforeDuplicate = await poolReadsByAction(page, 1)
+  expect(beforeDuplicate).toEqual(['Control'])
+  expectPoolReadBudget(beforeDuplicate, 'Control')
+
+  // Dispatch a second read after a completed response and a new frame, not as part of the initial burst.
+  await page.evaluate(async (path) => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    await (await fetch(path)).json()
+  }, POOL)
+  await settlePoolReads(page, pending)
+  const afterDuplicate = await poolReadsByAction(page, 1)
+  expect(afterDuplicate).toEqual(['Control', 'Control'])
+  expect(() => expectPoolReadBudget(afterDuplicate, 'Control')).toThrow('eligibility request count')
+})

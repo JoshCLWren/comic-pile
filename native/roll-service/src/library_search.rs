@@ -248,8 +248,20 @@ pub async fn search(
     // Fetch one extra row so a non-null continuation token is proven, not
     // guessed. The reader never sees the extra row.
     let fetch_limit = filters.limit + 1;
-    let connection = db::checkout(&state).await?;
-    let rows = connection
+    let mut connection = db::checkout(&state).await?;
+    // The planner prices this search far above its real cost, so PostgreSQL
+    // would JIT-compile it on every request: about 1.1s of a 15ms page on a
+    // production-sized library (#7729). `SET LOCAL` keeps the setting inside
+    // this read transaction, so it never reaches the pooled connection.
+    let transaction = connection
+        .transaction()
+        .await
+        .map_err(db::query_error)?;
+    transaction
+        .batch_execute("SET LOCAL jit = off")
+        .await
+        .map_err(db::query_error)?;
+    let rows = transaction
         .query(
             &*SEARCH_SQL,
             &[
@@ -265,6 +277,7 @@ pub async fn search(
         )
         .await
         .map_err(db::query_error)?;
+    transaction.commit().await.map_err(db::query_error)?;
 
     let has_more = rows.len() > filters.limit as usize;
     let items: Vec<LibrarySearchItem> = rows
