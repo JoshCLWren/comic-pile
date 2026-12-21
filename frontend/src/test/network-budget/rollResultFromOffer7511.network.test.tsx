@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { setAccessToken } from '../../services/api'
 import { writeRollSnoozes } from '../../services/api-roll'
 import { renderAppAtRoute } from './appNetworkHarness'
@@ -22,6 +22,15 @@ beforeEach(() => {
 
 const OFFER = 'POST /api/v2/roll/offer'
 const COVER = 'https://comicvine.example/covers/saga-5.jpg'
+
+/** The reads the rendered result starts; the test leaves every one hanging. */
+const RESULT_READS = [
+  'GET /api/v2/comicvine/issues/401/identity x1',
+  'GET /api/v2/issues/401/affinity x1',
+  'GET /api/v2/issues/401/comicvine x1',
+  'GET /api/v2/roll/eligible-issue-ids x1',
+  'GET /api/v2/tags/effective/issues/401 x1',
+]
 
 const card = (issueId: number, threadId: number, title: string, issueNumber: string) => ({
   issue_id: issueId, thread_id: threadId, thread_title: title, issue_number: issueNumber,
@@ -89,29 +98,34 @@ test('the full result screen renders from the offer while every other route hang
 
   hang.on = true
   const click = app.ledger.mark()
-  await app.perform('roll the dice', () => {
+  app.ledger.beginAction('roll the dice')
+  // Drain only the click itself. The landing still runs on the fallback clock
+  // in jsdom (no WebGL), so the result cannot have rendered yet and the offer
+  // is the only request the click can have produced.
+  await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
   })
-  // The landing plays on the fallback clock in jsdom (no WebGL), so wait for
-  // the rendered result rather than for a quiet event loop. The request count
-  // is read in the same check that first sees the result.
-  let beforeResult = -1
-  await waitFor(() => {
-    expect(screen.getByTestId('roll-result-reason')).toBeInTheDocument()
-    if (beforeResult < 0) beforeResult = app.ledger.since(click).length
-  }, { timeout: 8000 })
 
   // Exactly one request between the click and the rendered result.
+  const beforeResult = app.ledger.since(click).length
+  expect(app.rows(app.ledger.since(click).slice(0, beforeResult))).toEqual([`${OFFER} x1`])
+
+  // The result commits before the passive effects that start its issue reads,
+  // and the pool read rides a rAF, so how many rows exist in the first poll
+  // that sees the result is scheduling-dependent (#7511 flake on #7619): CI
+  // received the pool read alone. Wait for the rendered result and the exact
+  // post-result request set together instead of capturing a count mid-burst;
+  // every route but the offer hangs, so nothing after that set can arrive
+  // until the assertions below have run.
+  await waitFor(() => {
+    expect(screen.getByTestId('roll-result-reason')).toBeInTheDocument()
+    expect(app.rows(app.ledger.since(click).slice(beforeResult))).toEqual(RESULT_READS)
+  }, { timeout: 8000 })
+
+  // After it shows: one pool read and the lazy issue reads, all hanging.
   const window = app.ledger.since(click)
   expect(app.rows(window.slice(0, beforeResult))).toEqual([`${OFFER} x1`])
-  // After it shows: one pool read and the lazy issue reads, all hanging.
-  expect(app.rows(window.slice(beforeResult))).toEqual([
-    'GET /api/v2/comicvine/issues/401/identity x1',
-    'GET /api/v2/issues/401/affinity x1',
-    'GET /api/v2/issues/401/comicvine x1',
-    'GET /api/v2/roll/eligible-issue-ids x1',
-    'GET /api/v2/tags/effective/issues/401 x1',
-  ])
+  expect(app.rows(window.slice(beforeResult))).toEqual(RESULT_READS)
   expect(app.ledger.unhandled()).toEqual([])
 
   // Phone and desktop layouts place the comic pillar in different regions.
