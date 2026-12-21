@@ -11,8 +11,8 @@
 --   a partial unique index, so each source row has at most one evidence row.
 --   #7642 to #7644 only add their own copy and trigger.
 -- * Typed columns hold the known keys. `method` merges into `match_method`.
---   Digit strings in id columns become bigint. A JSON number in a text
---   column becomes its text.
+--   Digit strings in id columns become bigint. A JSON number or boolean in
+--   a text column becomes its text.
 -- * `mapping_evidence_repairs` holds what a typed column cannot hold, so
 --   nothing is lost. `repair_tag` is one of:
 --     - the JSON key of a one-off repair note (`repair`, `precedence_*`,
@@ -32,6 +32,19 @@
 -- `unparsed`, and the user's write never fails. The backfill below is strict:
 -- it RAISEs if any copied value does not fit, so no deploy loses data
 -- silently.
+--
+-- Typed columns follow the measured production shapes (read-only preflight,
+-- 2026-12-21, RECEIPT-63: 28,213 source rows, all object documents, 28,080
+-- copyable and 133 RAISE on the first head). read_via_reprint held TEXT in 36
+-- rows (one reprint collection title, not a flag), so its column is TEXT.
+-- restores_declared_run held an INTEGER in 24 rows (one id, not a flag), so
+-- its column is BIGINT. Each of the 21 unknown key/type pairs the preflight
+-- counted has a column, typed from the counted JSON type (string -> TEXT,
+-- boolean -> BOOLEAN, number -> NUMERIC). The strict backfill below still
+-- RAISEs on a value that fits no column. The column type plus
+-- `mapping_evidence_parse` pin each shape; no value CHECK is added because a
+-- CHECK that rejected a future value would make the trigger refuse a user's
+-- write, which the dual-write contract forbids.
 
 CREATE TABLE public.mapping_evidence (
     id BIGSERIAL PRIMARY KEY,
@@ -69,11 +82,33 @@ CREATE TABLE public.mapping_evidence (
     content_hash TEXT,
     locg_logical_id TEXT,
     series_external_id TEXT,
-    read_via_reprint BOOLEAN,
+    read_via_reprint TEXT,
     reason TEXT,
     prior_pointer BIGINT,
-    restores_declared_run BOOLEAN,
+    restores_declared_run BIGINT,
     "position" INTEGER,
+    -- Unknown keys measured in production, one column per key/type pair.
+    verified TEXT,
+    approved_by_user BOOLEAN,
+    "number" TEXT,
+    source_url TEXT,
+    user_confirmed_read_date TEXT,
+    work TEXT,
+    corrected_at TEXT,
+    verified_from TEXT,
+    verified_external_issue_url TEXT,
+    note TEXT,
+    edition TEXT,
+    external_issue_id TEXT,
+    verified_on TEXT,
+    url TEXT,
+    owner_repair TEXT,
+    checked_at TEXT,
+    local_issue_label TEXT,
+    "date" TEXT,
+    prior_status_6517 TEXT,
+    provider_issue_number TEXT,
+    provider_volume_id NUMERIC,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT ck_mapping_evidence_one_source CHECK (
@@ -148,11 +183,32 @@ LANGUAGE sql IMMUTABLE AS $$
         WHEN 'content_hash' THEN 'text'
         WHEN 'locg_logical_id' THEN 'text'
         WHEN 'series_external_id' THEN 'text'
-        WHEN 'read_via_reprint' THEN 'bool'
+        WHEN 'read_via_reprint' THEN 'text'
         WHEN 'reason' THEN 'text'
         WHEN 'prior_pointer' THEN 'bigint'
-        WHEN 'restores_declared_run' THEN 'bool'
+        WHEN 'restores_declared_run' THEN 'bigint'
         WHEN 'position' THEN 'int'
+        WHEN 'verified' THEN 'text'
+        WHEN 'approved_by_user' THEN 'bool'
+        WHEN 'number' THEN 'text'
+        WHEN 'source_url' THEN 'text'
+        WHEN 'user_confirmed_read_date' THEN 'text'
+        WHEN 'work' THEN 'text'
+        WHEN 'corrected_at' THEN 'text'
+        WHEN 'verified_from' THEN 'text'
+        WHEN 'verified_external_issue_url' THEN 'text'
+        WHEN 'note' THEN 'text'
+        WHEN 'edition' THEN 'text'
+        WHEN 'external_issue_id' THEN 'text'
+        WHEN 'verified_on' THEN 'text'
+        WHEN 'url' THEN 'text'
+        WHEN 'owner_repair' THEN 'text'
+        WHEN 'checked_at' THEN 'text'
+        WHEN 'local_issue_label' THEN 'text'
+        WHEN 'date' THEN 'text'
+        WHEN 'prior_status_6517' THEN 'text'
+        WHEN 'provider_issue_number' THEN 'text'
+        WHEN 'provider_volume_id' THEN 'numeric'
     END
 $$;
 
@@ -257,11 +313,32 @@ BEGIN
         content_hash = public.mapping_evidence_parse('text', doc -> 'content_hash'),
         locg_logical_id = public.mapping_evidence_parse('text', doc -> 'locg_logical_id'),
         series_external_id = public.mapping_evidence_parse('text', doc -> 'series_external_id'),
-        read_via_reprint = public.mapping_evidence_parse('bool', doc -> 'read_via_reprint')::BOOLEAN,
+        read_via_reprint = public.mapping_evidence_parse('text', doc -> 'read_via_reprint'),
         reason = public.mapping_evidence_parse('text', doc -> 'reason'),
         prior_pointer = public.mapping_evidence_parse('bigint', doc -> 'prior_pointer')::BIGINT,
-        restores_declared_run = public.mapping_evidence_parse('bool', doc -> 'restores_declared_run')::BOOLEAN,
+        restores_declared_run = public.mapping_evidence_parse('bigint', doc -> 'restores_declared_run')::BIGINT,
         "position" = public.mapping_evidence_parse('int', doc -> 'position')::INTEGER,
+        verified = public.mapping_evidence_parse('text', doc -> 'verified'),
+        approved_by_user = public.mapping_evidence_parse('bool', doc -> 'approved_by_user')::BOOLEAN,
+        "number" = public.mapping_evidence_parse('text', doc -> 'number'),
+        source_url = public.mapping_evidence_parse('text', doc -> 'source_url'),
+        user_confirmed_read_date = public.mapping_evidence_parse('text', doc -> 'user_confirmed_read_date'),
+        work = public.mapping_evidence_parse('text', doc -> 'work'),
+        corrected_at = public.mapping_evidence_parse('text', doc -> 'corrected_at'),
+        verified_from = public.mapping_evidence_parse('text', doc -> 'verified_from'),
+        verified_external_issue_url = public.mapping_evidence_parse('text', doc -> 'verified_external_issue_url'),
+        note = public.mapping_evidence_parse('text', doc -> 'note'),
+        edition = public.mapping_evidence_parse('text', doc -> 'edition'),
+        external_issue_id = public.mapping_evidence_parse('text', doc -> 'external_issue_id'),
+        verified_on = public.mapping_evidence_parse('text', doc -> 'verified_on'),
+        url = public.mapping_evidence_parse('text', doc -> 'url'),
+        owner_repair = public.mapping_evidence_parse('text', doc -> 'owner_repair'),
+        checked_at = public.mapping_evidence_parse('text', doc -> 'checked_at'),
+        local_issue_label = public.mapping_evidence_parse('text', doc -> 'local_issue_label'),
+        "date" = public.mapping_evidence_parse('text', doc -> 'date'),
+        prior_status_6517 = public.mapping_evidence_parse('text', doc -> 'prior_status_6517'),
+        provider_issue_number = public.mapping_evidence_parse('text', doc -> 'provider_issue_number'),
+        provider_volume_id = public.mapping_evidence_parse('numeric', doc -> 'provider_volume_id')::NUMERIC,
         updated_at = NOW()
     WHERE id = p_evidence_id;
 
@@ -346,6 +423,29 @@ BEGIN
             'prior_pointer', e.prior_pointer,
             'restores_declared_run', e.restores_declared_run,
             'position', e."position"
+        )
+        || jsonb_build_object(
+            'verified', e.verified,
+            'approved_by_user', e.approved_by_user,
+            'number', e."number",
+            'source_url', e.source_url,
+            'user_confirmed_read_date', e.user_confirmed_read_date,
+            'work', e.work,
+            'corrected_at', e.corrected_at,
+            'verified_from', e.verified_from,
+            'verified_external_issue_url', e.verified_external_issue_url,
+            'note', e.note,
+            'edition', e.edition,
+            'external_issue_id', e.external_issue_id,
+            'verified_on', e.verified_on,
+            'url', e.url,
+            'owner_repair', e.owner_repair,
+            'checked_at', e.checked_at,
+            'local_issue_label', e.local_issue_label,
+            'date', e."date",
+            'prior_status_6517', e.prior_status_6517,
+            'provider_issue_number', e.provider_issue_number,
+            'provider_volume_id', e.provider_volume_id
         )) AS doc
         FROM public.mapping_evidence e
         WHERE e.id = p_evidence_id
