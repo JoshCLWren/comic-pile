@@ -336,6 +336,15 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .filter(|migration| migration.version() != BACKFILL && migration.version() < DROP_SESSIONS)
         .cloned()
         .collect();
+    // The full set runs after `prior`, so everything outside it is pending:
+    // the backfill itself plus every migration at or after the dependent
+    // session-storage drop. Derive that from the same directory listing instead
+    // of pinning a list that a later migration renumbers/extends.
+    let pending: Vec<i32> = migrations
+        .iter()
+        .map(|(version, _, _)| *version)
+        .filter(|version| *version == BACKFILL || *version >= DROP_SESSIONS)
+        .collect();
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
@@ -384,15 +393,9 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .iter()
         .map(|migration| migration.version())
         .collect();
-    // The backfill plus everything still pending after it: the dependent
-    // session-storage drop and any additive tail migration that landed later
-    // on disk. Deriving the set keeps exact equality without pinning a list.
-    let mut pending = vec![BACKFILL];
-    pending.extend(versions_after(DROP_SESSIONS - 1));
     assert_eq!(
         applied, pending,
-        "only the backfill and the migrations at or after the dependent \
-         session-storage drop may apply"
+        "only the backfill and migrations at or after the drop may apply"
     );
 
     // The recheck saw the committed writer event: no backfill event for the

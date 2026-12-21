@@ -63,6 +63,8 @@ pub struct RollOfferResponse {
     pub resolving_face: usize,
     /// One-based direct comic face of the final comic.
     pub direct_face: usize,
+    // not-pagination: legacy Roll offer display field kept for wire
+    // compatibility; it is not a list page position.
     pub offset: i32,
     pub snoozed_count: i32,
     #[schema(required)]
@@ -565,6 +567,8 @@ pub struct UnsnoozeResponse {
     pub queue_position: i32,
     pub die_size: i32,
     pub result: i32,
+    // not-pagination: legacy Roll offer display field kept for wire
+    // compatibility; it is not a list page position.
     pub offset: i32,
     #[schema(required)]
     pub issue_id: Option<i32>,
