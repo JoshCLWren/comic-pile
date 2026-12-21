@@ -1,6 +1,6 @@
 //! Project the same membership and order as a source adoption commit.
 
-use super::{db, ApiError, HashMap, HashSet, Value};
+use super::{db, ApiError, HashMap, HashSet};
 use crate::option_inputs::{ReadingEntry, ReadingList};
 
 pub(super) struct SourceUpdate {
@@ -16,7 +16,10 @@ impl SourceUpdate {
     ) -> Result<Option<Self>, ApiError> {
         let row = tx
             .query_opt(
-                "SELECT sl.custom_cbl_list_id, sl.selections_json -> 'adopted_issue_ids'
+                "SELECT sl.custom_cbl_list_id, COALESCE((
+                     SELECT array_agg(d.issue_id ORDER BY d.ordinal)
+                     FROM cbl_source_link_adopted_issues d WHERE d.link_id = sl.id
+                 ), '{}'::integer[])
                  FROM custom_cbl_source_links sl
                  JOIN custom_cbl_lists l ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
                  WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2",
@@ -25,13 +28,10 @@ impl SourceUpdate {
             .await
             .map_err(db::query_error)?;
         row.map(|row| {
-            let adopted: Option<Value> = row.try_get(1).map_err(db::query_error)?;
-            let previous_ids = adopted
-                .as_ref()
-                .and_then(Value::as_array)
+            let previous_ids: HashSet<i32> = row
+                .try_get::<_, Vec<i32>>(1)
+                .map_err(db::query_error)?
                 .into_iter()
-                .flatten()
-                .filter_map(|id| i32::try_from(id.as_i64()?).ok())
                 .collect();
             Ok(Self {
                 list_id: row.try_get(0).map_err(db::query_error)?,

@@ -315,12 +315,17 @@ pub(super) async fn replay_cbl_adoption_receipt(
     // so an exact retry still reports the stable list instead of zero.
     let link = tx
         .run_query_opt(
-            "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json,
-                    sl.overlap_decisions_json, l.name
+            concat!(
+                "SELECT sl.custom_cbl_list_id, sl.list_version, ",
+                include_str!("../source_link_selections_text.sql"),
+                ", ",
+                include_str!("../source_link_overlap_text.sql"),
+                ", l.name
              FROM custom_cbl_source_links sl
              JOIN custom_cbl_lists l
                ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
-             WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2",
+             WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2"
+            ),
             &[&user_id, &list_id],
         )
         .await
@@ -349,10 +354,10 @@ pub(super) async fn replay_cbl_adoption_receipt(
     // is the canonical identity, so its list name is authoritative.
     response.name = link.get(4);
     if response.selections.is_none() {
-        response.selections = link.get(2);
+        response.selections = parse_json_text(link.get(2));
     }
     if response.overlap_decisions.is_none() {
-        response.overlap_decisions = link.get(3);
+        response.overlap_decisions = parse_json_text(link.get(3));
     }
     Ok(Some(response))
 }

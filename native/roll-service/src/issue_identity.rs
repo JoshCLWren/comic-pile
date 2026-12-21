@@ -88,7 +88,9 @@ pub use self::owned_fallback::*;
 
 mod adoption_provenance;
 mod batch;
+mod source_link_decisions;
 use batch::materialize_adoption_entries_tx;
+use source_link_decisions::*;
 
 fn guard_fact_for_thread(
     entry: &serde_json::Map<String, JsonValue>,
