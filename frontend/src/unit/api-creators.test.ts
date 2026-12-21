@@ -128,6 +128,26 @@ describe('creatorsApi', () => {
     })
   })
 
+  describe('getShowcase', () => {
+    it('sends the reader timezone with the first page and page tokens', async () => {
+      client.get.mockResolvedValue({ scenes: [], fallback: { issues: [] } })
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
+      await creatorsApi.getShowcase()
+      await creatorsApi.getShowcase({ pageToken: 'v1.7.2' })
+
+      expect(client.get).toHaveBeenCalledWith('/v2/creators/showcase', {
+        headers: { 'X-Reader-Timezone': timezone },
+        skipAuthRedirect: true,
+      })
+      expect(client.get).toHaveBeenCalledWith('/v2/creators/showcase', {
+        params: { page_token: 'v1.7.2' },
+        headers: { 'X-Reader-Timezone': timezone },
+        skipAuthRedirect: true,
+      })
+    })
+  })
+
   describe('getList', () => {
     it('requests creator list with skipAuthRedirect: true', async () => {
       client.get.mockResolvedValue(LIST_RESPONSE)

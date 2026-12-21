@@ -31,6 +31,18 @@ pub(super) fn issue_tie_key(seed: u32, issue_id: i64) -> u64 {
     shuffle_key(seed, &format!("issue:{issue_id}"))
 }
 
+/// First-page seed for one reader on one reader-local day (#7517): SHA-256 of
+/// `"{user_id}:{local_date}"`, first four bytes big-endian. The same reader and
+/// day always repeat the exhibition across requests and reloads; a new day or
+/// another reader reorders it. A page token still carries its own seed, so
+/// paging never crosses exhibitions.
+pub(super) fn daily_seed(user_id: i32, local_date: &str) -> u32 {
+    let digest = Sha256::digest(format!("{user_id}:{local_date}").as_bytes());
+    let mut bytes = [0u8; 4];
+    bytes.copy_from_slice(&digest[..4]);
+    u32::from_be_bytes(bytes)
+}
+
 /// Order every pool's rated issues for one seed (#7224): personal rating stays
 /// primary, so a lower-rated issue never outranks a higher-rated usable one.
 /// Equal ratings break on the seeded tie key, then issue id for collisions.
@@ -157,6 +169,22 @@ mod tests {
             distinct.len() > 1,
             "different seeds reorder creators: {}",
             distinct.len()
+        );
+    }
+
+    #[test]
+    fn daily_seed_repeats_one_reader_day_and_varies_by_day_or_reader() {
+        let day = daily_seed(7, "2026-12-20");
+        assert_eq!(day, daily_seed(7, "2026-12-20"), "same reader and day repeat");
+        assert_ne!(
+            day,
+            daily_seed(7, "2026-12-21"),
+            "the next reader day reorders"
+        );
+        assert_ne!(
+            day,
+            daily_seed(8, "2026-12-20"),
+            "another reader reorders"
         );
     }
 
