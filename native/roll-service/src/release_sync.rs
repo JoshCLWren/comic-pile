@@ -663,6 +663,8 @@ async fn fetch_volume_issues(
         return Err("COMICVINE_API_KEY is required".to_string());
     }
     let mut rows = Vec::new();
+    // not-pagination: ComicVine's own issues API is offset-paged; this loop
+    // drains provider pages, it is not a local list endpoint.
     let mut offset = 0_usize;
     let mut expected_total: Option<usize> = None;
     loop {
@@ -835,9 +837,10 @@ async fn extend_adopted_issues_to_subscribed_lists(
 
             if !appended.is_empty() {
                 appended_any = true;
-                // #6509: backfill legacy (source-linked, unlinked) lists BEFORE
-                // the append INSERT so the fingerprint covers pre-release
-                // entries only; released issues never enter the definition.
+                // #7111: link legacy (source-linked, unlinked) lists to their
+                // catalog definition. Identity comes from the catalog authored
+                // sequence, so released appends never enter it; a list with no
+                // personal entries yet still stays unlinked.
                 for list_id in &appended_lists {
                     let link = tx
                         .query_opt(
@@ -2235,14 +2238,15 @@ mod tests {
         assert_eq!((entry_count, issue_count), (3, 3));
     }
 
-    /// #6509: release backfill fingerprints PRE-append entries only.
-    /// List with 1 entry + 2 released -> definition holds the 1 authored
-    /// entry; empty list -> no definition at all.
+    /// #7111: release backfill links by the catalog authored sequence.
+    /// List with 1 entry + 2 released -> definition holds the 1 catalog
+    /// entry; empty list -> no definition at all (the link call runs before
+    /// the append, and an empty personal list stays unlinked).
     #[tokio::test]
     async fn release_append_backfills_shared_definition_link_6509() {
         let _guard = DB_LOCK.lock().await;
         let state = test_state().await;
-        let link_sql = "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (387450, 'repo', 'rev-3874', NOW(), NOW(), NOW()); INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES (387451, 387450, 'DC/Test/3874.cbl', 'Sync Source', 3, 'h-3874', 'rev-3874', TRUE, NOW(), NOW()); INSERT INTO custom_cbl_source_links (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at) VALUES (3874, 387451, 387430, 'rev-3874', 'h-3874', NOW(), NOW());";
+        let link_sql = "INSERT INTO cbl_sources (id, repository, revision_sha, synced_at, created_at, updated_at) VALUES (387450, 'repo', 'rev-3874', NOW(), NOW(), NOW()); INSERT INTO cbl_source_lists (id, source_id, source_path, name, declared_issue_count, content_hash, revision_sha, active, created_at, updated_at) VALUES (387451, 387450, 'DC/Test/3874.cbl', 'Sync Source', 3, 'h-3874', 'rev-3874', TRUE, NOW(), NOW()); INSERT INTO cbl_source_entries (id, list_id, \"position\", series_name, issue_number, volume_year, publication_year, external_series_identity_id, external_issue_identity_id, created_at) VALUES (387452, 387451, 0, 'List sync', '1', 2024, 2024, 387410, 387411, NOW()); INSERT INTO custom_cbl_source_links (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha, source_content_hash, created_at, updated_at) VALUES (3874, 387451, 387430, 'rev-3874', 'h-3874', NOW(), NOW());";
         async fn count(conn: &deadpool_postgres::Client, sql: &str, list: Option<i32>) -> i64 {
             match list {
                 Some(v) => conn.query_one(sql, &[&v]).await.expect("count").get(0),

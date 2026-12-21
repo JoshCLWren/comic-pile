@@ -1,3 +1,4 @@
+import { advanceIdleHover } from './diceIdleHover'
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
 import { clampHeroCameraDistance } from './diceGeometryPrimitives'
@@ -18,7 +19,7 @@ import {
 import type { Dice3DProps, DiceLaunchContext, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
-import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
+import { getProjectedCenterOffsetPx, getProjectedSolidOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
 import {
   getIdleRotation,
   hashIdleSeed,
@@ -91,6 +92,31 @@ function restPositionOf(mesh: THREE.Mesh | null): RotationVector {
   return { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z }
 }
 
+/**
+ * Keep the idle die's projected bounds centred in the renderer viewport.
+ *
+ * The settled presentation applies this optically by translating the canvas,
+ * but the idle tour rotates the mesh about its rest origin, so on short phone
+ * canvases the projected solid drifts toward the bottom edge and can clip
+ * (#6045). Correct the projection through the camera instead: the mesh's rest
+ * position and the throw's contact floor stay untouched.
+ */
+function frameIdleInStage(
+  mesh: THREE.Mesh,
+  camera: THREE.PerspectiveCamera,
+  viewport: { w: number; h: number },
+): void {
+  const offset = getProjectedSolidOffsetPx(mesh, camera, viewport.w, viewport.h)
+  if (!Number.isFinite(offset.y)) return
+  const distance = Math.max(0.001, camera.position.z - mesh.position.z)
+  // SAFETY: three.js PerspectiveCamera always exposes fov; the local THREE
+  // declarations omit it, so this narrows to the real r170 surface.
+  const fov = (camera as THREE.PerspectiveCamera & { fov: number }).fov
+  const worldPerPixel = (2 * Math.tan((fov * Math.PI) / 360) * distance) / Math.max(1, viewport.h)
+  // Ease toward the centred projection; the measured bounds feed back next frame.
+  camera.position.y += offset.y * worldPerPixel * 0.25
+}
+
 export default function Dice3D({
   resources = browserDiceResources, sides = 6,
   value = 1,
@@ -107,6 +133,7 @@ export default function Dice3D({
   onSettled = null,
   reducedMotion,
   idlePaused = false,
+  idlePointer,
   onPreviewFace = null,
 }: Dice3DProps & { resources?: typeof browserDiceResources }) {
   const [showArtFallback, setShowArtFallback] = useState(false)
@@ -149,6 +176,7 @@ export default function Dice3D({
   const restPositionRef = useRef<RotationVector>({ x: 0, y: 0, z: 0 })
   const settledTokenRef = useRef<number | null>(null)
   const hiddenRef = useRef(false)
+  const idleHoverRef = useRef({ progress: 0, x: 0, y: 0 })
   const idlePausedRef = useRef(idlePaused)
   const reducedMotionRef = useRef(reducedMotion ?? prefersReducedMotionFallback())
   const faceArtSignature = serializeDiceFaceArt(faceArt)
@@ -469,6 +497,11 @@ export default function Dice3D({
       // Ease the hero camera to a new denomination's framing; the initial
       // mount already set the exact distance, so this only affects switches (#6965).
       const camera = cameraRef.current
+      // The idle framing offset is presentation-only; every other phase keeps
+      // the camera on the stage axis.
+      if (camera && (phaseRef.current !== 'idle' || isRollingRef.current || spin != null)) {
+        camera.position.y = 0
+      }
       if (camera && !reduced && !lockMotion) {
         camera.position.z = lerp(camera.position.z, clampHeroCameraDistance(cameraDistanceRef.current), 0.12)
       }
@@ -713,10 +746,12 @@ export default function Dice3D({
         // time and the d2 flips continuously (#7233).
         const { x, y, z } = currentMesh.rotation
         const motion = idleMotionRef.current ?? (idleMotionRef.current = { base: { x, y, z }, elapsed: 0, seed: idleSeedRef.current })
-        motion.elapsed += frameElapsedMs
+        const hover = advanceIdleHover(idleHoverRef.current, idlePointer?.current ?? null, frameElapsedMs)
+        motion.elapsed += frameElapsedMs * hover.speed
         const raw = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
-        const pose = unwrapEulerNear(raw, { x, y, z })
+        const pose = unwrapEulerNear({ x: raw.x + hover.tiltX, y: raw.y + hover.tiltY, z: raw.z }, { x, y, z })
         currentMesh.rotation.set(pose.x, pose.y, pose.z)
+        if (camera) frameIdleInStage(currentMesh, camera, viewportSizeRef.current)
       }
       if (phaseRef.current !== 'idle') { idleMotionRef.current = null }
 
@@ -779,7 +814,7 @@ export default function Dice3D({
       }
     };
     // A new spin token or motion preference restarts the loop with fresh clocks.
-  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, launch, reducedMotion, idlePaused])
+  }, [freeze, lockMotion, isRolling, sides, spin, spinToken, launch, reducedMotion, idlePaused, idlePointer])
 
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes. An

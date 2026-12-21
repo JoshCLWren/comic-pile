@@ -432,7 +432,7 @@ test('Roll reading boundaries follow the exact Reading List id from a comic', as
   await gotoRollPage(page)
   await page.locator('#main-die-3d').click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 20_000 })
-  await page.getByTestId('reading-boundaries-button').click()
+  await page.getByTestId('reading-order-button').click()
   const links = page.getByTestId('reading-order-reference-link')
   await expect(links).toHaveCount(2)
   expect(await links.allTextContents()).toEqual([name, name])

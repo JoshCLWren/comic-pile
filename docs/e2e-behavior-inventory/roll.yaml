@@ -245,3 +245,12 @@ behaviors:
     status: covered
     specs: ["issue-7414-throw-bounce.spec.ts"]
     mobile: "At the 390x844 phone stage size the pixel silhouette shows the strike and the rebound, stays inside the stage on every frame and returns to its resting position."
+
+  # Make the existing reroll action disclose its snooze before it runs (#7493).
+  - id: ROLL-035
+    area: roll
+    behavior: "The rated Roll offer shows Snooze & roll again and explains that the series stays out of rolls until tomorrow before the reader takes the action."
+    priority: P1
+    status: covered
+    specs: ["issue-7493-snooze-copy.spec.ts"]
+    mobile: "At 390x844 the action and its explanation fit in the viewport together. Desktop evidence uses 1440x900."

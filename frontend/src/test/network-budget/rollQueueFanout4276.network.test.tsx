@@ -420,13 +420,28 @@ describe('#4276 Roll and Queue request budget', () => {
 
     expect(app.rows().filter(row => row.includes('/affinity'))).toEqual(['GET /api/v2/issues/401/affinity x1'])
     const rate = app.ledger.mark()
+    // #7506: the rating starts empty and Save stays disabled until a pick, so
+    // the rate write needs an explicit reader pick first (3.0 is the value this
+    // flow used before the empty start).
+    fireEvent.change(screen.getByRole('slider', { name: /rating from 0.5 to 5.0/i }), {
+      target: { value: '3' },
+    })
     await app.perform('mark read and save', () => {
       fireEvent.click(screen.getByRole('button', { name: /mark read/i }))
     })
     await app.settle()
     const rateRows = app.rows(app.ledger.since(rate))
+    // No eligible-issue-ids row here is the spec-compliant outcome (#7492 as
+    // narrowed): at most one pool fetch per roll, and only after the result is
+    // visible; zero is correct when the response already carries a fresh pool
+    // version (#7496 v1 spec, #7501 owns that version). The rating hook still
+    // refreshes the canonical pool key on the app query client, and the
+    // committed-pool projection withholds any read fetched before that write;
+    // this harness mounts the app on its own QueryClient, so the row that used
+    // to appear here was the snooze-variant key remount #7492 removed, not a
+    // freshness guarantee. Keep the row set pinned as-is rather than adding a
+    // fetch just to satisfy a count.
     expect(rateRows).toEqual([
-      'GET /api/v2/roll/eligible-issue-ids?snoozed=44 x1',
       'GET /api/v2/roll/tagFilters x1',
       'GET /api/v2/tags?search=physical x1',
       'PATCH /api/v2/issues/401 x1',
@@ -434,11 +449,14 @@ describe('#4276 Roll and Queue request budget', () => {
     ])
     expect(rateRows.some((row) => row.startsWith('GET /api/v2/threads'))).toBe(false)
     expectNoForbiddenRows(rateRows)
-    expect(totalResponseBytes(app.ledger.since(rate))).toBe(595)
+    // Measured response bytes for those four rows: the spec-justified removal
+    // of the 112-byte eligible read lowers the budget from 595 to 483, and
+    // every remaining row stays pinned exactly.
+    expect(totalResponseBytes(app.ledger.since(rate))).toBe(483)
 
     const roll = app.ledger.mark()
     await app.perform('roll the dice', () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ }))
     })
     await app.settle()
     expect(app.rows(app.ledger.since(roll))).toEqual(['POST /api/v2/roll/offer x1'])

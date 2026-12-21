@@ -245,6 +245,19 @@ export function moveEntryRelativeToEntry(
 }
 
 /**
+ * Split an issue search into lowercase tokens.
+ *
+ * A leading '#' is a separator, not content, so "Exiles #53" and "Exiles 53"
+ * ask for the same thing (#7631).
+ */
+function issueSearchTokens(query: string): string[] {
+  return query
+    .split(/\s+/)
+    .map((token) => token.replace(/^#+/, '').toLocaleLowerCase())
+    .filter(Boolean)
+}
+
+/**
  * Match the entries a list author can see. Skipped entries are omitted from the
  * editor's displayed sequence, so search only returns the entries that render.
  * The returned `index` stays the full-array draft index so move/reorder
@@ -254,10 +267,11 @@ export function findMatchedEntries(entries: CustomCBLEntry[], query: string): { 
   const normalized = query.trim()
   const position = Number(normalized)
   const positionMatchEnabled = Number.isSafeInteger(position)
+  const tokens = issueSearchTokens(normalized)
   return entries.flatMap((entry, index) => {
     if (entry.skipped) return []
-    const label = `${entry.series_name} #${entry.issue_number}`
-    const matches = !normalized || (positionMatchEnabled && position === index + 1) || label.toLocaleLowerCase().includes(normalized.toLocaleLowerCase())
+    const searchable = `${entry.series_name} ${entry.issue_number}`.toLocaleLowerCase()
+    const matches = !normalized || (positionMatchEnabled && position === index + 1) || tokens.every((token) => searchable.includes(token))
     return matches ? [{ entry, index }] : []
   })
 }
