@@ -35,6 +35,12 @@
 -- shape, or a series mapping with no external_identities row is refused below
 -- and the migration RAISEs before copying anything.
 --
+-- Deleted references (#7648 production repair): an issue or thread id in a
+-- receipt can name a row that a reader deleted after the commit. Every child
+-- FK is ON DELETE CASCADE, so had these tables existed, that delete would have
+-- removed the child row. The copy therefore skips such ids and RAISEs a NOTICE
+-- with their count. The JSON column stays complete, so nothing is lost.
+--
 -- Backfill: set-based INSERT ... SELECT ... ON CONFLICT DO NOTHING, so a replay
 -- copies nothing twice. Each list keeps its JSON order in `position`/`ordinal`.
 --
@@ -190,6 +196,8 @@ DECLARE
     invalid_cbl_position_elements bigint;
     invalid_cbl_overlap_lists bigint;
     invalid_cbl_overlap_elements bigint;
+    deleted_issue_elements bigint;
+    deleted_cover_elements bigint;
 BEGIN
     -- A JSON null payload carries nothing to copy, exactly like SQL NULL.
     SELECT count(*) INTO invalid_receipts
@@ -505,6 +513,55 @@ BEGIN
             'idempotency receipt normalization refused: % cbl overlap_decisions elements do not match the pinned {overlap_id, choice} shape; nothing was copied',
             invalid_cbl_overlap_elements;
     END IF;
+
+    -- Counted, not refused: these ids name deleted rows (see the header).
+    SELECT count(*) INTO deleted_issue_elements
+    FROM public.catalog_commit_receipts AS r
+    CROSS JOIN LATERAL (VALUES
+        (r.response_json -> 'confirmed_issue_ids'),
+        (r.response_json -> 'already_confirmed_issue_ids'),
+        (r.response_json -> 'needs_review_issue_ids'),
+        (r.response_json -> 'hydration_queued_issue_ids')
+    ) AS lists(payload)
+    CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(lists.payload) = 'array'
+             THEN lists.payload ELSE '[]'::json END
+    ) AS element(value)
+    WHERE r.response_json IS NOT NULL
+      AND json_typeof(r.response_json) = 'object'
+      AND NOT EXISTS (
+          SELECT 1 FROM public.issues AS i
+          WHERE i.id = (element.value #>> '{}')::integer
+      );
+
+    IF deleted_issue_elements > 0 THEN
+        RAISE NOTICE
+            'idempotency receipt normalization skipped % issue id elements that name deleted issues',
+            deleted_issue_elements;
+    END IF;
+
+    SELECT count(*) INTO deleted_cover_elements
+    FROM public.catalog_commit_receipts AS r
+    CROSS JOIN LATERAL json_array_elements(
+        CASE WHEN json_typeof(r.response_json -> 'cover_outcomes') = 'array'
+             THEN r.response_json -> 'cover_outcomes' ELSE '[]'::json END
+    ) AS element(value)
+    WHERE r.response_json IS NOT NULL
+      AND json_typeof(r.response_json) = 'object'
+      AND (
+          (element.value ->> 'issue_id' IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM public.issues AS i
+              WHERE i.id = (element.value ->> 'issue_id')::integer))
+          OR (element.value ->> 'thread_id' IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM public.threads AS t
+              WHERE t.id = (element.value ->> 'thread_id')::integer))
+      );
+
+    IF deleted_cover_elements > 0 THEN
+        RAISE NOTICE
+            'idempotency receipt normalization skipped % cover_outcomes elements that name a deleted issue or thread',
+            deleted_cover_elements;
+    END IF;
 END;
 $$;
 
@@ -553,6 +610,10 @@ CROSS JOIN LATERAL json_array_elements(
 ) WITH ORDINALITY AS element(value, ordinality)
 WHERE r.response_json IS NOT NULL
   AND json_typeof(r.response_json) = 'object'
+  AND EXISTS (
+      SELECT 1 FROM public.issues AS i
+      WHERE i.id = (element.value #>> '{}')::integer
+  )
 ON CONFLICT (receipt_id, outcome, position) DO NOTHING;
 
 INSERT INTO public.catalog_commit_receipt_covers (
@@ -579,6 +640,12 @@ CROSS JOIN LATERAL json_array_elements(
 ) WITH ORDINALITY AS element(value, ordinality)
 WHERE r.response_json IS NOT NULL
   AND json_typeof(r.response_json) = 'object'
+  AND (element.value ->> 'issue_id' IS NULL OR EXISTS (
+      SELECT 1 FROM public.issues AS i
+      WHERE i.id = (element.value ->> 'issue_id')::integer))
+  AND (element.value ->> 'thread_id' IS NULL OR EXISTS (
+      SELECT 1 FROM public.threads AS t
+      WHERE t.id = (element.value ->> 'thread_id')::integer))
 ON CONFLICT (receipt_id, position) DO NOTHING;
 
 INSERT INTO public.catalog_commit_receipt_refused_rows (
