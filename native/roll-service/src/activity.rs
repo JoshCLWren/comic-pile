@@ -56,11 +56,11 @@
 //! ## Ownership
 //!
 //! Ownership is `events.user_id`. Migration `c44050000001` attributed every
-//! historical session-linked row from `sessions.user_id`, and the
-//! `trg_assign_event_owner` trigger attributes every new row (including legacy
-//! session writers that pass only `session_id`). Rows left with a NULL owner are
-//! the ones that migration deliberately quarantined because their references
-//! disagree; owner-scoped history must never return them.
+//! historical row, and the `trg_assign_event_owner` trigger attributes every
+//! new row from its owned references (thread, issue, selected thread or
+//! source roll event). Rows left with a NULL owner are the ones that migration
+//! deliberately quarantined because their references disagree; owner-scoped
+//! history must never return them.
 
 use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
 use axum::{
@@ -906,8 +906,8 @@ mod tests {
 
     /// The November 8, 2026 production sequence for user 1 (America/Chicago
     /// 09:42–10:01, stored as UTC), including the timestamp-inverted
-    /// snooze/roll pairs and the two-row rating. Legacy Roll offers are written
-    /// with only `session_id`, so the ownership trigger attributes them.
+    /// snooze/roll pairs and the two-row rating. Roll offers carry only their
+    /// owned issue reference, so the ownership trigger attributes them.
     /// User 2 owns interleaved activity that must never appear for user 1.
     const PRODUCTION_SEQUENCE: &str = r#"
         INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
@@ -923,15 +923,13 @@ mod tests {
                (25301, 3469, '7', 'unread', now(), 1),
                (52329, 8417, '2', 'read', now(), 1),
                (90001, 9001, '1', 'unread', now(), 1);
-        INSERT INTO sessions (id, user_id, start_die) VALUES (1018133, 1, 6);
-        INSERT INTO sessions (id, user_id, start_die) VALUES (2000001, 2, 6);
-        INSERT INTO events (id, type, timestamp, session_id, selected_thread_id, die,
+        INSERT INTO events (id, type, timestamp, selected_thread_id, die,
                             result, issue_id, issue_number, context)
-        VALUES (1050511, 'roll', '2026-11-08 15:42:35.028+00', 1018133, 3153, 6, 2,
+        VALUES (1050511, 'roll', '2026-11-08 15:42:35.028+00', 3153, 6, 2,
                 1121330, '4', '{"roll_offer_key":"roll-offer-a1","snoozed_thread_id":null}'),
-               (1050513, 'roll', '2026-11-08 15:46:25.467+00', 1018133, 3469, 8, 5,
+               (1050513, 'roll', '2026-11-08 15:46:25.467+00', 3469, 8, 5,
                 25301, '7', '{"roll_offer_key":"roll-offer-b2","snoozed_thread_id":3153}'),
-               (1050515, 'roll', '2026-11-08 15:46:34.066+00', 1018133, 8417, 10, 7,
+               (1050515, 'roll', '2026-11-08 15:46:34.066+00', 8417, 10, 7,
                 52329, '2', '{"roll_offer_key":"roll-offer-c3","snoozed_thread_id":3469}');
         INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, context)
         VALUES (1050512, 'snooze', '2026-11-08 15:46:25.515+00', 1, 6, 8, 3153,
@@ -946,9 +944,9 @@ mod tests {
                             rating, context)
         VALUES (1050516, 'rate', '2026-11-08 16:01:54.440+00', 1, 10, 8, 8417, 52329, 4.5,
                 '{"dice_command_key":"roll-rating-8417-rate-key-1"}');
-        INSERT INTO events (id, type, timestamp, session_id, selected_thread_id, die,
+        INSERT INTO events (id, type, timestamp, selected_thread_id, die,
                             result, issue_id, issue_number, context)
-        VALUES (1050518, 'roll', '2026-11-08 15:46:30.000+00', 2000001, 9001, 6, 1,
+        VALUES (1050518, 'roll', '2026-11-08 15:46:30.000+00', 9001, 6, 1,
                 90001, '1', '{"roll_offer_key":"roll-offer-b2"}');
         INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, context)
         VALUES (1050519, 'snooze', '2026-11-08 15:46:30.100+00', 2, 6, 8, 9001,
@@ -1179,12 +1177,11 @@ mod tests {
 
     #[tokio::test]
     async fn activity_items_do_not_expose_session_id() {
-        // #4350 bridge retirement: the response shape carries no session_id
-        // even for legacy events stamped with one, and reads create no row.
+        // The response shape carries no session_id, and reads create no rows.
         let (state, _db) = seeded_state(PRODUCTION_SEQUENCE).await;
         let conn = db::checkout(&state).await.expect("test connection");
         let before = conn
-            .query_one("SELECT count(*)::int FROM sessions", &[])
+            .query_one("SELECT count(*)::int FROM events", &[])
             .await
             .unwrap()
             .get::<_, i32>(0);
@@ -1195,7 +1192,7 @@ mod tests {
             assert!(value.get("session_id").is_none(), "{value}");
         }
         let after = conn
-            .query_one("SELECT count(*)::int FROM sessions", &[])
+            .query_one("SELECT count(*)::int FROM events", &[])
             .await
             .unwrap()
             .get::<_, i32>(0);
@@ -1308,7 +1305,6 @@ mod tests {
         let (state, _db) = seeded_state(
             r#"
             INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
-            INSERT INTO sessions (id, user_id, start_die) VALUES (1, 1, 6), (2, 2, 6);
             INSERT INTO threads
                 (id, user_id, title, issues_remaining, status,
                  queue_position, total_issues, reading_progress)

@@ -73,7 +73,6 @@ export async function invalidateReadingEligibility(
     queryKeys.dependencies.all,
     queryKeys.readerContext.all,
     includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers(),
-    queryKeys.session.all,
     queryKeys.activity.all,
   ]
   await client.cancelQueries({
@@ -109,7 +108,6 @@ export async function invalidateReadingEligibility(
     // Reader context includes neighboring issues' statuses and rating counts.
     client.invalidateQueries({ queryKey: queryKeys.readerContext.all }),
     client.invalidateQueries({ queryKey: includeAuthoringLists ? queryKeys.customCBLs.all : queryKeys.customCBLs.readers() }),
-    client.invalidateQueries({ queryKey: queryKeys.session.all }),
     // Reading/rating actions emit logical history entries surfaced by the
     // owner-scoped Activity (History) view.
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),

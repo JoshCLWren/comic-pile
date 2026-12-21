@@ -197,11 +197,10 @@ or session-initialization route: `GET /api/v2/roll/bootstrap` and
 `POST /api/v2/readingSessions` were retired by #4299 (see
 [RUST_ROLL_BOOTSTRAP_CONTRACT.md](RUST_ROLL_BOOTSTRAP_CONTRACT.md)) and return
 the Rust JSON 404. The Roll page reads `GET /api/v2/roll/die-state`,
-`GET /api/v2/roll/eligible-issue-ids` and `POST /api/v2/issues/cards`; a Roll
-write that needs a reading session initializes one itself server-side (#6497),
-so no client calls a session-initialization endpoint. Durable `ReadingSession`
-history remains server-side; the read-only `GET /api/v2/readingSessions`
-reads were retired by #5886. The Roll pool takes the
+`GET /api/v2/roll/eligible-issue-ids` and `POST /api/v2/issues/cards`; Roll
+pending state and reading mode are event-derived, so no client or server
+session object is initialized. Durable reading history is the owner-scoped
+`events` stream; `GET /api/v2/readingSessions` was retired by #5886. The Roll pool takes the
 first `die` eligible series after excluding this browser's temporary snoozes,
 replenishing from deeper eligible queue ranks (#6029).
 
@@ -231,7 +230,7 @@ The Vercel entrypoint reads `RUST_ROLL_DATABASE_URL` or `DATABASE_URL`,
 SQLAlchemy URL prefixes. Both paths share the bounded pool/timeout settings.
 
 `CORS_ORIGINS` and `SESSION_GAP_HOURS` are not read by the current native
-configuration. The reading-session gap is fixed by `SessionPolicy::default()`.
+configuration; reading-session storage was retired by #5886.
 The dice ladder is `[2, 4, 6, 8, 10, 12, 20]`, with d6 as the default. A native
 Roll rating at or above the reader's liked threshold steps the die down and moves
 the series to the front. The threshold is a per-reader preference
