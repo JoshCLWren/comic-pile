@@ -42,7 +42,7 @@ function SeriesGroupDrilldown({
       </p>
       <ul className="mt-2 space-y-2">
         {issues.map((row) => (
-          <IssueRow key={row.issue_id} row={row} showRating card={cardsByIssue.get(row.issue_id)} />
+          <IssueRow key={row.issue_id} row={row} showRating status="read" card={cardsByIssue.get(row.issue_id)} />
         ))}
       </ul>
       {hasMore && (

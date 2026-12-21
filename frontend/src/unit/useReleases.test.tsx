@@ -24,12 +24,12 @@ function release(overrides: Partial<Release> = {}): Release {
   } as Release
 }
 
-function pageOf(items: Release[], total: number, nextCursor: string | null = null) {
+function pageOf(items: Release[], total: number, offset = 0) {
   return {
     releases: items,
     total,
     limit: RELEASES_PAGE_SIZE,
-    next_cursor: nextCursor,
+    offset,
   }
 }
 
@@ -50,49 +50,64 @@ beforeEach(() => {
 })
 
 describe('releasesQueryOptions', () => {
-  it('builds the canonical releases list key with the cursor in pageParam', () => {
+  it('builds the canonical releases list key with the offset in pageParam', () => {
     const options = releasesQueryOptions()
 
     expect(options.queryKey).toEqual(queryKeys.releases.list({ pageSize: RELEASES_PAGE_SIZE }))
-    expect(options.initialPageParam).toBeNull()
+    expect(options.initialPageParam).toBe(0)
   })
 
-  it('continues from the server next_cursor', () => {
+  it('derives the next offset from the loaded count while items remain', () => {
     const options = releasesQueryOptions()
 
     expect(
-      options.getNextPageParam(pageOf([release({ id: 1 })], 2, 'cursor-1')),
-    ).toBe('cursor-1')
+      options.getNextPageParam(pageOf([release({ id: 1 })], 2, 0), [
+        pageOf([release({ id: 1 })], 2, 0),
+      ]),
+    ).toBe(1)
   })
 
-  it('stops paging when the server returns no next_cursor', () => {
+  it('stops paging once the loaded count reaches the total', () => {
     const options = releasesQueryOptions()
 
     expect(
-      options.getNextPageParam(pageOf([release({ id: 1 })], 1)),
+      options.getNextPageParam(pageOf([release({ id: 1 })], 1, 0), [
+        pageOf([release({ id: 1 })], 1, 0),
+      ]),
+    ).toBeUndefined()
+  })
+
+  it('stops paging when the ledger returns an empty page for the next offset', () => {
+    const options = releasesQueryOptions()
+
+    expect(
+      options.getNextPageParam(pageOf([], 5, 1), [
+        pageOf([release({ id: 1 })], 5, 0),
+        pageOf([], 5, 1),
+      ]),
     ).toBeUndefined()
   })
 })
 
 describe('useReleases', () => {
-  it('loads the first bounded page and reports no more pages without a next_cursor', async () => {
-    mockedList.mockResolvedValue(pageOf([release({ id: 1 })], 1))
+  it('loads the first bounded page and reports no more pages when total is reached', async () => {
+    mockedList.mockResolvedValue(pageOf([release({ id: 1 })], 1, 0))
 
     const { result } = renderWithClient(() => useReleases())
 
     await waitFor(() => expect(result.current.releases).toHaveLength(1))
-    expect(mockedList).toHaveBeenCalledWith(RELEASES_PAGE_SIZE, null)
+    expect(mockedList).toHaveBeenCalledWith(RELEASES_PAGE_SIZE, 0)
     expect(result.current.total).toBe(1)
     expect(result.current.isPending).toBe(false)
     expect(result.current.isError).toBe(false)
     expect(result.current.hasMore).toBe(false)
   })
 
-  it('appends older releases through loadMore using the server next_cursor', async () => {
+  it('appends older releases through loadMore using the loaded count as offset', async () => {
     mockedList
-      .mockResolvedValueOnce(pageOf([release({ id: 2, title: 'Newest release' })], 2, 'cursor-1'))
+      .mockResolvedValueOnce(pageOf([release({ id: 2, title: 'Newest release' })], 2, 0))
       .mockResolvedValueOnce(
-        pageOf([release({ id: 1, title: 'Older release' })], 2),
+        pageOf([release({ id: 1, title: 'Older release' })], 2, 1),
       )
 
     const { result } = renderWithClient(() => useReleases())
@@ -105,17 +120,17 @@ describe('useReleases', () => {
     })
 
     await waitFor(() => expect(result.current.releases).toHaveLength(2))
-    expect(mockedList).toHaveBeenNthCalledWith(1, RELEASES_PAGE_SIZE, null)
-    expect(mockedList).toHaveBeenNthCalledWith(2, RELEASES_PAGE_SIZE, 'cursor-1')
+    expect(mockedList).toHaveBeenNthCalledWith(1, RELEASES_PAGE_SIZE, 0)
+    expect(mockedList).toHaveBeenNthCalledWith(2, RELEASES_PAGE_SIZE, 1)
     expect(result.current.hasMore).toBe(false)
   })
 
-  it('retries the exact failed cursor without restarting loaded history', async () => {
+  it('retries the exact failed offset without restarting loaded history', async () => {
     mockedList
-      .mockResolvedValueOnce(pageOf([release({ id: 2, title: 'Newest release' })], 2, 'cursor-1'))
+      .mockResolvedValueOnce(pageOf([release({ id: 2, title: 'Newest release' })], 2, 0))
       .mockRejectedValueOnce(new Error('older page unavailable'))
       .mockResolvedValueOnce(
-        pageOf([release({ id: 1, title: 'Recovered older release' })], 2),
+        pageOf([release({ id: 1, title: 'Recovered older release' })], 2, 1),
       )
 
     const { result } = renderWithClient(() => useReleases())
@@ -133,14 +148,14 @@ describe('useReleases', () => {
     })
 
     await waitFor(() => expect(result.current.releases).toHaveLength(2))
-    expect(mockedList).toHaveBeenNthCalledWith(2, RELEASES_PAGE_SIZE, 'cursor-1')
-    expect(mockedList).toHaveBeenNthCalledWith(3, RELEASES_PAGE_SIZE, 'cursor-1')
+    expect(mockedList).toHaveBeenNthCalledWith(2, RELEASES_PAGE_SIZE, 1)
+    expect(mockedList).toHaveBeenNthCalledWith(3, RELEASES_PAGE_SIZE, 1)
   })
 
   it('retries the first page through retry when nothing has loaded', async () => {
     mockedList
       .mockRejectedValueOnce(new Error('release API unavailable'))
-      .mockResolvedValueOnce(pageOf([], 0))
+      .mockResolvedValueOnce(pageOf([], 0, 0))
 
     const { result } = renderWithClient(() => useReleases())
 
@@ -151,7 +166,7 @@ describe('useReleases', () => {
     })
 
     await waitFor(() => expect(mockedList).toHaveBeenCalledTimes(2))
-    expect(mockedList).toHaveBeenNthCalledWith(2, RELEASES_PAGE_SIZE, null)
+    expect(mockedList).toHaveBeenNthCalledWith(2, RELEASES_PAGE_SIZE, 0)
   })
 
   it('normalizes non-Error failures to the safe fallback message', async () => {
@@ -164,7 +179,7 @@ describe('useReleases', () => {
   })
 
   it('keeps the loadMore callback identity stable across re-renders', async () => {
-    mockedList.mockResolvedValue(pageOf([release({ id: 1 })], 2, 'cursor-1'))
+    mockedList.mockResolvedValue(pageOf([release({ id: 1 })], 2, 0))
 
     const { result, rerender } = renderWithClient(() => useReleases())
 

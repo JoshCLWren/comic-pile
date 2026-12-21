@@ -8,22 +8,22 @@ const releasesApi = createReleasesApi(client)
 
 describe('releasesApi', () => {
   it('uses the public release-list defaults', async () => {
-    const payload = { releases: [], total: 0, limit: 20, next_cursor: null }
+    const payload = { releases: [], total: 0, limit: 20, offset: 0 }
     client.get.mockResolvedValue(payload)
 
     await expect(releasesApi.list()).resolves.toEqual(payload)
     expect(client.get).toHaveBeenCalledWith('/v2/releases', {
-      params: { limit: 20 },
+      params: { limit: 20, offset: 0 },
     })
   })
 
-  it('passes the opaque keyset cursor through to the release API', async () => {
-    const payload = { releases: [], total: 75, limit: 50, next_cursor: 'cursor-2' }
+  it('passes incremental pagination through to the release API', async () => {
+    const payload = { releases: [], total: 75, limit: 50, offset: 20 }
     client.get.mockResolvedValue(payload)
 
-    await expect(releasesApi.list(50, 'cursor-1')).resolves.toEqual(payload)
+    await expect(releasesApi.list(50, 20)).resolves.toEqual(payload)
     expect(client.get).toHaveBeenCalledWith('/v2/releases', {
-      params: { limit: 50, cursor: 'cursor-1' },
+      params: { limit: 50, offset: 20 },
     })
   })
 })

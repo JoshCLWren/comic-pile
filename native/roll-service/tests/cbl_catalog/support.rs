@@ -49,32 +49,3 @@ pub(super) async fn seed_catalog(state: &Arc<AppState>) {
     .await
     .unwrap();
 }
-
-pub(super) fn folder_item_names(body: &Value) -> Vec<String> {
-    body["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|i| i["name"].as_str().unwrap().to_string())
-        .collect()
-}
-
-/// Add a synthetic 130-list corpus on top of the small canonical catalog so
-/// paging, totals and discovery parity are measured against more than 100
-/// active source lists (#4171). The insert is one set-based statement.
-pub(super) async fn seed_large_corpus(state: &Arc<AppState>) {
-    let conn = state.pool.get().await.unwrap();
-    conn.execute(
-        "INSERT INTO cbl_source_lists
-            (source_id, source_path, name, declared_issue_count, content_hash,
-             revision_sha, active, created_at, updated_at)
-         SELECT 1,
-                'DC/Bulk/Bulk List ' || lpad(n::text, 3, '0') || '.cbl',
-                'Bulk List ' || lpad(n::text, 3, '0'),
-                1, 'bulk-hash-' || n, 'abc123', TRUE, NOW(), NOW()
-         FROM generate_series(1, 130) AS n",
-        &[],
-    )
-    .await
-    .unwrap();
-}

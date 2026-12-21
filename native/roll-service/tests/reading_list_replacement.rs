@@ -571,13 +571,12 @@ async fn latest_snapshot_returns_committed_snapshot_for_owner() {
 }
 
 #[tokio::test]
-async fn latest_snapshot_is_empty_after_undo_and_after_newer_save() {
+async fn latest_snapshot_404_when_none_exists_after_undo_and_after_newer_save() {
     let fixture = setup().await;
     let uri = format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacement-snapshots/latest");
 
     let (status, body) = get(&fixture, &uri).await;
-    assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_eq!(body, Value::Null, "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
 
     let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
     let (status, commit) = post(
@@ -608,8 +607,7 @@ async fn latest_snapshot_is_empty_after_undo_and_after_newer_save() {
     assert_eq!(status, StatusCode::OK, "{status} {undo}");
 
     let (status, body) = get(&fixture, &uri).await;
-    assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_eq!(body, Value::Null, "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
 
     // New replacement creates a fresh un-undone snapshot...
     let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
@@ -639,8 +637,7 @@ async fn latest_snapshot_is_empty_after_undo_and_after_newer_save() {
     .await
     .unwrap();
     let (status, body) = get(&fixture, &uri).await;
-    assert_eq!(status, StatusCode::OK, "{status} {body}");
-    assert_eq!(body, Value::Null, "{body}");
+    assert_eq!(status, StatusCode::NOT_FOUND, "{status} {body}");
 }
 
 #[tokio::test]

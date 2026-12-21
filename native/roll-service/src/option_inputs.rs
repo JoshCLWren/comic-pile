@@ -1471,13 +1471,9 @@ mod tests {
             let list: (String, String) = {
                 let row = conn
                     .query_one(
-                        "SELECT mode, gate FROM ( \
-                           SELECT l.mode, e.gate, \
-                                  row_number() OVER (ORDER BY e.position) AS rn \
-                           FROM custom_cbl_lists l \
-                           JOIN custom_cbl_entries e ON e.list_id = l.id \
-                           WHERE l.user_id = $1 \
-                         ) ranked WHERE rn = 2",
+                        "SELECT l.mode, e.gate FROM custom_cbl_lists l \
+                         JOIN custom_cbl_entries e ON e.list_id = l.id \
+                         WHERE l.user_id = $1 ORDER BY e.position LIMIT 1 OFFSET 1",
                         &[&user_id],
                     )
                     .await

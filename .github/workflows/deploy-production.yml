@@ -278,28 +278,8 @@ jobs:
           node scripts/check_vercel_prebuilt.mjs
           echo "Prebuilt output verified for $COMICPILE_BUILD_SHA"
 
-      # #7623: Neon only sleeps after five idle minutes, so contacting the
-      # production database on a deploy that carries no migration kept it
-      # awake around the clock. The alias API already tells us what
-      # production serves; compare it with this deploy before any database
-      # credential is fetched. Any uncertainty (alias unavailable, compare
-      # failed, diverged or truncated) falls back to today's plan/up path.
-      - name: Decide whether production migrations are in scope
-        id: migration_scope
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          live_sha="$(python3 .github/scripts/verify_vercel_production.py || true)"
-          python3 scripts/migration_scope.py \
-            --repository "$GITHUB_REPOSITORY" \
-            --deploy-sha "$(git rev-parse HEAD)" \
-            --live-sha "$live_sha"
-
       - name: Get production database connection string
         id: neon
-        if: steps.migration_scope.outputs.migrate == 'true'
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
@@ -322,7 +302,6 @@ jobs:
           echo "db_url=$uri" >> "$GITHUB_OUTPUT"
 
       - name: Migrate production database before deploy
-        if: steps.migration_scope.outputs.migrate == 'true'
         env:
           MIGRATE_DATABASE_URL: ${{ steps.neon.outputs.db_url }}
           # Let an in-flight owner write finish; still fail before statement timeout.

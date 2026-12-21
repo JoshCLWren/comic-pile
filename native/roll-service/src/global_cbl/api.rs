@@ -36,7 +36,7 @@ pub struct GlobalCblDefinitionListQuery {
     /// Definitions per page, 1..=50. Defaults to 20.
     #[serde(default)]
     pub page_size: Option<i32>,
-    /// Opaque keyset cursor returned as `next_page_token`.
+    /// Opaque offset token returned as `next_page_token`.
     #[serde(default)]
     pub page_token: Option<String>,
     /// Literal case-insensitive name search. Empty or omitted browses all.
@@ -250,27 +250,19 @@ pub async fn list_global_cbl_definitions(
         user.id(),
         request.search.as_deref(),
         request.include_mine,
-        request
-            .after
-            .as_ref()
-            .map(|(name, id)| (name.as_str(), *id)),
+        request.offset,
         request.page_size.saturating_add(1),
     )
     .await?;
     let more = records.len() > request.page_size as usize;
     records.truncate(request.page_size as usize);
-    let next_page_token = if more {
-        records.last().map(|last| {
-            discovery::encode_cursor(
-                &last.name,
-                last.id,
-                request.search.as_deref(),
-                request.include_mine,
-            )
-        })
-    } else {
-        None
-    };
+    let next_page_token = more
+        .then(|| request.offset.checked_add(i64::from(request.page_size)))
+        .flatten()
+        .filter(|offset| *offset <= discovery::MAX_PAGE_OFFSET)
+        .map(|offset| {
+            discovery::encode_cursor(offset, request.search.as_deref(), request.include_mine)
+        });
     Ok(Json(GlobalCblDefinitionList {
         definitions: records.iter().map(|r| summary_dto(r, user.id())).collect(),
         next_page_token,

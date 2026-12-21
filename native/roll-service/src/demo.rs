@@ -13,7 +13,6 @@ pub struct DemoRoll {
     pub queue_position: i32,
     pub die_size: i32,
     pub result: i32,
-    // not-pagination: deterministic demo fixture field, not a list page.
     pub offset: i32,
     pub snoozed_count: i32,
     pub issue_id: Option<i32>,

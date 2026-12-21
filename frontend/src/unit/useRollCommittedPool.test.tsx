@@ -69,7 +69,6 @@ describe('useRollCommittedPool face identity (#6029)', () => {
     expect(projected).toEqual({
       status: 'ready',
       pool: [{ id: 2, title: 'X-Men', issue_id: 200, issue_number: '1' }],
-      knownCount: 1,
       facePlan: eligibleResponse(6, [2], [200]).face_plan,
     })
   })
@@ -87,14 +86,11 @@ describe('useRollCommittedPool face identity (#6029)', () => {
     expect(project({ issueIds: [201], threadIds: [2], cardsPending: true })).toEqual({
       status: 'updating',
       pool: [],
-      // The eligible read named two comics; only their faces are loading.
-      knownCount: 1,
       facePlan: null,
     })
     expect(project({ issueIds: [201], threadIds: [2], cardsPending: false })).toEqual({
       status: 'unavailable',
       pool: [],
-      knownCount: null,
       facePlan: null,
     })
   })

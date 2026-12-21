@@ -1063,29 +1063,44 @@ describe('ComicIdentity creator metadata contract (#5841)', () => {
     }
   }
 
-  it('opens a roster-only exact issue with zero provider refreshes', async () => {
+  it('hydrates a roster-only exact issue once and never shows a queued spinner', async () => {
     servedIntelligence = (intelligenceResponse({ metadata_status: 'not_deep_fetched' }))
+    const heldRefresh = heldLedger<ReturnType<typeof refreshResult>>()
+    refreshQueue.push(heldRefresh.promise)
 
     renderIdentity()
     await waitForLoaded()
 
-    // #7635: details are fetched at import/catch-up, not on view. Opening the
-    // issue shows the quiet stored state and never calls the provider.
-    expect(screen.getByTestId('creator-status-not_hydrated')).toBeInTheDocument()
-    expect(screen.queryByTestId('creator-status-hydrating')).not.toBeInTheDocument()
+    // While the one bounded request is in flight a real loading state is shown;
+    // a fabricated queued state is never invented (#5841).
     expect(screen.queryByText(/queued for fetch/)).not.toBeInTheDocument()
-    expect(refreshCalls()).toEqual([])
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1))
+    await waitFor(() => expect(refreshCalls()[0]?.path).toContain('/issues/1/metadata:refresh'))
+    // No repeat request: one bounded awaited attempt per deliberate open.
+    expect(refreshCalls()).toHaveLength(1)
+
+    await act(async () => {
+      heldRefresh.resolve(refreshResult('complete', { refreshed: true }))
+    })
+    await waitFor(() => expect(screen.getByTestId('creator-status-complete')).toHaveTextContent(
+      'Creator credits refresh completed.',
+    ))
+    expect(refreshCalls()).toHaveLength(1)
   })
 
-  it('never fetches missing eligible metadata on exact-issue open', async () => {
-    servedIntelligence = (intelligenceResponse({ metadata_status: 'needs_hydration' }))
+  it('automatically hydrates missing eligible metadata once on exact-issue open', async () => {
+    queueIntelligenceOnce(intelligenceResponse({ metadata_status: 'needs_hydration' }))
+    servedIntelligence = (intelligenceResponse({
+        metadata_status: 'complete',
+        creators: [{ name: 'Recovered Writer', roles: ['writer'] }],
+      }))
+    queueRefresh(refreshResult('complete', { refreshed: true }))
 
     renderIdentity()
-    await waitForLoaded()
-
-    expect(screen.getByTestId('creator-status-not_hydrated')).toBeInTheDocument()
-    expect(refreshCalls()).toEqual([])
-    expect(intelligenceCalls(1)).toHaveLength(1)
+    await waitFor(() => expect(screen.getByText('Recovered Writer')).toBeInTheDocument())
+    expect(refreshCalls()).toHaveLength(1)
+    expect(refreshCalls()[0]?.path).toContain('/issues/1/metadata:refresh')
+    expect(intelligenceCalls(1)).toHaveLength(2)
   })
 
   it('renders cached credits without requesting related discovery or the provider', async () => {

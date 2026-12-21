@@ -23,14 +23,14 @@ interface UseRatingViewParams {
   connectedThreadsError: Error | null
   rating: {
     updateRatingUI: (value: string) => void
-    handleSubmitRating: (finishSession: boolean, issueId?: number | null) => Promise<void>
-    handleCancelRating: (offer?: { threadId: number | null; issueId: number | null } | null) => Promise<void>
+    handleSubmitRating: (finishSession: boolean) => Promise<void>
+    handleCancelRating: () => Promise<void>
     handleRefreshThread: (options?: { forceRefresh?: boolean }) => Promise<void>
     enterRatingView: (threadId: number | null, result?: number | null, threadMetadata?: ThreadMetadata | null) => Promise<void>
   }
-  snooze: { handleSnooze: (threadId?: number) => Promise<void> }
+  snooze: { handleSnooze: () => Promise<void> }
   onResetDice?: () => void
-  onReroll?: (threadId: number) => Promise<void>
+  onReroll?: () => Promise<void>
   rerollInFlight?: boolean
   rateMutation: { isPending: boolean }
   snoozeMutation: { isPending: boolean }
@@ -137,11 +137,6 @@ export function useRatingView({
 
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
 
-  const offerThreadId = activeRatingThread?.id ?? null
-  const offerTarget = offerThreadId != null
-    ? { threadId: offerThreadId, issueId: ratingIssueId }
-    : null
-
   return {
     activeRatingThread,
     currentDie,
@@ -152,21 +147,12 @@ export function useRatingView({
     rateIsPending: rateMutation.isPending,
     snoozeIsPending: (rerollMutation ?? snoozeMutation).isPending,
     onUpdateRating: rating.updateRatingUI,
-    // Every result-screen action is bound at render time to the exact offer
-    // this screen was drawn from (#7519): Save, Cancel, Snooze and Roll Again
-    // never read a newer pending selection at click time.
-    onSubmitRating: (finishSession: boolean) => {
-      void rating.handleSubmitRating(finishSession, ratingIssueId)
-    },
-    onSnooze: offerThreadId != null
-      ? () => { void snooze.handleSnooze(offerThreadId) }
-      : undefined,
-    onReroll: onReroll && offerThreadId != null
-      ? () => onReroll(offerThreadId)
-      : undefined,
+    onSubmitRating: rating.handleSubmitRating,
+    onSnooze: snooze.handleSnooze,
+    onReroll,
     onResetDice,
     rerollIsPending: (rerollMutation?.isPending ?? false) || rerollInFlight,
-    onCancel: () => { void rating.handleCancelRating(offerTarget) },
+    onCancel: rating.handleCancelRating,
     onRefreshThread: rating.handleRefreshThread,
     readerContext,
     readingBoundary: activeRatingThread ? boundaryQuery.data?.threads[activeRatingThread.id] : undefined,

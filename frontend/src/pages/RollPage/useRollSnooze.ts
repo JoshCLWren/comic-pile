@@ -90,12 +90,10 @@ export function useRollSnooze({
    * pending snooze and selects the next offer in a single command. Roll Again
    * must name the offer it passes; an unnamed offer is a fresh Roll (#4340).
    */
-  async function handleReroll(passedThreadId?: number) {
+  async function handleReroll() {
     if (!rerollMutation) return
-    // A result-screen action names the offer it was rendered from (#7519);
-    // only legacy callers without an explicit offer fall back to current state.
     const expectedPendingThreadId =
-      passedThreadId ?? state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId ?? undefined
+      state.activeRatingThread?.id ?? pendingSelection?.read()?.threadId ?? undefined
     try {
       const response = await rerollMutation.mutate(expectedPendingThreadId)
       // Seed the next offer so a reload restores it (#6493); this replaces
@@ -161,9 +159,9 @@ export function useRollSnooze({
     }
   }
 
-  async function handleSnooze(passedThreadId?: number) {
+  async function handleSnooze() {
     try {
-      const expectedId = passedThreadId ?? state.activeRatingThread?.id
+      const expectedId = state.activeRatingThread?.id
       const outcome = await snoozeMutation.mutate(expectedId)
       // The snooze consumed the pending series: clear its browser selection
       // (#6493). A failed snooze throws below and keeps the selection.

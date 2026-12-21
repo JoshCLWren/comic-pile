@@ -131,7 +131,7 @@ for (const viewport of VIEWPORTS) {
     const die = page.getByTestId('main-die-3d')
     await expect(die).toBeVisible()
     await expect(die).toBeEnabled()
-    await expect(die).toHaveAttribute('aria-label', 'Roll the d6')
+    await expect(die).toHaveAttribute('aria-label', /Roll the dice/)
     const renderer = page.locator('.dice-3d')
     await expect(renderer).toHaveAttribute('data-motion', 'idle')
     await expect(renderer).toHaveAttribute('data-die-rotation', /-?\d+\.\d+/)

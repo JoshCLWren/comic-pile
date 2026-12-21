@@ -21,6 +21,8 @@ interface ComicPillarProps {
   activeRatingThread: RatingThread | null
   coverUrl?: string | null
   manual?: boolean
+  /** Die size the current roll used, so the winning face can be named on the card (issue #3126). */
+  currentDie?: number
   onRefreshThread: (options?: { forceRefresh?: boolean }) => Promise<void> | void
   /** True while a Roll is in flight or its result is still settling (#7491). */
   rollPending?: boolean
@@ -34,6 +36,7 @@ export function ComicPillar({
   activeRatingThread,
   coverUrl,
   manual = false,
+  currentDie,
   onRefreshThread,
   rollPending = false,
 }: ComicPillarProps) {
@@ -91,17 +94,12 @@ export function ComicPillar({
   // manual thread-pick handler), so reporting "Rolled 0 of d6" invented a die result
   // that never happened (#3450). Result 0 is reserved for "picked manually".
   const rolledFace = activeRatingThread?.last_rolled_result ?? null
-  // The die comes from the same result object as the face (#7626). The live
-  // die-state is never consulted here: while a rating saves the die can move
-  // (d20 -> d12) before this result clears, and mixing the new die with the
-  // old face rendered the impossible "Rolled 20 of d12".
-  const rolledDie = activeRatingThread?.last_rolled_die_size ?? null
   const queuePosition = activeRatingThread?.queue_position ?? 0
   const rollResultLine =
     manual ? 'Picked manually' : rolledFace === 0
       ? `Picked manually${queuePosition > 0 ? ` · #${queuePosition} in queue` : ''}`
-      : rolledFace != null && rolledDie != null
-        ? `Rolled ${rolledFace} of d${rolledDie}${
+      : rolledFace != null && currentDie != null
+        ? `Rolled ${rolledFace} of d${currentDie}${
             queuePosition > 0 ? ` · #${queuePosition} in queue` : ''
           }`
         : null
@@ -168,7 +166,7 @@ export function ComicPillar({
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(11rem,1fr)_minmax(10rem,1fr)] xl:grid-cols-[minmax(17rem,1fr)_minmax(10rem,1fr)] gap-4 items-start">
         {/* Cover rail */}
         <div className="flex-shrink-0 w-full lg:w-auto">
-          <ComicIdentity quietCreatorStatus showPrediction issueId={issueId} coverUrl={coverUrl} rollPending={rollPending} />
+          <ComicIdentity showPrediction issueId={issueId} coverUrl={coverUrl} rollPending={rollPending} />
         </div>
 
         {/* Issue identity and details */}
@@ -281,9 +279,6 @@ export function ComicPillar({
                     ? `${threadTitle} #${issueNumber}`
                     : threadTitle
                 }
-                title="Characters & teams"
-                grouped
-                removal="editor"
               />
             </div>
           )}

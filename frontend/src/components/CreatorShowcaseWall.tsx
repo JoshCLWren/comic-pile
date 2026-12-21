@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import CreatorExhibitCanvas from './CreatorExhibitCanvas'
+import { Controls } from './AmbientCoverWall'
 import { useCreatorShowcase } from '../hooks/useCreatorShowcase'
 import { useShowcaseSlideshow } from '../hooks/useShowcaseSlideshow'
 import type { CreatorShowcaseResponse } from '../services/api-creators'
@@ -198,19 +199,16 @@ function CreatorShowcaseWallInner({
   )
   const animate = activeSlideshow.isPlaying
   const canNavigate = eligible.length > 1 || (paging !== undefined && !paging.isSinglePage)
-  // #7536: the approved Ready wireframe keeps prev/pause/next off screen. The
-  // issue allows one clearly labelled browse control instead of that trio, so
-  // this is the only control the wall renders.
-  const browse =
+  const controls =
     committedExhibit && canNavigate ? (
-      <button
-        type="button"
-        onClick={activeSlideshow.next}
-        data-testid="showcase-browse"
-        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-      >
-        Browse the pool
-      </button>
+      <Controls
+        isPlaying={activeSlideshow.isPlaying}
+        isExplicitlyPaused={activeSlideshow.isExplicitlyPaused}
+        onPrev={activeSlideshow.previous}
+        onNext={activeSlideshow.next}
+        onToggle={activeSlideshow.togglePlayPause}
+        controlsId={`showcase-controls-${committedExhibit.key}`}
+      />
     ) : null
 
   const onFocus = (event: FocusEvent<HTMLElement>) => {
@@ -271,7 +269,7 @@ function CreatorShowcaseWallInner({
         <>
           <div className="roll-showcase-foreground">
             <CreatorSceneMeta exhibit={committedExhibit} />
-            {browse ? <div className="roll-showcase-controls">{browse}</div> : null}
+            {controls ? <div className="roll-showcase-controls">{controls}</div> : null}
           </div>
           <ul className="sr-only" data-testid="creator-showcase-issue-list">
             {committedExhibit.issues.map((issue) => (

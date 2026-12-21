@@ -55,13 +55,13 @@ const rated: ActivityRow = {
   session_id: null,
 }
 
-function activityBody(items: ActivityRow[], nextPageToken: string | null = null) {
+function activityBody(items: ActivityRow[]) {
   return JSON.stringify({
     activities: items,
     events: items,
     items,
-    next_page_token: nextPageToken,
-    next_cursor: nextPageToken,
+    next_page_token: null,
+    next_cursor: null,
   })
 }
 
@@ -175,48 +175,6 @@ test.describe('History search and filters (issue #3575)', () => {
     await expect(page.getByRole('searchbox', { name: 'Series' })).toHaveValue('')
     await expect(page.getByRole('button', { name: 'Clear filters' })).toBeDisabled()
     await expect(list.getByRole('listitem')).toHaveCount(2)
-  })
-
-  test('the newest action leads the first page and older pages append below', async ({
-    page,
-    request,
-  }) => {
-    // The resource pages `timestamp DESC, id DESC`: rated is newer than rolled.
-    const oldest: ActivityRow = {
-      ...rolled,
-      event_id: 1050510,
-      timestamp: '2026-10-01T12:00:00.000000Z',
-      issue_number: '1',
-    }
-    const requests: URL[] = []
-    await page.route(
-      (url) => url.pathname === ACTIVITY_PATH,
-      async (route) => {
-        const url = new URL(route.request().url())
-        requests.push(url)
-        const token = url.searchParams.get('page_token')
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: token
-            ? activityBody([oldest])
-            : activityBody([rated, rolled], 'older-page'),
-        })
-      },
-    )
-    await registerRealUser(page, request)
-    await page.goto('/history')
-
-    const list = page.getByRole('list', { name: 'Activity history' })
-    await expect(list.getByRole('listitem')).toHaveCount(2)
-    await expect(list.getByRole('listitem').first()).toContainText(
-      'Rated 4.5 · Astro City: Astra #2',
-    )
-
-    await page.getByRole('button', { name: 'Load more activity' }).click()
-    await expect(list.getByRole('listitem')).toHaveCount(3)
-    await expect(list.getByRole('listitem').last()).toContainText('Rolled · Saga #1')
-    expect(requests.at(-1)?.searchParams.get('page_token')).toBe('older-page')
   })
 
   test('a filtered empty result is distinct from an empty history', async ({ page, request }) => {

@@ -46,17 +46,13 @@ export function IssueRow({
   status?: 'read' | 'unread'
 }) {
   const ratedAt = formatRatingDate(row.rating_timestamp)
-  // The server sends the issue's real read state. A rated issue is not
-  // necessarily read, and `showRating` says nothing about read state, so never
-  // infer one from the other (#7630).
-  const rowStatus = status ?? (row.status === 'read' ? 'read' : 'unread')
   return (
     <li className="surface-panel min-w-0 rounded-xl border px-3 py-2" style={{ borderColor: 'var(--theme-border)' }}>
       <CompactIssueCardTrigger
         issueId={row.issue_id}
         threadTitle={row.thread_title}
         issueNumber={row.issue_number}
-        status={rowStatus}
+        status={status ?? (showRating ? 'read' : 'unread')}
         rating={row.effective_rating}
         card={card}
       />

@@ -25,7 +25,6 @@ function makePendingSelection(overrides: Partial<RollPendingSelection> = {}): Ro
     issueId: 55,
     title: 'Original Roll',
     result: 4,
-    dieSize: 20,
     issuesRemaining: 3,
     queuePosition: 1,
     totalIssues: 5,

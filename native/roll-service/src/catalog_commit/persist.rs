@@ -321,12 +321,11 @@ pub(super) async fn persist_commit_series_mapping_handler(
     let response_json = serde_json::to_value(&response)
         .map_err(|_| ApiError::Internal("serialization failed".to_string()))?;
 
-    let receipt = match tx
-        .query_one(
+    if let Err(err) = tx
+        .execute(
             "INSERT INTO catalog_commit_receipts
              (user_id, idempotency_key, endpoint, request_fingerprint, response_json, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
-             RETURNING id",
+             VALUES ($1, $2, $3, $4, $5, NOW(), NOW())",
             &[
                 &user_id,
                 &idempotency_key,
@@ -337,101 +336,15 @@ pub(super) async fn persist_commit_series_mapping_handler(
         )
         .await
     {
-        Ok(receipt) => receipt,
-        Err(err) => {
-            if err.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION) {
-                // PostgreSQL has aborted this transaction. Explicitly roll it
-                // back before the caller can safely query the winning receipt.
-                tx.rollback().await.map_err(db::query_error)?;
-                return Err(conflict(ERROR_IDEMPOTENCY_CONFLICT));
-            }
-            return Err(db::query_error(err));
+        if err.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION) {
+            // PostgreSQL has aborted this transaction. Explicitly roll it
+            // back before the caller can safely query the winning receipt.
+            tx.rollback().await.map_err(db::query_error)?;
+            return Err(conflict(ERROR_IDEMPOTENCY_CONFLICT));
         }
-    };
-    let receipt_id: i32 = receipt.get(0);
-    persist_receipt_rows(&tx, receipt_id, series_identity_id, &response_json).await?;
+        return Err(db::query_error(err));
+    }
 
     tx.commit().await.map_err(db::query_error)?;
     Ok(response)
-}
-
-/// Dual-write the typed receipt rows from the same in-memory response that the
-/// JSON column still stores (#7648). Both stores are written in one
-/// transaction, so a receipt can never hold one without the other. The JSON
-/// stays the rollback copy until the drop issue.
-async fn persist_receipt_rows(
-    tx: &deadpool_postgres::Transaction<'_>,
-    receipt_id: i32,
-    series_identity_id: i32,
-    response: &Value,
-) -> Result<(), ApiError> {
-    tx.execute(
-        "INSERT INTO catalog_commit_receipt_series
-             (receipt_id, external_identity_id, status, evidence_source)
-         SELECT $1, $2,
-                $3::json -> 'series_mapping' ->> 'status',
-                $3::json -> 'series_mapping' ->> 'evidence_source'
-         WHERE $3::json -> 'series_mapping' IS NOT NULL",
-        &[&receipt_id, &series_identity_id, response],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.execute(
-        "INSERT INTO catalog_commit_receipt_issues (receipt_id, outcome, position, issue_id)
-         SELECT $1, lists.outcome, (element.ordinality - 1)::integer,
-                (element.value #>> '{}')::integer
-         FROM (VALUES
-             ('confirmed', $2::json -> 'confirmed_issue_ids'),
-             ('already_confirmed', $2::json -> 'already_confirmed_issue_ids'),
-             ('needs_review', $2::json -> 'needs_review_issue_ids'),
-             ('hydration_queued', $2::json -> 'hydration_queued_issue_ids')
-         ) AS lists(outcome, payload)
-         CROSS JOIN LATERAL json_array_elements(
-             CASE WHEN json_typeof(lists.payload) = 'array'
-                  THEN lists.payload ELSE '[]'::json END
-         ) WITH ORDINALITY AS element(value, ordinality)",
-        &[&receipt_id, response],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.execute(
-        "INSERT INTO catalog_commit_receipt_covers
-             (receipt_id, position, row_id, issue_id, thread_id, status, reason_code)
-         SELECT $1, (element.ordinality - 1)::integer,
-                element.value ->> 'row_id',
-                (element.value ->> 'issue_id')::integer,
-                (element.value ->> 'thread_id')::integer,
-                element.value ->> 'status',
-                element.value ->> 'reason_code'
-         FROM json_array_elements(
-             CASE WHEN json_typeof($2::json -> 'cover_outcomes') = 'array'
-                  THEN $2::json -> 'cover_outcomes' ELSE '[]'::json END
-         ) WITH ORDINALITY AS element(value, ordinality)",
-        &[&receipt_id, response],
-    )
-    .await
-    .map_err(db::query_error)?;
-    // A refused row is diagnostic: its issue/thread id came from the request
-    // and may no longer exist, so the FK columns keep only ids that do.
-    tx.execute(
-        "INSERT INTO catalog_commit_receipt_refused_rows
-             (receipt_id, position, row_id, issue_id, thread_id, reason_code, correlation_id)
-         SELECT $1, (element.ordinality - 1)::integer,
-                element.value ->> 'row_id',
-                i.id, t.id,
-                element.value ->> 'reason_code',
-                element.value ->> 'correlation_id'
-         FROM json_array_elements(
-             CASE WHEN json_typeof($2::json -> 'refused_rows') = 'array'
-                  THEN $2::json -> 'refused_rows' ELSE '[]'::json END
-         ) WITH ORDINALITY AS element(value, ordinality)
-         LEFT JOIN public.issues i
-           ON i.id = (element.value ->> 'issue_id')::integer
-         LEFT JOIN public.threads t
-           ON t.id = (element.value ->> 'thread_id')::integer",
-        &[&receipt_id, response],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
 }

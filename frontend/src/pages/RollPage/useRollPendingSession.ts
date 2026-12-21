@@ -28,7 +28,6 @@ export function ratingThreadFromPendingSelection(selection: RollPendingSelection
     next_issue_number: selection.nextIssueNumber,
     explanation: selection.explanation,
     last_rolled_result: selection.result,
-    last_rolled_die_size: selection.dieSize,
   }
 }
 
