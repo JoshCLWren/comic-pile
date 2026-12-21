@@ -14,10 +14,10 @@
 -- write runs after its own JSON write in the same transaction and replaces the
 -- same rows with the same values, so the two writers agree.
 --
--- A JSON object that does not fit the typed shape is not projected. The
--- trigger raises a WARNING and leaves the typed row as it was, so a malformed
--- object from an outside writer cannot block a release from being published.
--- The Rust API already refuses such an object with a 422.
+-- A JSON value that does not fit the typed shape invalidates any prior
+-- projection. Warn but keep the source row so an outside writer can publish the
+-- release without readers receiving stale typed data. The Rust API already
+-- refuses such a value with a 422.
 
 CREATE FUNCTION public.release_provenance_is_valid(p jsonb)
 RETURNS boolean
@@ -214,8 +214,9 @@ BEGIN
         RETURN NULL;
     END IF;
     IF NOT public.release_provenance_is_valid(p) THEN
+        DELETE FROM public.release_provenance WHERE release_id = NEW.id;
         RAISE WARNING
-            'release provenance projection skipped: release % has provenance_json that does not fit the typed shape',
+            'release provenance projection cleared: release % has provenance_json that does not fit the typed shape',
             NEW.id;
         RETURN NULL;
     END IF;

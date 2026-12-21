@@ -36,17 +36,21 @@ fn with_database(url: &str, database: &str) -> String {
 
 /// The real migration SQL, located by slug so a renumbering stays valid.
 fn migration_sql() -> String {
+    migration_by_slug("release_provenance_normalization")
+}
+
+fn migration_by_slug(slug: &str) -> String {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     for entry in std::fs::read_dir(&directory).expect("migrations directory") {
         let path = entry.expect("migration entry").path();
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if name.contains("release_provenance_normalization") {
+        if name.contains(slug) {
             return std::fs::read_to_string(&path).expect("migration SQL");
         }
     }
-    panic!("release provenance normalization migration is missing");
+    panic!("migration {slug} is missing");
 }
 
 struct Scratch {
@@ -323,6 +327,64 @@ async fn backfills_null_arrays_without_expanding_them() {
     assert_eq!(counts.get::<_, i64>("other_children"), 0);
     assert_eq!(counts.get::<_, i64>("null_fences"), 0);
     assert_eq!(counts.get::<_, i64>("kept_fences"), 1);
+
+    drop(client);
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn malformed_writer_updates_invalidate_and_valid_updates_rebuild_provenance() {
+    let db = Scratch::create().await;
+    let client = db.client().await;
+    client.batch_execute(MINIMAL_RELEASES).await.unwrap();
+    client.batch_execute(&migration_sql()).await.unwrap();
+    client
+        .batch_execute(&migration_by_slug("release_provenance_projection_trigger"))
+        .await
+        .unwrap();
+    client
+        .batch_execute(
+            r#"INSERT INTO public.releases VALUES
+               (8, '{"classification":"public","scope_fences":["old"]}')"#,
+        )
+        .await
+        .unwrap();
+    let read_projection = "SELECT p.classification, f.fence \
+                           FROM public.releases r \
+                           LEFT JOIN public.release_provenance p ON p.release_id = r.id \
+                           LEFT JOIN public.release_scope_fences f ON f.release_id = r.id \
+                           WHERE r.id = 8";
+    let projected = client.query_one(read_projection, &[]).await.unwrap();
+    assert_eq!(projected.get::<_, &str>(0), "public");
+    assert_eq!(projected.get::<_, &str>(1), "old");
+
+    client
+        .batch_execute(r#"UPDATE public.releases SET provenance_json = '[]' WHERE id = 8"#)
+        .await
+        .unwrap();
+    let projected = client.query_one(read_projection, &[]).await.unwrap();
+    assert_eq!(projected.get::<_, Option<&str>>(0), None);
+    assert_eq!(projected.get::<_, Option<&str>>(1), None);
+    let stored = client
+        .query_one(
+            "SELECT provenance_json::text FROM public.releases WHERE id = 8",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(stored.get::<_, &str>(0), "[]");
+
+    client
+        .batch_execute(
+            r#"UPDATE public.releases
+               SET provenance_json = '{"classification":"internal","scope_fences":["new"]}'
+               WHERE id = 8"#,
+        )
+        .await
+        .unwrap();
+    let projected = client.query_one(read_projection, &[]).await.unwrap();
+    assert_eq!(projected.get::<_, &str>(0), "internal");
+    assert_eq!(projected.get::<_, &str>(1), "new");
 
     drop(client);
     db.drop_database().await;
