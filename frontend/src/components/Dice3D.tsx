@@ -92,31 +92,6 @@ function restPositionOf(mesh: THREE.Mesh | null): RotationVector {
   return { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z }
 }
 
-/**
- * Keep the idle die's projected bounds centred in the renderer viewport.
- *
- * The settled presentation applies this optically by translating the canvas,
- * but the idle tour rotates the mesh about its rest origin, so on short phone
- * canvases the projected solid drifts toward the bottom edge and can clip
- * (#6045). Correct the projection through the camera instead: the mesh's rest
- * position and the throw's contact floor stay untouched.
- */
-function frameIdleInStage(
-  mesh: THREE.Mesh,
-  camera: THREE.PerspectiveCamera,
-  viewport: { w: number; h: number },
-): void {
-  const offset = getProjectedSolidOffsetPx(mesh, camera, viewport.w, viewport.h)
-  if (!Number.isFinite(offset.y)) return
-  const distance = Math.max(0.001, camera.position.z - mesh.position.z)
-  // SAFETY: three.js PerspectiveCamera always exposes fov; the local THREE
-  // declarations omit it, so this narrows to the real r170 surface.
-  const fov = (camera as THREE.PerspectiveCamera & { fov: number }).fov
-  const worldPerPixel = (2 * Math.tan((fov * Math.PI) / 360) * distance) / Math.max(1, viewport.h)
-  // Ease toward the centred projection; the measured bounds feed back next frame.
-  camera.position.y += offset.y * worldPerPixel * 0.25
-}
-
 export default function Dice3D({
   resources = browserDiceResources, sides = 6,
   value = 1,
@@ -397,6 +372,7 @@ export default function Dice3D({
     if (!rendererRef.current) return;
 
     let animationFrameId: number | null = null
+    let idleLensShift = false
     const contactShadowEl = contactShadowRef.current
     lastFrameAtRef.current = null
 
@@ -751,7 +727,9 @@ export default function Dice3D({
         const raw = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
         const pose = unwrapEulerNear({ x: raw.x + hover.tiltX, y: raw.y + hover.tiltY, z: raw.z }, { x, y, z })
         currentMesh.rotation.set(pose.x, pose.y, pose.z)
-        if (camera) frameIdleInStage(currentMesh, camera, viewportSizeRef.current)
+        // Frame the physical pivot, not the rotating silhouette. A right-handed
+        // perspective camera looking down -Z shares the pivot's world Y.
+        if (camera) camera.position.y = restPositionRef.current.y
       }
       if (phaseRef.current !== 'idle') { idleMotionRef.current = null }
 
@@ -774,12 +752,23 @@ export default function Dice3D({
       )
 
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
-        rendererRef.current.render(sceneRef.current, cameraRef.current);
+        const isIdleRotating = phaseRef.current === 'idle' && !isStable
+        const renderCamera = cameraRef.current
+        // Work from the original lens each frame. Camera and canvas stay
+        // anchored; adjust the optical centre *before* clipping/rasterizing.
+        if (idleLensShift) renderCamera.clearViewOffset()
+        idleLensShift = isIdleRotating
+        if (isIdleRotating) {
+          const { w, h } = viewportSizeRef.current
+          renderCamera.updateMatrixWorld(true)
+          const { y } = getProjectedSolidOffsetPx(currentMesh, renderCamera, w, h)
+          renderCamera.setViewOffset(w, h, 0, -y, w, h)
+        }
+        rendererRef.current.render(sceneRef.current, renderCamera);
         // Winner-only art stays hidden while the die tumbles or spins to its winner.
         artLayerRef.current?.setHidden(
           phaseRef.current === 'tumble' || phaseRef.current === 'pending' || phaseRef.current === 'spin',
         );
-        const isIdleRotating = phaseRef.current === 'idle' && !isStable;
         if (rendererRef.current.domElement && meshRef.current && isStable && !isIdleRotating) {
           const { w, h } = viewportSizeRef.current;
           const { x, y } = getProjectedCenterOffsetPx(meshRef.current, cameraRef.current, w, h);
@@ -804,6 +793,7 @@ export default function Dice3D({
     animate();
 
     return () => {
+      if (idleLensShift) cameraRef.current?.clearViewOffset()
       if (animationFrameId !== null) {
         cancelAnimationFrame(animationFrameId);
       }

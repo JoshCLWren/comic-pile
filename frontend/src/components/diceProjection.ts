@@ -91,8 +91,8 @@ export function getProjectedCenterOffsetPx(
 /**
  * Screen-space offset that centres the projected *solid* (its real vertices),
  * not the world-axis box around it. The axis box is a loose proxy while the die
- * rotates: its corners swing far outside the silhouette. Used by the idle
- * framing so a short phone canvas keeps the die off its edges (#6045).
+ * rotates: its corners swing far outside the silhouette. Use after projection to align the idle
+ * image with the fixed stage centre, never as feedback into the camera.
  */
 export function getProjectedSolidOffsetPx(
   mesh: THREE.Mesh,

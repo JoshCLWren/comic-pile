@@ -86,6 +86,8 @@ declare module 'three' {
     projectionMatrix: { elements: number[] }
     updateMatrixWorld(force?: boolean): void
     updateProjectionMatrix(): void
+    setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void
+    clearViewOffset(): void
   }
 
   export class WebGLRenderer {
