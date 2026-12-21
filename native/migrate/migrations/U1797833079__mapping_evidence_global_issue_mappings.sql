@@ -182,9 +182,15 @@ BEGIN
             INTO unfit_confirmations, dangling_confirmations
             FROM jsonb_array_elements(confirmations) AS element(value)
             LEFT JOIN LATERAL (
-                SELECT (element.value #>> '{}')::INTEGER AS id
-                WHERE jsonb_typeof(element.value) IN ('number', 'string')
-                  AND pg_input_is_valid(element.value #>> '{}', 'integer')
+                -- The cast must live in the CASE result, not beside the guard:
+                -- Postgres may evaluate a targetlist expression before the
+                -- WHERE qual, and a CASE result is the only documented
+                -- short-circuit. An unfit element becomes a NULL id.
+                SELECT CASE
+                    WHEN jsonb_typeof(element.value) IN ('number', 'string')
+                      AND pg_input_is_valid(element.value #>> '{}', 'integer')
+                    THEN (element.value #>> '{}')::INTEGER
+                END AS id
             ) parsed_element ON TRUE;
             IF unfit_confirmations = 0 AND dangling_confirmations = 0 THEN
                 INSERT INTO public.mapping_evidence_confirmations

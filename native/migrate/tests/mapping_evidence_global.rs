@@ -338,6 +338,23 @@ async fn the_trigger_keeps_typed_rows_in_step_and_never_blocks_a_write() {
         "a dangling confirmation id is a repair, not an unparsed value"
     );
 
+    // A non-integer confirmation element is a repair too: the cast guard must
+    // keep the user's write from failing with a raw integer cast error.
+    client
+        .execute(
+            "UPDATE global_comicvine_issue_mappings
+             SET evidence_json = '{\"confirmed_issue_mapping_ids\": [86421, \"not-an-int\"]}'::jsonb
+             WHERE id = 96422",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        rebuilt(&client, 96422).await,
+        json!({"confirmed_issue_mapping_ids": [86421, "not-an-int"]}),
+        "the unfit element is kept in repairs, not cast"
+    );
+
     // The evidence and its derived rows go away with their mapping.
     client
         .execute(
