@@ -45,7 +45,7 @@
 //! The scan horizon is bounded to 10 years (3660 local days). Queries are a
 //! single set-based statement; there is no per-day or per-issue round trip.
 
-use crate::{auth::AuthenticatedUser, db, reading_session::browser_timezone, ApiError, AppState};
+use crate::{auth::AuthenticatedUser, db, timezone::browser_timezone, ApiError, AppState};
 use axum::{
     extract::{rejection::QueryRejection, Query, State},
     Json,

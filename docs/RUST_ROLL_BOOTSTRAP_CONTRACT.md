@@ -24,9 +24,8 @@ built on the client from the canonical dependency resources. The server keeps
 one bounded recovery builder (`native/roll-service/src/roll_recovery.rs`) only
 for the 409 detail of `POST /api/v2/roll/switch-prerequisite`.
 
-A Roll write that needs a reading session initializes one itself
-(`reading_session_write::resolve_or_initialize`, #6497), so no client calls a
-session-initialization endpoint.
+Roll pending selection is event-derived (#4350, #3230) and no session object or
+session-initialization endpoint exists (#5886), so no client calls one.
 
 ## Guards
 

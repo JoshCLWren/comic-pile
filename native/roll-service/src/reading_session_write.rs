@@ -1,14 +1,11 @@
 //! Event-derived pending offer and reading-mode writes (#3230).
 //!
 //! There is no bootstrap GET anymore (#4299 retired it), Roll writers no
-//! longer initialize a session (#4350), and the legacy `sessions` pending
-//! bridge is retired: no writer advances it and no reader consults it, so
-//! the table is inert storage until #5886 drops it. The pending offer is
-//! derived from `events` alone for every reader, and the per-reader advisory
-//! lock the writers already hold serializes concurrent Roll decisions.
-//! The reading-mode row fallback is migrated too: its values moved onto
-//! `reading_mode` event identity (U1797453837 backfill), so mode state is
-//! event-sourced for every reader as well.
+//! longer initialize a session (#4350), and the legacy session storage was
+//! dropped by #5886. The pending offer is derived from `events` alone for
+//! every reader, and the per-reader advisory lock the writers already hold
+//! serializes concurrent Roll decisions. Reading-mode state is event-sourced
+//! too (U1797453837 backfill).
 
 use crate::{auth::AuthenticatedUser, db, reading_mode::ReadingModeResponse, ApiError};
 use tokio_postgres::Transaction;
@@ -115,13 +112,13 @@ fn mode_from_context(context: &serde_json::Value) -> ReadingModeResponse {
 
 /// Effective reading-mode state: the newest owner-scoped `reading_mode`
 /// event wins; with no event the state is empty. #3230: the legacy
-/// session-row fallback is gone — its values were migrated onto `reading_mode`
-/// event identity by `U1797453837__backfill_reading_mode_events`, and the
-/// `sessions` table is inert storage until #5886 drops it. `events.context`
-/// is nullable and is read as `Option<serde_json::Value>`: a SQL NULL context
-/// (no context recorded) is handled explicitly instead of panicking the row
-/// decoder. SQL NULL is distinct from a JSON `null` context, though both
-/// carry no mode fields and yield the same empty state.
+/// session-row fallback was migrated onto `reading_mode` event identity by
+/// `U1797453837__backfill_reading_mode_events`, and #5886 dropped the
+/// session storage. `events.context` is nullable and is read as
+/// `Option<serde_json::Value>`: a SQL NULL context (no context recorded) is
+/// handled explicitly instead of panicking the row decoder. SQL NULL is
+/// distinct from a JSON `null` context, though both carry no mode fields and
+/// yield the same empty state.
 pub(crate) async fn effective_reading_mode(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
@@ -161,10 +158,8 @@ pub(crate) async fn effective_reading_mode(
 /// full resulting state — but only when the effective state actually changes.
 /// Repeated no-op dismissals or suggestions therefore accumulate no durable
 /// rows (the #7092 sessionless dismissal wrote nothing at all). #3230: the
-/// event is the only durable record — the legacy session row is never
-/// written, never read, and the event is never stamped with a session id.
-/// The caller holds the queue+session locks, so the before-image read and the
-/// write are one atomic unit.
+/// event is the only durable record. The caller holds the queue+reader locks,
+/// so the before-image read and the write are one atomic unit.
 pub(crate) async fn persist_reading_mode(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,

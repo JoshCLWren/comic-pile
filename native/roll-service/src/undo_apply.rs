@@ -11,8 +11,8 @@
 //!
 //! The surviving correction path is
 //! `POST /api/v2/undo/snapshots/{snapshot_id}/restore`
-//! (`sessionless::undo_snapshot`), which never reads or writes a
-//! reading-session row and records its undo event with `session_id = NULL`.
+//! (`sessionless::undo_snapshot`), which never touches session storage and
+//! records an owner/action-scoped undo event.
 
 #![forbid(unsafe_code)]
 
@@ -376,8 +376,8 @@ const TARGET_EVENT_SQL: &str =
 
 /// Record an owner-scoped undo event with the restored die step (#5380).
 ///
-/// The event is never session-bound (`session_id = NULL`): corrections are
-/// keyed by the event/operation they reverse, not by a reading session.
+/// Corrections are keyed by the event/operation they reverse, not by any
+/// reading-session linkage.
 ///
 /// Mirrors Python `UndoSnapshotRepository.create_undo_event`: the undone
 /// event's references are preserved, `die` records the post-action step being
@@ -436,9 +436,9 @@ async fn record_undo_event(
     // die recorded by this undo.
     tx.execute(
         "INSERT INTO events
-            (user_id, session_id, type, timestamp, thread_id, selected_thread_id,
+            (user_id, type, timestamp, thread_id, selected_thread_id,
              die, die_after, rating, issue_id, issue_number, context)
-         VALUES ($1, NULL, 'undo', clock_timestamp(), $2, $3, $4, $5, $6, $7, $8, $9::text::json)",
+         VALUES ($1, 'undo', clock_timestamp(), $2, $3, $4, $5, $6, $7, $8, $9::text::json)",
         &[
             &user_id,
             &read_target(0),

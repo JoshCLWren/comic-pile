@@ -158,7 +158,6 @@ export async function invalidateAfterAbandonment(
     client.invalidateQueries({ queryKey: queryKeys.dependencies.all }),
     client.invalidateQueries({ queryKey: queryKeys.activity.all }),
     client.invalidateQueries({ queryKey: queryKeys.readerStats.all }),
-    client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
   ])
 }
 

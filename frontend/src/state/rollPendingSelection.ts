@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { RollResponse } from '../types'
-import { isNonEmptyString, isNumber, isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
+import { isNonEmptyString, isNumber, isObject, isString, type JsonRecord, type JsonValue } from '../utils/runtimeChecks'
 
 /**
  * Browser-owned Roll pending selection (#6493).
@@ -38,6 +38,8 @@ export interface RollPendingSelection {
   issueId: number | null
   title: string
   result: number | null
+  /** Die size the stored result came from; null for a legacy record (#7626). */
+  dieSize: number | null
   issuesRemaining: number
   queuePosition: number
   totalIssues: number | null
@@ -55,6 +57,8 @@ export interface RollPendingSelectionInput {
   issueId?: number | null
   title: string
   result?: number | null
+  /** Die size paired with `result`, from the same offer (#7626). */
+  dieSize?: number | null
   issuesRemaining?: number
   queuePosition?: number
   totalIssues?: number | null
@@ -74,7 +78,7 @@ export interface RollPendingSelectionInput {
  */
 export type RollOfferSelectionSource = Pick<
   RollResponse,
-  | 'thread_id' | 'title' | 'result' | 'issues_remaining' | 'queue_position'
+  | 'thread_id' | 'title' | 'result' | 'die_size' | 'issues_remaining' | 'queue_position'
   | 'total_issues' | 'reading_progress' | 'issue_id' | 'issue_number'
   | 'next_issue_id' | 'next_issue_number' | 'explanation'
 >
@@ -111,7 +115,8 @@ function isSafeNonNegativeInteger(value: unknown): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value >= 0
 }
 
-function isSafePositiveInteger(value: unknown): value is number {
+/** Stored records and offer inputs only ever carry JSON values. */
+function isSafePositiveInteger(value: JsonValue): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value > 0
 }
 
@@ -170,12 +175,17 @@ function parseSelection(raw: string | null, userKey: string): RollPendingSelecti
   // result"; stored that way it would render as the manual-pick tombstone
   // ("Picked manually"), which it is not (#7628).
   const result = storedResult === 0 ? null : storedResult
+  // Absent on records written before the die was stored with the result; a
+  // legacy record still restores, it just makes no die claim (#7626).
+  const dieSize = nullableSafeInteger(record.dieSize)
   const totalIssues = nullableSafeInteger(record.totalIssues)
   const nextIssueId = nullableSafeInteger(record.nextIssueId)
   if (!isSafePositiveInteger(threadId)) return null
-  if (issueId === undefined || result === undefined || totalIssues === undefined || nextIssueId === undefined) {
+  if (issueId === undefined || result === undefined || dieSize === undefined || totalIssues === undefined || nextIssueId === undefined) {
     return null
   }
+  // A stored die must be a real positive size; a corrupted 0 is not "d0".
+  if (dieSize !== null && !isSafePositiveInteger(dieSize)) return null
   const title = record.title
   if (!isNonEmptyString(title)) return null
   const issuesRemaining = record.issuesRemaining
@@ -199,6 +209,7 @@ function parseSelection(raw: string | null, userKey: string): RollPendingSelecti
     issueId,
     title,
     result,
+    dieSize,
     issuesRemaining,
     queuePosition,
     totalIssues,
@@ -267,6 +278,7 @@ export function writeRollPendingSelection(
     issueId: input.issueId ?? null,
     title: input.title,
     result: input.result ?? null,
+    dieSize: input.dieSize ?? null,
     issuesRemaining: input.issuesRemaining ?? 0,
     queuePosition: input.queuePosition ?? 0,
     totalIssues: input.totalIssues ?? null,
@@ -296,6 +308,7 @@ export function writeRollPendingSelectionFromOffer(
     // A die face is one-based; 0 is the unsnooze response's "no roll result"
     // marker, never a face. Persisting it would render as a manual pick.
     result: response.result != null && response.result > 0 ? response.result : null,
+    dieSize: response.die_size ?? null,
     issuesRemaining: response.issues_remaining ?? 0,
     queuePosition: response.queue_position ?? 0,
     totalIssues: response.total_issues ?? null,
