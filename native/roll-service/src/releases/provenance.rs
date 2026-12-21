@@ -379,10 +379,10 @@ pub(super) async fn write_typed_provenance<C: GenericClient>(
                 "INSERT INTO release_linked_issues (\
                      release_id, relation, position, github_issue_number\
                  ) \
-                 SELECT $1, 'linked', (ordinality - 1)::integer, value \
+                 SELECT $1::integer, 'linked', (ordinality - 1)::integer, value \
                  FROM unnest($2::bigint[]) WITH ORDINALITY AS item(value, ordinality) \
                  UNION ALL \
-                 SELECT $1, 'closes', (ordinality - 1)::integer, value \
+                 SELECT $1::integer, 'closes', (ordinality - 1)::integer, value \
                  FROM unnest($3::bigint[]) WITH ORDINALITY AS item(value, ordinality)",
                 &[&release_id, &provenance.linked_issues, &provenance.closes],
             )

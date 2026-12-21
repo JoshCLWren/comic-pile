@@ -228,7 +228,10 @@ INSERT INTO public.releases (id, provenance_json) VALUES
         .await
         .expect_err("malformed provenance blocks the migration");
     client.batch_execute("ROLLBACK").await.unwrap();
-    let message = format!("{error}");
+    let message = error
+        .as_db_error()
+        .expect("migration refusal is a PostgreSQL error")
+        .message();
     assert!(
         message.contains("release provenance normalization"),
         "{message}"

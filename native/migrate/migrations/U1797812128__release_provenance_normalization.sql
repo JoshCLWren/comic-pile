@@ -165,7 +165,7 @@ CREATE TABLE public.release_provenance (
 
 CREATE TABLE public.release_inspected_issue_numbers (
     release_id integer NOT NULL
-        REFERENCES public.releases (id) ON DELETE CASCADE,
+        REFERENCES public.release_provenance (release_id) ON DELETE CASCADE,
     position integer NOT NULL CHECK (position >= 0),
     issue_number bigint NOT NULL,
     PRIMARY KEY (release_id, position)
@@ -173,7 +173,7 @@ CREATE TABLE public.release_inspected_issue_numbers (
 
 CREATE TABLE public.release_scope_fences (
     release_id integer NOT NULL
-        REFERENCES public.releases (id) ON DELETE CASCADE,
+        REFERENCES public.release_provenance (release_id) ON DELETE CASCADE,
     position integer NOT NULL CHECK (position >= 0),
     fence text NOT NULL,
     PRIMARY KEY (release_id, position)
@@ -181,7 +181,7 @@ CREATE TABLE public.release_scope_fences (
 
 CREATE TABLE public.release_contradicting_evidence (
     release_id integer NOT NULL
-        REFERENCES public.releases (id) ON DELETE CASCADE,
+        REFERENCES public.release_provenance (release_id) ON DELETE CASCADE,
     position integer NOT NULL CHECK (position >= 0),
     evidence text NOT NULL,
     PRIMARY KEY (release_id, position)
@@ -189,7 +189,7 @@ CREATE TABLE public.release_contradicting_evidence (
 
 CREATE TABLE public.release_linked_issues (
     release_id integer NOT NULL
-        REFERENCES public.releases (id) ON DELETE CASCADE,
+        REFERENCES public.release_provenance (release_id) ON DELETE CASCADE,
     relation text NOT NULL CHECK (relation IN ('linked', 'closes')),
     position integer NOT NULL CHECK (position >= 0),
     github_issue_number bigint NOT NULL,
@@ -198,7 +198,7 @@ CREATE TABLE public.release_linked_issues (
 
 CREATE TABLE public.release_changed_files (
     release_id integer NOT NULL
-        REFERENCES public.releases (id) ON DELETE CASCADE,
+        REFERENCES public.release_provenance (release_id) ON DELETE CASCADE,
     position integer NOT NULL CHECK (position >= 0),
     path text NOT NULL,
     PRIMARY KEY (release_id, position)
@@ -206,12 +206,14 @@ CREATE TABLE public.release_changed_files (
 
 CREATE TABLE public.release_internal_terms (
     release_id integer NOT NULL
-        REFERENCES public.releases (id) ON DELETE CASCADE,
+        REFERENCES public.release_provenance (release_id) ON DELETE CASCADE,
     position integer NOT NULL CHECK (position >= 0),
     term text NOT NULL,
     PRIMARY KEY (release_id, position)
 );
 
+-- Provenance owns its child rows: replacing the 1:1 projection cascades to
+-- every old array element while deleting the release still cascades through it.
 -- Child lookups are always by release. The primary keys lead with release_id,
 -- so each foreign key has its covering index (ADR R3). No reader filters by
 -- issue number yet; add an index with the query that needs it.

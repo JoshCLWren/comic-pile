@@ -167,6 +167,40 @@ async fn publish_dual_writes_and_reads_typed_provenance() {
         expected
     );
 
+    // Replacing a provenance object must replace its positional child sets,
+    // including arrays that became empty or absent. Retain ordering and duplicates.
+    payload.provenance_json = json!({
+        "classification": "internal",
+        "inspected_issue_numbers": [9, 4, 9],
+        "scope_fences": [],
+        "linked_issues": [],
+        "closes": [7645, 7590],
+        "changed_files": ["native/roll-service/src/releases.rs"]
+    });
+    let replacement = payload.provenance_json.clone();
+    let Json(updated) = publish(State(state.clone()), writer_headers(), Json(payload))
+        .await
+        .expect("publish replaces old positional child sets");
+    assert_eq!(updated.id, created.id);
+    assert_eq!(updated.provenance_json, replacement);
+
+    let connection = db::checkout(&state).await.expect("fixture connection");
+    let remaining = connection
+        .query_one(
+            "SELECT \
+                 (SELECT count(*) FROM release_scope_fences WHERE release_id = $1), \
+                 (SELECT count(*) FROM release_linked_issues WHERE release_id = $1 AND relation = 'linked'), \
+                 (SELECT count(*) FROM release_internal_terms WHERE release_id = $1), \
+                 (SELECT count(*) FROM release_changed_files WHERE release_id = $1)",
+            &[&created.id],
+        )
+        .await
+        .expect("replacement child counts");
+    assert_eq!(remaining.get::<_, i64>(0), 0);
+    assert_eq!(remaining.get::<_, i64>(1), 0);
+    assert_eq!(remaining.get::<_, i64>(2), 0);
+    assert_eq!(remaining.get::<_, i64>(3), 1);
+
     set_writer_token(None);
 }
 
