@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #7576 DB-backed checks for `U1797829624__comicvine_typed_tables`: the
+//! #7576 DB-backed checks for `U1797859114__comicvine_typed_tables`: the
 //! migration applies on a database already at the schema before it, creates
 //! the four typed ComicVine tables with their keys, checks and indexes, and
 //! the typed rows go away with their `external_identities` row.
@@ -13,7 +13,7 @@ use comicvine::Scratch;
 use migration_files::all_migrations;
 use tokio_postgres::Client;
 
-const TYPED_TABLES: i32 = 1797829624;
+const TYPED_TABLES: i32 = 1797859114;
 
 async fn exists(client: &Client, sql: &str) -> bool {
     client.query_one(sql, &[]).await.unwrap().get(0)
