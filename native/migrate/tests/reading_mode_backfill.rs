@@ -307,8 +307,9 @@ async fn winning_live_rows_backfill_exactly_one_event_and_sessions_storage_is_dr
 
 #[tokio::test]
 async fn a_writer_committing_during_the_backfill_supersedes_it() {
-    // Apply every migration except the backfill, seed, then run the backfill
-    // while a mode writer holds the racing owner's advisory lock. The writer
+    // Apply every migration below the session-storage drop except the
+    // backfill, seed, then run the backfill while a mode writer holds the
+    // racing owner's advisory lock. The writer
     // commits its own mode event before the migration acquires the lock, and
     // the per-owner recheck (a fresh statement snapshot under READ COMMITTED)
     // must see it and skip the user instead of overwriting the newer event.
@@ -336,6 +337,14 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .filter(|migration| migration.version() != BACKFILL && migration.version() < DROP_SESSIONS)
         .cloned()
         .collect();
+    // Everything the first runner leaves pending: the backfill itself plus
+    // every migration at or after the dependent session-storage drop. Derive
+    // it from the listing instead of pinning today's newest version.
+    let pending: Vec<i32> = all
+        .iter()
+        .map(|migration| migration.version())
+        .filter(|version| *version == BACKFILL || *version >= DROP_SESSIONS)
+        .collect();
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
@@ -350,7 +359,7 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
     // Hold the racing owner's advisory lock in an open transaction, then run
     // the backfill on a second connection: it blocks on the lock. The runner
     // carries the full migration set so the applied history validates; only
-    // the backfill is pending, so exactly it applies.
+    // the set `pending` above applies.
     let racing = client.build_transaction().start().await.unwrap();
     racing
         .execute("SELECT pg_advisory_xact_lock($1::bigint)", &[&7974507i64])
@@ -384,10 +393,10 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .iter()
         .map(|migration| migration.version())
         .collect();
+    // Exactly the set the first runner left pending applies.
     assert_eq!(
-        applied,
-        vec![BACKFILL, DROP_SESSIONS],
-        "only the backfill and the dependent session-storage drop may apply"
+        applied, pending,
+        "only the backfill and the migrations after it may apply"
     );
 
     // The recheck saw the committed writer event: no backfill event for the

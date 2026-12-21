@@ -47,6 +47,23 @@ fn migration_sql() -> String {
     panic!("release sync failure normalization migration is missing");
 }
 
+/// The server's own refusal text. `tokio-postgres` renders a database error
+/// as the literal `db error` in `Display`, so walk the source chain down to
+/// the `DbError` carrying the counted `RAISE` message.
+fn db_error_message(error: &tokio_postgres::Error) -> &str {
+    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(error) = current {
+        if let Some(db) = error
+            .downcast_ref::<tokio_postgres::Error>()
+            .and_then(tokio_postgres::Error::as_db_error)
+        {
+            return db.message();
+        }
+        current = std::error::Error::source(error);
+    }
+    panic!("no database error in the chain: {error}");
+}
+
 struct Scratch {
     name: String,
     url: String,
@@ -243,7 +260,7 @@ INSERT INTO public.release_sync_runs (id, finished_at, failures, user_failures) 
         .await
         .expect_err("malformed failures block the migration");
     client.batch_execute("ROLLBACK").await.unwrap();
-    let message = format!("{error}");
+    let message = db_error_message(&error);
     assert!(
         message.contains("release sync failure normalization"),
         "{message}"
