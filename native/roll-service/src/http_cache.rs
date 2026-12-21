@@ -31,9 +31,6 @@ fn policy(method: &Method, path: &str) -> Policy {
         ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest"] => {
             Policy::Revalidate
         }
-        // The showcase handler owns its reader-day freshness; this policy only
-        // lets the shared weak ETag/304 boundary run over its JSON body.
-        ["api", "v2", "creators", "showcase"] => Policy::Revalidate,
         ["api", "v2", "threads" | "queue-entries" | "issues" | "reading-lists", id]
         | ["api", "v2", "threads", id, "issues" | "creatorCredits"]
         | ["api", "v2", "issues", id, "comicvine" | "reader-context"]
@@ -101,10 +98,10 @@ async fn apply_response(
         no_store(response.headers_mut());
         return response;
     }
-    // An explicit handler policy (for example the showcase's reader-day
-    // freshness) wins over the default, but the shared ETag/304 boundary below
-    // still applies to its JSON body.
-    let handler_cache_control = response.headers().get(header::CACHE_CONTROL).cloned();
+    // Do not override an explicit handler policy or buffer streams/large bodies.
+    if response.headers().contains_key(header::CACHE_CONTROL) {
+        return response;
+    }
     let is_json = response
         .headers()
         .get(header::CONTENT_TYPE)
@@ -151,12 +148,10 @@ async fn apply_response(
             .unwrap_or(false);
     parts.headers.insert(
         header::CACHE_CONTROL,
-        handler_cache_control.unwrap_or_else(|| {
-            HeaderValue::from_static(if fresh {
-                "private, max-age=300, must-revalidate"
-            } else {
-                "private, no-cache"
-            })
+        HeaderValue::from_static(if fresh {
+            "private, max-age=300, must-revalidate"
+        } else {
+            "private, no-cache"
         }),
     );
     parts.headers.append(
@@ -200,53 +195,6 @@ mod tests {
         assert_ne!(
             changed.headers()[header::ETAG],
             first.headers()[header::ETAG]
-        );
-    }
-
-    #[tokio::test]
-    async fn handler_freshness_survives_the_shared_etag_boundary() {
-        let headers = HeaderMap::new();
-        let mut response = json(1);
-        response.headers_mut().insert(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("private, max-age=120"),
-        );
-        response.headers_mut().insert(
-            header::VARY,
-            HeaderValue::from_static("X-Reader-Timezone"),
-        );
-        let first = apply_response(Policy::Revalidate, &headers, response).await;
-        assert_eq!(first.headers()[header::CACHE_CONTROL], "private, max-age=120");
-        assert!(
-            first.headers()[header::ETAG]
-                .to_str()
-                .unwrap_or_default()
-                .starts_with("W/\"")
-        );
-        let vary: Vec<&str> = first
-            .headers()
-            .get_all(header::VARY)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .collect();
-        assert_eq!(vary, ["X-Reader-Timezone", "Authorization, Cookie"]);
-
-        let mut conditional = HeaderMap::new();
-        conditional.insert(header::IF_NONE_MATCH, first.headers()[header::ETAG].clone());
-        let same = apply_response(Policy::Revalidate, &conditional, json(1)).await;
-        assert_eq!(same.status(), StatusCode::NOT_MODIFIED);
-        assert_eq!(same.headers()[header::CACHE_CONTROL], "private, no-cache");
-        let mut handler_response = json(1);
-        handler_response.headers_mut().insert(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("private, max-age=120"),
-        );
-        let revalidated =
-            apply_response(Policy::Revalidate, &conditional, handler_response).await;
-        assert_eq!(revalidated.status(), StatusCode::NOT_MODIFIED);
-        assert_eq!(
-            revalidated.headers()[header::CACHE_CONTROL],
-            "private, max-age=120"
         );
     }
 
@@ -295,10 +243,6 @@ mod tests {
         );
         assert_eq!(
             policy(&Method::GET, "/api/v2/reading-lists/12/reader"),
-            Policy::Revalidate
-        );
-        assert_eq!(
-            policy(&Method::GET, "/api/v2/creators/showcase"),
             Policy::Revalidate
         );
         // The two read-only scoped Roll resources opt into private revalidation,

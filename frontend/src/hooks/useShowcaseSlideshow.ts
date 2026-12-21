@@ -25,8 +25,6 @@ export interface UseShowcaseSlideshowOptions {
    * pages are added or dropped around it (#6869).
    */
   keys?: string[]
-  /** Timed steps only rotate loaded scenes; explicit Next can still request a page. */
-  autoPage?: boolean
   /** Paged traversal (#6869); without it the rotation wraps around. */
   paging?: ShowcaseSlideshowPaging
 }
@@ -100,7 +98,6 @@ export function useShowcaseSlideshow({
   commitKey,
   keys,
   paging,
-  autoPage = true,
 }: UseShowcaseSlideshowOptions): UseShowcaseSlideshowResult {
   const [index, setIndex] = useState(0)
   /** A manual step may page while paused. Automatic steps must still be allowed on arrival. */
@@ -166,18 +163,18 @@ export function useShowcaseSlideshow({
   const pagesBeyond = paging !== undefined && !paging.isSinglePage
   const canAutoAdvance = useMemo(
     () =>
-      (count > 1 || (autoPage && pagesBeyond && !stalled)) &&
+      (count > 1 || (pagesBeyond && !stalled)) &&
       !explicitlyPaused &&
       !interactionPaused &&
       !hiddenPaused &&
       !reducedMotion &&
       !suspended,
-    [count, autoPage, pagesBeyond, stalled, explicitlyPaused, interactionPaused, hiddenPaused, reducedMotion, suspended],
+    [count, pagesBeyond, stalled, explicitlyPaused, interactionPaused, hiddenPaused, reducedMotion, suspended],
   )
 
   const step = useCallback(
     (direction: 1 | -1, origin: 'manual' | 'auto' = 'manual') => {
-      if (!paging || (origin === 'auto' && !autoPage)) {
+      if (!paging) {
         setIndex((current) => clampIndex(current + direction, count))
         return
       }
@@ -212,7 +209,7 @@ export function useShowcaseSlideshow({
         paging.restart()
       }
     },
-    [count, index, paging, waiting, stalled, autoPage],
+    [count, index, paging, waiting, stalled],
   )
 
   useEffect(() => {
@@ -251,11 +248,11 @@ export function useShowcaseSlideshow({
       if (!paging.isSinglePage) {
         waitingFromCountRef.current = count
         waitingForRestartRef.current = true
-        setWaiting(autoPage ? 'auto' : waiting)
+        setWaiting('auto')
         paging.restart()
       }
     }
-  }, [count, index, paging, waiting, hiddenPaused, suspended, canAutoAdvance, autoPage])
+  }, [count, index, paging, waiting, hiddenPaused, suspended, canAutoAdvance])
 
   useEffect(() => {
     stepRef.current = (direction) => step(direction, 'auto')

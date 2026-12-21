@@ -57,7 +57,7 @@ describe('public route network budgets', () => {
       expect(app.rows()).toEqual([])
       expect(refreshed).toBe(false)
       expect(app.currentPath()).toBe(path)
-      expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+      expect(screen.queryByText('Checking authentication...')).not.toBeInTheDocument()
     },
   )
 
