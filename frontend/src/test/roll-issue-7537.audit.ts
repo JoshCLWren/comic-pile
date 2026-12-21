@@ -28,12 +28,26 @@ test.describe('Ready stage creator attribution (#7537)', () => {
       const offer = page.waitForRequest((request) =>
         request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/roll/offer',
       )
+      await page.evaluate(() => performance.mark('creator-wall-before-roll'))
       await page.locator('#main-die-3d').click()
       await offer
       await expect(page.locator('#main-die-3d')).toHaveAttribute('aria-busy', 'true')
       await expect(artwork).toBeVisible()
       await expect(credit).toHaveCSS('width', '1px')
       await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+      // A slow Playwright assertion is not proof that the offer was delayed.
+      // Measure the actual in-page resource between request start and response end.
+      const durations = await page.evaluate(() => {
+        const mark = performance.getEntriesByName('creator-wall-before-roll')[0]
+        return performance.getEntriesByType('resource')
+          .filter((entry): entry is PerformanceResourceTiming =>
+            entry instanceof PerformanceResourceTiming && entry.startTime >= mark.startTime
+            && new URL(entry.name).pathname === '/api/v2/roll/offer',
+          )
+          .map(entry => entry.responseEnd - entry.startTime)
+      })
+      expect(durations).toHaveLength(1)
+      expect(durations[0]).toBeGreaterThanOrEqual(1950)
     })
   }
 })
