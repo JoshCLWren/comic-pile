@@ -1,3 +1,4 @@
+import { useLikedThreshold } from '../../hooks/useLikedThreshold'
 import { useCallback, useRef, useState } from 'react'
 import { useConnectedThreads, useReadingOrdersForThread } from '../../hooks/useReaderContext'
 import { getApiErrorDetail } from '../../utils/apiError'
@@ -8,7 +9,7 @@ import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { RatingThread, ThreadMetadata } from './types'
 import type { PostRateReference } from './components/PostRateCopyPrompt'
 import type { RateMutationOutcome } from '../../hooks/useRate'
-import { RATING_THRESHOLD, buildRatingThread, createExplosion } from './utils'
+import { buildRatingThread, createExplosion } from './utils'
 
 interface UseRollRatingParams {
   state: RollPageState & RollPageStateSetters
@@ -46,6 +47,9 @@ export function useRollRating({
   coverUrl,
   issueId,
 }: UseRollRatingParams) {
+  // The liked line is only used while a rating is open, so the read starts with
+  // the rating panel instead of on Roll's mount (#4276).
+  const likedThreshold = useLikedThreshold({ enabled: state.activeRatingThread != null })
   const {
     activeRatingThread,
     threadToMigrate,
@@ -274,7 +278,7 @@ export function useRollRating({
 
   function updateRatingUI(val: string) {
     const num = parseFloat(val)
-    if (num === RATING_THRESHOLD) navigator.vibrate?.(8)
+    if (num === likedThreshold) navigator.vibrate?.(8)
     setRating(num)
   }
 
@@ -291,7 +295,7 @@ export function useRollRating({
     if (submitGuardRef.current) return
     submitGuardRef.current = true
     navigator.vibrate?.(20)
-    if (pickedRating >= RATING_THRESHOLD) createExplosion()
+    if (pickedRating >= likedThreshold) createExplosion()
 
     suppressPendingAutoOpenRef.current = true
 
