@@ -162,20 +162,22 @@ pub(super) async fn store_cbl_adoption_receipt(
         .await
         .map_err(receipt_write_error("store adoption receipt"))?
         .get(0);
+    // Replace both child sets with one statement: the deletes target
+    // different tables, so the batched CTE form is the same work in one round
+    // trip. The inserts below still run after it.
     tx.run_execute(
-        "DELETE FROM cbl_adoption_receipt_positions WHERE receipt_id = $1",
+        "WITH positions AS (
+             DELETE FROM cbl_adoption_receipt_positions
+             WHERE receipt_id = $1 RETURNING 1
+         ), overlap AS (
+             DELETE FROM cbl_adoption_receipt_overlap_decisions
+             WHERE receipt_id = $1 RETURNING 1
+         )
+         SELECT (SELECT count(*) FROM positions), (SELECT count(*) FROM overlap)",
         &[&receipt_id],
     )
     .await
-    .map_err(receipt_write_error("replace adoption receipt positions"))?;
-    tx.run_execute(
-        "DELETE FROM cbl_adoption_receipt_overlap_decisions WHERE receipt_id = $1",
-        &[&receipt_id],
-    )
-    .await
-    .map_err(receipt_write_error(
-        "replace adoption receipt overlap decisions",
-    ))?;
+    .map_err(receipt_write_error("replace adoption receipt children"))?;
     tx.run_execute(
         "INSERT INTO cbl_adoption_receipt_positions (receipt_id, outcome, ordinal, position)
          SELECT $1, lists.outcome, (element.ordinality - 1)::integer,

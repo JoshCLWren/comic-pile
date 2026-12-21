@@ -113,23 +113,57 @@ pub(super) async fn commit_source_link(
     // The link's list ID is immutable on conflict: a concurrent or stale write
     // can never silently re-point this source at another Reading List. The
     // reader-row lock above serializes adoption writers, so the returned ID
-    // must be the one this transaction already reconciled.
+    // must be the one this transaction already reconciled. The typed children
+    // are cleared in this same statement (data-modifying CTEs run to
+    // completion even though the final SELECT reads only `link`); the refill
+    // below is then conflict-free because every old row is already gone.
     let row = tx
         .query_one(
-            "INSERT INTO custom_cbl_source_links
-               (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-                source_content_hash, list_version, selections_json, overlap_decisions_json,
-                created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW())
-             ON CONFLICT (user_id, cbl_source_list_id)
-             DO UPDATE SET
-                source_revision_sha = EXCLUDED.source_revision_sha,
-                source_content_hash = EXCLUDED.source_content_hash,
-                list_version = EXCLUDED.list_version,
-                selections_json = EXCLUDED.selections_json,
-                overlap_decisions_json = EXCLUDED.overlap_decisions_json,
-                updated_at = NOW()
-             RETURNING id, custom_cbl_list_id",
+            "WITH link AS (
+               INSERT INTO custom_cbl_source_links
+                 (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
+                  source_content_hash, list_version, selections_json, overlap_decisions_json,
+                  created_at, updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW())
+               ON CONFLICT (user_id, cbl_source_list_id)
+               DO UPDATE SET
+                  source_revision_sha = EXCLUDED.source_revision_sha,
+                  source_content_hash = EXCLUDED.source_content_hash,
+                  list_version = EXCLUDED.list_version,
+                  selections_json = EXCLUDED.selections_json,
+                  overlap_decisions_json = EXCLUDED.overlap_decisions_json,
+                  updated_at = NOW()
+               RETURNING id, custom_cbl_list_id
+             ),
+             cleared_entries AS (
+               DELETE FROM public.cbl_source_link_entry_decisions
+               WHERE link_id IN (SELECT id FROM link)
+             ),
+             cleared_series AS (
+               DELETE FROM public.cbl_source_link_series_decisions
+               WHERE link_id IN (SELECT id FROM link)
+             ),
+             cleared_overrides AS (
+               DELETE FROM public.cbl_source_link_series_overrides
+               WHERE link_id IN (SELECT id FROM link)
+             ),
+             cleared_adopted AS (
+               DELETE FROM public.cbl_source_link_adopted_issues
+               WHERE link_id IN (SELECT id FROM link)
+             ),
+             cleared_created_issues AS (
+               DELETE FROM public.cbl_source_link_created_issues
+               WHERE link_id IN (SELECT id FROM link)
+             ),
+             cleared_created_threads AS (
+               DELETE FROM public.cbl_source_link_created_threads
+               WHERE link_id IN (SELECT id FROM link)
+             ),
+             cleared_overlap AS (
+               DELETE FROM public.cbl_source_link_overlap_decisions
+               WHERE link_id IN (SELECT id FROM link)
+             )
+             SELECT id, custom_cbl_list_id FROM link",
             &[
                 &commit.user_id,
                 &commit.list_id,
@@ -158,95 +192,71 @@ pub(super) async fn commit_source_link(
         .map(|(_, choice)| choice.clone())
         .collect();
 
-    tx.execute(
-        "WITH
-           entry AS (DELETE FROM public.cbl_source_link_entry_decisions WHERE link_id = $1),
-           series AS (DELETE FROM public.cbl_source_link_series_decisions WHERE link_id = $1),
-           overrides AS (DELETE FROM public.cbl_source_link_series_overrides WHERE link_id = $1),
-           adopted AS (DELETE FROM public.cbl_source_link_adopted_issues WHERE link_id = $1),
-           created_issues AS (DELETE FROM public.cbl_source_link_created_issues WHERE link_id = $1),
-           created_threads AS (DELETE FROM public.cbl_source_link_created_threads WHERE link_id = $1),
-           overlap AS (DELETE FROM public.cbl_source_link_overlap_decisions WHERE link_id = $1)
-         SELECT 1",
-        &[&link_id],
-    )
-    .await
-    .map_err(SourceLinkWriteError::Db)?;
-
-    if !entry_keys.is_empty() {
+    if !(entry_keys.is_empty()
+        && series_keys.is_empty()
+        && override_keys.is_empty()
+        && commit.adopted_issue_ids.is_empty()
+        && commit.created_artifacts.issue_ids.is_empty()
+        && commit.created_artifacts.thread_ids.is_empty()
+        && overlap_ids.is_empty())
+    {
+        // One statement for every typed child. The previous statement removed
+        // all of this link's typed rows, so these inserts cannot conflict; an
+        // empty array simply inserts no rows.
         tx.execute(
-            "INSERT INTO public.cbl_source_link_entry_decisions (link_id, entry_key, decision)
-             SELECT $1, rows.key, rows.decision
-             FROM unnest($2::integer[], $3::text[]) AS rows(key, decision)",
-            &[&link_id, &entry_keys, &entry_values],
-        )
-        .await
-        .map_err(SourceLinkWriteError::Db)?;
-    }
-
-    if !series_keys.is_empty() {
-        tx.execute(
-            "INSERT INTO public.cbl_source_link_series_decisions (link_id, series_key, decision)
-             SELECT $1, rows.key, rows.decision
-             FROM unnest($2::text[], $3::text[]) AS rows(key, decision)",
-            &[&link_id, &series_keys, &series_values],
-        )
-        .await
-        .map_err(SourceLinkWriteError::Db)?;
-    }
-
-    if !override_keys.is_empty() {
-        tx.execute(
-            "INSERT INTO public.cbl_source_link_series_overrides (link_id, cbl_position, decision)
-             SELECT $1, rows.key, rows.decision
-             FROM unnest($2::integer[], $3::text[]) AS rows(key, decision)",
-            &[&link_id, &override_keys, &override_values],
-        )
-        .await
-        .map_err(SourceLinkWriteError::Db)?;
-    }
-
-    if !commit.adopted_issue_ids.is_empty() {
-        tx.execute(
-            "INSERT INTO public.cbl_source_link_adopted_issues (link_id, ordinal, issue_id)
-             SELECT $1, (rows.ordinality - 1)::integer, rows.issue_id
-             FROM unnest($2::integer[]) WITH ORDINALITY AS rows(issue_id, ordinality)",
-            &[&link_id, &commit.adopted_issue_ids],
-        )
-        .await
-        .map_err(SourceLinkWriteError::Db)?;
-    }
-
-    if !commit.created_artifacts.issue_ids.is_empty() {
-        tx.execute(
-            "INSERT INTO public.cbl_source_link_created_issues (link_id, issue_id)
-             SELECT $1, rows.issue_id
-             FROM unnest($2::integer[]) AS rows(issue_id)",
-            &[&link_id, &commit.created_artifacts.issue_ids],
-        )
-        .await
-        .map_err(SourceLinkWriteError::Db)?;
-    }
-
-    if !commit.created_artifacts.thread_ids.is_empty() {
-        tx.execute(
-            "INSERT INTO public.cbl_source_link_created_threads (link_id, thread_id)
-             SELECT $1, rows.thread_id
-             FROM unnest($2::integer[]) AS rows(thread_id)",
-            &[&link_id, &commit.created_artifacts.thread_ids],
-        )
-        .await
-        .map_err(SourceLinkWriteError::Db)?;
-    }
-
-    if !overlap_ids.is_empty() {
-        tx.execute(
-            "INSERT INTO public.cbl_source_link_overlap_decisions
-               (link_id, ordinal, overlap_id, choice)
-             SELECT $1, (rows.ordinality - 1)::integer, rows.overlap_id, rows.choice
-             FROM unnest($2::text[], $3::text[])
-                  WITH ORDINALITY AS rows(overlap_id, choice, ordinality)",
-            &[&link_id, &overlap_ids, &choices],
+            "WITH
+               entry AS (
+                 INSERT INTO public.cbl_source_link_entry_decisions (link_id, entry_key, decision)
+                 SELECT $1, rows.key, rows.decision
+                 FROM unnest($2::integer[], $3::text[]) AS rows(key, decision)
+               ),
+               series AS (
+                 INSERT INTO public.cbl_source_link_series_decisions (link_id, series_key, decision)
+                 SELECT $1, rows.key, rows.decision
+                 FROM unnest($4::text[], $5::text[]) AS rows(key, decision)
+               ),
+               overrides AS (
+                 INSERT INTO public.cbl_source_link_series_overrides (link_id, cbl_position, decision)
+                 SELECT $1, rows.key, rows.decision
+                 FROM unnest($6::integer[], $7::text[]) AS rows(key, decision)
+               ),
+               adopted AS (
+                 INSERT INTO public.cbl_source_link_adopted_issues (link_id, ordinal, issue_id)
+                 SELECT $1, (rows.ordinality - 1)::integer, rows.issue_id
+                 FROM unnest($8::integer[]) WITH ORDINALITY AS rows(issue_id, ordinality)
+               ),
+               created_issues AS (
+                 INSERT INTO public.cbl_source_link_created_issues (link_id, issue_id)
+                 SELECT $1, rows.issue_id
+                 FROM unnest($9::integer[]) AS rows(issue_id)
+               ),
+               created_threads AS (
+                 INSERT INTO public.cbl_source_link_created_threads (link_id, thread_id)
+                 SELECT $1, rows.thread_id
+                 FROM unnest($10::integer[]) AS rows(thread_id)
+               ),
+               overlap AS (
+                 INSERT INTO public.cbl_source_link_overlap_decisions
+                   (link_id, ordinal, overlap_id, choice)
+                 SELECT $1, (rows.ordinality - 1)::integer, rows.overlap_id, rows.choice
+                 FROM unnest($11::text[], $12::text[])
+                      WITH ORDINALITY AS rows(overlap_id, choice, ordinality)
+               )
+             SELECT 1",
+            &[
+                &link_id,
+                &entry_keys,
+                &entry_values,
+                &series_keys,
+                &series_values,
+                &override_keys,
+                &override_values,
+                &commit.adopted_issue_ids,
+                &commit.created_artifacts.issue_ids,
+                &commit.created_artifacts.thread_ids,
+                &overlap_ids,
+                &choices,
+            ],
         )
         .await
         .map_err(SourceLinkWriteError::Db)?;
