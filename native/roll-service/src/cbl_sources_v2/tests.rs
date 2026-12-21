@@ -66,19 +66,23 @@ fn page_size_is_bounded_before_any_allocation() {
 fn source_token_round_trips_and_rejects_mismatched_queries() {
     let filter = SourceFilter::Folder("DC".to_string());
     let token = encode_cursor(&SourcePageCursor {
+        k: vec!["JLI".into(), "DC/JLI.cbl".into(), "7".into()],
         p: 2,
         f: filter.canonical(),
         o: "name".to_string(),
         s: 50,
+        d: false,
     });
     let decoded = source_cursor(Some(&token), &filter, "name", 50).expect("valid token");
     assert_eq!(
         decoded,
         Some(SourcePageCursor {
+            k: vec!["JLI".into(), "DC/JLI.cbl".into(), "7".into()],
             p: 2,
             f: "folder:DC".to_string(),
             o: "name".to_string(),
             s: 50,
+            d: false,
         })
     );
     assert!(source_cursor(Some(&token), &filter, "path", 50).is_err());
@@ -87,49 +91,28 @@ fn source_token_round_trips_and_rejects_mismatched_queries() {
 }
 
 #[test]
-fn source_token_decodes_utf8_filter_from_the_browser_cursor() {
-    // Emitted by encodeSourcePageToken in frontend/src/services/api-cbl-sources.ts
-    // with a non-ASCII search filter; the payload must be decoded as UTF-8 JSON.
-    let token = "eyJwIjoyLCJmIjoicTpDYWbDqSIsIm8iOiJuYW1lIiwicyI6MjV9";
-    let filter = SourceFilter::Search("Café".to_string());
-    let decoded = source_cursor(Some(token), &filter, "name", 25).expect("valid cursor");
-    assert_eq!(
-        decoded,
-        Some(SourcePageCursor {
+fn source_token_rejects_incomplete_or_unparsable_keys() {
+    let filter = SourceFilter::Folder(String::new());
+    for key in [
+        vec!["only-name".to_string()],
+        vec!["JLI".to_string(), "DC/JLI.cbl".to_string(), "not-an-id".to_string()],
+    ] {
+        let token = encode_cursor(&SourcePageCursor {
+            k: key,
             p: 2,
-            f: "q:Café".to_string(),
+            f: filter.canonical(),
             o: "name".to_string(),
             s: 25,
-        })
-    );
-}
-
-#[test]
-fn source_token_accepts_the_canonical_root_browser_cursor() {
-    // Emitted by encodeSourcePageToken in frontend/src/services/api-cbl-sources.ts
-    // for `browse({ page: 2, pageSize: 25 })` at the root folder. The browser
-    // must spell the empty folder as `folder:` to match Folder("").canonical().
-    let token = "eyJwIjoyLCJmIjoiZm9sZGVyOiIsIm8iOiJuYW1lIiwicyI6MjV9";
-    let filter = parse_source_filter(Some("folder:")).expect("root filter");
-    assert_eq!(filter, SourceFilter::Folder(String::new()));
-    let decoded = source_cursor(Some(token), &filter, "name", 25).expect("valid cursor");
-    assert_eq!(
-        decoded,
-        Some(SourcePageCursor {
-            p: 2,
-            f: "folder:".to_string(),
-            o: "name".to_string(),
-            s: 25,
-        })
-    );
-    // The pre-fix browser token used an empty `f`, which must stay invalid.
-    let legacy = encode_cursor(&SourcePageCursor {
-        p: 2,
-        f: String::new(),
-        o: "name".to_string(),
-        s: 25,
-    });
-    assert!(source_cursor(Some(&legacy), &filter, "name", 25).is_err());
+            d: false,
+        });
+        assert!(
+            source_cursor(Some(&token), &filter, "name", 25).is_err(),
+            "an incomplete or unparsable key must be rejected"
+        );
+    }
+    // A pre-keyset page-only cursor stays accepted as a bounded legacy walk.
+    let legacy = "eyJwIjoyLCJmIjoiZm9sZGVyOiIsIm8iOiJuYW1lIiwicyI6MjV9";
+    assert!(source_cursor(Some(legacy), &filter, "name", 25).is_ok());
 }
 
 #[test]
@@ -149,7 +132,12 @@ fn occurrence_filter_requires_an_exact_issue_id() {
 #[test]
 fn occurrence_token_round_trips_and_rejects_mismatched_ids_and_limits() {
     let token = encode_cursor(&OccurrencePageCursor {
-        o: 50,
+        k: vec![
+            "Mister Miracle".into(),
+            "DC/Mister Miracle.cbl".into(),
+            "1".into(),
+            "2".into(),
+        ],
         s: 50,
         l: 50,
         f: "4000-123".to_string(),
@@ -157,7 +145,12 @@ fn occurrence_token_round_trips_and_rejects_mismatched_ids_and_limits() {
     assert_eq!(
         occurrence_cursor(Some(&token), "4000-123", 50, 50).expect("valid token"),
         Some(OccurrencePageCursor {
-            o: 50,
+            k: vec![
+                "Mister Miracle".into(),
+                "DC/Mister Miracle.cbl".into(),
+                "1".into(),
+                "2".into(),
+            ],
             s: 50,
             l: 50,
             f: "4000-123".to_string(),
@@ -165,11 +158,4 @@ fn occurrence_token_round_trips_and_rejects_mismatched_ids_and_limits() {
     );
     assert!(occurrence_cursor(Some(&token), "4000-999", 50, 50).is_err());
     assert!(occurrence_cursor(Some(&token), "4000-123", 50, 25).is_err());
-}
-
-#[test]
-fn page_offset_uses_checked_arithmetic() {
-    assert_eq!(page_offset(1, 50).expect("first page"), 0);
-    assert_eq!(page_offset(3, 50).expect("third page"), 100);
-    assert!(page_offset(i64::MAX, 100).is_err());
 }

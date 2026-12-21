@@ -320,7 +320,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
 
     fireEvent.click(screen.getByTestId('cancel-roll'))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
-    expect(screen.getByText('8 in play')).toBeInTheDocument()
+    expect(screen.getByText('8 comics in the pool')).toBeInTheDocument()
     expect(faces()).not.toContain('Series 1')
   })
 
@@ -337,7 +337,16 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // fails. The page stays on Roll and keeps series 2: the stale read still
     // names series 1 pending and must not reopen it.
     fireEvent.click(screen.getByTestId('reroll-offer'))
-    expect(screen.getByTestId('roll-reroll-die')).toBeInTheDocument()
+    // One die renderer, on the full stage, not a second overlay die.
+    expect(document.querySelectorAll('[data-testid="main-die-3d"]')).toHaveLength(1)
+    expect(screen.queryByTestId('roll-reroll-die')).not.toBeInTheDocument()
+    expect(screen.getByTestId('roll-stage')).toContainElement(screen.getByTestId('main-die-3d'))
+    // Roll again plays on the first roll's stage (#7494): the old result stays
+    // mounted but hidden and inert, and the full-size stage holds the die.
+    const rateStage = screen.getByTestId('roll-rate-stage')
+    expect(rateStage).toHaveAttribute('hidden')
+    expect(rateStage).toHaveAttribute('inert')
+    expect(screen.getByTestId('roll-stage')).toBeVisible()
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Series 1')
     expect(screen.getByTestId('reroll-offer')).toBeDisabled()
     expect(screen.getByTestId('main-die-3d')).toHaveAttribute('aria-busy', 'true')
@@ -356,7 +365,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     // Dismiss returns to the board: exactly B-I at d8, never B-F or series 1.
     fireEvent.click(screen.getByTestId('cancel-roll'))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9)))
-    expect(screen.getByText('8 in play')).toBeInTheDocument()
+    expect(screen.getByText('8 comics in the pool')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^current die d8$/i })).toBeInTheDocument()
     expect(screen.queryByText('Session Error')).not.toBeInTheDocument()
     // Cancel is a local browser-selection clear (#6493): it left the rating
@@ -382,7 +391,7 @@ describe('RollPage through a committed Roll Again with failing reads (#6029)', (
     serverState.failEligible = false
     fireEvent.click(within(screen.getByTestId('roll-pool-unavailable')).getByRole('button', { name: 'Retry refresh' }))
     await waitFor(() => expect(faces()).toEqual(series(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)))
-    expect(screen.getByText('10 in play')).toBeInTheDocument()
+    expect(screen.getByText('10 comics in the pool')).toBeInTheDocument()
     expect(rollWrites().length).toBe(writes)
   })
 

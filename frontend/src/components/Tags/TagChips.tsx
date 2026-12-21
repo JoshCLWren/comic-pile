@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import type { ReactNode } from 'react'
 import { XMarkIcon } from '@heroicons/react/24/outline'
 import { Link, useLocation } from 'react-router-dom'
 import type {
@@ -14,6 +15,7 @@ import {
   sourceTagEditorTarget,
   tagEditorSearch,
 } from './sourceNavigation'
+import { describeTagName, TAG_GROUP_ORDER } from './tagGrouping'
 
 /**
  * Tag color dot. Sized to match the tag-color dots used elsewhere in the
@@ -96,6 +98,8 @@ export function InheritanceSources({
 
 interface DirectChipProps {
   tag: Tag
+  /** Reader-facing name; grouped lists strip a category prefix (#7540). */
+  displayName?: string
   canEdit: boolean
   onRemove?: (tag: Tag) => void
   /** Inheritance sources beyond the queried object itself, if any. */
@@ -114,24 +118,25 @@ interface DirectChipProps {
  * truncating the name. The remove affordance stays inside the pill because it
  * is the chip's own action, not descriptive state.
  */
-function DirectChip({ tag, canEdit, onRemove, extraSources, onSourceNavigate }: DirectChipProps) {
+function DirectChip({ tag, displayName, canEdit, onRemove, extraSources, onSourceNavigate }: DirectChipProps) {
   const [expanded, setExpanded] = useState(false)
   const hasExtraSources = !!extraSources && extraSources.length > 0
+  const name = displayName ?? tag.name
 
   return (
     <li className="min-w-0 max-w-full">
       <div className="flex max-w-full flex-wrap items-center gap-1">
         <span
-          title={tag.name}
+          title={name}
           className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2.5 py-1 text-sm font-bold text-[var(--theme-text-primary)]"
         >
-          <ColorDot color={tag.color} label={tag.name} />
-          <span className="min-w-0 truncate">{tag.name}</span>
+          <ColorDot color={tag.color} label={name} />
+          <span className="min-w-0 truncate">{name}</span>
           {canEdit && onRemove && (
             <button
               type="button"
               onClick={() => onRemove(tag)}
-              aria-label={`Remove tag ${tag.name}`}
+              aria-label={`Remove tag ${name}`}
               className="shrink-0 rounded-full px-1 text-[11px] text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-danger)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             >
               <XMarkIcon className="h-4 w-4" aria-hidden="true" />
@@ -148,7 +153,7 @@ function DirectChip({ tag, canEdit, onRemove, extraSources, onSourceNavigate }: 
             type="button"
             onClick={() => setExpanded((value) => !value)}
             aria-expanded={expanded}
-            aria-label={`${expanded ? 'Hide' : 'Show'} additional sources for tag ${tag.name}`}
+            aria-label={`${expanded ? 'Hide' : 'Show'} additional sources for tag ${name}`}
             className="shrink-0 text-[11px] font-semibold text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
           >
             +{extraSources.length} inherited
@@ -157,7 +162,7 @@ function DirectChip({ tag, canEdit, onRemove, extraSources, onSourceNavigate }: 
       </div>
       {expanded && hasExtraSources && (
         <InheritanceSources
-          tagName={tag.name}
+          tagName={name}
           sources={extraSources}
           onNavigate={onSourceNavigate}
         />
@@ -168,6 +173,8 @@ function DirectChip({ tag, canEdit, onRemove, extraSources, onSourceNavigate }: 
 
 interface InheritedChipProps {
   entry: EffectiveTag
+  /** Reader-facing name; grouped lists strip a category prefix (#7540). */
+  displayName?: string
   onSourceNavigate?: () => void
 }
 
@@ -185,19 +192,20 @@ interface InheritedChipProps {
  * visible without relying on color perception and without stealing width
  * from the name.
  */
-function InheritedChip({ entry, onSourceNavigate }: InheritedChipProps) {
+function InheritedChip({ entry, displayName, onSourceNavigate }: InheritedChipProps) {
   const [expanded, setExpanded] = useState(false)
   const { tag, sources } = entry
+  const name = displayName ?? tag.name
 
   return (
     <li className="min-w-0 max-w-full">
       <div className="flex max-w-full flex-wrap items-center gap-1">
         <span
-          title={tag.name}
+          title={name}
           className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2.5 py-1 text-sm font-bold text-[var(--theme-text-primary)]"
         >
-          <ColorDot color={tag.color} label={tag.name} />
-          <span className="min-w-0 truncate">{tag.name}</span>
+          <ColorDot color={tag.color} label={name} />
+          <span className="min-w-0 truncate">{name}</span>
         </span>
         <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
           Inherited
@@ -206,7 +214,7 @@ function InheritedChip({ entry, onSourceNavigate }: InheritedChipProps) {
           type="button"
           onClick={() => setExpanded((value) => !value)}
           aria-expanded={expanded}
-          aria-label={`${expanded ? 'Hide' : 'Show'} sources for inherited tag ${tag.name}`}
+          aria-label={`${expanded ? 'Hide' : 'Show'} sources for inherited tag ${name}`}
           className="shrink-0 text-[11px] font-semibold text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         >
           via {sources.length} {sources.length === 1 ? 'source' : 'sources'}
@@ -214,12 +222,94 @@ function InheritedChip({ entry, onSourceNavigate }: InheritedChipProps) {
       </div>
       {expanded && (
         <InheritanceSources
-          tagName={tag.name}
+          tagName={name}
           sources={sources}
           onNavigate={onSourceNavigate}
         />
       )}
     </li>
+  )
+}
+
+type ChipItem =
+  | {
+      kind: 'direct'
+      tag: Tag
+      extraSources?: InheritanceSource[]
+    }
+  | {
+      kind: 'inherited'
+      entry: EffectiveTag
+    }
+
+function chipItemName(item: ChipItem): string {
+  return item.kind === 'direct' ? item.tag.name : item.entry.tag.name
+}
+
+interface ChipGroup {
+  key: string
+  heading: string
+  items: ChipItem[]
+}
+
+/**
+ * Bucket chips by their display group, preserving direct-before-inherited
+ * order inside each group. Known categories keep a fixed order; anything
+ * unrecognized falls to the last catch-all group.
+ */
+function groupChipItems(items: ChipItem[]): ChipGroup[] {
+  const groups = new Map<string, ChipGroup>()
+  for (const item of items) {
+    const { groupKey, heading } = describeTagName(chipItemName(item))
+    const group = groups.get(groupKey) ?? { key: groupKey, heading, items: [] }
+    group.items.push(item)
+    groups.set(groupKey, group)
+  }
+  const rank = (key: string) => {
+    const index = TAG_GROUP_ORDER.findIndex((group) => group === key)
+    return index === -1 ? TAG_GROUP_ORDER.length : index
+  }
+  return [...groups.values()].sort((left, right) => rank(left.key) - rank(right.key))
+}
+
+interface TagGroupProps {
+  heading: string
+  items: ChipItem[]
+  collapseAfter: number
+  renderChip: (item: ChipItem) => ReactNode
+}
+
+/**
+ * One headed chip group that collapses past `collapseAfter` entries (#7540).
+ *
+ * The expander is a real button with `aria-expanded` and `aria-controls`, so
+ * the chips it reveals stay reachable by keyboard and are announced as one
+ * expanding region rather than a silent layout change.
+ */
+function TagGroup({ heading, items, collapseAfter, renderChip }: TagGroupProps) {
+  const [expanded, setExpanded] = useState(false)
+  const listId = useId()
+  const collapsible = items.length > collapseAfter
+  const visible = collapsible && !expanded ? items.slice(0, collapseAfter) : items
+
+  return (
+    <div className="min-w-0 space-y-1">
+      <h4 className="text-xs font-bold text-[var(--theme-text-muted)]">{heading}</h4>
+      <ul id={listId} aria-label={heading} className="flex max-w-full flex-wrap gap-1.5">
+        {visible.map(renderChip)}
+      </ul>
+      {collapsible && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((value) => !value)}
+          className="rounded-lg px-1.5 py-0.5 text-[11px] font-semibold text-[var(--theme-text-muted)] underline decoration-dotted underline-offset-2 transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+        >
+          {expanded ? 'Show fewer' : `+${items.length - collapseAfter} more`}
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -240,6 +330,14 @@ export interface TagChipsProps {
   label?: string
   /** Called when an inheritance-source link is activated. */
   onSourceNavigate?: () => void
+  /**
+   * Group namespaced tags under human headings (#7540). Character and team
+   * tags lose their `character:`/`team:` prefix; other tags keep their stored
+   * name under one catch-all heading.
+   */
+  groupTags?: boolean
+  /** Maximum chips per group before a "+N more" expander. Defaults to 6. */
+  collapseAfter?: number
 }
 
 /**
@@ -265,6 +363,8 @@ export function TagChips({
   onRetry,
   label = 'Tags',
   onSourceNavigate,
+  groupTags = false,
+  collapseAfter = 6,
 }: TagChipsProps) {
   // A failed load is reported before the empty state: a query that errored with
   // no cached data has not been shown to be tagless, and the viewer needs the
@@ -314,34 +414,61 @@ export function TagChips({
     (entry) => !entry.direct && !directTagIds.has(entry.tag.id),
   )
 
+  const items: ChipItem[] = [
+    ...data.direct_tags.map((tag) => ({
+      kind: 'direct' as const,
+      tag,
+      extraSources: byTagId
+        .get(tag.id)
+        ?.sources.filter(
+          (source) => `${source.target_type}:${source.target_id}` !== selfKey,
+        ),
+    })),
+    ...inherited.map((entry) => ({ kind: 'inherited' as const, entry })),
+  ]
+
+  const renderChip = (item: ChipItem) => {
+    // Grouped lists carry the category in the heading, so the chip drops the
+    // prefix. Flat lists keep the stored name verbatim.
+    const displayName = groupTags ? describeTagName(chipItemName(item)).displayName : undefined
+    return item.kind === 'direct' ? (
+      <DirectChip
+        key={`direct:${item.tag.id}`}
+        tag={item.tag}
+        displayName={displayName}
+        canEdit={!!canEdit && (canRemoveTag ? canRemoveTag(item.tag) : true)}
+        onRemove={onRemoveDirect}
+        extraSources={item.extraSources}
+        onSourceNavigate={onSourceNavigate}
+      />
+    ) : (
+      <InheritedChip
+        key={`inherited:${item.entry.tag.id}`}
+        entry={item.entry}
+        displayName={displayName}
+        onSourceNavigate={onSourceNavigate}
+      />
+    )
+  }
+
   return (
     <section aria-label={label} className="min-w-0">
       {data.effective_tags.length === 0 ? (
         <p className="text-xs text-[var(--theme-text-muted)]">No tags yet.</p>
+      ) : groupTags ? (
+        <div className="min-w-0 space-y-2">
+          {groupChipItems(items).map((group) => (
+            <TagGroup
+              key={group.key}
+              heading={group.heading}
+              items={group.items}
+              collapseAfter={collapseAfter}
+              renderChip={renderChip}
+            />
+          ))}
+        </div>
       ) : (
-        <ul className="flex max-w-full flex-wrap gap-1.5">
-          {data.direct_tags.map((tag) => (
-            <DirectChip
-              key={tag.id}
-              tag={tag}
-              canEdit={!!canEdit && (canRemoveTag ? canRemoveTag(tag) : true)}
-              onRemove={onRemoveDirect}
-              extraSources={byTagId
-                .get(tag.id)
-                ?.sources.filter(
-                  (source) => `${source.target_type}:${source.target_id}` !== selfKey,
-                )}
-              onSourceNavigate={onSourceNavigate}
-            />
-          ))}
-          {inherited.map((entry) => (
-            <InheritedChip
-              key={entry.tag.id}
-              entry={entry}
-              onSourceNavigate={onSourceNavigate}
-            />
-          ))}
-        </ul>
+        <ul className="flex max-w-full flex-wrap gap-1.5">{items.map(renderChip)}</ul>
       )}
     </section>
   )
