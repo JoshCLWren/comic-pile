@@ -47,7 +47,7 @@ describe('startBootstrapShellLifecycle', () => {
     const shell = document.getElementById('bootstrap-shell') as HTMLElement
 
     startBootstrapShellLifecycle(root, shell)
-    root.innerHTML = '<div class="flex min-h-screen items-center justify-center text-center" data-app-shell-ready>Checking authentication...</div>'
+    root.innerHTML = '<div class="flex min-h-screen items-center justify-center text-center" data-app-shell-ready>Preparing your reading desk...</div>'
     await Promise.resolve()
 
     expect(document.getElementById('bootstrap-shell')).toBeNull()
@@ -148,7 +148,7 @@ describe('startBootstrapShellLifecycle', () => {
 
     expect(shell.querySelector('.bootstrap-shell__nav')).not.toBeNull()
 
-    root.innerHTML = '<div class="flex min-h-screen items-center justify-center text-center" data-app-shell-ready>Checking authentication...</div>'
+    root.innerHTML = '<div class="flex min-h-screen items-center justify-center text-center" data-app-shell-ready>Preparing your reading desk...</div>'
     await Promise.resolve()
 
     expect(document.getElementById('bootstrap-shell')).toBeNull()
