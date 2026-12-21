@@ -7,12 +7,15 @@ pub(super) async fn replay_cbl_adoption_receipt(
     fingerprint: &str,
 ) -> Result<Option<CblAdoptionCommitResponseWire>, CommitErr> {
     // Rebuild the replayed response from the typed receipt rows plus the live
-    // canonical list (#7648). The receipt's JSON column is still dual-written
-    // but is no longer read here.
+    // canonical list (#7648, #7650). The receipt's JSON column is still
+    // dual-written by the writer but no read here touches it.
     let row = tx
         .run_query_opt(
-            "SELECT r.id, r.request_fingerprint, r.custom_cbl_list_id,
-                    sl.custom_cbl_list_id, sl.list_version, sl.selections_json,
+            concat!(
+                "SELECT r.id, r.request_fingerprint, r.custom_cbl_list_id,
+                    sl.custom_cbl_list_id, sl.list_version, ",
+                include_str!("../source_link_selections_text.sql"),
+                ",
                     l.name
              FROM cbl_adoption_receipts r
              LEFT JOIN custom_cbl_source_links sl
@@ -20,7 +23,8 @@ pub(super) async fn replay_cbl_adoption_receipt(
               AND sl.cbl_source_list_id = r.cbl_source_list_id
              LEFT JOIN custom_cbl_lists l
                ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
-             WHERE r.user_id = $1 AND r.cbl_source_list_id = $2",
+             WHERE r.user_id = $1 AND r.cbl_source_list_id = $2"
+            ),
             &[&user_id, &list_id],
         )
         .await
@@ -45,7 +49,7 @@ pub(super) async fn replay_cbl_adoption_receipt(
         return Ok(None);
     };
     let list_version: i32 = row.get::<_, Option<i32>>(4).unwrap_or(0);
-    let selections: Option<JsonValue> = row.get(5);
+    let selections: Option<JsonValue> = parse_json_text(row.get(5));
     // Without the live list there is no name or version to report, and a
     // receipt is deleted with its list, so this is only a torn legacy row.
     let Some(name) = row.get::<_, Option<String>>(6) else {
@@ -108,35 +112,6 @@ pub(super) async fn replay_cbl_adoption_receipt(
             })
         })
         .collect();
-
-    // #7650: a legacy receipt may predate the stored selections document. The
-    // typed source-link decisions are the durable copy, so recover from them
-    // instead of replaying a null document.
-    let selections = match selections {
-        Some(selections) => Some(selections),
-        None => {
-            let link = tx
-                .run_query_opt(
-                    concat!(
-                        "SELECT ",
-                        include_str!("../source_link_selections_text.sql"),
-                        "
-             FROM custom_cbl_source_links sl
-             WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2"
-                    ),
-                    &[&user_id, &list_id],
-                )
-                .await
-                .map_err(|e| {
-                    if crate::db::is_transport_failure(&e) {
-                        CommitErr::Db(ApiError::database_unavailable())
-                    } else {
-                        CommitErr::Unexpected(format!("lookup replay source link: {e}"))
-                    }
-                })?;
-            link.and_then(|link| parse_json_text(link.get(0)))
-        }
-    };
 
     Ok(Some(CblAdoptionCommitResponseWire {
         custom_cbl_list_id,

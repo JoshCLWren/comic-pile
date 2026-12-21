@@ -7,28 +7,6 @@
 use super::super::scope::DiscardGeneration;
 use crate::{db, ApiError};
 use deadpool_postgres::Transaction;
-use serde::Deserialize;
-
-#[derive(Debug, Default, Deserialize)]
-struct CreatedArtifacts {
-    #[serde(default)]
-    issue_ids: Vec<i32>,
-    #[serde(default)]
-    thread_ids: Vec<i32>,
-}
-
-fn parse_created_artifacts(value: Option<serde_json::Value>) -> CreatedArtifacts {
-    let Some(value) = value else {
-        return CreatedArtifacts::default();
-    };
-    let artifacts = value
-        .get("selections")
-        .and_then(|selections| selections.get("created_artifacts"))
-        .or_else(|| value.get("created_artifacts"));
-    artifacts
-        .and_then(|value| serde_json::from_value::<CreatedArtifacts>(value.clone()).ok())
-        .unwrap_or_default()
-}
 
 fn normalize_ids(ids: Vec<i32>) -> Vec<i32> {
     let mut ids: Vec<i32> = ids.into_iter().filter(|id| *id > 0).collect();
@@ -97,20 +75,31 @@ pub(crate) async fn discard_unstarted_adoption(
         ));
     }
 
-    // The source link mirrors the committed selections (#7648), so creation
-    // evidence no longer has to be read back out of the receipt JSON.
-    let selections_row = tx
-        .query_opt(
-            "SELECT selections_json
-             FROM custom_cbl_source_links
-             WHERE user_id = $1 AND cbl_source_list_id = $2",
+    // Creation evidence lives in the typed source-link rows (#7650): the JSON
+    // documents are dual-written only and are never read back here.
+    let created_row = tx
+        .query_one(
+            "SELECT
+                 ARRAY(
+                     SELECT ci.issue_id
+                     FROM cbl_source_link_created_issues ci
+                     JOIN custom_cbl_source_links sl ON sl.id = ci.link_id
+                     WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2
+                     ORDER BY ci.issue_id
+                 ),
+                 ARRAY(
+                     SELECT ct.thread_id
+                     FROM cbl_source_link_created_threads ct
+                     JOIN custom_cbl_source_links sl ON sl.id = ct.link_id
+                     WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2
+                     ORDER BY ct.thread_id
+                 )",
             &[&user_id, &generation.source_list_id],
         )
         .await
         .map_err(db::query_error)?;
-    let created = parse_created_artifacts(selections_row.and_then(|row| row.get(0)));
-    let created_issue_ids = normalize_ids(created.issue_ids);
-    let created_thread_ids = normalize_ids(created.thread_ids);
+    let created_issue_ids = normalize_ids(created_row.get(0));
+    let created_thread_ids = normalize_ids(created_row.get(1));
 
     // Remove abandonment payload for this list (old reversible stops).
     // Delete collection exclusions created by those operations first; targets

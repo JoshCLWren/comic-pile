@@ -83,20 +83,35 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
         .await
         .unwrap()
         .get(0);
-    conn.execute(
-        "INSERT INTO custom_cbl_source_links \
+    // The live source link mirrors the committed selections: the JSON column
+    // stays the dual-write rollback copy and the typed rows are the only read
+    // path (#7650), so discard reads creation evidence from them.
+    let link_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_source_links \
              (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, selections_json, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())",
-        &[
-            &ctx.user_id,
-            &list_id,
-            &source_list_id,
-            &format!("{prefix}-rev"),
-            &format!("{prefix}-hash"),
-            // The live source link mirrors the committed selections; discard
-            // reads creation evidence from here (#7648).
-            &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
-        ],
+         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) RETURNING id",
+            &[
+                &ctx.user_id,
+                &list_id,
+                &source_list_id,
+                &format!("{prefix}-rev"),
+                &format!("{prefix}-hash"),
+                &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO cbl_source_link_created_issues (link_id, issue_id) VALUES ($1, $2)",
+        &[&link_id, &issue_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO cbl_source_link_created_threads (link_id, thread_id) VALUES ($1, $2)",
+        &[&link_id, &thread_id],
     )
     .await
     .unwrap();
@@ -260,20 +275,35 @@ pub async fn seed_personal_adoption_for(ctx: &CtxRef<'_>, prefix: &str) -> Adopt
         .await
         .unwrap()
         .get(0);
-    conn.execute(
-        "INSERT INTO custom_cbl_source_links \
+    // The live source link mirrors the committed selections: the JSON column
+    // stays the dual-write rollback copy and the typed rows are the only read
+    // path (#7650), so discard reads creation evidence from them.
+    let link_id: i32 = conn
+        .query_one(
+            "INSERT INTO custom_cbl_source_links \
              (user_id, custom_cbl_list_id, cbl_source_list_id, source_revision_sha, source_content_hash, selections_json, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())",
-        &[
-            &ctx.user_id,
-            &list_id,
-            &source_list_id,
-            &format!("{prefix}-rev"),
-            &format!("{prefix}-hash"),
-            // The live source link mirrors the committed selections; discard
-            // reads creation evidence from here (#7648).
-            &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
-        ],
+         VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW()) RETURNING id",
+            &[
+                &ctx.user_id,
+                &list_id,
+                &source_list_id,
+                &format!("{prefix}-rev"),
+                &format!("{prefix}-hash"),
+                &json!({"created_artifacts":{"issue_ids":[issue_id],"thread_ids":[thread_id]}}),
+            ],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    conn.execute(
+        "INSERT INTO cbl_source_link_created_issues (link_id, issue_id) VALUES ($1, $2)",
+        &[&link_id, &issue_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "INSERT INTO cbl_source_link_created_threads (link_id, thread_id) VALUES ($1, $2)",
+        &[&link_id, &thread_id],
     )
     .await
     .unwrap();
