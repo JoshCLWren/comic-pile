@@ -31,8 +31,9 @@ export function ComicIssueRatingSlider({
    * Keyboard seed while nothing is picked. The range input needs a real
    * position, so the first arrow key starts here (Roll passes its liked line).
    */
-  likedThreshold?: number
   emptyStartValue?: number
+  /** Draws the reader's liked line on the scale when the host shows it. */
+  likedThreshold?: number
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const isEmpty = value === null
@@ -103,7 +104,7 @@ export function ComicIssueRatingSlider({
         </div>
       )}
       {likedThreshold != null && (
-        <div className="relative h-5" aria-label={`Liked at ${likedThreshold.toFixed(1)}`}>
+        <div className="relative h-5">
           <span aria-hidden="true" className="absolute top-0 h-1 border-s border-[var(--theme-focus-ring)]" style={{ left: `${(likedThreshold - 0.5) / 4.5 * 100}%` }} />
           <span className="absolute top-1 whitespace-nowrap text-xs" style={{ left: `${(likedThreshold - 0.5) / 4.5 * 100}%`, transform: `translateX(-${(likedThreshold - 0.5) / 4.5 * 100}%)` }}>Liked {likedThreshold.toFixed(1)}</span>
         </div>

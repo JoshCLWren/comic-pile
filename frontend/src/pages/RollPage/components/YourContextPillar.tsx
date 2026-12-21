@@ -35,7 +35,9 @@ export function YourContextPillar({
   readerContext,
   isLoading,
 }: YourContextPillarProps) {
-  const likedThreshold = useLikedThreshold()
+  // The rating block only matters while a thread is open, so the liked-line
+  // read is scoped to it instead of Roll's mount (#4276).
+  const likedThreshold = useLikedThreshold({ enabled: activeRatingThread != null })
   const isLastIssue = activeRatingThread?.issues_remaining === 1
   const hasMeaningfulContext = isLoading || readerContext !== null || isLastIssue
 

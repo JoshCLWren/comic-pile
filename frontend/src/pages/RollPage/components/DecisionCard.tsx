@@ -59,7 +59,9 @@ export function DecisionCard({
   onResetDice,
   onOpenOverride,
 }: DecisionCardProps) {
-  const likedThreshold = useLikedThreshold()
+  // This card only mounts inside the rating panel, so its liked-line read is
+  // scoped to the panel and never to Roll's mount (#4276).
+  const likedThreshold = useLikedThreshold({ enabled: activeRatingThread != null })
   const snoozeDescriptionId = useId()
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
   const isLastIssue = !manual && issuesRemaining === 1

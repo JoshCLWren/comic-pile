@@ -117,7 +117,9 @@ export function useRatingView({
   rerollInFlight = false,
   ratingViewTopRef,
 }: UseRatingViewParams): RatingViewData {
-  const likedThreshold = useLikedThreshold()
+  // The predicted die only shows inside the rating panel, so the read waits for
+  // it instead of joining Roll's mount set (#4276).
+  const likedThreshold = useLikedThreshold({ enabled: state.activeRatingThread != null })
   const {
     activeRatingThread,
     rolledResult,

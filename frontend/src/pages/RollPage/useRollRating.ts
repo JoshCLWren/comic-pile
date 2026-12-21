@@ -47,7 +47,9 @@ export function useRollRating({
   coverUrl,
   issueId,
 }: UseRollRatingParams) {
-  const likedThreshold = useLikedThreshold()
+  // The liked line is only used while a rating is open, so the read starts with
+  // the rating panel instead of on Roll's mount (#4276).
+  const likedThreshold = useLikedThreshold({ enabled: state.activeRatingThread != null })
   const {
     activeRatingThread,
     threadToMigrate,

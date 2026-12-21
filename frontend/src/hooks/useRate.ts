@@ -13,7 +13,8 @@ import {
   refetchRollScopedResources,
 } from './rollMutationReconciliation'
 import { addRollSnooze } from '../services/api-roll'
-import { useLikedThreshold } from './useLikedThreshold'
+import { useLikedPreference } from './useLikedThreshold'
+import { defaultLikedThreshold } from '../utils/likedThreshold'
 
 /**
  * Whether a committed Roll-offer rating should temporarily snooze its thread
@@ -39,11 +40,21 @@ export interface RateDeps {
   protectedApi?: ProtectedRollMutationApi
   cacheEffects?: CacheEffectsApi
   queryClientInstance?: typeof queryClient
+  /**
+   * Whether the rating surface is open. Its liked-line read starts only then,
+   * so Roll's mount budget stays unchanged (#4276).
+   */
+  likedThresholdEnabled?: boolean
 }
 
 export function useRate(deps: RateDeps = {}) {
-  const likedThreshold = useLikedThreshold()
-  const { protectedApi, cacheEffects, queryClientInstance } = deps
+  const {
+    protectedApi,
+    cacheEffects,
+    queryClientInstance,
+    likedThresholdEnabled = false,
+  } = deps
+  const likedPreference = useLikedPreference({ enabled: likedThresholdEnabled })
   const protectedRollApi = protectedApi ?? protectedRollMutationApi
   const applyCache = cacheEffects?.applyRatedThreadCache ?? applyRatedThreadCache
   const applyCommittedDie = cacheEffects?.applyCommittedRollDie ?? applyCommittedRollDie
@@ -52,11 +63,29 @@ export function useRate(deps: RateDeps = {}) {
   const [isError, setIsError] = useState(false)
   const inFlightRequest = useRef<Promise<RateMutationOutcome> | null>(null)
 
+  // The rating panel starts the liked-line read when it opens. A save in its
+  // first frames awaits that answer instead of deciding on the fallback, which
+  // could disagree with the server's stored line.
+  const resolveLikedThreshold = async (): Promise<number> => {
+    // Read the cache directly: another rating surface may have landed the
+    // answer since this render, and a landed answer must never be refetched.
+    const cached = likedPreference.client.getQueryData<{ liked_threshold?: number }>(
+      likedPreference.key,
+    )
+    if (cached) return cached.liked_threshold ?? defaultLikedThreshold
+    if (!likedPreference.canRead) return defaultLikedThreshold
+    const result = await likedPreference.query.refetch()
+    return result.data?.liked_threshold ?? defaultLikedThreshold
+  }
+
   const mutate = async (data: RatePayload): Promise<RateMutationOutcome> => {
     if (inFlightRequest.current) return inFlightRequest.current
 
     setIsPending(true)
     setIsError(false)
+    // Resolve in parallel with the write: the snooze decision below is the
+    // only consumer, and the write never waits on this read.
+    const likedThresholdPromise = resolveLikedThreshold()
 
     // A committed rating applies its cache effects, then refreshes the scoped
     // Roll resources. A failed refresh reports `refreshed: false` on every path.
@@ -68,7 +97,7 @@ export function useRate(deps: RateDeps = {}) {
       }
       await applyCache(client, result)
 
-      if (shouldSnoozeAfterRating(data, result?.issues_remaining, likedThreshold)) {
+      if (shouldSnoozeAfterRating(data, result?.issues_remaining, await likedThresholdPromise)) {
         addRollSnooze(data.thread_id)
       }
 
@@ -109,7 +138,7 @@ export function useRate(deps: RateDeps = {}) {
           try {
             const reconciliation = await reconcileAmbiguousRollRating(data.issue_id, client)
             if (reconciliation.committed) {
-              if (shouldSnoozeAfterRating(data, undefined, likedThreshold)) {
+              if (shouldSnoozeAfterRating(data, undefined, await likedThresholdPromise)) {
                 addRollSnooze(data.thread_id)
                 await refetchRollScopedResources(client)
               }
