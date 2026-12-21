@@ -38,7 +38,7 @@ for (const viewport of [
       }
       const originalOpen = XMLHttpRequest.prototype.open
       XMLHttpRequest.prototype.open = function (
-        method: string, url: string | URL, async = true, username?: string | null, password?: string | null,
+        method: string, url: string | URL, async: boolean = true, username?: string | null, password?: string | null,
       ) {
         this.addEventListener('loadstart', () => record(String(url)), { once: true })
         originalOpen.call(this, method, url, async, username, password)
