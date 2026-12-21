@@ -143,7 +143,7 @@ test('the full result screen renders from the offer while every other route hang
   // in jsdom (no WebGL), so the result cannot have rendered yet and the offer
   // is the only request the click can have produced.
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the d20' }))
   })
 
   // Exactly one request between the click and the rendered result.
@@ -205,7 +205,7 @@ test('the ordering guard rejects one expected read moved into the landing', { ti
   hang.on = true
   const click = app.ledger.mark()
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Roll the dice' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Roll the d20' }))
   })
 
   // The landing owns the clock, so the result marker cannot exist yet: this is

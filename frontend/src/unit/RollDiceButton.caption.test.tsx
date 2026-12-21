@@ -1,4 +1,5 @@
 import { render, screen } from '../test/renderWithQueryClient'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { DiceFaceArt } from '../components/diceTypes'
 import { RollDiceButton } from '../pages/RollPage/components/RollDiceButton'
@@ -14,6 +15,18 @@ const coveredFace: DiceFaceArt[] = [
 ]
 
 describe('Roll die caption (#6177)', () => {
+  it.each(['{Enter}', '[Space]'])('reaches the die by Tab and rolls once with %s', async (key) => {
+    const user = userEvent.setup()
+    const onRoll = vi.fn()
+    render(<RollDiceButton sides={20} value={1} isRolling={false} hasRolled={false}
+      DieRenderer={() => null} onRoll={onRoll} />)
+    const die = screen.getByRole('button', { name: 'Roll the d20' })
+    await user.tab()
+    expect(die).toHaveFocus()
+    await user.keyboard(key)
+    expect(onRoll).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the exact issue number outside the truncating title line', () => {
     render(
       <RollDiceButton
@@ -86,7 +99,7 @@ describe('Roll die caption (#6177)', () => {
     expect(screen.getByText('Deep Cut').closest('.roll-dice-caption-title'))
       .toHaveAttribute('data-face-kind', 'action')
     expect(screen.getByTestId('main-die-3d')).toHaveAccessibleName(
-      'Roll the dice. Deep Cut: Saga #7, oldest last read',
+      'Roll the d6. Deep Cut: Saga #7, oldest last read',
     )
   })
 
