@@ -9,7 +9,7 @@ import textwrap
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = (ROOT / ".github/workflows/factory-board-refresh.yml").read_text()
 RENDER, PUBLISH = WORKFLOW.split("\n  publish:\n", 1)
 
