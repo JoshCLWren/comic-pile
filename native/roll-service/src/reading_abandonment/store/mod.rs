@@ -173,6 +173,9 @@ pub(crate) async fn commit(
         .await
         .map_err(db::query_error)?;
     let operation_id: i32 = operation_row.get(0);
+    // Dual write (#7652): the typed preview rows alongside the JSON column
+    // that #7662 drops.
+    preview_rows::write(tx, operation_id, &scope).await?;
 
     // Durable exclusions and targets are written set-based (no SQL in
     // loops over rows). ON CONFLICT DO NOTHING + RETURNING preserves the
@@ -439,8 +442,9 @@ pub(crate) async fn restore(
     load_operation(tx, user_id, list_id, operation_id, false).await
 }
 
-mod read;
 pub(crate) mod discard;
+mod preview_rows;
+mod read;
 pub(crate) use read::{
     existing_operation, list_operations, load_list, load_operation, load_scope_input,
     load_unstarted_adoption_discard, ListIdentity,

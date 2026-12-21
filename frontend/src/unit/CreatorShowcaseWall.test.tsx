@@ -218,7 +218,9 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(new Set(aSources.slice(0, 6)).size).toBe(6)
     expectBalancedNoNeighbours(aSources, 6)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    // #7536: the Ready wireframe keeps prev/pause/next off screen; the issue
+    // allows one clearly labelled browse control, which advances the pool.
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
     // The prior complete scene and caption stay coherent until B is ready.
     expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
     expect(committedSources()).toEqual(aSources)
@@ -230,7 +232,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(new Set(bSources.slice(0, 15)).size).toBe(15)
     expectBalancedNoNeighbours(bSources, 15)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     await waitFor(() => expect(screen.getByRole('group', { name: 'Creator C' })).toBeInTheDocument())
     const cSources = committedSources()
@@ -258,7 +260,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(meta).toHaveTextContent('Avg 4.8/5 · 56 rated comics')
     expect(meta).toHaveTextContent('Your ratings of these comics')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     await waitFor(() => expect(screen.getByRole('group', { name: 'Cover Artist' })).toBeInTheDocument())
     expect(screen.getByTestId('creator-showcase-meta')).toHaveTextContent('Cover Artist · Cover artist')
@@ -294,8 +296,11 @@ describe('CreatorShowcaseWall (#7225)', () => {
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
-    expect(screen.getByRole('button', { name: 'Next creator' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pause slideshow' })).toBeInTheDocument()
+    // #7536: one labelled browse control replaces the prev/pause/next trio.
+    expect(screen.getByRole('button', { name: 'Browse the pool' })).toBeInTheDocument()
+    for (const name of ['Previous creator', 'Pause slideshow', 'Next creator']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15000)
@@ -393,6 +398,21 @@ describe('CreatorShowcaseWall (#7225)', () => {
     expect(committedSources().length).toBeGreaterThan(0)
   })
 
+  it('keeps the prev/pause/next trio off the Ready wall and offers one labelled browse control (#7536)', async () => {
+    // Approved spec v1 (issue 7496 comment 7888854041), State 1 Ready:
+    // "Not on screen: ... ‹ ⏸ › controls". Issue 7536 allows either removal or
+    // "a clearly labelled 'Browse the pool' control"; this wall renders only
+    // that single labelled control.
+    renderWall(makeShowcase([makeScene('creator:a', 'Creator A', 6, 100), makeScene('creator:b', 'Creator B', 6, 200)]))
+    await loadImages(screen.getByTestId('creator-exhibit-staging'))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Browse the pool' })).toBeInTheDocument(),
+    )
+    for (const name of ['Previous creator', 'Pause slideshow', 'Play slideshow', 'Next creator']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+  })
+
   it('ignores late decode callbacks from an unmounted scene', async () => {
     const sceneA = makeScene('creator:a', 'Creator A', 6, 100)
     const sceneB = makeScene('creator:b', 'Creator B', 6, 200)
@@ -401,7 +421,7 @@ describe('CreatorShowcaseWall (#7225)', () => {
     const oldImage = oldStaging.querySelector('img')!
     await loadImages(oldStaging)
     await waitFor(() => expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Next creator' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browse the pool' }))
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
     await waitFor(() => expect(screen.getByRole('group', { name: 'Creator B' })).toBeInTheDocument())
     fireEvent.load(oldImage)
