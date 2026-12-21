@@ -157,7 +157,8 @@ describe('RatingView', () => {
     wrap(<RatingView data={makeData({ rating: 5, onUpdateRating, onSubmitRating, onReroll, onCancel, onRefreshThread })} />)
     expect(screen.getAllByText(/Saga/).length).toBeGreaterThan(0)
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
     // #3008: the correction action lives in the overflow menu.
     await user.click(screen.getByRole('button', { name: 'Comic corrections' }))
@@ -178,7 +179,8 @@ describe('RatingView', () => {
     expect(screen.getByText(/This is the last issue/)).toBeInTheDocument()
     expect(screen.getByText('Oops')).toBeInTheDocument()
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     // #3008: the correction action lives in the overflow menu; confirming a
     // real correction refreshes the thread metadata.
     await userEvent.setup().click(screen.getByRole('button', { name: 'Comic corrections' }))
@@ -195,7 +197,8 @@ describe('RatingView', () => {
     wrap(<RatingView data={makeData({ activeRatingThread: { id: 1, title: 'Saga', issues_remaining: 1, total_issues: 10, issue_number: '2', next_issue_number: null, reading_progress: null, queue_position: 0, issue_id: 100, next_issue_id: null }, onUpdateRating: vi.fn(), onSubmitRating: vi.fn(), onReroll: vi.fn().mockResolvedValue(undefined), onCancel: vi.fn(), onRefreshThread: vi.fn() })} />)
     expect(screen.getByText('Saga')).toBeInTheDocument()
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
   })
 
@@ -204,17 +207,19 @@ describe('RatingView', () => {
     wrap(<RatingView data={makeData({ activeRatingThread: { id: 1, title: 'Saga', issues_remaining: 2, total_issues: 0, issue_number: null, next_issue_number: null, reading_progress: null, queue_position: 0, issue_id: 100, next_issue_id: null }, rating: 5, predictedDie: 6, rolledResult: 2, onUpdateRating: callbacks.onUpdateRating, onSubmitRating: callbacks.onSubmitRating, onReroll: callbacks.onReroll, onCancel: callbacks.onCancel, onRefreshThread: callbacks.onRefreshThread })} />)
     expect(screen.getByText('Saga')).toBeInTheDocument()
     expect(screen.queryByText('Die stays the same')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Mark read & save' }))
     expect(callbacks.onSubmitRating).toHaveBeenCalledWith(false)
   })
 
-  it('asserts Why this? stays absent while the collapsed Reading order section are present', async () => {
+  it('asserts Why this? stays absent while collapsed Reading Context and Reading Boundaries cards are present', async () => {
     wrap(<RatingView data={makeData({ activeRatingThread: { id: 1, title: 'Saga', issues_remaining: 1, total_issues: 10, issue_number: '2', next_issue_number: null, reading_progress: null, queue_position: 0, issue_id: 100, next_issue_id: null }, onUpdateRating: vi.fn(), onSubmitRating: vi.fn(), onReroll: vi.fn().mockResolvedValue(undefined), onCancel: vi.fn(), onRefreshThread: vi.fn() })} />)
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
-    expect(screen.getByText('Reading order')).toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByText('Reading Context (optional)')).toBeInTheDocument()
+    expect(screen.getByText('Reading Boundaries (optional)')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
     expect(screen.queryByTestId('rating-region-reading-context')).not.toBeInTheDocument()
     expect(screen.queryByTestId('rating-region-reading-boundaries')).not.toBeInTheDocument()

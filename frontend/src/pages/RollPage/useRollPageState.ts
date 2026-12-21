@@ -23,8 +23,7 @@ export interface RollPageState {
   isShuffleOpen: boolean
   /** Failure feedback rendered inside the open shuffle confirmation. */
   shuffleError: string
-  /** The reader's pick for the open rating session; null until they choose one. */
-  rating: number | null
+  rating: number
   errorMessage: string
   suppressPendingAutoOpenRef: React.MutableRefObject<boolean>
   rollIntervalRef: React.MutableRefObject<ReturnType<typeof setInterval> | null>
@@ -51,7 +50,7 @@ export interface RollPageStateSetters {
   setIsRatingView: (value: boolean) => void
   setIsShuffleOpen: (value: boolean) => void
   setShuffleError: (value: string) => void
-  setRating: (value: number | null) => void
+  setRating: (value: number) => void
   setErrorMessage: (value: string) => void
 }
 
@@ -75,7 +74,7 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
   const [isRatingView, setIsRatingView] = useState(false)
   const [isShuffleOpen, setIsShuffleOpen] = useState(false)
   const [shuffleError, setShuffleError] = useState('')
-  const [rating, setRating] = useState<number | null>(null)
+  const [rating, setRating] = useState(4.0)
   const [errorMessage, setErrorMessage] = useState('')
 
   const suppressPendingAutoOpenRef = useRef(false)

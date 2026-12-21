@@ -214,7 +214,8 @@ describe('RatingView desktop layout respects state instead of reserving fixed co
     // #2764: the optional cards live inside the decision region, not as grid peers.
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
 
     for (const cell of cells) {
       expect(cell.className).not.toMatch(/\b(?:md:|xl:)?(?:col-start|row-start|col-end|row-end|row-span)-\d+\b/)
@@ -239,7 +240,8 @@ describe('RatingView desktop layout respects state instead of reserving fixed co
     expect(optionalCards).not.toBeNull()
     expect(decisionRegion!.contains(decisionCard)).toBe(true)
     expect(decisionRegion!.contains(optionalCards)).toBe(true)
-    expect(optionalCards!.contains(screen.getByRole('button', { name: 'Reading order' }))).toBe(true)
+    expect(optionalCards!.contains(container.querySelector('[data-testid="reading-context-card"]'))).toBe(true)
+    expect(optionalCards!.contains(container.querySelector('[data-testid="reading-boundaries-card"]'))).toBe(true)
     expect(decisionCard!.className).not.toContain('xl:col-span-full')
     expect(container.querySelector('[data-testid="rating-actions"]')).not.toBeNull()
   })
@@ -287,11 +289,12 @@ describe('RatingView desktop layout respects state instead of reserving fixed co
 })
 
 describe('RatingView optional reading cards restored (#2764)', () => {
-  it('contains the collapsed Reading order section but no Why this?', () => {
+  it('contains collapsed Reading Context and Reading Boundaries cards but no Why this?', () => {
     render(ratingView())
     expect(screen.queryByText('Why this?')).not.toBeInTheDocument()
     expect(screen.queryByTestId('context-disclosure')).not.toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
     expect(screen.queryByTestId('reading-context-content')).not.toBeInTheDocument()
     expect(screen.queryByTestId('reading-boundaries-content')).not.toBeInTheDocument()

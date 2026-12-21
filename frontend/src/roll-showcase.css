@@ -4,7 +4,7 @@
  *
  * One shared connected cover canvas fills the whole measured stage —
  * including the space behind the die — at every width. The section itself
- * is an inert full-stage layer; only the
+ * is an inert full-stage layer; only the compact creator caption and
  * slideshow controls in the foreground band take pointer events. On
  * phones the band sits at the top of the stage, clear of the candidate
  * control in the bottom chrome; at md+ it returns to the established
@@ -19,7 +19,7 @@
  * CSS regardless of order, so the unlayered positioning below would keep the
  * wall visible. Restate hiding unlayered so the hidden wall is truly
  * display:none — no painting, no layout box, and no pointer target on its
- * slideshow controls (#6515).
+ * creator link or slideshow controls (#6515).
  */
 .roll-showcase.hidden {
   display: none;
@@ -32,7 +32,7 @@
 }
 
 .roll-showcase-foreground {
-  /* Above the die hero (z-index 1 in roll-stage.css) so the slideshow
+  /* Above the die hero (z-index 1 in roll-stage.css) so the caption and
      controls stay reachable where the band overlaps the hero box; the
      canvas itself keeps painting below the die by DOM order. */
   z-index: 2;
@@ -42,12 +42,16 @@
   right: 0;
   display: flex;
   align-items: flex-start;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 8px;
   padding: 8px;
   pointer-events: none;
 }
 
+.roll-showcase-meta {
+  min-width: 0;
+  pointer-events: auto;
+}
 
 .roll-showcase-controls {
   pointer-events: auto;

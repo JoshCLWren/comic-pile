@@ -46,7 +46,7 @@ function scopedClient(options: {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   const observers = [
     new QueryObserver(client, { queryKey: queryKeys.roll.dieState(), queryFn: options.dieState }),
-    new QueryObserver(client, { queryKey: queryKeys.roll.eligibleIssueIdsAll(), queryFn: options.eligible }),
+    new QueryObserver(client, { queryKey: queryKeys.roll.eligibleIssueIds(), queryFn: options.eligible }),
   ]
   const unsubscribers = observers.map((observer) => observer.subscribe(() => {}))
   return {

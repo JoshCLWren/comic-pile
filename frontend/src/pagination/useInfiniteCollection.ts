@@ -1,5 +1,5 @@
-import { useCallback, useRef } from 'react'
-import { useInfiniteQuery, keepPreviousData, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useInfiniteQuery, keepPreviousData } from '@tanstack/react-query'
 import type { QueryFunctionContext, QueryKey, InfiniteData, PlaceholderDataFunction, UseInfiniteQueryOptions } from '@tanstack/react-query'
 
 /** Opaque cursor token for the canonical pagination contract. */
@@ -33,13 +33,6 @@ export interface InfiniteCollectionSpec<TItem, TPage, TToken = PageToken> {
   selectId?: (item: TItem) => string | number
   /** Whether the paginator should run at all (mirrors `useInfiniteQuery` `enabled`). */
   enabled?: boolean
-  /**
-   * Optional predicate for a next-page failure caused by a cursor the server
-   * no longer accepts (for example a Queue reordered since the cursor was
-   * issued). When it accepts the error, the paginator silently restarts the
-   * collection from its first page instead of surfacing the failure.
-   */
-  isStalePageError?: (error: unknown) => boolean
   /** Failure retry policy (mirrors `useInfiniteQuery` `retry`). */
   retry?: boolean | number
   /** Placeholder data policy such as `keepPreviousData` (mirrors `useInfiniteQuery`). */
@@ -204,44 +197,12 @@ export function useInfiniteCollection<TItem, TPage, TToken = PageToken>(
     fetchNextPage: fetchPage,
     refetch: refetchQuery,
   } = query
-  const queryClient = useQueryClient()
-  const queryKeyRef = useRef(spec.queryKey)
-  queryKeyRef.current = spec.queryKey
-  const isStalePageError = spec.isStalePageError
-  // One silent restart per cursor chain: a fresh first page must produce a
-  // usable cursor, so a second stale rejection is a real contract failure and
-  // keeps the ordinary error surface instead of looping page-one requests.
-  const recoveredStaleCursorRef = useRef(false)
   const fetchNextPage = useCallback(async (): Promise<void> => {
     if (!queryHasNextPage || queryFetchingNextPage) {
       return
     }
-    // `fetchNextPage` resolves with the settled observer result even when the
-    // page request fails, so the stale-cursor decision reads that result
-    // instead of changing the error contract for every other failure.
-    const result = await fetchPage()
-    if (!result.isFetchNextPageError) {
-      recoveredStaleCursorRef.current = false
-      return
-    }
-    if (recoveredStaleCursorRef.current || !isStalePageError?.(result.error)) return
-    recoveredStaleCursorRef.current = true
-    // The cursor chain no longer matches the server's order. Drop every loaded
-    // page and re-request exactly one bounded first page: an error the reader
-    // cannot act on must never replace the list.
-    await queryClient.resetQueries({ queryKey: queryKeyRef.current })
-    // The trigger that asked for this page (the intersection sentinel) stays
-    // intersecting across the reset: `placeholderData` keeps the previous
-    // pages mounted while page one refetches, so it never reports a new
-    // intersection edge. Resume the request it already made, once, against the
-    // fresh cursor. The recovered ref keeps this bounded: a second stale
-    // rejection is a real contract failure and keeps the ordinary error
-    // surface instead of looping page-one requests.
-    const resumed = await fetchPage({ cancelRefetch: false })
-    if (!resumed.isFetchNextPageError) {
-      recoveredStaleCursorRef.current = false
-    }
-  }, [queryHasNextPage, queryFetchingNextPage, fetchPage, isStalePageError, queryClient])
+    await fetchPage()
+  }, [queryHasNextPage, queryFetchingNextPage, fetchPage])
 
   const refetch = useCallback(async (): Promise<void> => {
     await refetchQuery()

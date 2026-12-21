@@ -75,6 +75,12 @@ async fn unsnooze_without_a_session_restores_from_the_snooze_event() {
     let connection = crate::db::checkout(&state)
         .await
         .expect("assertion connection");
+    let sessions: i64 = connection
+        .query_one("SELECT count(*) FROM sessions WHERE user_id = 1", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(sessions, 0, "unsnooze must not initialize a session");
     let unsnoozes: i64 = connection
         .query_one(
             "SELECT count(*) FROM events WHERE user_id = 1 AND type = 'unsnooze'",

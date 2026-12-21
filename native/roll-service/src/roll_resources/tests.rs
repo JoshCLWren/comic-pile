@@ -116,17 +116,15 @@ impl Fixture {
         })
     }
 
-    /// Give one reader an unacted-on offer on `thread_id` through the event
-    /// stream that every pending-offer reader derives from.
+    /// Give one reader an unacted-on offer on `thread_id`.
     async fn seed_pending_offer(&self, user_id: i32, thread_id: i32, issue_id: i32) {
-        let connection = db::checkout(&self.state).await.expect("pending seed");
+        let connection = db::checkout(&self.state).await.expect("session seed");
         connection
             .execute(
-                "INSERT INTO events
-                    (user_id, type, timestamp, selected_thread_id, issue_id,
-                     selection_method, context)
-                 VALUES ($1, 'roll', NOW(), $2, $3, 'manual',
-                         '{\"roll_offer_key\":\"pending-offer-seed\"}'::json)",
+                "INSERT INTO sessions
+                    (user_id, start_die, pending_thread_id, pending_issue_id,
+                     pending_thread_updated_at)
+                 VALUES ($1, 6, $2, $3, NOW())",
                 &[&user_id, &thread_id, &issue_id],
             )
             .await
@@ -256,13 +254,21 @@ fn each_resource_read_is_one_statement_including_authentication() {
 }
 
 #[test]
-fn obsolete_session_storage_is_not_part_of_the_roll_resources_schema() {
-    // #5886: the resource statements never depend on the retired sessions
-    // table or its legacy event linkage; pending state is event-derived.
-    for statement in [die_statement(), eligible_statement()] {
-        assert!(!statement.contains("sessions"));
-        assert!(!statement.contains("session_id"));
-    }
+fn session_resolution_has_one_definition() {
+    let body = crate::reading_session::session_resolution_body("$1", "$2", "$3");
+    assert!(body.contains("s.user_id = $1"));
+    assert!(body.contains("to_timestamp($2)"));
+    assert!(body.contains("make_interval(hours => $3)"));
+    assert!(
+        !body.contains('{'),
+        "every placeholder must be filled from the one template"
+    );
+    assert_eq!(
+        body.matches("s.pending_thread_id IS NOT NULL").count(),
+        3,
+        "the activity expression appears in the filter and the ordering, \
+         plus the pending-first ordering key"
+    );
 }
 
 #[tokio::test]

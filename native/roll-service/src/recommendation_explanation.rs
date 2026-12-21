@@ -1,13 +1,21 @@
-//! Historical roll recommendation explanation projection.
+//! Native cutover of the historical roll recommendation explanation read:
+//! `GET /api/v1/roll/events/{event_id}/recommendation-explanation` and its
+//! shared-handler alias `GET /api/roll/events/{event_id}/recommendation-explanation`.
 //!
-//! #5958 retired the legacy `GET /api/v1/roll/events/{event_id}/recommendation-explanation`
-//! and `GET /api/roll/events/{event_id}/recommendation-explanation` routes with
-//! no replacement endpoint; #5886 removed the unmounted handler's legacy
-//! `sessions` join. The deterministic projection from the persisted
-//! decision-time context (`app/services/recommendation_explanation.py`) and the
-//! response types remain as contract documentation and pure projection tests.
+//! The Python handler (`app/api/roll.py:get_roll_recommendation_explanation`)
+//! is the behavioral oracle. This module preserves the owner scope, the 404 for
+//! an unknown or foreign event, the 422 for a non-`roll` event, and the
+//! deterministic projection from the persisted decision-time context
+//! (`app/services/recommendation_explanation.py`). Explanations are derived
+//! only from stored data; nothing is recomputed from mutable thread state.
 #![forbid(unsafe_code)]
-use serde::Serialize;
+use crate::{auth::AuthenticatedUser, db, ApiError, AppState};
+use axum::{
+    extract::{Path, State},
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 /// Maximum number of explanation factors the projection returns.
 pub const MAX_EXPLANATIONS: usize = 5;
@@ -30,6 +38,13 @@ pub struct RecommendationExplanationResponse {
     pub event_id: i32,
     /// Ordered list of human-readable explanation elements.
     pub factors: Vec<ExplainableFactor>,
+}
+
+/// Query/path parameters for the mounted same-path operation.
+#[derive(Debug, Deserialize)]
+pub struct RecommendationExplanationPath {
+    /// Identifier of the roll event to explain.
+    pub event_id: i32,
 }
 
 /// One `(code, label, detail)` entry from the Python explanation maps.
@@ -314,12 +329,83 @@ pub fn project_recommendation_context(
     factors
 }
 
+/// Owner-scoped read of one historical roll event's explanation.
+pub async fn get_recommendation_explanation(
+    State(state): State<Arc<AppState>>,
+    user: AuthenticatedUser,
+    Path(path): Path<RecommendationExplanationPath>,
+) -> Result<Json<RecommendationExplanationResponse>, ApiError> {
+    // One owner-scoped statement. `recommendation_context` and the session
+    // owner arrive in the same row so the read never needs a second round trip.
+    let mut connection = crate::dice_api::Pending::new(db::checkout(&state).await?);
+    let result = tokio::time::timeout(crate::db::db_budget(&state), async {
+        let row = connection
+            .connection()
+            .query_opt(
+                "SELECT e.type, e.selection_method, e.recommendation_context, s.user_id
+                 FROM events e
+                 JOIN sessions s ON s.id = e.session_id
+                 WHERE e.id = $1",
+                &[&path.event_id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        Ok::<_, ApiError>(row)
+    })
+    .await;
+    let row = match result {
+        Err(e) => {
+            tracing::debug!(
+                error_kind = crate::error_kind(&e),
+                "preserved underlying error before mapping"
+            );
+            return Err(ApiError::database_unavailable());
+        }
+        Ok(Err(error)) => return Err(error),
+        Ok(Ok(row)) => row,
+    };
+    let row = match row {
+        Some(row) => row,
+        None => {
+            return Err(ApiError::NotFound(format!(
+                "Event {} not found",
+                path.event_id
+            )))
+        }
+    };
+    let session_user_id: i32 = row.try_get(3).map_err(db::query_error)?;
+    if session_user_id != user.id() {
+        return Err(ApiError::NotFound(format!(
+            "Event {} not found",
+            path.event_id
+        )));
+    }
+    let event_type: String = row.try_get(0).map_err(db::query_error)?;
+    if event_type != "roll" {
+        return Err(ApiError::with_status(
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            format!("Event {} is not a roll event", path.event_id),
+        ));
+    }
+    let selection_method: Option<String> = row.try_get(1).map_err(db::query_error)?;
+    // `recommendation_context` is a JSON column. Historical rows may hold a
+    // JSON string instead of an object; parse string values like Python's
+    // `json.loads` path so double-encoded context still projects factors.
+    let context: Option<serde_json::Value> = row.try_get(2).map_err(db::query_error)?;
+    let context = parse_context_value(context);
+    let factors = project_recommendation_context(context.as_ref(), selection_method.as_deref());
+    connection.release();
+    Ok(Json(RecommendationExplanationResponse {
+        event_id: path.event_id,
+        factors,
+    }))
+}
+
 /// Normalize the stored recommendation context.
 ///
 /// A JSON column can carry a JSON-encoded string for historical rows; parse it
 /// into the inner object/value. Unparseable or non-object string payloads degrade
 /// to `None`, matching Python's graceful handling.
-#[cfg(test)]
 fn parse_context_value(context: Option<serde_json::Value>) -> Option<serde_json::Value> {
     match context {
         Some(serde_json::Value::String(raw)) => serde_json::from_str(&raw).ok(),

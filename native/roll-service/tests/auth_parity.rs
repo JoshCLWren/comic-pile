@@ -65,12 +65,12 @@ async fn response(app: Router, authorization: Option<&str>) -> (u16, Value, Opti
 }
 
 #[tokio::test]
-async fn shared_auth_claims_and_ownership_matrix_for_threads() {
+async fn shared_auth_claims_and_ownership_matrix_for_threads_and_reading_sessions() {
     let url = comicpile_roll_service::test_support::database_url().await;
     let state = state(&url);
     let connection = state.pool.get().await.unwrap();
     // Connection-local tables never touch application data, even on test failure.
-    connection.batch_execute("CREATE TEMP TABLE users(id integer, username text, password_changed_at timestamptz); CREATE TEMP TABLE revoked_tokens(jti text); CREATE TEMP TABLE threads(id integer, user_id integer); INSERT INTO threads VALUES (1, 1), (2, 2);").await.unwrap();
+    connection.batch_execute("CREATE TEMP TABLE users(id integer, username text, password_changed_at timestamptz); CREATE TEMP TABLE revoked_tokens(jti text); CREATE TEMP TABLE threads(id integer, user_id integer); CREATE TEMP TABLE sessions(id integer, user_id integer); INSERT INTO threads VALUES (1, 1), (2, 2); INSERT INTO sessions VALUES (1, 1), (2, 2);").await.unwrap();
     drop(connection);
     let cases: Vec<Value> = serde_json::from_str(include_str!(
         "../../../tests/fixtures/roll-v2/auth-matrix.json"
@@ -142,9 +142,20 @@ async fn shared_auth_claims_and_ownership_matrix_for_threads() {
         .ok()
         .unwrap();
     assert!(db::require_owned_thread(&state, user, 1).await.is_ok());
+    assert!(db::require_owned_reading_session(&state, user, 1)
+        .await
+        .is_ok());
     for id in [2, 999] {
         assert_eq!(
             db::require_owned_thread(&state, user, id)
+                .await
+                .err()
+                .unwrap()
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            db::require_owned_reading_session(&state, user, id)
                 .await
                 .err()
                 .unwrap()

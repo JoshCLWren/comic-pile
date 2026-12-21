@@ -36,39 +36,6 @@ export interface RollStageFixtureOptions {
   showcase?: unknown
   /** Ambient cover pool payload for the connected wall canvas (#6870). */
   ambientPool?: unknown
-  /**
-   * Distinct authoritative offers in request order (#7519). Absent keeps the
-   * original single fixed offer; a shorter list repeats its last entry.
-   */
-  offers?: readonly RollStageOfferFixture[]
-  /**
-   * Confirmed ComicVine identities for exact issues (#7519), so an audit can
-   * prove the new offer's header never shows the previous issue's id.
-   */
-  identityByIssue?: Record<number, RollStageIdentityFixture>
-}
-
-/** One deterministic `POST /api/v2/roll/offer` result. */
-export interface RollStageOfferFixture {
-  threadId: number
-  issueId: number
-  title: string
-  issueNumber: string
-  result: number
-  dieSize?: number
-  totalIssues?: number
-  issuesRemaining?: number
-  queuePosition?: number
-  snoozedCount?: number
-  explanation?: string | null
-  resultView?: unknown
-}
-
-/** One deterministic exact-issue ComicVine identity response. */
-export interface RollStageIdentityFixture {
-  threadId: number
-  title: string
-  comicVineIssueId?: string | null
 }
 
 const COVER_DATA_URI =
@@ -93,16 +60,10 @@ export async function installFixtures(
   const rollableCount = options.rollableCount ?? 20
   const poolReason = options.poolReason ?? 'ready'
   const longTitle = options.longTitle ?? false
-  let offerCount = 0
   // Eligibility is resolved per request: selecting a larger die refetches this
   // read, and the matrix must see the new face count.
   const eligibleCount = () => options.eligibleCount ?? Math.min(selectedDie.value, rollableCount)
-  await page.addInitScript(() => {
-    localStorage.setItem('auth_token', 'test-access-token')
-    // Production sets the CSRF cookie at sign-in. Seed it before any write so
-    // the app never issues a CSRF read ahead of the request under test.
-    document.cookie = 'csrf_token=test-csrf; path=/'
-  })
+  await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
   await page.context().route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -110,14 +71,7 @@ export async function installFixtures(
       return route.fulfill({ json: { id: 1, username: 'reader', email: 'reader@example.test', preferences: {} } })
     }
     if (path.endsWith('/v2/auth/refresh')) return route.fulfill({ json: { access_token: 'test-access-token' } })
-    if (path.endsWith('/v2/auth/csrf')) {
-      // Same attributes as the app's sign-in cookie (Path, Max-Age, SameSite=Lax;
-      // HttpOnly is false for the double-submit token and Secure is HTTPS-only).
-      return route.fulfill({
-        json: { csrf_token: 'test-csrf' },
-        headers: { 'Set-Cookie': 'csrf_token=test-csrf; Path=/; Max-Age=86400; SameSite=Lax' },
-      })
-    }
+    if (path.endsWith('/v2/auth/csrf')) return route.fulfill({ json: { csrf_token: 'test-csrf' } })
     if (path.endsWith('/roll/die-state')) {
       return route.fulfill({ json: {
         die: selectedDie.value,
@@ -142,7 +96,7 @@ export async function installFixtures(
       return route.fulfill({ json: { items: (body.issue_ids ?? []).map((issueId) => ({
         issue_id: issueId,
         thread_id: issueId / 10,
-        thread_title: options.identityByIssue?.[issueId]?.title ?? threadTitle(issueId / 10, longTitle),
+        thread_title: threadTitle(issueId / 10, longTitle),
         issue_number: '1',
         status: 'unread',
         mapping_state: 'unmapped',
@@ -153,80 +107,22 @@ export async function installFixtures(
     if (path.endsWith('/roll/offer')) {
       // Deterministic winner so the real activation path reaches Rate without
       // reading or writing owner data.
-      const configured = options.offers?.length
-        ? options.offers[Math.min(offerCount, options.offers.length - 1)]
-        : null
-      offerCount += 1
-      const offer: RollStageOfferFixture = configured ?? {
-        threadId: 1,
-        issueId: 10,
-        title: threadTitle(1, longTitle),
-        issueNumber: '1',
-        result: 1,
-        dieSize: selectedDie.value,
-        totalIssues: 2,
-        issuesRemaining: 2,
-        queuePosition: 1,
-        snoozedCount: 0,
-        explanation: null,
-      }
       return route.fulfill({ json: {
-        thread_id: offer.threadId,
-        result: offer.result,
-        title: offer.title,
+        thread_id: 1,
+        result: 1,
+        title: threadTitle(1, longTitle),
         format: 'issue',
-        issues_remaining: offer.issuesRemaining ?? 2,
-        queue_position: offer.queuePosition ?? offer.threadId,
-        die_size: offer.dieSize ?? selectedDie.value,
+        issues_remaining: 2,
+        queue_position: 1,
+        die_size: selectedDie.value,
         offset: 0,
-        snoozed_count: offer.snoozedCount ?? 0,
-        issue_id: offer.issueId,
-        issue_number: offer.issueNumber,
+        snoozed_count: 0,
+        issue_id: 10,
+        issue_number: '1',
         next_issue_id: null,
         next_issue_number: null,
-        total_issues: offer.totalIssues ?? 2,
+        total_issues: 2,
         reading_progress: null,
-        explanation: offer.explanation ?? null,
-        result_view: offer.resultView ?? null,
-      } })
-    }
-    const identityMatch = /\/v2\/comicvine\/issues\/(\d+)\/identity$/.exec(path)
-    if (identityMatch) {
-      const issueId = Number(identityMatch[1])
-      const identity = options.identityByIssue?.[issueId]
-      return route.fulfill({ json: {
-        issue_id: issueId,
-        thread_id: identity?.threadId ?? Math.floor(issueId / 10),
-        thread_title: identity?.title ?? threadTitle(Math.floor(issueId / 10), longTitle),
-        has_confirmed_identity: Boolean(identity?.comicVineIssueId),
-        comicvine_issue_id: identity?.comicVineIssueId ?? null,
-        confirmed_mappings: [],
-        candidate_mappings: [],
-        has_unresolved: false,
-      } })
-    }
-    const issueRateMatch = /\/v2\/issues\/(\d+)$/.exec(path)
-    if (issueRateMatch && route.request().method() === 'PATCH') {
-      const issueId = Number(issueRateMatch[1])
-      const identity = options.identityByIssue?.[issueId]
-      const threadId = identity?.threadId ?? Math.floor(issueId / 10)
-      return route.fulfill({ json: {
-        thread: {
-          thread_id: threadId,
-          issues_remaining: 1,
-          status: 'active',
-          last_rating: 4,
-          reading_progress: '50.0%',
-          next_unread_issue_id: null,
-        },
-        issue: {
-          issue_id: issueId,
-          issue_number: '1',
-          thread_title: identity?.title ?? threadTitle(threadId, longTitle),
-          read_at: '2026-12-20T00:00:00Z',
-        },
-        read_event_created: false,
-        die_after: offerCount > 1 ? 8 : selectedDie.value,
       } })
     }
     if (path.endsWith('/reading-graph')) {

@@ -4,19 +4,6 @@ import path from 'node:path';
 
 const isCI = !!process.env.CI;
 
-// Video evidence mode. Scheduled and ordinary dispatched runs keep
-// failure-only video. A UI evidence dispatch sets PLAYWRIGHT_VIDEO_MODE=always
-// so a passing test still has a reviewable clip (owner rule 2026-12-20:
-// every UI pull request attaches video at 390px and 1440px). Any other value,
-// including a typo, falls back to the default so the scheduled run cannot
-// silently start recording every test.
-//
-// Playwright's always-record value is `on` (VideoMode). It does not validate
-// the string at runtime, so an unknown value such as `always` records no video
-// at all and the evidence upload then fails on an empty glob.
-const videoMode: 'on' | 'retain-on-failure' =
-  process.env.PLAYWRIGHT_VIDEO_MODE === 'always' ? 'on' : 'retain-on-failure';
-
 // Inventory-driven Chromium regression config (issue #1483).
 //
 // Coverage is selected from the canonical behavior inventory
@@ -89,7 +76,7 @@ export default defineConfig({
     baseURL: process.env.BASE_URL || 'http://127.0.0.1:9000',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    video: videoMode,
+    video: 'retain-on-failure',
     actionTimeout: 30000,
     navigationTimeout: 30000,
   },

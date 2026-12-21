@@ -9,9 +9,7 @@
 # Failure contract (acceptance criteria of #1483):
 #   - This workflow never creates GitHub issues and never applies issue/PR
 #     labels. Failed tests preserve traces, screenshots, video, JSON results,
-#     and the backend log as artifacts. A manual dispatch with
-#     video_mode=always also keeps video for passing tests (UI evidence) and
-#     uploads it as the ui-video-evidence artifact.
+#     and the backend log as artifacts.
 #   - Reproducible product defects are reconciled against existing issues/PRs
 #     and grouped to one root cause before normal product work is created.
 #     See docs/E2E_CHROMIUM_REGRESSION.md for the reconciliation path.
@@ -42,14 +40,6 @@ on:
         required: false
         default: '2'
         type: string
-      video_mode:
-        description: 'Video retention: failure only, or every selected test for UI evidence'
-        required: false
-        default: 'retain-on-failure'
-        type: choice
-        options:
-          - retain-on-failure
-          - always
 
 permissions:
   contents: read
@@ -188,9 +178,6 @@ jobs:
         env:
           E2E_REGRESSION_SELECTION: ${{ github.workspace }}/frontend/test-results/regression/selection.json
           REGRESSION_WORKERS: ${{ github.event.inputs.workers || '2' }}
-          # Only the literal `always` changes the config default; scheduled runs
-          # and ordinary dispatches keep failure-only video.
-          PLAYWRIGHT_VIDEO_MODE: ${{ github.event.inputs.video_mode || 'retain-on-failure' }}
 
       - name: Measure cold phone Queue on the disposable ingress
         if: github.event_name == 'workflow_dispatch' && inputs.cold_phone_queue
@@ -315,19 +302,4 @@ jobs:
           path: |
             frontend/playwright-report/regression/
           if-no-files-found: ignore
-          retention-days: 14
-
-      # Owner rule 2026-12-20: a UI pull request needs video of a passing run
-      # at 390px and 1440px, not only failure trailers. An evidence dispatch
-      # sets video_mode=always; this artifact exists only for that mode so the
-      # scheduled run keeps its current failure-only video and upload size.
-      # `if-no-files-found: error` fails an evidence dispatch that recorded no
-      # video instead of reporting a green run with no evidence.
-      - name: Upload UI video evidence
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.video_mode == 'always'
-        uses: actions/upload-artifact@v7
-        with:
-          name: ui-video-evidence-${{ github.run_id }}-${{ github.run_attempt }}
-          path: frontend/test-results/regression/artifacts/**/*.webm
-          if-no-files-found: error
           retention-days: 14

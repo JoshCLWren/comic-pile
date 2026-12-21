@@ -22,7 +22,6 @@ use std::{collections::HashSet, sync::Arc, time::Instant};
 use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
 
-pub(crate) mod result_view;
 mod timing;
 mod write;
 use timing::{timed, Phase};
@@ -84,11 +83,6 @@ pub struct RollOfferResponse {
     /// Thread snoozed by this request so the browser can extend its cookie.
     #[schema(required)]
     pub snoozed_thread_id: Option<i32>,
-    /// Display data for the offered comic, from stored data only (#7497).
-    /// The server always sends it, and null only when the offer names no
-    /// issue. The schema keeps it optional so the change stays additive for
-    /// clients and fixtures written before it.
-    pub result_view: Option<result_view::RollResultView>,
 }
 
 fn invalid_key() -> ApiError {
@@ -179,34 +173,8 @@ async fn offer_metadata(
     })
 }
 
-/// Load the thread projection and the result view on one connection.
-///
-/// Both reads are sent together, so tokio-postgres pipelines them and the
-/// result view adds no network round trip to the offer.
-async fn offer_display(
-    conn: &tokio_postgres::Client,
-    user: AuthenticatedUser,
-    thread_id: i32,
-    candidates: Vec<i32>,
-    issue_id: Option<i32>,
-) -> Result<OfferDisplay, ApiError> {
-    // The offer never sets `explanation`, so the view's reason matches it.
-    let explanation: Option<String> = None;
-    let (metadata, view) = tokio::try_join!(
-        offer_metadata(conn, user, thread_id, candidates),
-        result_view::load(conn, user, issue_id, explanation),
-    )?;
-    Ok(OfferDisplay { metadata, view })
-}
-
-/// Thread projection plus the offered comic's result view.
-struct OfferDisplay {
-    metadata: OfferMetadata,
-    view: Option<result_view::RollResultView>,
-}
-
 fn response(
-    display: OfferDisplay,
+    metadata: OfferMetadata,
     issue_id: Option<i32>,
     issue_number: Option<String>,
     die: i32,
@@ -214,10 +182,6 @@ fn response(
     snoozed_thread_id: Option<i32>,
     sequence: &OfferSequence,
 ) -> RollOfferResponse {
-    let OfferDisplay {
-        metadata,
-        view: result_view,
-    } = display;
     RollOfferResponse {
         thread_id: metadata.thread_id,
         title: metadata.title,
@@ -239,7 +203,6 @@ fn response(
         explanation: None,
         last_rolled_result: Some(result),
         snoozed_thread_id,
-        result_view,
     }
 }
 
@@ -373,21 +336,20 @@ pub async fn offer(
         existing_offer(tx.client(), user, &request.idempotency_key).await?
     ) {
         tx.rollback().await.map_err(db::query_error)?;
-        let display = timed!(
+        let metadata = timed!(
             phases,
             Phase::Metadata,
-            offer_display(
+            offer_metadata(
                 &*pending.connection(),
                 user,
                 stored.thread_id,
                 eligible_ids.clone(),
-                stored.issue_id,
             )
             .await?
         );
         phases.log(total_started.elapsed());
         return Ok(Json(response(
-            display,
+            metadata,
             stored.issue_id,
             stored.issue_number,
             stored.die,
@@ -465,10 +427,23 @@ pub async fn offer(
     // included: both rank the bounded pool with the same owner-scoped history
     // statement (#6790). The draw is pure: an automatic Roll Again repeats on
     // the frozen plan and never re-enters the snooze/die-step path above.
-    // Deep Cut and Finish Him! rank only for a reader who turned special
-    // faces on (#7528). Otherwise both stay `None`: comic faces only.
-    let (deep_cut, finish_him) =
-        special_faces::targets_in(tx.client(), user.id(), &pool, die, &mut phases).await?;
+    let deep_cut = timed!(
+        phases,
+        Phase::DeepCut,
+        roll_faces::deep_cut::resolve_in(tx.client(), user.id(), &pool, die).await?
+    );
+    let finish_him = timed!(
+        phases,
+        Phase::FinishHim,
+        roll_faces::finish_him::resolve_in(
+            tx.client(),
+            user.id(),
+            &pool,
+            die,
+            deep_cut.is_some(),
+        )
+        .await?
+    );
     let (selected, sequence) = timed!(
         phases,
         Phase::Draw,
@@ -509,22 +484,21 @@ pub async fn offer(
         Phase::Commit,
         tx.commit().await.map_err(db::query_error)?
     );
-    let display = timed!(
+    let metadata = timed!(
         phases,
         Phase::Metadata,
-        offer_display(
+        offer_metadata(
             &*pending.connection(),
             user,
             selected.thread_id,
             eligible_ids,
-            Some(selected.issue_id),
         )
         .await?
     );
     pending.release();
     phases.log(total_started.elapsed());
     Ok(Json(response(
-        display,
+        metadata,
         Some(selected.issue_id),
         issue_number,
         die,
@@ -731,8 +705,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(offer))
         .routes(utoipa_axum::routes!(unsnooze))
 }
-
-mod special_faces;
 
 #[cfg(test)]
 mod face_tests;

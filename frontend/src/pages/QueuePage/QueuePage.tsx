@@ -65,12 +65,10 @@ export default function QueuePage() {
   const updateMutation = useUpdateThread()
   const reactivateMutation = useReactivateThread()
   const moveToPositionMutation = useMoveToPosition()
-  // Finished/removed shelves are separate bounded reads (#5171) rendered below
-  // the active list: read them only once it is exhausted or a search needs them (#7620).
-  const queueSettled = threads !== null || isError
-  const shelvesEnabled = queueSettled && (!nextPageToken || isSearching || isFiltering)
-  const completed = useCompletedThreads(shelvesEnabled)
-  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
+  // Completed and excluded series have their own bounded, cursor-owned reads.
+  // The active Queue endpoint cannot return finished rows (#5171).
+  const completed = useCompletedThreads()
+  const { threads: excludedThreads } = useExcludedThreads(true)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
 
   const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
@@ -78,9 +76,8 @@ export default function QueuePage() {
   // True while the Queue list is still fetching, told apart from a settled zero-match (#3912).
   const queueListLoading = useQueueListLoading()
 
-  // Completed/excluded rows carry maintenance counts and honor the issue filter,
-  // sharing the page's shelf gate so a deferred read is never re-enabled (#6204/#7620).
-  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter, shelvesEnabled)
+  // Completed/excluded rows carry maintenance counts and honor the issue filter (#6204).
+  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter)
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>

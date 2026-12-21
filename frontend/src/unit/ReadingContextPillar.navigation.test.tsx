@@ -128,6 +128,8 @@ function renderPillar(context: ReaderContextResponse) {
       readingOrders={[]}
       connectedThreads={[]}
       onRefreshThread={vi.fn()}
+      rolledResult={null}
+      currentDie={10}
       readerContext={context}
       isReaderContextLoading={false}
       readerContextError={null}

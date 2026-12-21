@@ -8,7 +8,7 @@ beforeEach(() => {
   setAccessToken(null)
 })
 
-test.each(['desktop', 'mobile'])('signed-in %s navigation offers no demo shortcut but the direct demo remains read-only', async surface => {
+test.each(['desktop', 'mobile'])('signed-in %s navigation opens a read-only demo, not the real Roll', async surface => {
   const app = renderAppAtRoute('/glossary', { auth: 'authenticated' })
   await app.settle()
   if (surface === 'mobile') {
@@ -18,8 +18,9 @@ test.each(['desktop', 'mobile'])('signed-in %s navigation offers no demo shortcu
     name: surface === 'mobile' ? 'More pages' : 'Desktop navigation',
   })
   const base = app.ledger.mark()
-  expect(within(navigation).queryByRole('link', { name: 'Public demo page' })).not.toBeInTheDocument()
-  await app.navigate('/demo')
+  await app.perform('open-demo', () => {
+    within(navigation).getByRole('link', { name: 'Public demo page' }).click()
+  })
 
   expect(app.currentPath()).toBe('/demo')
   expect(screen.getByTestId('demo-roll-page')).toBeInTheDocument()

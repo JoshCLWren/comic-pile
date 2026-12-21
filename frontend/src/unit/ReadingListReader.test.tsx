@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
+import { act, cleanup, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -54,11 +54,9 @@ function receipt(issueId = 10, status = 'read', rating = 3.5): IssueReadRateResp
 function firstCard() {
   return within(screen.getAllByTestId('comic-issue-card')[0]!)
 }
-async function openFirstEditor(pick = '3.5') {
+async function openFirstEditor() {
   await screen.findByTestId('reading-list-night-shift-hero')
   await userEvent.click(firstCard().getByRole('button', { name: 'Rate / Mark read' }))
-  // The direct editor starts empty; a write needs an explicit pick.
-  fireEvent.change(firstCard().getByRole('slider'), { target: { value: pick } })
 }
 function mount(backTo?: string, recoveryEnabled = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })

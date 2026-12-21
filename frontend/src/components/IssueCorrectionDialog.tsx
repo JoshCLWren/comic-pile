@@ -609,7 +609,7 @@ export default function IssueCorrectionDialog({
                 : 'Series completion effect: series will remain active.'}
             </p>
             <p className="text-xs text-[var(--theme-text-muted)]">
-              Issues that depend on these: {preview.dependentFrontier.length > 0 ? preview.dependentFrontier.join(', ') : 'no direct dependent issues detected in this series.'}
+              Dependent frontier: {preview.dependentFrontier.length > 0 ? preview.dependentFrontier.join(', ') : 'no direct dependent issues detected in this series.'}
             </p>
             <p className="text-xs text-[var(--theme-text-dim)]">
               Read states explained: marked read = read without rating; read &amp; rated = read with rating; still unread = not read.

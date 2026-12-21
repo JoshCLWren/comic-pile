@@ -100,28 +100,30 @@ function makeContext(edges: ReaderContextResponse['local_chain']['edges'], serie
 }
 
 describe('RatingView Reading Boundaries optional card (#2764 restores #2519 behavior)', () => {
-  it('renders the collapsed Reading order section with an active rating thread', () => {
+  it('renders collapsed Reading Context and Reading Boundaries cards with an active rating thread', () => {
     renderWithToast(ratingView())
     expect(screen.getByTestId('rating-region-reading-optional')).toBeInTheDocument()
-    expect(screen.getByTestId('reading-order-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-context-button')).toBeInTheDocument()
+    expect(screen.getByTestId('reading-boundaries-button')).toBeInTheDocument()
     expect(screen.queryByTestId('reading-context-content')).not.toBeInTheDocument()
     expect(screen.queryByTestId('reading-boundaries-content')).not.toBeInTheDocument()
   })
 
   it('renders no optional cards without an active rating thread', () => {
     renderWithToast(ratingView({ activeRatingThread: null }))
-    expect(screen.queryByTestId('reading-order-button')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('reading-context-button')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('reading-boundaries-button')).not.toBeInTheDocument()
     expect(screen.queryByTestId('rating-region-reading-optional')).not.toBeInTheDocument()
   })
 
-  it('requests both data sources when Reading order is opened', async () => {
+  it('requests only boundaries when Show boundaries is pressed', async () => {
     const user = userEvent.setup()
     const onShowContext = vi.fn()
     const onShowBoundaries = vi.fn()
     renderWithToast(ratingView({ onShowContext, onShowBoundaries }))
-    await user.click(screen.getByRole('button', { name: 'Reading order' }))
+    await user.click(screen.getByRole('button', { name: /show boundaries/i }))
     expect(onShowBoundaries).toHaveBeenCalledTimes(1)
-    expect(onShowContext).toHaveBeenCalledTimes(1)
+    expect(onShowContext).not.toHaveBeenCalled()
   })
 
   it('renders canonical blockers independently of reader-context associations', () => {
@@ -148,7 +150,7 @@ describe('RatingView Reading Boundaries optional card (#2764 restores #2519 beha
     expect(screen.getByTestId('reading-boundaries-content')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Edit Saga prerequisites' })).toHaveAttribute('href', '/thread/1?prerequisites=1')
     expect(screen.getByText('Finish the previous issue first.')).toBeInTheDocument()
-    expect(screen.getByTestId('reading-context-content')).toBeInTheDocument()
+    expect(screen.queryByTestId('reading-context-content')).not.toBeInTheDocument()
   })
 
   it('renders canonical availability independently of empty context edges', () => {
@@ -210,7 +212,7 @@ describe('RatingView Reading Boundaries optional card (#2764 restores #2519 beha
       onRetryBoundaries,
     }))
 
-    await user.click(screen.getByTestId('reading-order-button'))
+    await user.click(screen.getByTestId('reading-boundaries-button'))
     expect(
       within(screen.getByTestId('reading-boundaries-content')).getByRole('alert'),
     ).toHaveTextContent('Reading boundaries could not be loaded.')
@@ -228,7 +230,7 @@ describe('RatingView Reading Boundaries optional card (#2764 restores #2519 beha
     }))
 
     expect(screen.getByTestId('reading-boundaries-content')).toBeInTheDocument()
-    await user.click(screen.getByTestId('reading-order-button'))
+    await user.click(screen.getByTestId('reading-boundaries-button'))
     expect(onShowBoundaries).not.toHaveBeenCalled()
     expect(screen.queryByTestId('reading-boundaries-content')).not.toBeInTheDocument()
   })

@@ -877,6 +877,12 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     // mitigation is deliberately NOT reproduced here.
     let (state, token, csrf, user_id, _guard) = setup_user("tord-julix").await;
     let conn = state.pool.get().await.unwrap();
+    conn.execute(
+        "INSERT INTO sessions (user_id, started_at, start_die) VALUES ($1, NOW(), 6)",
+        &[&user_id],
+    )
+    .await
+    .unwrap();
 
     let dead_thread = thread(&conn, user_id, "B.P.R.D.: The Dead Remembered").await;
     let killing_thread = thread(&conn, user_id, "B.P.R.D.: Killing Ground").await;
@@ -1298,6 +1304,13 @@ async fn roll_offer_queue_position_matches_queue_and_detail() {
     // the raw stored queue_position (issue #5263, Roll surface).
     let (state, token, csrf, user_id, _guard) = setup_user("tord-offer").await;
     let conn = state.pool.get().await.unwrap();
+    // The Roll offer bootstraps the reader's active session first.
+    conn.execute(
+        "INSERT INTO sessions (user_id, started_at, start_die) VALUES ($1, NOW(), 6)",
+        &[&user_id],
+    )
+    .await
+    .unwrap();
 
     let early = thread(&conn, user_id, "Early").await;
     let pick = thread(&conn, user_id, "Pick").await;
@@ -1464,6 +1477,18 @@ async fn roll_unsnooze_restores_pending_roll_and_reverts_die() {
         "unsnooze must restore the pending roll"
     );
 
+    // Temporary snoozes are browser-owned (#6029): neither write creates a server-side session snooze list.
+    let snoozed_ids: Option<String> = pool
+        .query_opt(
+            "SELECT snoozed_thread_ids::text FROM sessions WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .map(|row| row.get(0))
+        .unwrap_or_default();
+    assert_eq!(snoozed_ids, None, "no server-side snooze list");
+
     let unsnoozes: i64 = pool
         .query_one(
             "SELECT count(*) FROM events WHERE type = 'unsnooze' AND thread_id = $1",
@@ -1511,13 +1536,20 @@ async fn rollable_threads(conn: &Conn, user_id: i32, count: usize) -> Vec<i32> {
 }
 
 #[tokio::test]
-async fn scoped_pool_excludes_browser_snoozes_and_foreign_ids() {
+async fn scoped_pool_excludes_browser_snoozes_but_not_legacy_or_foreign_ids() {
     let (state, token, csrf, user_id, _guard) = setup_user("roll-cookie").await;
     let (_, _, other_user) = register_extra_user(&state, "roll-cookie-other").await;
     let (ids, foreign) = {
         let conn = state.pool.get().await.unwrap();
         let ids = rollable_threads(&conn, user_id, 22).await;
         let foreign = thread(&conn, other_user, "Other reader's series").await;
+        conn.execute(
+            "INSERT INTO sessions (user_id, started_at, start_die, snoozed_thread_ids)
+             VALUES ($1, NOW(), 6, $2::text::json)",
+            &[&user_id, &json!([ids[0]]).to_string()],
+        )
+        .await
+        .unwrap();
         (ids, foreign)
     };
     let snoozed = vec![ids[1], ids[3], ids[7], ids[14]];
@@ -1570,10 +1602,7 @@ async fn scoped_pool_excludes_browser_snoozes_and_foreign_ids() {
             .collect();
         assert_eq!(visible.len(), count);
         assert_eq!(visible, expected);
-        assert!(
-            visible.contains(&ids[0]),
-            "an unsnoozed thread must remain visible"
-        );
+        assert!(visible.contains(&ids[0]), "legacy session snooze leaked");
     }
 
     let (status, offer) = send(
@@ -1618,13 +1647,20 @@ async fn scoped_pool_excludes_browser_snoozes_and_foreign_ids() {
 }
 
 #[tokio::test]
-async fn browser_snoozes_exclude_only_the_named_browser_ids() {
+async fn browser_snoozes_survive_session_turnover_and_no_snooze_case() {
     let (state, token, csrf, user_id, _guard) = setup_user("roll-turnover").await;
     let (_, _, other_user) = register_extra_user(&state, "roll-turnover-other").await;
     let (ids, foreign) = {
         let conn = state.pool.get().await.unwrap();
         let ids = rollable_threads(&conn, user_id, 8).await;
         let foreign = thread(&conn, other_user, "Other reader's turnover series").await;
+        conn.execute(
+            "INSERT INTO sessions (user_id, started_at, start_die)
+             VALUES ($1, NOW(), 6)",
+            &[&user_id],
+        )
+        .await
+        .unwrap();
         (ids, foreign)
     };
 
@@ -1636,6 +1672,25 @@ async fn browser_snoozes_exclude_only_the_named_browser_ids() {
     .await;
     assert_eq!(status, StatusCode::OK, "{clear:?}");
     assert_eq!(clear["thread_ids"].as_array().unwrap().len(), 6);
+
+    // Simulate session turnover: close current session rows and create a fresh session
+    // with stale session snoozes that must not be projected as browser snoozes.
+    {
+        let conn = state.pool.get().await.unwrap();
+        conn.execute(
+            "UPDATE sessions SET ended_at = NOW() WHERE user_id = $1 AND ended_at IS NULL",
+            &[&user_id],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO sessions (user_id, started_at, start_die, snoozed_thread_ids)
+             VALUES ($1, NOW(), 6, $2::text::json)",
+            &[&user_id, &json!([ids[0]]).to_string()],
+        )
+        .await
+        .unwrap();
+    }
 
     let (status, scoped) = send(
         &state,
@@ -1651,7 +1706,7 @@ async fn browser_snoozes_exclude_only_the_named_browser_ids() {
     .await;
     assert_eq!(status, StatusCode::OK, "{scoped:?}");
 
-    // Only explicitly named browser IDs are excluded; cross-owner IDs never are.
+    // Browser snoozes survive turnover; stale session-only and cross-owner IDs do not.
     let visible: Vec<_> = scoped["thread_ids"]
         .as_array()
         .unwrap()
@@ -1660,7 +1715,7 @@ async fn browser_snoozes_exclude_only_the_named_browser_ids() {
         .collect();
     assert!(
         visible.contains(&ids[0]),
-        "an unnamed thread must remain visible"
+        "stale session snooze leaked after turnover"
     );
     assert!(!visible.contains(&ids[1]));
     assert!(!visible.contains(&ids[2]));
@@ -1701,7 +1756,7 @@ async fn offer_value(
 
 /// Seed a pending offer the way the Roll writer records it (#3230): the
 /// offer event is the durable pending selection for every event-derived
-/// reader.
+/// reader. The retired `sessions` bridge is never written by fixtures here.
 async fn seed_pending_offer(conn: &Conn, user_id: i32, thread_id: i32, key: &str) {
     conn.execute(
         r#"INSERT INTO events (user_id, type, selected_thread_id, die, result,
@@ -1717,8 +1772,9 @@ async fn seed_pending_offer(conn: &Conn, user_id: i32, thread_id: i32, key: &str
     .unwrap();
 }
 
-/// The reader's durable state (#3230): the event-derived pending offer, no
-/// server-side snooze list (snoozes are browser-owned), and the projected die.
+/// The reader's durable state (#3230): the event-derived pending offer, the
+/// inert legacy session snooze list (always empty — snoozes are
+/// browser-owned), and the projected die.
 async fn session_state(state: &Arc<AppState>, user_id: i32) -> (Option<i32>, Vec<i32>, i32) {
     let conn = state.pool.get().await.unwrap();
     let row = conn
@@ -1729,6 +1785,15 @@ async fn session_state(state: &Arc<AppState>, user_id: i32) -> (Option<i32>, Vec
         .await
         .unwrap();
     let pending: Option<i32> = row.map(|row| row.get(0));
+    let snoozed: Option<String> = conn
+        .query_opt(
+            "SELECT COALESCE(snoozed_thread_ids::text, '[]') FROM sessions WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .unwrap()
+        .map(|row| row.get(0));
+    let ids: String = snoozed.unwrap_or_else(|| "[]".to_string());
     let die: i32 = conn
         .query_one(
             "SELECT die_after FROM events WHERE user_id = $1 \
@@ -1739,7 +1804,7 @@ async fn session_state(state: &Arc<AppState>, user_id: i32) -> (Option<i32>, Vec
         .await
         .map(|row| row.get(0))
         .unwrap_or(6);
-    (pending, Vec::new(), die)
+    (pending, serde_json::from_str(&ids).unwrap(), die)
 }
 
 #[tokio::test]

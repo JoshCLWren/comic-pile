@@ -40,7 +40,7 @@ function pooledThread(id: number): RollPoolThread {
   return { id, title: `Series ${id}` }
 }
 
-const poolKey = queryKeys.roll.eligibleIssueIdsAll()
+const poolKey = queryKeys.roll.eligibleIssueIds([])
 
 /**
  * Refetch counter for the observed scoped pool query.

@@ -30,7 +30,6 @@ function normalizeOfferResponse(
     explanation: raw.explanation ?? null,
     last_rolled_result: raw.last_rolled_result ?? null,
     snoozed_thread_id: raw.snoozed_thread_id ?? null,
-    result_view: raw.result_view ?? null,
   }
 }
 

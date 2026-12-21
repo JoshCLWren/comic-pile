@@ -76,14 +76,13 @@ export function folderTrail(folder: string): FolderTrailStep[] {
 }
 
 /** Build the in-app URL for one browse position, excluding any open preview. */
-export function browseHref(folder: string, query: string, page: number, discover: boolean, includeMine = false, pageToken?: string): string {
+export function browseHref(folder: string, query: string, page: number, discover: boolean, includeMine = false): string {
   const params = new URLSearchParams()
   if (discover) params.set('view', 'discover')
   if (folder) params.set('folder', folder)
   if (query) params.set('q', query)
   if (includeMine) params.set('include', 'mine')
   if (page > 1) params.set('page', String(page))
-  if (page > 1 && pageToken) params.set('token', pageToken)
   const search = params.toString()
   if (discover) return `/reading-lists?${search}`
   return search ? `/cbl-sources?${search}` : '/cbl-sources'

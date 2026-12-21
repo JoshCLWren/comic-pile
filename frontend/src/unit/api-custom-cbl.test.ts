@@ -188,12 +188,6 @@ describe('customCBLApi', () => {
     expect(client.get).toHaveBeenCalledWith('/v2/reading-lists/9/replacement-snapshots/latest', {})
   })
 
-  it('maps an empty 200 snapshot answer to null without an error', async () => {
-    client.get.mockResolvedValueOnce(null)
-
-    await expect(customCBLApi.replacementUndoSnapshot(9)).resolves.toBeNull()
-  })
-
   it('resolves a missing durable replacement snapshot to null', async () => {
     client.get.mockRejectedValueOnce({ response: { status: 404 } })
 

@@ -29,6 +29,7 @@ const GROUPS: MoreGroup[] = [
       { to: '/settings', label: 'Settings', description: 'Account, preferences and sign-out.' },
       { to: '/whats-new', label: "What's New", description: 'Recent improvements and release notes.' },
       { to: '/glossary', label: 'Glossary & help', description: 'Reading terminology and controls.' },
+      { to: '/demo', label: 'Public demo', description: 'Try ComicPile before signing in.' },
     ],
   },
 ]
