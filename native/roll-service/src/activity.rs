@@ -15,17 +15,18 @@
 //! belong to:
 //!
 //! * **Roll offer after a snooze.** `POST /api/v2/roll/offer` writes the snooze
-//!   (`context.dice_command_key = "<roll_offer_key>-snooze"`, `clock_timestamp()`)
-//!   and the new offer (`context.roll_offer_key`, transaction `NOW()`) in one
-//!   transaction, so the roll's timestamp can precede the snooze that caused it.
-//!   The snooze is the primary; its roll is emitted directly after it.
+//!   (`linked_roll_event_id` points at the offer written in the same
+//!   transaction; its `dice_command_key` context stays for undo) and the new
+//!   offer in one transaction, so the roll's timestamp can precede the snooze
+//!   that caused it. The snooze is the primary; its roll is emitted directly
+//!   after it.
 //! * **Rating from a Roll offer.** The issue command row
 //!   (`context.issue_command_key = K`) and its dice step
-//!   (`context.dice_command_key = "roll-rating-<thread_id>-K"`) are one user
-//!   action. The issue row is the primary and carries the dice step's die
-//!   change; its displayed rating falls back to the dice step when an
-//!   idempotent no-op receipt recorded none. Both raw rows stay in the
-//!   database untouched.
+//!   (`rating_dice_event_id` points at the dice `rate` row; its
+//!   `dice_command_key` context stays for undo) are one user action. The issue
+//!   row is the primary and carries the dice step's die change; its displayed
+//!   rating falls back to the dice step when an idempotent no-op receipt
+//!   recorded none. Both raw rows stay in the database untouched.
 //!
 //! Records without these keys (legacy and pre-cutover rows) have no durable
 //! linkage, so the deterministic fallback is the raw `(timestamp, id)`
@@ -350,36 +351,23 @@ fn encode_cursor(key: StreamKey) -> String {
 /// durable type.
 const ACTIVITY_PAGE_SQL: &str = r#"
 WITH rating_pairs AS (
-    SELECT DISTINCT ON (receipt.id) receipt.id AS receipt_id, dice.id AS dice_id
+    -- The receipt carries its dice step by identity; the backfill and both
+    -- writers set it, so the page never re-matches JSON command keys.
+    SELECT receipt.id AS receipt_id, receipt.rating_dice_event_id AS dice_id
       FROM events receipt
-      JOIN events dice
-        ON dice.user_id = receipt.user_id
-       AND dice.type = 'rate'
-       AND dice.issue_id = receipt.issue_id
-       AND dice.thread_id IS NOT NULL
-       AND dice.context->>'dice_command_key' LIKE 'roll-rating-%'
-       AND 'roll-rating-' || dice.thread_id || '-' || (receipt.context->>'issue_command_key')
-           = dice.context->>'dice_command_key'
      WHERE receipt.user_id = $1
        AND receipt.type IN ('rate', 'issue_command', 'issue_unread')
        AND receipt.issue_id IS NOT NULL
-       AND receipt.context->>'issue_command_key' IS NOT NULL
-     ORDER BY receipt.id, dice.id
+       AND receipt.rating_dice_event_id IS NOT NULL
 ),
 snooze_rolls AS (
-    SELECT DISTINCT ON (snooze.id) snooze.id AS snooze_id, roll.id AS roll_id
+    -- A snooze and the Roll offer written with it share one transaction; the
+    -- snooze carries that offer event's id.
+    SELECT snooze.id AS snooze_id, snooze.linked_roll_event_id AS roll_id
       FROM events snooze
-      JOIN events roll
-        ON roll.user_id = snooze.user_id
-       AND roll.timestamp <= snooze.timestamp
-       AND roll.type = 'roll'
-       AND roll.context->>'roll_offer_key' IS NOT NULL
-       AND (roll.context->>'roll_offer_key') || '-snooze'
-           = snooze.context->>'dice_command_key'
      WHERE snooze.user_id = $1
        AND snooze.type = 'snooze'
-       AND snooze.context->>'dice_command_key' LIKE '%-snooze'
-     ORDER BY snooze.id, roll.timestamp DESC, roll.id DESC
+       AND snooze.linked_roll_event_id IS NOT NULL
 ),
 primaries AS (
     SELECT e.id, e.type, e.timestamp, e.die, e.die_after, e.rating, e.issue_id,
@@ -660,6 +648,12 @@ pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
 }
 
 #[cfg(test)]
+mod event_links_tests;
+
+#[cfg(test)]
+mod event_links_scale_tests;
+
+#[cfg(test)]
 mod contract_tests;
 
 #[cfg(test)]
@@ -909,7 +903,7 @@ mod tests {
     /// snooze/roll pairs and the two-row rating. Roll offers carry only their
     /// owned issue reference, so the ownership trigger attributes them.
     /// User 2 owns interleaved activity that must never appear for user 1.
-    const PRODUCTION_SEQUENCE: &str = r#"
+    pub(super) const PRODUCTION_SEQUENCE: &str = r#"
         INSERT INTO users (id, username) VALUES (1, 'reader-1'), (2, 'reader-2');
         INSERT INTO threads
             (id, user_id, title, issues_remaining, status,
@@ -931,25 +925,25 @@ mod tests {
                 25301, '7', '{"roll_offer_key":"roll-offer-b2","snoozed_thread_id":3153}'),
                (1050515, 'roll', '2026-11-08 15:46:34.066+00', 8417, 10, 7,
                 52329, '2', '{"roll_offer_key":"roll-offer-c3","snoozed_thread_id":3469}');
-        INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, context)
-        VALUES (1050512, 'snooze', '2026-11-08 15:46:25.515+00', 1, 6, 8, 3153,
+        INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, linked_roll_event_id, context)
+        VALUES (1050512, 'snooze', '2026-11-08 15:46:25.515+00', 1, 6, 8, 3153, 1050513,
                 '{"dice_command_key":"roll-offer-b2-snooze"}'),
-               (1050514, 'snooze', '2026-11-08 15:46:34.105+00', 1, 8, 10, 3469,
+               (1050514, 'snooze', '2026-11-08 15:46:34.105+00', 1, 8, 10, 3469, 1050515,
                 '{"dice_command_key":"roll-offer-c3-snooze"}');
-        INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
-                            rating, issues_read, die_after, context)
-        VALUES (1050517, 'rate', '2026-11-08 16:01:54.388+00', 1, 8417, 52329, '2', 4.5, 1, 8,
-                '{"issue_command_key":"rate-key-1","source":"roll"}');
         INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, issue_id,
                             rating, context)
         VALUES (1050516, 'rate', '2026-11-08 16:01:54.440+00', 1, 10, 8, 8417, 52329, 4.5,
                 '{"dice_command_key":"roll-rating-8417-rate-key-1"}');
+        INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
+                            rating, issues_read, die_after, rating_dice_event_id, context)
+        VALUES (1050517, 'rate', '2026-11-08 16:01:54.388+00', 1, 8417, 52329, '2', 4.5, 1, 8, 1050516,
+                '{"issue_command_key":"rate-key-1","source":"roll"}');
         INSERT INTO events (id, type, timestamp, selected_thread_id, die,
                             result, issue_id, issue_number, context)
         VALUES (1050518, 'roll', '2026-11-08 15:46:30.000+00', 9001, 6, 1,
                 90001, '1', '{"roll_offer_key":"roll-offer-b2"}');
-        INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, context)
-        VALUES (1050519, 'snooze', '2026-11-08 15:46:30.100+00', 2, 6, 8, 9001,
+        INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, linked_roll_event_id, context)
+        VALUES (1050519, 'snooze', '2026-11-08 15:46:30.100+00', 2, 6, 8, 9001, 1050518,
                 '{"dice_command_key":"roll-offer-b2-snooze"}');
     "#;
 
@@ -1210,15 +1204,16 @@ mod tests {
             VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             VALUES (100, 10, '1', 'read', now(), 1);
-            -- Command A: issue receipt + dice step (one action).
-            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, rating,
-                                die_after, context)
-            VALUES (1, 'rate', '2026-11-08 16:00:00.000+00', 1, 10, 100, 4.5, 8,
-                    '{"issue_command_key":"command-a"}');
+            -- Command A: dice step then its issue receipt (one action); the
+            -- receipt's FK target must exist first.
             INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id,
                                 issue_id, rating, context)
             VALUES (2, 'rate', '2026-11-08 16:00:00.050+00', 1, 10, 8, 10, 100, 4.5,
                     '{"dice_command_key":"roll-rating-10-command-a"}');
+            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, rating,
+                                die_after, rating_dice_event_id, context)
+            VALUES (1, 'rate', '2026-11-08 16:00:00.000+00', 1, 10, 100, 4.5, 8, 2,
+                    '{"issue_command_key":"command-a"}');
             -- Command B: a separate rating of the same issue and value one
             -- second later, without a receipt pair. It must stay separate.
             INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id,
@@ -1263,17 +1258,17 @@ mod tests {
             VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             VALUES (100, 10, '1', 'read', now(), 1);
-            -- issue_service records an unchanged rating as issue_command with
-            -- rating NULL; the idempotency key still links both durable rows.
-            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
-                                rating, context)
-            VALUES (1, 'issue_command', '2026-11-08 16:02:00.000+00', 1, 10, 100, '1', NULL,
-                    '{"issue_command_key":"no-op-key","source":"roll"}');
             -- dice_mutation persists the real rating and the die step.
             INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, issue_id,
                                 rating, context)
             VALUES (2, 'rate', '2026-11-08 16:02:00.050+00', 1, 10, 8, 10, 100, 4.5,
                     '{"dice_command_key":"roll-rating-10-no-op-key"}');
+            -- issue_service records an unchanged rating as issue_command with
+            -- rating NULL; the idempotency key still links both durable rows.
+            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
+                                rating, rating_dice_event_id, context)
+            VALUES (1, 'issue_command', '2026-11-08 16:02:00.000+00', 1, 10, 100, '1', NULL, 2,
+                    '{"issue_command_key":"no-op-key","source":"roll"}');
             "#,
         )
         .await;
@@ -1556,14 +1551,14 @@ mod tests {
             VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             VALUES (100, 10, '1', 'read', now(), 1);
-            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
-                                rating, context)
-            VALUES (1, 'issue_command', '2026-11-08 16:02:00.000+00', 1, 10, 100, '1', NULL,
-                    '{"issue_command_key":"no-op-key","source":"roll"}');
             INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, issue_id,
                                 rating, context)
             VALUES (2, 'rate', '2026-11-08 16:02:00.050+00', 1, 10, 8, 10, 100, 4.5,
                     '{"dice_command_key":"roll-rating-10-no-op-key"}');
+            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
+                                rating, rating_dice_event_id, context)
+            VALUES (1, 'issue_command', '2026-11-08 16:02:00.000+00', 1, 10, 100, '1', NULL, 2,
+                    '{"issue_command_key":"no-op-key","source":"roll"}');
             "#,
         )
         .await;
@@ -1688,14 +1683,14 @@ mod tests {
             VALUES (10, 1, 'Saga', 3, 'active', 1, 12, '25%');
             INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
             VALUES (100, 10, '1', 'read', now(), 1);
-            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
-                                rating, context)
-            VALUES (1, 'issue_command', '2026-11-08 16:02:00.000+00', 1, 10, 100, '1', NULL,
-                    '{"issue_command_key":"no-op-key","source":"roll"}');
             INSERT INTO events (id, type, timestamp, user_id, die, die_after, thread_id, issue_id,
                                 rating, context)
             VALUES (2, 'rate', '2026-11-08 16:02:00.050+00', 1, 10, 8, 10, 100, 4.5,
                     '{"dice_command_key":"roll-rating-10-no-op-key"}');
+            INSERT INTO events (id, type, timestamp, user_id, thread_id, issue_id, issue_number,
+                                rating, rating_dice_event_id, context)
+            VALUES (1, 'issue_command', '2026-11-08 16:02:00.000+00', 1, 10, 100, '1', NULL, 2,
+                    '{"issue_command_key":"no-op-key","source":"roll"}');
             "#,
         )
         .await;

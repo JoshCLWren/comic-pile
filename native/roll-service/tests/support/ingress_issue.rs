@@ -116,6 +116,7 @@ pub async fn disposable_issue_schema_url() -> String {
                  die integer,
                  die_after integer,
                  source_roll_event_id integer,
+                 rating_dice_event_id integer,
                  context json
              );
              CREATE TABLE {schema}.dependencies (
