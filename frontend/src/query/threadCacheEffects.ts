@@ -79,11 +79,9 @@ export async function applyRatedThreadCache(
   }
 
   await Promise.all([
-    // A rating writes a new "After rating" snapshot (#3468). Both snapshot
-    // lists read the same rows, so they must stop serving the pre-rating
-    // state the moment the rating commits.
+    // A rating writes a new "After rating" snapshot (#3468), so the undo
+    // surface must stop serving the pre-rating state the moment it commits.
     client.invalidateQueries({ queryKey: queryKeys.undo.all }),
-    client.invalidateQueries({ queryKey: queryKeys.session.snapshotsAll() }),
     // A rating marks the current issue read, which can clear (or create) a
     // canonical reading blocker for any series. Every reading-boundaries read
     // lives under this prefix, so refresh it with the rest of the read state.
@@ -99,6 +97,12 @@ export async function applyRatedThreadCache(
     // invalidated) to avoid refetching loaded pages through stale cursors
     // (#933). Other read/progress flows keep ordinary invalidation semantics.
     invalidateAfterReaderProgress(client, { resetQueue: true }),
+    // Creator ratings, averages, showcase scenes and the per-issue
+    // read/rated projection are derived from saved ratings. Without this a
+    // rated issue could keep rendering as "read, not rated" and the showcase
+    // could keep its pre-save average (#7630, #7512).
+    client.invalidateQueries({ queryKey: queryKeys.creator.all }),
+    client.invalidateQueries({ queryKey: queryKeys.creators.all }),
   ])
 }
 

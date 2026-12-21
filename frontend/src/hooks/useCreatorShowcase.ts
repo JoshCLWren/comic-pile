@@ -9,7 +9,10 @@ import { queryKeys } from '../query/queryKeys'
 import { useSameItems } from './useSameItems'
 
 export interface CreatorShowcaseApi {
-  getShowcase: (params?: CreatorShowcasePageParams) => Promise<CreatorShowcaseResponse>
+  getShowcase: (
+    params?: CreatorShowcasePageParams,
+    options?: { signal?: AbortSignal },
+  ) => Promise<CreatorShowcaseResponse>
 }
 
 /** Pages kept for previous/next across page boundaries (bounded history). */
@@ -69,7 +72,7 @@ export function useCreatorShowcase(
   const enabled = options.enabled ?? true
   const first = useQuery<CreatorShowcaseResponse>({
     queryKey: queryKeys.creators.showcase(),
-    queryFn: () => creatorsApi.getShowcase(),
+    queryFn: ({ signal }) => creatorsApi.getShowcase({}, { signal }),
     enabled,
     gcTime: Infinity,
     ...SHOWCASE_QUERY,
@@ -92,7 +95,7 @@ export function useCreatorShowcase(
   const pages = useQueries({
     queries: pageWindow.tokens.map((token) => ({
       queryKey: queryKeys.creators.showcasePage(token),
-      queryFn: () => creatorsApi.getShowcase({ pageToken: token }),
+      queryFn: ({ signal }) => creatorsApi.getShowcase({ pageToken: token }, { signal }),
       enabled,
       ...SHOWCASE_QUERY,
     })),
