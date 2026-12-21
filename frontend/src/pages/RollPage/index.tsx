@@ -220,7 +220,8 @@ export default function RollPage() {
   const moveToBackMutation = useMoveToBack()
   const unsnoozeMutation = useUnsnooze()
   const shuffleQueueMutation = useShuffleQueue()
-  const rateMutation = useRate()
+  // The liked line is read by the rating panel, never by Roll's mount.
+  const rateMutation = useRate({ likedThresholdEnabled: state.isRatingView })
   const { setRestoreAction, clearRestoreAction } = useBugReportRestore()
   const { showToast } = useToast()
 
@@ -543,7 +544,7 @@ export default function RollPage() {
     // Below `md` the page itself scrolls: a nested mobile scroll box would clip
     // the rating actions (#2919), so the bounded-height overflow starts at `md`.
     <div className="flex min-h-0 flex-1 flex-col md:h-[calc(100dvh-3rem)] md:overflow-y-auto">
-      <p className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">{winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}</p>
+      <p className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">{rerollStageOpen ? 'Rolling…' : winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}</p>
       <RollHeader
         currentDie={selectedDie}
         pool={pool}

@@ -7,7 +7,7 @@
  * result must be hidden and inert, and right after B arrives every read and
  * action must target B's exact issue id — never A's.
  */
-import { act, fireEvent, render, renderHook, screen, waitFor } from '../test/renderWithQueryClient'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
@@ -269,13 +269,15 @@ describe('Roll Again result screen issue binding (#7519)', () => {
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.0' } })
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeEnabled())
 
-    // Roll Again: hold the offer so the old result is visible while pending.
+    // Roll Again: keep the offer pending while checking the old result's controls.
     fireEvent.click(screen.getByTestId('reroll-offer'))
     await waitFor(() => expect(offers).toBe(2))
 
     const rateStage = screen.getByTestId('roll-rate-stage')
     expect(rateStage).toHaveAttribute('hidden')
     expect(rateStage).toHaveAttribute('inert')
+    expect(within(rateStage).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.getByTestId('roll-winner-announcement')).toHaveTextContent('Rolling…')
     const save = screen.getByTestId('save-and-continue')
     expect(save).toBeInTheDocument()
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Daredevil')
