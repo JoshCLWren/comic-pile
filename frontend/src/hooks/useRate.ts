@@ -14,6 +14,7 @@ import {
 } from './rollMutationReconciliation'
 import { addRollSnooze } from '../services/api-roll'
 import { useLikedPreference } from './useLikedThreshold'
+import { preferencesApi } from '../services/api-preferences'
 import { defaultLikedThreshold } from '../utils/likedThreshold'
 
 /**
@@ -74,8 +75,16 @@ export function useRate(deps: RateDeps = {}) {
     )
     if (cached) return cached.liked_threshold ?? defaultLikedThreshold
     if (!likedPreference.canRead) return defaultLikedThreshold
-    const result = await likedPreference.query.refetch()
-    return result.data?.liked_threshold ?? defaultLikedThreshold
+    try {
+      // Join the panel’s pending request instead of canceling or refetching it.
+      const result = await likedPreference.client.ensureQueryData({
+        queryKey: likedPreference.key,
+        queryFn: preferencesApi.get,
+      })
+      return result.liked_threshold ?? defaultLikedThreshold
+    } catch {
+      return defaultLikedThreshold
+    }
   }
 
   const mutate = async (data: RatePayload): Promise<RateMutationOutcome> => {
