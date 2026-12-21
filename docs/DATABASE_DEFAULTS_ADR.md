@@ -362,8 +362,8 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 26 | `reader_history_records.row_data` | jsonb | Payload | Archive copy of a row, read whole by the history view |
 | 27 | `reading_abandonment_operations.preview` | json | Payload | Stored preview response |
 | 28 | `recommendation_contexts.candidate_factors` | json | Payload | No relational reader found |
-| 29 | `release_sync_runs.failures` | jsonb | Payload | Run report |
-| 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report |
+| 29 | `release_sync_runs.failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
+| 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:589-606`) |
 | 32 | `sessions.snoozed_thread_ids` | json | **Violation** | Thread-id list parsed into `Vec<i32>` (`roll_resources.rs:298`; `roll_offer.rs:43,297`) - #7595 |
 | 33 | `snapshots.session_state` | json | Borderline | Undo restore payload (`undo_apply.rs:372-401`) |
