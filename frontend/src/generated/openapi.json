@@ -14968,15 +14968,17 @@
         "type": "object"
       },
       "ReleaseListResponse": {
-        "description": "Paginated published releases for What's New.",
+        "description": "One page of published releases for What's New.\n\nThe page is ordered by `(released_at DESC, sort_order DESC, id DESC)`; the\norder is total because `id` is the primary key. `next_cursor` is the opaque\ncontinuation for the next page and is null on the last page.",
         "properties": {
           "limit": {
             "format": "int32",
             "type": "integer"
           },
-          "offset": {
-            "format": "int32",
-            "type": "integer"
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "releases": {
             "items": {
@@ -14993,7 +14995,7 @@
           "releases",
           "total",
           "limit",
-          "offset"
+          "next_cursor"
         ],
         "type": "object"
       },
@@ -28905,13 +28907,12 @@
             }
           },
           {
-            "description": "Number of matching releases to skip (default 0)",
+            "description": "Opaque continuation from a previous page's next_cursor; omit for the first page",
             "in": "query",
-            "name": "offset",
+            "name": "cursor",
             "required": false,
             "schema": {
-              "format": "int32",
-              "type": "integer"
+              "type": "string"
             }
           }
         ],
@@ -28926,6 +28927,16 @@
             },
             "description": "Published releases"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid cursor"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -28934,7 +28945,7 @@
                 }
               }
             },
-            "description": "Invalid pagination"
+            "description": "Invalid limit"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -30050,7 +30061,7 @@
             }
           },
           {
-            "description": "Opaque offset token returned as `next_page_token`.",
+            "description": "Opaque keyset continuation returned as `next_page_token`: it carries\nthe last arc id of the previous page, never a row offset.",
             "in": "query",
             "name": "page_token",
             "required": false,

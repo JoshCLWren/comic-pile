@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import GlossaryLink from '../../../components/GlossaryLink'
 import { ComicIssueRatingSlider } from '../../../components/ComicIssueCard'
 import { RATING_THRESHOLD, getRatingColorClass } from '../utils'
@@ -57,6 +57,7 @@ export function DecisionCard({
   onResetDice,
   onOpenOverride,
 }: DecisionCardProps) {
+  const snoozeDescriptionId = useId()
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
   const isLastIssue = !manual && issuesRemaining === 1
   const threadTitle = activeRatingThread?.title ?? null
@@ -217,10 +218,11 @@ export function DecisionCard({
               type="button"
               onClick={() => { void onReroll() }}
               disabled={rerollIsPending}
+              aria-describedby={snoozeDescriptionId}
               data-testid="reroll-offer"
               className={rollSecondaryActionClass}
             >
-              {rerollIsPending ? 'Rolling…' : 'Roll again'}
+              {rerollIsPending ? 'Rolling…' : 'Snooze & roll again'}
             </button>
           )}
           <button
@@ -248,6 +250,11 @@ export function DecisionCard({
           )}
         </div>
         {stopReading.dialog}
+        {onReroll && (
+          <p id={snoozeDescriptionId} className="text-xs text-[var(--theme-text-muted)]">
+            This series stays out of rolls until tomorrow.
+          </p>
+        )}
       </div>
     </section>
   )

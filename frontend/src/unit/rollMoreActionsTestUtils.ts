@@ -24,7 +24,7 @@ export async function pickRollMoreAction(
 /** The idle shell can render before its committed candidate window can roll. */
 export async function waitForRollReady() {
   return waitFor(() => {
-    const die = screen.getByRole('button', { name: 'Roll the dice' })
+    const die = screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })
     expect(die).toBeEnabled()
     return die
   })

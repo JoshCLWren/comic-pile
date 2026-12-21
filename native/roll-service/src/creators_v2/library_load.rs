@@ -141,7 +141,8 @@ pub(super) async fn load_library(
              FROM events ev
              JOIN issues i ON i.id = ev.issue_id
              JOIN threads t ON t.id = i.thread_id
-             WHERE t.user_id = $1 AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
+             WHERE t.user_id = $1 AND ev.user_id = $1
+                   AND ev.type = 'rate' AND ev.issue_id IS NOT NULL
                    AND i.merged_into_issue_id IS NULL
                    AND ev.rating IS NOT NULL
                    AND ev.context->>'undone_by_snapshot_id' IS NULL

@@ -1,6 +1,7 @@
 use crate::{db, ApiError};
 use serde_json::{json, Map, Value};
-use tokio_postgres::{GenericClient, Row};
+use deadpool_postgres::GenericClient;
+use tokio_postgres::Row;
 
 use super::unprocessable;
 
@@ -72,18 +73,22 @@ pub(super) struct TypedProvenance {
 }
 
 impl TypedProvenance {
+    #[cfg(test)]
     pub(super) fn present_keys(&self) -> &[String] {
         &self.present_keys
     }
 
+    #[cfg(test)]
     pub(super) fn null_keys(&self) -> &[String] {
         &self.null_keys
     }
 
+    #[cfg(test)]
     pub(super) fn inspected_issue_numbers(&self) -> &[i64] {
         &self.inspected_issue_numbers
     }
 
+    #[cfg(test)]
     pub(super) fn source_date(&self) -> Option<&str> {
         self.source_date.as_deref()
     }
@@ -169,7 +174,7 @@ pub(super) fn parse_provenance(value: &Value) -> Result<TypedProvenance, ApiErro
     for (key, item) in map {
         if !PROVENANCE_KEYS.contains(&key.as_str()) {
             return Err(unprocessable(format!(
-                "provenance_json.{key} is not a supported provenance field"
+                "unsupported provenance field: provenance_json.{key}"
             )));
         }
         if item.is_null() {

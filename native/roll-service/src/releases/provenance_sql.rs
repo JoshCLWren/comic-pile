@@ -1,5 +1,5 @@
 use crate::{db, ApiError};
-use tokio_postgres::GenericClient;
+use deadpool_postgres::GenericClient;
 
 use super::{full_from_row, FullRelease};
 

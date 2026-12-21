@@ -97,6 +97,12 @@ export async function applyRatedThreadCache(
     // invalidated) to avoid refetching loaded pages through stale cursors
     // (#933). Other read/progress flows keep ordinary invalidation semantics.
     invalidateAfterReaderProgress(client, { resetQueue: true }),
+    // Creator ratings, averages, showcase scenes and the per-issue
+    // read/rated projection are derived from saved ratings. Without this a
+    // rated issue could keep rendering as "read, not rated" and the showcase
+    // could keep its pre-save average (#7630, #7512).
+    client.invalidateQueries({ queryKey: queryKeys.creator.all }),
+    client.invalidateQueries({ queryKey: queryKeys.creators.all }),
   ])
 }
 
