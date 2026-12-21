@@ -31,9 +31,6 @@ export function mapSessionThreadToRatingThread(thread: SessionThread): RatingThr
     next_issue_id: thread.next_issue_id ?? null,
     next_issue_number: thread.next_issue_number ?? null,
     last_rolled_result: thread.last_rolled_result ?? null,
-    // A session thread carries no die for its recorded face: show no die rather
-    // than the live one, which may already have moved (#7626).
-    last_rolled_die_size: null,
   }
 }
 
@@ -59,10 +56,6 @@ export function buildRatingThread(
       reading_progress: metadata.reading_progress ?? null,
       explanation: metadata.explanation ?? null,
       last_rolled_result: metadata.result ?? metadata.last_rolled_result ?? result ?? null,
-      // Same object as the face: the offer names both, so a later die-state
-      // read can never recompute one half of this line (#7626). A metadata
-      // object that is already a rating thread keeps its stored pair.
-      last_rolled_die_size: metadata.die_size ?? metadata.last_rolled_die_size ?? null,
     }
   }
   

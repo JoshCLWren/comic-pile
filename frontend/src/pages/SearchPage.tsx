@@ -62,25 +62,20 @@ export default function SearchPage() {
 
   const activeThreads = useQuery({
     queryKey: queryKeys.search.threads('active', searchTerm),
-    queryFn: ({ signal }) =>
-      threadsApi.list({ search: searchTerm, page_size: RESULT_LIMIT }, null, { signal }),
+    queryFn: () => threadsApi.list({ search: searchTerm, page_size: RESULT_LIMIT }),
     enabled,
     staleTime: 30_000,
   })
 
   const completedThreads = useQuery({
     queryKey: queryKeys.search.threads('completed', searchTerm),
-    queryFn: ({ signal }) =>
-      threadsApi.listCompleted(searchTerm, 'title', null, RESULT_LIMIT, { signal }),
+    queryFn: () => threadsApi.listCompleted(searchTerm, 'title', null, RESULT_LIMIT),
     enabled,
     staleTime: 30_000,
   })
 
-  // The list read is term-independent (matches are filtered in memory below),
-  // so it keeps one canonical key across debounced terms. A term-specific key
-  // would re-issue the identical request for every keystroke round (#7620).
   const readingLists = useQuery({
-    queryKey: queryKeys.search.readingListsAll(),
+    queryKey: queryKeys.search.readingLists(searchTerm),
     queryFn: () => customCBLApi.list(),
     enabled,
     staleTime: 30_000,

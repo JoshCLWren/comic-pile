@@ -99,25 +99,11 @@ export function useComicIssueMapping({
 }: UseComicIssueMappingOptions): UseComicIssueMapping {
   const shouldAutoFetchIdentity =
     initialIdentity == null && fetchEnabled !== false && isOwned && !!issueId
-  // Identity is stored with the exact issue it was read for. A previous
-  // issue's identity must never render under the next issue's title while the
-  // new identity read is still in flight or has failed (#7519).
-  const issueIdRef = useRef<number | null>(issueId)
-  issueIdRef.current = issueId
-  const [identityRecord, setIdentityRecord] = useState<{
-    issueId: number | null
-    identity: IssueIdentityResponse | null
-  }>(() => ({ issueId, identity: initialIdentity ?? null }))
-  const [loadRecord, setLoadRecord] = useState<{
-    issueId: number | null
-    isLoading: boolean
-    isError: boolean
-  }>(() => ({ issueId, isLoading: shouldAutoFetchIdentity, isError: false }))
-  const identityState = identityRecord.issueId === issueId ? identityRecord.identity : null
-  const isLoadingIdentity = loadRecord.issueId === issueId
-    ? loadRecord.isLoading
-    : shouldAutoFetchIdentity
-  const identityError = loadRecord.issueId === issueId && loadRecord.isError
+  const [identityState, setIdentityState] = useState<IssueIdentityResponse | null>(
+    () => initialIdentity ?? null,
+  )
+  const [isLoadingIdentity, setIsLoadingIdentity] = useState(shouldAutoFetchIdentity)
+  const [identityError, setIdentityError] = useState(false)
   const [isSearchDialogOpen, setIsSearchDialogOpen] = useState(false)
   const [searchMode, setSearchMode] = useState<'confirm' | 'replace'>('confirm')
   const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false)
@@ -128,28 +114,24 @@ export function useComicIssueMapping({
   const removalIdentityRef = useRef<{ issueId: number; identity: IssueIdentityResponse } | null>(null)
 
   const fetchIdentity = useCallback(async () => {
-    const targetIssueId = issueId ?? null
-    if (!targetIssueId || !isOwned) {
-      setIdentityRecord({ issueId: targetIssueId, identity: null })
-      setLoadRecord({ issueId: targetIssueId, isLoading: false, isError: false })
+    if (!issueId || !isOwned) {
+      setIdentityState(null)
       return
     }
-    setLoadRecord({ issueId: targetIssueId, isLoading: true, isError: false })
+    setIsLoadingIdentity(true)
     try {
-      const state = await comicVineApi.getIssueIdentity(targetIssueId)
-      // A late response for an earlier issue must not overwrite the issue now
-      // on screen (or its own in-flight read).
-      if (issueIdRef.current !== targetIssueId) return
-      setIdentityRecord({ issueId: targetIssueId, identity: state })
-      setLoadRecord({ issueId: targetIssueId, isLoading: false, isError: false })
+      const state = await comicVineApi.getIssueIdentity(issueId)
+      setIdentityState(state)
+      setIdentityError(false)
       // A completed GET is authoritative, including a concurrent remap. The
       // removal guard only bridges failed or still-pending reconciliation.
-      if (removalIdentityRef.current?.issueId === targetIssueId) {
+      if (removalIdentityRef.current?.issueId === issueId) {
         removalIdentityRef.current = null
       }
     } catch {
-      if (issueIdRef.current !== targetIssueId) return
-      setLoadRecord({ issueId: targetIssueId, isLoading: false, isError: true })
+      setIdentityError(true)
+    } finally {
+      setIsLoadingIdentity(false)
     }
   }, [issueId, isOwned])
 
@@ -169,8 +151,8 @@ export function useComicIssueMapping({
         return
       }
       if (removal?.issueId === issueId) removalIdentityRef.current = null
-      setIdentityRecord({ issueId, identity: initialIdentity })
-      setLoadRecord({ issueId, isLoading: false, isError: false })
+      setIdentityState(initialIdentity)
+      setIdentityError(false)
       return
     }
     if (fetchEnabled === false) {
@@ -247,8 +229,8 @@ export function useComicIssueMapping({
       // The DELETE response is authoritative. Keep the successful removal
       // visible even if the follow-up identity reconciliation cannot load.
       removalIdentityRef.current = { issueId, identity: removedIdentity }
-      setIdentityRecord({ issueId, identity: removedIdentity })
-      setLoadRecord({ issueId, isLoading: false, isError: false })
+      setIdentityState(removedIdentity)
+      setIdentityError(false)
       setIsRemoveDialogOpen(false)
       await clearComicVineIssueIntelligence(queryClient, issueId)
       await invalidateComicVineIssueIdentity(queryClient, issueId)

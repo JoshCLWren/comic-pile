@@ -93,10 +93,8 @@ export function CblSourceDetailPanel({
       cblSourcesApi.detail(listId, { offset: pageParam, limit: PAGE_SIZE }),
     initialPageParam: 0,
     getNextPageParam: (lastPage) => {
-      // `entries_offset` is an inclusive position bound now, not a row count.
-      // The next page starts after the last served unique position.
-      const last = lastPage.entries.at(-1)
-      return last && lastPage.entries.length >= PAGE_SIZE ? last.position + 1 : undefined
+      const nextOffset = lastPage.entries_offset + lastPage.entries.length
+      return nextOffset < lastPage.entries_total ? nextOffset : undefined
     },
     selectPage: (page) => page.entries,
   })

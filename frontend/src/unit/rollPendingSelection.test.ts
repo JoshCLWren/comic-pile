@@ -53,7 +53,7 @@ beforeEach(() => {
 describe('roll pending selection store (#6493)', () => {
   it('seeds from the offer response and restores the same issue after a reload', () => {
     const seeded = writeRollPendingSelectionFromOffer(USER_ID, offerResponse())
-    expect(seeded).toMatchObject({ threadId: 7, issueId: 700, title: 'Saga', result: 4, dieSize: 6 })
+    expect(seeded).toMatchObject({ threadId: 7, issueId: 700, title: 'Saga', result: 4 })
 
     // A reload is a fresh read of the same partitioned storage record.
     const restored = readRollPendingSelection(USER_ID)
@@ -62,7 +62,6 @@ describe('roll pending selection store (#6493)', () => {
       issueId: 700,
       title: 'Saga',
       result: 4,
-      dieSize: 6,
       totalIssues: 12,
       nextIssueId: 701,
     })

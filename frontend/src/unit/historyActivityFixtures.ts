@@ -18,11 +18,9 @@ export function item(overrides: Partial<ActivityItem> & Pick<ActivityItem, 'even
 }
 
 /**
- * The logical actions of the reported production sequence: the 09:46 snooze
- * precedes the roll it caused even though the roll's durable timestamp is
- * slightly earlier, and the two rating rows are one action. Listed oldest first
- * for readability; the resource serves the same stream newest first, and the
- * page must preserve whichever order it receives.
+ * The logical actions the native resource returns for the reported production
+ * sequence: the 09:46 snooze precedes the roll it caused even though the roll's
+ * durable timestamp is slightly earlier, and the two rating rows are one action.
  */
 export const PRODUCTION_SEQUENCE: ActivityItem[] = [
   item({

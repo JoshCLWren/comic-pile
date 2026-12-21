@@ -165,9 +165,6 @@ export function seedRollPendingSelectionFromLastRoll(
     issueId,
     title: card.thread_title,
     result: roll.result ?? null,
-    // The roll event names the die that produced the result; keep the pair
-    // together so a restored result never borrows the live die (#7626).
-    dieSize: roll.die ?? null,
     issueNumber: card.issue_number,
     issueNumberAlias: card.issue_number_alias ?? null,
     providerIssueNumber: card.provider_issue_number ?? null,

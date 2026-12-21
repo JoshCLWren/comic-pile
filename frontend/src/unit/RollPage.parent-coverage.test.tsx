@@ -518,9 +518,7 @@ describe('RollPage parent handlers', () => {
     seedPending({ threadId: 2, title: 'Pending Comic', issueId: 21, result: 4, issuesRemaining: 2, queuePosition: 1, totalIssues: 8, issueNumber: '4', nextIssueId: 22 })
     renderRollPage()
     await waitFor(() => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Pending Comic'))
-    // #7543: the rating result keeps Pick manually in its Manage menu.
-    await user.click(screen.getByRole('button', { name: 'Manage' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Pick manually' }))
+    await user.click(screen.getByRole('button', { name: /^Pick manually$/ }))
     const picker = screen.getAllByRole('combobox').at(-1)!
     await user.click(picker)
     await user.click(screen.getByRole('option', { name: 'Saga' }))
@@ -553,7 +551,7 @@ describe('RollPage parent handlers', () => {
     enterPendingRating()
     await waitRating()
     const coverBack = screen.getByTestId('roll-rate-back-to-queue')
-    expect(coverBack).toHaveAccessibleName('Go to queue')
+    expect(coverBack).toHaveAccessibleName('Back to queue')
     await user.click(coverBack)
     // The click reaches the real Back handler: the pending read survives.
     expect(readRollPendingSelection(null)?.threadId).toBe(1)
@@ -698,10 +696,9 @@ describe('RollPage parent handlers', () => {
     offerMode = 'ok'
     await user.click(screen.getByTestId('reroll-offer'))
     await waitFor(
-      () => expect(screen.getByTestId('roll-rate-stage')).not.toHaveAttribute('hidden'),
+      () => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(),
       { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
     )
-    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
     expect(offers().length).toBeGreaterThanOrEqual(2)
     // Unsnooze from the pool restores through the native endpoint.
     await user.click(screen.getByTestId('cancel-roll'))
@@ -1060,10 +1057,9 @@ describe('RollPage parent handlers', () => {
     // of the workspace.
     await userEvent.setup().click(screen.getByTestId('reroll-offer'))
     await waitFor(
-      () => expect(screen.getByTestId('roll-rate-stage')).not.toHaveAttribute('hidden'),
+      () => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(),
       { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
     )
-    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
     expect(offers()).toHaveLength(1)
     await userEvent.setup().click(screen.getByTestId('cancel-roll'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument())

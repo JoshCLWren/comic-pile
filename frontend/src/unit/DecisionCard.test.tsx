@@ -1,10 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
+import { fireEvent, render, screen } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DecisionCard } from '../pages/RollPage/components/DecisionCard'
-import { threadsApi } from '../services/api-threads'
 
 function makeDecisionCardProps(overrides: Partial<DecisionCardProps> = {}) {
   return {
@@ -31,9 +30,6 @@ function makeDecisionCardProps(overrides: Partial<DecisionCardProps> = {}) {
     onSubmitRating: vi.fn(),
     onReroll: vi.fn().mockResolvedValue(undefined),
     onCancel: vi.fn(),
-    // The Roll decision always wires the manual picker (RollPage/RatingView);
-    // tests opt out explicitly when they exercise the embedded manual variant.
-    onOpenOverride: vi.fn(),
     ...overrides,
   }
 }
@@ -51,7 +47,6 @@ interface DecisionCardProps {
   onReroll?: () => Promise<void>
   onResetDice?: () => void
   onCancel: () => void
-  onOpenOverride?: () => void
 }
 
 function renderDecisionCard(props: DecisionCardProps): void {
@@ -70,10 +65,6 @@ function renderDecisionCard(props: DecisionCardProps): void {
 function ratingReadout(): HTMLElement {
   return screen.getByTestId('decision-card')
 }
-
-afterEach(() => {
-  vi.restoreAllMocks()
-})
 
 describe('DecisionCard', () => {
   it('offers an explicit reset after the eligible library is exhausted', async () => {
@@ -194,67 +185,12 @@ describe('DecisionCard', () => {
     expect(screen.getByTestId('reroll-offer')).toBeInTheDocument()
   })
 })
-describe('Manage menu on the Roll decision (#7543)', () => {
-  it('groups the rare result actions and keeps their labels explicit', async () => {
-    const user = userEvent.setup()
+describe('Stop reading from the Roll decision (#6746)', () => {
+  it('opens the one shared confirmation for the active series', async () => {
     renderDecisionCard(makeDecisionCardProps())
 
-    // The old bare "Stop reading" button no longer competes with the primary row.
-    expect(screen.queryByRole('button', { name: 'Stop reading Test Comic' })).not.toBeInTheDocument()
-    expect(
-      within(screen.getByTestId('rating-secondary-actions')).getByRole('button', { name: 'Manage' }),
-    ).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Stop reading Test Comic' }))
 
-    await user.click(screen.getByRole('button', { name: 'Manage' }))
-    const menu = screen.getByRole('menu', { name: 'Manage' })
-    expect(menu).toHaveTextContent('Stop reading this series')
-    expect(menu).toHaveTextContent('Drops its unread issues from your reading order. Reading history and ratings stay.')
-    expect(menu).toHaveTextContent('Pick manually')
-    expect(menu).toHaveTextContent('Choose a specific series to read directly.')
-  })
-
-  it('opens the one shared Stop reading confirmation for the active series', async () => {
-    const user = userEvent.setup()
-    renderDecisionCard(makeDecisionCardProps())
-
-    await user.click(screen.getByRole('button', { name: 'Manage' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Stop reading this series' }))
-
-    const dialog = screen.getByRole('dialog', { name: 'Stop reading this series' })
-    expect(within(dialog).getByText('Test Comic')).toBeInTheDocument()
-  })
-
-  it('keeps the exact stop mutation behind the renamed menu item', async () => {
-    const stopReadingSeries = vi.spyOn(threadsApi, 'stopReadingSeries').mockResolvedValue({
-      thread_id: 1,
-      scope: 'auto',
-      collection_exclusion_id: 11,
-      already_stopped: false,
-      affected_thread_ids: [1],
-      excluded_thread_ids: [1],
-      abandoned_issue_ids: [],
-      affected_list_ids: [],
-      newly_skipped_entry_count: 0,
-      bypassed_prerequisite_ids: [],
-    })
-    const user = userEvent.setup()
-    renderDecisionCard(makeDecisionCardProps())
-
-    await user.click(screen.getByRole('button', { name: 'Manage' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Stop reading this series' }))
-    await user.click(await screen.findByRole('button', { name: 'Stop reading “Test Comic”' }))
-
-    await waitFor(() => expect(stopReadingSeries).toHaveBeenCalledWith({ thread_id: 1 }))
-  })
-
-  it('routes Pick manually through the existing picker callback', async () => {
-    const user = userEvent.setup()
-    const onOpenOverride = vi.fn()
-    renderDecisionCard(makeDecisionCardProps({ onOpenOverride }))
-
-    await user.click(screen.getByRole('button', { name: 'Manage' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Pick manually' }))
-
-    expect(onOpenOverride).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog', { name: 'Stop reading this series' })).toBeInTheDocument()
   })
 })

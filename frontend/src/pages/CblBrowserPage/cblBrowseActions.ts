@@ -38,7 +38,6 @@ export function cblBrowseActions({
     folder: string
     query: string
     page: number
-    token?: string
     list?: number | null
     include?: boolean
   }) => {
@@ -48,7 +47,6 @@ export function cblBrowseActions({
     if (next.query) params.set('q', next.query)
     if (discover && next.include) params.set('include', 'mine')
     if (next.page > 1) params.set('page', String(next.page))
-    if (next.page > 1 && next.token) params.set('token', next.token)
     if (next.list) params.set('list', String(next.list))
     setSearchParams(params)
   }
@@ -96,9 +94,9 @@ export function cblBrowseActions({
     applyBrowseState({ folder: path, query: '', page: 1, include: includeMine })
   }
 
-  const openPage = (nextPage: number, pageToken?: string) => {
+  const openPage = (nextPage: number) => {
     if (isCommitting) return
-    applyBrowseState({ folder, query: submittedQuery, page: nextPage, token: pageToken, include: includeMine })
+    applyBrowseState({ folder, query: submittedQuery, page: nextPage, include: includeMine })
   }
 
   const openSource = (source: CBLSourceListDiscoveryItem) => {

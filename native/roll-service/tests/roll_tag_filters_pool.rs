@@ -339,6 +339,15 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     assert_eq!(s, StatusCode::OK, "die-state: {die_state}");
     let die = die_state["die"].as_i64().unwrap() as i32;
     assert_eq!(die, eligible_die);
+    let client = ctx.state.pool.get().await.unwrap();
+    client
+        .execute(
+            "INSERT INTO sessions (started_at, start_die, user_id) VALUES (NOW(), 6, $1)",
+            &[&uid],
+        )
+        .await
+        .unwrap();
+    drop(client);
     let (s, offer) = ctx
         .post_json(
             &token,
