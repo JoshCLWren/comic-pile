@@ -23,7 +23,6 @@ use std::sync::Arc;
 use tokio_postgres::Transaction;
 
 mod read;
-pub(crate) use read::reading_graph;
 mod status;
 pub(crate) mod write_guard;
 pub use status::ReadingGraphStatus;
