@@ -21,7 +21,7 @@ import {
   normalizeDiceSpecialFace,
 } from '../../../components/diceSpecialFaces'
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
-import { resolveHeroCameraDistance } from '../rollStageLayout'
+import { resolveHeroFov } from '../rollStageLayout'
 import { useRollAwaitingFace } from '../useRollAwaitingFace'
 
 /**
@@ -230,7 +230,7 @@ export function RollDiceButton({
             showValue={false}
             color={NIGHT_SHIFT_DIE_COLOR}
             faceArt={faceArt}
-            cameraDistance={resolveHeroCameraDistance(displaySides)}
+            heroFov={resolveHeroFov(displaySides)}
             spin={spin}
             launch={launch}
             onSettled={onSettled}

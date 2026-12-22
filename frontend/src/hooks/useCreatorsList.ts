@@ -81,16 +81,24 @@ export interface CreatorsListState {
  * contract. Later pages append through `loadMore`, so already rendered rows
  * stay on screen, the selection/order stays stable, and a canonical creator can
  * never render twice when the server repeats a row across a page boundary.
+ *
+ * @param selection - Retained search/order/minimum-rated selection.
+ * @param listApi - Injectable lazy list loader (defaults to the real service).
+ * @param enabled - False keeps the browse read unmounted, so a withheld screen
+ *   section (for example Creators hidden behind an optional view mode) sends no
+ *   `/creators` request at all (#7620).
  */
 export function useCreatorsList(
   selection: CreatorListSelection,
   listApi: CreatorsListApi = creatorsApi,
+  enabled = true,
 ): CreatorsListState {
   const query = useInfiniteCollection<CreatorListItem, CreatorListResponse, number>({
     ...creatorListQueryOptions(selection, listApi),
     selectPage: (page) => page.items,
     // Boundary repeats are removed by the shared paginator, not a local set.
     selectId: (item) => item.canonical_creator_key,
+    enabled,
     retry: false,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
