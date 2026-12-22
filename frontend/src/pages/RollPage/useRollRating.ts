@@ -81,8 +81,6 @@ export function useRollRating({
   // synchronous and releases only on a retryable failure (#6638).
   const submitGuardRef = useRef(false)
 
-  const readerContextRequested = readingContextRequested
-
   // Reading orders and connected-thread metadata belong to the Reading Context
   // surface only, so they stay disabled until that surface is requested. The
   // Reading Boundaries surface uses its own canonical explanation query, not
@@ -110,12 +108,7 @@ export function useRollRating({
 
   // The prediction seeds a pristine rating and always yields to a reader pick
   // (#7751); its read is scoped to the open rating area (#7491).
-  const prediction = useRollRatingPrediction({
-    activeRatingThread,
-    isRatingView,
-    isRolling: state.isRolling,
-    setRating,
-  })
+  const prediction = useRollRatingPrediction({ activeRatingThread, isRatingView, isRolling: state.isRolling, setRating })
   const { markPicked, resetPicked } = prediction
 
   const clearLastRated = useCallback(() => setLastRated(null), [])
@@ -160,8 +153,8 @@ export function useRollRating({
       setReadingBoundariesRequested(false)
 
       // #7751 replaces #7506: a fresh rating starts at the prediction (applied
-      // when it resolves) and never below the existing 3.5 floor, so Save is
-      // usable without a pick while a late prediction still cannot overwrite one.
+      // when it resolves) and never below the existing 3.5 floor, so Save is usable
+      // without a pick while a late prediction still cannot overwrite one.
       resetPicked()
       setRating(DEFAULT_ESTIMATE)
       setErrorMessage('')
@@ -477,7 +470,7 @@ export function useRollRating({
     clearLastRated,
     readingContextRequested,
     readingBoundariesRequested,
-    readerContextRequested,
+    readerContextRequested: readingContextRequested,
     fetchReadingContext,
     fetchReadingBoundaries,
     readingOrdersIsLoading,
@@ -486,10 +479,10 @@ export function useRollRating({
     connectedThreadsIsLoading,
     connectedThreadsIsError,
     connectedThreadsError,
-    prediction,
-    predictedRating: predictedRatingValue,
-    predictionIsPending,
-    predictionIsError,
+    prediction: prediction.prediction,
+    predictedRating: prediction.predictedRating,
+    predictionIsPending: prediction.isPending,
+    predictionIsError: prediction.isError,
     enterRatingView,
     handleMigrationComplete,
     handleMigrationSkip,
