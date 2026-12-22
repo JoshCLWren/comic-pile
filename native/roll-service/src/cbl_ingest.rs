@@ -12,6 +12,8 @@
 //! protected from deactivation, preserving its last known-good rows.
 
 use chrono::{DateTime, Utc};
+use native_tls::TlsConnector;
+use postgres_native_tls::MakeTlsConnector;
 use quick_xml::{escape::unescape, events::Event, Reader, XmlVersion};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -21,10 +23,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
-use tokio_postgres::GenericClient;
-
-mod connection;
-pub use connection::{connect, connection_config, CBL_INGEST_APPLICATION_NAME};
+use tokio_postgres::{Client, Config as PostgresConfig, GenericClient};
 
 const DEFAULT_REPOSITORY: &str = "JoshCLWren/CBL-ReadingLists";
 const MAX_MIRROR_FILES: usize = 50_000;
@@ -873,6 +872,30 @@ fn publisher_for_path(source_path: &str) -> String {
         || "(root)".to_string(),
         |(publisher, _)| publisher.to_string(),
     )
+}
+
+/// Connect with the same credential source as the trusted migration runner.
+pub async fn connect(database_url: &str) -> Result<Client, IngestError> {
+    let raw = database_url.trim();
+    let url = [
+        "postgresql+asyncpg://",
+        "postgresql+psycopg://",
+        "postgresql+psycopg2://",
+    ]
+    .iter()
+    .find_map(|prefix| raw.strip_prefix(prefix))
+    .map_or_else(|| raw.to_string(), |rest| format!("postgresql://{rest}"));
+    let config: PostgresConfig = url
+        .parse()
+        .map_err(|error| IngestError::new(format!("invalid database URL: {error}")))?;
+    let tls = TlsConnector::new()
+        .map_err(|error| IngestError::new(format!("TLS initialization failed: {error}")))?;
+    let (client, connection) = config
+        .connect(MakeTlsConnector::new(tls))
+        .await
+        .map_err(|_error| IngestError::new("database connection failed"))?;
+    tokio::spawn(connection);
+    Ok(client)
 }
 
 #[derive(Debug)]
