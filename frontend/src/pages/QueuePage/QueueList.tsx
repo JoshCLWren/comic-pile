@@ -106,7 +106,7 @@ export function QueueList({
             ? 'No active series have upcoming releases.'
             : 'No active series match your search.'
     return (
-      <div className="text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
+      <div className="cover-wall-backing text-center text-[var(--theme-text-dim)] space-y-4" data-testid="queue-search-empty">
         <p>{filterCopy}</p>
         {browseFilter !== 'all' && onClearBrowseFilter && (
           <button
@@ -182,7 +182,7 @@ export function QueueList({
   if (activeThreads.length === 0) {
     return (
       <div
-        className="flex flex-col items-center px-4 py-6 text-center"
+        className="cover-wall-backing flex flex-col items-center px-4 py-6 text-center"
         data-testid="queue-empty"
       >
         <CubeIcon className="mx-auto h-10 w-10 text-[var(--theme-text-muted)]" aria-hidden="true" />
