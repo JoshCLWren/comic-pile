@@ -80,6 +80,8 @@ describe('roll pending selection store (#6493)', () => {
     })
     await waitFor(() => expect(first.result.current.isRatingView).toBe(true))
     expect(first.result.current.activeRatingThread).toMatchObject({ id: 7, title: 'Saga', issue_id: 700 })
+    // A restored rating starts at the prediction floor, never empty (#7751).
+    expect(first.result.current.rating).toBe(3.5)
     first.unmount()
 
     // Remounting with the same storage is the reload path: same pending issue.

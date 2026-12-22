@@ -312,7 +312,7 @@ async fn load_eligible_payload(
     let row = db::query_one_optional(state, connection, eligible_statement(), &bindings)
         .await?
         .ok_or_else(invalid_projection)?;
-    let encoded: String = row.try_get(0).map_err(db::query_error)?;
+    let encoded = db::snapshot_cost::read_projection(&row)?;
     let payload: EligiblePayload = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid native Roll eligible-ids projection");
         invalid_projection()

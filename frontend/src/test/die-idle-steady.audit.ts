@@ -4,9 +4,13 @@ import { expect, test } from './fixtures'
 import { DICE, FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 
 type Frame = { t: number; x: number; y: number; margin: number; q: [number, number, number, number] }
-type ObservedScene = { isScene: true; children: (THREE.Mesh & { isMesh?: boolean })[];
+type ObservedScene = { isScene: true; children: (THREE.Mesh & { isMesh?: boolean })[],
   onAfterRender: (r: THREE.WebGLRenderer, s: ObservedScene, c: THREE.PerspectiveCamera) => void }
 declare global { interface Window { __THREE_DEVTOOLS__?: EventTarget; idleFrames?: Frame[] } }
+
+const CLOCK_START = new Date('2026-01-01T00:00:00Z')
+const CLOCK_PAUSED = new Date('2026-01-01T00:10:00Z')
+const IDLE_SAMPLE_MS = 60_000
 
 // Observe the real renderer's scene after drawing. No production diagnostic, proxy
 // shape or camera-position-only reading can mask an optical shift in this check.
@@ -55,14 +59,17 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 1440, height: 900 
     test(`idle d${sides} fixed pivot and framing at ${viewport.width}px`, async ({ page }, info) => {
       test.setTimeout(200000)
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      // Normal CI samples an entire minute of real renders using Playwright's
-      // clock; evidence recordings use wall time so playback shows the true pace.
+      // Normal CI samples an entire minute of rendered idle frames using
+      // Playwright's clock; evidence recordings use wall time so playback
+      // shows the true pace.
       const wallTime = process.env.DIE_IDLE_REAL_TIME === '1'
-      if (!wallTime) await page.clock.install()
+      if (!wallTime) await page.clock.install({ time: CLOCK_START })
       let offers = 0
+      let releaseOffer: (() => void) | undefined
+      const offerGate = new Promise<void>((resolve) => { releaseOffer = resolve })
       await page.route('**/api/v2/roll/offer', async route => {
         offers++
-        await new Promise(resolve => setTimeout(resolve, 2000))
+        await offerGate
         await route.fallback()
       })
       await page.addInitScript(observeDieFrames)
@@ -72,22 +79,24 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 1440, height: 900 
       await expect(die).toHaveAttribute('data-motion', 'idle', { timeout: 60000 })
       await expect(page.getByTestId('roll-die-size-trigger')).toContainText(`d${sides}`)
       await expect.poll(() => page.evaluate(() => window.idleFrames?.length ?? 0)).toBeGreaterThan(1)
-      if (!wallTime) await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 300))
+      if (!wallTime) await page.clock.pauseAt(CLOCK_PAUSED)
       await page.evaluate(() => { window.idleFrames = [] })
       const elapsedMs = () => page.evaluate(() => {
         const frames = window.idleFrames ?? []
         return frames.length > 1 ? frames[frames.length - 1].t - frames[0].t : 0
       })
       if (wallTime) {
-        await expect.poll(elapsedMs, { timeout: 105000, intervals: [500] }).toBeGreaterThanOrEqual(60000)
+        await expect.poll(elapsedMs, { timeout: 105000, intervals: [500] }).toBeGreaterThanOrEqual(IDLE_SAMPLE_MS)
       } else {
-        // Fast-forward emits one rAF per jump. Allow a small number of skipped
-        // callbacks on startup; never let a paused page wait for its own timer.
-        for (let n = 0; n < 16 && await elapsedMs() < 60000; n++) {
-          for (let frame = 0; frame < 10; frame++) await page.clock.fastForward(500)
+        // Advance the paused clock in bounded chunks; runFor fires every
+        // animation frame, so the observer samples steady idle motion without
+        // waiting on wall time.
+        for (let step = 0; step < 90 && await elapsedMs() < IDLE_SAMPLE_MS; step++) {
+          await page.clock.runFor(1000)
         }
       }
       const rows = await page.evaluate(() => window.idleFrames ?? [])
+      releaseOffer?.()
       const first = rows[0], elapsed = (rows[rows.length - 1].t - first.t) / 1000
       let arc = 0
       for (let i = 1; i < rows.length; i++) {
