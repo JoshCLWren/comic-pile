@@ -36,7 +36,15 @@ export default function CreatorsPage() {
     hasMore,
     loadMore,
     refetch,
-  } = useCreatorsList({ search: activeSearch || undefined, sort, minRatings: minRatings || undefined })
+  } = useCreatorsList(
+    { search: activeSearch || undefined, sort, minRatings: minRatings || undefined },
+    undefined,
+    // Browse and discovery are exclusive tabs. Keeping the browse read
+    // mounted under the hidden tab issues a `/creators` request the reader
+    // never asked for, so it runs only while the browse view is on screen
+    // (#7620).
+    viewMode === 'browse',
+  )
   const {
     data: teamChemistry,
     isError: teamChemistryError,

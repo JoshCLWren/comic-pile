@@ -10,6 +10,9 @@ import { useExcludedThreads } from '../../hooks/useQueue'
 import { collectAllPages, MAX_ISSUE_COLLECTION_PAGES } from '../../pagination/collectAllPages'
 import type { QueueBrowseFilter, ThreadListItem } from '../../types'
 
+/** Completed/excluded rows a search may inspect, one bounded shelf page (#7620). */
+export const MAX_COMPLETED_SEARCH_ROWS = 50
+
 export interface CompletedSeriesMatch {
   id: number
   title: string
@@ -40,9 +43,14 @@ export function useQueueCompletedSearch(
   const navigate = useNavigate()
   const isSearching = searchQuery.trim() !== ''
   const normalizedSearch = searchQuery.trim().toLowerCase()
-  const completed = useCompletedThreads(shelvesEnabled)
-  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
   const isFiltering = browseFilter !== 'all'
+  // Only a search or a browse filter renders completed/excluded matches; an
+  // unfiltered Queue shows neither. Each shelf is its own `/threads` read, so
+  // request them only when a match list can actually appear — opening the
+  // library then stays at the one active-list read (#7620).
+  const matchesNeeded = isSearching || isFiltering
+  const completed = useCompletedThreads(shelvesEnabled && matchesNeeded)
+  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled && matchesNeeded)
 
   const matchesBrowse = useCallback(
     (thread: ThreadListItem) => {
@@ -70,6 +78,7 @@ export function useQueueCompletedSearch(
       isSearching || isFiltering
         ? (completed.threads ?? [])
             .filter((t) => matchesTitle(t) && matchesBrowse(t))
+            .slice(0, MAX_COMPLETED_SEARCH_ROWS)
             .map((t) => ({ id: t.id, title: t.title, status: 'completed' as const }))
         : [],
     [completed.threads, isFiltering, isSearching, matchesBrowse, matchesTitle],
@@ -79,6 +88,7 @@ export function useQueueCompletedSearch(
       isSearching || isFiltering
         ? (excludedThreads ?? [])
             .filter((t) => matchesTitle(t) && matchesBrowse(t))
+            .slice(0, MAX_COMPLETED_SEARCH_ROWS)
             .map((t) => ({ id: t.id, title: t.title, status: 'excluded' as const }))
         : [],
     [excludedThreads, isFiltering, isSearching, matchesBrowse, matchesTitle],
