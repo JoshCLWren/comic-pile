@@ -21,19 +21,27 @@ use axum::{
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::{
-    collections::HashSet,
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        OnceLock,
-    },
-};
+use std::{collections::HashSet, sync::OnceLock};
 
-/// Handler-level count of the cheap pool-version statement.
-///
-/// Same caveat as [`super::ELIGIBLE_STATEMENTS_ISSUED`]: it counts this
-/// handler's query, not every statement the server may execute.
-pub static POOL_VERSION_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+thread_local! {
+    /// Test-local count of pool-version statements, so parallel tests do not
+    /// see each other's reads.
+    static POOL_VERSION_STATEMENTS_ISSUED: std::cell::Cell<u64> =
+        const { std::cell::Cell::new(0) };
+}
+
+/// Record one pool-version statement on the current test thread.
+#[cfg(test)]
+fn record_pool_version_statement() {
+    POOL_VERSION_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
+}
+
+/// Number of pool-version statements recorded on the current test thread.
+#[cfg(test)]
+pub(super) fn pool_version_statements_issued() -> u64 {
+    POOL_VERSION_STATEMENTS_ISSUED.with(|count| count.get())
+}
 
 /// The reader's pool version, for a statement that defines the `me` CTE.
 pub(super) const POOL_VERSION_SQL: &str = "COALESCE((SELECT version FROM roll_pool_versions \
@@ -158,7 +166,8 @@ pub(super) async fn not_modified(
     let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
         [&username, &jti, &expected_epoch];
     let connection = db::checkout(state).await?;
-    POOL_VERSION_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
+    #[cfg(test)]
+    record_pool_version_statement();
     let row = db::query_one_optional(state, connection, version_statement(), &bindings)
         .await?
         .ok_or_else(super::invalid_projection)?;

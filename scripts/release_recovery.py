@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import importlib
 import json
 import os
 import subprocess
@@ -76,6 +75,7 @@ if __package__:
         _repository_parts,
         _source_from_pull as _source_from_pull,
         fetch_production_revision as fetch_production_revision,
+        ledger_connection as ledger_connection,
         parse_anchor,
         production_revision as production_revision,
     )
@@ -123,6 +123,7 @@ else:  # `python scripts/release_recovery.py` from the repository root
         _repository_parts,
         _source_from_pull as _source_from_pull,
         fetch_production_revision as fetch_production_revision,
+        ledger_connection as ledger_connection,
         parse_anchor,
         production_revision as production_revision,
     )
@@ -287,14 +288,7 @@ def _lookup_existing_rows(
     dsn = os.getenv("RELEASE_NEON_DATABASE_URL", "").strip()
     if not dsn:
         raise RecoveryError("RELEASE_NEON_DATABASE_URL is required for ledger discovery")
-    # Imported lazily so discovery stays importable without the publisher's
-    # database dependency; only the trusted recovery job installs psycopg.
-    psycopg = importlib.import_module("psycopg")
-    with psycopg.connect(
-        dsn,
-        connect_timeout=15,
-        options="-c default_transaction_read_only=on",
-    ) as connection, connection.cursor() as cursor:
+    with ledger_connection(dsn) as connection, connection.cursor() as cursor:
         cursor.execute(
             """
             SELECT source_pr_number, source_merge_sha
@@ -366,7 +360,7 @@ def select_sources(
     ]
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
-    existing = lookup(repository, numbers, shas)
+    existing = lookup(repository, numbers, shas) if deployed else []
     existing_identities = set(existing)
     missing_sources = [
         {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
@@ -427,12 +421,7 @@ def _lookup_coverage_rows(
     dsn = os.getenv("RELEASE_NEON_DATABASE_URL", "").strip()
     if not dsn:
         raise RecoveryError("RELEASE_NEON_DATABASE_URL is required for ledger discovery")
-    psycopg = importlib.import_module("psycopg")
-    with psycopg.connect(
-        dsn,
-        connect_timeout=15,
-        options="-c default_transaction_read_only=on",
-    ) as connection, connection.cursor() as cursor:
+    with ledger_connection(dsn) as connection, connection.cursor() as cursor:
         cursor.execute(
             """
             SELECT id, source_pr_number, source_merge_sha
@@ -509,7 +498,7 @@ def verify_coverage(
     ]
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
-    rows = lookup(repository, numbers, shas)
+    rows = lookup(repository, numbers, shas) if deployed else []
 
     by_number: dict[int, list[tuple[int | None, int | None, str | None]]] = {}
     by_sha: dict[str, list[tuple[int | None, int | None, str | None]]] = {}
