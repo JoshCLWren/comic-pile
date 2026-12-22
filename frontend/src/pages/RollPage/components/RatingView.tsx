@@ -29,7 +29,7 @@ interface RatingViewProps {
   onOpenOverride?: () => void
   /**
    * True while a Roll is in flight or its result is still settling. Gates the
-   * heavy creator-summaries and affinity reads to the settled result (#7491).
+   * heavy creator-summaries read to the settled result (#7491).
    */
   rollPending?: boolean
 }
@@ -103,6 +103,9 @@ export function RatingView({
             alreadyRead={alreadyRead}
             rating={rating}
             predictedDie={predictedDie}
+            prediction={data.prediction}
+            predictionIsPending={data.predictionIsPending}
+            predictionIsError={data.predictionIsError}
             errorMessage={errorMessage}
             rateIsPending={rateIsPending}
             onUpdateRating={onUpdateRating}
