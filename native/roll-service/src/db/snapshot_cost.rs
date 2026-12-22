@@ -12,10 +12,13 @@ use tokio_postgres::{
 };
 
 /// The measured projection queries and their binary result payload sizes.
+///
+/// The SQL-backed integration fixture (`tests/support/snapshot_loads.rs`)
+/// reuses these exact counters instead of building a second one (#7779).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SnapshotCost {
-    pub(crate) result_bytes: u64,
-    pub(crate) queries: u64,
+pub struct SnapshotCost {
+    pub result_bytes: u64,
+    pub queries: u64,
 }
 
 tokio::task_local! {
@@ -23,7 +26,7 @@ tokio::task_local! {
 }
 
 /// Run one request with an isolated accumulator in the request future.
-pub(crate) async fn measure<T>(request: impl Future<Output = T>) -> (T, SnapshotCost) {
+pub async fn measure<T>(request: impl Future<Output = T>) -> (T, SnapshotCost) {
     COST.scope(Cell::default(), async {
         let result = request.await;
         (result, COST.with(Cell::get))
