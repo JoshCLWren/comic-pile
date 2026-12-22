@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installReadingListTransport, type ReadingListTransport } from './testUtils/readingListTransport'
 import { RatingView } from '../pages/RollPage/components/RatingView'
 import { ToastProvider } from '../contexts/ToastProvider'
-import { RATING_THRESHOLD } from '../pages/RollPage/utils'
 import { ROLL_WORKSPACE_TRACKS } from '../pages/RollPage/workspaceLayout'
 import type { RatingViewData } from '../pages/RollPage/useRatingView'
 import type { ReaderContextResponse } from '../types'
@@ -222,7 +221,7 @@ describe('RatingView action panel (issue #1406)', () => {
   })
 
   it('shows step-down consequence for rating at or above threshold', () => {
-    render(ratingView({ currentDie: 6, predictedDie: 4, rating: RATING_THRESHOLD }))
+    render(ratingView({ currentDie: 6, predictedDie: 4, rating: 4 }))
     expect(screen.getByText('d6 → d4')).toBeInTheDocument()
     expect(screen.queryByText('More focused next roll')).not.toBeInTheDocument()
   })
