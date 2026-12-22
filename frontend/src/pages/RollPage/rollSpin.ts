@@ -291,3 +291,13 @@ export function getRollDisplayFace(face: number | null, sides: number): number {
   if (!isPositiveInteger(face)) return 1
   return Math.min(face, getDiceFaceCount(sides))
 }
+
+
+/** The eligible read follows the reveal. Never display the already passed comic on that intermediate die. */
+export function withoutSnoozedSeries(
+  faces: readonly DiceFaceArt[] | null, snoozedId: number | null | undefined,
+): readonly DiceFaceArt[] | null {
+  if (snoozedId == null || faces == null) return faces
+  return faces.filter(face => face.threadId !== snoozedId &&
+    !(face.action && 'target' in face.action && face.action.target?.threadId === snoozedId))
+}

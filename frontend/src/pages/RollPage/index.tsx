@@ -354,7 +354,7 @@ export default function RollPage() {
     refetchRollPool,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
-    onSeriesSnoozed: (id) => showToast('Series snoozed until tomorrow.', 'info', {
+    onSeriesSnoozed: (id, comic) => showToast(`${comic} snoozed until tomorrow.`, 'info', {
       label: 'Undo', onClick: () => { void snooze.handleUnsnooze(id) },
     }),
     getFaceArt: () => committedDieRef.current.faceArt,
