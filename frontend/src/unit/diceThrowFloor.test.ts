@@ -2,7 +2,7 @@ import { BoxGeometry, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { keepThrowPoseInStage, poseFloorDepth } from '../components/diceThrowFloor'
 import { throwContactShadowOpacity } from '../components/diceThrowContactShadow'
-import { THROW_CONTACT_PROGRESS, THROW_REBOUND_PROGRESS, THROW_VIEW_LIMIT } from '../components/diceThrowSpatial'
+import { THROW_CONTACT_PROGRESS, THROW_REBOUND_PROGRESS, throwViewLimit } from '../components/diceThrowSpatial'
 
 const HOME = { x: 0, y: 0, z: 0 }
 const CAMERA_Z = 5
@@ -31,7 +31,7 @@ function lowestProjected(rotation: typeof FLAT, offset: { x: number; y: number; 
 describe('throw floor from the real pose (#7414)', () => {
   it('puts a face-down die on the line where its nearest low corner meets the canvas edge', () => {
     const geometry = new BoxGeometry(1, 1, 1)
-    expect(poseFloorDepth(geometry, FLAT, CAMERA_Z, HOME, 0)).toBeCloseTo(THROW_VIEW_LIMIT * 4.5 - 0.5, 9)
+    expect(poseFloorDepth(geometry, FLAT, CAMERA_Z, HOME, 0)).toBeCloseTo(throwViewLimit(50) * 4.5 - 0.5, 9)
     geometry.dispose()
   })
 
