@@ -36,6 +36,7 @@ export function ComicIssueRatingSlider({
   likedThreshold?: number
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const pressedWhileEmpty = useRef(false)
   const isEmpty = value === null
   const sliderValue = value ?? emptyStartValue
   const fillPct = isEmpty ? 0 : Math.min(100, Math.max(0, ((sliderValue - 0.5) / (5.0 - 0.5)) * 100))
@@ -64,6 +65,17 @@ export function ComicIssueRatingSlider({
         style={{ '--slider-fill': `${fillPct}%` } as CSSProperties}
         aria-label="Rating from 0.5 to 5.0 in steps of 0.5"
         aria-describedby={resolvedDescribedBy}
+        onPointerDown={(event) => {
+          pressedWhileEmpty.current = isEmpty && !disabled && event.button === 0
+        }}
+        onPointerCancel={() => { pressedWhileEmpty.current = false }}
+        onClick={(event) => {
+          const startedEmpty = pressedWhileEmpty.current
+          pressedWhileEmpty.current = false
+          // Native changes win. A click on the resting thumb produces no change
+          // event, so explicitly pick its value if this pointer click is still empty.
+          if (startedEmpty && isEmpty && !disabled && event.detail > 0) onChange(event.currentTarget.value)
+        }}
         onChange={(event) => onChange(event.target.value)}
       />
       {isEmpty && (
