@@ -19,6 +19,15 @@ interface RollHistoryState {
   rollLayers?: RollLayer[]
 }
 
+export interface CloseLayerOptions {
+  /**
+   * Runs once the close has settled in browser history. A caller that changes
+   * the page right after closing must navigate from here, after the traversal,
+   * so a queued Back can never undo the new route.
+   */
+  onClosed?: () => void
+}
+
 function layersFromHistoryState(state: RollHistoryState | null): RollLayer[] {
   return state?.rollLayers ?? []
 }
@@ -77,7 +86,7 @@ export interface RollPageStateSetters {
   /** Open a Roll layer, pushing one same-URL history entry. */
   openLayer: (layer: RollLayer) => void
   /** Close a Roll layer, keeping browser history in sync with the stack. */
-  closeLayer: (layer: RollLayer) => void
+  closeLayer: (layer: RollLayer, options?: CloseLayerOptions) => void
   setActiveRatingThread: (value: RatingThread | null) => void
   setShowMigrationDialog: (value: boolean) => void
   setThreadToMigrate: (value: RatingThread | null) => void
@@ -127,6 +136,7 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
   const busyRef = useRef(false)
   const pendingPushRef = useRef<RollLayer[] | null>(null)
   const resetTargetRef = useRef<RollLayer[] | null>(null)
+  const afterCloseRef = useRef<(() => void) | null>(null)
 
   const syncLayers = useCallback((next: RollLayer[]) => {
     layersRef.current = next
@@ -170,11 +180,16 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
     else pushLayers(next)
   }, [pushLayers, syncLayers])
 
-  const closeLayer = useCallback((layer: RollLayer) => {
+  const closeLayer = useCallback((layer: RollLayer, options?: CloseLayerOptions) => {
+    const afterClose = options?.onClosed
     const prev = layersRef.current
-    if (!prev.includes(layer)) return
+    if (!prev.includes(layer)) {
+      afterClose?.()
+      return
+    }
     const next = prev.filter((item) => item !== layer)
     syncLayers(next)
+    if (afterClose) afterCloseRef.current = afterClose
 
     if (busyRef.current) {
       // A traversal is already in flight; collapse to the desired stack when
@@ -230,6 +245,9 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
             window.location.href,
           )
         }
+        const afterClose = afterCloseRef.current
+        afterCloseRef.current = null
+        afterClose?.()
         return
       }
 
@@ -243,9 +261,15 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
           '',
           window.location.href,
         )
+        const afterClose = afterCloseRef.current
+        afterCloseRef.current = null
+        afterClose?.()
         return
       }
       syncLayers(landed)
+      const afterClose = afterCloseRef.current
+      afterCloseRef.current = null
+      afterClose?.()
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)

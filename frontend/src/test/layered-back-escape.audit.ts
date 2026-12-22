@@ -137,4 +137,23 @@ for (const viewport of VIEWPORTS) {
     await expect(sheet).toHaveCount(0)
     await expect(reader).toHaveCount(0)
   })
+
+  test(`Edit from the candidate sheet stays on the thread and Back returns to Roll at ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await openRollPage(page, { width: viewport.width, height: viewport.height })
+
+    await openCandidatesAndSheet(page)
+    await page.getByTestId('roll-candidate-actions-modal').getByRole('button', { name: 'Edit Series' }).click()
+
+    // Closing the sheet consumes its history entry before the route change, so
+    // the reader stays on the edit page instead of being bounced back to Roll.
+    await expect(page).toHaveURL(/\/thread\/1$/)
+    await expect(page.getByRole('heading', { name: /edit series/i })).toBeVisible()
+    await expect(page).toHaveURL(/\/thread\/1$/)
+
+    await page.goBack()
+    await expect(page).toHaveURL('/')
+    await expect(page.getByTestId('roll-candidates-trigger')).toBeVisible()
+    await expect(page.getByTestId('roll-candidate-actions-modal')).toHaveCount(0)
+  })
 }
