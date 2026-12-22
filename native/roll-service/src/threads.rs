@@ -17,16 +17,18 @@
 //! `POST /api/v2/threads` is the paired AIP-133 standard Create (#5702); its
 //! handler lives in `thread_lifecycle` and shares the write path.
 
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
 
 use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs, reading_eligibility,
+    roll_resources::pool_version,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
     ApiError, AppState,
 };
 use axum::{
     extract::{Query, State},
+    response::Response,
     Json,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
