@@ -93,10 +93,11 @@ async function openCandidates() {
   await waitFor(() => expect(trigger).not.toBeDisabled())
   fireEvent.click(trigger)
 }
-async function openCandidateActions(user: ReturnType<typeof userEvent.setup>, title: string) {
+async function openCandidateActions(user: ReturnType<typeof userEvent.setup>, title: string, more = false) {
   await openCandidates()
   await user.click(await screen.findByRole('button', { name: new RegExp(`Die face \\d+: ${title}`, 'i') }))
   expect(await screen.findByTestId('roll-candidate-actions-modal')).toBeInTheDocument()
+  if (more) await user.click(screen.getByRole('button', { name: 'More' }))
 }
 interface PendingSeed {
   threadId: number; title: string; issueId?: number | null; result?: number | null
@@ -142,13 +143,9 @@ async function waitRating() {
   await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 }
 function offers() { return transport.calls('POST /api/v2/roll/offer') }
-function patches() {
-  return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/queue-entries/'))
-}
+function patches() { return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/queue-entries/')) }
 function diceCommands() { return transport.calls('POST /api/v2/roll/dice-command') }
-function rateCalls() {
-  return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/issues/'))
-}
+function rateCalls() { return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/issues/')) }
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', class {
@@ -358,7 +355,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    await user.click(await screen.findByRole('button', { name: 'Read now' }))
     expect(screen.getByTestId('manual-rating-workspace')).toContainElement(screen.getByTestId('direct-read-issue-panel'))
     await user.click(screen.getByRole('button', { name: 'Back' }))
     enterPendingRating()
@@ -382,7 +379,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    await user.click(await screen.findByRole('button', { name: 'Read now' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Set up issue tracking' }))
     expect(screen.queryByTestId('direct-read-issue-panel')).not.toBeInTheDocument()
@@ -401,7 +398,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    await user.click(await screen.findByRole('button', { name: 'Read now' }))
     await user.click(await screen.findByRole('button', { name: 'Set up issue tracking' }))
     await user.type(await screen.findByLabelText(/last issue read/i), '1')
     await user.type(await screen.findByLabelText(/total issues/i), '10')
@@ -422,7 +419,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    await user.click(await screen.findByRole('button', { name: 'Read now' }))
     await user.click(await screen.findByRole('button', { name: 'Set up issue tracking' }))
     await user.click(within(screen.getByTestId('migration-dialog')).getByRole('button', { name: /close modal/i }))
     expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
@@ -478,7 +475,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     await openCandidateActions(user, 'Saga')
     await user.click(screen.getByRole('button', { name: /move to front/i }))
-    await openCandidateActions(user, 'Saga')
+    await openCandidateActions(user, 'Saga', true)
     await user.click(screen.getByRole('button', { name: /move to back/i }))
     await waitFor(() => expect(patches()).toHaveLength(2))
     expect(jsonBody<{ position?: number }>(patches()[0]!).position).toBe(1)
@@ -549,7 +546,7 @@ describe('RollPage parent handlers', () => {
     await user.click(picker)
     await user.click(screen.getByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    await user.click(await screen.findByRole('button', { name: 'Read now' }))
     expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Saga')
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.queryByTestId('manual-rating-workspace')).not.toBeInTheDocument()
@@ -620,7 +617,7 @@ describe('RollPage parent handlers', () => {
     expect(screen.queryByTestId('shuffle-queue-error')).not.toBeInTheDocument()
     await openCandidateActions(user, 'Saga')
     await user.click(screen.getByRole('button', { name: /move to front/i }))
-    await openCandidateActions(user, 'Saga')
+    await openCandidateActions(user, 'Saga', true)
     await user.click(screen.getByRole('button', { name: /move to back/i }))
     await waitFor(() => expect(patches()).toHaveLength(2))
     enterPendingRating()
@@ -806,7 +803,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    await user.click(await screen.findByRole('button', { name: 'Read now' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toHaveTextContent('Saga')
     expect(transport.calls('POST /api/v2/roll/offer')).toEqual([])
     // The manual workspace carries its own manual save, never an automatic
@@ -1018,7 +1015,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getAllByRole('combobox').at(-1)!)
     await user.click(await screen.findByRole('option', { name: 'Saga' }))
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
-    await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
+    await user.click(await screen.findByRole('button', { name: 'Read now' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /start tracking/i })).not.toBeInTheDocument()
     expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read and save')
