@@ -704,6 +704,19 @@ fn repair_is_offered(
     })
 }
 
+fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
+    ReadingGraphResponse {
+        status: ReadingGraphStatus::Invalid,
+        cycles: vec![],
+        cyclic_issue_ids: vec![],
+        affected_lists: vec![],
+        affected_threads: vec![],
+        repairs: vec![],
+        unresolved_reference_count: inputs.unresolved.len(),
+        frontier_audit: None,
+    }
+}
+
 fn remove_from_inputs(
     inputs: &mut OptionInputs,
     action: &ReadingGraphRepairAction,
@@ -853,7 +866,7 @@ pub async fn repair(
             status_before: "invalid".to_string(),
             status_after: "invalid".to_string(),
             removed: "Unresolved reading reference".to_string(),
-            graph: read::invalid_response(&inputs),
+            graph: invalid_response(&inputs),
         }));
     }
     let validated = option_inputs::validated_contained(inputs.clone())?;
@@ -959,7 +972,7 @@ pub async fn repair(
 /// The reading-graph operations, registered from their handlers (#6759).
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
     utoipa_axum::router::OpenApiRouter::new()
-        .routes(utoipa_axum::routes!(reading_graph))
+        .routes(utoipa_axum::routes!(read::reading_graph))
         .routes(utoipa_axum::routes!(repair))
 }
 

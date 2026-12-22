@@ -1,8 +1,8 @@
 //! The owner-scoped Reading List graph read and its conditional boundary.
-use super::{project, ReadingGraphResponse, ReadingGraphStatus};
+use super::{invalid_response, project, ReadingGraphResponse, ReadingGraphStatus};
 use crate::{
     auth::AuthenticatedUser,
-    option_inputs::{self, OptionInputs},
+    option_inputs,
     roll_resources::pool_version,
     AppState,
 };
@@ -12,19 +12,6 @@ use axum::{
     response::Response,
 };
 use std::sync::Arc;
-
-pub(super) fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
-    ReadingGraphResponse {
-        status: ReadingGraphStatus::Invalid,
-        cycles: vec![],
-        cyclic_issue_ids: vec![],
-        affected_lists: vec![],
-        affected_threads: vec![],
-        repairs: vec![],
-        unresolved_reference_count: inputs.unresolved.len(),
-        frontier_audit: None,
-    }
-}
 
 /// Read the owner-scoped Reading List graph with repair options.
 #[utoipa::path(
