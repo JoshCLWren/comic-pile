@@ -172,8 +172,8 @@ pub(super) fn set_validator(headers: &mut HeaderMap, etag: &str) -> Result<(), A
 }
 
 /// The full 200 answer, carrying the version-derived validator.
-pub(super) fn ok_response(
-    body: RollEligibleIssueIdsResponse,
+pub(super) fn ok_response<T: serde::Serialize>(
+    body: T,
     etag: &str,
 ) -> Result<Response, ApiError> {
     let mut response = Json(body).into_response();
