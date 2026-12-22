@@ -500,7 +500,7 @@ describe('RollPage parent handlers', () => {
     die.focus()
     await user.keyboard('{Enter}')
     await waitFor(() => expect(offers()).toHaveLength(1), { timeout: 4000 })
-    await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument(), { timeout: 4000 })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Read it' })).toBeEnabled(), { timeout: 4000 })
   })
 
   it('cleans up an in-flight roll and renders manual-die state', async () => {
@@ -722,7 +722,7 @@ describe('RollPage parent handlers', () => {
       () => expect(screen.getByTestId('roll-rate-stage')).not.toHaveAttribute('hidden'),
       { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
     )
-    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Read it' })).toBeEnabled()
     expect(offers().length).toBeGreaterThanOrEqual(2)
     // Unsnooze from the pool restores through the native endpoint.
     await user.click(screen.getByTestId('cancel-roll'))
@@ -1084,7 +1084,7 @@ describe('RollPage parent handlers', () => {
       () => expect(screen.getByTestId('roll-rate-stage')).not.toHaveAttribute('hidden'),
       { timeout: SETTLE_SEQUENCE_TIMEOUT_MS },
     )
-    expect(screen.getByTestId('save-and-continue')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Read it' })).toBeEnabled()
     expect(offers()).toHaveLength(1)
     await userEvent.setup().click(screen.getByTestId('cancel-roll'))
     await waitFor(() => expect(screen.getByRole('button', { name: /^Roll the d(?:4|6|8|10|12|20)$/ })).toBeInTheDocument())
