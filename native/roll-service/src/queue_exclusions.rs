@@ -151,52 +151,6 @@ async fn exclude_manual_locked(
     Ok(active_ids)
 }
 
-pub(super) async fn delete_stop_reading_exclusions_for_restored_threads(
-    transaction: &deadpool_postgres::Transaction<'_>,
-    user_id: i32,
-    thread_ids: &[i32],
-) -> Result<(), ApiError> {
-    if thread_ids.is_empty() {
-        return Ok(());
-    }
-    transaction
-        .execute(
-            "DELETE FROM collection_exclusions ce \
-             WHERE ce.user_id = $1 \
-               AND ( \
-                 ce.thread_id = ANY($2::int[]) \
-                 OR ( \
-                   ce.origin_thread_id = ANY($2::int[]) \
-                   AND ce.provider IS NOT NULL AND ce.external_volume_id IS NOT NULL \
-                   AND NOT EXISTS ( \
-                     SELECT 1 FROM threads t \
-                     WHERE t.user_id = $1 AND t.status = 'excluded' AND t.id <> ALL($2::int[]) \
-                       AND ( \
-                         EXISTS ( \
-                           SELECT 1 FROM thread_external_series_mappings m \
-                           JOIN external_identities e ON e.id = m.external_identity_id AND e.entity_type = 'series' \
-                           WHERE m.thread_id = t.id AND m.status = 'confirmed' \
-                             AND lower(e.provider) = lower(ce.provider) \
-                             AND lower(e.external_id) = lower(ce.external_volume_id) \
-                         ) \
-                         OR EXISTS ( \
-                           SELECT 1 FROM catalog_series cs \
-                           JOIN external_identities e ON e.id = cs.canonical_external_identity_id \
-                           WHERE cs.id = t.catalog_series_id \
-                             AND lower(e.provider) = lower(ce.provider) \
-                             AND lower(e.external_id) = lower(ce.external_volume_id) \
-                         ) \
-                       ) \
-                   ) \
-                 ) \
-               )",
-            &[&user_id, &thread_ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(())
-}
-
 /// Recompute issue counters for the given excluded thread IDs and restore them
 /// to active/completed in one set-based write. Caller must hold the per-reader
 /// queue advisory lock and have locked the candidate rows.
@@ -562,8 +516,12 @@ pub async fn restore_group(
         }));
     }
 
-    delete_stop_reading_exclusions_for_restored_threads(&transaction, user.id(), &thread_ids)
-        .await?;
+    restore::delete_stop_reading_exclusions_for_restored_threads(
+        &transaction,
+        user.id(),
+        &thread_ids,
+    )
+    .await?;
     let restored_thread_ids =
         restore_locked_excluded_ids(&transaction, user.id(), &thread_ids).await?;
     issue_service::refresh_blocked_threads(&transaction, user.id()).await?;
