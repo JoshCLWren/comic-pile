@@ -19,40 +19,40 @@ mod affinity_feature_group;
 pub mod affinity_handler;
 mod affinity_identity;
 pub mod affinity_loading;
+mod aggregates;
 mod creator_credits;
 mod creators_v2_identity;
-mod semantic_credits;
-pub mod showcase;
-mod tag_features;
-mod types;
-mod types_views;
-mod library;
-mod library_load;
-mod keys_math;
-mod aggregates;
 mod detail;
-mod list_compare;
 mod discovery;
-mod team_chemistry;
 mod drilldown;
 mod drilldown_coverage;
 mod drilldown_ratings;
 mod handlers;
+mod keys_math;
+mod library;
+mod library_load;
+mod list_compare;
+mod semantic_credits;
+pub mod showcase;
+mod tag_features;
+mod team_chemistry;
+mod types;
+mod types_views;
 
-pub use types::*;
-pub use types_views::*;
-use library::*;
-use library_load::*;
-use keys_math::*;
 use aggregates::*;
 use detail::*;
-use list_compare::*;
 use discovery::*;
-use team_chemistry::*;
 use drilldown::*;
 use drilldown_coverage::*;
 use drilldown_ratings::*;
 pub use handlers::*;
+use keys_math::*;
+use library::*;
+use library_load::*;
+use list_compare::*;
+use team_chemistry::*;
+pub use types::*;
+pub use types_views::*;
 
 /// The creators operations, registered from their handlers (#6763).
 pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppState>> {
@@ -65,7 +65,9 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(handlers::get_detail))
         .routes(utoipa_axum::routes!(handlers::get_series_issues))
         .routes(utoipa_axum::routes!(handlers::get_metric_drilldown))
-        .routes(utoipa_axum::routes!(handlers::get_rating_distribution_drilldown))
+        .routes(utoipa_axum::routes!(
+            handlers::get_rating_distribution_drilldown
+        ))
         .routes(utoipa_axum::routes!(handlers::get_role_drilldown))
         .routes(utoipa_axum::routes!(handlers::get_series_drilldown))
         .routes(utoipa_axum::routes!(affinity_handler::get_issue_affinity))
@@ -85,7 +87,6 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -128,6 +129,6 @@ fn not_found(msg: impl Into<String>) -> ApiError {
 }
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod drilldown_tests;
+#[cfg(test)]
+mod tests;

@@ -290,4 +290,24 @@ describe('QueueControls', () => {
     await user.click(screen.getByRole('button', { name: 'Upcoming' }))
     expect(baseProps.onBrowseFilterChange).toHaveBeenLastCalledWith('upcoming')
   })
+
+  it('shows the Removed count in the Queue header and opens it in one tap (#7726)', async () => {
+    const user = userEvent.setup()
+    const onOpenRemoved = vi.fn()
+    render(<QueueControls {...baseProps} removedCount={2} onOpenRemoved={onOpenRemoved} />)
+
+    await user.click(screen.getByRole('button', { name: 'Removed (2)' }))
+
+    expect(onOpenRemoved).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides the Removed jump at 0 or when the Queue cannot open it', () => {
+    const { rerender } = render(
+      <QueueControls {...baseProps} removedCount={0} onOpenRemoved={vi.fn()} />,
+    )
+    expect(screen.queryByRole('button', { name: /Removed/ })).not.toBeInTheDocument()
+
+    rerender(<QueueControls {...baseProps} removedCount={1} />)
+    expect(screen.queryByRole('button', { name: /Removed/ })).not.toBeInTheDocument()
+  })
 })

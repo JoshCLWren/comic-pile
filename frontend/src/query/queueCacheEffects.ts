@@ -58,3 +58,24 @@ export async function invalidateAfterQueueMutation(client: QueryClient): Promise
     invalidatePotentialDuplicates(client),
   ])
 }
+
+/**
+ * Reconcile the Queue, Roll and one series' Thread views after that series
+ * crosses the active/excluded boundary (stop, resume or restore, #7726).
+ * The Thread detail and summary refresh so a series page changes between
+ * Stop reading and Resume reading without a reload.
+ */
+export async function invalidateAfterQueueMembershipChange(
+  client: QueryClient,
+  threadId?: number,
+): Promise<void> {
+  await Promise.all([
+    invalidateAfterQueueMutation(client),
+    ...(threadId == null
+      ? []
+      : [
+          client.invalidateQueries({ queryKey: queryKeys.thread.detail(threadId), exact: true }),
+          client.invalidateQueries({ queryKey: queryKeys.thread.summary(threadId), exact: true }),
+        ]),
+  ])
+}
