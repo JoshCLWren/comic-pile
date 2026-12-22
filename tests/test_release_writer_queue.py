@@ -261,8 +261,8 @@ def test_classify_stages_an_internal_record_for_complete_test_only_diffs(
     assert record["category"] == "Internal"
     assert record["source_pr_number"] == 301
     assert record["source_merge_sha"] == "a" * 40
-    assert record["provenance"]["classification"] == "internal"
-    assert record["provenance"]["reader_reachable"] is False
+    assert record["provenance_json"]["classification"] == "internal"
+    assert record["provenance_json"]["reader_reachable"] is False
 
 
 def test_classify_falls_back_to_the_model_on_any_doubt(

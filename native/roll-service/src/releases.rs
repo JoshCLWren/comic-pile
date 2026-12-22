@@ -58,7 +58,7 @@ pub struct ReleaseUpsertRequest {
     #[serde(default)]
     pub sort_order: i32,
     #[serde(default)]
-    pub provenance: Value,
+    pub provenance_json: Value,
 }
 
 fn default_visibility() -> String {
@@ -87,7 +87,7 @@ pub struct ReleaseResponse {
     pub visibility: String,
     pub status: String,
     pub sort_order: i32,
-    pub provenance: Value,
+    pub provenance_json: Value,
     #[schema(value_type = String, format = "date-time")]
     pub created_at: String,
     #[schema(value_type = String, format = "date-time")]
@@ -142,7 +142,7 @@ pub struct MinimalReleaseResponse {
     pub visibility: String,
     pub status: String,
     pub sort_order: i32,
-    pub provenance: Value,
+    pub provenance_json: Value,
     #[schema(value_type = String, format = "date-time")]
     pub created_at: String,
     #[schema(value_type = String, format = "date-time")]
@@ -602,7 +602,7 @@ fn provenance_text(provenance: &Value, name: &str, minimum: usize) -> Result<Str
     let value = provenance.get(name);
     let Some(text) = value.and_then(Value::as_str) else {
         return Err(unprocessable(format!(
-            "provenance.{name} must be a string to justify a public release"
+            "provenance_json.{name} must be a string to justify a public release"
         )));
     };
     let trimmed = text.trim().to_string();
@@ -614,12 +614,12 @@ fn provenance_text(provenance: &Value, name: &str, minimum: usize) -> Result<Str
     };
     if trimmed.chars().count() < minimum {
         return Err(unprocessable(format!(
-            "provenance.{name} must describe the change in at least {minimum} characters to justify a public release"
+            "provenance_json.{name} must describe the change in at least {minimum} characters to justify a public release"
         )));
     }
     if trimmed.chars().count() > maximum {
         return Err(unprocessable(format!(
-            "provenance.{name} must be at most {maximum} characters"
+            "provenance_json.{name} must be at most {maximum} characters"
         )));
     }
     Ok(trimmed)
@@ -634,19 +634,19 @@ fn provenance_string_list(provenance: &Value, name: &str) -> Result<Vec<String>,
         .cloned()
     else {
         return Err(unprocessable(format!(
-            "provenance.{name} must be a list of non-empty strings"
+            "provenance_json.{name} must be a list of non-empty strings"
         )));
     };
     let mut entries = Vec::new();
     for item in list {
         let Some(text) = item.as_str() else {
             return Err(unprocessable(format!(
-                "provenance.{name} must be a list of non-empty strings"
+                "provenance_json.{name} must be a list of non-empty strings"
             )));
         };
         if text.trim().is_empty() {
             return Err(unprocessable(format!(
-                "provenance.{name} must be a list of non-empty strings"
+                "provenance_json.{name} must be a list of non-empty strings"
             )));
         }
         entries.push(text.trim().to_string());
@@ -663,19 +663,19 @@ fn provenance_issue_numbers(provenance: &Value) -> Result<Vec<i64>, ApiError> {
         .cloned();
     let Some(items) = list else {
         return Err(unprocessable(
-            "provenance.inspected_issue_numbers must be a list of issue numbers",
+            "provenance_json.inspected_issue_numbers must be a list of issue numbers",
         ));
     };
     let mut numbers = Vec::new();
     for item in items {
         let Some(number) = item.as_i64() else {
             return Err(unprocessable(
-                "provenance.inspected_issue_numbers must be a list of issue numbers",
+                "provenance_json.inspected_issue_numbers must be a list of issue numbers",
             ));
         };
         if number < 1 {
             return Err(unprocessable(
-                "provenance.inspected_issue_numbers must be a list of issue numbers",
+                "provenance_json.inspected_issue_numbers must be a list of issue numbers",
             ));
         }
         numbers.push(number);
@@ -780,17 +780,17 @@ fn validate_upsert_request(request: &ReleaseUpsertRequest) -> Result<(), ApiErro
         }
     }
     // require_public_classification_evidence
-    let provenance = &request.provenance;
+    let provenance = &request.provenance_json;
     if provenance.get("classification").and_then(Value::as_str) != Some("public") {
         return Err(unprocessable(
-            "provenance.classification must be \"public\" for a public release",
+            "provenance_json.classification must be \"public\" for a public release",
         ));
     }
     let _ = provenance_text(provenance, "classification_reason", 1)?;
     let _ = provenance_text(provenance, "user_visible_evidence", 20)?;
     if provenance.get("reader_reachable").and_then(Value::as_bool) != Some(true) {
         return Err(unprocessable(
-            "provenance.reader_reachable must be true for a public release; classify the change as internal when no shipped reader path exists",
+            "provenance_json.reader_reachable must be true for a public release; classify the change as internal when no shipped reader path exists",
         ));
     }
     let _ = provenance_issue_numbers(provenance)?;
@@ -798,7 +798,7 @@ fn validate_upsert_request(request: &ReleaseUpsertRequest) -> Result<(), ApiErro
     let contradicting = provenance_string_list(provenance, "contradicting_evidence")?;
     if !scope_fences.is_empty() && contradicting.is_empty() {
         return Err(unprocessable(format!(
-            "linked issue scope fences contradict a public release ({}); classify the change as internal or record provenance.contradicting_evidence explaining the shipped reader path",
+            "linked issue scope fences contradict a public release ({}); classify the change as internal or record provenance_json.contradicting_evidence explaining the shipped reader path",
             scope_fences.join(", ")
         )));
     }
@@ -1162,7 +1162,7 @@ struct FullRelease {
     visibility: String,
     status: String,
     sort_order: i32,
-    provenance: Value,
+    provenance_json: Value,
     created_at: String,
     updated_at: String,
 }
@@ -1180,7 +1180,7 @@ struct MinimalRelease {
     visibility: String,
     status: String,
     sort_order: i32,
-    provenance: Value,
+    provenance_json: Value,
     created_at: String,
     updated_at: String,
 }
@@ -1200,7 +1200,7 @@ fn full_from_row(row: &Row) -> FullRelease {
         visibility: row.get("visibility"),
         status: row.get("status"),
         sort_order: row.get("sort_order"),
-        provenance: provenance_from_row(row),
+        provenance_json: provenance_from_row(row),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }
@@ -1220,7 +1220,7 @@ fn minimal_from_row(row: &Row) -> MinimalRelease {
         visibility: row.get("visibility"),
         status: row.get("status"),
         sort_order: row.get("sort_order"),
-        provenance: provenance_from_row(row),
+        provenance_json: provenance_from_row(row),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }
@@ -1267,7 +1267,7 @@ fn full_response(release: &FullRelease) -> ReleaseResponse {
         visibility: release.visibility.clone(),
         status: release.status.clone(),
         sort_order: release.sort_order,
-        provenance: release.provenance.clone(),
+        provenance_json: release.provenance_json.clone(),
         created_at: release.created_at.clone(),
         updated_at: release.updated_at.clone(),
     }
@@ -1287,7 +1287,7 @@ fn minimal_response(release: &MinimalRelease) -> MinimalReleaseResponse {
         visibility: release.visibility.clone(),
         status: release.status.clone(),
         sort_order: release.sort_order,
-        provenance: release.provenance.clone(),
+        provenance_json: release.provenance_json.clone(),
         created_at: release.created_at.clone(),
         updated_at: release.updated_at.clone(),
     }
@@ -1747,7 +1747,7 @@ pub async fn publish(
 ) -> Result<Json<ReleaseResponse>, ApiError> {
     decode_upsert(&mut payload);
     validate_upsert_request(&payload)?;
-    let provenance = parse_provenance(&payload.provenance)?;
+    let provenance = parse_provenance(&payload.provenance_json)?;
     check_writer_from_headers(&headers)?;
     match upsert_once(&state, &payload, &provenance, false).await {
         Ok(release) => Ok(Json(full_response(&release))),

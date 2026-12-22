@@ -59,7 +59,7 @@ async fn publish_writes_and_reads_typed_provenance() {
     let merge_sha = "d".repeat(40);
     let mut payload = valid_payload(1501, &merge_sha);
     payload.visibility = "internal".to_string();
-    payload.provenance = json!({
+    payload.provenance_json = json!({
         "classification": "internal",
         "classification_reason": "Typed provenance round-trip.",
         "reason": "normalization",
@@ -85,7 +85,7 @@ async fn publish_writes_and_reads_typed_provenance() {
         "changed_files": ["native/migrate/migrations/release.sql"],
         "internal_engineering_terms": ["provenance"]
     });
-    let expected = payload.provenance.clone();
+    let expected = payload.provenance_json.clone();
 
     let Json(created) = publish(
         State(state.clone()),
@@ -94,9 +94,20 @@ async fn publish_writes_and_reads_typed_provenance() {
     )
     .await
     .expect("publish writes typed provenance");
-    assert_eq!(created.provenance, expected);
+    assert_eq!(created.provenance_json, expected);
 
     let connection = db::checkout(&state).await.expect("fixture connection");
+    // The legacy column still exists in this step, but the writer must not use
+    // it: the release saved above and the column keeps its placeholder default.
+    let legacy: String = connection
+        .query_one(
+            "SELECT provenance_json::text FROM releases WHERE id = $1",
+            &[&created.id],
+        )
+        .await
+        .expect("legacy column still exists")
+        .get(0);
+    assert_eq!(legacy, "{}", "writer leaves the legacy column alone");
     let counts = connection
         .query_one(
             "SELECT \
@@ -128,8 +139,10 @@ async fn publish_writes_and_reads_typed_provenance() {
     assert!(keys.iter().any(|key| key == "reader_reachable_path"));
     assert_eq!(nulls, vec!["reader_reachable_path".to_string()]);
 
-    // Reads come from the typed tables. Change only the typed row: a read that
-    // consulted any legacy column would miss it.
+    // Reads come from the typed tables, not from the JSON column. Change only
+    // the typed row: a read that consulted the JSON column would miss it. (A
+    // JSON write would not prove this, because the projection trigger copies
+    // every JSON write into the typed tables.)
     connection
         .execute(
             "UPDATE release_provenance SET classification = 'public' WHERE release_id = $1",
@@ -153,13 +166,46 @@ async fn publish_writes_and_reads_typed_provenance() {
     .await
     .expect("source reconciles from typed tables");
     assert_eq!(
-        reconciled.release.expect("release").provenance,
+        reconciled.release.expect("release").provenance_json,
         typed_expected
+    );
+
+    // The production release writer inserts and updates releases with raw
+    // SQL and sets only provenance_json. The trigger keeps the typed tables,
+    // and so the API read, in step with that writer.
+    let outside_write = json!({
+        "classification": "public",
+        "reason": "outside writer",
+        "closes": [7672]
+    });
+    let connection = db::checkout(&state).await.expect("fixture connection");
+    connection
+        .execute(
+            "UPDATE releases SET provenance_json = $1::text::json WHERE id = $2",
+            &[&outside_write.to_string(), &created.id],
+        )
+        .await
+        .expect("raw JSON write");
+    drop(connection);
+    let Json(projected) = reconcile(
+        State(state.clone()),
+        writer_headers(),
+        Query(SourceQuery {
+            source_repository: Some("JoshCLWren/comic-pile".to_string()),
+            source_pr_number: Some("1501".to_string()),
+            source_merge_sha: None,
+        }),
+    )
+    .await
+    .expect("source reconciles after a raw JSON write");
+    assert_eq!(
+        projected.release.expect("release").provenance_json,
+        outside_write
     );
 
     // Replacing a provenance object must replace its positional child sets,
     // including arrays that became empty or absent. Retain ordering and duplicates.
-    payload.provenance = json!({
+    payload.provenance_json = json!({
         "classification": "internal",
         "inspected_issue_numbers": [9, 4, 9],
         "scope_fences": [],
@@ -167,12 +213,12 @@ async fn publish_writes_and_reads_typed_provenance() {
         "closes": [7645, 7590],
         "changed_files": ["native/roll-service/src/releases.rs"]
     });
-    let replacement = payload.provenance.clone();
+    let replacement = payload.provenance_json.clone();
     let Json(updated) = publish(State(state.clone()), writer_headers(), Json(payload))
         .await
         .expect("publish replaces old positional child sets");
     assert_eq!(updated.id, created.id);
-    assert_eq!(updated.provenance, replacement);
+    assert_eq!(updated.provenance_json, replacement);
 
     let connection = db::checkout(&state).await.expect("fixture connection");
     let remaining = connection
@@ -211,21 +257,37 @@ async fn concurrent_publish_keeps_one_typed_provenance_set() {
         .filter_map(Result::ok)
         .map(|Json(release)| release.id)
         .collect();
-    assert!(!ids.is_empty(), "at least one publish succeeds");
+    assert_eq!(ids.len(), 2, "both concurrent publishes resolve");
+    assert!(ids.iter().all(|id| *id == ids[0]), "both resolve one row");
 
     let connection = db::checkout(&state).await.expect("fixture connection");
-    let row = connection
+    let releases: i64 = connection
         .query_one(
-            "SELECT \
-                 (SELECT count(*) FROM releases WHERE source_pr_number = 1502) AS releases, \
-                 (SELECT count(*) FROM release_provenance WHERE release_id = $1) AS provenance, \
-                 (SELECT count(*) FROM release_inspected_issue_numbers WHERE release_id = $1) AS inspected",
+            "SELECT count(*) FROM releases WHERE source_pr_number = 1502",
+            &[],
+        )
+        .await
+        .expect("release count")
+        .get(0);
+    let typed: i64 = connection
+        .query_one(
+            "SELECT count(*) FROM release_provenance WHERE release_id = $1",
             &[&ids[0]],
         )
         .await
-        .expect("counts");
-    assert_eq!(row.get::<_, i64>("releases"), 1);
-    assert_eq!(row.get::<_, i64>("provenance"), 1);
-    assert_eq!(row.get::<_, i64>("inspected"), 1);
+        .expect("typed count")
+        .get(0);
+    let inspected: i64 = connection
+        .query_one(
+            "SELECT count(*) FROM release_inspected_issue_numbers WHERE release_id = $1",
+            &[&ids[0]],
+        )
+        .await
+        .expect("child count")
+        .get(0);
+    assert_eq!(releases, 1);
+    assert_eq!(typed, 1);
+    assert_eq!(inspected, 1);
+
     set_writer_token(None);
 }

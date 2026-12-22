@@ -9,7 +9,7 @@ use super::unprocessable;
 // Typed release provenance (#7645)
 // ---------------------------------------------------------------------------
 
-/// Every key the legacy `releases.provenance` object can carry. The
+/// Every key the legacy `releases.provenance_json` object can carry. The
 /// migration CHECK, the parser and the reader below share this inventory; the
 /// drop issue removes it once readers consume typed fields directly.
 const PROVENANCE_KEYS: [&str; 24] = [
@@ -95,7 +95,7 @@ impl TypedProvenance {
 }
 
 fn provenance_type_error(key: &str, expected: &str) -> ApiError {
-    unprocessable(format!("provenance.{key} must be {expected}"))
+    unprocessable(format!("provenance_json.{key} must be {expected}"))
 }
 
 fn optional_provenance_text(
@@ -164,7 +164,7 @@ fn provenance_number_array(map: &Map<String, Value>, key: &str) -> Result<Vec<i6
 /// Validate one provenance object and project it into the typed shape.
 pub(super) fn parse_provenance(value: &Value) -> Result<TypedProvenance, ApiError> {
     let Some(map) = value.as_object() else {
-        return Err(unprocessable("provenance must be an object"));
+        return Err(unprocessable("provenance_json must be an object"));
     };
     let mut typed = TypedProvenance {
         present_keys: map.keys().cloned().collect(),
@@ -174,7 +174,7 @@ pub(super) fn parse_provenance(value: &Value) -> Result<TypedProvenance, ApiErro
     for (key, item) in map {
         if !PROVENANCE_KEYS.contains(&key.as_str()) {
             return Err(unprocessable(format!(
-                "unsupported provenance field: provenance.{key}"
+                "unsupported provenance field: provenance_json.{key}"
             )));
         }
         if item.is_null() {
@@ -187,7 +187,7 @@ pub(super) fn parse_provenance(value: &Value) -> Result<TypedProvenance, ApiErro
     if let Some(classification) = typed.classification.as_deref() {
         if !matches!(classification, "public" | "internal") {
             return Err(unprocessable(
-                "provenance.classification must be \"public\" or \"internal\"",
+                "provenance_json.classification must be \"public\" or \"internal\"",
             ));
         }
     }

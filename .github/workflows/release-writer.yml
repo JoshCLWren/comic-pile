@@ -435,7 +435,7 @@ jobs:
                       "visibility": "internal",
                       "status": "published",
                       "sort_order": 0,
-                      "provenance": {
+                      "provenance_json": {
                           "classification": "internal",
                           "reason": reason,
                           "reader_reachable": False,
