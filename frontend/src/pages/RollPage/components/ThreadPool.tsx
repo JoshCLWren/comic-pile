@@ -248,7 +248,7 @@ export function ThreadPool({
               </p>
             </div>
             <button
-              onClick={() => navigate('/queue', { state: { openCreate: true } })}
+              onClick={() => navigate('/queue', { state: { openAddSeries: true } })}
               className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               + Add a Series
@@ -293,7 +293,7 @@ export function ThreadPool({
               <p className="text-xs text-[var(--theme-text-muted)] mt-1">Your reading queue is empty — add some comic series to get started.</p>
             </div>
             <button
-              onClick={() => navigate('/queue', { state: { openCreate: true } })}
+              onClick={() => navigate('/queue', { state: { openAddSeries: true } })}
               className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               + Add a Series
@@ -326,7 +326,7 @@ export function ThreadPool({
             </div>
             <div className="flex flex-col gap-2">
               <button
-                onClick={() => navigate('/queue', { state: { openCreate: true } })}
+                onClick={() => navigate('/queue', { state: { openAddSeries: true } })}
                 className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
               >
                 Add Comics
