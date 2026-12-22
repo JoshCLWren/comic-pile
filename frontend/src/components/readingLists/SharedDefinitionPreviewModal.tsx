@@ -5,6 +5,7 @@ import Modal from '../Modal'
 import { CblAdoptionConfirmModal } from '../CblAdoptionConfirmModal'
 import { CblAdoptionRelationships } from '../CblAdoptionRelationships'
 import { useCblSourceRelationships } from '../../hooks/useCblSourceRelationships'
+import { readerDescription, sharedDefinitionTitle } from '../../utils/cblSourceDisplay'
 import { exactReadingListMatch } from '../../utils/cblSourceRelationships'
 import { adoptionErrorMessage, adoptionFailureKind } from '../../utils/cblAdoptionErrors'
 import { getApiErrorCode, getApiErrorStatus } from '../../utils/apiError'
@@ -112,7 +113,10 @@ export function SharedDefinitionPreviewModal({
   const checkingRelationships =
     sourceId !== null && (relationshipsQuery.isPending || relationshipsQuery.isFetching)
 
-  const title = detail?.name?.trim() || item.name || 'Shared Reading List'
+  const titleParts = sharedDefinitionTitle(detail?.name?.trim() ? detail : item)
+  const title = titleParts.title.trim() || 'Shared Reading List'
+  const context = titleParts.context
+  const description = readerDescription(detail?.description)
   const mode = sharedOrderModeLabel(detail?.mode ?? item.mode)
   const entryCount = detail?.entry_count ?? item.entry_count
   const issueCountLabel = `${entryCount} ${entryCount === 1 ? 'issue' : 'issues'}`
@@ -155,8 +159,9 @@ export function SharedDefinitionPreviewModal({
         <p className="text-sm text-[var(--theme-text-muted)]">
           {mode} · {issueCountLabel}
         </p>
-        {detail?.description && (
-          <p className="text-sm text-[var(--theme-text-muted)]">{detail.description}</p>
+        {context && <p className="text-sm text-[var(--theme-text-muted)]">{context}</p>}
+        {description && (
+          <p className="text-sm text-[var(--theme-text-muted)]">{description}</p>
         )}
 
         {unresolved.length > 0 && (

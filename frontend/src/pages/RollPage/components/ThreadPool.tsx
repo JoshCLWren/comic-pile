@@ -67,6 +67,11 @@ interface ThreadPoolProps {
   blockedRecovery?: ReactNode
   /** Stable candidates trigger the page focuses after a direct read closes. */
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
+  /** Whether the Candidates drawer layer is open (#7713). */
+  candidatesOpen?: boolean
+  /** Open/close the Candidates drawer layer (#7713). */
+  onOpenCandidates?: () => void
+  onCloseCandidates?: () => void
   /** Largest die on the authoritative ladder, for the max-size notice. */
   maxDie?: number
   /** Clear action offered when the saved tag filters hide every face (#6512). */
@@ -115,6 +120,9 @@ export function ThreadPool({
   filteredOutAction,
   actionFaceCount = 0,
   ownerId = 0,
+  candidatesOpen,
+  onOpenCandidates,
+  onCloseCandidates,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const view: RollPresentationProps = presentation ?? { dieSlot: null, isRolling: false }
@@ -160,6 +168,9 @@ export function ThreadPool({
       ownerId={ownerId}
       onThreadClick={onThreadClick}
       candidatesTriggerRef={candidatesTriggerRef}
+      candidatesOpen={candidatesOpen}
+      onOpenCandidates={onOpenCandidates}
+      onCloseCandidates={onCloseCandidates}
     />
   )
 
@@ -187,8 +198,10 @@ export function ThreadPool({
 
       {/* overflow-hidden keeps the stage (and its minimum-size die) inside this
           bounded pool region so it can never paint or hit-test over the
-          snoozed disclosure below (#6931). */}
-      {!isRatingView && <div className="flex min-h-0 flex-1 flex-col space-y-2 overflow-hidden" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
+          snoozed disclosure below (#6931). overflow-clip (not overflow-hidden)
+          also stops scrollIntoView from scrolling the pool itself. Keep it mounted through rating so
+          the creator wall keeps its committed canvas across reroll (#7523). */}
+      <div className={isRatingView ? 'hidden' : 'flex min-h-0 flex-1 flex-col space-y-2 overflow-clip'} data-roll-pool aria-busy={isRatingView ? undefined : poolStatus === 'updating'} aria-hidden={isRatingView || undefined} aria-label={isRatingView ? undefined : poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
         {poolStatus === 'unavailable' ? (
           <div className="text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
             <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">
@@ -345,17 +358,18 @@ export function ThreadPool({
             </div>
           </div>
         ) : board}
-      </div>}
+      </div>
 
+      {!isRatingView && snoozedTotal === 0 && <div aria-hidden="true" className="roll-snooze-shelf" />}
       {snoozedThreads && snoozedTotal > 0 && !isRatingView && (
-        /* relative z-10: the disclosure stays the topmost hit target even if
+        /* The disclosure stays the topmost hit target even if
            stage content overflows toward it in a squeezed pool (#6931). */
-        <div className="relative z-10 mt-4 md:mt-8">
+        <div className="roll-snooze-shelf">
           <button
             type="button"
             onClick={onToggleSnoozed}
             aria-expanded={snoozedExpanded}
-            className="w-full px-4 py-2 bg-[var(--theme-bg-panel)]/5 border border-[var(--theme-border)]/10 rounded-xl flex items-center gap-2 hover:bg-[var(--theme-bg-hover)] transition-colors"
+            className="h-full w-full px-4 py-2 bg-[var(--theme-bg-panel)]/5 border border-[var(--theme-border)]/10 rounded-xl flex items-center gap-2 hover:bg-[var(--theme-bg-hover)] transition-colors"
           >
             <ChevronRightIcon
               className={`h-4 w-4 shrink-0 text-[var(--theme-text-muted)] transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
@@ -366,7 +380,7 @@ export function ThreadPool({
             </span>
           </button>
           {snoozedExpanded && (
-            <div className="mt-2 space-y-1">
+            <div className="roll-snooze-list space-y-1">
               {snoozedThreads.map((thread) => (
                 <div
                   key={thread.id}

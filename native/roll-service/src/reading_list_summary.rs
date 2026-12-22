@@ -10,11 +10,22 @@ use axum::{extract::State, Json};
 use serde::Serialize;
 use std::sync::Arc;
 
+/// The committed decision document rebuilt from the typed tables (#7650).
+///
+/// `selections_json` stays dual-written until the drop step (#7661), but this
+/// query never reads it. `sl.id` is the source-link alias every caller joins. A
+/// link with no saved decisions projects an empty document, exactly like the
+/// writer's all-empty object; no link projects SQL NULL. The overlap answers
+/// keep their committed order. The two included fragments are shared with the
+/// adoption and commit paths.
 pub(crate) const LIST_METADATA_SQL: &str = concat!(
     "SELECT l.id, l.name, l.description, l.mode, l.created_at::text, l.updated_at::text,
                     count(e.id)::int,
-                    COALESCE(sl.list_version, 0), sl.source_revision_sha, sl.source_content_hash,
-                    sl.selections_json::text, sl.overlap_decisions_json::text, ",
+                    COALESCE(sl.list_version, 0), sl.source_revision_sha, sl.source_content_hash,",
+    include_str!("source_link_selections_text.sql"),
+    ",",
+    include_str!("source_link_overlap_text.sql"),
+    ",",
     include_str!("reading_list_catalog_name.sql"),
     "
              FROM custom_cbl_lists l
@@ -22,8 +33,7 @@ pub(crate) const LIST_METADATA_SQL: &str = concat!(
              LEFT JOIN custom_cbl_source_links sl
                     ON sl.custom_cbl_list_id=l.id AND sl.user_id=l.user_id
              WHERE l.id=$1 AND l.user_id=$2
-             GROUP BY l.id, sl.list_version, sl.source_revision_sha, sl.source_content_hash,
-                      sl.selections_json, sl.overlap_decisions_json"
+             GROUP BY l.id, sl.id, sl.list_version, sl.source_revision_sha, sl.source_content_hash"
 );
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]

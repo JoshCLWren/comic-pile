@@ -175,7 +175,7 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps the mosaic and accessible attribution without painting a creator card on the stage', async () => {
+  it('keeps the mosaic, shows the creator credit line, and keeps rating details for screen readers', async () => {
     renderStage()
     await loadImages(screen.getByTestId('creator-exhibit-staging'))
 
@@ -184,12 +184,16 @@ describe('Roll idle creator showcase (#6515/#6870/#7225)', () => {
     expect(screen.queryByTestId('creator-showcase-bank-right')).toBeNull()
     expect(wall.querySelectorAll('[data-showcase-issue-id]')).toHaveLength(0)
     expect(screen.getByRole('group', { name: 'Grant Morrison' })).toBeInTheDocument()
-    expect(screen.getByTestId('creator-showcase-meta')).toHaveClass('sr-only')
+    const meta = screen.getByTestId('creator-showcase-meta')
+    expect(meta).not.toHaveClass('sr-only')
     expect(screen.queryByRole('link', { name: 'Grant Morrison' })).not.toBeInTheDocument()
-    expect(screen.getByTestId('creator-showcase-meta')).toHaveTextContent('Grant Morrison · Writer')
-    expect(screen.getByText(/Avg 8.4\/5/)).toBeInTheDocument()
-    expect(screen.getByText(/12 rated comics/)).toBeInTheDocument()
-    expect(screen.getByText('Your ratings of these comics')).toBeInTheDocument()
+    const credit = screen.getByTestId('creator-showcase-credit')
+    expect(credit).not.toHaveClass('sr-only')
+    expect(credit).toHaveTextContent('Grant Morrison · Writer')
+    expect(meta).toHaveTextContent('Grant Morrison · Writer')
+    expect(screen.getByText(/Avg 8.4\/5/)).toHaveClass('sr-only')
+    expect(screen.getByText(/12 rated comics/)).toHaveClass('sr-only')
+    expect(screen.getByText('Your ratings of these comics')).toHaveClass('sr-only')
     expect(screen.getByTestId('creator-showcase-issue-list')).toHaveTextContent('Grant Morrison Series #0, rated 9.0')
     // #7536: the Ready wireframe keeps prev/pause/next off screen; only the
     // single labelled browse control is allowed in their place.

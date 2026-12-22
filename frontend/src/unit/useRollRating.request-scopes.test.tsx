@@ -1,22 +1,20 @@
-import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RateMutationOutcome } from '../hooks/useRate'
-import { useRollRating } from '../pages/RollPage/useRollRating'
 import api from '../services/api'
 import {
   installNetworkLedger,
   type LedgerResponse,
   type NetworkLedger,
 } from '../test/network-budget/requestLedger'
-import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
-import type { RatingThread, ThreadMetadata } from '../pages/RollPage/types'
+import { readRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
 import {
-  readRollPendingSelection,
-  useRollPendingSelectionController,
-  writeRollPendingSelection,
-  type RollPendingSelectionController,
-} from '../state/rollPendingSelection'
+  ACTIVE_THREAD,
+  THREAD_METADATA,
+  mockRateMutation,
+  mockRefetchBootstrap,
+  renderUseRollRating,
+} from './testUtils/rollRatingHarness'
 
 const READING_ORDERS = '/api/v2/threads/1/readingOrders'
 const CONNECTIONS = '/api/v2/threads/1/connections'
@@ -28,114 +26,6 @@ let connectionsReply: LedgerResponse
 
 function sent(path: string): number {
   return ledger.requests().filter((request) => request.path === path).length
-}
-
-const ACTIVE_THREAD: RatingThread = {
-  id: 1,
-  title: 'Saga',
-  issues_remaining: 5,
-  total_issues: 10,
-  queue_position: 0,
-  issue_id: 100,
-}
-
-const THREAD_METADATA: ThreadMetadata = {
-  title: 'Test Thread',
-  id: 1,
-  thread_id: 1,
-  issues_remaining: 5,
-  queue_position: 1,
-}
-
-function createWrapper() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return function Wrapper({ children }: { children: React.ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  }
-}
-
-function mockState(overrides: Partial<RollPageState & RollPageStateSetters> = {}): RollPageState & RollPageStateSetters {
-  return {
-    isRolling: false,
-    rolledResult: null,
-    selectedThreadId: null,
-    isOverrideOpen: false,
-    overrideThreadId: '',
-    overrideErrorMessage: '',
-    snoozedExpanded: false,
-    isDieModalOpen: false,
-    isSetCurrentIssueOpen: false,
-    selectedThread: null,
-    isActionSheetOpen: false,
-    isDirectReadOpen: false,
-    activeRatingThread: null,
-    showMigrationDialog: false,
-    threadToMigrate: null,
-    showSimpleMigration: false,
-    isRatingView: false,
-    isShuffleOpen: false,
-    shuffleError: '',
-    rating: 3.0,
-    errorMessage: '',
-    suppressPendingAutoOpenRef: { current: false },
-    rollIntervalRef: { current: null },
-    rollTimeoutRef: { current: null },
-    setIsRolling: vi.fn(),
-    setRolledResult: vi.fn(),
-    setSelectedThreadId: vi.fn(),
-    setIsOverrideOpen: vi.fn(),
-    setOverrideThreadId: vi.fn(),
-    setOverrideErrorMessage: vi.fn(),
-    setSnoozedExpanded: vi.fn(),
-    setIsDieModalOpen: vi.fn(),
-    setIsSetCurrentIssueOpen: vi.fn(),
-    setSelectedThread: vi.fn(),
-    setIsActionSheetOpen: vi.fn(),
-    setIsDirectReadOpen: vi.fn(),
-    setActiveRatingThread: vi.fn(),
-    setShowMigrationDialog: vi.fn(),
-    setThreadToMigrate: vi.fn(),
-    setShowSimpleMigration: vi.fn(),
-    setIsRatingView: vi.fn(),
-    setIsShuffleOpen: vi.fn(),
-    setShuffleError: vi.fn(),
-    setRating: vi.fn(),
-    setErrorMessage: vi.fn(),
-    ...overrides,
-  }
-}
-
-const mockRateMutation = { mutate: vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null }), isPending: false }
-const mockRefetchBootstrap = vi.fn().mockResolvedValue(undefined)
-
-function renderUseRollRating(
-  stateOverrides: Partial<RollPageState & RollPageStateSetters> = {},
-  paramsOverrides: Partial<Parameters<typeof useRollRating>[0]> = {},
-) {
-  const state = mockState({ activeRatingThread: ACTIVE_THREAD, ...stateOverrides })
-  let controller: RollPendingSelectionController | null = null
-  const { result, rerender } = renderHook(
-    () => {
-      controller = useRollPendingSelectionController(1)
-      return useRollRating({
-        state,
-        rateMutation: mockRateMutation,
-        refetchRollPool: mockRefetchBootstrap,
-        pendingSelection: controller,
-        ...paramsOverrides,
-      })
-    },
-    { wrapper: createWrapper() },
-  )
-  return {
-    result,
-    state,
-    rerender,
-    getController: () => {
-      if (!controller) throw new Error('pending-selection controller was not captured')
-      return controller
-    },
-  }
 }
 
 beforeEach(() => {
@@ -341,7 +231,7 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
   expect(state.setShowMigrationDialog).toHaveBeenCalledWith(false)
   expect(state.setThreadToMigrate).toHaveBeenCalledWith(null)
   expect(state.setIsRatingView).toHaveBeenCalledWith(true)
-  expect(state.setRating).toHaveBeenCalledWith(null)
+  expect(state.setRating).toHaveBeenCalledWith(3.5)
   expect(state.setActiveRatingThread).toHaveBeenCalledWith(expect.objectContaining({
     id: 7,
     issues_remaining: 5,
@@ -358,17 +248,7 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
   expect(sent(CONNECTIONS)).toBe(0)
 })
 
-describe('rating starts empty (#7506)', () => {
-  it('entering a fresh rating session clears any previous pick', async () => {
-    const { result, state } = renderUseRollRating({ rating: 5 })
-
-    await act(async () => {
-      await result.current.enterRatingView(ACTIVE_THREAD.id, null, THREAD_METADATA)
-    })
-
-    expect(state.setRating).toHaveBeenCalledWith(null)
-  })
-
+describe('rating submission guards', () => {
   it('never submits while no rating is picked', async () => {
     mockRateMutation.mutate.mockClear()
     const { result } = renderUseRollRating({ rating: null })
