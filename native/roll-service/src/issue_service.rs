@@ -398,10 +398,7 @@ async fn canonical_blocked_thread_ids(
         }
         Err(error) => return Err(crate::reading_graph::cycle_conflict(error, &inputs)),
     };
-    let mut blocked = blocked_thread_ids(&validated)?;
-    blocked.sort_unstable();
-    blocked.dedup();
-    Ok(blocked)
+    blocked_thread_ids(&validated)
 }
 
 /// The evaluator's blocked Thread set for one validated snapshot.
