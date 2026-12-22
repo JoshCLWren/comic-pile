@@ -1,0 +1,282 @@
+//! Owner-scoped SQL for the compact Reading List snapshot (#7785).
+//!
+//! Same single-statement shape as [`crate::reading_snapshot_sql`]: the caller
+//! declares the `me` CTE and embeds the `snapshot` CTE in its own `SELECT`.
+//! Two exact reductions keep the result small:
+//!
+//! 1. **Trim.** A series that no Reading List, prerequisite or exclusion
+//!    touches has only its own chain, so it can neither block nor be blocked
+//!    by another series. Only its next unread issue is returned.
+//! 2. **Compact.** Issues and entries are returned as ordered, delta-encoded
+//!    integers for each series and list, not as a labelled object for each row.
+//!
+//! Every filter below errs towards returning more. The exact rules stay in
+//! Rust, in the assembly and evaluator the full snapshot uses.
+use crate::reading_constraints::{
+    MAX_SNAPSHOT_ENTRIES, MAX_SNAPSHOT_EVIDENCE, MAX_SNAPSHOT_EXCLUSIONS, MAX_SNAPSHOT_ISSUES,
+    MAX_SNAPSHOT_ISSUE_VOLUMES, MAX_SNAPSHOT_LISTS, MAX_SNAPSHOT_OVERLAPS,
+    MAX_SNAPSHOT_PREREQUISITES, MAX_SNAPSHOT_THREADS,
+};
+use crate::reading_snapshot_sql::{
+    CONFIRMED_PROVIDER_STORE_DATE_SQL, LEGACY_CANONICAL_NOTE_PREFIX, LEGACY_CBL_NOTE_PREFIX,
+};
+
+/// A loose volume key: two identities that `normalize_volume` treats as equal
+/// always share it, so filtering by it can only keep too much, never too
+/// little. Rust still makes the exact comparison.
+fn loose_volume_key(column: &str) -> String {
+    format!(
+        "ltrim(regexp_replace(regexp_replace({column}, '[^0-9A-Za-z-]', '', 'g'), '^4050-', ''), '0')"
+    )
+}
+
+/// The compact snapshot CTEs, ending in `snapshot(value jsonb)`.
+pub(crate) fn compact_snapshot_ctes() -> String {
+    format!(
+        r#"release_day AS (
+    SELECT (now() AT TIME ZONE 'America/Chicago')::date AS today
+),
+owned_threads AS MATERIALIZED (
+    SELECT id, status, queue_position, catalog_series_id
+    FROM threads WHERE user_id = (SELECT user_id FROM me)
+    LIMIT {threads_probe}
+),
+owned_issues AS MATERIALIZED (
+    SELECT i.id, i.thread_id, i.position, i.status, i.on_sale_date, i.catalog_issue_id
+    FROM issues i JOIN owned_threads t ON t.id = i.thread_id
+    WHERE i.merged_into_issue_id IS NULL
+    LIMIT {issues_probe}
+),
+owned_lists AS MATERIALIZED (
+    SELECT id, mode FROM custom_cbl_lists
+    WHERE user_id = (SELECT user_id FROM me)
+    LIMIT {lists_probe}
+),
+owned_entries AS MATERIALIZED (
+    SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position
+    FROM custom_cbl_entries e JOIN owned_lists l ON l.id = e.list_id
+    LIMIT {entries_probe}
+),
+enforced_prerequisites AS MATERIALIZED (
+    SELECT d.id, d.source_issue_id, d.target_issue_id, d.origin
+    FROM dependencies d
+    WHERE (d.origin = 'reader'
+           OR (d.origin IS NULL
+               AND (d.note IS NULL
+                    OR (d.note NOT LIKE '{LEGACY_CBL_NOTE_PREFIX}%'
+                        AND d.note NOT LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%'))))
+      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
+        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
+    LIMIT {prerequisites_probe}
+),
+overlap_rows AS MATERIALIZED (
+    SELECT d.list_id, c.provider AS continuing_provider,
+           c.external_id AS continuing_external_id,
+           w.provider AS waiting_provider, w.external_id AS waiting_external_id
+    FROM custom_cbl_overlap_decisions d
+    JOIN external_identities c ON c.id = d.continuing_external_identity_id
+    JOIN external_identities w ON w.id = d.waiting_external_identity_id
+    JOIN owned_lists l ON l.id = d.list_id
+    WHERE d.user_id = (SELECT user_id FROM me)
+    LIMIT {overlaps_probe}
+),
+exclusion_rows AS MATERIALIZED (
+    SELECT issue_id, thread_id, provider, external_volume_id
+    FROM collection_exclusions WHERE user_id = (SELECT user_id FROM me)
+    LIMIT {exclusions_probe}
+),
+excluded_volume_keys AS MATERIALIZED (
+    SELECT DISTINCT {excluded_key} AS volume_key
+    FROM exclusion_rows WHERE external_volume_id IS NOT NULL
+),
+volume_evidence AS MATERIALIZED (
+    SELECT v.*, {evidence_key} IN (SELECT volume_key FROM excluded_volume_keys) AS may_exclude
+    FROM (
+        SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
+        FROM owned_threads t
+        JOIN thread_external_series_mappings m
+          ON m.thread_id = t.id AND m.status = 'confirmed'
+        JOIN external_identities e ON e.id = m.external_identity_id
+        UNION ALL
+        SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
+        FROM owned_threads t
+        JOIN catalog_series s ON s.id = t.catalog_series_id
+        JOIN external_identities e ON e.id = s.canonical_external_identity_id
+    ) v
+    LIMIT {evidence_probe}
+),
+-- Issue evidence matters only when it can match an exclusion. Series mappings
+-- are absent here because `volume_evidence` already excludes the whole thread.
+issue_volume_rows AS MATERIALIZED (
+    SELECT v.issue_id, v.provider, v.external_id
+    FROM (
+        SELECT i.id AS issue_id, ei.provider, evidence.external_id
+        FROM owned_issues i
+        JOIN issue_external_identity_mappings m
+          ON m.issue_id = i.id AND m.status = 'confirmed'
+        JOIN external_identities ei ON ei.id = m.external_identity_id
+        CROSS JOIN LATERAL (VALUES
+            (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
+            (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
+                      NULLIF(ei.metadata_json->'volume'->>'id', '')))
+        ) evidence(external_id)
+        WHERE EXISTS (SELECT 1 FROM excluded_volume_keys)
+        UNION
+        SELECT i.id AS issue_id, e.provider, e.external_id
+        FROM owned_issues i
+        JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
+        JOIN catalog_series s ON s.id = ci.catalog_series_id
+        JOIN external_identities e ON e.id = s.canonical_external_identity_id
+        WHERE EXISTS (SELECT 1 FROM excluded_volume_keys)
+    ) v
+    WHERE {evidence_key} IN (SELECT volume_key FROM excluded_volume_keys)
+    LIMIT {issue_volumes_probe}
+),
+linked_issues AS (
+    SELECT issue_id FROM owned_entries
+    UNION SELECT source_issue_id FROM enforced_prerequisites
+    UNION SELECT target_issue_id FROM enforced_prerequisites
+    UNION SELECT issue_id FROM exclusion_rows WHERE issue_id IS NOT NULL
+    UNION SELECT issue_id FROM issue_volume_rows
+),
+-- An issue that is neither read nor unread blocks its series without being
+-- its next issue, so that series keeps its whole chain too.
+linked_threads AS MATERIALIZED (
+    SELECT i.thread_id FROM owned_issues i JOIN linked_issues l ON l.issue_id = i.id
+    UNION SELECT thread_id FROM exclusion_rows WHERE thread_id IS NOT NULL
+    UNION SELECT thread_id FROM volume_evidence WHERE may_exclude
+    UNION SELECT thread_id FROM owned_issues WHERE status NOT IN ('read', 'unread')
+),
+kept_issues AS MATERIALIZED (
+    SELECT r.id, r.thread_id, r.position, r.status, r.on_sale_date,
+           r.id - COALESCE(lag(r.id) OVER (
+               PARTITION BY r.thread_id ORDER BY r.position, r.id), 0) AS step
+    FROM (
+        SELECT i.*, l.thread_id IS NOT NULL AS linked,
+               row_number() OVER (PARTITION BY i.thread_id, i.status
+                                  ORDER BY i.position, i.id) AS status_rank
+        FROM owned_issues i LEFT JOIN linked_threads l ON l.thread_id = i.thread_id
+    ) r
+    WHERE r.linked OR (r.status = 'unread' AND r.status_rank = 1)
+),
+-- One thread always survives, so an empty pool can tell "no series" from
+-- "every series is read".
+thread_records AS (
+    SELECT t.id, t.status,
+           concat_ws(',', t.id, t.queue_position,
+               string_agg((k.step::bigint * 4 + CASE k.status
+                   WHEN 'unread' THEN 0 WHEN 'read' THEN 1 ELSE 2 END)::text,
+                   ',' ORDER BY k.position, k.id)) AS record
+    FROM owned_threads t LEFT JOIN kept_issues k ON k.thread_id = t.id
+    WHERE k.id IS NOT NULL OR t.id = (SELECT min(id) FROM owned_threads)
+    GROUP BY t.id, t.status, t.queue_position
+),
+entry_steps AS (
+    SELECT e.*, e.issue_id - COALESCE(lag(e.issue_id) OVER (
+               PARTITION BY e.list_id ORDER BY e.position, e.id), 0) AS step
+    FROM owned_entries e
+),
+release_dates AS (
+    SELECT k.id, k.reader_date, k.provider_date
+    FROM (
+        SELECT i.id, to_char(i.on_sale_date, 'YYYY-MM-DD') AS reader_date,
+               CASE WHEN i.on_sale_date IS NULL
+                    THEN {CONFIRMED_PROVIDER_STORE_DATE_SQL} END AS provider_date
+        FROM kept_issues i
+        WHERE i.status = 'unread'
+          AND (i.on_sale_date IS NULL OR i.on_sale_date > (SELECT today FROM release_day))
+    ) k
+    -- Only a future date gates an issue. A provider value is dropped only when
+    -- it starts with a day that is past in every time zone.
+    WHERE k.reader_date IS NOT NULL
+       OR (k.provider_date IS NOT NULL
+           AND NOT (btrim(k.provider_date) ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}'
+                    AND left(btrim(k.provider_date), 10)
+                        < to_char((SELECT today FROM release_day) - 1, 'YYYY-MM-DD')))
+),
+roll_tag_filter_row AS MATERIALIZED (
+    SELECT include_mode, include_tag_ids, exclude_tag_ids
+    FROM roll_tag_filters WHERE user_id = (SELECT user_id FROM me)
+),
+visible_filter_tags AS MATERIALIZED (
+    SELECT t.id AS tag_id FROM tags t
+    WHERE t.id IN (SELECT unnest(include_tag_ids || exclude_tag_ids) FROM roll_tag_filter_row)
+      AND (t.scope = 'global' OR t.owner_user_id = (SELECT user_id FROM me))
+),
+-- Returned for each tagged issue, series or list. Rust expands them to issues.
+tag_hits AS (
+    SELECT ta.target_type, ta.target_id, ta.tag_id
+    FROM tag_assignments ta JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
+    WHERE (ta.target_type = 'Issue'
+           AND ta.target_id IN (SELECT id FROM kept_issues WHERE status = 'unread'))
+       OR (ta.target_type = 'Thread' AND ta.target_id IN (SELECT thread_id FROM kept_issues))
+       OR (ta.target_type = 'ReadingList' AND ta.target_id IN (SELECT id FROM owned_lists))
+),
+snapshot AS (
+    SELECT jsonb_build_object(
+        'threads', COALESCE((SELECT jsonb_object_agg(s.status, s.records) FROM (
+            SELECT status, string_agg(record, '|' ORDER BY id) AS records
+            FROM thread_records GROUP BY status) s), '{{}}'::jsonb),
+        'lists', COALESCE((SELECT jsonb_agg(jsonb_build_array(l.id, l.mode, COALESCE((
+                SELECT string_agg((e.step::bigint * 2 + e.skipped::int)::text, ','
+                                  ORDER BY e.position, e.id)
+                FROM entry_steps e WHERE e.list_id = l.id), '')) ORDER BY l.id)
+            FROM owned_lists l), '[]'::jsonb),
+        'gates', COALESCE((SELECT jsonb_agg(jsonb_build_array(list_id, issue_id, gate))
+            FROM owned_entries WHERE gate <> 'none'), '[]'::jsonb),
+        'dangling_entries', COALESCE((SELECT jsonb_agg(
+                jsonb_build_array(e.list_id, e.issue_id, e.id))
+            FROM owned_entries e
+            WHERE NOT EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = e.issue_id)),
+            '[]'::jsonb),
+        'prerequisites', COALESCE((SELECT string_agg(concat_ws(',', id, source_issue_id,
+                target_issue_id, (origin IS NOT NULL)::int), '|' ORDER BY id)
+            FROM enforced_prerequisites), ''),
+        'evidence', COALESCE((SELECT jsonb_agg(jsonb_build_array(
+                v.thread_id, v.provider, v.external_id, v.entity_type))
+            FROM volume_evidence v
+            WHERE v.may_exclude OR v.thread_id IN (
+                SELECT i.thread_id FROM overlap_rows o
+                JOIN owned_entries e ON e.list_id = o.list_id
+                JOIN owned_issues i ON i.id = e.issue_id)), '[]'::jsonb),
+        'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o)) FROM overlap_rows o), '[]'::jsonb),
+        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x)) FROM exclusion_rows x),
+            '[]'::jsonb),
+        'issue_volumes', COALESCE((SELECT jsonb_agg(jsonb_build_array(
+                issue_id, provider, external_id)) FROM issue_volume_rows), '[]'::jsonb),
+        'release_dates', COALESCE((SELECT jsonb_agg(jsonb_build_array(
+                id, reader_date, provider_date)) FROM release_dates), '[]'::jsonb),
+        'roll_tag_filter', (SELECT to_jsonb(f) FROM roll_tag_filter_row f),
+        'tag_hits', COALESCE((SELECT jsonb_agg(jsonb_build_array(
+                target_type, target_id, tag_id)) FROM tag_hits), '[]'::jsonb),
+        'snapshot_counts', jsonb_build_object(
+            'threads', (SELECT count(*) FROM owned_threads),
+            'issues', (SELECT count(*) FROM owned_issues),
+            'lists', (SELECT count(*) FROM owned_lists),
+            'entries', (SELECT count(*) FROM owned_entries),
+            'prerequisites', (SELECT count(*) FROM enforced_prerequisites),
+            'evidence', (SELECT count(*) FROM volume_evidence),
+            'overlaps', (SELECT count(*) FROM overlap_rows),
+            'exclusions', (SELECT count(*) FROM exclusion_rows),
+            'issue_volumes', (SELECT count(*) FROM issue_volume_rows)
+        ),
+        'release_context', (SELECT jsonb_build_object(
+            'as_of_date', to_char(today, 'YYYY-MM-DD'),
+            'timezone', 'America/Chicago') FROM release_day)
+    ) AS value
+)"#,
+        excluded_key = loose_volume_key("external_volume_id"),
+        evidence_key = loose_volume_key("v.external_id"),
+        // One row past each cap, as in the full snapshot: a count of cap + 1
+        // rejects the read instead of evaluating a truncated graph.
+        threads_probe = MAX_SNAPSHOT_THREADS.saturating_add(1),
+        issues_probe = MAX_SNAPSHOT_ISSUES.saturating_add(1),
+        lists_probe = MAX_SNAPSHOT_LISTS.saturating_add(1),
+        entries_probe = MAX_SNAPSHOT_ENTRIES.saturating_add(1),
+        prerequisites_probe = MAX_SNAPSHOT_PREREQUISITES.saturating_add(1),
+        evidence_probe = MAX_SNAPSHOT_EVIDENCE.saturating_add(1),
+        overlaps_probe = MAX_SNAPSHOT_OVERLAPS.saturating_add(1),
+        exclusions_probe = MAX_SNAPSHOT_EXCLUSIONS.saturating_add(1),
+        issue_volumes_probe = MAX_SNAPSHOT_ISSUE_VOLUMES.saturating_add(1),
+    )
+}

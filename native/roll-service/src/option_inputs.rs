@@ -17,6 +17,7 @@ use std::{
 use tokio_postgres::{IsolationLevel, Transaction};
 use unicode_casefold::UnicodeCaseFold;
 
+pub(crate) mod compact;
 mod timing;
 
 #[derive(Debug, Clone, Serialize)]
