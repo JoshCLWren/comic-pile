@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RollPoolThread } from '../../types/roll'
 import type { RatingThread } from './types'
 
@@ -15,6 +15,8 @@ export interface RollPageState {
   selectedThread: RollPoolThread | null
   isActionSheetOpen: boolean
   isDirectReadOpen: boolean
+  /** Stack of open Roll layers (bottom = first opened, top = most recent). */
+  openLayers: RollLayer[]
   activeRatingThread: RatingThread | null
   showMigrationDialog: boolean
   threadToMigrate: RatingThread | null
