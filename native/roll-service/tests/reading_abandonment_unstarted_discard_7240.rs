@@ -76,21 +76,27 @@ async fn unstarted_personal_adoption_discards_and_started_adoption_keeps_reversi
     )
     .await;
     assert_eq!(status, axum::http::StatusCode::NO_CONTENT, "{body:?}");
-    // The discarded path refreshed the stored flags: the bystander is readable.
-    let bystander_blocked: bool = ctx
-        .state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT is_blocked FROM threads WHERE id = $1",
-            &[&bystander],
+    // The discard refreshed every remaining series' blocked flag.
+    assert_eq!(
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&ctx.user_id]
         )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(!bystander_blocked, "discard left a stale blocked flag");
+        .await,
+        2,
+        "the bystander and started series remain"
+    );
+    assert_eq!(
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM threads WHERE user_id = $1 AND is_blocked",
+            &[&ctx.user_id]
+        )
+        .await,
+        0,
+        "discard left a stale blocked flag"
+    );
 
     // Adoption/list removed from Following/list.
     assert_eq!(

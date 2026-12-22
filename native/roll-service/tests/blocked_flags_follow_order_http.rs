@@ -217,52 +217,81 @@ async fn adopting_a_shared_list_updates_the_flags() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn reordering_and_adding_issues_updates_the_flags() {
+async fn adding_issues_to_a_blocked_series_updates_the_flags() {
     let ctx = setup(
-        "flagsissues",
+        "flagsaddissues",
         comicpile_roll_service::test_support::database_url().await,
     )
     .await;
     let user = ctx.user_id;
-    const ORDER_THREAD: i32 = 781201;
-    const OTHER_THREAD: i32 = 781202;
-    const ISSUE_A: i32 = 781211;
-    const ISSUE_B: i32 = 781212;
-    const OTHER_ISSUE: i32 = 781213;
+    const SERIES: i32 = 781301;
+    const BLOCKER: i32 = 781302;
+    const ISSUE_ONE: i32 = 781311;
+    const ISSUE_TWO: i32 = 781312;
+    const BLOCKER_ISSUE: i32 = 781313;
     exec(
         &ctx.state,
         &format!(
             "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, queue_position, status, created_at) VALUES \
-             ({ORDER_THREAD},{user},'Ordered Series',2,2,1,'active',NOW()),\
-             ({OTHER_THREAD},{user},'Blocking Series',1,1,2,'active',NOW());\
+             ({SERIES},{user},'Series Being Edited',2,2,1,'active',NOW()),\
+             ({BLOCKER},{user},'Blocking Series',1,1,2,'active',NOW());\
              INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) VALUES \
-             ({ISSUE_A},{ORDER_THREAD},'1','unread',1,NOW()),\
-             ({ISSUE_B},{ORDER_THREAD},'2','unread',2,NOW()),\
-             ({OTHER_ISSUE},{OTHER_THREAD},'1','unread',1,NOW());\
+             ({ISSUE_ONE},{SERIES},'1','unread',1,NOW()),\
+             ({ISSUE_TWO},{SERIES},'2','unread',2,NOW()),\
+             ({BLOCKER_ISSUE},{BLOCKER},'1','unread',1,NOW());\
              INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) VALUES \
-             ({OTHER_ISSUE},{ISSUE_B},'reader',NOW());"
+             ({BLOCKER_ISSUE},{ISSUE_ONE},'reader',NOW());"
         ),
     )
     .await;
-    // Before the reorder the frontier is ISSUE_A (unblocked). Moving ISSUE_B
-    // first blocks ORDER_THREAD. Both flags start wrong.
-    write_leaves(
-        &ctx,
-        "PUT",
-        &format!("/api/v2/threads/{ORDER_THREAD}/issue-order"),
-        Some(json!({"issue_ids": [ISSUE_B, ISSUE_A]})),
-        &[ORDER_THREAD],
-    )
-    .await;
-
-    // Adding an issue keeps ISSUE_B as the blocked frontier and refreshes the
-    // flags with the same edit transaction.
+    // The prerequisite blocks the first unread issue, so the edited series
+    // must end up blocked. write_leaves sets both flags wrong first.
     write_leaves(
         &ctx,
         "POST",
-        &format!("/api/v2/threads/{ORDER_THREAD}/issues"),
+        &format!("/api/v2/threads/{SERIES}/issues"),
         Some(json!({"issue_range": "3"})),
-        &[ORDER_THREAD],
+        &[SERIES],
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reordering_issues_to_a_blocked_frontier_updates_the_flags() {
+    let ctx = setup(
+        "flagsreorderissues",
+        comicpile_roll_service::test_support::database_url().await,
+    )
+    .await;
+    let user = ctx.user_id;
+    const SERIES: i32 = 781401;
+    const BLOCKER: i32 = 781402;
+    const ISSUE_ONE: i32 = 781411;
+    const ISSUE_TWO: i32 = 781412;
+    const BLOCKER_ISSUE: i32 = 781413;
+    exec(
+        &ctx.state,
+        &format!(
+            "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, queue_position, status, created_at) VALUES \
+             ({SERIES},{user},'Series Being Reordered',2,2,1,'active',NOW()),\
+             ({BLOCKER},{user},'Blocking Series',1,1,2,'active',NOW());\
+             INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) VALUES \
+             ({ISSUE_ONE},{SERIES},'1','unread',1,NOW()),\
+             ({ISSUE_TWO},{SERIES},'2','unread',2,NOW()),\
+             ({BLOCKER_ISSUE},{BLOCKER},'1','unread',1,NOW());\
+             INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) VALUES \
+             ({BLOCKER_ISSUE},{ISSUE_TWO},'reader',NOW());"
+        ),
+    )
+    .await;
+    // Moving the prerequisite target to the front makes that series blocked.
+    // write_leaves sets both flags wrong first.
+    write_leaves(
+        &ctx,
+        "PUT",
+        &format!("/api/v2/threads/{SERIES}/issue-order"),
+        Some(json!({"issue_ids": [ISSUE_TWO, ISSUE_ONE]})),
+        &[SERIES],
     )
     .await;
 }
