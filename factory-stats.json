@@ -9941,7 +9941,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-22T07:54:38+00:00",
+  "generated_at": "2026-12-22T08:00:35+00:00",
   "models": [
     {
       "health": {
@@ -41979,7 +41979,7 @@
   },
   "counts_generated_at": "2026-12-22T07:28:30.657073+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-22T07:54:40Z",
+    "generated_at": "2026-12-22T08:00:36Z",
     "sources": {
       "@credit_pool": [
         "deepseek"
@@ -42030,7 +42030,7 @@
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-22T07:54:42.203554+00:00",
+    "generated_at": "2026-12-22T08:00:37.840930+00:00",
     "schema_version": 1,
     "sources": {
       "bazaarlink": {
@@ -42136,7 +42136,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-22T07:54:42.365243+00:00",
+    "checked_at": "2026-12-22T08:00:37.981822+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -42145,7 +42145,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-22T07:54:43+00:00",
+    "checked_at": "2026-12-22T08:00:39+00:00",
     "code_version": 11,
     "last_upgrade": {
       "at": "2026-12-22T06:22:12+00:00",
@@ -42355,7 +42355,7 @@
     "stored_version": 11
   },
   "crashes": {
-    "generated_at": "2026-12-22T07:54:43Z",
+    "generated_at": "2026-12-22T08:00:39Z",
     "groups": [
       {
         "count": 41,
@@ -42595,16 +42595,16 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-22T07:41:38+00:00",
+    "generated_at": "2026-12-22T07:57:57+00:00",
     "items": [
       {
         "action": "implement",
         "lane": 3,
-        "priority": 0,
+        "priority": 4,
         "rank": 1,
-        "stage": "factory:changes-requested",
-        "target": "issue:6756",
-        "title": "Simplify API contract vertically: Threads, Queue and ordering"
+        "stage": "new",
+        "target": "issue:7634",
+        "title": "Make 'nothing changed' (304) answers cheap for /threads and /reading-graph: today they still take 1-1.8 s"
       },
       {
         "action": "review-findings",
@@ -42621,32 +42621,14 @@
         "priority": 3,
         "rank": 3,
         "stage": "factory:changes-requested",
-        "target": "pr:7765",
-        "title": "Finish short Roll candidate sheet and acceptance coverage (#7711)"
-      },
-      {
-        "action": "review-findings",
-        "lane": 3,
-        "priority": 3,
-        "rank": 4,
-        "stage": "factory:changes-requested",
         "target": "pr:7769",
         "title": "fix(roll): keep comic covers from warping as the die turns"
-      },
-      {
-        "action": "review",
-        "lane": 3,
-        "priority": 2,
-        "rank": 5,
-        "stage": "factory:review",
-        "target": "pr:7768",
-        "title": "Name every PostgreSQL client with a fixed application_name (#7683)"
       },
       {
         "action": "review-findings",
         "lane": 5,
         "priority": 0,
-        "rank": 6,
+        "rank": 4,
         "stage": "factory:changes-requested",
         "target": "pr:7735",
         "title": "build(deps): bump the js-root-minor-patch group with 14 updates"
@@ -42654,87 +42636,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-22T07:54:46Z",
+    "generated_at": "2026-12-22T08:00:41Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1797924043,
-          "buckets": {
-            "reader": 33,
-            "workflow": 19
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4236,
-            "reset": 1797926099
-          },
-          "cache_hits": 0,
-          "github": 52,
-          "label": "dispatch roster",
-          "paginated": 14,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              11
-            ],
-            [
-              "api GET rate_limit",
-              7
-            ],
-            [
-              "api POST graphql",
-              5
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              4
-            ],
-            [
-              "gh issue list",
-              2
-            ]
-          ],
-          "writes": 5
-        },
-        {
-          "at": 1797924106,
-          "buckets": {
-            "reader": 9,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4078,
-            "reset": 1797926099
-          },
-          "cache_hits": 0,
-          "github": 15,
-          "label": "dispatch pr:7735",
-          "paginated": 5,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET rate_limit",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/actions/runs/N/jobs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/pulls",
-              1
-            ]
-          ],
-          "writes": 0
-        },
         {
           "at": 1797924513,
           "buckets": {
@@ -43124,6 +43028,84 @@
             ]
           ],
           "writes": 2
+        },
+        {
+          "at": 1797926283,
+          "buckets": {
+            "reader": 118,
+            "workflow": 41
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4955,
+            "reset": 1797929701
+          },
+          "cache_hits": 4,
+          "github": 159,
+          "label": "dispatch roster",
+          "paginated": 22,
+          "top": [
+            [
+              "api GET repos/R/issues/N",
+              46
+            ],
+            [
+              "api GET repos/R/issues",
+              16
+            ],
+            [
+              "gh pr checks",
+              16
+            ],
+            [
+              "api GET rate_limit",
+              12
+            ],
+            [
+              "api GET repos/R/pulls/N",
+              10
+            ]
+          ],
+          "writes": 12
+        },
+        {
+          "at": 1797926290,
+          "buckets": {
+            "reader": 32,
+            "workflow": 18
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4951,
+            "reset": 1797929701
+          },
+          "cache_hits": 0,
+          "github": 50,
+          "label": "dispatch roster",
+          "paginated": 14,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              10
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ],
+            [
+              "api POST graphql",
+              5
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              4
+            ],
+            [
+              "gh pr list",
+              2
+            ]
+          ],
+          "writes": 5
         }
       ],
       "merge": [
