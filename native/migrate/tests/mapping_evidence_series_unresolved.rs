@@ -131,6 +131,32 @@ async fn backfill_copies_series_and_unresolved_evidence_and_the_read_path_rebuil
 }
 
 #[tokio::test]
+async fn a_document_that_is_not_an_object_reads_back_verbatim() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    migrate_before(&mut client).await;
+    client.batch_execute(SEED).await.unwrap();
+    // JSON null, a scalar and an array. The writer keeps the whole document in
+    // one `unparsed` repair with field '', and the read path must return it
+    // instead of {}.
+    let documents = [json!(null), json!("scalar"), json!([1, "two", {"x": null}])];
+    for (index, document) in documents.iter().enumerate() {
+        insert_series(&client, index as i32 + 1, document).await;
+    }
+
+    migrate_all(&mut client).await.unwrap();
+
+    for (index, document) in documents.iter().enumerate() {
+        assert_eq!(
+            rebuilt_series(&client, 8800200 + index as i32 + 1).await,
+            *document,
+            "document {index} stored as {document}"
+        );
+    }
+    db.drop_database().await;
+}
+
+#[tokio::test]
 async fn the_triggers_keep_typed_rows_in_step_and_never_block_a_write() {
     let db = Scratch::create().await;
     let mut client = db.client().await;

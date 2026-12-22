@@ -510,7 +510,9 @@ $$;
 -- #7641/#7642's read path, now also returning the unresolved reference keys
 -- and the series confirmation array. Confirmations come back in their stored
 -- order; an unfit array is in repairs and wins over the (empty) typed array,
--- so it is returned unchanged.
+-- so it is returned unchanged. A whole document that is not an object (JSON
+-- null, a scalar or an array) is stored verbatim under `unparsed`/'' and is
+-- returned verbatim; it must not read back as `{}`.
 CREATE OR REPLACE FUNCTION public.mapping_evidence_as_json(p_evidence_id BIGINT) RETURNS JSONB
 LANGUAGE plpgsql STABLE AS $$
 BEGIN
@@ -621,9 +623,22 @@ BEGIN
               AND r.repair_tag ~ '^(repair|precedence_)'
             GROUP BY r.repair_tag
         ) grouped
+    ),
+    -- The whole document, when it was not an object: the writer keeps it
+    -- verbatim in one `unparsed` row with field ''. It takes precedence; the
+    -- typed and loose parts are empty in that case.
+    document AS (
+        SELECT (array_agg(r.value::JSONB))[1] AS doc
+        FROM public.mapping_evidence_repairs r
+        WHERE r.evidence_id = p_evidence_id
+          AND r.repair_tag = 'unparsed'
+          AND r.field = ''
     )
-    SELECT typed.doc || confirmed.doc || series_confirmed.doc || loose.doc || notes.doc
-    FROM typed, confirmed, series_confirmed, loose, notes
+    SELECT COALESCE(
+        document.doc,
+        typed.doc || confirmed.doc || series_confirmed.doc || loose.doc || notes.doc
+    )
+    FROM typed, confirmed, series_confirmed, loose, notes, document
     );
 END
 $$;
@@ -688,13 +703,17 @@ CREATE TRIGGER tr_global_cbl_definition_unresolved_references_evidence
     AFTER INSERT OR UPDATE OF evidence_json ON public.global_cbl_definition_unresolved_references
     FOR EACH ROW EXECUTE FUNCTION public.mapping_evidence_unresolved_reference_trigger();
 
--- Backfill. Strict: any value that does not fit (except dangling ids and repair
--- notes, which are preserved in repairs) stops the migration with a report by
--- key, and the migration transaction copies nothing.
+-- Backfill. Strict: any value that does not fit (except dangling ids, repair
+-- notes and a whole non-object document, which are preserved and read back)
+-- stops the migration with a report by key, and the migration transaction
+-- copies nothing. A round-trip guard then compares every source document with
+-- what the read path rebuilds: #7658 later drops the originals, so this is the
+-- check that protects them.
 DO $$
 DECLARE
     unparsed_total INTEGER;
     report TEXT;
+    round_trip_report TEXT;
     series_copied INTEGER;
     series_confirmed INTEGER;
     series_repairs INTEGER;
@@ -717,10 +736,107 @@ BEGIN
         WHERE (e.global_series_mapping_id IS NOT NULL
                OR e.unresolved_reference_id IS NOT NULL)
           AND r.repair_tag = 'unparsed'
+          -- field '' is a whole non-object document, kept verbatim and
+          -- checked by the round-trip guard below.
+          AND r.field <> ''
         GROUP BY r.field
     ) by_key;
     IF unparsed_total > 0 THEN
         RAISE EXCEPTION 'public.mapping_evidence series and unresolved backfill: values that do not fit, by key: %', report;
+    END IF;
+
+    -- Round-trip guard. Every source row must have its typed row, and every
+    -- source key must read back unchanged or in its documented typed form:
+    -- a digit string id as a number, a number or boolean in a text column as
+    -- text, a date as YYYY-MM-DD, `method` merged into `match_method`, and an
+    -- empty confirmation array as no rows. A repair note, a dangling id, a
+    -- value that does not fit, and a whole non-object document read back
+    -- exactly.
+    WITH copied AS (
+        SELECT 'series mapping' AS kind, m.id AS source_id,
+               m.evidence_json AS doc,
+               public.mapping_evidence_as_json(e.id) AS rebuilt,
+               e.id AS evidence_id
+        FROM public.global_comicvine_series_mappings m
+        LEFT JOIN public.mapping_evidence e ON e.global_series_mapping_id = m.id
+        UNION ALL
+        SELECT 'unresolved reference', r.id, r.evidence_json,
+               public.mapping_evidence_as_json(e.id), e.id
+        FROM public.global_cbl_definition_unresolved_references r
+        LEFT JOIN public.mapping_evidence e ON e.unresolved_reference_id = r.id
+    ),
+    entries AS (
+        SELECT copied.kind, copied.source_id, copied.doc, copied.rebuilt,
+               element.key, element.value,
+               CASE
+                   WHEN element.key = 'method'
+                        AND (public.mapping_evidence_parse('text', copied.doc -> 'match_method') IS NULL
+                             OR public.mapping_evidence_parse('text', copied.doc -> 'match_method')
+                                = public.mapping_evidence_parse('text', element.value))
+                   THEN 'match_method'
+                   ELSE element.key
+               END AS expected_key
+        FROM copied
+        CROSS JOIN LATERAL jsonb_each(
+            CASE WHEN jsonb_typeof(copied.doc) = 'object'
+                 THEN copied.doc ELSE '{}'::JSONB END
+        ) AS element
+        WHERE copied.evidence_id IS NOT NULL
+    ),
+    problems AS (
+        SELECT format('%s %s has no evidence row', kind, source_id) AS problem
+        FROM copied
+        WHERE evidence_id IS NULL
+        UNION ALL
+        SELECT format('%s %s key %s: %s -> %s', kind, source_id, key,
+                      value, rebuilt -> expected_key)
+        FROM entries
+        WHERE rebuilt -> expected_key IS DISTINCT FROM value
+          AND rebuilt -> expected_key IS DISTINCT FROM
+              CASE
+                  WHEN key IN ('confirmed_issue_mapping_ids', 'confirmed_series_mapping_ids')
+                       AND jsonb_typeof(value) = 'array'
+                       AND jsonb_array_length(value) > 0
+                       AND NOT EXISTS (
+                           SELECT 1
+                           FROM jsonb_array_elements(entries.value) AS item(value)
+                           WHERE jsonb_typeof(item.value) NOT IN ('number', 'string')
+                              OR NOT pg_input_is_valid(item.value #>> '{}', 'integer')
+                       )
+                  THEN (
+                      SELECT jsonb_agg((item.value #>> '{}')::INTEGER ORDER BY item.ordinality)
+                      FROM jsonb_array_elements(entries.value)
+                           WITH ORDINALITY AS item(value, ordinality)
+                  )
+                  ELSE COALESCE(
+                      CASE public.mapping_evidence_key_kind(key)
+                          WHEN 'text' THEN to_jsonb(public.mapping_evidence_parse('text', value))
+                          WHEN 'bigint' THEN to_jsonb(public.mapping_evidence_parse('bigint', value)::BIGINT)
+                          WHEN 'int' THEN to_jsonb(public.mapping_evidence_parse('int', value)::INTEGER)
+                          WHEN 'numeric' THEN to_jsonb(public.mapping_evidence_parse('numeric', value)::NUMERIC)
+                          WHEN 'bool' THEN to_jsonb(public.mapping_evidence_parse('bool', value)::BOOLEAN)
+                          WHEN 'date' THEN to_jsonb(public.mapping_evidence_parse('date', value))
+                          WHEN 'scope' THEN to_jsonb(public.mapping_evidence_parse('scope', value))
+                      END,
+                      value
+                  )
+              END
+          AND NOT (
+              key IN ('confirmed_issue_mapping_ids', 'confirmed_series_mapping_ids')
+              AND value = '[]'::JSONB
+              AND rebuilt -> key IS NULL
+          )
+        UNION ALL
+        SELECT format('%s %s document: %s -> %s', kind, source_id, doc, rebuilt)
+        FROM copied
+        WHERE evidence_id IS NOT NULL
+          AND jsonb_typeof(doc) IS DISTINCT FROM 'object'
+          AND rebuilt IS DISTINCT FROM doc
+    )
+    SELECT string_agg(problem, '; ' ORDER BY problem) INTO round_trip_report
+    FROM problems;
+    IF round_trip_report IS NOT NULL THEN
+        RAISE EXCEPTION 'public.mapping_evidence series and unresolved backfill: the source does not round-trip: %', round_trip_report;
     END IF;
 
     SELECT count(*) INTO series_copied
