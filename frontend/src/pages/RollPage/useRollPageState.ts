@@ -2,6 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import type { RollPoolThread } from '../../types/roll'
 import type { RatingThread } from './types'
 
+/**
+ * Roll layers close one step at a time with browser Back (#7713).
+ *
+ * Opening the Candidates drawer, the candidate sheet, or the reader pushes one
+ * same-URL history entry, so Back pops it and closes only the top layer without
+ * reloading the page or losing scroll position. `openLayers` is the stack of
+ * open layers; each `openLayer` push adds a history entry, and the `popstate`
+ * listener pops the stack's top layer. Programmatic closes (x button, Escape
+ * via a Modal, reader cancel) remove a layer from the stack without touching
+ * history, so the next Back still closes the current top layer.
+ */
+type RollLayer = 'candidates' | 'sheet' | 'reader'
+
 export interface RollPageState {
   isRolling: boolean
   rolledResult: number | null
@@ -46,6 +59,10 @@ export interface RollPageStateSetters {
   setSelectedThread: (value: RollPoolThread | null) => void
   setIsActionSheetOpen: (value: boolean) => void
   setIsDirectReadOpen: (value: boolean) => void
+  /** Open a Roll layer, pushing one same-URL history entry. */
+  openLayer: (layer: RollLayer) => void
+  /** Close a Roll layer without touching history. */
+  closeLayer: (layer: RollLayer) => void
   setActiveRatingThread: (value: RatingThread | null) => void
   setShowMigrationDialog: (value: boolean) => void
   setThreadToMigrate: (value: RatingThread | null) => void
@@ -68,8 +85,7 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
   const [isDieModalOpen, setIsDieModalOpen] = useState(false)
   const [isSetCurrentIssueOpen, setIsSetCurrentIssueOpen] = useState(false)
   const [selectedThread, setSelectedThread] = useState<RollPoolThread | null>(null)
-  const [isActionSheetOpen, setIsActionSheetOpen] = useState(false)
-  const [isDirectReadOpen, setIsDirectReadOpen] = useState(false)
+  const [openLayers, setOpenLayers] = useState<RollLayer[]>([])
   const [activeRatingThread, setActiveRatingThread] = useState<RatingThread | null>(null)
   const [showMigrationDialog, setShowMigrationDialog] = useState(false)
   const [threadToMigrate, setThreadToMigrate] = useState<RatingThread | null>(null)
@@ -83,6 +99,61 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
   const suppressPendingAutoOpenRef = useRef(false)
   const rollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const rollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Derived: each layer's open state is whether its name sits on the stack.
+  const isActionSheetOpen = openLayers.includes('sheet')
+  const isDirectReadOpen = openLayers.includes('reader')
+
+  function openLayer(layer: RollLayer) {
+    setOpenLayers((prev) => {
+      if (prev.includes(layer)) return prev
+      const next = [...prev.filter((item) => item !== layer)]
+      // The reader takes over the stage: it closes the drawer and sheet.
+      if (layer === 'reader') next.length = 0
+      next.push(layer)
+      history.pushState({ openLayers: next }, '', window.location.href)
+      return next
+    })
+  }
+
+  function closeLayer(layer: RollLayer) {
+    setOpenLayers((prev) => prev.filter((item) => item !== layer))
+  }
+
+  function setIsActionSheetOpen(value: boolean) {
+    value ? openLayer('sheet') : closeLayer('sheet')
+  }
+
+  function setIsDirectReadOpen(value: boolean) {
+    value ? openLayer('reader') : closeLayer('reader')
+  }
+
+  // Browser Back closes the top Roll layer instead of leaving the page while a
+  // layer is open. Each open pushed a history entry, so Back fires popstate and
+  // we pop the current top layer. When the stack is empty Back keeps its normal
+  // meaning (leaving the page).
+  useEffect(() => {
+    const handlePopState = () => {
+      setOpenLayers((prev) => {
+        if (prev.length === 0) return prev
+        return prev.slice(0, -1)
+      })
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  // Escape closes only the top layer. Modals handle their own Escape when they
+  // are topmost; the reader is not a Modal, so close it here when it is open.
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (!openLayers.includes('reader')) return
+      closeLayer('reader')
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [openLayers, closeLayer])
 
   return {
     isRolling,
@@ -109,6 +180,9 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
     setIsActionSheetOpen,
     isDirectReadOpen,
     setIsDirectReadOpen,
+    openLayer,
+    closeLayer,
+    openLayers,
     activeRatingThread,
     setActiveRatingThread,
     showMigrationDialog,

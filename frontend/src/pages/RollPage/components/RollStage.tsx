@@ -24,6 +24,14 @@ interface RollStageProps {
    * supplies it from the session user; zero keeps the canvas unpainted.
    */
   ownerId?: number
+  /**
+   * Controlled Candidates drawer state. When supplied the page owns the drawer
+   * and coordinates it with the sheet and reader layers (#7713); otherwise
+   * RollStage manages the drawer itself (standalone use in tests).
+   */
+  candidatesOpen?: boolean
+  onOpenCandidates?: () => void
+  onCloseCandidates?: () => void
 }
 
 function candidateLabel(thread: RollPoolThread, face: number, card: IssueCard | undefined): string {
