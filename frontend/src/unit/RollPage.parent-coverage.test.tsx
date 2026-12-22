@@ -488,6 +488,9 @@ describe('RollPage parent handlers', () => {
     const snoozeItem = screen.getByRole('button', { name: /^snooze$/i })
     expect(snoozeItem).toBeDisabled()
     expect(snoozeItem).toHaveAttribute('title', SNOOZE_REQUIRES_PENDING_SERIES_REASON)
+    // The sheet stacks on the open Candidates drawer (#7713): close both layers
+    // so the stage controls are reachable again.
+    await user.click(screen.getAllByRole('button', { name: /close modal/i })[0])
     await user.click(screen.getByRole('button', { name: /close modal/i }))
     await user.click(await screen.findByRole('button', { name: /^current die d6$/i }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'd4' }))
