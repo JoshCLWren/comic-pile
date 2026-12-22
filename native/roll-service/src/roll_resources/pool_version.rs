@@ -38,7 +38,7 @@ fn record_pool_version_statement() {
 
 /// Number of pool-version statements recorded on the current test thread.
 #[cfg(test)]
-pub(super) fn pool_version_statements_issued() -> u64 {
+pub(crate) fn pool_version_statements_issued() -> u64 {
     POOL_VERSION_STATEMENTS_ISSUED.with(|count| count.get())
 }
 

@@ -1050,4 +1050,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 #[cfg(test)]
 mod cap_tests;
 #[cfg(test)]
+mod revalidation_tests;
+#[cfg(test)]
 mod tests;

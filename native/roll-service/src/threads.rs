@@ -50,6 +50,9 @@ pub(crate) mod thread_list_pages;
 /// Upcoming-release projection shared by the Queue filter and series rows.
 pub mod thread_upcoming;
 
+#[cfg(test)]
+mod revalidation_tests;
+
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
