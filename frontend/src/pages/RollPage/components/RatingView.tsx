@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { beginReadingOffer, type RollPendingSelection } from '../../../state/rollPendingSelection'
 import type { RatingViewData } from '../useRatingView'
 import {
@@ -73,6 +74,7 @@ export function RatingView({
     ?? data.activeRatingThread?.id
     ?? 'none'
 
+  const [manageSlot, setManageSlot] = useState<HTMLDivElement | null>(null)
   const onBeginReading = !manual && pending?.reading === false && activeRatingThread?.id === pending.threadId
     && (activeRatingThread.issue_id ?? null) === pending.issueId
     ? () => { beginReadingOffer(pending.userId, pending.threadId, pending.issueId) }
@@ -80,6 +82,7 @@ export function RatingView({
   const decision = (
     <DecisionCard
       onBeginReading={onBeginReading}
+      offerManageSlot={setManageSlot}
       embeddedReader={manual && embedded}
       key={`decision-${optionalCardsKey}`}
       activeRatingThread={activeRatingThread}
@@ -127,6 +130,9 @@ export function RatingView({
               onRefreshThread={onRefreshThread}
               rollPending={rollPending}
               offerDetails={Boolean(onBeginReading)}
+              offerManageSlot={manageSlot}
+              onRemoveFromQueue={onCancel}
+              onOpenOverride={onOpenOverride}
             />
           </div>
         )}

@@ -19,6 +19,7 @@ import OverflowMenu, { type OverflowMenuItem } from '../../../components/Overflo
 import { useStopReadingDialog } from '../../../hooks/useStopReadingDialog'
 
 interface DecisionCardProps {
+  offerManageSlot?: (slot: HTMLDivElement | null) => void
   onBeginReading?: () => void
   activeRatingThread: RatingThread | null
   manual?: boolean
@@ -54,6 +55,7 @@ interface DecisionCardProps {
 export function DecisionCard({
   activeRatingThread,
   onBeginReading,
+  offerManageSlot,
   manual = false,
   embeddedReader = false,
   alreadyRead = false,
@@ -269,7 +271,7 @@ export function DecisionCard({
           >
             {manual ? 'Back' : onBeginReading ? 'Cancel' : 'Cancel roll'}
           </button>}
-          {manageItems.length > 0 && (
+          {onBeginReading && offerManageSlot ? <div className="shrink-0" ref={offerManageSlot} /> : manageItems.length > 0 && (
             <OverflowMenu
               label="Manage"
               triggerTestId="roll-manage-menu"
