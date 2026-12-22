@@ -113,7 +113,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(heading).toBeVisible({ timeout: 15000 })
         await expect(heading).toContainText(offer.title, { timeout: 15000 })
         // Still holding every eligibility response: the new result is usable without any of them.
-        await expect(result.locator('#rating-input')).toBeEnabled()
+        await expect(page.getByTestId('read-offer')).toBeEnabled()
         expect(offerCount).toBe(index + 1)
         const elapsed = await page.evaluate((action) =>
           performance.measure(`pool-reveal:${action}`, `pool-gesture:${action}`).duration,
