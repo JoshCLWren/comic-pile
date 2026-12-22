@@ -22,9 +22,9 @@
 use crate::{db, AppState};
 
 mod canonical_schema;
+pub(crate) mod index_path;
 mod migration_order;
 pub mod seeded_user;
-
 use canonical_schema::canonical_schema;
 
 /// Advisory-lock key that serializes the one-time schema load.

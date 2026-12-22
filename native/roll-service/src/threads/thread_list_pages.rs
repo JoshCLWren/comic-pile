@@ -416,3 +416,6 @@ pub(crate) async fn list_stale_page(
         filtered_count: Some(payload.filtered_count),
     }))
 }
+
+#[cfg(test)]
+mod index_path;

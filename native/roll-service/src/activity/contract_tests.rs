@@ -247,3 +247,31 @@ async fn reading_mode_storage_events_never_appear_in_activity() {
         vec!["roll"]
     );
 }
+
+#[tokio::test]
+async fn index_path_activity_feed_avoids_sequential_event_and_thread_scans() {
+    let state = crate::test_support::test_state(1)
+        .await
+        .expect("local test database");
+    let mut conn = crate::db::checkout(&state).await.expect("connection");
+    let filters = ActivityFilters::default();
+    crate::test_support::index_path::assert_index_path(
+        &mut conn,
+        ACTIVITY_PAGE_SQL,
+        &[
+            &1i32,
+            &None::<DateTime<Utc>>,
+            &None::<i32>,
+            &(DEFAULT_LIMIT + 2),
+            &filters.search,
+            &filters.series,
+            &filters.event_type,
+            &filters.date_from,
+            &filters.date_to,
+            &filters.timezone,
+        ],
+        &["events", "threads"],
+    )
+    .await
+    .unwrap();
+}
