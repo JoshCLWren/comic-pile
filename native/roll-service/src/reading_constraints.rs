@@ -235,7 +235,7 @@ impl Snapshot {
                     provenance: p.provenance.clone(),
                 })
                 .collect(),
-            excluded_issue_ids: inputs.excluded_issue_ids.clone(),
+            excluded_issue_ids: crate::blocked_state::blocking_excluded_issue_ids(inputs),
         }
     }
     fn check_references(&self) -> Result<(), ValidationError> {
@@ -860,9 +860,10 @@ impl ValidatedReadingInputs {
             .iter()
             .map(|issue| (issue.id, issue))
             .collect();
+        let excluded = crate::blocked_state::blocking_excluded_issue_ids(&self.inputs);
         let unread = |id: i32| {
             by_id.get(&id).is_some_and(|issue| issue.status == "unread")
-                && !self.inputs.excluded_issue_ids.contains(&id)
+                && !excluded.contains(&id)
                 && !self.cyclic_issue_ids.contains(&id)
         };
         let mut fallback: BTreeMap<i32, (i32, i32)> = BTreeMap::new();
@@ -950,14 +951,13 @@ impl ValidatedReadingInputs {
             // partial analysis, and no full-graph scan runs to fake one.
             return Ok(Vec::new());
         }
+        let excluded = crate::blocked_state::blocking_excluded_issue_ids(&self.inputs);
         let incomplete: HashSet<i32> = self
             .inputs
             .core
             .issues
             .iter()
-            .filter(|issue| {
-                issue.status != "read" && !self.inputs.excluded_issue_ids.contains(&issue.id)
-            })
+            .filter(|issue| issue.status != "read" && !excluded.contains(&issue.id))
             .map(|issue| issue.id)
             .collect();
 
@@ -1012,9 +1012,11 @@ impl ValidatedReadingInputs {
 
             let mut earlier_unread: Vec<i32> = Vec::new();
             let mut hold_unread: Vec<i32> = Vec::new();
-            for entry in list.entries.iter().filter(|entry| {
-                !entry.skipped && !self.inputs.excluded_issue_ids.contains(&entry.issue_id)
-            }) {
+            for entry in list
+                .entries
+                .iter()
+                .filter(|entry| !entry.skipped && !excluded.contains(&entry.issue_id))
+            {
                 if incomplete.contains(&entry.issue_id) {
                     if frontiers.contains(&entry.issue_id)
                         && !self.cyclic_issue_ids.contains(&entry.issue_id)
@@ -1308,7 +1310,6 @@ mod tests {
         // Collection exclusions never return excluded issues.
         assert_eq!(frontiers(fixture(false, false, true)), vec![13]);
     }
-
     #[test]
     fn execution_capability_checks_cycles_read_and_excluded_nodes_and_unresolved_references() {
         let valid = ValidatedReadingInputs::new(inputs(), &BTreeMap::new())
@@ -1360,7 +1361,6 @@ mod tests {
             Err(ValidationError::InvalidSnapshot { .. })
         ));
     }
-
     #[test]
     fn converted_prerequisites_do_not_enter_canonical_validation() {
         let snapshot = Snapshot {

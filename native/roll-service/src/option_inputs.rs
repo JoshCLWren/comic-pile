@@ -566,11 +566,12 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
             excluded_issues.insert(row.issue_id);
         }
     }
-    let excluded_issue_ids = crate::blocked_state::excluded_issue_ids(
-        &core,
-        &excluded_issues,
-        &excluded_threads,
-    );
+    let excluded_issue_ids = core
+        .issues
+        .iter()
+        .filter(|i| excluded_issues.contains(&i.id) || excluded_threads.contains(&i.thread_id))
+        .map(|i| i.id)
+        .collect();
     unresolved.sort();
     let mut roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>> = BTreeMap::new();
     for hit in snapshot.roll_filter_issue_tag_hits {
