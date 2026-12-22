@@ -22,7 +22,8 @@ pub(super) fn validator(
         "showcase-v1|{build}|{reader}|{zone}|{day}|{}|{}|{version}",
         cursor.seed, cursor.offset
     ));
-    format!("W/\"{digest:x}\"")
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("W/\"{hex}\"")
 }
 
 pub(super) fn headers(etag: &str, seconds_to_midnight: i64) -> Result<HeaderMap, ApiError> {
