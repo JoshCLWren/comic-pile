@@ -9,7 +9,6 @@
 //! snapshot uses, the browser's snooze set and the build. A matching
 //! `If-None-Match` therefore answers 304 after one small statement, and the
 //! eligibility statement never runs.
-use super::RollEligibleIssueIdsResponse;
 use crate::{
     auth::{validate_folded_auth, FoldedAuthRow, VerifiedAccessClaims, FOLDED_AUTH_CTES},
     db, ApiError, AppState,
@@ -19,7 +18,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::HashSet, sync::OnceLock};
 
@@ -83,21 +82,40 @@ fn build_id() -> &'static str {
     })
 }
 
-/// The weak validator for one eligible-ids representation.
-pub(super) fn etag(pool_version: i64, as_of: &str, snoozed: &HashSet<i32>) -> String {
-    let mut snoozed: Vec<i32> = snoozed.iter().copied().collect();
-    snoozed.sort_unstable();
-    let snoozed = snoozed
-        .iter()
-        .map(i32::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
+/// The weak validator for one representation built from the library version.
+///
+/// `resource` names the representation family, `extra` is the request's
+/// canonical query and cursor key, and the build id keeps a validator from
+/// crossing a deploy that changed the answer for the same data.
+pub(crate) fn etag_with_extra(
+    resource: &str,
+    pool_version: i64,
+    as_of: &str,
+    extra: &str,
+) -> String {
     let digest = Sha256::digest(format!(
-        "roll-pool-v1|{pool_version}|{as_of}|{snoozed}|{}",
+        "{resource}|{pool_version}|{as_of}|{extra}|{}",
         build_id()
     ));
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     format!("W/\"{hex}\"")
+}
+
+/// The browser-owned snooze set as it enters the validator: sorted, so set
+/// iteration order can never rotate the ETag.
+fn snooze_key(snoozed: &HashSet<i32>) -> String {
+    let mut snoozed: Vec<i32> = snoozed.iter().copied().collect();
+    snoozed.sort_unstable();
+    snoozed
+        .iter()
+        .map(i32::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// The weak validator for one eligible-ids representation.
+pub(super) fn etag(pool_version: i64, as_of: &str, snoozed: &HashSet<i32>) -> String {
+    etag_with_extra("roll-pool-v1", pool_version, as_of, &snooze_key(snoozed))
 }
 
 /// Mark a response as privately revalidated with the given validator.
@@ -117,13 +135,113 @@ fn set_validator(headers: &mut HeaderMap, etag: &str) -> Result<(), ApiError> {
 }
 
 /// The full 200 answer, carrying the version-derived validator.
-pub(super) fn ok_response(
-    body: RollEligibleIssueIdsResponse,
-    etag: &str,
-) -> Result<Response, ApiError> {
+pub(crate) fn ok_response<T: Serialize>(body: T, etag: &str) -> Result<Response, ApiError> {
     let mut response = Json(body).into_response();
     set_validator(response.headers_mut(), etag)?;
     Ok(response)
+}
+
+/// A 304 answer carrying the validator that matched.
+pub(crate) fn not_modified_response(etag: &str) -> Result<Response, ApiError> {
+    let mut response = StatusCode::NOT_MODIFIED.into_response();
+    set_validator(response.headers_mut(), etag)?;
+    Ok(response)
+}
+
+/// The outcome of the cheap conditional check shared by version-revalidated
+/// collection reads.
+pub(crate) enum Conditional {
+    /// The validator does not match (or none was sent): render the answer and
+    /// attach this ETag.
+    Proceed(String),
+    /// The browser's validator still matches the reader's library version:
+    /// answer 304 without running the resource query.
+    NotModified(Response),
+}
+
+fn decide(request_headers: &HeaderMap, etag: String) -> Result<Conditional, ApiError> {
+    if crate::http_cache::matches_validator(request_headers, &etag) {
+        return Ok(Conditional::NotModified(not_modified_response(&etag)?));
+    }
+    Ok(Conditional::Proceed(etag))
+}
+
+/// Cheap conditional check for a handler that already holds verified claims.
+///
+/// Runs one small statement that folds credential validation, the reader's
+/// library version and the snapshot date. Every writer of a table these reads
+/// depend on bumps the version, so a matching `If-None-Match` answers 304
+/// without running the resource query (#7501, #7634).
+pub(crate) async fn conditional(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    request_headers: &HeaderMap,
+    resource: &str,
+    extra: &str,
+) -> Result<Conditional, ApiError> {
+    let expected_epoch = claims.expected_epoch()?;
+    let username = claims.username().to_string();
+    let jti = claims.jti().to_string();
+    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
+        [&username, &jti, &expected_epoch];
+    let connection = db::checkout(state).await?;
+    #[cfg(test)]
+    record_pool_version_statement();
+    let row = db::query_one_optional(state, connection, version_statement(), &bindings)
+        .await?
+        .ok_or_else(super::invalid_projection)?;
+    let encoded: String = row.try_get(0).map_err(db::query_error)?;
+    let payload: VersionPayload = serde_json::from_str(&encoded).map_err(|error| {
+        tracing::error!(%error, "Invalid native library version projection");
+        super::invalid_projection()
+    })?;
+    validate_folded_auth(claims, payload.auth.as_ref())?;
+    let (Some(pool_version), Some(as_of)) = (payload.pool_version, payload.as_of) else {
+        return Err(super::invalid_projection());
+    };
+    decide(
+        request_headers,
+        etag_with_extra(resource, pool_version, &as_of, extra),
+    )
+}
+
+/// One statement for the library version and date of an already
+/// authenticated owner.
+fn user_version_statement() -> &'static str {
+    static SQL: OnceLock<String> = OnceLock::new();
+    SQL.get_or_init(|| {
+        format!(
+            "SELECT COALESCE((SELECT version FROM roll_pool_versions WHERE user_id = $1), 0) \
+             + COALESCE((SELECT version FROM roll_pool_catalog_version), 0), {AS_OF_SQL}"
+        )
+    })
+}
+
+/// Cheap conditional check when the handler already authenticated the owner.
+pub(crate) async fn conditional_for_user(
+    state: &AppState,
+    user_id: i32,
+    request_headers: &HeaderMap,
+    resource: &str,
+    extra: &str,
+) -> Result<Conditional, ApiError> {
+    let connection = db::checkout(state).await?;
+    #[cfg(test)]
+    record_pool_version_statement();
+    let row = db::query_one_optional(
+        state,
+        connection,
+        user_version_statement(),
+        &[&user_id],
+    )
+    .await?
+    .ok_or_else(super::invalid_projection)?;
+    let pool_version: i64 = row.try_get(0).map_err(db::query_error)?;
+    let as_of: String = row.try_get(1).map_err(db::query_error)?;
+    decide(
+        request_headers,
+        etag_with_extra(resource, pool_version, &as_of, extra),
+    )
 }
 
 #[derive(Debug, Deserialize)]
@@ -160,33 +278,18 @@ pub(super) async fn not_modified(
     if !request_headers.contains_key(header::IF_NONE_MATCH) {
         return Ok(None);
     }
-    let expected_epoch = claims.expected_epoch()?;
-    let username = claims.username().to_string();
-    let jti = claims.jti().to_string();
-    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
-        [&username, &jti, &expected_epoch];
-    let connection = db::checkout(state).await?;
-    #[cfg(test)]
-    record_pool_version_statement();
-    let row = db::query_one_optional(state, connection, version_statement(), &bindings)
-        .await?
-        .ok_or_else(super::invalid_projection)?;
-    let encoded: String = row.try_get(0).map_err(db::query_error)?;
-    let payload: VersionPayload = serde_json::from_str(&encoded).map_err(|error| {
-        tracing::error!(%error, "Invalid native Roll pool version projection");
-        super::invalid_projection()
-    })?;
-    validate_folded_auth(claims, payload.auth.as_ref())?;
-    let (Some(pool_version), Some(as_of)) = (payload.pool_version, payload.as_of) else {
-        return Err(super::invalid_projection());
-    };
-    let etag = etag(pool_version, &as_of, snoozed);
-    if !crate::http_cache::matches_validator(request_headers, &etag) {
-        return Ok(None);
+    match conditional(
+        state,
+        claims,
+        request_headers,
+        "roll-pool-v1",
+        &snooze_key(snoozed),
+    )
+    .await?
+    {
+        Conditional::NotModified(response) => Ok(Some(response)),
+        Conditional::Proceed(_) => Ok(None),
     }
-    let mut response = StatusCode::NOT_MODIFIED.into_response();
-    set_validator(response.headers_mut(), &etag)?;
-    Ok(Some(response))
 }
 
 #[cfg(test)]

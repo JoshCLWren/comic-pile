@@ -22,11 +22,14 @@ use axum::http::StatusCode;
 use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs, reading_eligibility,
+    roll_resources::pool_version,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
     ApiError, AppState,
 };
 use axum::{
     extract::{Query, State},
+    http::HeaderMap,
+    response::Response,
     Json,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -50,6 +53,25 @@ pub mod thread_upcoming;
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(test)]
+thread_local! {
+    /// Test-local count of list page statements, so parallel tests do not see
+    /// each other's reads when they assert a 304 skipped the page query.
+    static LIST_STATEMENTS_ISSUED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Record one list page statement on the current test thread.
+#[cfg(test)]
+fn record_list_statement() {
+    LIST_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
+}
+
+/// Number of list page statements recorded on the current test thread.
+#[cfg(test)]
+pub(crate) fn list_statements_issued() -> u64 {
+    LIST_STATEMENTS_ISSUED.with(|count| count.get())
+}
 
 const DEFAULT_PAGE_SIZE: i64 = 50;
 /// Authoritative active-queue page-size ceiling. The handler, its error
