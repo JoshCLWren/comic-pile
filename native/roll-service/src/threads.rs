@@ -530,7 +530,7 @@ pub async fn list_threads(
             let projection = ReadingProjection::build(&validated)?;
             let preauthenticated = Some(user.id());
 
-            let (_auth, active_count, filtered_count, list_names, rows, removed) = query_page(
+            let (_auth, active_count, filtered_count, removed, list_names, rows) = query_page(
                 &state,
                 &claims,
                 preauthenticated,
