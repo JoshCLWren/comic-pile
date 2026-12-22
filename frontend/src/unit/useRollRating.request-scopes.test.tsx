@@ -1,156 +1,41 @@
-import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, waitFor } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RateMutationOutcome } from '../hooks/useRate'
-import { useRollRating } from '../pages/RollPage/useRollRating'
 import api from '../services/api'
 import {
   installNetworkLedger,
   type LedgerResponse,
   type NetworkLedger,
 } from '../test/network-budget/requestLedger'
-import type { RollPageState, RollPageStateSetters } from '../pages/RollPage/useRollPageState'
-import type { RatingThread, ThreadMetadata } from '../pages/RollPage/types'
+import { readRollPendingSelection, writeRollPendingSelection } from '../state/rollPendingSelection'
 import {
-  readRollPendingSelection,
-  useRollPendingSelectionController,
-  writeRollPendingSelection,
-  type RollPendingSelectionController,
-} from '../state/rollPendingSelection'
-import { affinityInsufficientHistory } from './affinityFixtures'
+  ACTIVE_THREAD,
+  THREAD_METADATA,
+  mockRateMutation,
+  mockRefetchBootstrap,
+  renderUseRollRating,
+} from './testUtils/rollRatingHarness'
 
 const READING_ORDERS = '/api/v2/threads/1/readingOrders'
 const CONNECTIONS = '/api/v2/threads/1/connections'
-const AFFINITY = '/api/v2/issues/100/affinity'
 const originalAdapter = api.defaults.adapter
 
 let ledger: NetworkLedger
 let readingOrdersReply: LedgerResponse
 let connectionsReply: LedgerResponse
-let affinityReply: LedgerResponse | Promise<LedgerResponse>
 
 function sent(path: string): number {
   return ledger.requests().filter((request) => request.path === path).length
-}
-
-const ACTIVE_THREAD: RatingThread = {
-  id: 1,
-  title: 'Saga',
-  issues_remaining: 5,
-  total_issues: 10,
-  queue_position: 0,
-  issue_id: 100,
-}
-
-const THREAD_METADATA: ThreadMetadata = {
-  title: 'Test Thread',
-  id: 1,
-  thread_id: 1,
-  issues_remaining: 5,
-  queue_position: 1,
-}
-
-function createWrapper() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return function Wrapper({ children }: { children: React.ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  }
-}
-
-function mockState(overrides: Partial<RollPageState & RollPageStateSetters> = {}): RollPageState & RollPageStateSetters {
-  return {
-    isRolling: false,
-    rolledResult: null,
-    selectedThreadId: null,
-    isOverrideOpen: false,
-    overrideThreadId: '',
-    overrideErrorMessage: '',
-    snoozedExpanded: false,
-    isDieModalOpen: false,
-    isSetCurrentIssueOpen: false,
-    selectedThread: null,
-    isActionSheetOpen: false,
-    isDirectReadOpen: false,
-    activeRatingThread: null,
-    showMigrationDialog: false,
-    threadToMigrate: null,
-    showSimpleMigration: false,
-    isRatingView: false,
-    isShuffleOpen: false,
-    shuffleError: '',
-    rating: 3.0,
-    errorMessage: '',
-    suppressPendingAutoOpenRef: { current: false },
-    rollIntervalRef: { current: null },
-    rollTimeoutRef: { current: null },
-    setIsRolling: vi.fn(),
-    setRolledResult: vi.fn(),
-    setSelectedThreadId: vi.fn(),
-    setIsOverrideOpen: vi.fn(),
-    setOverrideThreadId: vi.fn(),
-    setOverrideErrorMessage: vi.fn(),
-    setSnoozedExpanded: vi.fn(),
-    setIsDieModalOpen: vi.fn(),
-    setIsSetCurrentIssueOpen: vi.fn(),
-    setSelectedThread: vi.fn(),
-    setIsActionSheetOpen: vi.fn(),
-    setIsDirectReadOpen: vi.fn(),
-    setActiveRatingThread: vi.fn(),
-    setShowMigrationDialog: vi.fn(),
-    setThreadToMigrate: vi.fn(),
-    setShowSimpleMigration: vi.fn(),
-    setIsRatingView: vi.fn(),
-    setIsShuffleOpen: vi.fn(),
-    setShuffleError: vi.fn(),
-    setRating: vi.fn(),
-    setErrorMessage: vi.fn(),
-    ...overrides,
-  }
-}
-
-const mockRateMutation = { mutate: vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null }), isPending: false }
-const mockRefetchBootstrap = vi.fn().mockResolvedValue(undefined)
-
-function renderUseRollRating(
-  stateOverrides: Partial<RollPageState & RollPageStateSetters> = {},
-  paramsOverrides: Partial<Parameters<typeof useRollRating>[0]> = {},
-) {
-  const state = mockState({ activeRatingThread: ACTIVE_THREAD, ...stateOverrides })
-  let controller: RollPendingSelectionController | null = null
-  const { result, rerender } = renderHook(
-    () => {
-      controller = useRollPendingSelectionController(1)
-      return useRollRating({
-        state,
-        rateMutation: mockRateMutation,
-        refetchRollPool: mockRefetchBootstrap,
-        pendingSelection: controller,
-        ...paramsOverrides,
-      })
-    },
-    { wrapper: createWrapper() },
-  )
-  return {
-    result,
-    state,
-    rerender,
-    getController: () => {
-      if (!controller) throw new Error('pending-selection controller was not captured')
-      return controller
-    },
-  }
 }
 
 beforeEach(() => {
   localStorage.clear()
   readingOrdersReply = { data: { reading_orders: [] } }
   connectionsReply = { data: { thread_id: ACTIVE_THREAD.id, connected_threads: [] } }
-  affinityReply = { data: affinityInsufficientHistory(100) }
   ledger = installNetworkLedger(api, {
     handlers: {
       [`GET ${READING_ORDERS}`]: () => readingOrdersReply,
       [`GET ${CONNECTIONS}`]: () => connectionsReply,
-      [`GET ${AFFINITY}`]: () => affinityReply,
     },
   })
 })
@@ -361,91 +246,6 @@ it('migration completion refreshes Roll state and keeps the offered rating targe
   expect(mockRateMutation.mutate).not.toHaveBeenCalled()
   expect(sent(READING_ORDERS)).toBe(0)
   expect(sent(CONNECTIONS)).toBe(0)
-})
-
-describe('rating starts at the prediction (#7751)', () => {
-  it('entering a fresh rating session starts at the 3.5 floor', async () => {
-    const { result, state } = renderUseRollRating({ rating: 5 })
-
-    await act(async () => {
-      await result.current.enterRatingView(ACTIVE_THREAD.id, null, THREAD_METADATA)
-    })
-
-    expect(state.setRating).toHaveBeenCalledWith(3.5)
-  })
-
-  it('a slow prediction leaves the 3.5 floor usable while it is in flight', async () => {
-    let release!: (reply: LedgerResponse) => void
-    affinityReply = new Promise<LedgerResponse>((resolve) => { release = resolve })
-    mockRateMutation.mutate.mockClear()
-    const { result } = renderUseRollRating({ isRatingView: true, rating: 3.5 })
-
-    await waitFor(() => expect(sent(AFFINITY)).toBe(1))
-    expect(result.current.prediction).toBeUndefined()
-    expect(result.current.predictionIsPending).toBe(true)
-    expect(result.current.predictedRating).toBeNull()
-
-    // The reader can save the floor while the prediction is still slow.
-    await act(async () => { await result.current.handleSubmitRating(false) })
-    expect(mockRateMutation.mutate).toHaveBeenCalledWith(expect.objectContaining({ rating: 3.5 }))
-
-    await act(async () => {
-      release({ data: affinityInsufficientHistory(100) })
-      await Promise.resolve()
-    })
-  })
-
-  it('a prediction that resolves before a pick replaces the floor', async () => {
-    let release!: (reply: LedgerResponse) => void
-    affinityReply = new Promise<LedgerResponse>((resolve) => { release = resolve })
-    const { result, state } = renderUseRollRating({ isRatingView: true, rating: 3.5 })
-
-    await waitFor(() => expect(sent(AFFINITY)).toBe(1))
-    await act(async () => {
-      release({ data: { ...affinityInsufficientHistory(100), status: 'ready', estimate: 4.36 } })
-      await Promise.resolve()
-    })
-
-    await waitFor(() => expect(result.current.predictedRating).toBe(4.5))
-    expect(state.setRating).toHaveBeenCalledWith(4.5)
-  })
-
-  it('a late prediction never overwrites a value the reader already picked', async () => {
-    let release!: (reply: LedgerResponse) => void
-    affinityReply = new Promise<LedgerResponse>((resolve) => { release = resolve })
-    const { result, state } = renderUseRollRating({ isRatingView: true, rating: 3.5 })
-
-    await waitFor(() => expect(sent(AFFINITY)).toBe(1))
-    act(() => { result.current.updateRatingUI('2.0') })
-    expect(state.setRating).toHaveBeenLastCalledWith(2)
-
-    await act(async () => {
-      release({ data: { ...affinityInsufficientHistory(100), status: 'ready', estimate: 4.36 } })
-      await Promise.resolve()
-    })
-    await waitFor(() => expect(result.current.predictedRating).toBe(4.5))
-
-    expect(state.setRating).not.toHaveBeenCalledWith(4.5)
-    expect(state.setRating).toHaveBeenLastCalledWith(2)
-  })
-
-  it('a failed prediction keeps the floor', async () => {
-    affinityReply = { status: 503, data: { detail: 'affinity unavailable' } }
-    const { result, state } = renderUseRollRating({ isRatingView: true, rating: 3.5 })
-
-    await waitFor(() => expect(result.current.predictionIsError).toBe(true))
-    expect(result.current.predictedRating).toBeNull()
-    expect(state.setRating).not.toHaveBeenCalled()
-  })
-
-  it('an insufficient prediction keeps the floor', async () => {
-    affinityReply = { data: affinityInsufficientHistory(100) }
-    const { result, state } = renderUseRollRating({ isRatingView: true, rating: 3.5 })
-
-    await waitFor(() => expect(result.current.prediction).toBeDefined())
-    expect(result.current.predictedRating).toBeNull()
-    expect(state.setRating).not.toHaveBeenCalled()
-  })
 })
 
 describe('rating submission guards', () => {
