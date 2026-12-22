@@ -26,6 +26,6 @@ export function predictedRating(
 ): number | null {
   if (prediction?.status !== 'ready') return null
   const estimate = prediction.estimate
-  if (typeof estimate !== 'number' || !Number.isFinite(estimate)) return null
+  if (!Number.isFinite(estimate)) return null
   return roundToRatingStep(estimate)
 }
