@@ -120,7 +120,7 @@ export function ThreadPool({
   filteredOutAction,
   actionFaceCount = 0,
   ownerId = 0,
-  candidatesOpen = false,
+  candidatesOpen,
   onOpenCandidates,
   onCloseCandidates,
 }: ThreadPoolProps) {
