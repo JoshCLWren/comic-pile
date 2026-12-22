@@ -208,6 +208,17 @@ describe('RatingView action panel (issue #1406)', () => {
     expect(cancel.className).not.toContain('rose')
   })
 
+  it.each([
+    [4.5, 6, 4, 'Moves this series to the front of the queue. Your next die gets smaller.'],
+    [2, 6, 8, 'Moves this series beyond the next roll range. Your next die gets bigger.'],
+    [2, 20, 20, 'Moves this series beyond the next roll range. Your next die stays the same size.'],
+  ] as const)('describes the exact rated issue and next roll for a %s rating', (value, current, predicted, consequence) => {
+    render(ratingView({ rating: value, currentDie: current, predictedDie: predicted }))
+    expect(screen.getByRole('slider')).toHaveAccessibleDescription(expect.stringContaining(
+      `Rate Saga #3 to finish. ${consequence}`,
+    ))
+  })
+
   it('shows dN → dM die consequence', () => {
     render(ratingView({ currentDie: 6, predictedDie: 4 }))
     expect(screen.getByText('d6 → d4')).toBeInTheDocument()
