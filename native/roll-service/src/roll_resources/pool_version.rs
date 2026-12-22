@@ -100,8 +100,63 @@ pub(super) fn etag(pool_version: i64, as_of: &str, snoozed: &HashSet<i32>) -> St
     format!("W/\"{hex}\"")
 }
 
+/// The weak validator for one threads or reading-graph representation. The
+/// `params` string canonically encodes the request's query parameters and
+/// page cursor, so any change to the query shape or page produces a new
+/// validator without loading data.
+pub(super) fn etag_with_params(pool_version: i64, as_of: &str, params: &str) -> String {
+    let digest = Sha256::digest(format!(
+        "roll-pool-v1|{pool_version}|{as_of}|{params}|{}",
+        build_id()
+    ));
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("W/\"{hex}\"")
+}
+
+/// Outcome of the cheap version check: either a 304 response to return
+/// immediately, or the fresh pool version and as-of date for stamping the 200
+/// response with the same validator (#7501 pattern).
+#[derive(Debug)]
+pub(crate) enum VersionCheck {
+    /// The browser's validator still matches: return this 304 response.
+    NotModified(Response),
+    /// The full read must run: use `(pool_version, as_of)` to stamp the 200
+    /// response with the same validator.
+    Fresh(i64, String),
+}
+
+/// Run the folded-auth + pool-version statement once, returning the reader's
+/// pool version and the as-of date. The credential is validated here, so a
+/// revoked or unknown token fails before any 304 or 200.
+pub(super) async fn pool_version_and_as_of(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+) -> Result<(i64, String), ApiError> {
+    let expected_epoch = claims.expected_epoch()?;
+    let username = claims.username().to_string();
+    let jti = claims.jti().to_string();
+    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
+        [&username, &jti, &expected_epoch];
+    let connection = db::checkout(state).await?;
+    #[cfg(test)]
+    record_pool_version_statement();
+    let row = db::query_one_optional(state, connection, version_statement(), &bindings)
+        .await?
+        .ok_or_else(super::invalid_projection)?;
+    let encoded: String = row.try_get(0).map_err(db::query_error)?;
+    let payload: VersionPayload = serde_json::from_str(&encoded).map_err(|error| {
+        tracing::error!(%error, "Invalid native Roll pool version projection");
+        super::invalid_projection()
+    })?;
+    validate_folded_auth(claims, payload.auth.as_ref())?;
+    let (Some(pool_version), Some(as_of)) = (payload.pool_version, payload.as_of) else {
+        return Err(super::invalid_projection());
+    };
+    Ok((pool_version, as_of))
+}
+
 /// Mark a response as privately revalidated with the given validator.
-fn set_validator(headers: &mut HeaderMap, etag: &str) -> Result<(), ApiError> {
+pub(super) fn set_validator(headers: &mut HeaderMap, etag: &str) -> Result<(), ApiError> {
     let value = HeaderValue::from_str(etag)
         .map_err(|_| ApiError::Internal("Invalid Roll pool validator".to_string()))?;
     headers.insert(header::ETAG, value);
