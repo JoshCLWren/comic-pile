@@ -1,5 +1,17 @@
 use super::*;
 
+// Both helpers exist only for this commit path, so they are declared here
+// rather than in the parent module's already-capped declaration block.
+#[path = "commit_receipt.rs"]
+mod commit_receipt;
+#[path = "source_link_decisions.rs"]
+mod source_link_decisions;
+
+use commit_receipt::{replay_cbl_adoption_receipt, store_cbl_adoption_receipt};
+use source_link_decisions::{
+    commit_source_link, parse_json_text, SourceLinkCommit, SourceLinkWriteError,
+};
+
 pub(super) async fn do_cbl_adoption_commit(
     state: &Arc<AppState>,
     auth: AuthenticatedUser,

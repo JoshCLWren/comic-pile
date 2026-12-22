@@ -58,7 +58,6 @@ mod guard_state;
 mod plan_entries;
 mod title_match;
 mod commit_request;
-mod commit_receipt;
 mod commit_tx;
 mod reconcile;
 mod fallback_batched;
@@ -81,7 +80,6 @@ use self::guard_state::*;
 use self::plan_entries::*;
 pub use self::title_match::*;
 pub use self::commit_request::*;
-use self::commit_receipt::*;
 use self::commit_tx::*;
 pub use self::reconcile::*;
 pub use self::fallback_batched::*;
@@ -90,9 +88,7 @@ pub use self::owned_fallback::*;
 
 mod adoption_provenance;
 mod batch;
-mod source_link_decisions;
 use batch::materialize_adoption_entries_tx;
-use source_link_decisions::*;
 
 fn guard_fact_for_thread(
     entry: &serde_json::Map<String, JsonValue>,
