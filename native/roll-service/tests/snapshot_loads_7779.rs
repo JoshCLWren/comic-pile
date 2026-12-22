@@ -49,11 +49,11 @@ async fn mark_read_and_rate_each_load_one_snapshot() {
     let library = Library::start().await;
     let conn = library.state().pool.get().await.unwrap();
     let ids: Vec<i32> = conn.query(
-        "SELECT next_unread_issue_id FROM threads WHERE user_id=$1 ORDER BY queue_position LIMIT 3",
+        "SELECT next_unread_issue_id FROM threads WHERE user_id=$1 ORDER BY queue_position LIMIT 2",
         &[&library.user_id()],
     ).await.unwrap().iter().map(|r| r.get(0)).collect();
-    let [marked, rated, prerequisite] = ids[..] else {
-        panic!("three fixture issues")
+    let [marked, rated] = ids[..] else {
+        panic!("two fixture issues")
     };
     let mark = format!("/api/v2/issues/{marked}/read-markers");
     let response = library.send(library.request("POST", &mark, None)).await;
@@ -93,6 +93,13 @@ async fn mark_read_and_rate_each_load_one_snapshot() {
     .await
     .unwrap();
     conn.execute("UPDATE threads SET status='completed', issues_remaining=0, next_unread_issue_id=NULL WHERE id=$1", &[&thread]).await.unwrap();
+    // Use #2 of the first series, outside the list of #1s. Taking a later
+    // list entry as prerequisite would add a backward edge to a strict list
+    // and test historical-cycle containment instead of a healthy blocker.
+    let prerequisite: i32 = conn.query_one(
+        "SELECT i.id FROM issues i JOIN issues first ON first.thread_id=i.thread_id WHERE first.id=$1 AND i.position=2 AND i.status='unread'",
+        &[&marked],
+    ).await.unwrap().get(0);
     conn.execute("INSERT INTO dependencies (created_at,source_issue_id,target_issue_id,origin) VALUES (NOW(),$1,$2,'reader')", &[&prerequisite,&rated]).await.unwrap();
     let reopen = serde_json::json!({"status":"unread", "rating":1.5, "source":"roll_offer", "idempotency_key":"7780-reactivate"});
     let response = library
