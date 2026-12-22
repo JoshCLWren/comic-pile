@@ -108,9 +108,9 @@ pub(crate) async fn graph_preflight(
 ) -> Result<(), ApiError> {
     let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
     let names = names(&inputs);
-    let validated = ValidatedReadingInputs::new_for_order(inputs.clone(), &names, requested_order)
+    ValidatedReadingInputs::new_for_order(inputs.clone(), &names, requested_order)
         .map_err(|error| crate::reading_graph::cycle_conflict(error, &inputs))?;
-    crate::issue_service::refresh_blocked_from(tx, user.id(), &validated).await
+    Ok(())
 }
 
 pub(crate) async fn lock_reader(tx: &Transaction<'_>, user_id: i32) -> Result<(), ApiError> {

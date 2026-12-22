@@ -76,60 +76,36 @@ pub(super) fn normalize_manual_role(role: &str) -> Option<String> {
     })
 }
 
-/// Load the reader-owned `thread_manual_credits` rows, per thread, in
-/// `position` order. Soft-deleted threads never reach this read; ownership is
-/// enforced through `threads.user_id`.
-pub(super) async fn load_manual_credit_rows<C>(
-    connection: &C,
-    user_id: i32,
-    thread_ids: Option<&[i64]>,
-) -> Result<HashMap<i64, Vec<(String, Option<String>)>>, ApiError>
-where
-    C: tokio_postgres::GenericClient + Sync,
-{
-    let rows = connection
-        .query(
-            "SELECT mc.thread_id::bigint, mc.name, mc.role
-             FROM public.thread_manual_credits mc
-             JOIN public.threads t ON t.id = mc.thread_id
-             WHERE t.user_id = $1
-                   AND ($2::bigint[] IS NULL OR mc.thread_id = ANY($2::bigint[]))
-             ORDER BY mc.thread_id, mc.\"position\"",
-            &[&user_id, &thread_ids.map(<[i64]>::to_vec)],
-        )
-        .await
-        .map_err(query_error)?;
-    let mut by_thread: HashMap<i64, Vec<(String, Option<String>)>> = HashMap::new();
-    for row in rows {
-        by_thread
-            .entry(row.get(0))
-            .or_default()
-            .push((row.get(1), row.get(2)));
-    }
-    Ok(by_thread)
-}
-
-/// Rebuild creator credits from one thread's position-ordered rows. Consecutive
-/// rows with the same name form one credit (its roles in position order); a
-/// `NULL` role is a credit with no role.
-pub(super) fn extract_manual_credits(rows: &[(String, Option<String>)]) -> Vec<CreatorCredit> {
+pub(super) fn extract_manual_credits(raw: Option<&str>) -> Vec<CreatorCredit> {
+    let Some(text) = raw else {
+        return vec![];
+    };
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) else {
+        return vec![];
+    };
     let mut out: Vec<CreatorCredit> = Vec::new();
     let mut seen: HashSet<(i64, Vec<String>)> = HashSet::new();
-    let mut index = 0;
-    while index < rows.len() {
-        let raw_name = rows[index].0.as_str();
-        let mut roles_raw: Vec<String> = Vec::new();
-        while index < rows.len() && rows[index].0 == raw_name {
-            if let Some(role) = &rows[index].1 {
-                roles_raw.push(role.clone());
-            }
-            index += 1;
-        }
-        let name = raw_name.trim();
-        if name.is_empty() {
+    for item in items {
+        let Some(obj) = item.as_object() else {
             continue;
-        }
+        };
+        let Some(name) = obj
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+        else {
+            continue;
+        };
         let normalized_name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        let roles_raw: Vec<String> = match obj.get("roles") {
+            Some(Value::Array(a)) => a
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect(),
+            Some(Value::String(s)) => s.split(',').map(str::to_string).collect(),
+            _ => vec![],
+        };
         let mut roles: BTreeSet<String> = BTreeSet::new();
         for role in roles_raw {
             if let Some(normalized) = normalize_manual_role(&role) {
@@ -172,6 +148,12 @@ pub(super) const CV_CREDIT_VALID: &str = r#"jsonb_typeof(c) = 'object'
     AND ((jsonb_typeof(c->'id') = 'number' AND c->>'id' ~ '^-?[0-9]{1,18}$')
          OR (jsonb_typeof(c->'id') = 'string' AND c->>'id' ~ '^[0-9]{1,18}$'))"#;
 
+/// SQL predicate mirroring `extract_manual_credits` validity (object with a
+/// non-blank string name).
+pub(super) const MANUAL_CREDIT_VALID: &str = r#"jsonb_typeof(c) = 'object'
+    AND jsonb_typeof(c->'name') = 'string'
+    AND btrim(c->>'name', E' \t\r\n') <> ''"#;
+
 /// Thread ids that may carry credits for `creator_ids`: threads with a
 /// confirmed ComicVine credit for one of them (filtered in SQL) plus threads
 /// whose manual credits resolve to one of them.
@@ -207,21 +189,19 @@ pub(super) async fn candidate_threads(
     let wanted_set: HashSet<i64> = creator_ids.iter().copied().collect();
     for row in connection
         .query(
-            "SELECT DISTINCT t.id::bigint, mc.name
-             FROM public.thread_manual_credits mc
-             JOIN public.threads t ON t.id = mc.thread_id
-             WHERE t.user_id = $1",
+            "SELECT id::bigint, manual_creator_credits::text FROM threads
+             WHERE user_id = $1 AND jsonb_typeof(manual_creator_credits::jsonb) = 'array'
+                   AND jsonb_array_length(manual_creator_credits::jsonb) > 0",
             &[&user_id],
         )
         .await
         .map_err(query_error)?
     {
-        let name: String = row.get(1);
-        let normalized_name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-        if normalized_name.is_empty() {
-            continue;
-        }
-        if wanted_set.contains(&manual_creator_id(&normalized_name)) {
+        let text: Option<String> = row.try_get(1).map_err(query_error)?;
+        if extract_manual_credits(text.as_deref())
+            .iter()
+            .any(|credit| wanted_set.contains(&credit.external_id))
+        {
             threads.insert(row.get(0));
         }
     }
