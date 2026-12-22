@@ -407,7 +407,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 28 | `recommendation_contexts.candidate_factors` | json | Payload | No relational reader found |
 | 29 | `release_sync_runs.failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
-| 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:589-606`) |
+| 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:601-686`); dual-written beside the typed `release_provenance` tables (#7645) until the drop issue (#7656-7662) |
 | 32 | `sessions.snoozed_thread_ids` | json | **Violation** | Thread-id list parsed into `Vec<i32>` (`roll_resources.rs:298`; `roll_offer.rs:43,297`) - #7595 |
 | 33 | `snapshots.session_state` | json | Borderline | Undo restore payload (`undo_apply.rs:372-401`) |
 | 34 | `snapshots.thread_states` | json | Borderline | Undo restore keyed by thread id (`native/roll-service/src/undo_apply/sessionless.rs:20-101`) |

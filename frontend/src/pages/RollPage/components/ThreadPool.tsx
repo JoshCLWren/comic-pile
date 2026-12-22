@@ -347,15 +347,16 @@ export function ThreadPool({
         ) : board}
       </div>}
 
+      {!isRatingView && snoozedTotal === 0 && <div aria-hidden="true" className="roll-snooze-shelf" />}
       {snoozedThreads && snoozedTotal > 0 && !isRatingView && (
-        /* relative z-10: the disclosure stays the topmost hit target even if
+        /* The disclosure stays the topmost hit target even if
            stage content overflows toward it in a squeezed pool (#6931). */
-        <div className="relative z-10 mt-4 md:mt-8">
+        <div className="roll-snooze-shelf">
           <button
             type="button"
             onClick={onToggleSnoozed}
             aria-expanded={snoozedExpanded}
-            className="w-full px-4 py-2 bg-[var(--theme-bg-panel)]/5 border border-[var(--theme-border)]/10 rounded-xl flex items-center gap-2 hover:bg-[var(--theme-bg-hover)] transition-colors"
+            className="h-full w-full px-4 py-2 bg-[var(--theme-bg-panel)]/5 border border-[var(--theme-border)]/10 rounded-xl flex items-center gap-2 hover:bg-[var(--theme-bg-hover)] transition-colors"
           >
             <ChevronRightIcon
               className={`h-4 w-4 shrink-0 text-[var(--theme-text-muted)] transition-transform ${snoozedExpanded ? 'rotate-90' : ''}`}
@@ -366,7 +367,7 @@ export function ThreadPool({
             </span>
           </button>
           {snoozedExpanded && (
-            <div className="mt-2 space-y-1">
+            <div className="roll-snooze-list space-y-1">
               {snoozedThreads.map((thread) => (
                 <div
                   key={thread.id}

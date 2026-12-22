@@ -312,9 +312,10 @@ describe('Roll Again result screen issue binding (#7519)', () => {
       expect(screen.getByTestId('rating-view-top')).toHaveTextContent('COMICVINE #99003'),
     )
 
-    // The new result starts unpicked (a fresh rating session) and Save only
-    // becomes usable after choosing a value; it then writes B's exact issue.
-    expect(screen.getByTestId('save-and-continue')).toBeDisabled()
+    // The new result starts a fresh rating session at the prediction floor
+    // (#7751): Save is already usable, but nothing has been written yet.
+    expect(screen.getByTestId('save-and-continue')).toBeEnabled()
+    expect(rateWrites).toEqual([])
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.0' } })
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeEnabled())
     fireEvent.click(screen.getByTestId('save-and-continue'))
