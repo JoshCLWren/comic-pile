@@ -42,7 +42,7 @@ Reads (the browser calls these again after each action):
 | Route family | Function | Loads per request |
 |---|---|---|
 | Roll eligible ids | `roll_resources::eligible_issue_ids` | 1 |
-| Roll offer | `roll_offer::offer`, `unsnooze` | 1 (compact, inside the write transaction, #7814) |
+| Roll offer | `roll_offer::offer`, `unsnooze` | 1 (compact, inside the write transaction, #7814); 2 when nothing can be rolled because of a reading loop, to name its lists |
 | Queue pages | `queue::eligible_thread_ids`, `safe_position_rank` | 1 |
 | Thread list and detail | `threads::list_threads`, `get_thread_detail`, `thread_list_pages::list_stale_page` | 1 |
 | Thread ordering details | `thread_ordering::blocking_details` | 1 |

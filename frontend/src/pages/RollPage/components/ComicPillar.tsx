@@ -66,7 +66,7 @@ export function ComicPillar({
   const totalIssues = activeRatingThread?.total_issues ?? null
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
   const progress = getProgressPercentage(activeRatingThread)
-  const { metadata } = useComicVineIssueIntelligence(issueId)
+  const { metadata, isLoading: metadataPending } = useComicVineIssueIntelligence(issueId)
   // The offer's result view fills the screen until the issue's own reads
   // answer, so a slow or hung read never leaves it half drawn (#7511).
   const resultView = useRollResultView(issueId)
@@ -242,6 +242,8 @@ export function ComicPillar({
             reason={offerDetails ? null : activeRatingThread?.explanation ?? resultView?.reason ?? null}
             showMetadata={!offerDetails && metadata == null}
             showTags={effectiveTags.data == null}
+            metadataPending={issueId != null && metadataPending}
+            tagsPending={issueId != null && effectiveTags.isPending}
           />
 
           {/* Mapping is a first-class visible action (#4450), not overflow-only.

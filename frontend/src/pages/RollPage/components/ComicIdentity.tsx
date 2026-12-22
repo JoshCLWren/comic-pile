@@ -13,6 +13,7 @@ import { useIssueCards, indexIssueCards } from '../../../hooks/useIssueCards'
 import ImageWithLoading from '../../../components/ImageWithLoading'
 import Modal from '../../../components/Modal'
 import { CreatorRollAnalytics } from './CreatorRollAnalytics'
+import { ComicSummarySkeleton } from './ComicSummarySkeleton'
 import { IssueAffinityPanel } from './IssueAffinityPanel'
 import { useResponsive } from '../../../utils/responsive'
 import { isSafeCoverUrl, isSafeExternalLink } from '../../../utils/coverImageSource'
@@ -450,6 +451,8 @@ export function ComicIdentity({ issueId, coverUrl, showCover = true, showPredict
         </div>
       )}
       {showPrediction && <IssueAffinityPanel issueId={issueId} rollPending={rollPending} />}
+      {/* #7545: reserve the Summary slot while metadata loads. */}
+      {isLoading && !metadata && !isError && <ComicSummarySkeleton isDesktop={isDesktop} />}
       {metadata && !isError && <div className="space-y-3">
         {date && (
           <p className="text-[11px] text-[var(--theme-text-muted)]">{date}</p>

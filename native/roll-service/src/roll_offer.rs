@@ -257,7 +257,7 @@ fn require_expected_pending(expected: Option<i32>, actual: Option<i32>) -> Resul
     Ok(())
 }
 
-/// Draw one offer from the reconciled pool on an injectable RNG.
+/// Draw one offer from the eligible pool on an injectable RNG.
 ///
 /// Kept pure so a scripted RNG can prove an automatic Roll Again repeats on
 /// the frozen plan without any write, snooze, die step or extra request.
@@ -336,9 +336,10 @@ pub async fn offer(
         .map_err(db::query_error)?
     );
 
-    // One snapshot, read under the reader's lock and on the same connection:
-    // the pool cannot change between this read and the write below, so nothing
-    // needs reconciling, and the request holds one pool connection (#7814).
+    // One snapshot, read after taking the Roll lock and on the same connection,
+    // so no other Roll can change this offer between the read and the write
+    // below (#7814). Queue and list edits take a different lock, so an edit
+    // committed after this read shows up in the next Roll.
     let validated = timed!(
         phases,
         Phase::Inputs,

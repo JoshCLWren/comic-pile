@@ -68,9 +68,10 @@ pub(crate) async fn load_contained_in_transaction(
     user: AuthenticatedUser,
 ) -> Result<ValidatedReadingInputs, ApiError> {
     let row = transaction
-        .query_one(snapshot_sql(), &[&user.id()])
+        .query_opt(snapshot_sql(), &[&user.id()])
         .await
-        .map_err(db::query_error)?;
+        .map_err(db::query_error)?
+        .ok_or_else(invalid)?;
     decode_contained(&row)
 }
 
