@@ -129,7 +129,7 @@ jobs:
         id: recovery_watermark
         if: steps.deployed_revision.outputs.sha != ''
         continue-on-error: true
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/release-recovery-watermark
           key: release-recovery-watermark-${{ steps.deployed_revision.outputs.sha }}
@@ -193,7 +193,7 @@ jobs:
           steps.deployed_revision.outputs.sha != '' &&
           steps.recovery_watermark.outputs.cache-hit != 'true'
         continue-on-error: true
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/release-recovery-watermark
           key: release-recovery-watermark-${{ steps.deployed_revision.outputs.sha }}
