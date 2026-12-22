@@ -39,6 +39,7 @@ for (const width of [390, 1440]) {
     await offerRequested.promise
     releaseOffer.resolve()
     const result = page.getByTestId('roll-rate-stage')
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(result.getByText('Liked 3.0', { exact: true })).toBeVisible()
     const slider = result.locator('#rating-input')
     await expect(slider).toHaveValue('3.5')

@@ -9,6 +9,7 @@
 import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  beginReadingOffer,
   clearRollPendingSelection,
   clearRollPendingSelectionForIssue,
   clearRollPendingSelectionForThread,
@@ -68,6 +69,16 @@ describe('roll pending selection store (#6493)', () => {
       nextIssueId: 701,
     })
     expect(localStorage.getItem(rollPendingSelectionStorageKey(USER_ID))).toContain('"threadId":7')
+  })
+
+  it('keeps Read it on the exact offered issue across return, without consuming another offer', () => {
+    writeRollPendingSelectionFromOffer(USER_ID, offerResponse())
+    expect(readRollPendingSelection(USER_ID)?.reading).toBe(false)
+    expect(beginReadingOffer(USER_ID, 7, 700)).toBe(true)
+    expect(readRollPendingSelection(USER_ID)).toMatchObject({ issueId: 700, reading: true })
+    writeRollPendingSelectionFromOffer(USER_ID, offerResponse({ issue_id: 701 }))
+    expect(beginReadingOffer(USER_ID, 7, 700)).toBe(false)
+    expect(readRollPendingSelection(USER_ID)).toMatchObject({ issueId: 701, reading: false })
   })
 
   it('restores the pending rating view on a fresh mount (reload)', async () => {
