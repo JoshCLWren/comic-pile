@@ -42,10 +42,21 @@ export function AffinityEstimate({
     <div
       role="status"
       data-testid="issue-affinity-panel"
-      className="min-w-0 text-sm text-[var(--theme-text-muted)] [overflow-wrap:anywhere]"
+      className="min-h-9 min-w-0 text-sm text-[var(--theme-text-muted)] [overflow-wrap:anywhere]"
     >
       Predicted rating:{' '}
-      {isPending ? 'Loading…' : isError || !data ? 'Unavailable' : (
+      {isPending ? (
+        <>
+          Loading…
+          {/* #7545: reserve the provenance line's slot while the prediction
+              read is in flight, so its arrival cannot push the rating
+              slider down. One text-xs line (h-4) matches the loaded
+              two-line estimate at its minimum height. */}
+          <span className="block text-xs" aria-hidden="true" data-testid="issue-affinity-skeleton">
+            <span className="block h-4 w-40 max-w-full rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+          </span>
+        </>
+      ) : isError || !data ? 'Unavailable' : (
         <>
           <strong className="whitespace-nowrap text-[var(--theme-personal-accent)]">
             {estimate != null ? stars(estimate) : '3.5'} / 5
