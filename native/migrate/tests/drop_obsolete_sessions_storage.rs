@@ -1,5 +1,4 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-// pre-drop-snapshot-schema: this test is pinned to migrations before the #7656 column drop.
 //! #5886 DB-backed rehearsal for `U1797800098__drop_obsolete_sessions_storage`:
 //! dropping the retired session tables/columns preserves durable history and
 //! undo evidence, removes every session index/FK, and leaves the event-owner

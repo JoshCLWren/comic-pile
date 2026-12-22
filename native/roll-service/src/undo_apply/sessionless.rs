@@ -23,10 +23,10 @@ pub(super) async fn apply_thread_states(
     user_id: i32,
 ) -> Result<(), ApiError> {
     let empty_map = serde_json::Map::new();
-    let states_doc = snapshot_thread_states.as_object().unwrap_or(&empty_map);
+    let thread_states = snapshot_thread_states.as_object().unwrap_or(&empty_map);
 
     // Handle queue position changes
-    if let Some(queue_changes) = states_doc
+    if let Some(queue_changes) = thread_states
         .get(QUEUE_CHANGES_KEY)
         .and_then(|v| v.as_object())
     {
@@ -49,7 +49,7 @@ pub(super) async fn apply_thread_states(
     }
 
     // Handle blocked state changes
-    if let Some(blocked_changes) = states_doc
+    if let Some(blocked_changes) = thread_states
         .get(BLOCKED_CHANGES_KEY)
         .and_then(|v| v.as_object())
     {
@@ -66,7 +66,7 @@ pub(super) async fn apply_thread_states(
     }
 
     // Restore threads from delta state
-    let restore_thread_ids: Vec<i32> = states_doc
+    let restore_thread_ids: Vec<i32> = thread_states
         .keys()
         .filter_map(|k| {
             let tid = k.parse::<i32>().ok()?;
@@ -98,7 +98,7 @@ pub(super) async fn apply_thread_states(
             threads_by_id.insert(tid, row);
         }
 
-        for (thread_id_str, state_val) in states_doc {
+        for (thread_id_str, state_val) in thread_states {
             if thread_id_str.starts_with('_') {
                 continue;
             }
@@ -179,7 +179,7 @@ pub async fn undo_snapshot(
                 );
                 internal()
             })?;
-            let session_state_doc: Option<Value> = snapshot_row.try_get(3).ok();
+            let snapshot_session_state: Option<Value> = snapshot_row.try_get(3).ok();
 
             if !live_delta_payload(&snapshot_thread_states) {
                 return Err(snapshot_not_found());
@@ -231,7 +231,7 @@ pub async fn undo_snapshot(
                 user.id(),
                 snapshot_id,
                 Some(snapshot_event_id),
-                &session_state_doc,
+                &snapshot_session_state,
             )
             .await?;
             invalidate_rating_events(&tx, user.id(), snapshot_event_id, snapshot_id).await?;

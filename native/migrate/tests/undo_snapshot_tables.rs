@@ -1,17 +1,18 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-// pre-drop-snapshot-schema: this test is pinned to migrations before the #7656 column drop.
 //! DB-backed proof for the typed undo snapshot tables (#7639,
 //! U1797824252 and U1797824253).
 //!
 //! The undo reader now reads `snapshot_thread_states_json` and
 //! `snapshot_session_state_json` instead of the stored JSON. These tests
-//! hold the rebuilt documents to the stored ones as `serde_json::Value`,
-//! the exact type the undo code parses into. `Value` equality tells an
-//! integer from a float, so a changed number kind fails here.
+//! hold the rebuilt documents to the documents the writers made as
+//! `serde_json::Value`, the exact type the undo code parses into. `Value`
+//! equality tells an integer from a float, so a changed number kind fails here.
 //!
 //! - The insert and update trigger copies every snapshot shape that the
 //!   writers make, plus the odd shapes, and the rebuild returns the same
 //!   value.
+//! - A new-style insert (no JSON columns) copies nothing in the trigger and
+//!   once from the writer's `snapshot_state_copy`.
 //! - The backfill copies snapshots that exist before the migration.
 //! - The backfill stops when a value does not fit the typed tables.
 
@@ -181,45 +182,29 @@ async fn extra(client: &Client, id: i32, document: &str, path: &[&str]) -> (Stri
     (row.get(0), row.get(1))
 }
 
-fn migrations_before_drop() -> Vec<Migration> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-    let mut entries: Vec<(i32, String, String)> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
-        .map(|path| {
-            let stem = path.file_stem().unwrap().to_str().unwrap().to_string();
-            let (prefix, _) = stem.split_once("__").unwrap();
-            let version: i32 = prefix.get(1..).unwrap().parse().unwrap();
-            (version, stem, std::fs::read_to_string(&path).unwrap())
-        })
-        .collect();
-    entries.sort_by_key(|(version, _, _)| *version);
-    entries
-        .into_iter()
-        .filter(|(_, name, _)| !name.contains("drop_snapshot_json_columns"))
-        .map(|(_, name, sql)| Migration::unapplied(&name, &sql).unwrap())
-        .collect()
-}
-
-async fn scratch_before_drop() -> Scratch {
-    let db = Scratch::create().await;
-    let mut client = db.client().await;
-    let mut runner = Runner::new(&migrations_before_drop());
-    runner.set_migration_table_name("public.refinery_schema_history");
-    runner.run_async(&mut client).await.unwrap();
-    client.batch_execute("RESET ALL").await.unwrap();
-    db
-}
-
 #[tokio::test]
 async fn the_trigger_copies_every_shape_and_the_rebuild_returns_it() {
-    let db = scratch_before_drop().await;
+    let db = Scratch::create_migrated().await;
     let client = db.client().await;
     client.batch_execute("SET TimeZone = 'UTC'").await.unwrap();
     seed_world(&client).await;
     insert_shapes(&client, &WRITER_SHAPES).await;
     insert_shapes(&client, &ODD_SHAPES).await;
+
+    // An old-style insert (both JSON columns present) is copied exactly once
+    // by the trigger.
+    for (id, _, _) in WRITER_SHAPES.iter().chain(ODD_SHAPES.iter()) {
+        assert_eq!(
+            count(
+                &client,
+                "SELECT count(*) FROM public.snapshot_sessions WHERE snapshot_id = $1",
+                *id,
+            )
+            .await,
+            1,
+            "snapshot {id} has exactly one typed copy"
+        );
+    }
 
     for (id, thread_states, session_state) in WRITER_SHAPES.iter().chain(ODD_SHAPES.iter()) {
         assert_round_trip(&client, *id, thread_states, *session_state).await;
@@ -318,6 +303,59 @@ async fn the_trigger_copies_every_shape_and_the_rebuild_returns_it() {
         .await;
         assert_eq!(left, 0, "{table} rows must cascade with the snapshot");
     }
+
+    db.drop_database().await;
+}
+
+/// #7656: a new-style insert stores no JSON document, the guarded trigger
+/// copies nothing, and the writer's own `snapshot_state_copy` fills the typed
+/// tables exactly once.
+#[tokio::test]
+async fn a_new_style_insert_copies_once_from_the_writer() {
+    let db = Scratch::create_migrated().await;
+    let client = db.client().await;
+    client.batch_execute("SET TimeZone = 'UTC'").await.unwrap();
+    seed_world(&client).await;
+    let (id, thread_states, session_state) = WRITER_SHAPES[0];
+
+    client
+        .execute(
+            "INSERT INTO public.snapshots
+               (id, user_id, created_at, expires_at, snapshot_kind, schema_version)
+             VALUES ($1, $2, NOW(), NOW() + interval '1 day', 'delta', 2)",
+            &[&id, &USER],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        count(
+            &client,
+            "SELECT count(*) FROM public.snapshot_sessions WHERE snapshot_id = $1",
+            id,
+        )
+        .await,
+        0,
+        "the trigger skips an insert with no JSON document"
+    );
+
+    client
+        .execute(
+            "SELECT public.snapshot_state_copy($1, $2::text::json, $3::text::json)",
+            &[&id, &thread_states, &session_state],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        count(
+            &client,
+            "SELECT count(*) FROM public.snapshot_sessions WHERE snapshot_id = $1",
+            id,
+        )
+        .await,
+        1,
+        "the writer copies exactly once"
+    );
+    assert_round_trip(&client, id, thread_states, session_state).await;
 
     db.drop_database().await;
 }

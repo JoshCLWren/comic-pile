@@ -1719,7 +1719,7 @@ async fn seed_pending_offer(conn: &Conn, user_id: i32, thread_id: i32, key: &str
 
 /// The reader's durable state (#3230): the event-derived pending offer, no
 /// server-side snooze list (snoozes are browser-owned), and the projected die.
-async fn session_state_row(state: &Arc<AppState>, user_id: i32) -> (Option<i32>, Vec<i32>, i32) {
+async fn session_state(state: &Arc<AppState>, user_id: i32) -> (Option<i32>, Vec<i32>, i32) {
     let conn = state.pool.get().await.unwrap();
     let row = conn
         .query_opt(
@@ -1767,7 +1767,7 @@ async fn roll_unsnooze_of_an_older_snooze_keeps_pending_roll_and_die_and_is_idem
     .await;
     let second_snoozed = second["snoozed_thread_id"].as_i64().unwrap() as i32;
     let final_pending = second["thread_id"].as_i64().unwrap() as i32;
-    let (_, before_ids, before_die) = session_state_row(&state, user_id).await;
+    let (_, before_ids, before_die) = session_state(&state, user_id).await;
     assert!(before_ids.is_empty(), "no server-side snooze list (#6029)");
     let _ = second_snoozed;
 
@@ -1786,7 +1786,7 @@ async fn roll_unsnooze_of_an_older_snooze_keeps_pending_roll_and_die_and_is_idem
         .await;
         assert_eq!(status, StatusCode::OK, "attempt {attempt}: {body:?}");
         assert_eq!(body["restored"], json!(false), "{body:?}");
-        let (pending, snoozed, die) = session_state_row(&state, user_id).await;
+        let (pending, snoozed, die) = session_state(&state, user_id).await;
         assert_eq!(pending, Some(final_pending), "attempt {attempt}");
         assert!(snoozed.is_empty(), "attempt {attempt}");
         assert_eq!(die, before_die, "attempt {attempt}");
@@ -1837,7 +1837,7 @@ async fn roll_unsnooze_after_a_later_die_choice_keeps_the_explicit_die() {
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["restored"], json!(false), "{body:?}");
     assert_eq!(body["die_size"], json!(20), "{body:?}");
-    let (pending, snoozed_ids, die) = session_state_row(&state, user_id).await;
+    let (pending, snoozed_ids, die) = session_state(&state, user_id).await;
     assert_eq!(die, 20, "the explicit d20 choice must survive unsnooze");
     assert_eq!(pending, Some(replacement));
     assert!(snoozed_ids.is_empty());
@@ -1863,7 +1863,7 @@ async fn roll_reset_dice_returns_d6_and_clears_the_pending_roll() {
     )
     .await;
     assert_eq!(
-        session_state_row(&state, user_id).await.2,
+        session_state(&state, user_id).await.2,
         8,
         "the reroll stepped the die"
     );
@@ -1878,7 +1878,7 @@ async fn roll_reset_dice_returns_d6_and_clears_the_pending_roll() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
-    let (pending, snoozed, die) = session_state_row(&state, user_id).await;
+    let (pending, snoozed, die) = session_state(&state, user_id).await;
     assert_eq!((pending, snoozed, die), (None, vec![], 6));
 }
 
@@ -1940,7 +1940,7 @@ async fn roll_unsnooze_runs_concurrently_with_reset_and_reroll_without_deadlock(
         "{reroll_status} {reroll_body:?}"
     );
 
-    let (pending, snoozed_ids, die) = session_state_row(&state, user_id).await;
+    let (pending, snoozed_ids, die) = session_state(&state, user_id).await;
     assert!(
         !snoozed_ids.contains(&snoozed) || reroll_status == StatusCode::OK,
         "unsnooze removed the snooze unless a later reroll re-snoozed it: {snoozed_ids:?}"
@@ -1990,7 +1990,7 @@ async fn roll_unsnooze_after_a_later_manual_pick_keeps_the_picked_roll() {
         .await
         .unwrap();
     }
-    let (_, _, die_before) = session_state_row(&state, user_id).await;
+    let (_, _, die_before) = session_state(&state, user_id).await;
 
     let (status, body) = send(
         &state,
@@ -2004,7 +2004,7 @@ async fn roll_unsnooze_after_a_later_manual_pick_keeps_the_picked_roll() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["restored"], json!(false), "{body:?}");
-    let (pending, snoozed_ids, die) = session_state_row(&state, user_id).await;
+    let (pending, snoozed_ids, die) = session_state(&state, user_id).await;
     assert_eq!(pending, Some(picked), "the manual pick must survive");
     assert!(snoozed_ids.is_empty());
     assert_eq!(die, die_before);
@@ -2044,7 +2044,7 @@ async fn roll_unsnooze_after_a_queue_reorder_event_removes_only_the_snooze() {
         )
         .await
         .unwrap();
-    let (_, _, die_before) = session_state_row(&state, user_id).await;
+    let (_, _, die_before) = session_state(&state, user_id).await;
 
     let (status, body) = send(
         &state,
@@ -2058,7 +2058,7 @@ async fn roll_unsnooze_after_a_queue_reorder_event_removes_only_the_snooze() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["restored"], json!(false), "{body:?}");
-    let (pending, snoozed_ids, die) = session_state_row(&state, user_id).await;
+    let (pending, snoozed_ids, die) = session_state(&state, user_id).await;
     assert_eq!(pending, Some(replacement));
     assert!(snoozed_ids.is_empty());
     assert_eq!(die, die_before);
@@ -2097,7 +2097,7 @@ async fn roll_unsnooze_of_a_removed_series_removes_only_the_snooze() {
         )
         .await
         .unwrap();
-    let (_, _, die_before) = session_state_row(&state, user_id).await;
+    let (_, _, die_before) = session_state(&state, user_id).await;
 
     let (status, body) = send(
         &state,
@@ -2111,7 +2111,7 @@ async fn roll_unsnooze_of_a_removed_series_removes_only_the_snooze() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert_eq!(body["restored"], json!(false), "{body:?}");
-    let (pending, snoozed_ids, die) = session_state_row(&state, user_id).await;
+    let (pending, snoozed_ids, die) = session_state(&state, user_id).await;
     assert_eq!(pending, Some(replacement));
     assert!(snoozed_ids.is_empty());
     assert_eq!(die, die_before);

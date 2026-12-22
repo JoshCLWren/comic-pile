@@ -584,7 +584,7 @@ async fn insert_rating_snapshot(
     // The only session-shaped field the undo service consumes from a rating
     // delta is the restored die step; it is event-derived (captured by the
     // caller), never read from a session row.
-    let session_state_doc = json!({"current_die": snapshot.pre_die});
+    let session_state = json!({"current_die": snapshot.pre_die});
     // #3230: undo evidence is keyed by the rating event and its owner, never
     // by a session. It expires 90 days after creation
     // (U1797230178__event_keyed_undo_evidence); expiration is
@@ -605,7 +605,7 @@ async fn insert_rating_snapshot(
         &[
             &snapshot_id,
             &Value::Object(states).to_string(),
-            &session_state_doc.to_string(),
+            &session_state.to_string(),
         ],
     )
     .await
