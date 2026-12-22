@@ -22,7 +22,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 use super::{
-    encode_cursor, query_page, validate_auth, ListName, PageRow, QueueCursor, ReadingProjection,
+    encode_cursor, query_page, validate_auth, PageRow, QueueCursor, ReadingProjection,
     ThreadListResponse,
 };
 use crate::{
@@ -82,7 +82,7 @@ pub(crate) async fn list_completed_page(
     };
     let threads = rows
         .into_iter()
-        .map(|row| row.into_item(None, None))
+        .map(|row| row.into_item(None))
         .collect::<Result<Vec<_>, ApiError>>()?;
     Ok(Json(ThreadListResponse {
         threads,
@@ -216,7 +216,7 @@ pub(crate) async fn list_stale_page(
     cursor: Option<&StaleCursor>,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
     let user = crate::auth::authenticate_claims(state, claims).await?;
-    let validated = option_inputs::load_option_inputs_contained(state, user).await?;
+    let validated = option_inputs::compact::load_contained(state, user).await?;
     let projection = ReadingProjection::build(&validated)?;
     let mut available_ids: Vec<i32> = projection.candidates.iter().copied().collect();
     available_ids.sort_unstable();
@@ -402,11 +402,11 @@ pub(crate) async fn list_stale_page(
         None
     };
 
-    let list_names: Vec<ListName> = Vec::new();
-    let reasons = projection.reasons(&list_names);
+    let page = rows.iter().map(|row| row.id).collect();
+    let facts = projection.page_facts(state, user.id(), page).await?;
     let threads = rows
         .into_iter()
-        .map(|row| row.into_item(Some(&projection), Some(&reasons)))
+        .map(|row| row.into_item(Some((&projection, &facts, &[]))))
         .collect::<Result<Vec<_>, ApiError>>()?;
 
     Ok(Json(ThreadListResponse {
