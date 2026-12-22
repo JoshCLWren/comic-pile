@@ -242,7 +242,11 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
           window.history.go(-landed.length)
           return
         }
-        const target = resetTargetRef.current
+        // An open queued while this traversal was in flight (the read handoff
+        // closes the sheet and drawer, then opens the reader) is newer than the
+        // close's target, so it wins once the base entry lands.
+        const target = pendingPushRef.current ?? resetTargetRef.current
+        pendingPushRef.current = null
         resetTargetRef.current = null
         busyRef.current = false
         syncLayers(target)

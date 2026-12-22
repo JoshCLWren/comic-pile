@@ -115,7 +115,123 @@ describe('useRollPageState layer history (#7713)', () => {
 
     expect(navigate).toHaveBeenCalledTimes(1)
     expect(navigate).toHaveBeenCalledWith('/thread/1', { state: { openEditModal: true } })
+    expect(fake.current()).toBeNull()
+  })
+
+  it('closes the whole inspection after a completed sheet action', async () => {
+    const fake = fakeHistory()
+    vi.spyOn(window.history, 'pushState').mockImplementation(fake.pushState)
+    vi.spyOn(window.history, 'replaceState').mockImplementation(fake.replaceState)
+    vi.spyOn(window.history, 'go').mockImplementation(fake.go)
+    vi.spyOn(window.history, 'back').mockImplementation(fake.back)
+    const noop = vi.fn()
+    const moveToFront = vi.fn(() => Promise.resolve())
+
+    const { result } = renderHook(() => {
+      const state = useRollPageState()
+      const actions = useRollActions({
+        state,
+        pendingSelection: null,
+        // SAFETY: the spy stands in for React Router's navigate function and is only asserted against.
+        navigate: noop as NavigateFunction,
+        mutations: {
+          setDieMutation: { mutate: noop, isPending: false },
+          rollMutation: { mutate: noop, isPending: false },
+          rerollMutation: { mutate: noop, isPending: false },
+          snoozeMutation: { mutate: noop, isPending: false },
+          moveToFrontMutation: { mutate: moveToFront, isPending: false },
+          moveToBackMutation: { mutate: noop, isPending: false },
+          shuffleQueueMutation: { mutate: noop, isPending: false },
+          unsnoozeMutation: { mutate: noop, isPending: false },
+        },
+        refetchRollPool: vi.fn(() => Promise.resolve()),
+        enterRatingView: vi.fn(() => Promise.resolve()),
+      })
+      return { state, actions }
+    })
+
+    act(() => result.current.state.openLayer('candidates'))
+    act(() => result.current.state.openLayer('sheet'))
+    act(() => result.current.state.setSelectedThread({ id: 1, title: 'Saga' }))
+
+    await act(async () => {
+      const action = result.current.actions.handleAction('move-front')
+      await settle()
+      await settle()
+      await action
+    })
+
+    expect(moveToFront).toHaveBeenCalledWith(1)
+    expect(result.current.state.openLayers).toEqual([])
+    expect(fake.current()).toBeNull()
+  })
+
+  it('keeps the drawer open when the sheet is dismissed', async () => {
+    const fake = fakeHistory()
+    vi.spyOn(window.history, 'pushState').mockImplementation(fake.pushState)
+    vi.spyOn(window.history, 'replaceState').mockImplementation(fake.replaceState)
+    vi.spyOn(window.history, 'go').mockImplementation(fake.go)
+    vi.spyOn(window.history, 'back').mockImplementation(fake.back)
+
+    const { result } = renderHook(() => useRollPageState())
+
+    act(() => result.current.openLayer('candidates'))
+    act(() => result.current.openLayer('sheet'))
+
+    await act(async () => {
+      result.current.setIsActionSheetOpen(false)
+      await settle()
+    })
+
+    expect(result.current.openLayers).toEqual(['candidates'])
     expect(fake.current()).toEqual({ rollLayers: ['candidates'] })
+  })
+
+  it('opens the reader after collapsing the drawer and sheet', async () => {
+    const fake = fakeHistory()
+    vi.spyOn(window.history, 'pushState').mockImplementation(fake.pushState)
+    vi.spyOn(window.history, 'replaceState').mockImplementation(fake.replaceState)
+    vi.spyOn(window.history, 'go').mockImplementation(fake.go)
+    vi.spyOn(window.history, 'back').mockImplementation(fake.back)
+    const noop = vi.fn()
+
+    const { result } = renderHook(() => {
+      const state = useRollPageState()
+      const actions = useRollActions({
+        state,
+        pendingSelection: null,
+        // SAFETY: the spy stands in for React Router's navigate function and is only asserted against.
+        navigate: noop as NavigateFunction,
+        mutations: {
+          setDieMutation: { mutate: noop, isPending: false },
+          rollMutation: { mutate: noop, isPending: false },
+          rerollMutation: { mutate: noop, isPending: false },
+          snoozeMutation: { mutate: noop, isPending: false },
+          moveToFrontMutation: { mutate: noop, isPending: false },
+          moveToBackMutation: { mutate: noop, isPending: false },
+          shuffleQueueMutation: { mutate: noop, isPending: false },
+          unsnoozeMutation: { mutate: noop, isPending: false },
+        },
+        refetchRollPool: vi.fn(() => Promise.resolve()),
+        enterRatingView: vi.fn(() => Promise.resolve()),
+      })
+      return { state, actions }
+    })
+
+    act(() => result.current.state.openLayer('candidates'))
+    act(() => result.current.state.openLayer('sheet'))
+    act(() => result.current.state.setSelectedThread({ id: 1, title: 'Saga' }))
+
+    await act(async () => {
+      const action = result.current.actions.handleAction('read')
+      await settle()
+      await settle()
+      await settle()
+      await action
+    })
+
+    expect(result.current.state.openLayers).toEqual(['reader'])
+    expect(fake.current()).toEqual({ rollLayers: ['reader'] })
   })
 
   it('syncs history through open, back, forward, escape-close and reader reset', async () => {
