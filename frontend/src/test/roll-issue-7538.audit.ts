@@ -61,6 +61,27 @@ test('a held offer reveals the comic before asking for a rating', async ({ page 
   await expect(offer.getByRole('button', { name: 'Snooze & roll again' })).toBeEnabled()
   await expect(offer.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled()
   await expect(page.locator('#rating-input')).toHaveCount(0)
+  // Read coordinates without scrolling or clicking: the fixed nav must not hide
+  // any part of a choice on the first offer frame. Locator visibility alone
+  // passes when another element covers the button.
+  const snooze = offer.getByRole('button', { name: 'Snooze & roll again' })
+  if (viewport.width === 390) {
+    const nav = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox()
+    if (!nav) throw new Error('Missing mobile navigation')
+    for (const name of ['Read it', 'Snooze & roll again', 'Cancel']) {
+      const rect = await offer.getByRole('button', { name, exact: true }).boundingBox()
+      if (!rect) throw new Error('Missing offer action: ' + name)
+      expect(rect.y, name).toBeGreaterThanOrEqual(0)
+      expect(rect.y + rect.height, name + ' above mobile navigation').toBeLessThanOrEqual(nav.y)
+    }
+  } else {
+    const lineCount = await snooze.evaluate(el => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getClientRects().length
+    })
+    expect(lineCount, 'Snooze label lines on desktop').toBe(1)
+  }
   await offer.getByRole('button', { name: 'Read it' }).click()
   await expect(page.locator('#rating-input')).toBeEnabled()
   await page.reload()

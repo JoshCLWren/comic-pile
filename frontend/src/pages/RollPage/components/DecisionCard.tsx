@@ -130,7 +130,7 @@ export function DecisionCard({
     <section
       aria-label={onBeginReading ? 'Comic actions' : undefined}
       aria-labelledby={onBeginReading ? undefined : 'decision-heading'}
-      className="space-y-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3 md:p-4"
+      className={onBeginReading ? undefined : "space-y-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3 md:p-4"}
       data-testid="decision-card"
     >
       {!onBeginReading && <>
@@ -228,7 +228,7 @@ export function DecisionCard({
       <RollErrorNotice message={errorMessage} onResetDice={onResetDice} />
 
       <div
-        className="w-full space-y-2 pt-3 pb-3 md:pt-1 md:pb-0 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-0 surface-glass"
+        className={onBeginReading ? "w-full space-y-2" : "w-full space-y-2 pt-3 pb-3 md:pt-1 md:pb-0 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-0 surface-glass"}
         data-testid="rating-actions"
       >
         {onBeginReading ? (
@@ -245,7 +245,7 @@ export function DecisionCard({
         </button>}
 
         <div
-          className={rollSecondaryActionGroupClass}
+          className={onBeginReading ? "flex flex-wrap gap-2 [&>button]:flex-auto" : rollSecondaryActionGroupClass}
           data-testid="rating-secondary-actions"
         >
           {onReroll && (

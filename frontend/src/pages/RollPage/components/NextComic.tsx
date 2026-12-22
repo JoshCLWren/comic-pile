@@ -34,7 +34,7 @@ export function NextComic({ thread, coverUrl, children }: {
             status="unread" rating={null} heading headingTestId="comic-header-title" variant="featured" showStatus={false} />
         </div>
         {story && <p data-testid="comic-story-title" className="text-xl font-semibold">{story}</p>}
-        <div data-testid="roll-result-credits" className="space-y-1 text-base text-[var(--theme-text-muted)]">
+        <div data-testid="roll-result-credits" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-[var(--theme-text-muted)]">
           {writers.length > 0 && <p>Writer: {writers.join(', ')}</p>}
           {artists.length > 0 && <p>Artist: {artists.join(', ')}</p>}
           {date && <time dateTime={date} title={date}>{date.slice(0, 4)}</time>}
