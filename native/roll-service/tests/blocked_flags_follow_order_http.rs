@@ -215,3 +215,54 @@ async fn adopting_a_shared_list_updates_the_flags() {
         "the first series in the list is readable"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reordering_and_adding_issues_updates_the_flags() {
+    let ctx = setup(
+        "flagsissues",
+        comicpile_roll_service::test_support::database_url().await,
+    )
+    .await;
+    let user = ctx.user_id;
+    const ORDER_THREAD: i32 = 781201;
+    const OTHER_THREAD: i32 = 781202;
+    const ISSUE_A: i32 = 781211;
+    const ISSUE_B: i32 = 781212;
+    const OTHER_ISSUE: i32 = 781213;
+    exec(
+        &ctx.state,
+        &format!(
+            "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, queue_position, status, created_at) VALUES \
+             ({ORDER_THREAD},{user},'Ordered Series',2,2,1,'active',NOW()),\
+             ({OTHER_THREAD},{user},'Blocking Series',1,1,2,'active',NOW());\
+             INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) VALUES \
+             ({ISSUE_A},{ORDER_THREAD},'1','unread',1,NOW()),\
+             ({ISSUE_B},{ORDER_THREAD},'2','unread',2,NOW()),\
+             ({OTHER_ISSUE},{OTHER_THREAD},'1','unread',1,NOW());\
+             INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) VALUES \
+             ({OTHER_ISSUE},{ISSUE_B},'reader',NOW());"
+        ),
+    )
+    .await;
+    // Before the reorder the frontier is ISSUE_A (unblocked). Moving ISSUE_B
+    // first blocks ORDER_THREAD. Both flags start wrong.
+    write_leaves(
+        &ctx,
+        "PUT",
+        &format!("/api/v2/threads/{ORDER_THREAD}/issue-order"),
+        Some(json!({"issue_ids": [ISSUE_B, ISSUE_A]})),
+        &[ORDER_THREAD],
+    )
+    .await;
+
+    // Adding an issue keeps ISSUE_B as the blocked frontier and refreshes the
+    // flags with the same edit transaction.
+    write_leaves(
+        &ctx,
+        "POST",
+        &format!("/api/v2/threads/{ORDER_THREAD}/issues"),
+        Some(json!({"issue_range": "3"})),
+        &[ORDER_THREAD],
+    )
+    .await;
+}
