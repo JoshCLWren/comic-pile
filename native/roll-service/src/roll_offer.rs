@@ -23,8 +23,10 @@ use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
 
 pub(crate) mod result_view;
+mod names;
 mod timing;
 mod write;
+use names::{graph_problem_summary, issue_number};
 use timing::{timed, Phase};
 use write::{existing_offer, persist_offer, OfferSequence, OfferWrite};
 
@@ -479,16 +481,7 @@ pub async fn offer(
     // `result` keeps its existing meaning: the one-based direct comic face.
     let result = sequence.direct_face as i32;
 
-    let issue_number: Option<String> = tx
-        .query_opt(
-            "SELECT issue_number FROM issues WHERE id = $1",
-            &[&selected.issue_id],
-        )
-        .await
-        .map_err(db::query_error)?
-        .map(|row| row.try_get(0))
-        .transpose()
-        .map_err(db::query_error)?;
+    let issue_number = issue_number(&tx, selected.issue_id).await?;
     let roll_event_id = timed!(
         phases,
         Phase::Persist,
@@ -546,19 +539,6 @@ pub async fn offer(
         snoozed_thread_id,
         &sequence,
     )))
-}
-
-/// Name the series and comics in a reading loop. The compact snapshot has no
-/// titles, so this error path alone reads the full one.
-async fn graph_problem_summary(
-    tx: &tokio_postgres::Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<String, ApiError> {
-    let validated = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
-    Ok(validated
-        .graph_problem()
-        .map(|problem| problem.summary())
-        .unwrap_or_default())
 }
 
 /// Request body for unsnoozing a thread.
