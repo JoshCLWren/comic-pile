@@ -301,7 +301,7 @@ async fn eligible_thread_ids(
     state: &AppState,
     user: AuthenticatedUser,
 ) -> Result<std::collections::HashSet<i32>, ApiError> {
-    let validated = crate::option_inputs::load_option_inputs_contained(state, user).await?;
+    let validated = crate::option_inputs::compact::load_contained(state, user).await?;
     evaluated_eligible_ids(&validated)
 }
 
