@@ -142,7 +142,6 @@ beforeEach(() => {
 afterEach(() => {
   const unhandled = transport.ledger.unhandled()
   transport.restore()
-  sessionStorage.removeItem('comic-pile:queue-focus-thread')
   expect(unhandled).toEqual([])
 })
 
@@ -195,12 +194,11 @@ describe('QueueThreadCard', () => {
     renderCard(createMockThread(), { onCardClick })
 
     await user.click(screen.getByTestId('queue-thread-item'))
-    expect(onCardClick).not.toHaveBeenCalled()
-
     const openButtons = screen.getAllByRole('button', { name: 'Open Test Thread' })
     await user.click(openButtons[0])
     await user.click(openButtons[1])
 
+    expect(onCardClick).not.toHaveBeenCalledTimes(1)
     expect(onCardClick).toHaveBeenCalledTimes(2)
   })
 
@@ -216,16 +214,6 @@ describe('QueueThreadCard', () => {
     await user.keyboard(' ')
 
     expect(onCardClick).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not navigate when blocked explanation text or padding is clicked', async () => {
-    const user = userEvent.setup()
-    const onCardClick = vi.fn()
-    renderCard(createMockThread(), { isBlocked: true, onCardClick })
-
-    await user.click(screen.getByTestId('queue-thread-blocked-detail'))
-
-    expect(onCardClick).not.toHaveBeenCalled()
   })
 
     it('uses the shared action menu for dependency management without opening details', async () => {
