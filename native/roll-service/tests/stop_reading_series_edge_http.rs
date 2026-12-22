@@ -356,7 +356,7 @@ async fn queue_restore_clears_stop_reading_collection_exclusion() {
 
     let exclusions = texts(
         &ctx.state,
-        &format!("SELECT count(*)::text FROM collection_exclusions WHERE user_id = {user}")
+        &format!("SELECT count(*)::text FROM collection_exclusions WHERE user_id = {user}"),
     )
     .await;
     assert_eq!(exclusions, vec!["0".to_string()]);
