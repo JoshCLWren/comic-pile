@@ -6,7 +6,7 @@
  * the reader to count the face-mapping list by hand. These cases pin the
  * result-card surface that closes that loop.
  */
-import { render, screen } from '../test/renderWithQueryClient'
+import { render, screen, waitFor } from '../test/renderWithQueryClient'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -157,5 +157,69 @@ describe('Roll result provenance on the result card (#3126)', () => {
     renderResultCard(null)
 
     expect(screen.queryByTestId('comic-roll-result')).toBeNull()
+  })
+})
+
+describe('Roll result details skeleton (#7545)', () => {
+  const affinity = {
+    issue_id: 77, status: 'insufficient_history', estimate: 3.5, personal_mean: null,
+    model: 'fallback_equal_namespaces', single_namespace: null,
+    history_rows: 0, ignored_rows: 0, matching_evidence_issues: 0,
+    known_feature_count: 0, target_feature_count: 0, coverage: 0,
+    matched_display_labels: [], coefficients: [], contributions: [],
+    backtest: {
+      status: 'insufficient_history', model: 'fallback_equal_namespaces',
+      single_namespace: null, validation_mae: null, validation_rmse: null,
+      test_mae: null, test_rmse: null, train_rows: 0, validation_rows: 0,
+      test_rows: 0, usable_rows: 0,
+    },
+  }
+
+  beforeEach(() => {
+    queryClient.setDefaultOptions({ queries: { retry: false } })
+  })
+
+  afterEach(() => {
+    queryClient.setDefaultOptions({})
+  })
+
+  it('shows no details skeleton for an unmapped comic', async () => {
+    renderResultCard(rolledThread())
+    await screen.findByTestId('comic-header-title')
+    await waitFor(() => {
+      expect(screen.queryByTestId('roll-result-details-skeleton')).toBeNull()
+    })
+  })
+
+  it('shows no details skeleton after a failed metadata read', async () => {
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        'GET /api/v2/issues/77/comicvine': () => ({ status: 500, data: { detail: 'metadata boom' } }),
+        'GET /api/v2/comicvine/issues/77/identity': () => ({ data: identity }),
+        'GET /api/v2/tags/effective/issues/77': () => ({ data: noTags }),
+        'GET /api/v2/issues/77/affinity': () => ({ data: affinity }),
+      },
+    })
+    renderResultCard(rolledThread())
+    await screen.findByTestId('comic-header-title')
+    await waitFor(() => {
+      expect(screen.queryByTestId('roll-result-details-skeleton')).toBeNull()
+    })
+  })
+
+  it('shows no details skeleton after a failed tag read', async () => {
+    ledger = installNetworkLedger(api, {
+      handlers: {
+        'GET /api/v2/issues/77/comicvine': () => ({ data: null }),
+        'GET /api/v2/comicvine/issues/77/identity': () => ({ data: identity }),
+        'GET /api/v2/tags/effective/issues/77': () => ({ status: 500, data: { detail: 'tags boom' } }),
+        'GET /api/v2/issues/77/affinity': () => ({ data: affinity }),
+      },
+    })
+    renderResultCard(rolledThread())
+    await screen.findByTestId('comic-header-title')
+    await waitFor(() => {
+      expect(screen.queryByTestId('roll-result-details-skeleton')).toBeNull()
+    })
   })
 })

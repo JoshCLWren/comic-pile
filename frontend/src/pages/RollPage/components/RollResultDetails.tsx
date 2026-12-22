@@ -5,10 +5,14 @@ interface RollResultDetailsProps {
   view: RollResultView | null
   /** Why the roll picked this issue. */
   reason: string | null
-  /** True while the issue's own metadata read has not answered. */
+  /** True while the issue's own metadata has not answered with data to show. */
   showMetadata: boolean
-  /** True while the issue's own tag read has not answered. */
+  /** True while the issue's own tags have not answered with data to show. */
   showTags: boolean
+  /** True while the issue's own metadata read is still pending. */
+  metadataPending: boolean
+  /** True while the issue's own tag read is still pending. */
+  tagsPending: boolean
 }
 
 const TEXT_DIM = 'text-[11px] font-bold text-[var(--theme-text-dim)]'
@@ -19,7 +23,7 @@ const TEXT_DIM = 'text-[11px] font-bold text-[var(--theme-text-dim)]'
  * reads answer, so the screen is complete while those reads are slow and the
  * richer view takes over when they land.
  */
-export function RollResultDetails({ view, reason, showMetadata, showTags }: RollResultDetailsProps) {
+export function RollResultDetails({ view, reason, showMetadata, showTags, metadataPending, tagsPending }: RollResultDetailsProps) {
   const credits = showMetadata ? view?.credits ?? [] : []
   const coverDate = showMetadata ? view?.cover_date ?? null : null
   const tags = showTags && view != null
@@ -29,19 +33,20 @@ export function RollResultDetails({ view, reason, showMetadata, showTags }: Roll
     // #7545: while the issue's own reads are still in flight, reserve the
     // credits and tag slots at their loaded heights (11px text lines and
     // one chip row) instead of rendering nothing and popping in later.
-    // A settled empty result renders nothing, as before.
-    if (!showMetadata && !showTags) return null
+    // A settled empty result renders nothing, as before. A failed or unmapped
+    // read is not pending, so it must not keep the skeleton up forever.
+    if (!metadataPending && !tagsPending) return null
     return (
       <div data-testid="roll-result-details-skeleton" role="status" aria-live="polite" className="min-w-0">
         <span className="sr-only">Loading comic details…</span>
-        {showMetadata && (
+        {metadataPending && (
           <div aria-hidden="true" className="space-y-1">
             <span className="block h-4 w-32 max-w-full rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
             <span className="block h-4 w-52 max-w-full rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
           </div>
         )}
-        {showTags && (
-          <div aria-hidden="true" className={`flex flex-wrap gap-1.5 ${showMetadata ? 'mt-2' : ''}`}>
+        {tagsPending && (
+          <div aria-hidden="true" className={`flex flex-wrap gap-1.5 ${metadataPending ? 'mt-2' : ''}`}>
             <span className="block h-[22px] w-20 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
             <span className="block h-[22px] w-16 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
           </div>

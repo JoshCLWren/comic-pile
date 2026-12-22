@@ -68,14 +68,14 @@ describe('result skeletons (#7545)', () => {
   })
 
   it('offer-seeded details reserve credits and tags while their reads pend', () => {
-    render(<RollResultDetails view={null} reason={null} showMetadata showTags />)
+    render(<RollResultDetails view={null} reason={null} showMetadata showTags metadataPending tagsPending />)
     expect(screen.getByTestId('roll-result-details-skeleton')).toBeInTheDocument()
     expect(screen.getByText('Loading comic details…')).toBeInTheDocument()
   })
 
   it('offer-seeded details render nothing once settled empty', () => {
     const { container } = render(
-      <RollResultDetails view={null} reason={null} showMetadata={false} showTags={false} />,
+      <RollResultDetails view={null} reason={null} showMetadata={false} showTags={false} metadataPending={false} tagsPending={false} />,
     )
     expect(container).toBeEmptyDOMElement()
   })
