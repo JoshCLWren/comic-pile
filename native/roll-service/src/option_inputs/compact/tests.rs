@@ -401,3 +401,48 @@ async fn a_large_library_fits_the_action_budget() {
     assert!(!compact.eligible.is_empty());
     assert!(bytes <= ACTION_BUDGET_BYTES, "snapshot is {bytes} bytes");
 }
+
+#[tokio::test]
+async fn both_snapshots_refuse_the_same_number_of_tag_matches() {
+    let state = test_support::test_state(2).await.expect("test database");
+    let _guard = test_support::reset_for_test(&state).await;
+    // Two tags on one series: reader 1 is at the cap, reader 2 one issue over.
+    let at_cap = crate::reading_constraints::MAX_SNAPSHOT_TAG_HITS / 2;
+    db::checkout(&state)
+        .await
+        .expect("connection")
+        .batch_execute(&format!(
+            "{}
+            INSERT INTO users (id, username, created_at)
+            SELECT u, 'reader ' || u, NOW() FROM generate_series(1, 2) u;
+            INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+            SELECT u, u, 'Series', 1, 1, 'active', NOW() FROM generate_series(1, 2) u;
+            INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+            SELECT u * 100000 + n, u, n::text, 'unread', NOW(), n
+            FROM generate_series(1, 2) u, generate_series(1, {at_cap} + u - 1) n;
+            INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+            SELECT t, 'Thread', u, NOW() FROM generate_series(1, 2) u, generate_series(1, 2) t;
+            INSERT INTO roll_tag_filters (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
+            SELECT u, 'any', ARRAY[1, 2], ARRAY[]::int[], NOW() FROM generate_series(1, 2) u;",
+            shared_rows()
+        ))
+        .await
+        .expect("seed heavily tagged series");
+
+    let full = load_full(&state, 1).await;
+    let (compact, _) = load_compact(&state, 1).await;
+    let compact = answer(compact).expect("a read at the cap is answered");
+    assert_eq!(Some(compact), answer(full));
+
+    let full = load_option_diagnostics(&state, AuthenticatedUser::for_test(2)).await;
+    assert!(matches!(full, Err(crate::ApiError::Unprocessable(_))));
+    let row = db::checkout(&state)
+        .await
+        .expect("connection")
+        .query_one(&statement(), &[&2])
+        .await
+        .expect("compact snapshot");
+    let compact = serde_json::from_str(row.get(0)).expect("decode compact snapshot");
+    let refused = assemble_compact(compact);
+    assert!(matches!(refused, Err(crate::ApiError::Unprocessable(_))));
+}

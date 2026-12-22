@@ -15,7 +15,7 @@
 use crate::reading_constraints::{
     MAX_SNAPSHOT_ENTRIES, MAX_SNAPSHOT_EVIDENCE, MAX_SNAPSHOT_EXCLUSIONS, MAX_SNAPSHOT_ISSUES,
     MAX_SNAPSHOT_ISSUE_VOLUMES, MAX_SNAPSHOT_LISTS, MAX_SNAPSHOT_OVERLAPS,
-    MAX_SNAPSHOT_PREREQUISITES, MAX_SNAPSHOT_THREADS,
+    MAX_SNAPSHOT_PREREQUISITES, MAX_SNAPSHOT_TAG_HITS, MAX_SNAPSHOT_THREADS,
 };
 use crate::reading_snapshot_sql::{
     CONFIRMED_PROVIDER_STORE_DATE_SQL, LEGACY_CANONICAL_NOTE_PREFIX, LEGACY_CBL_NOTE_PREFIX,
@@ -203,14 +203,37 @@ visible_filter_tags AS MATERIALIZED (
     WHERE t.id IN (SELECT unnest(include_tag_ids || exclude_tag_ids) FROM roll_tag_filter_row)
       AND (t.scope = 'global' OR t.owner_user_id = (SELECT user_id FROM me))
 ),
--- Returned for each tagged issue, series or list. Rust expands them to issues.
-tag_hits AS (
+filter_assignments AS MATERIALIZED (
     SELECT ta.target_type, ta.target_id, ta.tag_id
     FROM tag_assignments ta JOIN visible_filter_tags v ON v.tag_id = ta.tag_id
-    WHERE (ta.target_type = 'Issue'
+),
+-- Counted for each issue, as in the full snapshot, so both refuse the same reads.
+issue_tag_hits AS MATERIALIZED (
+    SELECT i.id AS issue_id, ta.tag_id
+    FROM filter_assignments ta JOIN owned_issues i ON i.id = ta.target_id
+    WHERE ta.target_type = 'Issue'
+    UNION
+    SELECT i.id, ta.tag_id
+    FROM filter_assignments ta JOIN owned_issues i ON i.thread_id = ta.target_id
+    WHERE ta.target_type = 'Thread'
+    UNION
+    SELECT i.id, ta.tag_id
+    FROM filter_assignments ta
+    JOIN owned_entries e ON e.list_id = ta.target_id
+    JOIN owned_issues i ON i.id = e.issue_id
+    WHERE ta.target_type = 'ReadingList'
+    LIMIT {tag_hits_probe}
+),
+-- Returned for each tagged issue, series or list. Rust expands them to issues.
+-- A read over the cap returns none: its count already refuses it.
+tag_hits AS (
+    SELECT ta.target_type, ta.target_id, ta.tag_id
+    FROM filter_assignments ta
+    WHERE (SELECT count(*) FROM issue_tag_hits) < {tag_hits_probe}
+      AND ((ta.target_type = 'Issue'
            AND ta.target_id IN (SELECT id FROM kept_issues WHERE status = 'unread'))
        OR (ta.target_type = 'Thread' AND ta.target_id IN (SELECT thread_id FROM kept_issues))
-       OR (ta.target_type = 'ReadingList' AND ta.target_id IN (SELECT id FROM owned_lists))
+       OR (ta.target_type = 'ReadingList' AND ta.target_id IN (SELECT id FROM owned_lists)))
 ),
 snapshot AS (
     SELECT jsonb_build_object(
@@ -258,7 +281,8 @@ snapshot AS (
             'evidence', (SELECT count(*) FROM volume_evidence),
             'overlaps', (SELECT count(*) FROM overlap_rows),
             'exclusions', (SELECT count(*) FROM exclusion_rows),
-            'issue_volumes', (SELECT count(*) FROM issue_volume_rows)
+            'issue_volumes', (SELECT count(*) FROM issue_volume_rows),
+            'roll_filter_issue_tag_hits', (SELECT count(*) FROM issue_tag_hits)
         ),
         'release_context', (SELECT jsonb_build_object(
             'as_of_date', to_char(today, 'YYYY-MM-DD'),
@@ -278,5 +302,6 @@ snapshot AS (
         overlaps_probe = MAX_SNAPSHOT_OVERLAPS.saturating_add(1),
         exclusions_probe = MAX_SNAPSHOT_EXCLUSIONS.saturating_add(1),
         issue_volumes_probe = MAX_SNAPSHOT_ISSUE_VOLUMES.saturating_add(1),
+        tag_hits_probe = MAX_SNAPSHOT_TAG_HITS.saturating_add(1),
     )
 }
