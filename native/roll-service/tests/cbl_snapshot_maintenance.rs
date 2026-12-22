@@ -102,7 +102,10 @@ async fn snapshot_delete_is_guarded_and_update_is_always_refused() {
     assert_eq!(copies_before, 2, "fixture must produce detail rows");
 
     let delete_err = conn
-        .execute("DELETE FROM global_cbl_personal_state_snapshots WHERE id = 9501", &[])
+        .execute(
+            "DELETE FROM global_cbl_personal_state_snapshots WHERE id = 9501",
+            &[],
+        )
         .await
         .expect_err("delete without maintenance setting must fail");
     assert!(is_snapshot_immutable_error(&delete_err));
@@ -123,14 +126,17 @@ async fn snapshot_delete_is_guarded_and_update_is_always_refused() {
 
     // The failed UPDATE aborted the transaction's statement state; roll back to
     // a clean transaction so we can exercise the allowed DELETE on the same tx.
-    tx.batch_execute("ROLLBACK").await.expect("rollback aborted tx");
+    tx.rollback().await.expect("rollback aborted tx");
 
     let tx = conn.transaction().await.expect("begin delete tx");
     tx.batch_execute("SET LOCAL comic_pile.cbl_snapshot_maintenance = 'on'")
         .await
         .expect("set maintenance");
     let deleted = tx
-        .execute("DELETE FROM global_cbl_personal_state_snapshots WHERE id = 9501", &[])
+        .execute(
+            "DELETE FROM global_cbl_personal_state_snapshots WHERE id = 9501",
+            &[],
+        )
         .await
         .expect("delete with maintenance setting must succeed");
     assert_eq!(deleted, 1);
@@ -149,7 +155,10 @@ async fn snapshot_delete_is_guarded_and_update_is_always_refused() {
     // The setting was transaction-local: after commit the same connection must
     // refuse deletes again without opting in.
     let delete_again = conn
-        .execute("DELETE FROM global_cbl_personal_state_snapshots WHERE id = 9502", &[])
+        .execute(
+            "DELETE FROM global_cbl_personal_state_snapshots WHERE id = 9502",
+            &[],
+        )
         .await
         .expect_err("delete must fail again after maintenance transaction ends");
     assert!(is_snapshot_immutable_error(&delete_again));
@@ -158,7 +167,7 @@ async fn snapshot_delete_is_guarded_and_update_is_always_refused() {
 #[tokio::test]
 async fn deleting_user_snapshot_with_setting_does_not_touch_other_users() {
     let (state, _guard) = database().await;
-    let conn = db::checkout(&state).await.expect("connection");
+    let mut conn = db::checkout(&state).await.expect("connection");
     seed_snapshot_fixture(&conn, 9001, 9101, 9201, 9301, 9401, 9501).await;
     seed_snapshot_fixture(&conn, 9002, 9102, 9202, 9302, 9402, 9502).await;
 
