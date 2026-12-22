@@ -284,6 +284,7 @@ export function ComicPillar({
                 title="Characters & teams"
                 grouped
                 removal="editor"
+                tagInsights
               />
             </div>
           )}
