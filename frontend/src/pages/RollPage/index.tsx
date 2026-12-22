@@ -719,6 +719,9 @@ export default function RollPage() {
               isRatingView={state.isRatingView && !rerollStageOpen}
               selectedThreadId={state.selectedThreadId}
               candidatesTriggerRef={candidatesTriggerRef}
+              candidatesOpen={state.openLayers.includes('candidates')}
+              onOpenCandidates={() => state.openLayer('candidates')}
+              onCloseCandidates={() => state.closeLayer('candidates')}
               // Empty-pool explanation migration (#4719): server-computed reason is authoritative once settled.
               emptyPoolReason={poolReason}
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
