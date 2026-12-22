@@ -229,6 +229,10 @@ pub async fn malformed_snapshot(client: &Client, case: &str) {
             "UPDATE public.custom_cbl_replacement_snapshots
              SET response_json = jsonb_set(response_json, '{applied_issue_ids}', '[999999]'::jsonb)
              WHERE id = 764740",
+        "unparseable undo response updated_at" =>
+            "UPDATE public.custom_cbl_replacement_snapshots
+             SET undo_response_json = jsonb_set(undo_response_json, '{updated_at}', '\"not-a-time\"'::jsonb)
+             WHERE id = 764740",
         "unparseable updated_at" =>
             "UPDATE public.custom_cbl_replacement_snapshots
              SET after_state_json = jsonb_set(after_state_json, '{updated_at}', '\"not-a-time\"'::jsonb)

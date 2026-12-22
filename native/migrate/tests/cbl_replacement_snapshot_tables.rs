@@ -34,6 +34,17 @@ async fn replacement_snapshot_tables_backfill_round_trip_and_cascade() {
         1
     );
     assert_eq!(count(&client, "cbl_replacement_result_issues").await, 4);
+    assert_eq!(count(&client, "cbl_replacement_undo_responses").await, 1);
+    let undo_updated_at: String = client
+        .query_one(
+            "SELECT updated_at::text FROM public.cbl_replacement_undo_responses
+             WHERE snapshot_id = 764740",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(undo_updated_at, "2026-12-20 23:00:00+00");
 
     let states: Vec<(i32, String, String, String, Option<String>, bool)> = client
         .query(
@@ -325,6 +336,7 @@ async fn replacement_snapshot_tables_backfill_round_trip_and_cascade() {
     assert_eq!(count(&client, "cbl_replacement_states").await, 4);
     assert_eq!(count(&client, "cbl_replacement_state_entries").await, 4);
     assert_eq!(count(&client, "cbl_replacement_result_issues").await, 4);
+    assert_eq!(count(&client, "cbl_replacement_undo_responses").await, 1);
 
     // Real FKs: dropping the snapshot removes every child; dropping an Issue
     // removes the rows that reference it.
@@ -346,6 +358,7 @@ async fn replacement_snapshot_tables_backfill_round_trip_and_cascade() {
         0
     );
     assert_eq!(count(&client, "cbl_replacement_result_issues").await, 0);
+    assert_eq!(count(&client, "cbl_replacement_undo_responses").await, 0);
     client
         .execute("DELETE FROM public.issues WHERE id = 764710", &[])
         .await
@@ -371,6 +384,7 @@ async fn malformed_payloads_abort_the_migration_before_any_copy() {
         "dangling entry issue",
         "dangling checkpoint target",
         "dangling response issue",
+        "unparseable undo response updated_at",
         "unparseable updated_at",
     ] {
         let migrations = real_migrations();

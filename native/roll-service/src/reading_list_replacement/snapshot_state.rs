@@ -233,3 +233,34 @@ pub(super) async fn load_result_issues(
         .map_err(db::query_error)?;
     Ok(rows.into_iter().map(|row| row.get(0)).collect())
 }
+
+pub(super) async fn write_undo_response(
+    tx: &tokio_postgres::Transaction<'_>,
+    snapshot_id: i32,
+    updated_at: &str,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "INSERT INTO cbl_replacement_undo_responses (snapshot_id, updated_at)
+         VALUES ($1, $2::text::timestamptz)
+         ON CONFLICT (snapshot_id) DO NOTHING",
+        &[&snapshot_id, &updated_at],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
+}
+
+pub(super) async fn load_undo_response_updated_at(
+    tx: &tokio_postgres::Transaction<'_>,
+    snapshot_id: i32,
+) -> Result<Option<String>, ApiError> {
+    let row = tx
+        .query_opt(
+            "SELECT updated_at::text FROM cbl_replacement_undo_responses
+             WHERE snapshot_id = $1",
+            &[&snapshot_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.map(|row| row.get(0)))
+}

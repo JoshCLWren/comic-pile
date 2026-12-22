@@ -162,6 +162,16 @@ CREATE TABLE IF NOT EXISTS public.cbl_replacement_result_issues (
 CREATE INDEX IF NOT EXISTS ix_cbl_replacement_result_issues_issue_id
     ON public.cbl_replacement_result_issues USING btree (issue_id);
 
+CREATE TABLE IF NOT EXISTS public.cbl_replacement_undo_responses (
+    snapshot_id integer NOT NULL,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT cbl_replacement_undo_responses_pkey PRIMARY KEY (snapshot_id),
+    CONSTRAINT cbl_replacement_undo_responses_snapshot_fkey
+        FOREIGN KEY (snapshot_id)
+        REFERENCES public.custom_cbl_replacement_snapshots(id)
+        ON DELETE CASCADE
+);
+
 -- Refuse, before copying anything, any snapshot payload the pinned shape cannot
 -- hold. Every message names the count so the deploy log reports what would be
 -- lost.
@@ -180,6 +190,7 @@ DECLARE
     duplicate_overlap_pairs bigint;
     invalid_updated_at bigint;
     invalid_responses bigint;
+    invalid_undo_response_timestamps bigint;
     duplicate_result_issues bigint;
     missing_result_issues bigint;
 BEGIN
@@ -448,6 +459,20 @@ BEGIN
             invalid_responses;
     END IF;
 
+    -- Undo replay must preserve the version returned by the original Undo,
+    -- not the list's version at the time a later retry happens.
+    SELECT count(*) INTO invalid_undo_response_timestamps
+    FROM public.custom_cbl_replacement_snapshots AS s
+    WHERE s.undo_response_json IS NOT NULL
+      AND (jsonb_typeof(s.undo_response_json -> 'updated_at') IS DISTINCT FROM 'string'
+           OR NOT pg_input_is_valid(s.undo_response_json ->> 'updated_at', 'timestamptz'));
+
+    IF invalid_undo_response_timestamps > 0 THEN
+        RAISE EXCEPTION
+            'cbl_replacement_undo_responses normalization refused: % stored undo responses have no valid updated_at timestamp; nothing was copied',
+            invalid_undo_response_timestamps;
+    END IF;
+
     SELECT count(*) INTO invalid_responses
     FROM public.custom_cbl_replacement_snapshots AS s
     CROSS JOIN LATERAL (VALUES (s.response_json -> 'applied_issue_ids'),
@@ -581,6 +606,12 @@ FROM public.custom_cbl_replacement_snapshots AS s
 CROSS JOIN LATERAL jsonb_array_elements_text(s.response_json -> 'applied_issue_ids')
      WITH ORDINALITY AS element(value, ordinality)
 ON CONFLICT DO NOTHING;
+
+INSERT INTO public.cbl_replacement_undo_responses (snapshot_id, updated_at)
+SELECT s.id, (s.undo_response_json ->> 'updated_at')::timestamptz
+FROM public.custom_cbl_replacement_snapshots AS s
+WHERE s.undo_response_json IS NOT NULL
+ON CONFLICT (snapshot_id) DO NOTHING;
 
 INSERT INTO public.cbl_replacement_result_issues
     (snapshot_id, kind, position, issue_id)

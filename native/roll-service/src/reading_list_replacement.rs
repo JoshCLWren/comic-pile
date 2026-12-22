@@ -1038,10 +1038,17 @@ pub async fn undo_replacement(
             .map_err(db::query_error)?;
         if let Some(row) = replay {
             let snapshot_id: i32 = row.get(0);
+            let original_updated_at = snapshot_state::load_undo_response_updated_at(&tx, snapshot_id)
+                .await?
+                .ok_or_else(|| {
+                    ApiError::Internal(
+                        "Missing typed replacement undo response timestamp".to_string(),
+                    )
+                })?;
             let response = ReplacementUndoResponse {
                 target_list_id: list_id,
                 snapshot_id,
-                updated_at: current_updated_at.clone(),
+                updated_at: original_updated_at,
                 restored_issue_ids: snapshot_state::load_result_issues(
                     &tx,
                     snapshot_id,
@@ -1143,6 +1150,7 @@ pub async fn undo_replacement(
     };
     snapshot_state::write_result_issues(&tx, snapshot_id, "restored", &response.restored_issue_ids)
         .await?;
+    snapshot_state::write_undo_response(&tx, snapshot_id, &response.updated_at).await?;
     tx.execute(
         "UPDATE custom_cbl_replacement_snapshots
          SET undone_at = NOW(), undo_idempotency_key = $2, undo_response_json = $3::jsonb

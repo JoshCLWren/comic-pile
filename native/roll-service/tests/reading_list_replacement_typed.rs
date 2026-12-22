@@ -111,6 +111,11 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
         result_ids(&fixture, snapshot_id, "preserved_manual").await,
         vec![ISSUE_MANUAL]
     );
+    assert_eq!(
+        typed_count(&fixture, "cbl_replacement_undo_responses", snapshot_id).await,
+        0,
+        "an unapplied Undo has no stored undo response"
+    );
 
     // Dual write is still on: the JSON columns hold the same state.
     let conn = fixture.state.pool.get().await.unwrap();
@@ -195,6 +200,13 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
     )
     .await
     .unwrap();
+    conn.execute(
+        "UPDATE custom_cbl_lists SET updated_at = updated_at + interval '1 second'
+         WHERE id = $1",
+        &[&TARGET_LIST_ID],
+    )
+    .await
+    .unwrap();
     drop(conn);
 
     let (status, undo_replay) = post(&fixture, &undo_uri, undo_body).await;
@@ -206,6 +218,11 @@ async fn typed_tables_are_dual_written_and_serve_every_read_after_json_loss() {
             "{field}: {undo} vs {undo_replay}"
         );
     }
+    assert_ne!(
+        updated_at(&fixture.state, TARGET_LIST_ID).await,
+        undo["updated_at"].as_str().unwrap(),
+        "the list version advances after Undo, but replay keeps the original Undo response version"
+    );
     assert_eq!(
         result_ids(&fixture, snapshot_id, "restored").await,
         vec![ISSUE_MANUAL, ISSUE_B]
