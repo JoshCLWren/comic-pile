@@ -5,6 +5,9 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DecisionCard } from '../pages/RollPage/components/DecisionCard'
 import { threadsApi } from '../services/api-threads'
+import type { IssueAffinityResponse } from '../services/api-issues'
+import { affinityInsufficientHistory } from './affinityFixtures'
+import { cast } from '../utils/cast'
 
 function makeDecisionCardProps(overrides: Partial<DecisionCardProps> = {}) {
   return {
@@ -40,9 +43,13 @@ function makeDecisionCardProps(overrides: Partial<DecisionCardProps> = {}) {
 
 interface DecisionCardProps {
   activeRatingThread: any
+  manual?: boolean
   currentDie: number
   rating: number | null
   predictedDie: number
+  prediction?: IssueAffinityResponse
+  predictionIsPending?: boolean
+  predictionIsError?: boolean
   errorMessage: string
   rateIsPending: boolean
   rerollIsPending?: boolean
@@ -139,6 +146,44 @@ describe('DecisionCard', () => {
 
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.0' } })
     expect(callbacks.onUpdateRating).toHaveBeenCalledWith('4.0')
+  })
+
+  it('folds the prediction into the rating card instead of a separate panel', () => {
+    const prediction = cast<IssueAffinityResponse>({
+      ...affinityInsufficientHistory(100),
+      status: 'ready',
+      estimate: 4.25,
+      model: 'personal_mean',
+      history_rows: 4,
+      personal_mean: 4.25,
+    })
+    renderDecisionCard(makeDecisionCardProps({
+      activeRatingThread: { ...makeDecisionCardProps().activeRatingThread, issue_id: 100 },
+      prediction,
+      predictionIsPending: false,
+      predictionIsError: false,
+    }))
+
+    const card = screen.getByTestId('decision-card')
+    const panel = within(card).getByTestId('issue-affinity-panel')
+    expect(panel).toHaveTextContent('4.5 / 5')
+    expect(panel).toHaveTextContent('Based on your rating average · 4 rated comics')
+  })
+
+  it('keeps the prediction out of the embedded manual rating', () => {
+    renderDecisionCard(makeDecisionCardProps({
+      manual: true,
+      activeRatingThread: { ...makeDecisionCardProps().activeRatingThread, issue_id: 100 },
+      prediction: cast<IssueAffinityResponse>({
+        ...affinityInsufficientHistory(100),
+        status: 'ready',
+        estimate: 4.25,
+      }),
+      predictionIsPending: false,
+      predictionIsError: false,
+    }))
+
+    expect(screen.queryByTestId('issue-affinity-panel')).not.toBeInTheDocument()
   })
 
   it('starts unpicked with Save disabled and never submits a default', () => {
