@@ -73,6 +73,43 @@ async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode, Val
     (status, body, cookies)
 }
 
+// Assert the readable, root-scoped marker independently of the HttpOnly credential.
+// The two expire together, including on rejected refresh or logout.
+fn assert_session_cookie_pair(cookies: &[String], issued: bool) {
+    let find = |prefix: &str| {
+        cookies
+            .iter()
+            .find(|line| line.starts_with(prefix))
+            .unwrap()
+    };
+    let hint = find("cp_session=");
+    let refresh = find("refresh_token=");
+    let attrs: Vec<_> = hint.split("; ").collect();
+    assert_eq!(
+        attrs[0],
+        if issued {
+            "cp_session=1"
+        } else {
+            "cp_session="
+        }
+    );
+    assert!(attrs.contains(&"Path=/") && !attrs.contains(&"HttpOnly"));
+    let ttl = attrs
+        .iter()
+        .find_map(|v| v.strip_prefix("Max-Age="))
+        .unwrap();
+    assert_eq!(ttl.parse::<i64>().unwrap() > 0, issued);
+    assert!(refresh
+        .split("; ")
+        .any(|a| a.strip_prefix("Max-Age=") == Some(ttl)));
+    if issued {
+        assert!(refresh.split("; ").any(|a| a == "HttpOnly"));
+    } else {
+        assert_eq!(ttl, "0");
+        assert_eq!(refresh.split(';').next(), Some("refresh_token="));
+    }
+}
+
 #[tokio::test]
 async fn mounted_native_auth_surface_round_trips_login_refresh_logout_and_recovery() {
     let (state, _db) = database().await;
@@ -100,6 +137,7 @@ async fn mounted_native_auth_surface_round_trips_login_refresh_logout_and_recove
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{logged_in}");
+    assert_session_cookie_pair(&cookies, true);
     assert!(
         cookies
             .iter()
@@ -200,11 +238,12 @@ async fn mounted_native_auth_surface_round_trips_login_refresh_logout_and_recove
         .header(header::COOKIE, format!("refresh_token={refresh_token}"))
         .body(Body::empty())
         .unwrap();
-    let (status, rotated, _) = send(&state, refresh_request).await;
+    let (status, rotated, refreshed_cookies) = send(&state, refresh_request).await;
     assert_eq!(status, StatusCode::OK, "{rotated}");
     assert_ne!(rotated["refresh_token"], refresh_token);
+    assert_session_cookie_pair(&refreshed_cookies, true);
 
-    let (status, _, _) = send(
+    let (status, _, rejected_cookies) = send(
         &state,
         post(
             "/api/v2/auth/refresh",
@@ -218,6 +257,8 @@ async fn mounted_native_auth_surface_round_trips_login_refresh_logout_and_recove
         "the live route must reject a replayed refresh token"
     );
 
+    assert_session_cookie_pair(&rejected_cookies, false);
+
     let logout = Request::builder()
         .method("POST")
         .uri("/api/v2/auth/logout")
@@ -227,6 +268,7 @@ async fn mounted_native_auth_surface_round_trips_login_refresh_logout_and_recove
         .body(Body::empty())
         .unwrap();
     let (status, _, cleared) = send(&state, logout).await;
+    assert_session_cookie_pair(&cleared, false);
     assert_eq!(status, StatusCode::OK);
     assert!(
         cleared
