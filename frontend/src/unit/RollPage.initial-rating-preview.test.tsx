@@ -11,8 +11,8 @@ import { installReadingListTransport, type ReadingListTransport } from './testUt
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 
 // Emulates a pending roll for a d8 current die: the browser-owned pending
-// selection (seeded in beforeEach, #6493) hydrates the rating view with no
-// picked rating on first paint (#7506). The scoped die-state read is served
+// selection (seeded in beforeEach, #6493) hydrates the rating view at the 3.5
+// prediction floor on first paint (#7751). The scoped die-state read is served
 // over the real transport double, so the projection derives from the real die
 // ladder.
 
@@ -103,30 +103,29 @@ afterEach(() => {
 })
 
 describe('RollPage initial rating preview (issue #2533 regression)', () => {
-  it('starts empty: no projected die change, no value, and a disabled Save', async () => {
+  it('starts at the 3.5 floor with a projected die change and an enabled Save', async () => {
     renderRollPage()
 
-    expect(await screen.findByText('d8 → d8')).toBeInTheDocument()
-    expect(screen.queryByText('d8 → d10')).not.toBeInTheDocument()
+    expect(await screen.findByText('d8 → d10')).toBeInTheDocument()
+    expect(screen.queryByText('d8 → d8')).not.toBeInTheDocument()
     expect(screen.queryByTestId('roll-footer')).not.toBeInTheDocument()
     expect(screen.queryByText('Enjoy the next adventure.')).not.toBeInTheDocument()
     expect(screen.queryByText('Read more comics.')).not.toBeInTheDocument()
     expect(screen.queryByText('Your collection. New discoveries. Greater stories.')).not.toBeInTheDocument()
-    expect(screen.getByText('Pick a rating first.')).toBeInTheDocument()
-    expect(screen.queryByText('3.0')).not.toBeInTheDocument()
-    expect(screen.getByTestId('save-and-continue')).toBeDisabled()
+    expect(screen.getByText('Moves this series beyond the next roll range.')).toBeInTheDocument()
+    expect(screen.getByText('3.5')).toBeInTheDocument()
+    expect(screen.getByTestId('save-and-continue')).toBeEnabled()
 
     const slider = screen.getByRole('slider', { name: /rating from 0.5 to 5.0/i })
-    // The range keeps a keyboard seed at the liked line, but nothing reads as
-    // picked until the reader moves it.
-    expect(slider).toHaveValue('4')
-    expect(slider).toHaveAttribute('aria-valuetext', 'No rating yet')
+    // The rating always starts at a real value, never empty (#7751).
+    expect(slider).toHaveValue('3.5')
+    expect(slider).not.toHaveAttribute('aria-valuetext')
   })
 
   it('keeps the correct projection after the slider is nudged and returned to 3.0', async () => {
     renderRollPage()
 
-    expect(await screen.findByText('d8 → d8')).toBeInTheDocument()
+    expect(await screen.findByText('d8 → d10')).toBeInTheDocument()
 
     const slider = screen.getByRole('slider', { name: /rating from 0.5 to 5.0/i })
     fireEvent.change(slider, {
