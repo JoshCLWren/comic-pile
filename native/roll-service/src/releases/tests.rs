@@ -1,6 +1,9 @@
 use super::*;
 use crate::{db, test_support};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use serde_json::json;
+
+mod provenance_tests;
 
 fn public_provenance() -> Value {
     json!({

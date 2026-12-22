@@ -36,7 +36,15 @@ export default function CreatorsPage() {
     hasMore,
     loadMore,
     refetch,
-  } = useCreatorsList({ search: activeSearch || undefined, sort, minRatings: minRatings || undefined })
+  } = useCreatorsList(
+    { search: activeSearch || undefined, sort, minRatings: minRatings || undefined },
+    undefined,
+    // Browse and discovery are exclusive tabs. Keeping the browse read
+    // mounted under the hidden tab issues a `/creators` request the reader
+    // never asked for, so it runs only while the browse view is on screen
+    // (#7620).
+    viewMode === 'browse',
+  )
   const {
     data: teamChemistry,
     isError: teamChemistryError,
@@ -67,10 +75,10 @@ export default function CreatorsPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
-      <h1 className="text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
+      <h1 className="cover-wall-backing w-fit text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
         Creators you rated
       </h1>
-      <p className="mt-1 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
+      <p className="cover-wall-backing mt-1 w-fit text-sm" style={{ color: 'var(--theme-text-muted)' }}>
         Explore the people behind your comics.
       </p>
 
@@ -148,7 +156,7 @@ export default function CreatorsPage() {
             </div>
           ) : (
             <section aria-labelledby="creators-results-heading" className="mt-6">
-              <h2 id="creators-results-heading" className="text-base font-bold md:text-lg" style={{ color: 'var(--theme-text-primary)' }}>
+              <h2 id="creators-results-heading" className="cover-wall-backing w-fit px-1 text-base font-bold md:text-lg" style={{ color: 'var(--theme-text-primary)' }}>
                 Your rated creators
               </h2>
 
@@ -183,7 +191,7 @@ export default function CreatorsPage() {
                   No creators match “{activeSearch}”.
                 </p>
               ) : (
-                <p className="mt-2 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
+                <p className="cover-wall-backing mt-2 w-fit px-1 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
                   No rated creators yet. Rating an issue adds its creators here.
                 </p>
               )}
@@ -214,7 +222,7 @@ export default function CreatorsPage() {
             type="button"
             onClick={() => setShowTeamChemistry((visible) => !visible)}
             aria-expanded={showTeamChemistry}
-            className="mt-6 min-h-10 rounded-lg border px-4 py-2 text-sm font-semibold"
+            className="cover-wall-backing mt-6 min-h-10 rounded-lg border px-4 py-2 text-sm font-semibold"
             style={{ borderColor: 'var(--theme-border)', color: 'var(--theme-text-primary)' }}
           >
             {showTeamChemistry ? 'Hide team chemistry' : 'Show team chemistry'}

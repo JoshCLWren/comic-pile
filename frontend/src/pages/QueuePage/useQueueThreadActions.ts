@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState } from 'react'
+import { useCallback, useContext, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { ThreadListItem } from '../../types'
 import { focusSeriesActionsTrigger } from '../../components/seriesActionsTrigger'
@@ -100,8 +100,10 @@ interface QueueThreadActionResult {
   requestShuffle: () => void
   confirmShuffle: () => Promise<void> | void
   cancelShuffle: () => void
+  /** Optimistic destination ordinal per thread while its move PATCH is pending. */
+  pendingMoves: Record<number, number>
   handleMoveToFront: (threadId: number) => Promise<void> | void
-  handleMoveToBack: (threadId: number) => Promise<void> | void
+  handleMoveToBack: (threadId: number, destination?: number) => Promise<void> | void
   handleReposition: (threadId: number, targetPosition: number, total: number) => Promise<void> | void
   handleSnoozeToggle: (thread: ThreadListItem, isSnoozed: boolean) => Promise<void> | void
 }
@@ -161,6 +163,32 @@ export function useQueueThreadActions(
   const [removeError, setRemoveError] = useState<string | null>(null)
   const [isShuffleConfirmOpen, setIsShuffleConfirmOpen] = useState(false)
   const [shuffleError, setShuffleError] = useState<string | null>(null)
+  // Optimistic move destination (#7728): the row shows the destination and
+  // "Moving…" immediately, then settles on the refreshed queue or snaps back.
+  const [pendingMoves, setPendingMoves] = useState<Record<number, number>>({})
+  // Each move gets a token so an older request cannot clear a newer marker for
+  // the same series (overlapping moves of one row).
+  const moveSeqRef = useRef(0)
+  const pendingMoveTokensRef = useRef<Record<number, number>>({})
+
+  const markPendingMove = useCallback((threadId: number, destination: number): number => {
+    moveSeqRef.current += 1
+    const token = moveSeqRef.current
+    pendingMoveTokensRef.current[threadId] = token
+    setPendingMoves((current) => ({ ...current, [threadId]: destination }))
+    return token
+  }, [])
+
+  const clearPendingMove = useCallback((threadId: number, token: number) => {
+    if (pendingMoveTokensRef.current[threadId] !== token) return
+    delete pendingMoveTokensRef.current[threadId]
+    setPendingMoves((current) => {
+      if (!(threadId in current)) return current
+      const next = { ...current }
+      delete next[threadId]
+      return next
+    })
+  }, [])
 
   const handleDragStart = useCallback(
     (threadId: number) => (event: DragEvent<HTMLElement>) => {
@@ -192,20 +220,25 @@ export function useQueueThreadActions(
         setReorderError(null)
         const targetThread = activeThreads.find((thread) => thread.id === threadId)
         if (targetThread) {
+          const draggedId = draggedThreadId
+          const token = markPendingMove(draggedId, targetThread.queue_position)
           moveToPositionMutation
-            .mutate({ id: draggedThreadId, position: targetThread.queue_position })
+            .mutate({ id: draggedId, position: targetThread.queue_position })
             .then(() => {
               setReorderError(null)
             })
             .catch((error: unknown) => {
               setReorderError(getApiErrorDetail(error))
             })
+            .finally(() => {
+              clearPendingMove(draggedId, token)
+            })
         }
 
         setDraggedThreadId(null)
         setDragOverThreadId(null)
       },
-    [draggedThreadId, moveToPositionMutation],
+    [clearPendingMove, draggedThreadId, markPendingMove, moveToPositionMutation],
   )
 
   const handleDragEnd = useCallback(() => {
@@ -243,28 +276,36 @@ export function useQueueThreadActions(
 
   const handleMoveToFront = useCallback(
     (threadId: number) => {
-      moveToFrontMutation.mutate(threadId)
+      const token = markPendingMove(threadId, 1)
+      return moveToFrontMutation.mutate(threadId)
         .then(() => {
           restoreSeriesActionsFocus(threadId)
         })
         .catch(() => {
           showToast('Failed to move series to front. Please try again.', 'error')
         })
+        .finally(() => {
+          clearPendingMove(threadId, token)
+        })
     },
-    [moveToFrontMutation, restoreSeriesActionsFocus, showToast],
+    [clearPendingMove, markPendingMove, moveToFrontMutation, restoreSeriesActionsFocus, showToast],
   )
 
   const handleMoveToBack = useCallback(
-    (threadId: number) => {
-      moveToBackMutation.mutate(threadId)
+    (threadId: number, destination?: number) => {
+      const token = destination != null ? markPendingMove(threadId, destination) : null
+      return moveToBackMutation.mutate(threadId)
         .then(() => {
           restoreSeriesActionsFocus(threadId)
         })
         .catch(() => {
           showToast('Failed to move series to back. Please try again.', 'error')
         })
+        .finally(() => {
+          if (token != null) clearPendingMove(threadId, token)
+        })
     },
-    [moveToBackMutation, restoreSeriesActionsFocus, showToast],
+    [clearPendingMove, markPendingMove, moveToBackMutation, restoreSeriesActionsFocus, showToast],
   )
 
   const handleReposition = useCallback(
@@ -273,13 +314,17 @@ export function useQueueThreadActions(
         showToast('Invalid position specified. Please choose a valid position.', 'error')
         return
       }
-      moveToPositionMutation
+      const token = markPendingMove(threadId, targetPosition)
+      return moveToPositionMutation
         .mutate({ id: threadId, position: targetPosition })
         .catch(() => {
           showToast('Failed to reposition thread. Please try again.', 'error')
         })
+        .finally(() => {
+          clearPendingMove(threadId, token)
+        })
     },
-    [moveToPositionMutation, showToast],
+    [clearPendingMove, markPendingMove, moveToPositionMutation, showToast],
   )
 
   const requestShuffle = useCallback(() => {
@@ -371,6 +416,7 @@ export function useQueueThreadActions(
     requestShuffle,
     confirmShuffle,
     cancelShuffle,
+    pendingMoves,
     handleMoveToFront,
     handleMoveToBack,
     handleReposition,

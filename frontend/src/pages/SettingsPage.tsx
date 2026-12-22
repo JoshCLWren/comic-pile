@@ -1,3 +1,4 @@
+import { LikedPreference } from '../components/LikedPreference'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '../services/api-auth'
@@ -130,7 +131,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
+      <header className="cover-wall-backing space-y-1">
         <h1 className="text-2xl font-black text-[var(--theme-text-primary)]">Settings</h1>
         <p className="text-sm text-[var(--theme-text-muted)]">
           Manage your account and review the preferences Comic Pile currently supports.
@@ -165,6 +166,8 @@ export default function SettingsPage() {
           </div>
         </dl>
       </section>
+
+      {user && <LikedPreference />}
 
       <section aria-labelledby="settings-appearance" className="surface-panel rounded-2xl p-4 md:p-5">
         <h2 id="settings-appearance" className="text-base font-bold text-[var(--theme-text-primary)]">Appearance</h2>
