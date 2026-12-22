@@ -6,7 +6,7 @@ import { AppRoutes, AuthProvider } from '../../App'
 import { BugReportRestoreProvider } from '../../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../../contexts/NavCollapseContext'
 import { ToastProvider } from '../../contexts/ToastProvider'
-import api from '../../services/api'
+import api, { setAccessToken } from '../../services/api'
 import { routeModules } from '../../routes/routeModules'
 import {
   installNetworkLedger,
@@ -183,6 +183,15 @@ function createFreshQueryClient(): QueryClient {
 export function renderAppAtRoute(path: string, options: RenderAppOptions = {}): RenderedApp {
   const auth = options.auth ?? 'authenticated'
   const user = options.user ?? TEST_USER
+  // The server marks a live session with the readable hint; a guest has none.
+  // Reset per render so one case's session cannot leak into the next.
+  document.cookie = 'cp_session=; Path=/; Max-Age=0'
+  if (auth === 'authenticated') {
+    document.cookie = 'cp_session=1; Path=/; SameSite=Lax'
+  }
+  // Authenticated harness renders represent an already signed-in browser, so
+  // boot should validate the stored bearer token rather than rotate a cookie.
+  if (auth === 'authenticated') setAccessToken('harness-token')
   const queryClient = createFreshQueryClient()
   const ledgerOptions: NetworkLedgerOptions = {
     handlers: { ...defaultHandlers(auth, user), ...(options.handlers ?? {}) },
