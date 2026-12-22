@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState } from 'react'
+import { useCallback, useContext, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { ThreadListItem } from '../../types'
 import { focusSeriesActionsTrigger } from '../../components/seriesActionsTrigger'
@@ -166,12 +166,22 @@ export function useQueueThreadActions(
   // Optimistic move destination (#7728): the row shows the destination and
   // "Moving…" immediately, then settles on the refreshed queue or snaps back.
   const [pendingMoves, setPendingMoves] = useState<Record<number, number>>({})
+  // Each move gets a token so an older request cannot clear a newer marker for
+  // the same series (overlapping moves of one row).
+  const moveSeqRef = useRef(0)
+  const pendingMoveTokensRef = useRef<Record<number, number>>({})
 
-  const markPendingMove = useCallback((threadId: number, destination: number) => {
+  const markPendingMove = useCallback((threadId: number, destination: number): number => {
+    moveSeqRef.current += 1
+    const token = moveSeqRef.current
+    pendingMoveTokensRef.current[threadId] = token
     setPendingMoves((current) => ({ ...current, [threadId]: destination }))
+    return token
   }, [])
 
-  const clearPendingMove = useCallback((threadId: number) => {
+  const clearPendingMove = useCallback((threadId: number, token: number) => {
+    if (pendingMoveTokensRef.current[threadId] !== token) return
+    delete pendingMoveTokensRef.current[threadId]
     setPendingMoves((current) => {
       if (!(threadId in current)) return current
       const next = { ...current }
@@ -211,7 +221,7 @@ export function useQueueThreadActions(
         const targetThread = activeThreads.find((thread) => thread.id === threadId)
         if (targetThread) {
           const draggedId = draggedThreadId
-          markPendingMove(draggedId, targetThread.queue_position)
+          const token = markPendingMove(draggedId, targetThread.queue_position)
           moveToPositionMutation
             .mutate({ id: draggedId, position: targetThread.queue_position })
             .then(() => {
@@ -221,7 +231,7 @@ export function useQueueThreadActions(
               setReorderError(getApiErrorDetail(error))
             })
             .finally(() => {
-              clearPendingMove(draggedId)
+              clearPendingMove(draggedId, token)
             })
         }
 
@@ -266,7 +276,7 @@ export function useQueueThreadActions(
 
   const handleMoveToFront = useCallback(
     (threadId: number) => {
-      markPendingMove(threadId, 1)
+      const token = markPendingMove(threadId, 1)
       return moveToFrontMutation.mutate(threadId)
         .then(() => {
           restoreSeriesActionsFocus(threadId)
@@ -275,7 +285,7 @@ export function useQueueThreadActions(
           showToast('Failed to move series to front. Please try again.', 'error')
         })
         .finally(() => {
-          clearPendingMove(threadId)
+          clearPendingMove(threadId, token)
         })
     },
     [clearPendingMove, markPendingMove, moveToFrontMutation, restoreSeriesActionsFocus, showToast],
@@ -283,7 +293,7 @@ export function useQueueThreadActions(
 
   const handleMoveToBack = useCallback(
     (threadId: number, destination?: number) => {
-      if (destination != null) markPendingMove(threadId, destination)
+      const token = destination != null ? markPendingMove(threadId, destination) : null
       return moveToBackMutation.mutate(threadId)
         .then(() => {
           restoreSeriesActionsFocus(threadId)
@@ -292,7 +302,7 @@ export function useQueueThreadActions(
           showToast('Failed to move series to back. Please try again.', 'error')
         })
         .finally(() => {
-          clearPendingMove(threadId)
+          if (token != null) clearPendingMove(threadId, token)
         })
     },
     [clearPendingMove, markPendingMove, moveToBackMutation, restoreSeriesActionsFocus, showToast],
@@ -304,14 +314,14 @@ export function useQueueThreadActions(
         showToast('Invalid position specified. Please choose a valid position.', 'error')
         return
       }
-      markPendingMove(threadId, targetPosition)
+      const token = markPendingMove(threadId, targetPosition)
       return moveToPositionMutation
         .mutate({ id: threadId, position: targetPosition })
         .catch(() => {
           showToast('Failed to reposition thread. Please try again.', 'error')
         })
         .finally(() => {
-          clearPendingMove(threadId)
+          clearPendingMove(threadId, token)
         })
     },
     [clearPendingMove, markPendingMove, moveToPositionMutation, showToast],

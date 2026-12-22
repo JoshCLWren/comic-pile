@@ -3,10 +3,10 @@
  * filters search as the reader types.
  *
  * The Queue list and PATCH /api/v2/queue-entries/{id} respond from a bounded
- * in-memory fixture. The PATCH is held open for 2 s so the optimistic
- * destination and "Moving…" marker are observable before the response.
+ * in-memory fixture. Each PATCH is held on a promise the test controls, so the
+ * optimistic destination and "Moving…" marker are checked while the request is
+ * provably still pending. No wall-clock timing decides the result.
  */
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { FIXTURE_COVER_URL, installFixtures } from './rollStageFixtures'
@@ -52,48 +52,30 @@ function threadPayload(row: QueueRow) {
   }
 }
 
-interface MoveProbe {
-  clickAt: number
-  shownAt: number
+interface PatchGate {
+  /** Resolves when the PATCH reached the route and is being held. */
+  held: Promise<void>
+  /** Resolves when the test releases the held PATCH. */
+  released: Promise<void>
+  markHeld: () => void
+  release: () => void
 }
 
-declare global {
-  interface Window {
-    __moveProbe?: MoveProbe
-  }
+let nextPatchGate: PatchGate | null = null
+
+function holdNextPatch(): PatchGate {
+  let markHeld!: () => void
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { markHeld = resolve })
+  const released = new Promise<void>((resolve) => { release = resolve })
+  const gate: PatchGate = { held, released, markHeld: () => markHeld(), release: () => release() }
+  nextPatchGate = gate
+  return gate
 }
 
-async function installMoveProbe(page: Page, title: string): Promise<void> {
-  await page.evaluate((rowTitle) => {
-    const probe: MoveProbe = { clickAt: 0, shownAt: 0 }
-    window.__moveProbe = probe
-    document.addEventListener('click', (event) => {
-      const target = event.target instanceof Element ? event.target : null
-      if (target?.closest('[role="menuitem"][aria-label="Move to front"]')) {
-        probe.clickAt = performance.now()
-      }
-    }, { capture: true })
-    const check = () => {
-      if (probe.shownAt > 0) return
-      const row = Array.from(document.querySelectorAll('[data-testid="queue-thread-item"]'))
-        .find((element) => element.textContent?.includes(rowTitle))
-      if (!row) return
-      const position = row.querySelector('[data-testid="queue-thread-position"]')?.textContent?.trim()
-      const moving = row.querySelector('[data-testid="queue-thread-moving"]')?.textContent?.trim()
-      if (position === '#1' && moving === 'Moving…') probe.shownAt = performance.now()
-    }
-    new MutationObserver(check).observe(document.body, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-    })
-    check()
-  }, title)
-}
-
-async function moveProbeTiming(page: Page): Promise<MoveProbe> {
-  await expect.poll(() => page.evaluate(() => window.__moveProbe?.shownAt ?? 0)).toBeGreaterThan(0)
-  return page.evaluate(() => window.__moveProbe ?? { clickAt: 0, shownAt: 0 })
+async function openQueue(page: Page, viewport: { width: number; height: number }) {
+  await installFixtures(page, { value: 6 })
+  await page.setViewportSize(viewport)
 }
 
 for (const viewport of VIEWPORTS) {
@@ -104,13 +86,12 @@ for (const viewport of VIEWPORTS) {
     allowExpectedBrowserFailures.allow({ category: 'console', message: 'API Error: /v2/queue-entries' })
     allowExpectedBrowserFailures.allow({ category: 'console', message: '500' })
 
-    await installFixtures(page, { value: 6 })
-    await page.setViewportSize(viewport)
-
     const rows = makeRows()
     let failNextMove = false
     let patchCount = 0
     const searchRequests: string[] = []
+
+    await openQueue(page, viewport)
 
     await page.route('**/api/v2/threads?*', async (route) => {
       const request = route.request()
@@ -143,7 +124,11 @@ for (const viewport of VIEWPORTS) {
       // SAFETY: PATCH /api/v2/queue-entries/{id} carries a plain { position } body by contract.
       const body = request.postDataJSON() as { position?: number }
       patchCount += 1
-      await delayResponse(2000)
+      const gate = nextPatchGate
+      if (!gate) throw new Error('PATCH arrived without a test hold')
+      nextPatchGate = null
+      gate.markHeld()
+      await gate.released
       if (failNextMove) {
         failNextMove = false
         return route.fulfill({ status: 500, json: { detail: 'boom' } })
@@ -166,17 +151,17 @@ for (const viewport of VIEWPORTS) {
     const targetRow = page.getByTestId('queue-thread-item').filter({ hasText: 'Move Target' })
     await expect(targetRow.getByTestId('queue-thread-position')).toHaveText('#4')
 
-    // 1. A move shows its destination and "Moving…" within 100 ms, then settles.
-    await installMoveProbe(page, 'Move Target')
+    // 1. A move shows its destination and "Moving…" while the PATCH is held, then settles.
+    const successGate = holdNextPatch()
     await targetRow.getByRole('button', { name: 'Series actions' }).click()
     await page.getByRole('menuitem', { name: 'Move to front' }).click()
 
+    await successGate.held
     await expect(targetRow.getByTestId('queue-thread-moving')).toHaveText('Moving…')
     await expect(targetRow.getByTestId('queue-thread-position')).toHaveText('#1')
-    const timing = await moveProbeTiming(page)
-    expect(timing.clickAt).toBeGreaterThan(0)
-    expect(timing.shownAt - timing.clickAt).toBeGreaterThanOrEqual(0)
-    expect(timing.shownAt - timing.clickAt).toBeLessThan(100)
+    expect(patchCount).toBe(1)
+
+    successGate.release()
 
     await expect(targetRow.getByTestId('queue-thread-moving')).toHaveCount(0, { timeout: 15_000 })
     await expect(targetRow.getByTestId('queue-thread-position')).toHaveText('#1')
@@ -186,15 +171,16 @@ for (const viewport of VIEWPORTS) {
     const sagaRow = page.getByTestId('queue-thread-item').filter({ hasText: 'Saga' })
     await expect(sagaRow.getByTestId('queue-thread-position')).toHaveText('#2')
     failNextMove = true
-    await installMoveProbe(page, 'Saga')
+    const failureGate = holdNextPatch()
     await sagaRow.getByRole('button', { name: 'Series actions' }).click()
     await page.getByRole('menuitem', { name: 'Move to front' }).click()
 
+    await failureGate.held
     await expect(sagaRow.getByTestId('queue-thread-moving')).toHaveText('Moving…')
     await expect(sagaRow.getByTestId('queue-thread-position')).toHaveText('#1')
-    const failedTiming = await moveProbeTiming(page)
-    expect(failedTiming.shownAt - failedTiming.clickAt).toBeGreaterThanOrEqual(0)
-    expect(failedTiming.shownAt - failedTiming.clickAt).toBeLessThan(100)
+    expect(patchCount).toBe(2)
+
+    failureGate.release()
 
     await expect(page.getByText('Failed to move series to front. Please try again.')).toBeVisible({ timeout: 15_000 })
     await expect(sagaRow.getByTestId('queue-thread-moving')).toHaveCount(0)
@@ -208,8 +194,6 @@ for (const viewport of VIEWPORTS) {
     await expect(page.getByTestId('queue-thread-item')).toHaveCount(1, { timeout: 15_000 })
     await expect(page.getByTestId('queue-thread-item').filter({ hasText: 'Saga' })).toBeVisible()
     await expect(page.getByTestId('queue-result-count')).toHaveText('1 of 4 series')
-    expect(searchRequests).toEqual(['Sag'])
-    await page.waitForTimeout(500)
     expect(searchRequests).toEqual(['Sag'])
   })
 }

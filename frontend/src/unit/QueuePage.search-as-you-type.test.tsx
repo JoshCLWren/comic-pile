@@ -1,5 +1,4 @@
-import { render, screen, waitFor } from '../test/renderWithQueryClient'
-import userEvent from '@testing-library/user-event'
+import { act, fireEvent, render, screen } from '../test/renderWithQueryClient'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PropsWithChildren } from 'react'
 import { BrowserRouter } from 'react-router-dom'
@@ -28,7 +27,7 @@ class NoopIntersectionObserver {
 
 function renderQueue() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(
+  const ui = (
     <BrowserRouter>
       <ToastProvider>
         <BugReportRestoreProvider>
@@ -37,13 +36,13 @@ function renderQueue() {
           </PositionMenuProvider>
         </BugReportRestoreProvider>
       </ToastProvider>
-    </BrowserRouter>,
-    {
-      wrapper: ({ children }: PropsWithChildren) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    },
+    </BrowserRouter>
   )
+  return render(ui, {
+    wrapper: ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  })
 }
 
 const queueThread = (id: number, title: string, position: number) => ({
@@ -94,6 +93,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   const unhandled = transport.ledger.unhandled()
   transport.restore()
   expect(unhandled).toEqual([])
@@ -105,28 +105,51 @@ function queueListCalls() {
   )
 }
 
+async function flushWithClock(ms = 0) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
 describe('Queue search filters as you type (#7728)', () => {
-  it('updates the list after three typed characters without Enter and sends one debounced request', async () => {
-    const user = userEvent.setup()
+  it('updates the list after three typed characters without Enter and sends one debounced request on a controlled clock', async () => {
+    vi.useFakeTimers()
     renderQueue()
-    expect(await screen.findByText('Saga')).toBeInTheDocument()
+    for (let i = 0; i < 10 && !screen.queryByText('Saga'); i += 1) {
+      await flushWithClock()
+    }
+    expect(screen.getByText('Saga')).toBeInTheDocument()
     const before = queueListCalls().length
 
-    await user.type(screen.getByLabelText('Search series'), 'Sag')
+    const input = screen.getByLabelText('Search series')
+    fireEvent.change(input, { target: { value: 'S' } })
+    await flushWithClock(100)
+    fireEvent.change(input, { target: { value: 'Sa' } })
+    await flushWithClock(100)
+    fireEvent.change(input, { target: { value: 'Sag' } })
 
-    await waitFor(
-      () => {
-        expect(screen.getAllByText('Saga').length).toBeGreaterThan(0)
-        expect(screen.queryByText('Spawn')).not.toBeInTheDocument()
-        expect(screen.getByTestId('queue-result-count')).toHaveTextContent('1 of 3 series')
-      },
-      { timeout: 3000 },
-    )
+    // Nothing is sent per keystroke: the debounce has not elapsed yet.
+    await flushWithClock(399)
+    expect(queueListCalls().length).toBe(before)
+    expect(screen.getByText('Spawn')).toBeInTheDocument()
+
+    // The single debounced request fires at 400 ms and updates the list.
+    await flushWithClock(1)
+    for (let i = 0; i < 20 && screen.queryByTestId('queue-result-count')?.textContent !== '1 of 3 series'; i += 1) {
+      await flushWithClock()
+    }
+    expect(screen.queryByText('Spawn')).not.toBeInTheDocument()
+    expect(screen.getByText('Saga')).toBeInTheDocument()
+    expect(screen.getByTestId('queue-result-count')).toHaveTextContent('1 of 3 series')
 
     const searchCalls = queueListCalls()
       .slice(before)
       .filter((r) => r.query.search?.[0] !== undefined)
-    await waitFor(() => expect(searchCalls).toHaveLength(1))
+    expect(searchCalls).toHaveLength(1)
     expect(searchCalls[0]?.query.search?.[0]).toBe('Sag')
+
+    // No later trailing request arrives from the debounce.
+    await flushWithClock(1000)
+    expect(queueListCalls().slice(before).filter((r) => r.query.search?.[0] !== undefined)).toHaveLength(1)
   })
 })
