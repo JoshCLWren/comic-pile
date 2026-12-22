@@ -67,6 +67,11 @@ interface ThreadPoolProps {
   blockedRecovery?: ReactNode
   /** Stable candidates trigger the page focuses after a direct read closes. */
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
+  /** Whether the Candidates drawer layer is open (#7713). */
+  candidatesOpen?: boolean
+  /** Open/close the Candidates drawer layer (#7713). */
+  onOpenCandidates?: () => void
+  onCloseCandidates?: () => void
   /** Largest die on the authoritative ladder, for the max-size notice. */
   maxDie?: number
   /** Clear action offered when the saved tag filters hide every face (#6512). */
@@ -115,6 +120,9 @@ export function ThreadPool({
   filteredOutAction,
   actionFaceCount = 0,
   ownerId = 0,
+  candidatesOpen,
+  onOpenCandidates,
+  onCloseCandidates,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const view: RollPresentationProps = presentation ?? { dieSlot: null, isRolling: false }
@@ -160,6 +168,9 @@ export function ThreadPool({
       ownerId={ownerId}
       onThreadClick={onThreadClick}
       candidatesTriggerRef={candidatesTriggerRef}
+      candidatesOpen={candidatesOpen}
+      onOpenCandidates={onOpenCandidates}
+      onCloseCandidates={onCloseCandidates}
     />
   )
 
