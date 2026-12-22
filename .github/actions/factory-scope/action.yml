@@ -33,6 +33,13 @@ runs:
           fi
           echo "CI path scope: $1"
         }
+        # A pull request already tested what a push to main merges. The push
+        # keeps only the quick checks; the scheduled run does the full suite.
+        if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          emit_scope docs_only
+          echo 'Quick checks only: the scheduled run on main is the full suite'
+          exit 0
+        fi
         if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
            [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
           emit_scope full
@@ -44,7 +51,7 @@ runs:
         # base branch at event time, so diffing straight from it counts files
         # that landed there after the branch started: a website-only pull
         # request behind main ran the whole suite. Compare from the merge base
-        # instead. Pushes keep the direct before..after range.
+        # instead.
         diff_base="$BASE_SHA"
         if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
           if ! diff_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"; then
