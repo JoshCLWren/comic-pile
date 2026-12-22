@@ -360,7 +360,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('manual-rating-workspace')).toContainElement(screen.getByTestId('direct-read-issue-panel'))
-    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
     enterPendingRating()
     await waitRating()
     setRating('5')
@@ -551,7 +551,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Saga')
-    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
     expect(screen.queryByTestId('manual-rating-workspace')).not.toBeInTheDocument()
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Pending Comic')
     expect(offers()).toEqual([])
@@ -811,7 +811,7 @@ describe('RollPage parent handlers', () => {
     expect(transport.calls('POST /api/v2/roll/offer')).toEqual([])
     // The manual workspace carries its own manual save, never an automatic
     // rating write: no rate PATCH has run.
-    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read and save')
+    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read & save')
     expect(rateCalls()).toEqual([])
   })
 
@@ -1021,7 +1021,7 @@ describe('RollPage parent handlers', () => {
     await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /start tracking/i })).not.toBeInTheDocument()
-    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read and save')
+    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read & save')
     expect(offers()).toEqual([])
     expect(rateCalls()).toEqual([])
   })
