@@ -114,6 +114,9 @@ export const test = base.extend<AuthFixtures>({
 
     const mockApi = {
       setupAuthUser: async () => {
+        // Authenticated boot fixtures model a browser that already holds the
+        // access token returned by the login they stand in for.
+        await page.addInitScript(() => localStorage.setItem('auth_token', 'test-access-token'))
         mockApi.post('/api/v2/auth/login').as('login').reply(200, {
           access_token: 'test-access-token',
           refresh_token: 'test-refresh-token',
