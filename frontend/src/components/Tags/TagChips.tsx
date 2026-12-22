@@ -362,9 +362,24 @@ export function TagChips({
   // no cached data has not been shown to be tagless, and the viewer needs the
   // retry affordance rather than a misleading "No tags yet."
   if (isPending) {
+    // #7545: reserve the loaded chip row's geometry instead of a one-line
+    // "Loading tags…" label. A grouped list reserves one heading line
+    // (text-xs, h-4) plus one chip row (30px: text-sm line + py-1 + border)
+    // with the same space-y-1 gap TagGroup uses, so a single-group arrival
+    // does not move what follows.
     return (
       <section aria-label={label} className="min-w-0">
-        <p className="text-xs text-[var(--theme-text-muted)]">Loading tags…</p>
+        <div role="status" aria-live="polite" data-testid="tag-chips-skeleton" className="min-w-0">
+          <span className="sr-only">Loading tags…</span>
+          {groupTags && (
+            <span aria-hidden="true" className="block h-4 w-24 rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+          )}
+          <div aria-hidden="true" className={`flex flex-wrap gap-1.5 ${groupTags ? 'mt-1' : ''}`}>
+            <span className="block h-[30px] w-28 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+            <span className="block h-[30px] w-20 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+            <span className="block h-[30px] w-24 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+          </div>
+        </div>
       </section>
     )
   }
