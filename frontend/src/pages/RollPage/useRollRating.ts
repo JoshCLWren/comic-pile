@@ -1,7 +1,6 @@
 import { useLikedThreshold } from '../../hooks/useLikedThreshold'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useConnectedThreads, useReadingOrdersForThread } from '../../hooks/useReaderContext'
-import { useIssueAffinity } from '../../hooks/useIssueAffinity'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RatePayload, Thread } from '../../types'
 import type { RollPoolThread } from '../../types/roll'
@@ -11,7 +10,8 @@ import type { RatingThread, ThreadMetadata } from './types'
 import type { PostRateReference } from './components/PostRateCopyPrompt'
 import type { RateMutationOutcome } from '../../hooks/useRate'
 import { buildRatingThread, createExplosion } from './utils'
-import { DEFAULT_ESTIMATE, predictedRating } from './ratingPrediction'
+import { DEFAULT_ESTIMATE } from './ratingPrediction'
+import { useRollRatingPrediction } from './useRollRatingPrediction'
 
 interface UseRollRatingParams {
   state: RollPageState & RollPageStateSetters
@@ -80,10 +80,6 @@ export function useRollRating({
   // disabled, and an interrupted submission may resolve twice. The guard is
   // synchronous and releases only on a retryable failure (#6638).
   const submitGuardRef = useRef(false)
-  // True once the reader moves the rating control themselves. A prediction
-  // that resolves late may fill a pristine rating but must never overwrite a
-  // value the reader already picked (#7751).
-  const ratingPickedRef = useRef(false)
 
   const readerContextRequested = readingContextRequested
 
@@ -112,43 +108,15 @@ export function useRollRating({
   const readingOrdersIsLoading = readingContextRequested && readingOrdersPending
   const connectedThreadsIsLoading = readingContextRequested && connectedThreadsPending
 
-  const ratingIssueId =
-    activeRatingThread?.issue_id ?? activeRatingThread?.next_issue_id ?? null
-  // The prediction belongs to the rating area, so it reads only while that area
-  // is open. A roll in flight keeps it idle: the prediction is heavy and must
-  // never compete with the offer (#7491).
-  const affinity = useIssueAffinity(isRatingView ? ratingIssueId : null, {
-    rollPending: state.isRolling,
+  // The prediction seeds a pristine rating and always yields to a reader pick
+  // (#7751); its read is scoped to the open rating area (#7491).
+  const prediction = useRollRatingPrediction({
+    activeRatingThread,
+    isRatingView,
+    isRolling: state.isRolling,
+    setRating,
   })
-  // Match the response to the issue that requested it: a suppressed duplicate
-  // resolves to its canonical id, and a previous issue's late result must not
-  // read as this one's prediction.
-  const prediction = affinity.data?.requestedIssueId === ratingIssueId
-    ? affinity.data.prediction
-    : undefined
-  const predictedRatingValue = predictedRating(prediction)
-  const predictionIsPending = ratingIssueId != null && affinity.isPending
-  const predictionIsError = ratingIssueId != null && affinity.isError
-
-  // One rating session per offered issue. Re-entering (or hydrating a pending
-  // read) resets the pristine flag so the new issue's prediction may fill it;
-  // metadata refreshes of the same issue keep the reader's pick.
-  const ratingTargetKey = activeRatingThread
-    ? `${activeRatingThread.id}:${ratingIssueId ?? 'none'}`
-    : null
-  useEffect(() => {
-    ratingPickedRef.current = false
-  }, [ratingTargetKey])
-
-  // Fill a pristine rating from the prediction. The reader's own pick always
-  // wins, including one made while a slow prediction was still in flight
-  // (#7751); a failed or missing prediction leaves the 3.5 floor in place.
-  useEffect(() => {
-    if (!isRatingView) return
-    if (ratingPickedRef.current) return
-    if (predictedRatingValue == null) return
-    setRating(predictedRatingValue)
-  }, [isRatingView, predictedRatingValue, setRating])
+  const { markPicked, resetPicked } = prediction
 
   const clearLastRated = useCallback(() => setLastRated(null), [])
 
@@ -194,7 +162,7 @@ export function useRollRating({
       // #7751 replaces #7506: a fresh rating starts at the prediction (applied
       // when it resolves) and never below the existing 3.5 floor, so Save is
       // usable without a pick while a late prediction still cannot overwrite one.
-      ratingPickedRef.current = false
+      resetPicked()
       setRating(DEFAULT_ESTIMATE)
       setErrorMessage('')
       submitGuardRef.current = false
@@ -212,6 +180,7 @@ export function useRollRating({
       setIsActionSheetOpen,
       setIsOverrideOpen,
       setIsDieModalOpen,
+      resetPicked,
     ],
   )
 
@@ -326,7 +295,7 @@ export function useRollRating({
     const num = parseFloat(val)
     // The reader owns the value from the first interaction, even if it matches
     // the current prediction: a late prediction never replaces it (#7751).
-    ratingPickedRef.current = true
+    markPicked()
     if (num === likedThreshold) navigator.vibrate?.(8)
     setRating(num)
   }
