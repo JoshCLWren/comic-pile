@@ -131,6 +131,26 @@ beforeEach(() => {
     'GET /api/v2/tags': () => ({ data: { tags: [] } }),
   }
   transport = installReadingListTransport(handlers)
+  // Exact-issue reads a seeded pending issue mounts; the default selection has
+  // no issue id, so these only run in the prediction tests below.
+  for (const issueId of [101, 102]) {
+    transport.handlers[`GET /api/v2/issues/${issueId}/comicvine`] = () => ({ data: null })
+    transport.handlers[`GET /api/v2/tags/effective/issues/${issueId}`] = () => ({
+      data: { target_type: 'issue', target_id: issueId, direct_tags: [], effective_tags: [] },
+    })
+    transport.handlers[`GET /api/v2/comicvine/issues/${issueId}/identity`] = () => ({
+      data: {
+        issue_id: issueId,
+        thread_id: 1,
+        thread_title: 'Annihilation: Super-Skrull',
+        has_confirmed_identity: false,
+        comicvine_issue_id: null,
+        confirmed_mappings: [],
+        candidate_mappings: [],
+        has_unresolved: false,
+      },
+    })
+  }
 })
 
 afterEach(() => {
