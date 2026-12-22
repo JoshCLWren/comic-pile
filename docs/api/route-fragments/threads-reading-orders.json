@@ -22,9 +22,7 @@
       "src": "^/api/v2/threads/[^/]+/reading-order-group-memberships$",
       "runtime": "native-rust",
       "status": "target",
-      "consumers": [
-        "frontend/src/services/api-dependency-groups.ts"
-      ],
+      "consumers": [],
       "owning_issue": 4841
     },
     {
