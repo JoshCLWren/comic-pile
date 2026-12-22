@@ -55,7 +55,6 @@ test.describe('Night Shift Roll (#5981 / #6045)', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
     await expect(page.getByRole('button', { name: /mark read/i }).first()).toBeVisible()
     // Rate metadata and actions are never painted through the scrim.
@@ -107,7 +106,6 @@ test.describe('Night Shift Roll (#5981 / #6045)', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
     await expect(page.getByTestId('roll-cover-flight')).toHaveCount(0)
   })

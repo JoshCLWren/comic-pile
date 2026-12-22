@@ -108,7 +108,6 @@ async function enterRatingView(page: Page): Promise<void> {
   await installRatingRoutes(page)
   await gotoRollPage(page)
   await page.locator('#main-die-3d').click()
-  await page.getByRole('button', { name: 'Read it', exact: true }).click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 15000 })
   await expect(page.getByTestId('rating-actions')).toBeVisible()
   await expect(page.getByTestId('comic-cover')).toBeVisible()

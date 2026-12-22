@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
-import { HERO_CAMERA_DISTANCE } from '../components/diceGeometryPrimitives'
+import { clampHeroCameraDistance } from '../components/diceGeometryPrimitives'
 import { WARM_SWITCH_BLEND_MS, advanceCarriedPose } from '../components/diceShowcase'
 import { getSettledFaceRotation } from '../components/diceMotion'
 import { createD12Geometry } from '../components/d12Geometry'
@@ -82,6 +82,8 @@ describe('face mapping is per-solid on a warm switch (#6965)', () => {
   })
 
   it('keeps the clamp at the bounds every solid stays inside', () => {
-    expect(HERO_CAMERA_DISTANCE).toBe(7)
+    expect(clampHeroCameraDistance(0)).toBe(1.5)
+    expect(clampHeroCameraDistance(4)).toBe(4)
+    expect(clampHeroCameraDistance(99)).toBe(12)
   })
 })

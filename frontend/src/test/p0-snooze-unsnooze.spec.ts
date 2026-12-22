@@ -55,7 +55,7 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
     const initial = await offerFromClick(page, page.locator('#main-die-3d'))
     expect(initial.snoozed_thread_id).toBeNull()
     expect([primary.id, replacement.id]).toContain(initial.thread_id)
-    await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const body = await offerFromClick(page, page.getByTestId('reroll-offer'))
     expect(body.snoozed_thread_id).toBe(initial.thread_id)
@@ -65,7 +65,7 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
 
     await expect.poll(() => cookieSnoozes(page)).toContain(initial.thread_id)
     // The replacement is pending, so the rating view stays up for it.
-    await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
   test('snoozed thread stays listed in the queue', async ({ authenticatedPage }) => {
@@ -86,7 +86,7 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
     const initial = await offerFromClick(page, page.locator('#main-die-3d'))
     expect(initial.snoozed_thread_id).toBeNull()
     expect([primary.id, replacement.id]).toContain(initial.thread_id)
-    await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const body = await offerFromClick(page, page.getByTestId('reroll-offer'))
     expect(body.snoozed_thread_id).toBe(initial.thread_id)
@@ -127,7 +127,7 @@ test.describe('SNOOZE-001: Snooze and unsnooze', () => {
     // control is meaningful: only the session's pending series can snooze.
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 20000 })
+    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
 
     // Queue row snooze commits the pending comic and immediately offers a
     // replacement, so the fixture must have another eligible comic. Read the

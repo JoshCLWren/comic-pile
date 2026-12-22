@@ -63,7 +63,6 @@ test.describe('ROLL-001: Roll selection', () => {
     await expect(page.getByTestId('comic-header-title')).toContainText('Rolled Thread', {
       timeout: 15000,
     })
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 

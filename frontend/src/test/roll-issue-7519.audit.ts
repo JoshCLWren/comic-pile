@@ -148,11 +148,8 @@ for (const viewport of VIEWPORTS) {
     // Roll A: Daredevil #174 with ComicVine #21508.
     await page.locator('#main-die-3d').click()
     await expect(page.getByTestId('comic-header-title')).toContainText('Daredevil', { timeout: 15000 })
-    await page.getByRole('button', { name: 'Manage', exact: true }).click()
-    await expect(page.getByRole('menuitem', { name: 'ComicVine #21508' })).toBeVisible()
-    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('rating-view-top')).toContainText('COMICVINE #21508')
 
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     // Pick a rating so Save is actually enabled going into Roll Again.
     await page.locator('#rating-input').press('ArrowRight')
     await expect(page.getByTestId('save-and-continue')).toBeEnabled()
@@ -219,12 +216,9 @@ for (const viewport of VIEWPORTS) {
     expect(arrived.text).not.toContain('Daredevil')
 
     // B's own identity renders once its held read answers.
-    await page.getByRole('button', { name: 'Manage', exact: true }).click()
-    await expect(page.getByRole('menuitem', { name: 'ComicVine #99003' })).toBeVisible()
-    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('rating-view-top')).toContainText('COMICVINE #99003', { timeout: 10000 })
 
     // Real-screen geometry is usable at this viewport.
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     const save = page.getByTestId('save-and-continue')
     await expect(save).toBeVisible()
     const saveBox = await save.boundingBox()

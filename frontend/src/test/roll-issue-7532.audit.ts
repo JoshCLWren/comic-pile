@@ -54,9 +54,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           if (started !== null) return
           started = at
           const observer = new MutationObserver(() => {
-            const rating = document.querySelector('[data-testid="read-offer"]')
+            const rating = document.querySelector('#rating-input')
             if (!rating || rating.getBoundingClientRect().height === 0) return
-            performance.measure('roll-7532:activation-to-offer', {
+            performance.measure('roll-7532:activation-to-rating', {
               start: at,
               end: performance.now(),
             })
@@ -95,13 +95,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(hint).toBeHidden()
       await expect(die).toHaveAttribute('aria-busy', 'true')
       await expect(die).toBeDisabled()
-      await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
+      await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
       const elapsed = await page.evaluate(() =>
-        performance.getEntriesByName('roll-7532:activation-to-offer')[0]?.duration,
+        performance.getEntriesByName('roll-7532:activation-to-rating')[0]?.duration,
       )
-      expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
+      expect(elapsed, 'page-measured activation-to-rating includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(2000)
-      test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })
+      test.info().annotations.push({ type: 'activation-to-rating-ms', description: String(elapsed) })
       expect(offers).toBe(1)
     })
   })

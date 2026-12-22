@@ -137,7 +137,6 @@ async function enterRatingView(page: Page): Promise<void> {
   const mainDie = page.getByTestId('main-die-3d');
   await expect(mainDie).toBeVisible({ timeout: 15000 });
   await mainDie.click();
-  await page.getByRole('button', { name: 'Read it', exact: true }).click()
   await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 });
 }
 

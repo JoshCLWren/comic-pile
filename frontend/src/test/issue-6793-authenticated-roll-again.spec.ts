@@ -146,7 +146,7 @@ test('a commanded Roll Again landing announces, then reveals the exact final com
       // rollAgainLanding is now set, and finalCaptionsBefore has the count
       // before this Roll Again sequence's die click
     } else {
-      await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 20000 })
+      await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
       await page.getByTestId('cancel-roll').click()
       await expect(page.getByTestId('main-die-3d')).toBeVisible({ timeout: 15000 })
       continue

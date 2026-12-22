@@ -2,7 +2,7 @@ import Modal from '../../components/Modal'
 import type { ThreadListItem } from '../../types'
 
 interface RemoveThreadDialogProps {
-  thread: Pick<ThreadListItem, 'title'> | null
+  thread: ThreadListItem | null
   isPending: boolean
   error: string | null
   onConfirm: () => void
@@ -37,7 +37,7 @@ export default function RemoveThreadDialog({
           <p className="text-sm text-[var(--theme-text-muted)]">
             This keeps everything: unread and read issues, ratings, notes, tags, and
             ComicVine mappings are untouched. You can restore it later from
-            &ldquo;Removed from Queue&rdquo; on the Queue page.
+            &ldquo;Removed from Queue&rdquo; on this page.
           </p>
           {error && (
             <p
@@ -62,7 +62,7 @@ export default function RemoveThreadDialog({
               onClick={onConfirm}
               disabled={isPending}
               data-testid="confirm-remove-thread"
-              className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-danger)] px-4 py-2 text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-danger-hover)] transition-colors disabled:opacity-50"
+              className="min-h-11 sm:min-h-9 rounded-lg bg-[var(--theme-primary-action)] px-4 py-2 text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors disabled:opacity-50"
             >
               {isPending ? 'Removing...' : 'Remove from Queue'}
             </button>

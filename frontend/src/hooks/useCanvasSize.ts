@@ -14,9 +14,6 @@ export function useCanvasSize(widthProp?: number, heightProp?: number) {
       const entry = entries[0]
       if (!entry) return
       const { width, height } = entry.contentRect
-      // display:none (for example the hidden rating view) reports 0x0.
-      // Keep the last visible size so committed art does not rebuild on reveal.
-      if (width === 0 && height === 0) return
       setMeasured((previous) => {
         if (
           previous &&

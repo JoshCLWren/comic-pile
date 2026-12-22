@@ -24,7 +24,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     ])
     await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1')
     const snooze = page.getByRole('button', { name: 'Snooze & roll again', exact: true })
-    const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+    const cancel = page.getByRole('button', { name: 'Cancel roll', exact: true })
     const explanation = 'This series stays out of rolls until tomorrow.'
     const note = page.getByText(explanation, { exact: true })
     await expect(snooze).toBeEnabled()

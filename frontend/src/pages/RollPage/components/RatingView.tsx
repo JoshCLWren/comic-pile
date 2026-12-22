@@ -1,18 +1,14 @@
-import { useState } from 'react'
-import { beginReadingOffer, type RollPendingSelection } from '../../../state/rollPendingSelection'
 import type { RatingViewData } from '../useRatingView'
 import {
   ROLL_WORKSPACE_GUTTER,
   ROLL_WORKSPACE_MAX_WIDTH,
   ROLL_WORKSPACE_TRACKS,
 } from '../workspaceLayout'
-import { NextComic } from './NextComic'
 import { ComicPillar } from './ComicPillar'
 import { DecisionCard } from './DecisionCard'
 import { OptionalReadingCards } from './OptionalReadingCards'
 
 interface RatingViewProps {
-  pending?: RollPendingSelection | null
   data: RatingViewData
   coverUrl?: string | null
   manual?: boolean
@@ -33,14 +29,13 @@ interface RatingViewProps {
   onOpenOverride?: () => void
   /**
    * True while a Roll is in flight or its result is still settling. Gates the
-   * heavy creator-summaries read to the settled result (#7491).
+   * heavy creator-summaries and affinity reads to the settled result (#7491).
    */
   rollPending?: boolean
 }
 
 export function RatingView({
   data,
-  pending,
   coverUrl,
   manual = false,
   alreadyRead = false,
@@ -74,38 +69,6 @@ export function RatingView({
     ?? data.activeRatingThread?.id
     ?? 'none'
 
-  const [manageSlot, setManageSlot] = useState<HTMLDivElement | null>(null)
-  const onBeginReading = !manual && pending?.reading === false && activeRatingThread?.id === pending.threadId
-    && (activeRatingThread.issue_id ?? null) === pending.issueId
-    ? () => { beginReadingOffer(pending.userId, pending.threadId, pending.issueId) }
-    : undefined
-  const decision = (
-    <DecisionCard
-      onBeginReading={onBeginReading}
-      offerManageSlot={setManageSlot}
-      embeddedReader={manual && embedded}
-      key={`decision-${optionalCardsKey}`}
-      activeRatingThread={activeRatingThread}
-      currentDie={currentDie}
-      manual={manual}
-      alreadyRead={alreadyRead}
-      rating={rating}
-      predictedDie={predictedDie}
-      prediction={data.prediction}
-      predictionIsPending={data.predictionIsPending}
-      predictionIsError={data.predictionIsError}
-      errorMessage={errorMessage}
-      rateIsPending={rateIsPending}
-      onUpdateRating={onUpdateRating}
-      onSubmitRating={onSubmitRating}
-      onReroll={onReroll}
-      onResetDice={data.onResetDice}
-      rerollIsPending={rerollIsPending}
-      onCancel={onCancel}
-      onOpenOverride={onOpenOverride}
-    />
-  )
-
     return (
       <div
         ref={ratingViewTopRef}
@@ -113,9 +76,6 @@ export function RatingView({
         tabIndex={-1}
         className={`relative z-10 space-y-4 ${phoneBackClearance ? 'px-3 pt-16 pb-3 md:p-4' : 'p-3 md:p-4'} focus:outline-none`}
       >
-      {onBeginReading && activeRatingThread && (
-        <NextComic thread={activeRatingThread} coverUrl={coverUrl}>{decision}</NextComic>
-      )}
       <div
         className={`grid items-start ${ROLL_WORKSPACE_GUTTER} ${ROLL_WORKSPACE_MAX_WIDTH} lg:justify-center ${embedded ? '' : ROLL_WORKSPACE_TRACKS}`}
         data-testid="rating-pillars-grid"
@@ -129,16 +89,30 @@ export function RatingView({
               manual={manual}
               onRefreshThread={onRefreshThread}
               rollPending={rollPending}
-              offerDetails={Boolean(onBeginReading)}
-              offerManageSlot={manageSlot}
-              onRemoveFromQueue={onCancel}
-              onOpenOverride={onOpenOverride}
             />
           </div>
         )}
 
         <div className="min-w-0 space-y-4 w-full lg:w-auto lg:sticky lg:top-4" data-testid="rating-region-decision">
-          {!onBeginReading && decision}
+          <DecisionCard
+            embeddedReader={manual && embedded}
+            key={`decision-${optionalCardsKey}`}
+            activeRatingThread={activeRatingThread}
+            currentDie={currentDie}
+            manual={manual}
+            alreadyRead={alreadyRead}
+            rating={rating}
+            predictedDie={predictedDie}
+            errorMessage={errorMessage}
+            rateIsPending={rateIsPending}
+            onUpdateRating={onUpdateRating}
+            onSubmitRating={onSubmitRating}
+            onReroll={onReroll}
+            onResetDice={data.onResetDice}
+            rerollIsPending={rerollIsPending}
+            onCancel={onCancel}
+            onOpenOverride={onOpenOverride}
+          />
 
           <OptionalReadingCards
             key={`reading-${optionalCardsKey}`}
