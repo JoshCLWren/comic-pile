@@ -10,10 +10,11 @@
  *   `/threads` read on open. The finished/removed shelves sit below the list
  *   and stay deferred until the active cursor is exhausted.
  * - Creators: exactly one `/creators` read.
- * - Search: three debounced terms reuse one `/reading-lists` read (the fetch
- *   is term-independent), while `/threads` and `/creators` stay distinct per
- *   term and scope. That is the shape of the production burst: three rounds
- *   of one Search page, not six identical Library requests.
+ * - Search: the Reading Lists and creator directory reads are term-independent
+ *   (matches are hit-tested in memory), so three debounced terms cost one
+ *   `/reading-lists` and one `/creators` read, and only the server-side series
+ *   searches run once per term. That is the shape of the production burst:
+ *   repeated rounds of one Search page, not six identical Library requests.
  *
  * Every assertion is on request URLs, not on timings, so it is deterministic
  * on a busy CI runner.
@@ -81,20 +82,22 @@ for (const viewport of VIEWPORTS) {
     await page.waitForTimeout(500)
     expect(recorder.forPath('/api/v2/creators')).toHaveLength(1)
 
-    // Search: each term is a distinct query for threads/creators, but the
-    // Reading Lists fetch ignores the term and must keep one canonical key.
+    // Search: the Reading Lists and creator directory fetches ignore the term
+    // and share one canonical key each; only the server-filtered series
+    // searches re-run per term.
     await page.goto('/search', { waitUntil: 'domcontentloaded' })
     const input = page.getByLabel('Search your collection')
     await expect(input).toBeVisible()
     const beforeSearch = recorder.calls.length
     for (const term of SEARCH_TERMS) {
-      const creatorsAnswered = page.waitForResponse((response) => {
+      const termAnswered = page.waitForResponse((response) => {
         const url = new URL(response.url())
-        return url.pathname === '/api/v2/creators' && url.searchParams.get('search') === term
+        return url.pathname === '/api/v2/threads' && url.searchParams.get('search') === term
       })
       await input.fill(term)
-      await creatorsAnswered
+      await termAnswered
     }
+    await expect(page.getByRole('region', { name: 'Creators' })).toBeVisible()
 
     const searchCalls = recorder.calls.slice(beforeSearch)
     const readingListCalls = searchCalls.filter((call) => call.path === '/api/v2/reading-lists')
@@ -102,11 +105,11 @@ for (const viewport of VIEWPORTS) {
       readingListCalls,
       `identical /reading-lists requests across terms: ${readingListCalls.map((call) => call.url).join(', ')}`,
     ).toHaveLength(1)
-    const threadUrls = searchCalls.filter((call) => call.path === '/api/v2/threads').map((call) => call.url)
     const creatorUrls = searchCalls.filter((call) => call.path === '/api/v2/creators').map((call) => call.url)
+    expect(creatorUrls, `repeated /creators reads across terms: ${creatorUrls.join(', ')}`).toHaveLength(1)
+    const threadUrls = searchCalls.filter((call) => call.path === '/api/v2/threads').map((call) => call.url)
     // Every remaining list call is a distinct URL: one per scope and term.
     expect(new Set(threadUrls).size, threadUrls.join('\n')).toBe(threadUrls.length)
-    expect(new Set(creatorUrls).size, creatorUrls.join('\n')).toBe(creatorUrls.length)
 
     recorder.stop()
   })
