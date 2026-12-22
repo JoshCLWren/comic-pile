@@ -177,9 +177,6 @@ beforeEach(() => {
     },
     'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
     'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
-    // The advisory duplicate lookup is debounced, so under load it can land
-    // before teardown. It is read-only; answer it instead of leaking a request.
-    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
   }
   transport = installReadingListTransport(handlers)
 })
