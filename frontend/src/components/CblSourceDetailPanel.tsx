@@ -13,16 +13,14 @@ import AddToComicPileDialog from './AddToComicPileDialog'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
-import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
+import { catalogSourceTitle, displayCblRepository, displayCblSourcePath } from '../utils/cblSourceDisplay'
 import {
   cblEntryYear,
   cblSourceParticipation,
   cblSourceScope,
 } from '../utils/cblSourceCatalog'
 import { isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
-
-/** One bounded page of source occurrences. */
-const PAGE_SIZE = 200
+import { CBL_SOURCE_PAGE_SIZE, nextCblSourcePageParam } from '../utils/cblSourcePaging'
 
 interface CblSourceDetailPanelProps {
   /** CBL source list ID taken from the `list` query parameter. */
@@ -88,16 +86,11 @@ export function CblSourceDetailPanel({
     ? { path: backHref, label: backLabel ?? 'CBL results' }
     : routerBack
   const detailQuery = useInfiniteCollection<CBLSourceEntryDetail, CBLSourceListDetail, number>({
-    queryKey: queryKeys.cblSources.detail(listId, PAGE_SIZE),
+    queryKey: queryKeys.cblSources.detail(listId, CBL_SOURCE_PAGE_SIZE),
     queryFn: ({ pageParam }) =>
-      cblSourcesApi.detail(listId, { offset: pageParam, limit: PAGE_SIZE }),
+      cblSourcesApi.detail(listId, { offset: pageParam, limit: CBL_SOURCE_PAGE_SIZE }),
     initialPageParam: 0,
-    getNextPageParam: (lastPage) => {
-      // `entries_offset` is an inclusive position bound now, not a row count.
-      // The next page starts after the last served unique position.
-      const last = lastPage.entries.at(-1)
-      return last && lastPage.entries.length >= PAGE_SIZE ? last.position + 1 : undefined
-    },
+    getNextPageParam: nextCblSourcePageParam,
     selectPage: (page) => page.entries,
   })
 
@@ -181,12 +174,14 @@ export function CblSourceDetailPanel({
     )
   }
 
-  const title = displayCblSourceTitle(detail?.name, detail?.source_path ?? '') ?? 'CBL source'
+  const titleParts = catalogSourceTitle(detail?.name, detail?.source_path ?? '')
+  const title = titleParts.title || 'CBL source'
   const shown = entries.length
   const previewData = previewQuery.data ?? null
   const scope = previewData ? cblSourceScope(previewData) : null
   const participation = previewData ? cblSourceParticipation(previewData) : null
   const meta = [
+    titleParts.context || null,
     displayCblRepository(detail?.source_repository ?? '') ?? 'Shared CBL source',
     `${detail?.entries_total ?? 0} positions`,
     scope && scope.seriesCount > 0 ? `${scope.seriesCount} series` : null,

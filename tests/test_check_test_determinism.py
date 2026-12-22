@@ -185,6 +185,42 @@ class TestDeterminismGuardTests(unittest.TestCase):
             ],
         )
 
+    def test_audit_pause_at_from_running_clock_caught(self) -> None:
+        """Old audit pauseAt code that reads the moving clock must fail."""
+        root = self.temporary_root()
+        relative = "frontend/src/test/old.audit.ts"
+        write(
+            root / relative,
+            "await page.clock.install()\n"
+            "await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100))\n"
+            "await page.clock.pauseAt(new Date(Date.now() + 100))\n"
+            "await page.clock.pauseAt(new Date())\n",
+        )
+        hits = guard.collect_hits(root)
+        self.assertEqual(
+            [(hit.line, hit.pattern) for hit in hits],
+            [
+                (2, guard.FE_PAUSEAT_RUNNING_CLOCK),
+                (3, guard.FE_PAUSEAT_RUNNING_CLOCK),
+                (4, guard.FE_PAUSEAT_RUNNING_CLOCK),
+            ],
+        )
+        failures = self.failures_for(root)
+        self.assertEqual(len(failures), 3)
+        self.assertIn("non-allowlisted fe-pauseat-running-clock", failures[0])
+
+    def test_audit_pause_at_fixed_clock_passes(self) -> None:
+        """A constant pause target and an explicit timestamp pass."""
+        root = self.temporary_root()
+        relative = "frontend/src/test/fixed.audit.ts"
+        write(
+            root / relative,
+            "await page.clock.pauseAt(CLOCK_PAUSED)\n"
+            "await page.clock.pauseAt(new Date('2026-01-01T00:10:00Z'))\n"
+            "await page.clock.pauseAt(new Date(0))\n",
+        )
+        self.assertEqual(guard.collect_hits(root), [])
+
     def test_comment_mentions_pass(self) -> None:
         """Prose mentioning a banned call is not a hit."""
         root = self.temporary_root()

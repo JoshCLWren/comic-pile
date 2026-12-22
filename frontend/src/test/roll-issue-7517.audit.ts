@@ -76,7 +76,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await page.locator('#main-die-3d').click()
     await expect(credit).toContainText('Creator C')
     expect((await offer).ok()).toBe(true)
-    await expect(page.locator('#rating-input')).toBeVisible()
+    await expect(page.getByTestId('read-offer')).toBeVisible()
     expect(delayedPosts).toBe(1)
     expect(pages).toEqual([null, 'page-two'])
   })
