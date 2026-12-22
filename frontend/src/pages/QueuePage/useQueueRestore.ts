@@ -1,9 +1,8 @@
 import { useCallback, useState } from 'react'
-import { useToast } from '../../contexts/useToast'
 import { useRestoreExclusionGroup, useRestoreThread } from '../../hooks/useQueue'
 
 interface UseQueueRestoreResult {
-  handleRestore: (threadId: number, title?: string) => Promise<void>
+  handleRestore: (threadId: number) => Promise<void>
   handleRestoreGroup: (groupId: number) => Promise<void>
   restoreError: string | null
   isRestoring: boolean
@@ -16,27 +15,20 @@ interface UseQueueRestoreResult {
 export function useQueueRestore(): UseQueueRestoreResult {
   const restoreMutation = useRestoreThread()
   const restoreGroupMutation = useRestoreExclusionGroup()
-  const { showToast } = useToast()
   const [restoreError, setRestoreError] = useState<string | null>(null)
 
   const handleRestore = useCallback(
-    async (threadId: number, title?: string) => {
+    async (threadId: number) => {
       setRestoreError(null)
       try {
         await restoreMutation.mutate(threadId)
-        showToast(
-          title
-            ? `Restored "${title}" at the top of the queue.`
-            : 'Restored the series at the top of the queue.',
-          'success',
-        )
       } catch {
         setRestoreError(
           'Could not restore that series to the queue. Check your connection and try again.',
         )
       }
     },
-    [restoreMutation, showToast],
+    [restoreMutation],
   )
 
   const handleRestoreGroup = useCallback(
@@ -44,14 +36,13 @@ export function useQueueRestore(): UseQueueRestoreResult {
       setRestoreError(null)
       try {
         await restoreGroupMutation.mutate(groupId)
-        showToast('Restored the removed group at the top of the queue.', 'success')
       } catch {
         setRestoreError(
           'Could not restore that group to the queue. Check your connection and try again.',
         )
       }
     },
-    [restoreGroupMutation, showToast],
+    [restoreGroupMutation],
   )
 
   return {

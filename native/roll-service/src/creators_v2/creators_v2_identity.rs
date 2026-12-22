@@ -19,7 +19,8 @@
 
 use super::{
     creator_credits::{CV_CREDIT_ARRAYS, CV_METADATA_FOR_IDENTITY},
-    query_error, CreatorCredit, CreatorSummaryCoverage, OwnedIssue, CV_CREDIT_VALID,
+    query_error, CreatorCredit, CreatorSummaryCoverage,
+    OwnedIssue, CV_CREDIT_VALID, MANUAL_CREDIT_VALID,
 };
 use crate::ApiError;
 use chrono::{DateTime, Utc};
@@ -212,7 +213,7 @@ pub(crate) async fn load_coverage(
     let sql = format!(
         "WITH live AS (
               SELECT i.id::bigint AS id, i.status,
-                     t.id AS thread_id,
+                     t.manual_creator_credits::jsonb AS manual,
                      i.catalog_issue_id::bigint AS catalog_issue_id
               FROM issues i JOIN threads t ON t.id = i.thread_id
               WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL),
@@ -237,7 +238,7 @@ pub(crate) async fn load_coverage(
               FROM identity_evidence
               GROUP BY issue_id),
           groups AS (
-              SELECT l.id, l.status, l.thread_id, COALESCE(i.identity_id, -l.id) AS grp
+              SELECT l.id, l.status, l.manual, COALESCE(i.identity_id, -l.id) AS grp
               FROM live l LEFT JOIN identity i ON i.issue_id = l.id),
           canonical AS (
               SELECT grp, MIN(id) AS canonical_id FROM groups GROUP BY grp),
@@ -268,7 +269,11 @@ pub(crate) async fn load_coverage(
                   WHERE {CV_CREDIT_VALID})),
           manual_groups AS (
               SELECT DISTINCT g.grp FROM groups g
-              JOIN public.thread_manual_credits mc ON mc.thread_id = g.thread_id),
+              WHERE EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(
+                      CASE WHEN jsonb_typeof(g.manual) = 'array'
+                           THEN g.manual ELSE '[]'::jsonb END) c
+                  WHERE {MANUAL_CREDIT_VALID})),
           classified AS (
               SELECT CASE WHEN gr.is_read THEN 'read' ELSE d.status END AS status,
                      (r.grp IS NOT NULL) AS rated,

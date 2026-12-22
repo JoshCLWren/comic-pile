@@ -145,7 +145,7 @@ Use shape to indicate surface hierarchy, not feature ownership.
 - `rounded-2xl`: prominent panels or hero/selected-state cards.
 - Pill/capsule radii are for chips, badges, compact status controls, and intentionally pill-shaped actions, not generic cards.
 
-The legacy `glass-card` class has been retired and is no longer used. Ordinary cards and panels should use the semantic `.surface-panel` class with `--theme-bg-panel` and `--theme-border`. For a bounded surface that needs backdrop blur, use `.surface-glass`. It paints an opaque panel with a border and radius, so never put it on a full-window backdrop: it hides the page (#7798). Modal dialogs use `.surface-modal` for elevated dialog surfaces with stronger shadows.
+The legacy `glass-card` class has been retired and is no longer used. Ordinary cards and panels should use the semantic `.surface-panel` class with `--theme-bg-panel` and `--theme-border`. For surfaces that require backdrop blur such as overlays and modals, use `.surface-glass`. Modal dialogs use `.surface-modal` for elevated dialog surfaces with stronger shadows.
 
 Borders should normally use `--theme-border`. Stronger colored borders communicate state or domain meaning. Shadows/elevation should be sparse. Ordinary cards do not need unique shadows. Reserve strong shadows for overlays, active dice/effects, selected states, or another clear depth/state cue.
 
@@ -154,7 +154,7 @@ Borders should normally use `--theme-border`. Stronger colored borders communica
 Use semantic surface classes to ensure consistent styling across the application:
 
 - `.surface-panel`: Ordinary cards and panels with semantic background and border
-- `.surface-glass`: Bounded surfaces with backdrop blur. Not for dialog backdrops, which `Modal` draws as a translucent dim layer over a still-visible page
+- `.surface-glass`: Surfaces with backdrop blur for overlays and modals where transparency improves readability
 - `.surface-modal`: Elevated dialog surfaces with stronger shadows and opaque backgrounds
 - `.surface-floating`: Movable inspection panels with a subtly translucent, blurred surface that keeps the underlying page identifiable while text and controls stay legible
 

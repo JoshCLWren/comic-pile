@@ -67,8 +67,20 @@ pub(super) async fn load_library(
         .as_ref()
         .map(|_| issues.iter().map(|issue| issue.id).collect());
 
-    let thread_manual =
-        load_manual_credit_rows(&**connection, user_id, thread_filter.as_deref()).await?;
+    let mut thread_manual: HashMap<i64, String> = HashMap::new();
+    for row in connection
+        .query(
+            "SELECT id::bigint, manual_creator_credits::text FROM threads
+             WHERE user_id = $1 AND ($2::bigint[] IS NULL OR id = ANY($2::bigint[]))",
+            &[&user_id, &thread_filter],
+        )
+        .await
+        .map_err(query_error)?
+    {
+        if let Some(text) = row.try_get::<_, Option<String>>(1).map_err(query_error)? {
+            thread_manual.insert(row.get(0), text);
+        }
+    }
 
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
     let mut metadata_issues: HashSet<i64> = HashSet::new();
@@ -104,8 +116,8 @@ pub(super) async fn load_library(
         if credits.contains_key(&issue.id) {
             continue;
         }
-        if let Some(rows) = thread_manual.get(&issue.thread_id) {
-            let found = extract_manual_credits(rows);
+        if let Some(manual) = thread_manual.get(&issue.thread_id) {
+            let found = extract_manual_credits(Some(manual));
             if !found.is_empty() {
                 metadata_issues.insert(issue.id);
                 credits.insert(issue.id, found);
