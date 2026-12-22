@@ -6,8 +6,9 @@ const cover = 'https://cover.example.test/7530/upright.svg'
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test(`#7530 settles the d20 with readable winning art at ${viewport.width}px`, async ({ page }, info) => {
-    // Run at normal speed until the real settle lands, then freeze its short
-    // handoff window solely for capture on slow renderers.
+    // Run at normal speed until the real settle lands, then freeze the clock
+    // for capture on slow renderers. A wide margin keeps the pause target ahead
+    // of real-time drift between capture and pause.
     await page.clock.install()
     await page.route(cover, route => route.fulfill({
       contentType: 'image/svg+xml',
@@ -54,7 +55,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     expect(registration.determinant).toBeGreaterThan(0)
     expect(registration.offUpright).toBeLessThanOrEqual(5)
     expect(registration.elapsed).toBeGreaterThanOrEqual(2000)
-    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100))
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 60000))
     await expect(mesh).toHaveAttribute('data-settled-face', '7')
     const file = `settled-d20-${viewport.width}.png`
     const path = info.outputPath(file)
