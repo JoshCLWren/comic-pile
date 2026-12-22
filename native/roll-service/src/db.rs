@@ -5,13 +5,13 @@ use deadpool_postgres::{Object, PoolError, TimeoutType};
 use std::time::{Duration, Instant};
 use tokio_postgres::{types::ToSql, Row};
 
-pub(crate) mod snapshot_cost;
-
 /// Physical connections one checkout may try before reporting unavailability.
+///
 /// A single idle socket is the production failure (#4732); a few attempts also
 /// cover a small pool whose sockets all died in the same freeze, or a first
 /// acquisition that times out before the dependency comes back (#6039). The
-/// shared acquisition/probe budget prevents an unbounded connect loop.
+/// bound is shared by acquisition and probing so recovery cannot turn into an
+/// unbounded connect loop or reset a fresh budget at every phase.
 const CHECKOUT_ATTEMPTS: usize = 3;
 
 /// A live database answers `SELECT 1` in milliseconds; a half-open socket hangs.

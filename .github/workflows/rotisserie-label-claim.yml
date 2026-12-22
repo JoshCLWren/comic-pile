@@ -2,7 +2,7 @@ name: Rotisserie Label Claim Controller
 run-name: Label claim · ${{ github.event.issue.number && format('#{0}', github.event.issue.number) || github.event.pull_request.number && format('#{0}', github.event.pull_request.number) || inputs.mode }} · ${{ github.event_name }} · ${{ github.actor }}
 on:
   issues:
-    types: [labeled, unlabeled, closed]
+    types: [labeled, unlabeled]
   pull_request_target:
     types: [labeled, unlabeled, opened, ready_for_review, edited, synchronize]
   issue_comment:
@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Label doctor mode, leases or backoffs to read the factory store, estimate-history, db-usage, schema-apply, or reopen
+        description: Label doctor mode, leases or backoffs to read the factory store, estimate-history, db-usage, or schema-apply
         type: choice
-        options: [dry-run, repair, delete-legacy, leases, backoffs, estimate-history, db-usage, schema-apply, reopen]
+        options: [dry-run, repair, delete-legacy, leases, backoffs, estimate-history, db-usage, schema-apply]
         default: dry-run
       targets:
         description: For leases, space-separated issue:N / pr:N (blank means every lease)
@@ -29,8 +29,6 @@ permissions:
   statuses: read
 concurrency:
   group: rotisserie-label-claim-${{ github.event.issue.number || github.event.pull_request.number || 'doctor' }}
-  # Keep every waiting event: without this a comment cancels the claim it follows.
-  queue: max
   cancel-in-progress: false
 jobs:
   rotisserie:

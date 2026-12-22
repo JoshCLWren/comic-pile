@@ -7,8 +7,7 @@ import { defaultLikedThreshold } from '../../utils/likedThreshold'
 
 export function computePredictedDie(currentDie: number, rating: number | null, likedThreshold = defaultLikedThreshold): number {
   const die = currentDie || 6
-  // No rating value at all (the manual surface can still be empty): the die
-  // readout must not promise a move.
+  // No picked rating yet: the die readout must not promise a move (#7506).
   if (rating === null) return die
   const idx = DICE_LADDER.indexOf(die)
   if (rating >= likedThreshold) {
