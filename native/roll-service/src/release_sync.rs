@@ -395,6 +395,42 @@ async fn upsert_external_issue_identity(
     Ok(created.get(0))
 }
 
+/// The stored ComicVine issue, and whether the roster row would leave it as is.
+async fn stored_issue_identity(
+    tx: &tokio_postgres::Transaction<'_>,
+    external_id: &str,
+    external_url: Option<&str>,
+    metadata: &Value,
+) -> Result<Option<(i32, bool)>, ApiError> {
+    let row = tx
+        .query_opt(
+            "SELECT id, \
+                    old || $3::jsonb = old AND ($2::text IS NULL OR external_url IS NOT DISTINCT FROM $2) \
+             FROM (SELECT id, external_url, COALESCE(metadata_json::jsonb, '{}'::jsonb) AS old \
+                   FROM external_identities \
+                   WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = $1 \
+                   FOR UPDATE) stored",
+            &[&external_id, &external_url, &metadata],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(row.map(|row| (row.get(0), row.get(1))))
+}
+
+/// Load the library as it was before this source's first change. A source that
+/// changes nothing never calls this, so it costs no library load.
+async fn remember_graph(
+    tx: &deadpool_postgres::Transaction<'_>,
+    user_id: i32,
+    before_graph: &mut Option<crate::option_inputs::OptionInputs>,
+) -> Result<(), ApiError> {
+    if before_graph.is_none() {
+        let user = AuthenticatedUser::from_id(user_id);
+        *before_graph = Some(crate::option_inputs::load_inputs_in_transaction(tx, user).await?);
+    }
+    Ok(())
+}
+
 async fn ensure_confirmed_issue_mapping(
     tx: &tokio_postgres::Transaction<'_>,
     issue_id: i32,
@@ -421,7 +457,7 @@ async fn recalculate_thread_tracking(
     thread_id: i32,
     user_id: i32,
     created_any: bool,
-) -> Result<(), ApiError> {
+) -> Result<bool, ApiError> {
     // Derive counters from issue rows (Issue.status/position). Mirror Python's apply_thread_issue_tracking_state behavior.
     let rows = tx
         .query(
@@ -507,7 +543,7 @@ async fn recalculate_thread_tracking(
         .await
         .map_err(db::query_error)?;
     }
-    Ok(())
+    Ok(new_status != old_status)
 }
 
 async fn create_issues_in_natural_order_tx(
@@ -718,14 +754,15 @@ async fn fetch_volume_issues(
 }
 
 async fn extend_adopted_issues_to_subscribed_lists(
-    tx: &tokio_postgres::Transaction<'_>,
+    tx: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
     thread_id: i32,
     external_identity_id: i32,
     issue_ids: &[i32],
-) -> Result<bool, ApiError> {
+    before_graph: &mut Option<crate::option_inputs::OptionInputs>,
+) -> Result<(), ApiError> {
     if issue_ids.is_empty() {
-        return Ok(false);
+        return Ok(());
     }
     let mut seen_issue_ids = std::collections::HashSet::new();
     let deduped: Vec<i32> = issue_ids
@@ -770,7 +807,6 @@ async fn extend_adopted_issues_to_subscribed_lists(
 
     let list_ids: std::collections::BTreeSet<i32> =
         source_rows.iter().map(|row| row.get(0)).collect();
-    let mut appended_any = false;
 
     if !list_ids.is_empty() {
         let candidate_list_ids: Vec<i32> = list_ids.into_iter().collect();
@@ -836,7 +872,7 @@ async fn extend_adopted_issues_to_subscribed_lists(
             }
 
             if !appended.is_empty() {
-                appended_any = true;
+                remember_graph(tx, user_id, before_graph).await?;
                 // #7111: link legacy (source-linked, unlinked) lists to their
                 // catalog definition. Identity comes from the catalog authored
                 // sequence, so released appends never enter it; a list with no
@@ -880,7 +916,7 @@ async fn extend_adopted_issues_to_subscribed_lists(
         }
     }
 
-    Ok(appended_any)
+    Ok(())
 }
 
 type SourceTxOutcome = Result<(i64, i64, i64, i64, i64, i64, i64, i64, bool, bool), ApiError>;
@@ -1225,11 +1261,7 @@ async fn sync_released_issues_for_user_until(
                 if tx_exclusions.excludes_source(source.thread_id, volume_id) {
                     return Ok((0, 0, 0, 0, 0, 0, 0, 0, true, true));
                 }
-                let before_graph = crate::option_inputs::load_inputs_in_transaction(
-                    &tx,
-                    AuthenticatedUser::from_id(user_id),
-                )
-                .await?;
+                let mut before_graph = None;
 
                 let mut source_issues_checked: i64 = 0;
                 let mut source_future_skips: i64 = 0;
@@ -1240,7 +1272,6 @@ async fn sync_released_issues_for_user_until(
                 let mut source_reused: i64 = 0;
                 let mut source_conflicts: i64 = 0;
                 let mut created_any = false;
-                let mut mapping_changed = false;
 
                 #[derive(Clone)]
                 struct ReleasableIssue {
@@ -1307,8 +1338,16 @@ async fn sync_released_issues_for_user_until(
                             // never created or extended here.
                             let ext_url = external_url_from_row(row, &issue_id_str);
                             let metadata = issue_metadata_from_row(row);
-                            let identity_id = upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
-                            mapping_changed = true;
+                            let stored = stored_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
+                            // Roster metadata holds nothing reading order uses;
+                            // only a new identity mapping can change it.
+                            if existing_by_identity.is_none() {
+                                remember_graph(&tx, user_id, &mut before_graph).await?;
+                            }
+                            let identity_id = match stored {
+                                Some((id, true)) => id,
+                                _ => upsert_external_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?,
+                            };
                             if existing_by_identity.is_none() {
                                 ensure_confirmed_issue_mapping(&tx, eid, identity_id).await?;
                             }
@@ -1359,6 +1398,7 @@ async fn sync_released_issues_for_user_until(
                 }
 
                 if !to_create.is_empty() {
+                    remember_graph(&tx, user_id, &mut before_graph).await?;
                     let new_numbers: Vec<String> = to_create.iter().map(|i| i.issue_number.clone()).collect();
                     let created = create_issues_in_natural_order_tx(&tx, source.thread_id, &new_numbers).await?;
                     source_created += created.len() as i64;
@@ -1373,14 +1413,13 @@ async fn sync_released_issues_for_user_until(
                             let metadata = issue_metadata_from_row(&item.row);
                             let identity_id = upsert_external_issue_identity(&tx, &item.cv_issue_id, ext_url.as_deref(), &metadata).await?;
                             ensure_confirmed_issue_mapping(&tx, *issue_id, identity_id).await?;
-                            mapping_changed = true;
                             adopted_for_extension.push(*issue_id);
                             newly_adopted.push((*issue_id, item.cv_issue_id.clone()));
                         }
                     }
                 }
 
-                let appended_any = if !adopted_for_extension.is_empty() {
+                if !adopted_for_extension.is_empty() {
                     // Extend every enabled sibling source in one bounded, set-based
                     // pass so roster size does not multiply source/list/graph queries.
                     extend_adopted_issues_to_subscribed_lists(
@@ -1389,13 +1428,13 @@ async fn sync_released_issues_for_user_until(
                         source.thread_id,
                         source.external_identity_id,
                         &adopted_for_extension,
+                        &mut before_graph,
                     )
-                    .await?
-                } else {
-                    false
-                };
+                    .await?;
+                }
 
-                if created_any || appended_any || mapping_changed {
+                let order_changed = before_graph.is_some();
+                if order_changed {
                     // Validate the actual before/after graph: a newly introduced
                     // cycle rejects and rolls back this source, while an unrelated
                     // historical cycle already present does not veto the sync.
@@ -1404,7 +1443,7 @@ async fn sync_released_issues_for_user_until(
                     if let Err(error) = crate::reading_graph::write_guard::validate_transition(
                         &tx,
                         AuthenticatedUser::from_id(user_id),
-                        Some(before_graph),
+                        before_graph,
                     )
                     .await
                     {
@@ -1417,10 +1456,11 @@ async fn sync_released_issues_for_user_until(
                     }
                 }
 
-                if created_any || source_reused > 0 {
-                    recalculate_thread_tracking(&tx, source.thread_id, user_id, created_any).await?;
-                }
-                if created_any || source_reused > 0 || mapping_changed {
+                // Stored flags follow reading order and Thread status, never
+                // dates: whether an issue is out yet is decided on each read.
+                let status_changed = (created_any || source_reused > 0)
+                    && recalculate_thread_tracking(&tx, source.thread_id, user_id, created_any).await?;
+                if order_changed || status_changed {
                     crate::stop_reading_support::refresh_blocked_containing_cycles(
                         &tx,
                         AuthenticatedUser::from_id(user_id),
@@ -1897,6 +1937,8 @@ async fn run_scheduled_release_sync(
 
 #[cfg(test)]
 mod tests {
+    mod library_loads;
+
     use super::*;
     use crate::{config::Config, test_support::DB_LOCK};
     use axum::{extract::State, http::StatusCode};

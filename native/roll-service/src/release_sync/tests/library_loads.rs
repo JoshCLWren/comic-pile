@@ -1,0 +1,141 @@
+//! The release check loads the library only when reading order or a series'
+//! status changes (#7800).
+use super::*;
+use crate::db::snapshot_cost::{measure, SnapshotCost};
+
+async fn run(state: &Arc<AppState>, rosters: Value) -> (SyncReport, SnapshotCost) {
+    let sync = sync_released_issues_for_user_with_rosters(
+        state,
+        LIST_SYNC_USER_ID,
+        list_sync_as_of(),
+        Some(rosters),
+    );
+    let (report, cost) = measure(sync).await;
+    let report = report.expect("release sync");
+    assert_eq!(report.failed_sources, 0, "{:?}", report.failures);
+    (report, cost)
+}
+
+async fn settled_state() -> Arc<AppState> {
+    let state = test_state().await;
+    crate::test_support::reset(&state).await;
+    let connection = crate::db::checkout(&state).await.expect("seed connection");
+    seed_list_sync_fixture(&connection, false).await;
+    drop(connection);
+    run(&state, list_sync_rosters()).await;
+    state
+}
+
+async fn stored_flag(state: &Arc<AppState>) -> bool {
+    let connection = crate::db::checkout(state).await.expect("flag connection");
+    connection
+        .query_one(
+            "SELECT is_blocked FROM threads WHERE id = $1",
+            &[&LIST_SYNC_THREAD_ID],
+        )
+        .await
+        .expect("stored flag")
+        .get(0)
+}
+
+#[tokio::test]
+async fn an_unchanged_night_never_loads_the_library() {
+    let _guard = DB_LOCK.lock().await;
+    let state = settled_state().await;
+    let connection = crate::db::checkout(&state).await.expect("connection");
+    connection
+        .batch_execute(&format!(
+            "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, total_issues)
+             SELECT {LIST_SYNC_THREAD_ID} + n, {LIST_SYNC_USER_ID}, 'Series ' || n, 0, n + 1, 'completed', 1
+             FROM generate_series(1, 5) n;
+             INSERT INTO issues (id, thread_id, issue_number, status, read_at, created_at, position)
+             SELECT 387900 + n, {LIST_SYNC_THREAD_ID} + n, '1', 'read', NOW(), NOW(), 1
+             FROM generate_series(1, 5) n;
+             INSERT INTO external_identities
+               (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+             SELECT 387900 + n, 'comicvine', 'series', '4050-' || (5000 + n), '{{}}'::json, NOW(), NOW()
+             FROM generate_series(1, 5) n;
+             INSERT INTO thread_external_series_mappings
+               (thread_id, external_identity_id, status, created_at, updated_at)
+             SELECT {LIST_SYNC_THREAD_ID} + n, 387900 + n, 'confirmed', NOW(), NOW()
+             FROM generate_series(1, 5) n;
+             INSERT INTO thread_release_follows
+               (id, thread_id, external_identity_id, enabled, created_at, updated_at)
+             SELECT 387900 + n, {LIST_SYNC_THREAD_ID} + n, 387900 + n, TRUE, NOW(), NOW()
+             FROM generate_series(1, 5) n;"
+        ))
+        .await
+        .expect("five more followed series");
+    drop(connection);
+    let mut rosters = list_sync_rosters();
+    for n in 1..=5 {
+        rosters[(5000 + n).to_string()] = serde_json::json!([
+            {"id": (9100 + n).to_string(), "issue_number": "1", "store_date": "2024-01-01"}
+        ]);
+    }
+    run(&state, rosters.clone()).await;
+
+    let (report, cost) = run(&state, rosters).await;
+
+    assert_eq!((report.created_issues, report.reused_issues), (0, 8));
+    assert_eq!(cost.queries, 0, "six unchanged series");
+}
+
+#[tokio::test]
+async fn new_titles_and_dates_are_saved_without_loading_the_library() {
+    let _guard = DB_LOCK.lock().await;
+    let state = settled_state().await;
+    let mut rosters = list_sync_rosters();
+    rosters["3874"][1]["name"] = "A better title".into();
+    rosters["3874"][1]["store_date"] = "2999-01-01".into();
+    let (_, cost) = run(&state, rosters).await;
+
+    assert_eq!(cost.queries, 0);
+    let connection = crate::db::checkout(&state).await.expect("connection");
+    let stored = connection
+        .query_one(
+            "SELECT metadata_json::jsonb ->> 'name', metadata_json::jsonb ->> 'store_date' \
+             FROM external_identities \
+             WHERE provider = 'comicvine' AND entity_type = 'issue' AND external_id = '9002'",
+            &[],
+        )
+        .await
+        .expect("stored issue");
+    let (name, date): (String, String) = (stored.get(0), stored.get(1));
+    assert_eq!((name.as_str(), date.as_str()), ("A better title", "2999-01-01"));
+}
+
+#[tokio::test]
+async fn a_new_issue_checks_reading_order() {
+    let _guard = DB_LOCK.lock().await;
+    let state = settled_state().await;
+    let mut rosters = list_sync_rosters();
+    rosters["3874"].as_array_mut().expect("roster").push(serde_json::json!(
+        {"id": "9004", "issue_number": "4", "store_date": "2024-01-04"}
+    ));
+    let (report, cost) = run(&state, rosters).await;
+
+    assert_eq!(report.created_issues, 1);
+    assert_eq!(cost.queries, 3, "before, after and the flag refresh");
+}
+
+#[tokio::test]
+async fn a_series_that_becomes_active_again_gets_its_blocked_flag_refreshed() {
+    let _guard = DB_LOCK.lock().await;
+    let state = settled_state().await;
+    let expected = stored_flag(&state).await;
+    let connection = crate::db::checkout(&state).await.expect("connection");
+    connection
+        .execute(
+            "UPDATE threads SET status = 'completed', next_unread_issue_id = NULL, \
+             is_blocked = NOT is_blocked WHERE id = $1",
+            &[&LIST_SYNC_THREAD_ID],
+        )
+        .await
+        .expect("finish the series with a stale flag");
+    drop(connection);
+    let (_, cost) = run(&state, list_sync_rosters()).await;
+
+    assert_eq!(cost.queries, 1, "one flag refresh");
+    assert_eq!(stored_flag(&state).await, expected);
+}
