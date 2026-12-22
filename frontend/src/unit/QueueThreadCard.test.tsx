@@ -442,11 +442,11 @@ describe('QueueThreadCard', () => {
     expect(screen.getByRole('button', { name: 'Read & Rate' })).toBeEnabled()
   })
 
-  it('composes hover with the drag-over tint instead of overriding it on the shared row', () => {
+  it('shows the drag-over tint on a card that does not look clickable', () => {
     renderCard(createMockThread(), { isDragOver: true })
 
     const card = screen.getByTestId('queue-thread-item')
-    expect(card.className).toContain('hover:bg-[var(--theme-bg-hover)]')
+    expect(card.className).not.toMatch(/hover:|cursor-pointer/)
     expect(card.className).not.toContain('bg-[var(--theme-comic-accent)]/10')
 
     const tint = screen.getByTestId('queue-thread-drag-over')
