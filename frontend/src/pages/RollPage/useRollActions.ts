@@ -16,7 +16,7 @@ import {
   diceSpecialFaceTargetLabel,
 } from '../../components/diceSpecialFaces'
 import {
-  getRollSettleIdentity,
+  getRollSettleIdentity, passedComicLabel,
   resolveCommittedRerollLanding,
   resolveRollLandingSequence,
   snapshotRollFaces,
@@ -347,14 +347,7 @@ export function useRollActions({
     clearSequence()
     // Reroll steps the die; only a plain Roll uses the pre-command mapping (#7387).
     const idlePresentation = { faceArt: getFaceArt(), sides: getDieSides() }
-    // Capture the identity before a successful offer replaces the pending pick and die.
-    const passedFace = passedThreadId == null ? undefined
-      : idlePresentation.faceArt?.find(face => face.threadId === passedThreadId && !face.action)
-    const previous = state.activeRatingThread
-    const passedComic = passedFace?.identityLabel ??
-      (previous && previous.id === passedThreadId
-        ? previous.title + (previous.issue_number != null ? ` #${previous.issue_number}` : '')
-        : 'Series')
+    const passedComic = passedComicLabel(idlePresentation.faceArt, passedThreadId, state.activeRatingThread)
     const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
     launchRef.current = drawLaunch
     setLaunch(drawLaunch)
