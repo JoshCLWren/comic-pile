@@ -27,11 +27,6 @@ interface RatingViewProps {
   phoneBackClearance?: boolean
   /** Opens the existing manual series picker from the result's Manage menu. */
   onOpenOverride?: () => void
-  /**
-   * True while a Roll is in flight or its result is still settling. Gates the
-   * heavy creator-summaries and affinity reads to the settled result (#7491).
-   */
-  rollPending?: boolean
 }
 
 export function RatingView({
@@ -42,7 +37,6 @@ export function RatingView({
   embedded = false,
   phoneBackClearance = false,
   onOpenOverride,
-  rollPending = false,
 }: RatingViewProps) {
   const {
     activeRatingThread,
@@ -88,7 +82,6 @@ export function RatingView({
               coverUrl={coverUrl}
               manual={manual}
               onRefreshThread={onRefreshThread}
-              rollPending={rollPending}
             />
           </div>
         )}
@@ -103,6 +96,9 @@ export function RatingView({
             alreadyRead={alreadyRead}
             rating={rating}
             predictedDie={predictedDie}
+            prediction={data.prediction}
+            predictionIsPending={data.predictionIsPending}
+            predictionIsError={data.predictionIsError}
             errorMessage={errorMessage}
             rateIsPending={rateIsPending}
             onUpdateRating={onUpdateRating}
