@@ -187,8 +187,10 @@ export function ThreadPool({
 
       {/* overflow-hidden keeps the stage (and its minimum-size die) inside this
           bounded pool region so it can never paint or hit-test over the
-          snoozed disclosure below (#6931). */}
-      {!isRatingView && <div className="flex min-h-0 flex-1 flex-col space-y-2 overflow-hidden" data-roll-pool aria-busy={poolStatus === 'updating'} aria-label={poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
+          snoozed disclosure below (#6931). overflow-clip (not overflow-hidden)
+          also stops scrollIntoView from scrolling the pool itself. Keep it mounted through rating so
+          the creator wall keeps its committed canvas across reroll (#7523). */}
+      <div className={isRatingView ? 'hidden' : 'flex min-h-0 flex-1 flex-col space-y-2 overflow-clip'} data-roll-pool aria-busy={isRatingView ? undefined : poolStatus === 'updating'} aria-hidden={isRatingView || undefined} aria-label={isRatingView ? undefined : poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
         {poolStatus === 'unavailable' ? (
           <div className="text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
             <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">
@@ -345,7 +347,7 @@ export function ThreadPool({
             </div>
           </div>
         ) : board}
-      </div>}
+      </div>
 
       {!isRatingView && snoozedTotal === 0 && <div aria-hidden="true" className="roll-snooze-shelf" />}
       {snoozedThreads && snoozedTotal > 0 && !isRatingView && (

@@ -191,8 +191,21 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     // browse control replaces them.
     const controls = [wall.getByTestId('showcase-browse')]
     const before = await Promise.all(controls.map((control) => control.boundingBox()))
-    await expect(meta).toHaveCSS('width', '1px')
-    await expect(meta).toHaveCSS('height', '1px')
+    const credit = meta.getByTestId('creator-showcase-credit')
+    await expect(credit).toBeVisible()
+    await expect(credit).toContainText('Mike Chiarello · Writer / Artist')
+    const creditStyle = await credit.evaluate((element) => {
+      const style = getComputedStyle(element)
+      const match = /rgba?\(([^)]+)\)/.exec(style.backgroundColor)
+      const channels = match ? match[1].split(',').map(Number) : []
+      const alpha = channels.length === 4 ? channels[3] : 1
+      return { fontSize: Number.parseFloat(style.fontSize), alpha }
+    })
+    expect(creditStyle.fontSize).toBeGreaterThanOrEqual(13)
+    expect(creditStyle.alpha).toBeGreaterThanOrEqual(0.85)
+    await expect(meta.getByText(/Avg 9\.2\/5/)).toHaveClass(/\bsr-only\b/)
+    await expect(meta.getByText(/14 rated comics/)).toHaveClass(/\bsr-only\b/)
+    await expect(meta.getByText('Your ratings of these comics')).toHaveClass(/\bsr-only\b/)
     const foreground = before.map((box, index) => ({ id: 100 + index, x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 }))
     for (const box of foreground) {
       for (const other of reserved) expect(intersects(box, other)).toBe(false)
@@ -227,6 +240,42 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     })
   })
 
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    for (const cover of [
+      { name: 'light', fill: '#f2e7c9', ink: '#1b1b1b' },
+      { name: 'dark', fill: '#1e2a36', ink: '#ffffff' },
+    ]) {
+      test(`idle Roll at ${viewport.width}px keeps the creator credit readable over a ${cover.name} cover`, async ({ page }, testInfo) => {
+        await installCoverRoutes(page, undefined, cover)
+        await openRollPage(page, viewport, { value: 20 }, { showcase: makeRollShowcaseResponse() })
+        const wall = page.getByTestId('creator-showcase-wall')
+        await expect(wall).toBeVisible()
+        await expect(wall.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'ready')
+        const credit = wall.getByTestId('creator-showcase-credit')
+        await expect(credit).toBeVisible()
+        await expect(credit).toContainText('Mike Chiarello · Writer / Artist')
+        const state = await credit.evaluate((element) => {
+          const style = getComputedStyle(element)
+          const match = /rgba?\(([^)]+)\)/.exec(style.backgroundColor)
+          const channels = match ? match[1].split(',').map(Number) : []
+          return {
+            fontSize: Number.parseFloat(style.fontSize),
+            alpha: channels.length === 4 ? channels[3] : 1,
+            clippedWidth: element.scrollWidth - element.clientWidth,
+          }
+        })
+        expect(state.fontSize).toBeGreaterThanOrEqual(13)
+        expect(state.alpha).toBeGreaterThanOrEqual(0.85)
+        expect(state.clippedWidth).toBeLessThanOrEqual(1)
+        await assertNoHorizontalOverflow(page)
+        await testInfo.attach(`creator-credit-${viewport.width}-${cover.name}`, {
+          body: await page.screenshot(),
+          contentType: 'image/png',
+        })
+      })
+    }
+  }
+
   test('rolling keeps the wall painted while suspending rotation, and rating takes it out of sight', async ({ page }) => {
     await installCoverRoutes(page)
     await openRollPage(page, { width: 1440, height: 900 }, { value: 20 }, {
@@ -241,7 +290,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     await expect(wall).toBeVisible()
     await expect(wall.getByTestId('ambient-cover-canvas')).toBeVisible()
 
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
     await expect(wall).toBeHidden()
   })
 
