@@ -116,7 +116,7 @@ async fn a_new_issue_checks_reading_order() {
     let (report, cost) = run(&state, rosters).await;
 
     assert_eq!(report.created_issues, 1);
-    assert_eq!(cost.queries, 3, "before, after and the flag refresh");
+    assert_eq!(cost.queries, 2, "before and after");
 }
 
 #[tokio::test]

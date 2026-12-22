@@ -1460,7 +1460,8 @@ async fn sync_released_issues_for_user_until(
                 // dates: whether an issue is out yet is decided on each read.
                 let status_changed = (created_any || source_reused > 0)
                     && recalculate_thread_tracking(&tx, source.thread_id, user_id, created_any).await?;
-                if order_changed || status_changed {
+                // `validate_transition` already refreshed them for new order.
+                if status_changed {
                     crate::stop_reading_support::refresh_blocked_containing_cycles(
                         &tx,
                         AuthenticatedUser::from_id(user_id),
