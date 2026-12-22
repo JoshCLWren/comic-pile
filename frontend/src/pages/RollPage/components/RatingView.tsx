@@ -95,6 +95,7 @@ export function RatingView({
 
         <div className="min-w-0 space-y-4 w-full lg:w-auto lg:sticky lg:top-4" data-testid="rating-region-decision">
           <DecisionCard
+            embeddedReader={manual && embedded}
             key={`decision-${optionalCardsKey}`}
             activeRatingThread={activeRatingThread}
             currentDie={currentDie}
