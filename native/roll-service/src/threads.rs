@@ -44,6 +44,8 @@ use self::thread_upcoming::ThreadUpcomingSummary;
 
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
+
+pub use thread_list_pages::ThreadListResponse;
 /// Upcoming-release projection shared by the Queue filter and series rows.
 pub mod thread_upcoming;
 
@@ -172,17 +174,6 @@ pub struct ThreadListItem {
     /// when the thread has none; independent of mapping and reading-order state.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upcoming: Option<ThreadUpcomingSummary>,
-}
-
-/// Paginated reader threads collection.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct ThreadListResponse {
-    pub threads: Vec<ThreadListItem>,
-    pub next_page_token: Option<String>,
-    pub active_count: i32,
-    /// Total active Queue rows matching the applied search, independent of the bounded page.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub filtered_count: Option<i32>,
 }
 
 /// The legacy single-thread response retained for the v1 and bare aliases.
@@ -539,7 +530,7 @@ pub async fn list_threads(
             let projection = ReadingProjection::build(&validated)?;
             let preauthenticated = Some(user.id());
 
-            let (_auth, active_count, filtered_count, list_names, rows) = query_page(
+            let (_auth, active_count, filtered_count, removed, list_names, rows) = query_page(
                 &state,
                 &claims,
                 preauthenticated,
@@ -600,6 +591,7 @@ pub async fn list_threads(
                 next_page_token,
                 active_count,
                 filtered_count: Some(filtered_count),
+                excluded_count: Some(removed),
             }))
         }
     }
@@ -763,7 +755,7 @@ pub(crate) async fn list_excluded_page(
         .filter(|token| !token.is_empty())
         .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
         .transpose()?;
-    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
+    let (auth, _active_count, _filtered_count, _excluded_count, _list_names, rows) = query_page(
         state,
         claims,
         None,
@@ -813,6 +805,7 @@ pub(crate) async fn list_excluded_page(
         next_page_token,
         active_count: 0,
         filtered_count: None,
+        excluded_count: None,
     }))
 }
 
@@ -1306,6 +1299,7 @@ struct PagePayload {
     auth: Option<AuthRow>,
     active_count: i32,
     filtered_count: i32,
+    excluded_count: i32,
     list_names: Vec<ListName>,
     rows: Vec<PageRow>,
 }
@@ -1322,7 +1316,7 @@ pub(crate) async fn query_page(
     cursor: Option<&QueueCursor>,
     status: &str,
     browse: QueueBrowseFilter,
-) -> Result<(Option<AuthRow>, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
+) -> Result<(Option<AuthRow>, i32, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
     // The completed and excluded collections pass no projection and an empty
     // candidate list; their ordering never uses the blocked grouping.
     let blocked = blocked_order_expr("$7");
@@ -1390,6 +1384,7 @@ pub(crate) async fn query_page(
         payload.auth,
         payload.active_count,
         payload.filtered_count,
+        payload.excluded_count,
         payload.list_names,
         payload.rows,
     ))
