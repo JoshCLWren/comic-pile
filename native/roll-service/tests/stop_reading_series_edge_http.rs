@@ -291,3 +291,83 @@ async fn mixed_completed_and_active_restore_lands_active_series_at_front() {
         "active restored series takes position 1 and shifts the former #1 down"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn queue_restore_clears_stop_reading_collection_exclusion() {
+    let ctx = setup(
+        "qrestorestopped",
+        comicpile_roll_service::test_support::database_url().await,
+    )
+    .await;
+    let user = ctx.user_id;
+    exec(
+        &ctx.state,
+        &format!(
+            "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, queue_position, status, created_at) VALUES \
+             (774801,{user},'East of West',1,1,1,'active',NOW()),\
+             (774802,{user},'Paper Girls',1,1,2,'active',NOW());\
+             INSERT INTO issues (id, thread_id, issue_number, status, position, created_at) VALUES \
+             (774811,774801,'1','unread',1,NOW()),\
+             (774812,774802,'1','unread',1,NOW());"
+        ),
+    )
+    .await;
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions:stopReadingSeries",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_id": 774802})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions/restore",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_ids": [774802]})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(ids(&body, "restored_thread_ids"), vec![774802]);
+
+    let thread = texts(
+        &ctx.state,
+        &format!(
+            "SELECT id::text || ':' || status || ':' || queue_position::text || ':' || issues_remaining::text \
+             FROM threads WHERE id = 774802"
+        ),
+    )
+    .await;
+    assert_eq!(
+        thread,
+        vec!["774802:active:1:1".to_string()],
+        "queue restore must clear the stop-reading exclusion so the series returns active at the front with its unread issue intact"
+    );
+
+    let exclusions = texts(
+        &ctx.state,
+        &format!("SELECT count(*)::text FROM collection_exclusions WHERE user_id = {user}")
+    )
+    .await;
+    assert_eq!(exclusions, vec!["0".to_string()]);
+
+    let order = texts(
+        &ctx.state,
+        &format!(
+            "SELECT id::text || ':' || queue_position::text FROM threads \
+             WHERE user_id = {user} AND status = 'active' ORDER BY queue_position, id"
+        ),
+    )
+    .await;
+    assert_eq!(order, vec!["774802:1", "774801:2"]);
+}
