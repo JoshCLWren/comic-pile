@@ -8,10 +8,18 @@ export function registerIdleClockRegression(frameDriver: () => { tick: (timestam
   it('does not schedule a rotation loop when matchMedia requests reduced motion', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
     const frames = frameDriver()
-    const { unmount } = render(<Dice3D sides={6} value={3} />)
+    const { container, rerender, unmount } = render(<Dice3D sides={6} value={3} />)
     const beforePaint = vi.mocked(requestAnimationFrame).mock.calls.length
     frames.tick(64)
     expect(requestAnimationFrame).toHaveBeenCalledTimes(beforePaint)
+    const onSettled = vi.fn()
+    rerender(<Dice3D sides={6} value={3} spin={{ token: 1, face: 5, issueId: 105, threadId: 5 }} onSettled={onSettled} />)
+    frames.tick(80)
+    const before = container.querySelector('.dice-face-before')
+    expect(before?.querySelector('canvas')).toBeTruthy()
+    expect(onSettled).toHaveBeenCalledWith(1, 5)
+    before?.dispatchEvent(new Event('animationend'))
+    expect(container.querySelector('.dice-face-before')).toBeNull()
     unmount()
   })
   it.each([2, 4, 6, 8, 10, 12, 20] as const)('d%i keeps its idle camera steady over sixty seconds', sides => {

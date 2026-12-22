@@ -38,7 +38,8 @@ test('#7527: reduced motion keeps the die still and fades to the winner', async 
       if (!before || !after) return
       const styles = [before, after].map(el => {
         const css = getComputedStyle(el)
-        return { name: css.animationName, duration: css.animationDuration, moving: css.translate }
+        const timing = el.getAnimations()[0]?.effect?.getComputedTiming()
+        return { name: css.animationName, durationMs: timing?.activeDuration, moving: css.translate }
       })
       observer.disconnect()
       resolve(styles)
@@ -48,15 +49,17 @@ test('#7527: reduced motion keeps the die still and fades to the winner', async 
   try {
     await trigger.click()
     await requested
+    const start = await page.evaluate(() => performance.now())
     await page.clock.runFor(2_000)
+    expect(await page.evaluate(() => performance.now()) - start).toBe(2_000)
     await expect(die).toHaveAttribute('data-motion', 'pending')
     await expect(die).toHaveAttribute('data-die-rotation', idle)
   } finally { release() }
   await response
   await page.clock.runFor(50)
   expect(await observedTransition).toEqual([
-    { name: 'reduced-die-disappear', duration: '0.2s', moving: 'none' },
-    { name: 'reduced-die-appear', duration: '0.2s', moving: 'none' },
+    { name: 'reduced-die-disappear', durationMs: 200, moving: 'none' },
+    { name: 'reduced-die-appear', durationMs: 200, moving: 'none' },
   ])
   await page.clock.runFor(2_000)
   await expect(page.getByRole('heading', { name: 'Stage Comic 1 #1' })).toBeVisible()
