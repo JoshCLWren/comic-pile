@@ -59,8 +59,8 @@ fi
 TMPFILE=$(mktemp /tmp/comicpile_dump.XXXXXX.sql)
 trap 'rm -f "$TMPFILE" "$VARS_FILE"' EXIT
 
-pg_dump "$LOCAL_DB_URL" --no-owner --no-privileges > "$TMPFILE"
-psql "$REMOTE_DB_URL" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-psql "$REMOTE_DB_URL" < "$TMPFILE"
+PGAPPNAME="comicpile-sync-local-to-railway" pg_dump "$LOCAL_DB_URL" --no-owner --no-privileges > "$TMPFILE"
+PGAPPNAME="comicpile-sync-local-to-railway" psql "$REMOTE_DB_URL" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+PGAPPNAME="comicpile-sync-local-to-railway" psql "$REMOTE_DB_URL" < "$TMPFILE"
 
 echo "Done."
