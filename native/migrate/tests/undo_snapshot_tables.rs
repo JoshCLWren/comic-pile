@@ -1,4 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+// pre-drop-snapshot-schema: this test is pinned to migrations before the #7656 column drop.
 //! DB-backed proof for the typed undo snapshot tables (#7639,
 //! U1797824252 and U1797824253).
 //!
@@ -136,11 +137,15 @@ fn parse(text: Option<String>) -> Option<Value> {
 }
 
 /// The rebuilt documents equal the stored ones as `serde_json::Value`.
-async fn assert_round_trip(client: &Client, id: i32) {
+async fn assert_round_trip(
+    client: &Client,
+    id: i32,
+    expected_thread_states: &str,
+    expected_session_state: Option<&str>,
+) {
     let row = client
         .query_one(
-            "SELECT thread_states::text, session_state::text,
-                    public.snapshot_thread_states_json(id)::text,
+            "SELECT public.snapshot_thread_states_json(id)::text,
                     public.snapshot_session_state_json(id)::text
              FROM public.snapshots WHERE id = $1",
             &[&id],
@@ -148,13 +153,13 @@ async fn assert_round_trip(client: &Client, id: i32) {
         .await
         .unwrap();
     assert_eq!(
-        parse(row.get(2)),
         parse(row.get(0)),
+        parse(Some(expected_thread_states.to_string())),
         "thread_states rebuild for snapshot {id}"
     );
     assert_eq!(
-        parse(row.get(3)),
         parse(row.get(1)),
+        parse(expected_session_state.map(str::to_string)),
         "session_state rebuild for snapshot {id}"
     );
 }
@@ -176,17 +181,48 @@ async fn extra(client: &Client, id: i32, document: &str, path: &[&str]) -> (Stri
     (row.get(0), row.get(1))
 }
 
+fn migrations_before_drop() -> Vec<Migration> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let mut entries: Vec<(i32, String, String)> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
+        .map(|path| {
+            let stem = path.file_stem().unwrap().to_str().unwrap().to_string();
+            let (prefix, _) = stem.split_once("__").unwrap();
+            let version: i32 = prefix.get(1..).unwrap().parse().unwrap();
+            (version, stem, std::fs::read_to_string(&path).unwrap())
+        })
+        .collect();
+    entries.sort_by_key(|(version, _, _)| *version);
+    entries
+        .into_iter()
+        .filter(|(_, name, _)| !name.contains("drop_snapshot_json_columns"))
+        .map(|(_, name, sql)| Migration::unapplied(&name, &sql).unwrap())
+        .collect()
+}
+
+async fn scratch_before_drop() -> Scratch {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    let mut runner = Runner::new(&migrations_before_drop());
+    runner.set_migration_table_name("public.refinery_schema_history");
+    runner.run_async(&mut client).await.unwrap();
+    client.batch_execute("RESET ALL").await.unwrap();
+    db
+}
+
 #[tokio::test]
 async fn the_trigger_copies_every_shape_and_the_rebuild_returns_it() {
-    let db = Scratch::create_migrated().await;
+    let db = scratch_before_drop().await;
     let client = db.client().await;
     client.batch_execute("SET TimeZone = 'UTC'").await.unwrap();
     seed_world(&client).await;
     insert_shapes(&client, &WRITER_SHAPES).await;
     insert_shapes(&client, &ODD_SHAPES).await;
 
-    for (id, _, _) in WRITER_SHAPES.iter().chain(ODD_SHAPES.iter()) {
-        assert_round_trip(&client, *id).await;
+    for (id, thread_states, session_state) in WRITER_SHAPES.iter().chain(ODD_SHAPES.iter()) {
+        assert_round_trip(&client, *id, thread_states, *session_state).await;
     }
 
     // Writer shapes land in typed rows, with no extras except JSON nulls.
@@ -263,7 +299,7 @@ async fn the_trigger_copies_every_shape_and_the_rebuild_returns_it() {
         )
         .await
         .unwrap();
-    assert_round_trip(&client, 7963931).await;
+    assert_round_trip(&client, 7963931, WRITER_SHAPES[2].1, None).await;
     client
         .execute("DELETE FROM public.snapshots WHERE id = $1", &[&7963931])
         .await
@@ -346,8 +382,8 @@ async fn the_backfill_copies_snapshots_that_exist_before_the_migration() {
         .unwrap()
         .get(0);
     assert_eq!(copied, WRITER_SHAPES.len() as i64);
-    for (id, _, _) in WRITER_SHAPES {
-        assert_round_trip(&client, id).await;
+    for (id, thread_states, session_state) in WRITER_SHAPES {
+        assert_round_trip(&client, id, thread_states, session_state).await;
     }
     db.drop_database().await;
 }

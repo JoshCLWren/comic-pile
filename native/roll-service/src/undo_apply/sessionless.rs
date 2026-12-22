@@ -23,10 +23,10 @@ pub(super) async fn apply_thread_states(
     user_id: i32,
 ) -> Result<(), ApiError> {
     let empty_map = serde_json::Map::new();
-    let thread_states = snapshot_thread_states.as_object().unwrap_or(&empty_map);
+    let states_doc = snapshot_thread_states.as_object().unwrap_or(&empty_map);
 
     // Handle queue position changes
-    if let Some(queue_changes) = thread_states
+    if let Some(queue_changes) = states_doc
         .get(QUEUE_CHANGES_KEY)
         .and_then(|v| v.as_object())
     {
@@ -49,7 +49,7 @@ pub(super) async fn apply_thread_states(
     }
 
     // Handle blocked state changes
-    if let Some(blocked_changes) = thread_states
+    if let Some(blocked_changes) = states_doc
         .get(BLOCKED_CHANGES_KEY)
         .and_then(|v| v.as_object())
     {
@@ -66,7 +66,7 @@ pub(super) async fn apply_thread_states(
     }
 
     // Restore threads from delta state
-    let restore_thread_ids: Vec<i32> = thread_states
+    let restore_thread_ids: Vec<i32> = states_doc
         .keys()
         .filter_map(|k| {
             let tid = k.parse::<i32>().ok()?;
@@ -98,7 +98,7 @@ pub(super) async fn apply_thread_states(
             threads_by_id.insert(tid, row);
         }
 
-        for (thread_id_str, state_val) in thread_states {
+        for (thread_id_str, state_val) in states_doc {
             if thread_id_str.starts_with('_') {
                 continue;
             }
@@ -179,7 +179,7 @@ pub async fn undo_snapshot(
                 );
                 internal()
             })?;
-            let snapshot_session_state: Option<Value> = snapshot_row.try_get(3).ok();
+            let session_state_doc: Option<Value> = snapshot_row.try_get(3).ok();
 
             if !live_delta_payload(&snapshot_thread_states) {
                 return Err(snapshot_not_found());
@@ -231,7 +231,7 @@ pub async fn undo_snapshot(
                 user.id(),
                 snapshot_id,
                 Some(snapshot_event_id),
-                &snapshot_session_state,
+                &session_state_doc,
             )
             .await?;
             invalidate_rating_events(&tx, user.id(), snapshot_event_id, snapshot_id).await?;
@@ -325,10 +325,11 @@ mod tests {
                  UPDATE threads SET next_unread_issue_id = 9402 WHERE id = 9301;
                  INSERT INTO events (id, user_id, type, timestamp, thread_id)
                  VALUES (9601, 9201, 'issues_created', NOW(), 9301);
-                 INSERT INTO snapshots (id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
-                 VALUES (9501, 9201, 9601,
+                 INSERT INTO snapshots (id, user_id, event_id, created_at, expires_at, description, snapshot_kind, schema_version)
+                 VALUES (9501, 9201, 9601, NOW(), NOW() + interval '90 days', 'Before Edit Series add', 'delta', 2);
+                 SELECT public.snapshot_state_copy(9501,
                    '{\"_version\": 2, \"9301\": {\"uses_issue_tracking\": true, \"issue_changes\": [{\"id\": 9401, \"number\": \"1\", \"status\": \"unread\", \"read_at\": null, \"position\": 1, \"catalog_issue_id\": null}], \"created_issues\": [{\"id\": 9402}], \"issues_remaining\": 1, \"total_issues\": 1, \"next_unread_issue_id\": 9401, \"reading_progress\": \"in_progress\", \"last_rating\": null}}'::json,
-                   '{}'::json, NOW(), NOW() + interval '90 days', 'Before Edit Series add', 'delta', 2);",
+                   '{}'::json);",
             )
             .await
             .expect("seed sessionless undo fixture");
@@ -461,9 +462,16 @@ mod tests {
         let (state, user, _guard) = sessionless_fixture().await;
         let connection = db::checkout(&state).await.expect("fixture connection");
         connection
-            .execute(
-                "UPDATE snapshots SET thread_states = '{\"_version\": 2, \"9301\": {\"uses_issue_tracking\": true, \"issue_states\": [{\"id\": 9401, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}]}}'::json WHERE id = 9501",
-                &[],
+            .batch_execute(
+                "DELETE FROM public.snapshot_sessions WHERE snapshot_id = 9501;
+                 DELETE FROM public.snapshot_snoozes WHERE snapshot_id = 9501;
+                 DELETE FROM public.snapshot_queue_changes WHERE snapshot_id = 9501;
+                 DELETE FROM public.snapshot_blocked_changes WHERE snapshot_id = 9501;
+                 DELETE FROM public.snapshot_thread_states WHERE snapshot_id = 9501;
+                 DELETE FROM public.snapshot_state_extras WHERE snapshot_id = 9501;
+                 SELECT public.snapshot_state_copy(9501,
+                   '{\"_version\": 2, \"9301\": {\"uses_issue_tracking\": true, \"issue_states\": [{\"id\": 9401, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}]}}'::json,
+                   '{}'::json);",
             )
             .await
             .expect("rewrite payload as full replay");

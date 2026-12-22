@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 pub(crate) mod sessionless;
 
-const SNAPSHOT_SQL: &str = "SELECT id, event_id, public.snapshot_thread_states_json(id) AS thread_states, public.snapshot_session_state_json(id) AS session_state, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
+const SNAPSHOT_SQL: &str = "SELECT id, event_id, public.snapshot_thread_states_json(id) AS thread_states_doc, public.snapshot_session_state_json(id) AS session_state_doc, snapshot_kind FROM snapshots WHERE id = $1 AND user_id = $2 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW()";
 const LATEST_DELTA_SQL: &str = "SELECT id FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta' AND schema_version = 2 AND event_id IS NOT NULL AND expires_at > NOW() ORDER BY created_at DESC, id DESC LIMIT 1";
 
 const SNAPSHOT_VERSION: i32 = 2;
@@ -97,8 +97,8 @@ fn internal() -> ApiError {
 /// * every issue-tracking thread entry carries the bounded `issue_changes`
 ///   preimage array a per-action writer stamps (a tracking entry without it
 ///   could only be a full/legacy shape).
-fn live_delta_payload(thread_states: &Value) -> bool {
-    let Some(obj) = thread_states.as_object() else {
+fn live_delta_payload(thread_states_doc: &Value) -> bool {
+    let Some(obj) = thread_states_doc.as_object() else {
         return false;
     };
     if obj
@@ -391,7 +391,7 @@ async fn record_undo_event(
     user_id: i32,
     snapshot_id: i32,
     snapshot_event_id: Option<i32>,
-    snapshot_session_state: &Option<Value>,
+    session_state_doc: &Option<Value>,
 ) -> Result<(), ApiError> {
     let target = match snapshot_event_id {
         Some(event_id) => tx
@@ -404,9 +404,9 @@ async fn record_undo_event(
     let read_target = |index: usize| -> Option<i32> {
         target_ref.and_then(|row| row.try_get::<_, Option<i32>>(index).ok().flatten())
     };
-    // Python: `restored_die = session_state["current_die"]`, falling back to
+    // Python: `restored_die = session_state_doc["current_die"]`, falling back to
     // the undone event's pre-step `die`.
-    let restored_die: Option<i32> = snapshot_session_state
+    let restored_die: Option<i32> = session_state_doc
         .as_ref()
         .and_then(|state| state.get("current_die").and_then(Value::as_i64))
         .and_then(|value| i32::try_from(value).ok())
@@ -420,7 +420,7 @@ async fn record_undo_event(
         target_ref.and_then(|row| row.try_get::<_, Option<String>>(6).ok().flatten());
 
     let mut context = json!({"snapshot_id": snapshot_id});
-    if let Some(automatic_die) = snapshot_session_state
+    if let Some(automatic_die) = session_state_doc
         .as_ref()
         .and_then(|state| state.get("automatic_die").and_then(Value::as_i64))
     {

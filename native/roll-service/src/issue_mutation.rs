@@ -304,26 +304,33 @@ async fn insert_edit_undo_snapshot(
     );
     state.insert("issues_remaining".into(), json!(thread.get::<_, i32>(3)));
     state.insert("last_rating".into(), json!(thread.get::<_, Option<f64>>(4)));
-    let mut thread_states = Map::new();
-    thread_states.insert("_version".into(), json!(2));
-    thread_states.insert(thread_id.to_string(), Value::Object(state));
-    let states = serde_json::to_string(&Value::Object(thread_states))
+    let mut thread_state_map = Map::new();
+    thread_state_map.insert("_version".into(), json!(2));
+    thread_state_map.insert(thread_id.to_string(), Value::Object(state));
+    let states = serde_json::to_string(&Value::Object(thread_state_map))
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let snapshot = tx
         .query_one(
             "INSERT INTO snapshots
-                (user_id, event_id, thread_states, session_state, created_at, expires_at,
+                (user_id, event_id, created_at, expires_at,
                  description, snapshot_kind, schema_version)
-             VALUES ($1, $2, $3::text::json, '{}'::text::json, NOW(),
+             VALUES ($1, $2, NOW(),
                      NOW() + interval '90 days',
                      'Before Edit Series add', 'delta', 2)
              RETURNING id",
-            &[&user_id, &event_id, &states],
+            &[&user_id, &event_id],
         )
         .await
         .map_err(db::query_error)?;
+    let snapshot_id: i32 = snapshot.get(0);
+    tx.execute(
+        "SELECT public.snapshot_state_copy($1, $2::text::json, '{}'::text::json)",
+        &[&snapshot_id, &states],
+    )
+    .await
+    .map_err(db::query_error)?;
     crate::undo_apply::purge_expired_snapshots(tx, user_id).await?;
-    Ok(snapshot.get(0))
+    Ok(snapshot_id)
 }
 
 /// Add new issues to an owned thread in one atomic edit.

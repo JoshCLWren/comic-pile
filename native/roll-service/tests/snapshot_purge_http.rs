@@ -132,6 +132,7 @@ async fn seed_other_user(state: &Arc<AppState>, owner: i32) -> i32 {
 
 /// Four rows under `base`: expired/live for the owner and for another reader.
 async fn seed_snapshot_rows(state: &Arc<AppState>, owner: i32, other: i32, base: i32) {
+    let (id1, id2, id3, id4) = (base + 1, base + 2, base + 3, base + 4);
     state
         .pool
         .get()
@@ -139,21 +140,21 @@ async fn seed_snapshot_rows(state: &Arc<AppState>, owner: i32, other: i32, base:
         .unwrap()
         .batch_execute(&format!(
             "INSERT INTO snapshots
-                 (id, user_id, thread_states, session_state, created_at, expires_at,
+                 (id, user_id, created_at, expires_at,
                   description, snapshot_kind, schema_version)
              VALUES
-                 ({}, {owner}, '{{}}'::json, '{{}}'::json, NOW() - interval '100 days',
+                 ({id1}, {owner}, NOW() - interval '100 days',
                   NOW() - interval '1 day', 'expired owner', 'delta', 2),
-                 ({}, {other}, '{{}}'::json, '{{}}'::json, NOW() - interval '100 days',
+                 ({id2}, {other}, NOW() - interval '100 days',
                   NOW() - interval '1 day', 'expired other', 'delta', 2),
-                 ({}, {owner}, '{{}}'::json, '{{}}'::json, NOW(),
+                 ({id3}, {owner}, NOW(),
                   NOW() + interval '90 days', 'live owner', 'delta', 2),
-                 ({}, {other}, '{{}}'::json, '{{}}'::json, NOW(),
-                  NOW() + interval '90 days', 'live other', 'delta', 2);",
-            base + 1,
-            base + 2,
-            base + 3,
-            base + 4,
+                 ({id4}, {other}, NOW(),
+                  NOW() + interval '90 days', 'live other', 'delta', 2);
+             SELECT public.snapshot_state_copy({id1}, '{{}}'::json, '{{}}'::json);
+             SELECT public.snapshot_state_copy({id2}, '{{}}'::json, '{{}}'::json);
+             SELECT public.snapshot_state_copy({id3}, '{{}}'::json, '{{}}'::json);
+             SELECT public.snapshot_state_copy({id4}, '{{}}'::json, '{{}}'::json);",
         ))
         .await
         .unwrap();
