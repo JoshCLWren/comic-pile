@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '../test/renderWithQueryClient'
+import { act, fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import RollPage from '../pages/RollPage'
@@ -40,6 +40,43 @@ function renderRollPage() {
       </AuthContext.Provider>
     </MemoryRouter>,
   )
+}
+
+/** A ready affinity payload for the exact issue. */
+function affinityReady(issueId: number, estimate: number) {
+  return {
+    issue_id: issueId,
+    status: 'ready',
+    estimate,
+    personal_mean: 4.25,
+    model: 'personal_mean',
+    single_namespace: null,
+    history_rows: 4,
+    ignored_rows: 0,
+    matching_evidence_issues: 3,
+    known_feature_count: 0,
+    target_feature_count: 0,
+    coverage: 0,
+    matched_display_labels: [],
+    coefficients: [],
+    contributions: [],
+    feature_groups: [],
+  }
+}
+
+/** Seed the pending read for an exact issue so the rating area requests its prediction. */
+function seedPendingIssue(issueId: number) {
+  writeRollPendingSelection(1, {
+    threadId: 1,
+    issueId,
+    title: 'Annihilation: Super-Skrull',
+    issuesRemaining: 6,
+    queuePosition: 2,
+    totalIssues: 12,
+    readingProgress: 'in_progress',
+    issueNumber: '1',
+    nextIssueNumber: '2',
+  })
 }
 
 beforeEach(() => {
@@ -144,5 +181,41 @@ describe('RollPage initial rating preview (issue #2533 regression)', () => {
     expect(screen.queryByText('Die stays the same')).not.toBeInTheDocument()
     expect(screen.queryByText('More variety next roll')).not.toBeInTheDocument()
     expect(screen.getByText('Moves this series beyond the next roll range.')).toBeInTheDocument()
+  })
+
+  it('starts at the prediction and shows it inside the rating area', async () => {
+    seedPendingIssue(101)
+    transport.handlers['GET /api/v2/issues/101/affinity'] = () => ({ data: affinityReady(101, 4.36) })
+
+    renderRollPage()
+
+    const panel = await screen.findByTestId('issue-affinity-panel')
+    await waitFor(() => expect(panel).toHaveTextContent('4.5 / 5'))
+    expect(within(screen.getByTestId('decision-card')).getByTestId('issue-affinity-panel')).toBe(panel)
+    // 4.36 lands on the half-step rating scale as 4.5.
+    expect(document.getElementById('rating-value')).toHaveTextContent('4.5')
+  })
+
+  it('never lets a late prediction overwrite a reader pick', async () => {
+    seedPendingIssue(102)
+    let release: (() => void) | null = null
+    transport.handlers['GET /api/v2/issues/102/affinity'] = () => new Promise((resolve) => {
+      release = () => resolve({ data: affinityReady(102, 4.36) })
+    })
+
+    renderRollPage()
+
+    await waitFor(() => expect(release).toBeTypeOf('function'))
+    expect(document.getElementById('rating-value')).toHaveTextContent('3.5')
+    fireEvent.change(screen.getByRole('slider', { name: /rating from 0.5 to 5.0/i }), {
+      target: { value: '2.0' },
+    })
+
+    await act(async () => {
+      release?.()
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(screen.getByTestId('issue-affinity-panel')).toHaveTextContent('4.5 / 5'))
+    expect(document.getElementById('rating-value')).toHaveTextContent('2.0')
   })
 })
