@@ -488,6 +488,8 @@ export default function RollPage() {
   const hasRolled = state.rolledResult != null
   const winner = state.isRatingView && !state.isRolling && hasRolled ? state.activeRatingThread : null
   const winnerIssue = winner?.issue_number ?? winner?.next_issue_number
+  // Roll in flight or settled pick not yet revealed: gate heavy Roll reads (#7491).
+  const rollPending = state.isRolling || actions.rerollPresentation != null
   // Roll again plays on the first roll's full-size stage (#7494): the result
   // stays mounted but hidden and inert, so none of its controls stay live.
   const rerollStageOpen = actions.rerollPresentation != null
