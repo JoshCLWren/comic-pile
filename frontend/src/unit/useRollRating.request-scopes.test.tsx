@@ -17,14 +17,17 @@ import {
   writeRollPendingSelection,
   type RollPendingSelectionController,
 } from '../state/rollPendingSelection'
+import { affinityInsufficientHistory } from './affinityFixtures'
 
 const READING_ORDERS = '/api/v2/threads/1/readingOrders'
 const CONNECTIONS = '/api/v2/threads/1/connections'
+const AFFINITY = '/api/v2/issues/100/affinity'
 const originalAdapter = api.defaults.adapter
 
 let ledger: NetworkLedger
 let readingOrdersReply: LedgerResponse
 let connectionsReply: LedgerResponse
+let affinityReply: LedgerResponse | Promise<LedgerResponse>
 
 function sent(path: string): number {
   return ledger.requests().filter((request) => request.path === path).length
@@ -142,10 +145,12 @@ beforeEach(() => {
   localStorage.clear()
   readingOrdersReply = { data: { reading_orders: [] } }
   connectionsReply = { data: { thread_id: ACTIVE_THREAD.id, connected_threads: [] } }
+  affinityReply = { data: affinityInsufficientHistory(100) }
   ledger = installNetworkLedger(api, {
     handlers: {
       [`GET ${READING_ORDERS}`]: () => readingOrdersReply,
       [`GET ${CONNECTIONS}`]: () => connectionsReply,
+      [`GET ${AFFINITY}`]: () => affinityReply,
     },
   })
 })
