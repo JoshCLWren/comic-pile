@@ -21,6 +21,7 @@ export interface TagSectionProps {
    * state; detail pages pass this to honor a `?tagEditor=` deep link from an
    * inherited-source link (issue #4332).
    */
+  editorTrigger?: boolean
   editorOpen?: boolean
   /** Required with `editorOpen` so the page can reflect open/close in the URL. */
   onEditorOpenChange?: (open: boolean) => void
@@ -56,6 +57,7 @@ export function TagSection({
   targetLabel,
   isAdmin,
   title = 'Tags',
+  editorTrigger = true,
   editorOpen,
   onEditorOpenChange,
   grouped = false,
@@ -82,7 +84,7 @@ export function TagSection({
         <span className="text-sm font-bold text-[var(--theme-text-muted)]">
           {title}
         </span>
-        <button
+        {editorTrigger && <button
           type="button"
           onClick={() => {
             setFailure(null)
@@ -91,7 +93,7 @@ export function TagSection({
           className="rounded-lg border border-[var(--theme-border)] px-2.5 py-1 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:text-[var(--theme-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
         >
           Edit tags
-        </button>
+        </button>}
       </div>
       {failure && (
         <p role="alert" className="text-xs font-semibold text-[var(--theme-danger)]">
