@@ -42,14 +42,15 @@
   right: 0;
   display: flex;
   align-items: flex-start;
-  justify-content: flex-end;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 4px;
   padding: 8px;
   pointer-events: none;
 }
 
 
 .roll-showcase-controls {
+  flex: none;
   pointer-events: auto;
 }
 
@@ -79,5 +80,6 @@
     top: auto;
     bottom: 0;
     align-items: flex-end;
+    gap: 8px;
   }
 }

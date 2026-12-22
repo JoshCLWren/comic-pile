@@ -35,6 +35,7 @@ for (const viewport of [{ width: 390, height: 700 }, { width: 1440, height: 900 
       })
       await openRollPage(page, viewport)
       await page.getByTestId('main-die-3d').click()
+      await page.getByRole('button', { name: 'Read it', exact: true }).click()
       const save = page.getByTestId('save-and-continue')
       await expect(save).toBeVisible({ timeout: 15000 })
       // The rating starts at the prediction floor, never empty (#7751).

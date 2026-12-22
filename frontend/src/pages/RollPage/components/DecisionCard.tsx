@@ -19,6 +19,8 @@ import OverflowMenu, { type OverflowMenuItem } from '../../../components/Overflo
 import { useStopReadingDialog } from '../../../hooks/useStopReadingDialog'
 
 interface DecisionCardProps {
+  offerManageSlot?: (slot: HTMLDivElement | null) => void
+  onBeginReading?: () => void
   activeRatingThread: RatingThread | null
   manual?: boolean
   embeddedReader?: boolean
@@ -52,6 +54,8 @@ interface DecisionCardProps {
  */
 export function DecisionCard({
   activeRatingThread,
+  onBeginReading,
+  offerManageSlot,
   manual = false,
   embeddedReader = false,
   alreadyRead = false,
@@ -126,10 +130,12 @@ export function DecisionCard({
 
   return (
     <section
-      aria-labelledby="decision-heading"
-      className="space-y-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3 md:p-4"
+      aria-label={onBeginReading ? 'Comic actions' : undefined}
+      aria-labelledby={onBeginReading ? undefined : 'decision-heading'}
+      className={onBeginReading ? undefined : "space-y-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3 md:p-4"}
       data-testid="decision-card"
     >
+      {!onBeginReading && <>
       <div className="flex items-center justify-between gap-2 border-b border-[var(--theme-border)] pb-2">
         <h3
           id="decision-heading"
@@ -220,13 +226,16 @@ export function DecisionCard({
         </div>
       )}
 
+      </>}
       <RollErrorNotice message={errorMessage} onResetDice={onResetDice} />
 
       <div
-        className="w-full space-y-2 pt-3 pb-3 md:pt-1 md:pb-0 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-0 surface-glass"
+        className={onBeginReading ? "w-full space-y-2" : "w-full space-y-2 pt-3 pb-3 md:pt-1 md:pb-0 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-0 surface-glass"}
         data-testid="rating-actions"
       >
-        <button
+        {onBeginReading ? (
+          <button type="button" className={rollPrimaryActionClass} data-testid="read-offer" onClick={onBeginReading}>Read it</button>
+        ) : <button
           type="button"
           onClick={() => onSubmitRating(false)}
           disabled={rateIsPending || rating === null}
@@ -235,10 +244,10 @@ export function DecisionCard({
           className={manual ? readerPrimaryActionClass : rollPrimaryActionClass}
         >
           {rateIsPending ? 'Saving…' : alreadyRead ? 'Save rating' : manual ? 'Mark read and save' : isLastIssue ? 'Mark read & complete' : 'Mark read & save'}
-        </button>
+        </button>}
 
         <div
-          className={rollSecondaryActionGroupClass}
+          className={onBeginReading ? "flex flex-wrap gap-2 [&>button]:flex-auto" : rollSecondaryActionGroupClass}
           data-testid="rating-secondary-actions"
         >
           {onReroll && (
@@ -260,9 +269,9 @@ export function DecisionCard({
             data-testid="cancel-roll"
             className={rollSecondaryActionClass}
           >
-            {manual ? 'Back' : 'Cancel roll'}
+            {manual ? 'Back' : onBeginReading ? 'Cancel' : 'Cancel roll'}
           </button>}
-          {manageItems.length > 0 && (
+          {onBeginReading && offerManageSlot ? <div className="shrink-0" ref={offerManageSlot} /> : manageItems.length > 0 && (
             <OverflowMenu
               label="Manage"
               triggerTestId="roll-manage-menu"

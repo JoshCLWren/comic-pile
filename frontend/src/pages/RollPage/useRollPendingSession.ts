@@ -67,7 +67,8 @@ export function useRollPendingSession({ state, pendingSelection, rollPool }: Use
     const isCurrentPendingSelection = Number(selectedThreadId) === pendingId
     const hasHydratedPendingMetadata = Boolean(activeRatingThread?.title)
 
-    if (isRatingView && isCurrentPendingSelection && hasHydratedPendingMetadata) return
+    if (isRatingView && isCurrentPendingSelection && hasHydratedPendingMetadata
+      && (pendingSelection.issueId == null || activeRatingThread?.issue_id === pendingSelection.issueId)) return
 
     const pooled = rollPool.find((thread) => thread.id === pendingId) ?? null
     const pendingResult = pendingSelection.result
