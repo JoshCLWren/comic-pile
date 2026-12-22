@@ -1,6 +1,8 @@
+import { queueConsequence } from '../../../utils/likedThreshold'
+import { useLikedThreshold } from '../../../hooks/useLikedThreshold'
 import GlossaryLink from '../../../components/GlossaryLink'
 import type { ReaderContextResponse } from '../../../services/api-reader-context'
-import { RATING_THRESHOLD, getRatingColorClass } from '../utils'
+import { getRatingColorClass } from '../utils'
 import type { RatingThread } from '../types'
 import { SeriesPanel } from './SeriesPanel'
 
@@ -33,6 +35,9 @@ export function YourContextPillar({
   readerContext,
   isLoading,
 }: YourContextPillarProps) {
+  // The rating block only matters while a thread is open, so the liked-line
+  // read is scoped to it instead of Roll's mount (#4276).
+  const likedThreshold = useLikedThreshold({ enabled: activeRatingThread != null })
   const isLastIssue = activeRatingThread?.issues_remaining === 1
   const hasMeaningfulContext = isLoading || readerContext !== null || isLastIssue
 
@@ -58,7 +63,7 @@ export function YourContextPillar({
             <h3 id="rating-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">
               Your rating
             </h3>
-            <p id="rating-value" className={`mt-1 text-4xl font-black ${getRatingColorClass(rating)}`}>
+            <p id="rating-value" className={`mt-1 text-4xl font-black ${getRatingColorClass(rating, likedThreshold)}`}>
               {rating.toFixed(1)}
             </p>
           </div>
@@ -82,9 +87,7 @@ export function YourContextPillar({
           onChange={(event) => onUpdateRating(event.target.value)}
         />
         <p id="queue-effect" className="text-[11px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
-          {rating >= RATING_THRESHOLD
-            ? 'Moves this series to the front of the queue.'
-            : 'Moves this series beyond the next roll range.'}
+          {queueConsequence(rating, likedThreshold)}
         </p>
       </section>
 

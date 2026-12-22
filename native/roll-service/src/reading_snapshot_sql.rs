@@ -10,8 +10,8 @@ use crate::reading_constraints::{
 };
 use serde::Deserialize;
 
-const LEGACY_CBL_NOTE_PREFIX: &str = "cbl-order:";
-const LEGACY_CANONICAL_NOTE_PREFIX: &str = "canonical:rule:";
+pub(crate) const LEGACY_CBL_NOTE_PREFIX: &str = "cbl-order:";
+pub(crate) const LEGACY_CANONICAL_NOTE_PREFIX: &str = "canonical:rule:";
 
 /// For dependencies with no declared origin, the snapshot uses these exact
 /// historical prefixes to keep inferred rows out of the executable graph.

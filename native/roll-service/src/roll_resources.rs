@@ -58,11 +58,24 @@ use std::{
 /// bookkeeping are outside this counter.
 pub static DIE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
-/// Handler-level query count for the eligible-identifier read.
-///
-/// Same caveat as [`DIE_STATEMENTS_ISSUED`]: it counts this handler's query, not
-/// every statement the server may execute for the connection.
-pub static ELIGIBLE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+thread_local! {
+    /// Test-local count of eligibility statements, so parallel tests do not
+    /// see each other's reads.
+    static ELIGIBLE_STATEMENTS_ISSUED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Record one eligibility statement on the current test thread.
+#[cfg(test)]
+fn record_eligible_statement() {
+    ELIGIBLE_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
+}
+
+/// Number of eligibility statements recorded on the current test thread.
+#[cfg(test)]
+pub fn eligible_statements_issued() -> u64 {
+    ELIGIBLE_STATEMENTS_ISSUED.with(|count| count.get())
+}
 
 /// The most recent Roll recorded for this reader.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -172,7 +185,7 @@ struct EligiblePayload {
     auth: Option<FoldedAuthRow>,
     /// Owner resolved by the folded auth; scopes the Deep Cut history read.
     user_id: Option<i32>,
-    snapshot: option_inputs::SnapshotRows,
+    snapshot: option_inputs::compact::CompactSnapshot,
     die_after: Option<i32>,
     /// The pool version and release date read with the same snapshot.
     pool_version: Option<i64>,
@@ -241,17 +254,15 @@ fn die_statement() -> &'static str {
 
 /// One statement: the folded authentication, the Reading List snapshot and the die.
 ///
-/// The snapshot CTEs and their projection are the same owner-scoped
-/// constraints the pre-authenticated loader uses; only the owner source
-/// differs, so the eligible identifiers can never diverge from the offer's
-/// eligibility for the same reader.
+/// The compact snapshot (#7785) returns only what decides the pool. It feeds
+/// the same assembly and evaluator as the offer's full snapshot, and the
+/// equivalence tests in `option_inputs::compact` hold the two together.
 fn eligible_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
         format!(
-            "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n{LATEST_DIE_CTE}\n{ELIGIBLE}",
-            SNAPSHOT_CTES = crate::reading_snapshot_sql::snapshot_ctes(),
-            SNAPSHOT_PROJECTION = crate::reading_snapshot_sql::snapshot_projection(),
+            "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{LATEST_DIE_CTE}\n{ELIGIBLE}",
+            SNAPSHOT_CTES = option_inputs::compact::compact_snapshot_ctes(),
             ELIGIBLE = ELIGIBLE_SELECT
                 .replace("{POOL_VERSION_SQL}", pool_version::POOL_VERSION_SQL)
                 .replace("{AS_OF_SQL}", pool_version::AS_OF_SQL),
@@ -294,11 +305,12 @@ async fn load_eligible_payload(
     let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
         [&username, &jti, &expected_epoch];
     let connection = db::checkout(state).await?;
-    ELIGIBLE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
+    #[cfg(test)]
+    record_eligible_statement();
     let row = db::query_one_optional(state, connection, eligible_statement(), &bindings)
         .await?
         .ok_or_else(invalid_projection)?;
-    let encoded: String = row.try_get(0).map_err(db::query_error)?;
+    let encoded = db::snapshot_cost::read_projection(&row)?;
     let payload: EligiblePayload = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid native Roll eligible-ids projection");
         invalid_projection()
@@ -499,7 +511,7 @@ pub async fn eligible_issue_ids(
         return Err(invalid_projection());
     };
     let etag = pool_version::etag(version, as_of, &snoozed);
-    let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
+    let inputs = option_inputs::compact::assemble_compact(payload.snapshot)?;
     let selection = select_pool(inputs, payload.die_after, &snoozed)?;
     // Deep Cut (#6790) and Finish Him! (#6795) rank the same bounded pool the
     // offer will rank: each is one owner-scoped statement over at most `die`

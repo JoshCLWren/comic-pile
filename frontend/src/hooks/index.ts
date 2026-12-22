@@ -31,6 +31,7 @@ export {
   useTag,
   useEffectiveTags,
   useTagUsage,
+  useTagInsights,
   useCreateTag,
   useUpdateTag,
   useDeleteTag,

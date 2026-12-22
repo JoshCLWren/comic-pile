@@ -67,11 +67,11 @@ pub async fn get_latest_replacement_snapshot(
         r#"
             SELECT l.updated_at::text AS current_updated_at,
                    s.id AS snapshot_id,
-                   s.after_state_json ->> 'updated_at' AS written_version,
+                   state.updated_at::text AS written_version,
                    cbl.name AS source_label
             FROM custom_cbl_lists l
             LEFT JOIN LATERAL (
-                SELECT snapshot.id, snapshot.after_state_json, snapshot.source_list_id
+                SELECT snapshot.id, snapshot.source_list_id
                 FROM custom_cbl_replacement_snapshots snapshot
                 WHERE snapshot.list_id = l.id
                   AND snapshot.user_id = l.user_id
@@ -79,6 +79,8 @@ pub async fn get_latest_replacement_snapshot(
                 ORDER BY snapshot.id DESC
                 LIMIT 1
             ) s ON true
+            LEFT JOIN cbl_replacement_states state
+              ON state.snapshot_id = s.id AND state.side = 'after'
             LEFT JOIN cbl_source_lists cbl ON cbl.id = s.source_list_id
             WHERE l.id = $1
               AND l.user_id = $2

@@ -36,9 +36,16 @@ test.describe('Night Shift Roll (#5981 / #6045)', () => {
     const candidate = page.getByRole('button', { name: /Die face 1: Night Shift Series/i })
     await expect(candidate).toBeVisible()
     await candidate.click()
-    await expect(page.getByRole('dialog')).toBeVisible()
-    expect(await page.getByRole('dialog').getByRole('button', { name: /Read Now/i }).count()).toBeGreaterThan(0)
-    await page.getByRole('dialog').getByRole('button', { name: /Close/i }).first().click()
+    // The picker stays mounted beneath the sheet (#7713): target the sheet by
+    // its own test id instead of an unscoped dialog role.
+    const sheet = page.getByTestId('roll-candidate-actions-modal')
+    await expect(sheet).toBeVisible()
+    expect(await sheet.getByRole('button', { name: /Read Now/i }).count()).toBeGreaterThan(0)
+    await sheet.getByRole('button', { name: /Close/i }).first().click()
+    await expect(sheet).toHaveCount(0)
+    // Closing the sheet leaves the picker open; close it to return to the die.
+    await page.getByTestId('roll-candidates-dialog').getByRole('button', { name: 'Close modal' }).click()
+    await expect(page.getByTestId('roll-candidates-dialog')).toHaveCount(0)
     await expect(die).toBeVisible()
   })
 
@@ -55,6 +62,7 @@ test.describe('Night Shift Roll (#5981 / #6045)', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
     await expect(page.getByRole('button', { name: /mark read/i }).first()).toBeVisible()
     // Rate metadata and actions are never painted through the scrim.
@@ -106,6 +114,7 @@ test.describe('Night Shift Roll (#5981 / #6045)', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
     await expect(page.getByTestId('roll-cover-flight')).toHaveCount(0)
   })
