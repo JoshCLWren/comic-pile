@@ -94,7 +94,7 @@ for (const viewport of VIEWPORTS) {
     // The sheet's backdrop surrounds the panel; clicking it dismisses only the
     // top layer. Aim above the bottom sheet / dialog panel on the backdrop.
     const { width, height } = viewport
-    await page.click({ position: { x: width / 4, y: height / 4 } })
+    await page.click('body', { position: { x: width / 4, y: height / 4 } })
     await expect(sheet).toHaveCount(0)
     await expect(candidatesDialog).toBeVisible()
 
