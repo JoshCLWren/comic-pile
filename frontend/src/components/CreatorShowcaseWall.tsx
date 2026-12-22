@@ -47,20 +47,23 @@ function CreatorSceneMeta({ exhibit }: { exhibit: CreatorExhibit }) {
   const roles = formatCreatorRoles(exhibit.roles)
   return (
     <div
-      className="min-w-0 text-[var(--theme-text-muted)]"
+      className="min-w-0"
       role="group"
       aria-label={exhibit.title}
       data-testid="creator-showcase-meta"
     >
-      <p className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
+      <p
+        className="surface-panel block w-fit max-w-full truncate px-1.5 py-1 text-[13px] leading-5 font-semibold tracking-tight text-[var(--theme-text-primary)] md:px-3 md:py-1.5 md:text-sm"
+        data-testid="creator-showcase-credit"
+      >
         {exhibit.title}
-        {roles ? <span className="font-normal"> · {roles}</span> : null}
+        {roles ? ` · ${roles}` : ''}
       </p>
-      <p className="text-xs">
+      <p className="sr-only">
         {avg ? `Avg ${avg}/5 · ` : ''}
         {exhibit.ratingsCount} rated comics
       </p>
-      <p className="text-[11px] text-[var(--theme-text-dim)]">Your ratings of these comics</p>
+      <p className="sr-only">Your ratings of these comics</p>
     </div>
   )
 }
@@ -219,7 +222,7 @@ function CreatorShowcaseWallInner({
         type="button"
         onClick={activeSlideshow.next}
         data-testid="showcase-browse"
-        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-3 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[var(--theme-border)] bg-transparent px-2 text-sm text-[var(--theme-text-muted)] hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] md:px-3"
       >
         Browse the pool
       </button>
