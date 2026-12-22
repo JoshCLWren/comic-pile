@@ -32,10 +32,21 @@ or make provider network calls. Alembic is retired; append new changes as
 
 ## Identity authority
 
-`ExternalIdentity(provider, entity_type, external_id)` remains the identity and
-metadata authority. Catalog tables only reference that row. Provider JSON is
-never copied into catalog tables. Display title, issue number, and volume year
-are never identity keys.
+`ExternalIdentity(provider, entity_type, external_id)` remains the identity
+authority. Catalog tables only reference that row. Display title, issue number,
+and volume year are never identity keys.
+
+ComicVine data lives once, in typed tables that are filled at import (owner
+decision, 2026-12-20, #7575). The tables are `comicvine_issues`,
+`comicvine_volumes`, `comicvine_entities` and `comicvine_issue_entities`. Each
+issue row, volume row and issue link belongs to one `external_identities` row
+and is deleted with it. `comicvine_entities` holds each person, character,
+team, story arc and location once, keyed by kind and ComicVine id. #7577
+fills the tables, and the readers then move to them one by one.
+`external_identities.metadata_json` stays only as an archive of the raw
+provider data. When the move is done, no hot-path query reads it. New queryable
+data goes into typed columns, never into a new JSON column. This replaces the
+earlier rule that provider JSON is never copied into catalog tables.
 
 Candidate, unresolved, and rejected mappings never license catalog creation.
 Unknown or custom reader entries receive no shared catalog row until identity is

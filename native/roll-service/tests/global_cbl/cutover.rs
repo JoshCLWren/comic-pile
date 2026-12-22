@@ -298,3 +298,110 @@ async fn concurrent_template_metadata_and_reader_edits_leave_both_personal_modes
     assert!(roll_offers(&state, &owner, 7103).await);
     assert!(roll_offers(&state, &adopter, 7203).await);
 }
+
+#[tokio::test]
+async fn personal_cutover_accepts_list_1000190_strict_with_loose_definition() {
+    // Issue #7231: list 1000190 is personally strict while its linked
+    // definition 174 is loose. That is a valid isolation case, not a
+    // defect: the personal row stays authoritative in the preflight, the
+    // reader projection and the boundary, and the library is not rewritten.
+    let (state, _guard) = setup().await;
+    let reader = register(&state, "mode-cutover-1000190").await;
+    let mut conn = state.pool.get().await.unwrap();
+    conn.batch_execute(&format!(
+        r#"
+        INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at)
+        VALUES (1000190, {owner}, 'Isolation list 1000190', 'strict', NOW(), NOW());
+        INSERT INTO global_cbl_definitions
+            (id, definition_key, name, mode, authority_user_id, authority_custom_cbl_list_id)
+        VALUES (174, 'fixture:174', 'Isolation source', 'loose', {owner}, 1000190);
+        INSERT INTO global_cbl_definition_adoptions (definition_id, user_id, custom_cbl_list_id, adopted_at)
+        VALUES (174, {owner}, 1000190, NOW());
+        INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status, created_at, total_issues)
+        VALUES (1000190, {owner}, 'Isolation thread', 'Comic', 1, 1, 'active', NOW(), 2);
+        INSERT INTO issues (id, thread_id, issue_number, position, status, read_at, created_at)
+        VALUES (190001, 1000190, '1', 1, 'unread', NULL, NOW()),
+               (190002, 1000190, '2', 2, 'unread', NULL, NOW());
+        INSERT INTO custom_cbl_entries
+            (list_id, issue_id, position, created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+        VALUES (1000190, 190001, 0, NOW(), false, '[]'::json, 'none', false),
+               (1000190, 190002, 1, NOW(), false, '[]'::json, 'none', false);
+        "#,
+        owner = reader.id
+    ))
+    .await
+    .unwrap();
+    // The library is untouched: the list stays strict and the definition stays loose.
+    let row = conn
+        .query_one(
+            "SELECT (SELECT mode FROM custom_cbl_lists WHERE id = 1000190) AS list_mode, \
+                    (SELECT mode FROM global_cbl_definitions WHERE id = 174) AS definition_mode",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, String>(0), "strict");
+    assert_eq!(row.get::<_, String>(1), "loose");
+
+    let checks = preflight(&mut conn).await.unwrap();
+    assert_eq!(checks.len(), 1, "{checks:?}");
+    assert!(checks[0].valid, "{checks:?}");
+    let differences: Vec<_> = checks[0]
+        .differences
+        .iter()
+        .map(|diff| {
+            assert_eq!(diff.personal, "strict");
+            assert_eq!(diff.template, "loose");
+            (diff.list_id, diff.definition_id)
+        })
+        .collect();
+    assert_eq!(differences, vec![(1000190, 174)]);
+
+    // The reader projection consumes the personal mode, not the template's.
+    let (status, reader_view) = authed(
+        &state,
+        "GET",
+        "/api/v2/reading-lists/1000190/reader",
+        &reader,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reader_view}");
+    assert_eq!(reader_view["mode"], "strict");
+    let entries = reader_view["entries"].as_array().unwrap();
+    assert_eq!(entries[0]["issue_id"], json!(190001));
+    assert_eq!(entries[0]["availability"], "available");
+    assert_eq!(entries[1]["issue_id"], json!(190002));
+    assert_eq!(entries[1]["availability"], "later");
+
+    // The boundary projection names the same strict list mode.
+    let (status, boundary) = authed(
+        &state,
+        "POST",
+        "/api/v2/reading-boundaries",
+        &reader,
+        Some(json!({"thread_ids": [1000190]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{boundary}");
+    let projected = &boundary["threads"]["1000190"];
+    assert_eq!(
+        projected["next"]["issue"]["reading_lists"][0]["mode"],
+        "strict"
+    );
+
+    // The strict authored order gates the second entry: only the first
+    // issue is Roll-eligible for this thread.
+    let (status, roll) = authed(
+        &state,
+        "GET",
+        "/api/v2/roll/eligible-issue-ids",
+        &reader,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{roll}");
+    let ids = roll["issue_ids"].as_array().unwrap();
+    assert!(ids.contains(&json!(190001)), "{roll}");
+    assert!(!ids.contains(&json!(190002)), "{roll}");
+}

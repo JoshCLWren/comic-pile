@@ -16,6 +16,9 @@ use tokio_postgres::Client;
 #[path = "support/local_server.rs"]
 mod local_server;
 
+#[path = "recommendation_candidate_tables/prod_shapes.rs"]
+mod prod_shapes;
+
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
 fn admin_url() -> String {
@@ -119,9 +122,10 @@ async fn run_migrations(client: &mut Client, migrations: &[refinery::Migration])
     runner.run_async(client).await.unwrap();
 }
 
-/// Four contexts: NULL, empty array, two candidates (one with no factors and
-/// null effort, one with full effort and a repeated factor code), and one
-/// candidate with an integer JSON effort_minutes.
+/// Five contexts: NULL, empty array, the JSON value null (28 production rows
+/// hold it), two candidates (one with no factors and null effort, one with full
+/// effort and a repeated factor code), and one candidate with an integer JSON
+/// effort_minutes.
 async fn seed_valid_contexts(client: &Client) {
     client
         .batch_execute(
@@ -139,12 +143,14 @@ async fn seed_valid_contexts(client: &Client) {
               (764610, 'roll', NOW(), 764600),
               (764611, 'roll', NOW(), 764600),
               (764612, 'roll', NOW(), 764600),
-              (764613, 'roll', NOW(), 764600);
+              (764613, 'roll', NOW(), 764600),
+              (764614, 'roll', NOW(), 764600);
             INSERT INTO public.recommendation_contexts
               (id, event_id, created_at, intent, intent_source, candidate_factors)
             VALUES
               (764620, 764610, NOW(), 'balanced', 'default', NULL),
               (764621, 764611, NOW(), 'balanced', 'default', '[]'::json),
+              (764624, 764614, NOW(), 'balanced', 'default', 'null'::json),
               (764622, 764612, NOW(), 'momentum', 'default',
                '[{"candidate_id": 764601, "weight": 1.0, "factors": [],
                   "effort_minutes": null, "effort_band": "unknown",
@@ -219,7 +225,7 @@ async fn candidate_factors_backfill_round_trips_and_replays_without_duplicates()
     seed_valid_contexts(&client).await;
     run_migrations(&mut client, &all).await;
 
-    // NULL and [] both mean "no candidates"; they copy zero rows.
+    // NULL, JSON null and [] all mean "no candidates"; they copy zero rows.
     assert_eq!(
         count(&client, "recommendation_candidates").await,
         3,
@@ -320,7 +326,8 @@ async fn candidate_factors_backfill_round_trips_and_replays_without_duplicates()
             FROM rebuilt AS r
             JOIN public.recommendation_contexts AS rc ON rc.id = r.context_id
             WHERE coalesce(r.payload, '[]'::jsonb)
-                  IS DISTINCT FROM coalesce(rc.candidate_factors::jsonb, '[]'::jsonb)
+                  IS DISTINCT FROM coalesce(
+                      nullif(rc.candidate_factors::jsonb, 'null'::jsonb), '[]'::jsonb)
             "#,
             &[],
         )

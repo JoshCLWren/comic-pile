@@ -12,6 +12,9 @@ use tower::ServiceExt;
 /// Private ETag revalidation tests for the two Roll resources.
 mod etag_revalidation;
 
+/// #7501: the cheap pool version answers 304 and every writer rotates it.
+mod pool_version_http;
+
 /// Owner-scoping and cross-reader isolation for the two Roll resources.
 mod reader_scope_tests;
 
@@ -415,12 +418,12 @@ async fn empty_library_reports_no_series_at_eligible_ids() {
     };
     let token = fixture.token("reader-empty", "reader-empty-jti", STORED_EPOCH);
 
-    let issued = ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
+    let issued = eligible_statements_issued();
     let (status, eligible) = fixture
         .get("/api/v2/roll/eligible-issue-ids", Some(&token))
         .await;
     assert_eq!(
-        ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed) - issued,
+        eligible_statements_issued() - issued,
         1,
         "graph health must ride the one eligible statement, not a second read"
     );

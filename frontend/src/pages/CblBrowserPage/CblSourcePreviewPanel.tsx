@@ -13,6 +13,7 @@ import { hasGenuineOverlap, type ReadingGraphChoices } from '../../utils/reading
 
 interface CblSourcePreviewPanelProps {
   sourceTitle: string
+  sourceContext?: string
   preview: CBLAdoptionPreview | null
   ownedListId: number | null
   ownedListName: string | null
@@ -43,6 +44,7 @@ interface CblSourcePreviewPanelProps {
  */
 export function CblSourcePreviewPanel({
   sourceTitle,
+  sourceContext = '',
   preview,
   ownedListId,
   ownedListName,
@@ -73,6 +75,7 @@ export function CblSourcePreviewPanel({
     >
       <CblSourceHeading
         title={sourceTitle}
+        context={sourceContext}
         preview={preview}
         ownedListId={ownedListId}
         ownedListName={ownedListName}

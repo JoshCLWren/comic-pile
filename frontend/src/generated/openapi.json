@@ -15783,6 +15783,11 @@
             "$ref": "#/components/schemas/PoolReason",
             "description": "Why an empty in-play pool has no faces, when it does.\nDerived from the already-loaded Reading List inputs and the eligible\nfrontiers before the die bound and browser snoozes. `ready` means at least one\nfrontier is eligible; the other variants name why an empty pool has\nno in-play faces (`no_series`, `all_blocked`, `all_completed`,\n`all_out_of_pool`). It never carries a list or whole-library report."
           },
+          "pool_version": {
+            "description": "The reader's Roll pool version (#7501). It changes whenever any data the\npool reads changes, so mutation responses and pre-drawn rolls can tell\nwhether this list is still current without reading it again. The\nschema marks it optional so clients stay correct against a server\nthat does not send it yet.",
+            "format": "int64",
+            "type": "integer"
+          },
           "thread_ids": {
             "description": "The owning thread identifiers, parallel to `issue_ids`.",
             "items": {
@@ -21348,7 +21353,7 @@
                 }
               }
             },
-            "description": "Bearer token revoked when present and the refresh cookie cleared"
+            "description": "Bearer token revoked when present and the refresh and hint cookies cleared"
           },
           "503": {
             "content": {
@@ -21361,7 +21366,7 @@
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Revoke the presented access token and clear the refresh cookie.",
+        "summary": "Revoke the presented access token and clear the refresh and hint cookies.",
         "tags": [
           "auth"
         ],
@@ -21454,7 +21459,7 @@
                 }
               }
             },
-            "description": "Missing, invalid, revoked or stale refresh token"
+            "description": "Missing, invalid, revoked or stale refresh token; clears the refresh and session-hint cookies"
           },
           "429": {
             "content": {
@@ -29354,7 +29359,7 @@
     },
     "/api/v2/roll/eligible-issue-ids": {
       "get": {
-        "description": "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does.",
+        "description": "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does. A matching If-None-Match answers 304 from the reader's pool version without running the eligibility query.",
         "operationId": "eligible_issue_ids",
         "parameters": [
           {
@@ -29377,6 +29382,9 @@
               }
             },
             "description": "Ordered eligible issue identifiers for the current die"
+          },
+          "304": {
+            "description": "The browser's validator still matches the reader's pool version"
           },
           "400": {
             "description": "Query string cannot be parsed (plain text)"

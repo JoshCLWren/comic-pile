@@ -327,23 +327,18 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         })
         .collect();
     migrations.sort_by_key(|(version, _, _)| *version);
+    // This test owns the backfill and the drop that depends on it. Later
+    // migrations are unrelated, so bound the set here instead of asserting
+    // against whatever the current tail happens to be.
     let all: Vec<Migration> = migrations
         .iter()
+        .filter(|(version, _, _)| *version <= DROP_SESSIONS)
         .map(|(_, name, sql)| Migration::unapplied(name, sql).unwrap())
         .collect();
     let prior: Vec<Migration> = all
         .iter()
         .filter(|migration| migration.version() != BACKFILL && migration.version() < DROP_SESSIONS)
         .cloned()
-        .collect();
-    // The full set runs after `prior`, so everything outside it is pending:
-    // the backfill itself plus every migration at or after the dependent
-    // session-storage drop. Derive that from the same directory listing instead
-    // of pinning a list that a later migration renumbers/extends.
-    let pending: Vec<i32> = migrations
-        .iter()
-        .map(|(version, _, _)| *version)
-        .filter(|version| *version == BACKFILL || *version >= DROP_SESSIONS)
         .collect();
 
     let db = Scratch::create().await;
@@ -399,8 +394,9 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         .map(|migration| migration.version())
         .collect();
     assert_eq!(
-        applied, pending,
-        "only the backfill and migrations at or after the drop may apply"
+        applied,
+        vec![BACKFILL, DROP_SESSIONS],
+        "only the backfill and the dependent session-storage drop may apply"
     );
 
     // The recheck saw the committed writer event: no backfill event for the

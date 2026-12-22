@@ -2,10 +2,7 @@
 //! the newest row exposed by `GET /api/v2/releases/sync/status`.
 
 use super::*;
-use crate::{
-    config::Config,
-    test_support::DB_LOCK,
-};
+use crate::{config::Config, test_support::DB_LOCK};
 use axum::http::StatusCode;
 use serde_json::Value;
 use std::sync::Arc;
@@ -111,9 +108,12 @@ async fn scheduled_run_writes_one_row_and_status_reports_the_latest_run() {
     assert_eq!(failures[0]["source_id"], RUN_SOURCE_ID);
     drop(connection);
 
-    let Json(status) = get_sync_status(State(state.clone()), AuthenticatedUser::for_test(RUN_USER_ID))
-        .await
-        .expect("get sync status");
+    let Json(status) = get_sync_status(
+        State(state.clone()),
+        AuthenticatedUser::for_test(RUN_USER_ID),
+    )
+    .await
+    .expect("get sync status");
     let last = status.last_run.expect("latest run");
     assert_eq!(last.status, "completed");
     assert!(!last.success);
@@ -126,7 +126,9 @@ async fn scheduled_run_writes_one_row_and_status_reports_the_latest_run() {
     assert!(last.duration_ms >= 0);
 
     // A newer, successful run (no enabled follows left) becomes the latest row.
-    let connection = crate::db::checkout(&state).await.expect("update connection");
+    let connection = crate::db::checkout(&state)
+        .await
+        .expect("update connection");
     connection
         .execute("UPDATE thread_release_follows SET enabled = FALSE", &[])
         .await
@@ -141,9 +143,12 @@ async fn scheduled_run_writes_one_row_and_status_reports_the_latest_run() {
     .await
     .expect("second scheduled sync response");
     assert_eq!(response.status(), StatusCode::OK);
-    let Json(status) = get_sync_status(State(state.clone()), AuthenticatedUser::for_test(RUN_USER_ID))
-        .await
-        .expect("get sync status after second run");
+    let Json(status) = get_sync_status(
+        State(state.clone()),
+        AuthenticatedUser::for_test(RUN_USER_ID),
+    )
+    .await
+    .expect("get sync status after second run");
     let last = status.last_run.expect("latest run after second run");
     assert_eq!(last.status, "completed");
     assert!(last.success);
@@ -206,12 +211,123 @@ async fn already_running_invocation_is_recorded_and_stays_2xx() {
     assert!(rows[0].get::<_, bool>(1));
     drop(connection);
 
-    let Json(status) = get_sync_status(State(state.clone()), AuthenticatedUser::for_test(RUN_USER_ID))
-        .await
-        .expect("get sync status");
+    let Json(status) = get_sync_status(
+        State(state.clone()),
+        AuthenticatedUser::for_test(RUN_USER_ID),
+    )
+    .await
+    .expect("get sync status");
     let last = status.last_run.expect("already_running row exposed");
     assert_eq!(last.status, "already_running");
     assert!(last.success);
+}
+
+#[tokio::test]
+async fn persist_run_dual_writes_typed_failures_and_reads_them_back_in_order() {
+    let _guard = DB_LOCK.lock().await;
+    let state = test_state().await;
+    crate::test_support::reset(&state).await;
+    let connection = crate::db::checkout(&state).await.expect("seed connection");
+    seed_cron_owner(&connection).await;
+    drop(connection);
+
+    let started = Utc::now();
+    let finished = started + chrono::Duration::seconds(5);
+    let mut report = ScheduledSyncReport::new("completed", "2026-12-20".to_string(), 1);
+    report.failures.push(SourceSyncFailure {
+        source_id: RUN_SOURCE_ID,
+        reading_list_id: Some(RUN_LIST_ID),
+        thread_id: RUN_THREAD_ID,
+        volume_id: 4050,
+        error: "first source failed".to_string(),
+    });
+    report.failures.push(SourceSyncFailure {
+        source_id: RUN_SOURCE_ID,
+        reading_list_id: None,
+        thread_id: RUN_THREAD_ID,
+        volume_id: -1,
+        error: "second source failed".to_string(),
+    });
+    report.user_failures.push(ScheduledUserFailure {
+        user_id: RUN_USER_ID,
+        error: "owner failed".to_string(),
+    });
+    persist_run(&state, started, finished, &report)
+        .await
+        .expect("persist run");
+
+    let connection = crate::db::checkout(&state).await.expect("row connection");
+    let run = connection
+        .query_one(
+            "SELECT id, failures::text, user_failures::text FROM release_sync_runs",
+            &[],
+        )
+        .await
+        .expect("run row");
+    let run_id: i64 = run.get(0);
+    let legacy_failures: Value =
+        serde_json::from_str(&run.get::<_, String>(1)).expect("legacy failures json");
+    let legacy_user_failures: Value =
+        serde_json::from_str(&run.get::<_, String>(2)).expect("legacy user failures json");
+    assert_eq!(
+        legacy_failures.as_array().expect("failures array").len(),
+        2,
+        "the old JSON column is still written"
+    );
+    assert_eq!(
+        legacy_user_failures
+            .as_array()
+            .expect("user failures array")
+            .len(),
+        1,
+        "the old user JSON column is still written"
+    );
+
+    let typed = connection
+        .query(
+            "SELECT kind, ordinal, source_id, reading_list_id, thread_id, volume_id, user_id, \
+                    message \
+             FROM release_sync_run_failures WHERE run_id = $1 ORDER BY kind, ordinal",
+            &[&run_id],
+        )
+        .await
+        .expect("typed failures");
+    assert_eq!(typed.len(), 3);
+    assert_eq!(typed[0].get::<_, String>("kind"), "source");
+    assert_eq!(typed[0].get::<_, i32>("ordinal"), 1);
+    assert_eq!(typed[0].get::<_, i32>("source_id"), RUN_SOURCE_ID);
+    assert_eq!(
+        typed[0].get::<_, Option<i32>>("reading_list_id"),
+        Some(RUN_LIST_ID)
+    );
+    assert_eq!(typed[0].get::<_, i32>("thread_id"), RUN_THREAD_ID);
+    assert_eq!(typed[0].get::<_, i32>("volume_id"), 4050);
+    assert_eq!(typed[0].get::<_, Option<i32>>("user_id"), None);
+    assert_eq!(typed[1].get::<_, String>("kind"), "source");
+    assert_eq!(typed[1].get::<_, i32>("ordinal"), 2);
+    assert_eq!(typed[1].get::<_, Option<i32>>("reading_list_id"), None);
+    assert_eq!(typed[1].get::<_, i32>("volume_id"), -1);
+    assert_eq!(typed[2].get::<_, String>("kind"), "user");
+    assert_eq!(typed[2].get::<_, i32>("ordinal"), 1);
+    assert_eq!(typed[2].get::<_, Option<i32>>("user_id"), Some(RUN_USER_ID));
+
+    let latest = load_latest_run(&connection)
+        .await
+        .expect("load latest")
+        .expect("latest run");
+    assert_eq!(latest.failures.len(), 2);
+    assert_eq!(latest.failures[0].source_id, RUN_SOURCE_ID);
+    assert_eq!(latest.failures[0].reading_list_id, Some(RUN_LIST_ID));
+    assert_eq!(latest.failures[0].thread_id, RUN_THREAD_ID);
+    assert_eq!(latest.failures[0].volume_id, 4050);
+    assert_eq!(latest.failures[0].error, "first source failed");
+    assert_eq!(latest.failures[1].reading_list_id, None);
+    assert_eq!(latest.failures[1].volume_id, -1);
+    assert_eq!(latest.failures[1].error, "second source failed");
+    assert_eq!(latest.user_failures.len(), 1);
+    assert_eq!(latest.user_failures[0].user_id, RUN_USER_ID);
+    assert_eq!(latest.user_failures[0].error, "owner failed");
+    drop(connection);
 }
 
 #[tokio::test]
@@ -229,8 +345,58 @@ async fn status_has_no_last_run_before_the_first_recorded_cron() {
         .expect("seed user");
     drop(connection);
 
-    let Json(status) = get_sync_status(State(state.clone()), AuthenticatedUser::for_test(RUN_USER_ID))
-        .await
-        .expect("get sync status");
+    let Json(status) = get_sync_status(
+        State(state.clone()),
+        AuthenticatedUser::for_test(RUN_USER_ID),
+    )
+    .await
+    .expect("get sync status");
     assert!(status.last_run.is_none());
+}
+
+#[tokio::test]
+async fn neither_successful_cron_path_returns_2xx_when_its_record_cannot_be_saved() {
+    let _guard = DB_LOCK.lock().await;
+    let state = test_state().await;
+    crate::test_support::reset(&state).await;
+
+    // Shadow just the run journal on both connections of this test's pool.
+    // Other requests, tests and the real journal never see this constraint.
+    let first = crate::db::checkout(&state).await.expect("first connection");
+    let second = crate::db::checkout(&state).await.expect("second connection");
+    for connection in [&first, &second] {
+        connection
+            .batch_execute(
+                "CREATE TEMP TABLE release_sync_runs
+                 (LIKE public.release_sync_runs INCLUDING DEFAULTS, CHECK (false))",
+            )
+            .await
+            .expect("reject inserts to the session-local journal");
+    }
+    drop((first, second));
+
+    let headers = cron_headers(RUN_SECRET);
+    let invoke =
+        || run_scheduled_release_sync(&state, &headers, Some(RUN_SECRET), CRON_MAX_DURATION);
+    let error = invoke().await.expect_err("unrecorded completed run");
+    assert_eq!(
+        error.into_response().status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+
+    let mut holder = crate::db::checkout(&state).await.expect("lock holder");
+    let transaction = holder.transaction().await.expect("lock transaction");
+    transaction
+        .query_one(
+            "SELECT pg_advisory_xact_lock($1)",
+            &[&RELEASE_SYNC_CRON_LOCK_KEY],
+        )
+        .await
+        .expect("hold cron lock");
+    let error = invoke().await.expect_err("unrecorded already-running result");
+    assert_eq!(
+        error.into_response().status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    transaction.rollback().await.expect("release lock");
 }

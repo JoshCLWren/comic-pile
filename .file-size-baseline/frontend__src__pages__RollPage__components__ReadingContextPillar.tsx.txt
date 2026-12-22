@@ -1,2 +1,2 @@
 frontend/src/pages/RollPage/components/ReadingContextPillar.tsx
-567
+502
