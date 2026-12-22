@@ -1,0 +1,233 @@
+//! #7634: `GET /api/v2/reading-graph` answers 304 from the cheap library
+//! version before running the graph statement, and result-changing writers
+//! rotate the validator.
+use super::*;
+use crate::{db, test_support};
+use axum::{
+    body::{to_bytes, Body},
+    http::{header, HeaderMap, HeaderValue, Request, StatusCode},
+    Router,
+};
+use deadpool_postgres::Object;
+use serde_json::Value;
+use tower::ServiceExt;
+
+const STORED_EPOCH: i64 = 1_767_225_600;
+
+/// Two readers with disjoint libraries. The empty Reading List is baseline data
+/// for the list-edit and import writers.
+const SEED_ROWS: &str = r#"
+    INSERT INTO users (id, username, password_changed_at) VALUES
+        (1, 'reader-one', to_timestamp({STORED_EPOCH})),
+        (2, 'reader-two', to_timestamp({STORED_EPOCH}));
+    INSERT INTO revoked_tokens (user_id, jti, expires_at)
+        VALUES (1, 'revoked-jti', NOW() + interval '1 day');
+    INSERT INTO threads
+        (id, user_id, title, issues_remaining, queue_position,
+         total_issues, reading_progress, status, is_blocked)
+    VALUES
+        (10, 1, 'Saga', 2, 1, 2, '0%', 'active', false),
+        (110, 2, 'Bone', 1, 1, 1, '0%', 'active', false);
+    INSERT INTO issues
+        (id, thread_id, position, status, issue_number, created_at)
+    VALUES
+        (100, 10, 1, 'unread', '1', NOW()),
+        (101, 10, 2, 'unread', '2', NOW()),
+        (1100, 110, 1, 'unread', '1', NOW()),
+        (1101, 110, 2, 'unread', '2', NOW());
+    UPDATE threads SET next_unread_issue_id = id * 10;
+    INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at)
+        VALUES (900, 1, 'Reading List', NOW(), NOW());
+"#;
+
+struct Fixture {
+    state: Arc<AppState>,
+    app: Router,
+    /// Serializes this test with every other canonical-schema test.
+    _db: tokio::sync::MutexGuard<'static, ()>,
+}
+
+impl Fixture {
+    async fn start() -> Self {
+        let state = test_support::test_state(2)
+            .await
+            .expect("disposable database state");
+        let guard = test_support::reset_for_test(&state).await;
+        let connection = db::checkout(&state).await.expect("seed connection");
+        connection
+            .batch_execute(&SEED_ROWS.replace("{STORED_EPOCH}", &STORED_EPOCH.to_string()))
+            .await
+            .expect("seed canonical rows");
+        drop(Object::take(connection));
+        let app = crate::router(state.clone());
+        Self {
+            state,
+            app,
+            _db: guard,
+        }
+    }
+
+    fn token(&self, username: &str, jti: &str) -> String {
+        let claims = crate::auth::dto::Claims::access(username, jti, STORED_EPOCH, 15);
+        jsonwebtoken::encode(
+            &jsonwebtoken::Header::default(),
+            &claims,
+            &jsonwebtoken::EncodingKey::from_secret(test_support::TEST_JWT_SECRET.as_bytes())
+                .expect("signing key"),
+        )
+        .expect("signed access token")
+    }
+
+    async fn request(
+        &self,
+        token: Option<&str>,
+        etag: Option<&HeaderValue>,
+    ) -> (StatusCode, HeaderMap, Value) {
+        let mut builder = Request::builder().method("GET").uri(GRAPH);
+        if let Some(token) = token {
+            builder = builder.header("authorization", format!("Bearer {token}"));
+        }
+        if let Some(etag) = etag {
+            builder = builder.header(header::IF_NONE_MATCH, etag);
+        }
+        let response = self
+            .app
+            .clone()
+            .oneshot(builder.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, headers, body)
+    }
+
+    async fn etag(&self, token: &str) -> HeaderValue {
+        let (status, headers, _) = self.request(Some(token), None).await;
+        assert_eq!(status, StatusCode::OK);
+        headers[header::ETAG].clone()
+    }
+
+    async fn write(&self, sql: &str) {
+        let connection = db::checkout(&self.state).await.expect("writer connection");
+        connection.batch_execute(sql).await.expect(sql);
+        drop(Object::take(connection));
+    }
+}
+
+const GRAPH: &str = "/api/v2/reading-graph";
+
+#[tokio::test]
+async fn an_unchanged_library_answers_304_without_the_graph_query() {
+    let fixture = Fixture::start().await;
+    let token = fixture.token("reader-one", "reader-one-jti");
+    let etag = fixture.etag(&token).await;
+
+    let snapshot_before = crate::option_inputs::snapshot_statements_issued();
+    let version_before =
+        crate::roll_resources::pool_version::pool_version_statements_issued();
+    let started = std::time::Instant::now();
+    let (status, headers, body) = fixture.request(Some(&token), Some(&etag)).await;
+    let elapsed = started.elapsed();
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert_eq!(headers[header::ETAG], etag);
+    assert_eq!(headers[header::CACHE_CONTROL], "private, no-cache");
+    assert_eq!(headers[header::VARY], "Authorization, Cookie");
+    assert!(body.is_null());
+    assert_eq!(
+        crate::option_inputs::snapshot_statements_issued(),
+        snapshot_before,
+        "the 304 path never runs the graph statement"
+    );
+    assert_eq!(
+        crate::roll_resources::pool_version::pool_version_statements_issued(),
+        version_before + 1,
+        "the 304 path runs exactly one small version statement"
+    );
+    eprintln!("#7634 conditional reading-graph 304 took {elapsed:?}");
+
+    // A revoked credential with a matching validator still gets 401.
+    let revoked = fixture.token("reader-one", "revoked-jti");
+    let (status, headers, _) = fixture.request(Some(&revoked), Some(&etag)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+}
+
+#[tokio::test]
+async fn every_result_changing_writer_rotates_the_validator() {
+    let fixture = Fixture::start().await;
+    let token = fixture.token("reader-one", "reader-one-jti");
+    let writers: &[(&str, &str)] = &[
+        (
+            "rating",
+            "INSERT INTO events (user_id, type, die_after, timestamp)
+             VALUES (1, 'rate', 6, NOW())",
+        ),
+        ("read", "UPDATE issues SET status = 'read' WHERE id = 100"),
+        (
+            "snooze",
+            "INSERT INTO events (user_id, type, die_after, timestamp)
+             VALUES (1, 'snooze', 6, NOW())",
+        ),
+        (
+            "reorder",
+            "UPDATE threads SET queue_position = 9 WHERE id = 10",
+        ),
+        (
+            "Reading List edit",
+            "UPDATE custom_cbl_lists SET name = 'Renamed', updated_at = NOW() WHERE id = 900",
+        ),
+        (
+            "import",
+            "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at)
+             VALUES (900, 101, 1, NOW())",
+        ),
+        (
+            "dependency",
+            "INSERT INTO dependencies
+                (created_at, source_issue_id, target_issue_id, origin, provenance)
+             VALUES (NOW(), 100, 101, 'reader', 'reader approved')",
+        ),
+    ];
+    for (writer, sql) in writers {
+        let etag = fixture.etag(&token).await;
+        fixture.write(sql).await;
+        let (status, headers, _) = fixture.request(Some(&token), Some(&etag)).await;
+        assert_eq!(status, StatusCode::OK, "{writer} must rotate the validator");
+        assert_ne!(headers[header::ETAG], etag, "{writer}");
+    }
+}
+
+#[tokio::test]
+async fn writes_that_cannot_change_the_graph_keep_the_validator() {
+    let fixture = Fixture::start().await;
+    let token = fixture.token("reader-one", "reader-one-jti");
+    let unchanged: &[(&str, &str)] = &[
+        (
+            "a roll offer",
+            "INSERT INTO events
+                (user_id, type, selected_thread_id, die, result, issue_id,
+                 issue_number, timestamp)
+             VALUES (1, 'roll', 10, 4, 1, 100, '1', NOW())",
+        ),
+        ("an update that changes nothing", "UPDATE issues SET position = position WHERE id = 100"),
+        (
+            "another reader's write",
+            "UPDATE threads SET queue_position = 3 WHERE id = 110;
+             INSERT INTO dependencies
+                (created_at, source_issue_id, target_issue_id, origin, provenance)
+             VALUES (NOW(), 1100, 1101, 'reader', 'reader approved')",
+        ),
+    ];
+    for (writer, sql) in unchanged {
+        let etag = fixture.etag(&token).await;
+        fixture.write(sql).await;
+        let (status, _, _) = fixture.request(Some(&token), Some(&etag)).await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_MODIFIED,
+            "{writer} must keep the validator"
+        );
+    }
+}
