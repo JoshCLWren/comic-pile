@@ -162,6 +162,24 @@ describe('DecisionCard', () => {
     expect(slider).toHaveAttribute('aria-valuetext', 'No rating yet')
   })
 
+  it('uses an empty primary pointer down to commit a resting-thumb click', () => {
+    const onUpdateRating = vi.fn()
+    renderDecisionCard(makeDecisionCardProps({ rating: null, onUpdateRating }))
+    const slider = screen.getByRole('slider')
+    expect(slider).toHaveValue('4')
+    fireEvent.pointerDown(slider, { button: 2, pointerId: 2 })
+    fireEvent.click(slider, { detail: 1 })
+    expect(onUpdateRating).not.toHaveBeenCalled()
+    fireEvent.pointerDown(slider, { button: 0, pointerId: 1 })
+    fireEvent.pointerCancel(slider, { pointerId: 1 })
+    fireEvent.click(slider, { detail: 1 })
+    expect(onUpdateRating).not.toHaveBeenCalled()
+    fireEvent.pointerDown(slider, { button: 0, pointerId: 1 })
+    expect(onUpdateRating).not.toHaveBeenCalled()
+    fireEvent.click(slider, { detail: 1 })
+    expect(onUpdateRating).toHaveBeenCalledExactlyOnceWith('4')
+  })
+
   it('shows error message when present', () => {
     const callbacks = makeDecisionCardProps({
       errorMessage: 'Failed to save rating',
