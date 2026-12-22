@@ -403,20 +403,33 @@ async fn canonical_blocked_thread_ids(
 
 /// The evaluator's blocked Thread set for one validated snapshot.
 ///
-/// A queued active frontier is blocked when any contracted edge remains
-/// unsatisfied; a contained cyclic Thread is blocked even though it has no
-/// healthy frontier. Shared by every `is_blocked` refresh so the stored flag
-/// cannot disagree with eligibility.
+/// Every active Thread whose next unread frontier still has an unsatisfied
+/// contracted edge is blocked, whether or not it currently holds a queue
+/// position. A contained cyclic Thread is blocked even though it has no healthy
+/// frontier. Shared by every `is_blocked` refresh so the stored flag cannot
+/// disagree with eligibility.
 pub(crate) fn blocked_thread_ids(
     validated: &crate::reading_constraints::ValidatedReadingInputs,
 ) -> Result<Vec<i32>, ApiError> {
-    let blockers = validated
-        .frontier_blockers()
-        .map_err(|error| crate::reading_graph::cycle_conflict(error, validated.inputs()))?;
-    let mut blocked: Vec<i32> = blockers
+    let blocked_targets: std::collections::HashSet<i32> = validated
+        .unsatisfied_edges()
+        .map_err(|error| crate::reading_graph::cycle_conflict(error, validated.inputs()))?
+        .into_iter()
+        .map(|edge| edge.target_issue_id)
+        .collect();
+    let next_unread = validated.next_unread_by_thread();
+    let mut blocked: Vec<i32> = validated
+        .inputs()
+        .core
+        .threads
         .iter()
-        .filter(|frontier| !frontier.unsatisfied.is_empty())
-        .map(|frontier| frontier.thread_id)
+        .filter(|thread| thread.status == "active")
+        .filter(|thread| {
+            next_unread
+                .get(&thread.id)
+                .is_some_and(|issue| blocked_targets.contains(issue))
+        })
+        .map(|thread| thread.id)
         .collect();
     blocked.extend(validated.affected_thread_ids().iter().copied());
     Ok(blocked)
