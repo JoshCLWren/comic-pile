@@ -23,12 +23,19 @@ Patterns (matched on comment-stripped lines):
   are deterministic and are not matched.
 * ``fe-date-now`` / ``fe-performance-now``: ``Date.now(`` /
   ``performance.now(`` wall-clock reads in frontend tests.
+* ``fe-pauseat-running-clock``: a ``pauseAt(`` call in ``*.audit.ts`` whose
+  argument computes its target from the running clock (``Date.now(``,
+  ``performance.now(`` or zero-argument ``new Date()``). Pausing at a value
+  read from a clock that is still moving races on slow runners. Audit files are
+  scanned only for this pattern; their other real sleeps stay tracked by the
+  follow-up burn-down.
 
 Scopes: ``native/roll-service/tests/**`` plus the ``#[cfg(test)]`` test
 modules in ``native/roll-service/src/db.rs`` (both test modules run to
 end-of-file there today, so the region starts at the first ``mod tests``
 boundary; production sleeps at ``db.rs`` backoff sites stay unscanned),
-and ``frontend/src/**/*.test.{ts,tsx}``. Production ``src/**`` is out of
+and ``frontend/src/**/*.test.{ts,tsx}``, plus ``frontend/src/**/*.audit.ts``
+for ``fe-pauseat-running-clock`` only. Production ``src/**`` is out of
 scope: backoff, deadline and logging code legitimately sleeps and reads
 elapsed time. Other inline ``#[cfg(test)]`` modules under ``src/`` are a
 documented v1 limitation, not scanned. String literals are not parsed,
@@ -76,6 +83,12 @@ FRONTEND_PATTERNS = (
     (FE_SETTIMEOUT, FE_SETTIMEOUT_RE),
     (FE_DATE_NOW, FE_DATE_NOW_RE),
     (FE_PERFORMANCE_NOW, FE_PERFORMANCE_NOW_RE),
+)
+
+FE_PAUSEAT_RUNNING_CLOCK = "fe-pauseat-running-clock"
+PAUSE_AT_CALL_RE = re.compile(r"\bpauseAt\s*\(")
+RUNNING_CLOCK_RE = re.compile(
+    r"(?:\bDate|\bperformance)\.now\s*\(|\bnew\s+Date\s*\(\s*\)"
 )
 
 CFG_TEST_RE = re.compile(r"#\[cfg\(test\)\]")
@@ -184,6 +197,51 @@ def scan_lines(
     return hits
 
 
+def call_argument(text: str, open_paren: int) -> str:
+    """Return the text inside the call starting at ``open_paren``.
+
+    Quotes are skipped so a parenthesis in a string argument does not close
+    the call early. An unbalanced call runs to the end of the text so the
+    scanner fails closed on partial code.
+    """
+    depth = 0
+    quote: str | None = None
+    escaped = False
+    for index in range(open_paren, len(text)):
+        char = text[index]
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char in "'\"`":
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_paren + 1 : index]
+    return text[open_paren + 1 :]
+
+
+def scan_pause_at_calls(path: str, lines: list[str]) -> list[Hit]:
+    """Return hits where an audit ``pauseAt`` target reads a moving clock."""
+    stripped = strip_comments(lines)
+    text = "\n".join(stripped)
+    hits: list[Hit] = []
+    for match in PAUSE_AT_CALL_RE.finditer(text):
+        argument = call_argument(text, match.end() - 1)
+        if RUNNING_CLOCK_RE.search(argument):
+            line = text.count("\n", 0, match.start()) + 1
+            hits.append(
+                Hit(path, line, FE_PAUSEAT_RUNNING_CLOCK, lines[line - 1].strip()[:120])
+            )
+    return hits
+
+
 def read_lines(path: Path) -> list[str] | None:
     """Read a UTF-8 test file as lines, or ``None`` when unreadable/binary."""
     try:
@@ -221,6 +279,11 @@ def collect_hits(root: Path) -> list[Hit]:
             if lines is not None:
                 rel = path.relative_to(root).as_posix()
                 hits.extend(scan_lines(rel, lines, FRONTEND_PATTERNS))
+        for path in sorted(frontend_dir.rglob("*.audit.ts")):
+            lines = read_lines(path)
+            if lines is not None:
+                rel = path.relative_to(root).as_posix()
+                hits.extend(scan_pause_at_calls(rel, lines))
     return hits
 
 
