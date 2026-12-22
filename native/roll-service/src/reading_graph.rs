@@ -967,7 +967,7 @@ pub async fn repair(
             ));
         }
         let stored = option_inputs::load_validated_contained_in_transaction(&tx, user).await?;
-        write_guard::reject_new_cycles(&validated, &stored)?;
+        write_guard::accept_transition(&tx, user, &validated, &stored).await?;
         record_repair_receipt(&tx, user.id(), &action).await?;
         tx.commit().await.map_err(db::query_error)?;
         tracing::info!(
