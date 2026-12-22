@@ -342,10 +342,8 @@ async fn queue_restore_clears_stop_reading_collection_exclusion() {
 
     let thread = texts(
         &ctx.state,
-        &format!(
-            "SELECT id::text || ':' || status || ':' || queue_position::text || ':' || issues_remaining::text \
-             FROM threads WHERE id = 774802"
-        ),
+        "SELECT id::text || ':' || status || ':' || queue_position::text || ':' || issues_remaining::text \
+         FROM threads WHERE id = 774802",
     )
     .await;
     assert_eq!(
