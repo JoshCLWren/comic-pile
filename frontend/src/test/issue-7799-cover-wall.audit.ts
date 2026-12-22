@@ -157,52 +157,159 @@ async function expectWallPainted(page: Page, path: string): Promise<void> {
   expect(await wall.evaluate(element => element.closest('main'))).toBeNull()
 }
 
+interface PaintedLayer {
+  background: string
+  backgroundImage: string
+}
+
+interface TextSample {
+  color: string
+  opacity: number
+  /** Nearest ancestor first; each layer paints over the one behind it. */
+  layers: PaintedLayer[]
+  label: string
+}
+
+/** Every colour token a computed `background-image` can paint, in source order. */
+function imageTokens(value: string): Rgba[] {
+  if (!value || value === 'none') return []
+  const tokens = value.match(/rgba?\([^)]*\)|color\(srgb[^)]*\)|#[0-9a-f]{3,8}|transparent/gi) ?? []
+  return tokens.map(token => token.toLowerCase() === 'transparent'
+    ? { r: 0, g: 0, b: 0, a: 0 }
+    : parseColor(token))
+}
+
 /**
- * WCAG AA for the text that sits directly on the wall, in the current
- * appearance mode. Each backed element is measured against the worst cover
- * underneath it: a fully bright one and a fully dark one, each at the wall's
- * 25% strength over the page colour.
+ * Readability of every visible text element in `main`, in the current
+ * appearance mode, over the shared wall:
+ *
+ * 1. The ancestor background stack must back the text. The shared
+ *    `.cover-wall-backing` paints the page colour at 90%, and opaque cards and
+ *    panels paint more, so text drawn on the bare art is the only failure.
+ *    (WCAG AA alone cannot catch this: washed art at 25% can still leave a
+ *    primary text colour above 4.5:1, while the art rotates under it.)
+ * 2. Text is measured against the worst cover underneath it: a fully bright
+ *    one and a fully dark one, each at the wall's measured strength over the
+ *    page colour. Each ancestor's painted background (and any gradient stops)
+ *    is composited over that wall, so text on a card is measured on the card
+ *    while text on bare art is measured on the art.
+ *
+ * Disabled controls are exempt.
  */
-async function expectWallTextContrast(page: Page, path: string): Promise<void> {
+async function expectWallTextContrast(page: Page, route: string, mode: 'light' | 'dark' = 'light'): Promise<void> {
+  const path = mode === 'light' ? route : `${route} (${mode})`
   const samples = await page.getByRole('main').evaluate(main => {
     const pageColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-bg-page')
+    const scrim = document.querySelector('[data-testid="ambient-cover-scrim"]')
+    const scrimColor = scrim ? getComputedStyle(scrim).backgroundColor : ''
+
+    const isVisible = (element: Element): boolean => {
+      const bounds = element.getBoundingClientRect()
+      if (bounds.width <= 1 || bounds.height <= 1) return false
+      for (let node: Element | null = element; node; node = node.parentElement) {
+        const style = getComputedStyle(node)
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false
+      }
+      return true
+    }
+
+    const texts: TextSample[] = []
+    for (const element of Array.from(main.querySelectorAll('*'))) {
+      if (!(element instanceof HTMLElement)) continue
+      const ownText = Array.from(element.childNodes).some(node =>
+        node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '')
+      if (!ownText) continue
+      // Exempt controls that cannot be operated, and text that is painted
+      // invisibly (transparent colour, zero font size, clipped to nothing).
+      if (element.closest('[disabled], [aria-disabled="true"]')) continue
+      if (!isVisible(element)) continue
+      const style = getComputedStyle(element)
+      if (parseFloat(style.fontSize) === 0) continue
+
+      const layers: PaintedLayer[] = []
+      let opacity = 1
+      for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+        const nodeStyle = getComputedStyle(node)
+        opacity *= Number(nodeStyle.opacity)
+        layers.push({
+          background: nodeStyle.backgroundColor,
+          backgroundImage: nodeStyle.backgroundImage,
+        })
+        // `main` is the last content layer: body's colour is the canvas behind
+        // the fixed wall, so it is never composited over it.
+        if (node === main) break
+      }
+      const testId = element.closest('[data-testid]')?.getAttribute('data-testid')
+      texts.push({
+        color: style.color,
+        opacity,
+        layers,
+        label: `${element.tagName.toLowerCase()}${testId ? `[${testId}]` : ''}: ${(element.textContent ?? '').trim().slice(0, 48)}`,
+      })
+    }
     return {
       pageColor,
-      texts: Array.from(main.querySelectorAll('.cover-wall-backing'))
-        .filter(element => {
-          const bounds = element.getBoundingClientRect()
-          return bounds.width > 0 && bounds.height > 0
-        })
-        .map(element => {
-          const style = getComputedStyle(element)
-          return {
-            color: style.color,
-            backing: style.backgroundColor,
-            label: `${element.tagName.toLowerCase()}: ${(element.textContent ?? '').trim().slice(0, 48)}`,
-          }
-        }),
+      scrimColor,
+      backed: main.querySelectorAll('.cover-wall-backing').length,
+      texts,
     }
   })
-  if (path === '/') {
-    // Roll's stage owns its own scrim around the die; the shared wall recedes
-    // there, so Roll has no backed text to measure.
-    return
-  }
-  expect(samples.texts.length, `wall-backed text on ${path}`).toBeGreaterThan(0)
+
+  // The wall's real strength comes from its own scrim, not a copied constant.
+  const wash = parseColor(samples.scrimColor)
+  const coverStrength = 1 - wash.a
+  expect(coverStrength, `wall art strength on ${path}`).toBeGreaterThan(0)
   const pageBackground = parseColor(samples.pageColor)
+
+  // Prior contract kept: every page that used to be measured still renders at
+  // least one element carrying the shared backing class.
+  if (route !== '/') expect(samples.backed, `wall-backed text on ${path}`).toBeGreaterThan(0)
+  expect(samples.texts.length, `visible text in main on ${path}`).toBeGreaterThan(0)
+
+  /** Every background the text could sit on: ancestor layers over one cover. */
+  const backgrounds = (sample: TextSample, wall: Rgba): Rgba[] => {
+    let candidates = [wall]
+    for (const layer of [...sample.layers].reverse()) {
+      const background = parseColor(layer.background)
+      const painted = candidates.map(base => composite(background, base))
+      const stops = imageTokens(layer.backgroundImage)
+      candidates = stops.length > 0
+        ? [...painted, ...painted.flatMap(base => stops.map(stop => composite(stop, base)))]
+        : painted
+    }
+    return candidates
+  }
+
+  /** Opacity of the ancestor background stack alone, ignoring the wall. */
+  const backingAlpha = (sample: TextSample): number => {
+    let alpha = 0
+    for (const layer of [...sample.layers].reverse()) {
+      const background = parseColor(layer.background)
+      alpha = background.a + alpha * (1 - background.a)
+      for (const stop of imageTokens(layer.backgroundImage)) alpha = Math.max(alpha, stop.a + alpha * (1 - stop.a))
+    }
+    return alpha
+  }
+
+  const violations: string[] = []
   for (const sample of samples.texts) {
-    const text = parseColor(sample.color)
-    const backing = parseColor(sample.backing)
-    expect(backing.a, `backing is painted behind ${sample.label}`).toBeGreaterThan(0)
+    // 0.9 is the shared backing's own paint: the page colour at 90%.
+    if (backingAlpha(sample) < 0.9) {
+      violations.push(`${sample.label} sits on the wall without a page-coloured backing`)
+    }
+
+    const color = parseColor(sample.color)
+    const text = { ...color, a: color.a * sample.opacity }
+    if (text.a === 0) continue
     for (const [name, cover] of [['bright', WHITE], ['dark', BLACK]] as const) {
-      const wall = composite({ ...cover, a: 0.25 }, pageBackground)
-      const effective = composite(backing, wall)
-      expect(
-        contrastRatio(text, effective),
-        `AA contrast for ${sample.label} over a ${name} cover on ${path}`,
-      ).toBeGreaterThanOrEqual(4.5)
+      const wall = composite({ ...cover, a: coverStrength }, pageBackground)
+      for (const base of backgrounds(sample, wall)) {
+        const ratio = contrastRatio(composite(text, base), base)
+        if (ratio < 4.5) violations.push(`${sample.label} over ${name} cover: ${ratio.toFixed(2)}:1`)
+      }
     }
   }
+  expect([...new Set(violations)].sort(), `cover-wall readability on ${path}`).toEqual([])
 }
 
 test('the shared cover wall follows every signed-in route without blocking it', async ({
@@ -222,33 +329,36 @@ test('the shared cover wall follows every signed-in route without blocking it', 
 
   // Start from a fresh document so the fixtures above answer the wall's first read.
   await page.reload()
+  await page.waitForLoadState('networkidle')
   await expectWallPainted(page, '/')
   await expectWallTextContrast(page, '/')
 
-  for (const path of ROUTES) {
-    const before = ambientRequests.length
-    await page.goto(path)
-    await expect(page).toHaveURL(new RegExp(`${path === '/' ? '/$' : `${path}$`}`))
-    await expectWallPainted(page, path)
-    await expectWallTextContrast(page, path)
-    // One document load asks for the shared cover list exactly once.
-    expect(ambientRequests.length - before, `ambient reads on ${path}`).toBe(1)
-    if (path === '/more') {
-      const pause = page.getByRole('main').getByRole('button', { name: 'Pause background art' })
-      await pause.click()
-      await expect(pause).toHaveAttribute('aria-pressed', 'true')
-      await expect(page.getByTestId('app-cover-wall')).toBeVisible()
-      await pause.click()
-      await expect(pause).toHaveAttribute('aria-pressed', 'false')
+  // Every route is measured in both appearance modes: the backing is a shared
+  // theme class, so AA must hold for Light text on Light and Dark text on Dark.
+  const walkRoutes = async (mode: 'light' | 'dark') => {
+    await page.emulateMedia({ colorScheme: mode })
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', mode)
+    for (const path of ROUTES) {
+      const before = ambientRequests.length
+      await page.goto(path)
+      await page.waitForLoadState('networkidle')
+      await expect(page).toHaveURL(new RegExp(`${path === '/' ? '/$' : `${path}$`}`))
+      await expectWallPainted(page, `${path} (${mode})`)
+      await expectWallTextContrast(page, path, mode)
+      // One document load asks for the shared cover list exactly once.
+      expect(ambientRequests.length - before, `ambient reads on ${path} (${mode})`).toBe(1)
+      if (path === '/more') {
+        const pause = page.getByRole('main').getByRole('button', { name: 'Pause background art' })
+        await pause.click()
+        await expect(pause).toHaveAttribute('aria-pressed', 'true')
+        await expect(page.getByTestId('app-cover-wall')).toBeVisible()
+        await pause.click()
+        await expect(pause).toHaveAttribute('aria-pressed', 'false')
+      }
     }
   }
-
-  // The backing is a shared theme class, so it must keep AA in Dark as well.
-  await page.goto('/queue')
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', 'dark')
-  await expectWallPainted(page, '/queue (dark)')
-  await expectWallTextContrast(page, '/queue (dark)')
+  await walkRoutes('light')
+  await walkRoutes('dark')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', 'light')
 

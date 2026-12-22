@@ -127,7 +127,7 @@ export default function SearchPage() {
       </div>
 
       {!enabled ? (
-        <p className="text-sm text-[var(--theme-text-muted)]">
+        <p className="cover-wall-backing w-fit px-1 text-sm text-[var(--theme-text-muted)]">
           Enter a search term to find results across your collection.
         </p>
       ) : (

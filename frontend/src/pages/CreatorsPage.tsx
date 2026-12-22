@@ -156,7 +156,7 @@ export default function CreatorsPage() {
             </div>
           ) : (
             <section aria-labelledby="creators-results-heading" className="mt-6">
-              <h2 id="creators-results-heading" className="text-base font-bold md:text-lg" style={{ color: 'var(--theme-text-primary)' }}>
+              <h2 id="creators-results-heading" className="cover-wall-backing w-fit px-1 text-base font-bold md:text-lg" style={{ color: 'var(--theme-text-primary)' }}>
                 Your rated creators
               </h2>
 
@@ -191,7 +191,7 @@ export default function CreatorsPage() {
                   No creators match “{activeSearch}”.
                 </p>
               ) : (
-                <p className="mt-2 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
+                <p className="cover-wall-backing mt-2 w-fit px-1 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
                   No rated creators yet. Rating an issue adds its creators here.
                 </p>
               )}
@@ -222,7 +222,7 @@ export default function CreatorsPage() {
             type="button"
             onClick={() => setShowTeamChemistry((visible) => !visible)}
             aria-expanded={showTeamChemistry}
-            className="mt-6 min-h-10 rounded-lg border px-4 py-2 text-sm font-semibold"
+            className="cover-wall-backing mt-6 min-h-10 rounded-lg border px-4 py-2 text-sm font-semibold"
             style={{ borderColor: 'var(--theme-border)', color: 'var(--theme-text-primary)' }}
           >
             {showTeamChemistry ? 'Hide team chemistry' : 'Show team chemistry'}
