@@ -1,5 +1,5 @@
 import { focusRatingPanel } from './focusRatingPanel'
-import { useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { rememberIssueCover } from '../query/cacheEffects'
 import ImageWithLoading from './ImageWithLoading'
@@ -261,6 +261,8 @@ export interface ComicIssueCardProps {
   children?: ReactNode
   /** Notified after a committed mutation so parents can reconcile snapshots. */
   onMutated?: (response: IssueReadRateResponse) => void
+  /** Notified after a deliberate read-and-rate save completes on this issue. */
+  onReadSaved?: (response: IssueReadRateResponse) => void
   /** Request the shared provider/tag reading details when an editor opens. */
   onReadingDetailsRequest?: () => void
   /** Hide the mapping control (provider-only entries use Add to ComicPile instead). */
@@ -313,6 +315,7 @@ export function ComicIssueCard({
   advisory,
   children,
   onMutated,
+  onReadSaved,
   onReadingDetailsRequest,
   showMapping = true,
   hideIdentity = false,
@@ -332,6 +335,7 @@ export function ComicIssueCard({
   const ratingValueId = `${baseId}-value`
   const ratingReasonId = `${baseId}-rating-reason`
   const actions = useComicIssueActions(issueId, { onMutated })
+  const savingRef = useRef(false)
   const [editor, setEditor] = useState<{ mode: 'read' | 'edit'; draftRating: number | null } | null>(null)
 
   const card = suppliedCard?.issue_id === issueId ? suppliedCard : undefined
@@ -357,17 +361,21 @@ export function ComicIssueCard({
   /** Commit the editor as one direct write (read+rate or rating correction). */
   async function handleSave() {
     // Save is disabled while no rating is picked; the write path refuses too,
-    // so no default can ever reach the mutation.
-    if (!editor || editor.draftRating === null || actions.isPending) return
+    // so no default can ever reach the mutation. The ref closes the same-tick
+    // double-activation gap before React renders the disabled button.
+    if (!editor || editor.draftRating === null || actions.isPending || savingRef.current) return
+    savingRef.current = true
+    const mode = editor.mode
     try {
-      if (editor.mode === 'edit') {
-        await actions.updateRating(editor.draftRating)
-      } else {
-        await actions.markReadAndRate(editor.draftRating)
-      }
+      const response = mode === 'edit'
+        ? await actions.updateRating(editor.draftRating)
+        : await actions.markReadAndRate(editor.draftRating)
       setEditor(null)
+      if (mode === 'read') onReadSaved?.(response)
     } catch {
       // The mutation owns the error state; the editor stays open with Retry.
+    } finally {
+      savingRef.current = false
     }
   }
 

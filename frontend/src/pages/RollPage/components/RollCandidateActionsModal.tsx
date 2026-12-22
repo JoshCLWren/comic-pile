@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Modal from '../../../components/Modal'
 import {
   BookOpenIcon,
@@ -13,9 +13,12 @@ import {
   SNOOZE_REQUIRES_PENDING_SERIES_REASON,
 } from '../../../components/snoozeAvailability'
 import { useIssueCards } from '../../../hooks/useIssueCards'
+import { useToast } from '../../../contexts/useToast'
 import { queryKeys } from '../../../query/queryKeys'
+import { applyIssueCardMutation, invalidateAfterQueueMutation } from '../../../query/cacheEffects'
 import { issuesApi } from '../../../services/api-issues'
-import type { IssueCard } from '../../../services/issueCardsApi'
+import { threadsApi } from '../../../services/api-threads'
+import { issueCardsApi, newDirectIssueKey, type IssueCard } from '../../../services/issueCardsApi'
 import type { RollPoolThread } from '../../../types/roll'
 import { getApiErrorDetail } from '../../../utils/apiError'
 
@@ -51,6 +54,8 @@ export function RollCandidateActionsModal({
   onClose,
   onAction,
 }: RollCandidateActionsModalProps) {
+  const queryClient = useQueryClient()
+  const { showToast } = useToast()
   const [moreFor, setMoreFor] = useState<number | null>(null)
   const knownIssueId = thread?.issue_id ?? null
   const needsIssueLookup = isOpen && thread != null && knownIssueId == null
@@ -88,6 +93,43 @@ export function RollCandidateActionsModal({
 
   if (!isOpen || thread == null) return null
   const more = moreFor === thread.id
+  const closeSheet = () => { setMoreFor(null); onClose() }
+
+  async function undoStoppedSeries(target: RollPoolThread) {
+    try {
+      await threadsApi.resumeReadingSeries({ thread_id: target.id })
+      await invalidateAfterQueueMutation(queryClient)
+    } catch (error: unknown) {
+      showToast(getApiErrorDetail(error) || `Could not resume ${target.title}.`, 'error')
+    }
+  }
+
+  function announceStopped(target: RollPoolThread) {
+    showToast(`Stopped ${target.title}.`, 'success', {
+      label: 'Undo',
+      onClick: () => { void undoStoppedSeries(target) },
+    })
+  }
+
+  async function undoMarkedRead(targetIssueId: number, label: string) {
+    try {
+      const response = await issueCardsApi.patchIssue(targetIssueId, {
+        status: 'unread',
+        idempotencyKey: newDirectIssueKey(),
+      })
+      await applyIssueCardMutation(queryClient, response)
+    } catch (error: unknown) {
+      showToast(getApiErrorDetail(error) || `Could not mark ${label} unread.`, 'error')
+    }
+  }
+
+  function announceRead(targetIssueId: number, label: string) {
+    showToast(`Marked ${label} read.`, 'success', {
+      label: 'Undo',
+      onClick: () => { void undoMarkedRead(targetIssueId, label) },
+    })
+  }
+
 
   const isSnoozed = snoozedThreads.some((entry) => entry.id === thread.id)
   const snoozeDisabled = !canSnoozeSeries({
@@ -106,7 +148,7 @@ export function RollCandidateActionsModal({
     <Modal
       isOpen
       title={thread.title}
-      onClose={() => { setMoreFor(null); onClose() }}
+      onClose={closeSheet}
       size="large"
       data-testid="roll-candidate-actions-modal"
     >
@@ -161,7 +203,16 @@ export function RollCandidateActionsModal({
 
         <div className="grid grid-cols-2 gap-2">
           {issueId != null && <button type="button" onClick={() => onAction('read', issueId)} className={secondaryClass}>Read now</button>}
-          <StopReadingSeriesAction threadId={thread.id} seriesTitle={thread.title} showSeriesTitle className={secondaryClass} />
+          <StopReadingSeriesAction
+            threadId={thread.id}
+            seriesTitle={thread.title}
+            showSeriesTitle
+            className={secondaryClass}
+            onStopped={() => {
+              closeSheet()
+              announceStopped(thread)
+            }}
+          />
           <button type="button" disabled={snoozeDisabled} onClick={() => onAction('snooze')}
             title={snoozeDisabled ? SNOOZE_REQUIRES_PENDING_SERIES_REASON : undefined} className={secondaryClass}>
             {isSnoozed ? 'Unsnooze' : 'Snooze'}
@@ -169,11 +220,15 @@ export function RollCandidateActionsModal({
           <button type="button" className={secondaryClass} onClick={() => onAction('move-front')}>Move to Front</button>
         </div>
         {issueId != null && <ComicIssueCard issueId={issueId} card={card} threadTitle={thread.title} issueNumber={issueNumber}
-          status={status} variant="compact" showMapping={more} showStopReading={false} showCover={false} hideIdentity readerActionProvided beforeMapping={moreToggle} />}
+          status={status} variant="compact" showMapping={more} showStopReading={false} showCover={false} hideIdentity readerActionProvided beforeMapping={moreToggle}
+          onReadSaved={() => {
+            closeSheet()
+            announceRead(issueId, issueNumber ? `${thread.title} #${issueNumber}` : thread.title)
+          }} />}
         {issueId == null && moreToggle}
         {more && <div className="space-y-2">
           {issueId != null && <>
-            <ComicIdentity issueId={issueId} loadRelatedOnOpen />
+            <ComicIdentity issueId={issueId} loadRelatedOnOpen showPrediction />
             <TagSection targetType="Issue" targetId={issueId} targetLabel={`${thread.title} #${issueNumber}`} />
           </>}
           <button type="button" className={secondaryClass} onClick={() => onAction('set-current-issue')}>Set Current Issue</button>
