@@ -192,30 +192,22 @@ describe('QueueThreadCard', () => {
     const user = userEvent.setup()
     const onCardClick = vi.fn()
     renderCard(createMockThread(), { onCardClick })
-
     await user.click(screen.getByTestId('queue-thread-item'))
+    expect(onCardClick).not.toHaveBeenCalled()
     const openButtons = screen.getAllByRole('button', { name: 'Open Test Thread' })
     await user.click(openButtons[0])
     await user.click(openButtons[1])
-
-    expect(onCardClick).not.toHaveBeenCalledTimes(1)
     expect(onCardClick).toHaveBeenCalledTimes(2)
   })
-
   it('opens thread details from the focused title with Enter or Space', async () => {
     const user = userEvent.setup()
     const onCardClick = vi.fn()
     renderCard(createMockThread(), { onCardClick })
-
-    const title = screen.getAllByRole('button', { name: 'Open Test Thread' }).at(-1)
-    expect(title).toBeDefined()
-    title?.focus()
+    screen.getAllByRole('button', { name: 'Open Test Thread' }).at(-1)?.focus()
     await user.keyboard('{Enter}')
     await user.keyboard(' ')
-
     expect(onCardClick).toHaveBeenCalledTimes(2)
   })
-
     it('uses the shared action menu for dependency management without opening details', async () => {
       const user = userEvent.setup()
       const onDependencies = vi.fn()
