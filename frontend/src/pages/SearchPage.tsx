@@ -10,6 +10,12 @@ import { creatorRoutePath, parseCreatorKey } from '../utils/creatorKey'
 
 const SEARCH_DEBOUNCE_MS = 300
 const RESULT_LIMIT = 12
+/**
+ * Bounded creator directory page read once per Search visit. The list endpoint
+ * serves at most 50 rows, so one page is the largest allowed read; matches are
+ * then hit-tested in memory against the debounced term (#7620).
+ */
+const CREATOR_SEARCH_PAGE_SIZE = 50
 
 function SectionHeader({ id, title, count }: { id: string; title: string; count?: number }) {
   return (
@@ -76,20 +82,21 @@ export default function SearchPage() {
     staleTime: 30_000,
   })
 
-  // The list read is term-independent (matches are filtered in memory below),
-  // so it keeps one canonical key across debounced terms. A term-specific key
-  // would re-issue the identical request for every keystroke round (#7620).
+  // The list reads are term-independent for Reading Lists (matches are filtered
+  // in memory below) and the empty state is a local hit-test on the term, so
+  // both keep one canonical key across debounced terms. Re-keying them per term
+  // re-issued the identical request for every keystroke round (#7620).
   const readingLists = useQuery({
     queryKey: queryKeys.search.readingListsAll(),
     queryFn: () => customCBLApi.list(),
-    enabled,
+    enabled: true,
     staleTime: 30_000,
   })
 
   const creators = useQuery({
-    queryKey: queryKeys.search.creators(searchTerm),
-    queryFn: ({ signal }) => creatorsApi.getList({ search: searchTerm, limit: RESULT_LIMIT }, { signal }),
-    enabled,
+    queryKey: queryKeys.search.creatorsAll(),
+    queryFn: ({ signal }) => creatorsApi.getList({ limit: CREATOR_SEARCH_PAGE_SIZE }, { signal }),
+    enabled: true,
     staleTime: 30_000,
   })
 
@@ -100,9 +107,27 @@ export default function SearchPage() {
     return items.filter((item) => item.name.toLowerCase().includes(needle)).slice(0, RESULT_LIMIT)
   }, [readingLists.data, searchTerm])
 
+  const creatorMatches = useMemo(() => {
+    const items = creators.data?.items ?? []
+    const needle = searchTerm.toLowerCase()
+    if (!needle) return { items: [], total: 0 }
+    return {
+      items: items
+        .filter((creator) => creator.display_name.toLowerCase().includes(needle))
+        .slice(0, RESULT_LIMIT),
+      total: items.length,
+    }
+  }, [creators.data, searchTerm])
+
   const activeItems = activeThreads.data?.threads ?? []
   const completedItems = completedThreads.data?.threads ?? []
-  const creatorItems = creators.data?.items ?? []
+  const creatorItems = creatorMatches.items
+
+  // Both term-independent reads load with the first debounced term and stay
+  // cached, so a later term never refetches them. A cached read that is still
+  // fetching for a new term means "searching", never "no match" (#7620).
+  const readingListsSearching = readingLists.isPending || readingLists.isFetching
+  const creatorsSearching = creators.isPending || creators.isFetching
 
   return (
     <div className="space-y-6">
@@ -186,7 +211,7 @@ export default function SearchPage() {
           <section aria-labelledby="search-lists">
             <SectionHeader id="search-lists" title="Reading Lists" count={filteredLists.length} />
             <ResultState
-              isPending={readingLists.isPending}
+              isPending={readingListsSearching}
               isError={readingLists.isError}
               onRetry={() => void readingLists.refetch()}
               empty={!readingLists.isPending && !readingLists.isError && filteredLists.length === 0}
@@ -211,7 +236,7 @@ export default function SearchPage() {
           <section aria-labelledby="search-creators">
             <SectionHeader id="search-creators" title="Creators" count={creatorItems.length} />
             <ResultState
-              isPending={creators.isPending}
+              isPending={creatorsSearching}
               isError={creators.isError}
               onRetry={() => void creators.refetch()}
               empty={!creators.isPending && !creators.isError && creatorItems.length === 0}

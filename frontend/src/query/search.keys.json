@@ -39,5 +39,9 @@
         "Moore"
       ]
     ]
-  }
+  },
+  "creatorsAll": [
+    "search",
+    "creators"
+  ]
 }

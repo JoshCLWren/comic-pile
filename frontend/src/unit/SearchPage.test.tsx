@@ -240,23 +240,51 @@ describe('SearchPage', () => {
     expect(cblCalls()).toHaveLength(2)
   })
 
-  it('keeps one Reading Lists read across debounced search terms', async () => {
-    // The list fetch is term-independent (matches are filtered in memory), so
-    // every term must share the canonical key instead of re-issuing the same
-    // request under a term-specific key (#7620).
+  it('keeps one Reading Lists and one Creators read across debounced search terms', async () => {
+    // Both list fetches are term-independent (matches are filtered in memory),
+    // so every term must share the canonical key instead of re-issuing an
+    // identical request per keystroke round (#7620). Only the series searches,
+    // whose term is a real server-side filter, run once per term.
     renderPage()
     const input = screen.getByLabelText(/Search your collection/i)
 
     fireEvent.change(input, { target: { value: 'Saga' } })
     await waitFor(() => expect(cblCalls()).toHaveLength(1))
+    await waitFor(() => expect(creatorCalls()).toHaveLength(1))
 
     fireEvent.change(input, { target: { value: 'Moore' } })
-    await waitFor(() => expect(creatorCalls()).toHaveLength(2))
+    await waitFor(() => expect(activeCalls()).toHaveLength(2))
     expect(cblCalls()).toHaveLength(1)
+    expect(creatorCalls()).toHaveLength(1)
 
     fireEvent.change(input, { target: { value: 'Vaughan' } })
-    await waitFor(() => expect(creatorCalls()).toHaveLength(3))
+    await waitFor(() => expect(activeCalls()).toHaveLength(3))
     expect(cblCalls()).toHaveLength(1)
+    expect(creatorCalls()).toHaveLength(1)
+  })
+
+  it('hit-tests the single creator directory page against the current term', async () => {
+    // One bounded page (limit=50) is the whole read; the section renders only
+    // the rows whose name contains the debounced term.
+    servedCreators = creatorsResponse([
+      { canonical_creator_key: 'creator:1', display_name: 'Brian K. Vaughan', normalized_roles: ['writer'], ratings_count: 5, average_rating: 4.5 },
+      { canonical_creator_key: 'creator:2', display_name: 'Alan Moore', normalized_roles: ['writer'], ratings_count: 4, average_rating: 4 },
+    ])
+    renderPage()
+    const input = screen.getByLabelText(/Search your collection/i)
+
+    fireEvent.change(input, { target: { value: 'Moore' } })
+    const creators = await screen.findByRole('region', { name: 'Creators' })
+    await waitFor(() => expect(within(creators).getByText('Alan Moore')).toBeInTheDocument())
+    expect(within(creators).queryByText('Brian K. Vaughan')).not.toBeInTheDocument()
+    expect(within(creators).getByText('1 result')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: 'Vaughan' } })
+    await waitFor(() => expect(within(creators).getByText('Brian K. Vaughan')).toBeInTheDocument())
+    expect(within(creators).queryByText('Alan Moore')).not.toBeInTheDocument()
+    expect(within(creators).getByText('1 result')).toBeInTheDocument()
+    expect(creatorCalls()).toHaveLength(1)
+    expect(creatorCalls()[0]?.query).toEqual({ limit: ['50'] })
   })
 
   it('retries the creators category and renders unparseable creator keys as plain rows', async () => {
