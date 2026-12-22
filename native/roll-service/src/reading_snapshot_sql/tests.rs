@@ -423,3 +423,25 @@ async fn issue_volume_evidence_keeps_canonical_eligibility_candidates() {
         );
     }
 }
+
+#[tokio::test]
+async fn index_path_roll_snapshot_avoids_sequential_scans_on_reader_and_identity_tables() {
+    let state = test_support::test_state(1)
+        .await
+        .expect("local test database");
+    let mut connection = db::checkout(&state).await.expect("connection");
+    test_support::index_path::assert_index_path(
+        &mut connection,
+        &snapshot_statement(),
+        &[&1i32],
+        &[
+            "threads",
+            "issues",
+            "custom_cbl_entries",
+            "issue_external_identity_mappings",
+            "external_identities",
+        ],
+    )
+    .await
+    .unwrap();
+}

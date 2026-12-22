@@ -20,8 +20,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::{db, AppState};
-
 mod canonical_schema;
+#[cfg(test)]
 pub(crate) mod index_path;
 mod migration_order;
 pub mod seeded_user;

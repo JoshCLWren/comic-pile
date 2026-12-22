@@ -33,7 +33,12 @@ async fn index_path_active_queue_first_page_avoids_sequential_thread_and_issue_s
             &empty_ids,
             &empty_ids,
         ],
-        &["threads", "issues"],
+        &[
+            "threads",
+            "issues",
+            "issue_external_identity_mappings",
+            "external_identities",
+        ],
     )
     .await
     .unwrap();
