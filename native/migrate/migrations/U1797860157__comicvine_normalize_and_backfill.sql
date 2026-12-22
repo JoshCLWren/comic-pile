@@ -69,6 +69,17 @@ AS $$
     END
 $$;
 
+-- Volume counters are int4, unlike ComicVine identity fields. Do not narrow
+-- a parsed bigint until it fits the destination column.
+CREATE FUNCTION public.comicvine_safe_int4(value text)
+RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+AS $$
+    SELECT CASE WHEN n BETWEEN 0 AND 2147483647 THEN n::integer END
+    FROM public.comicvine_safe_int(value) AS parsed(n)
+$$;
+
 -- The safe-scheme guard of `SAFE_COVER_SQL_PREDICATE` in issue_cover.rs.
 CREATE FUNCTION public.comicvine_safe_cover(candidate text)
 RETURNS boolean
@@ -134,13 +145,6 @@ BEGIN
                 THEN meta -> 'raw_provider_payload' ELSE '{}'::json END;
 
     IF identity.entity_type = 'series' THEN
-        IF EXISTS (
-            SELECT 1 FROM public.comicvine_volumes
-            WHERE comicvine_id = cv_id
-        ) THEN
-            RETURN false;
-        END IF;
-
         candidates := ARRAY[NULLIF(btrim(meta ->> 'image_url'), '')]
             || ARRAY(
                 SELECT NULLIF(btrim(meta #>> ARRAY['image', size]), '')
@@ -157,7 +161,7 @@ BEGIN
             identity.id,
             cv_id,
             NULLIF(btrim(meta ->> 'name'), ''),
-            public.comicvine_safe_int(meta ->> 'start_year')::integer,
+            public.comicvine_safe_int4(meta ->> 'start_year'),
             COALESCE(
                 public.comicvine_safe_int(meta ->> 'publisher_id'),
                 CASE WHEN json_typeof(meta -> 'publisher') = 'object'
@@ -172,24 +176,18 @@ BEGIN
                      THEN NULLIF(btrim(meta ->> 'publisher'), '')
                 END
             ),
-            public.comicvine_safe_int(meta ->> 'count_of_issues')::integer,
+            public.comicvine_safe_int4(meta ->> 'count_of_issues'),
             (SELECT candidate
              FROM unnest(candidates) WITH ORDINALITY AS u(candidate, ord)
              WHERE public.comicvine_safe_cover(candidate)
              ORDER BY ord LIMIT 1),
             NULLIF(btrim(meta ->> 'site_detail_url'), '')
-        );
-        RETURN true;
+        ) ON CONFLICT (comicvine_id) DO NOTHING;
+        RETURN FOUND;
     END IF;
 
     IF identity.entity_type <> 'issue' THEN
         RETURN true;
-    END IF;
-
-    IF EXISTS (
-        SELECT 1 FROM public.comicvine_issues WHERE comicvine_id = cv_id
-    ) THEN
-        RETURN false;
     END IF;
 
     -- The exact candidate order of `cover_sql` in issue_cover.rs.
@@ -253,7 +251,11 @@ BEGIN
             NULLIF(btrim(meta ->> 'description'), ''),
             NULLIF(btrim(raw ->> 'description'), '')
         )
-    );
+    ) ON CONFLICT (comicvine_id) DO NOTHING;
+    IF NOT FOUND THEN
+        -- Its raw identity survives, but a losing alias cannot own links.
+        RETURN false;
+    END IF;
 
     -- Every credit list, one row per entry and role.
     WITH lists(kind, payload) AS (

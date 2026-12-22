@@ -5,6 +5,8 @@
 //! rows in step with `metadata_json`, and a row that cannot map is skipped
 //! without stopping the migration.
 
+#[path = "support/comicvine_normalize_boundaries.rs"]
+mod boundaries;
 #[path = "support/comicvine.rs"]
 mod comicvine;
 #[path = "support/migration_files.rs"]
@@ -51,7 +53,7 @@ const SEED: &str = r#"
         (97577002, 'comicvine', 'issue', '97577002', '{
             "raw_provider_payload": {
                 "name": "Raw", "issue_number": "2", "volume": {"id": 5002},
-                "cover_date": "2020-13-45", "store_date": null,
+                "cover_date": "2020-13-45", "store_date": "2021-02-03",
                 "image": {"original_url": "javascript:alert(1)",
                           "super_url": "https://cv.example/raw-super.jpg"},
                 "person_credits": [{"id": 14, "name": "Cy Draw"}],
@@ -185,7 +187,7 @@ async fn backfill_maps_every_stored_shape_and_a_rerun_changes_nothing() {
     );
     assert_eq!(
         issue(&client, 97577002).await.as_deref(),
-        Some("97577002 | 5002 | 2 | Raw | https://cv.example/raw-super.jpg"),
+        Some("97577002 | 5002 | 2 | Raw | 2021-02-03 | https://cv.example/raw-super.jpg"),
         "raw payload fields fill in; an invalid date and an unsafe image are skipped"
     );
     assert_eq!(
@@ -243,19 +245,22 @@ async fn backfill_maps_every_stored_shape_and_a_rerun_changes_nothing() {
         "volumes map text and number years and every publisher shape"
     );
 
-    // The typed store date agrees with the JSON value that readers use today.
-    let mismatches: i64 = client
-        .query_one(
-            "SELECT count(*) FROM external_identities ei
-             JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
-             WHERE (ei.metadata_json ->> 'store_date') ~ '^\\d{4}-\\d{2}-\\d{2}$'
-               AND ci.store_date IS DISTINCT FROM (ei.metadata_json ->> 'store_date')::date",
-            &[],
-        )
+    // Drive parity from the fixture archive: a missing typed row must fail,
+    // including a row whose four legacy answers are all empty.
+    let rows = client
+        .query(include_str!("support/comicvine_fixture_parity.sql"), &[])
         .await
-        .unwrap()
-        .get(0);
-    assert_eq!(mismatches, 0);
+        .unwrap();
+    assert_eq!(rows.len(), 5, "every fixture issue participates");
+    for row in rows {
+        let id: i32 = row.get(0);
+        assert!(row.get::<_, bool>(1), "missing typed issue {id}");
+        assert_eq!(
+            row.get::<_, String>(2),
+            row.get::<_, String>(3),
+            "legacy vs typed: {id}"
+        );
+    }
 
     let before = snapshot(&client).await;
     let unmapped: i64 = client
