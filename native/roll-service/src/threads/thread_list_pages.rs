@@ -17,18 +17,32 @@
 
 use axum::Json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 use super::{
     encode_cursor, query_page, validate_auth, ListName, PageRow, QueueCursor, ReadingProjection,
-    ThreadListResponse,
+    ThreadListItem,
 };
 use crate::{
     auth::VerifiedAccessClaims, db, option_inputs, threads_maintenance::QueueBrowseFilter,
     ApiError, AppState,
 };
+
+/// Paginated reader threads collection.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ThreadListResponse {
+    pub threads: Vec<ThreadListItem>,
+    pub next_page_token: Option<String>,
+    pub active_count: i32,
+    /// Total active Queue rows matching the applied search, independent of the bounded page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub filtered_count: Option<i32>,
+    /// Total removed (excluded) threads for the reader, independent of the bounded page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excluded_count: Option<i32>,
+}
 
 fn bad_request(detail: &str) -> ApiError {
     ApiError::BadRequest(detail.to_string())
@@ -43,7 +57,7 @@ pub(crate) async fn list_completed_page(
     page_size: i64,
     cursor: Option<&QueueCursor>,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
-    let (auth, _active_count, _filtered_count, _list_names, rows) = query_page(
+    let (auth, _active_count, _filtered_count, _excluded_count, _list_names, rows) = query_page(
         state,
         claims,
         None,
@@ -89,6 +103,7 @@ pub(crate) async fn list_completed_page(
         next_page_token,
         active_count: 0,
         filtered_count: None,
+        excluded_count: None,
     }))
 }
 
@@ -298,7 +313,7 @@ pub(crate) async fn list_stale_page(
          page AS (
              SELECT t.id, t.next_unread_issue_id, t.title, t.queue_position, t.status,
                     t.last_activity_at, t.is_blocked, t.total_issues, t.notes, t.created_at,
-                    t.manual_creator_credits,
+                    public.thread_manual_credits_json(t.id) AS manual_creator_credits,
                     row_number() OVER (ORDER BY {order_sql})::int AS page_ord,
                     CASE WHEN t.total_issues IS NOT NULL
                          THEN (SELECT count(*)::int FROM issues i
@@ -414,5 +429,6 @@ pub(crate) async fn list_stale_page(
         next_page_token,
         active_count: 0,
         filtered_count: Some(payload.filtered_count),
+        excluded_count: None,
     }))
 }
