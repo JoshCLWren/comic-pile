@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { CBLSourceComparisonMatch } from '../services/api-cbl-sources'
-import { catalogSourceTitle } from '../utils/cblSourceDisplay'
+import { displayCblSourceTitle } from '../utils/cblSourceDisplay'
 
 /** Plain reader-facing label when a source has no readable title or path. */
 const FALLBACK_SOURCE_TITLE = 'CBL source'
@@ -57,8 +57,9 @@ export function CblComparisonList({
       {candidates.map((candidate) => {
         const redundantPositions =
           candidate.matched_occurrence_count - candidate.matched_input_count
-        const parts = catalogSourceTitle(candidate.list_name, candidate.source_path)
-        const title = parts.title || FALLBACK_SOURCE_TITLE
+        const title =
+          displayCblSourceTitle(candidate.list_name, candidate.source_path) ??
+          FALLBACK_SOURCE_TITLE
         return (
           <li
             key={candidate.list_id}
@@ -66,12 +67,7 @@ export function CblComparisonList({
             className="surface-panel space-y-2 rounded-xl p-3"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h5 className="text-sm font-bold text-[var(--theme-text-primary)]">{title}</h5>
-                {parts.context && (
-                  <p className="mt-0.5 text-xs text-[var(--theme-text-muted)]">{parts.context}</p>
-                )}
-              </div>
+              <h5 className="text-sm font-bold text-[var(--theme-text-primary)]">{title}</h5>
               <span className="shrink-0 text-xs font-semibold text-[var(--theme-continuity-accent)]">
                 Score {candidate.score} of 100
               </span>
