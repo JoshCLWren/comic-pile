@@ -30,6 +30,27 @@ fn micros(duration: Duration) -> u64 {
     duration.as_micros() as u64
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test-local count of snapshot reads, so parallel tests do not see each
+    /// other's statements when they assert a 304 skipped the list or graph
+    /// query.
+    static SNAPSHOT_STATEMENTS_ISSUED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Start one snapshot load, recording it for the focused no-query tests.
+pub(crate) fn begin_snapshot() -> Instant {
+    #[cfg(test)]
+    SNAPSHOT_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
+    Instant::now()
+}
+
+/// Number of snapshot loads recorded on the current test thread.
+#[cfg(test)]
+pub(crate) fn snapshot_statements_issued() -> u64 {
+    SNAPSHOT_STATEMENTS_ISSUED.with(|count| count.get())
+}
+
 /// Emit the one summary line; `elapsed_us` stays the total for old readers.
 pub(crate) fn log_inputs_loaded(timing: SnapshotTiming, unresolved_count: usize) {
     tracing::info!(

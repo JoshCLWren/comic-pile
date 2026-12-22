@@ -124,7 +124,7 @@ async fn an_unchanged_library_answers_304_without_the_graph_query() {
     let token = fixture.token("reader-one", "reader-one-jti");
     let etag = fixture.etag(&token).await;
 
-    let snapshot_before = crate::option_inputs::snapshot_statements_issued();
+    let snapshot_before = crate::option_inputs::timing::snapshot_statements_issued();
     let version_before =
         crate::roll_resources::pool_version::pool_version_statements_issued();
     let started = std::time::Instant::now();
@@ -136,7 +136,7 @@ async fn an_unchanged_library_answers_304_without_the_graph_query() {
     assert_eq!(headers[header::VARY], "Authorization, Cookie");
     assert!(body.is_null());
     assert_eq!(
-        crate::option_inputs::snapshot_statements_issued(),
+        crate::option_inputs::timing::snapshot_statements_issued(),
         snapshot_before,
         "the 304 path never runs the graph statement"
     );

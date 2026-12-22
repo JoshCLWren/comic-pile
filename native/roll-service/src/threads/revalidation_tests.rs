@@ -12,6 +12,22 @@ use deadpool_postgres::Object;
 use serde_json::Value;
 use tower::ServiceExt;
 
+thread_local! {
+    /// Test-local count of list page statements, so parallel tests do not see
+    /// each other's reads when they assert a 304 skipped the page query.
+    static LIST_STATEMENTS_ISSUED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Record one list page statement on the current test thread.
+pub(super) fn record_list_statement() {
+    LIST_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
+}
+
+/// Number of list page statements recorded on the current test thread.
+fn list_statements_issued() -> u64 {
+    LIST_STATEMENTS_ISSUED.with(|count| count.get())
+}
+
 const STORED_EPOCH: i64 = 1_767_225_600;
 
 /// Two readers with disjoint libraries; the second reader proves the version is
@@ -131,7 +147,7 @@ async fn an_unchanged_library_answers_304_without_the_list_or_snapshot_query() {
     let etag = fixture.etag(THREADS, &token).await;
 
     let list_before = list_statements_issued();
-    let snapshot_before = crate::option_inputs::snapshot_statements_issued();
+    let snapshot_before = crate::option_inputs::timing::snapshot_statements_issued();
     let version_before =
         crate::roll_resources::pool_version::pool_version_statements_issued();
     let started = std::time::Instant::now();
@@ -148,7 +164,7 @@ async fn an_unchanged_library_answers_304_without_the_list_or_snapshot_query() {
         "the 304 path never runs the list statement"
     );
     assert_eq!(
-        crate::option_inputs::snapshot_statements_issued(),
+        crate::option_inputs::timing::snapshot_statements_issued(),
         snapshot_before,
         "the 304 path never loads the Reading List snapshot"
     );

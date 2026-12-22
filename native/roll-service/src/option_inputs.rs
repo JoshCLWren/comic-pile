@@ -17,7 +17,7 @@ use std::{
 use tokio_postgres::{IsolationLevel, Transaction};
 use unicode_casefold::UnicodeCaseFold;
 
-mod timing;
+pub(crate) mod timing;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ReadingEntry {

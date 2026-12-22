@@ -57,25 +57,6 @@ mod revalidation_tests;
 /// the default collection read is one issued statement including authentication.
 pub static PAGE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(test)]
-thread_local! {
-    /// Test-local count of list page statements, so parallel tests do not see
-    /// each other's reads when they assert a 304 skipped the page query.
-    static LIST_STATEMENTS_ISSUED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// Record one list page statement on the current test thread.
-#[cfg(test)]
-fn record_list_statement() {
-    LIST_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
-}
-
-/// Number of list page statements recorded on the current test thread.
-#[cfg(test)]
-pub(crate) fn list_statements_issued() -> u64 {
-    LIST_STATEMENTS_ISSUED.with(|count| count.get())
-}
-
 const DEFAULT_PAGE_SIZE: i64 = 50;
 /// Authoritative active-queue page-size ceiling. The handler, its error
 /// text and the DB-backed HTTP bound test all derive from this one
@@ -865,63 +846,13 @@ pub(crate) async fn list_excluded_page(
             row.into_item(None, None)
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
-    attach_queue_exclusion_groups(state, claims, &mut threads).await?;
+    thread_list_pages::attach_queue_exclusion_groups(state, claims, &mut threads).await?;
     Ok(Json(ThreadListResponse {
         threads,
         next_page_token,
         active_count: 0,
         filtered_count: None,
     }))
-}
-
-/// Attach bulk exclusion provenance to excluded thread list items in one query.
-async fn attach_queue_exclusion_groups(
-    state: &AppState,
-    claims: &VerifiedAccessClaims,
-    threads: &mut [ThreadListItem],
-) -> Result<(), ApiError> {
-    if threads.is_empty() {
-        return Ok(());
-    }
-    let ids: Vec<i32> = threads.iter().map(|thread| thread.id).collect();
-    let connection = db::checkout(state).await?;
-    let user_id: i32 = connection
-        .query_one(
-            "SELECT id FROM users WHERE username = $1",
-            &[&claims.username()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .get(0);
-    let rows = connection
-        .query(
-            "SELECT t.id, g.id, g.source_kind, g.source_id, g.source_name \
-             FROM threads t \
-             JOIN queue_exclusion_groups g ON g.id = t.queue_exclusion_group_id \
-             WHERE t.user_id = $1 AND t.id = ANY($2::int[]) AND t.status = 'excluded'",
-            &[&user_id, &ids],
-        )
-        .await
-        .map_err(db::query_error)?;
-    drop(connection);
-    let mut groups = std::collections::HashMap::with_capacity(rows.len());
-    for row in rows {
-        groups.insert(
-            row.get::<_, i32>(0),
-            QueueExclusionGroupRef {
-                id: row.get(1),
-                source_kind: row.get(2),
-                source_id: row.get(3),
-                source_name: row.get(4),
-            },
-        );
-    }
-    for thread in threads {
-        if let Some(group) = groups.remove(&thread.id) {
-            thread.queue_exclusion_group = Some(group);
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn validate_auth(
@@ -1433,7 +1364,7 @@ pub(crate) async fn query_page(
 
     let connection = db::checkout(state).await?;
     #[cfg(test)]
-    record_list_statement();
+    revalidation_tests::record_list_statement();
     PAGE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
     let row = db::query_one_optional(state, connection, &sql, &bindings)
         .await?
