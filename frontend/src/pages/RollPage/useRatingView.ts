@@ -54,8 +54,8 @@ export interface RatingViewData {
   /** The affinity prediction shown beside the rating it seeds (#7751). */
   prediction?: IssueAffinityResponse
   predictedRating?: number | null
-  predictionIsPending: boolean
-  predictionIsError: boolean
+  predictionIsPending?: boolean
+  predictionIsError?: boolean
   errorMessage: string
   rateIsPending: boolean
   snoozeIsPending?: boolean
