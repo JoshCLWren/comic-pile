@@ -5,134 +5,17 @@
 //! trigger keeps both in step; the strict backfill stops on an unfit value.
 #[path = "support/comicvine.rs"]
 mod comicvine;
+#[path = "support/mapping_evidence_conflict_support.rs"]
+mod conflict_support;
 #[path = "support/migration_files.rs"]
 mod migration_files;
 use comicvine::Scratch;
+use conflict_support::{conflict_evidence_counts, fixtures, insert_conflict, rebuilt, SEED};
 use migration_files::all_migrations;
 use refinery::Runner;
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio_postgres::Client;
 const MAPPING_EVIDENCE_CONFLICTS: i32 = 1797957184;
-/// A reader, thread, issues, identities, personal mappings and global winners.
-const SEED: &str = r#"
-    INSERT INTO users (id, username, email, password_hash, created_at)
-    VALUES (76430, 'conflict-reader', 'conflict@example.test', 'x', NOW());
-    INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status, total_issues)
-    VALUES (76430, 76430, 'Conflict Thread', 'Comic', 3, 1, 'active', 3);
-    INSERT INTO issues (id, thread_id, issue_number, status, position, created_at)
-    SELECT 76430 + n, 76430, n::text, 'unread', n, NOW() FROM generate_series(1, 3) AS n;
-    INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-    VALUES (976431, 'comicvine', 'issue', '5000-1', '{}'::json, NOW(), NOW()),
-           (976432, 'comicvine', 'issue', '5000-2', '{}'::json, NOW(), NOW()),
-           (976433, 'comicvine', 'series', '5000-series-1', '{}'::json, NOW(), NOW()),
-           (976434, 'comicvine', 'series', '5000-series-2', '{}'::json, NOW(), NOW());
-    INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-    SELECT 976440 + n, 'comicvine', 'issue', '5000-pool-' || (976440 + n), '{}'::json, NOW(), NOW()
-    FROM generate_series(1, 10) AS n;
-    INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
-    SELECT 976450 + n, 'comicvine', 'series', '5000-series-pool-' || (976450 + n), '{}'::json, NOW(), NOW()
-    FROM generate_series(1, 10) AS n;
-    INSERT INTO issue_external_identity_mappings
-        (id, issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
-    SELECT 86430 + n, 76430 + ((n - 1) % 3) + 1, 976440 + n, 'confirmed', '{}'::json, NOW(), NOW()
-    FROM generate_series(1, 10) AS n;
-    INSERT INTO thread_external_series_mappings
-        (id, thread_id, external_identity_id, status, created_at, updated_at)
-    SELECT 76460 + n, 76430, 976450 + n, 'confirmed', NOW(), NOW()
-    FROM generate_series(1, 10) AS n;
-    INSERT INTO global_comicvine_issue_mappings
-        (id, identity_key, external_identity_id, edition_key, publisher_key, volume_key,
-         issue_number_key, status, provenance_source, evidence_json, created_at, updated_at)
-    VALUES (96431, 'identity:comicvine:issue:5000-1', 976431,
-            'issue-edition:comicvine:5000-1', '', '5000', '1', 'confirmed', 'test',
-            '{}'::jsonb, NOW(), NOW());
-    INSERT INTO global_comicvine_series_mappings
-        (id, identity_key, external_identity_id, edition_key, publisher_key, volume_key,
-         status, provenance_source, confidence, evidence_json, created_at, updated_at)
-    VALUES (96432, 'identity:comicvine:series:5000-series-1', 976433,
-            'series-edition:comicvine:5000-series-1', '', '5000', 'confirmed', 'test',
-            1.0, '{}'::jsonb, NOW(), NOW());
-"#;
-/// Each fixture row: mapping kind, stored JSON, expected rebuilt JSON.
-fn fixtures() -> Vec<(&'static str, Value, Value)> {
-    let facts = |edition: &str, personal: Value, external: &str| {
-        json!({
-            "edition_key": edition,
-            "personal_mapping_id": personal,
-            "user_id": 76430,
-            "external_id": external,
-            "status": "confirmed"
-        })
-    };
-    let full = json!({
-        "edition_key": "issue-edition:comicvine:4050-1", "personal_mapping_id": 86431,
-        "user_id": 76430, "external_id": "5000-2", "status": "confirmed",
-        "thread_id": 76430, "source": "comicvine", "volume_id": 4050,
-        "issue_label": "#1", "match_method": "volume_issue_number",
-        "rich_metadata_ingested": true, "source_path": "lists/a.cbl",
-        "source_position": 3, "comicvine_volume_id": 4050,
-        "comicvine_issue_id": 97601, "repository": "DieselTech/CBL",
-        "position": 7, "revision_sha": "abc123", "content_hash": "f00d"
-    });
-    let mut normalized_stored = facts("e2", json!("86432"), "5000-2");
-    normalized_stored["user_id"] = json!("76430");
-    normalized_stored["status"] = json!("candidate");
-    normalized_stored["volume_id"] = json!("4050");
-    normalized_stored["method"] = json!("title_year");
-    let mut normalized_expected = normalized_stored.clone();
-    normalized_expected["personal_mapping_id"] = json!(86432);
-    normalized_expected["user_id"] = json!(76430);
-    normalized_expected["volume_id"] = json!(4050);
-    let _ = normalized_expected
-        .as_object_mut()
-        .unwrap()
-        .remove("method");
-    normalized_expected["match_method"] = json!("title_year");
-    let series = json!({
-        "edition_key": "series-edition:comicvine:old",
-        "personal_mapping_id": 76461,
-        "user_id": 76430,
-        "external_id": "5000-series-2",
-        "status": "confirmed"
-    });
-    let nulls = json!({
-        "user_id": null,
-        "personal_mapping_id": null,
-        "status": null,
-        "external_id": null,
-        "edition_key": null,
-        "prior_pointer": null
-    });
-    let mut notes = facts("e5", json!(86433), "5000-2");
-    notes["repair"] = json!("moved after #6517 review");
-    notes["repair_6517_20261217"] = json!({"before": null, "after": "4000-1"});
-    notes["method"] = json!("legacy");
-    notes["match_method"] = json!("volume_issue_number");
-    let dangling = json!({
-        "thread_id": 999999,
-        "user_id": 999999,
-        "personal_mapping_id": 999999,
-        "status": "confirmed",
-        "external_id": "5000-2",
-        "edition_key": "e7"
-    });
-    let mut text_numbers = facts("x", json!(86432), "unused");
-    text_numbers["edition_key"] = json!(123);
-    text_numbers["external_id"] = json!(50002);
-    let mut text_numbers_expected = text_numbers.clone();
-    text_numbers_expected["edition_key"] = json!("123");
-    text_numbers_expected["external_id"] = json!("50002");
-    vec![
-        ("issue", full.clone(), full),
-        ("issue", normalized_stored, normalized_expected),
-        ("series", series.clone(), series),
-        ("issue", nulls.clone(), nulls),
-        ("issue", notes.clone(), notes),
-        ("series", json!({}), json!({})),
-        ("issue", dangling.clone(), dangling),
-        ("issue", text_numbers, text_numbers_expected),
-    ]
-}
 async fn migrate_before(client: &mut Client) {
     let before: Vec<refinery::Migration> = all_migrations()
         .into_iter()
@@ -153,65 +36,6 @@ async fn migrate_all(client: &mut Client) -> Result<(), refinery::Error> {
     let result = runner.run_async(client).await.map(|_| ());
     client.batch_execute("RESET ALL").await.unwrap();
     result
-}
-async fn insert_conflict(
-    client: &Client,
-    id: i32,
-    kind: &str,
-    edition_key: &str,
-    evidence: &Value,
-) {
-    let (series_id, issue_id, competing_id) = if kind == "series" {
-        (Some(96432_i32), None, 976434_i32)
-    } else {
-        (None, Some(96431_i32), 976432_i32)
-    };
-    let competing_key = format!("identity:comicvine:{kind}:fixture-{id}");
-    client
-        .execute(
-            "INSERT INTO global_comicvine_mapping_conflicts
-                 (id, mapping_kind, edition_key, winning_series_mapping_id,
-                  winning_issue_mapping_id, competing_identity_key,
-                  competing_external_identity_id, reason, evidence_json, resolved_at, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'test', $8::text::jsonb, NULL, NOW())",
-            &[
-                &id,
-                &kind,
-                &edition_key,
-                &series_id,
-                &issue_id,
-                &competing_key,
-                &competing_id,
-                &evidence.to_string(),
-            ],
-        )
-        .await
-        .unwrap();
-}
-async fn rebuilt(client: &Client, conflict_id: i32) -> Value {
-    let text: String = client
-        .query_one(
-            "SELECT public.global_comicvine_mapping_conflict_evidence_json($1)::text",
-            &[&conflict_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    serde_json::from_str(&text).unwrap()
-}
-async fn conflict_evidence_counts(client: &Client) -> (i64, i64) {
-    let row = client
-        .query_one(
-            "SELECT (SELECT count(*) FROM mapping_evidence WHERE mapping_conflict_id IS NOT NULL),
-                    (SELECT count(*) FROM mapping_evidence_repairs r
-                     JOIN mapping_evidence e ON e.id = r.evidence_id
-                     WHERE e.mapping_conflict_id IS NOT NULL
-                       AND r.repair_tag = 'unparsed')",
-            &[],
-        )
-        .await
-        .unwrap();
-    (row.get(0), row.get(1))
 }
 #[tokio::test]
 async fn backfill_copies_conflicts_and_the_read_path_rebuilds_every_fixture() {
@@ -386,6 +210,69 @@ async fn the_trigger_keeps_typed_rows_in_step_and_never_blocks_a_write() {
         .await
         .unwrap();
     assert_eq!(rebuilt(&client, 96470).await["edition_key"], json!("e21"));
+    // Deleting a referenced row keeps its id: the FK clears, the id moves to
+    // repairs as `dangling`, and the read path still returns it.
+    client
+        .batch_execute(
+            "DELETE FROM issue_external_identity_mappings WHERE id = 86432;
+             INSERT INTO users (id, username, email, password_hash, created_at)
+             VALUES (76431, 'conflict-deleted', 'deleted@example.test', 'x', NOW());",
+        )
+        .await
+        .unwrap();
+    insert_conflict(
+        &client,
+        96472,
+        "issue",
+        "conflict-edition-72",
+        &json!({"user_id": 76431}),
+    )
+    .await;
+    client
+        .batch_execute("DELETE FROM users WHERE id = 76431")
+        .await
+        .unwrap();
+    let preserved = client
+        .query_one(
+            "SELECT f.user_id, f.personal_issue_mapping_id,
+                    (SELECT string_agg(r.repair_tag || ':' || r.field || '=' || r.value,
+                                       ',' ORDER BY r.field)
+                     FROM mapping_evidence_repairs r
+                     JOIN mapping_evidence e ON e.id = r.evidence_id
+                     WHERE e.mapping_conflict_id = 96470 AND r.repair_tag = 'dangling')
+             FROM mapping_conflict_facts f WHERE f.conflict_id = 96470",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(preserved.get::<_, Option<i32>>(0), Some(76430));
+    assert_eq!(preserved.get::<_, Option<i32>>(1), None);
+    assert_eq!(
+        preserved.get::<_, Option<String>>(2).as_deref(),
+        Some("dangling:personal_mapping_id=86432")
+    );
+    assert_eq!(
+        rebuilt(&client, 96470).await,
+        json!({
+            "user_id": 76430, "personal_mapping_id": 86432, "status": "candidate",
+            "external_id": "5000-3", "edition_key": "e21", "source": "owner"
+        }),
+        "the deleted mapping id still reads back from repairs"
+    );
+    let deleted_user: Option<i32> = client
+        .query_one(
+            "SELECT user_id FROM mapping_conflict_facts WHERE conflict_id = 96472",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(deleted_user, None);
+    assert_eq!(
+        rebuilt(&client, 96472).await,
+        json!({"user_id": 76431}),
+        "the deleted user id still reads back from repairs"
+    );
     // At run time values that do not fit are kept, and the write succeeds.
     let unfit = json!({
         "user_id": "not-an-int", "personal_mapping_id": 999999, "status": "bogus",
@@ -429,7 +316,9 @@ async fn the_trigger_keeps_typed_rows_in_step_and_never_blocks_a_write() {
     );
     // The evidence and its repairs go away with their conflict.
     client
-        .batch_execute("DELETE FROM global_comicvine_mapping_conflicts WHERE id IN (96470, 96471)")
+        .batch_execute(
+            "DELETE FROM global_comicvine_mapping_conflicts WHERE id IN (96470, 96471, 96472)",
+        )
         .await
         .unwrap();
     assert_eq!(conflict_evidence_counts(&client).await, (0, 0));
@@ -513,6 +402,10 @@ async fn concurrent_writers_leave_typed_rows_matching_the_final_json() {
 
     let a = db.client().await;
     let b = db.client().await;
+    // Named so the wait below is observed on this exact backend.
+    b.batch_execute("SET application_name = 'mapping_conflict_writer_b'")
+        .await
+        .unwrap();
     a.batch_execute("BEGIN").await.unwrap();
     a.execute(
         "UPDATE global_comicvine_mapping_conflicts
@@ -527,24 +420,48 @@ async fn concurrent_writers_leave_typed_rows_matching_the_final_json() {
     .unwrap();
 
     let b_task = tokio::spawn(async move {
-        b.execute(
-            "UPDATE global_comicvine_mapping_conflicts
-             SET evidence_json = $1::text::jsonb WHERE id = 96490",
-            &[&json!({
-                "user_id": 76430, "personal_mapping_id": 86432, "status": "deferred",
-                "external_id": "5000-3", "edition_key": "eb", "source": "b"
-            })
-            .to_string()],
-        )
-        .await
-        .unwrap();
-        b
+        let updated = b
+            .execute(
+                "UPDATE global_comicvine_mapping_conflicts
+                 SET evidence_json = $1::text::jsonb WHERE id = 96490",
+                &[&json!({
+                    "user_id": 76430, "personal_mapping_id": 86432, "status": "deferred",
+                    "external_id": "5000-3", "edition_key": "eb", "source": "b"
+                })
+                .to_string()],
+            )
+            .await
+            .unwrap();
+        (b, updated)
     });
 
-    // Let B block on the row lock held by A.
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    // B must be waiting on A's row lock before A commits, as PostgreSQL
+    // reports it: no fixed delay, and a B that never started fails here.
+    let mut waiting = 0;
+    for attempt in 0..10_000 {
+        waiting = a
+            .query_one(
+                "SELECT count(*) FROM pg_stat_activity
+                 WHERE application_name = 'mapping_conflict_writer_b'
+                   AND wait_event_type = 'Lock'",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get::<_, i64>(0);
+        if waiting == 1 {
+            break;
+        }
+        assert!(
+            attempt < 9_999,
+            "the second writer never waited on the first"
+        );
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(waiting, 1, "the second writer waited on the first");
     a.batch_execute("COMMIT").await.unwrap();
-    let b = b_task.await.unwrap();
+    let (b, updated) = b_task.await.unwrap();
+    assert_eq!(updated, 1);
 
     let expected = json!({
         "user_id": 76430, "personal_mapping_id": 86432, "status": "deferred",

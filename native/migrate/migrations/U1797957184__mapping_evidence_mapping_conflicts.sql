@@ -27,8 +27,10 @@
 --     `personal_series_mapping_id` FK `thread_external_series_mappings(id)`,
 --     with a CHECK that at most one is set and it matches `mapping_kind`.
 -- Every new FK has a leading index (ADR R3). The FKs use ON DELETE SET NULL so
--- a conflict fact snapshot survives deletion of the personal mapping or user;
--- the old JSON column still holds the original id for the drop step.
+-- a conflict fact snapshot survives deletion of the personal mapping or user.
+-- The original id is not lost: the trigger on the facts table moves it into
+-- `mapping_evidence_repairs` as `dangling` before #7658 drops the JSON, so the
+-- read path still returns it.
 --
 -- Remaining evidence keys go through #7641/#7642's `mapping_evidence_write`,
 -- and reads rebuild the document through
@@ -74,6 +76,55 @@ CREATE INDEX IF NOT EXISTS ix_mapping_conflict_facts_personal_issue_mapping
     ON public.mapping_conflict_facts (personal_issue_mapping_id);
 CREATE INDEX IF NOT EXISTS ix_mapping_conflict_facts_personal_series_mapping
     ON public.mapping_conflict_facts (personal_series_mapping_id);
+
+-- A fact row is a snapshot. When ON DELETE SET NULL clears one of its FKs, the
+-- original id goes to `mapping_evidence_repairs` as `dangling` (the tag the
+-- copy already uses for an id whose row is gone), so
+-- `mapping_evidence_as_json` keeps returning it after #7658 drops the JSON.
+-- A sync that clears a fact because the document no longer has the key leaves
+-- the target row in place, so the NOT EXISTS guard keeps this to real deletes.
+CREATE FUNCTION public.mapping_conflict_facts_keep_deleted_id() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+DECLARE
+    evidence BIGINT;
+BEGIN
+    SELECT e.id INTO evidence
+    FROM public.mapping_evidence e
+    WHERE e.mapping_conflict_id = NEW.conflict_id;
+    IF evidence IS NULL THEN
+        RETURN NULL;
+    END IF;
+    IF OLD.user_id IS NOT NULL AND NEW.user_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = OLD.user_id) THEN
+        INSERT INTO public.mapping_evidence_repairs (evidence_id, repair_tag, field, value)
+        VALUES (evidence, 'dangling', 'user_id', OLD.user_id::TEXT)
+        ON CONFLICT (evidence_id, repair_tag, field) DO NOTHING;
+    END IF;
+    IF OLD.personal_issue_mapping_id IS NOT NULL AND NEW.personal_issue_mapping_id IS NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM public.issue_external_identity_mappings m
+           WHERE m.id = OLD.personal_issue_mapping_id
+       ) THEN
+        INSERT INTO public.mapping_evidence_repairs (evidence_id, repair_tag, field, value)
+        VALUES (evidence, 'dangling', 'personal_mapping_id', OLD.personal_issue_mapping_id::TEXT)
+        ON CONFLICT (evidence_id, repair_tag, field) DO NOTHING;
+    END IF;
+    IF OLD.personal_series_mapping_id IS NOT NULL AND NEW.personal_series_mapping_id IS NULL
+       AND NOT EXISTS (
+           SELECT 1 FROM public.thread_external_series_mappings m
+           WHERE m.id = OLD.personal_series_mapping_id
+       ) THEN
+        INSERT INTO public.mapping_evidence_repairs (evidence_id, repair_tag, field, value)
+        VALUES (evidence, 'dangling', 'personal_mapping_id', OLD.personal_series_mapping_id::TEXT)
+        ON CONFLICT (evidence_id, repair_tag, field) DO NOTHING;
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER tr_mapping_conflict_facts_keep_deleted_id
+    AFTER UPDATE ON public.mapping_conflict_facts
+    FOR EACH ROW EXECUTE FUNCTION public.mapping_conflict_facts_keep_deleted_id();
 
 -- Copies one conflict's evidence into `mapping_evidence` and its five conflict
 -- facts into `mapping_conflict_facts`. Idempotent: the upsert keeps one
