@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { customCBLApi, type DefinitionSummary } from '../../services/api-custom-cbl'
 import { invalidateAfterReaderProgress } from '../../query/cacheEffects'
 import { recoverAmbiguousAdoption } from '../../utils/cblAdoptionErrors'
-import { displayCblSourceTitle } from '../../utils/cblSourceDisplay'
+import { displayCblSourceTitle, sharedDefinitionTitle } from '../../utils/cblSourceDisplay'
 import { action, useCatalog } from './sharedDefinitionQueries'
 import { SharedDefinitionPreviewModal } from './SharedDefinitionPreviewModal'
 import {
@@ -115,9 +115,11 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
         const relationship = sharedDefinitionRelationship(item)
         const personalListId = addedListId ?? relationship.personalListId
         const issueCount = `${item.entry_count} ${item.entry_count === 1 ? 'issue' : 'issues'}`
-        return <article key={item.id} aria-label={item.name} className="flex flex-wrap items-center gap-3 border-t border-[var(--theme-border)] py-2">
+        const { title, context } = sharedDefinitionTitle(item)
+        return <article key={item.id} aria-label={context ? `${title} · ${context}` : title} className="flex flex-wrap items-center gap-3 border-t border-[var(--theme-border)] py-2">
           <div className="min-w-0 flex-1 break-words">
-            <h3 className="font-bold">{item.name}</h3>
+            <h3 className="font-bold">{title}</h3>
+            {context && <p className="text-sm text-[var(--theme-text-muted)]">{context}</p>}
             {position && item.source_cbl_source_list_id != null && (
               <p className="text-sm">Based on <Link className="underline" to={`${position}&list=${item.source_cbl_source_list_id}`}>{sourceLinkTitle(item)}</Link></p>
             )}

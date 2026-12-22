@@ -4,7 +4,7 @@ import type {
   CBLCatalogBrowsePage,
   CBLSourceListDiscoveryItem,
 } from '../../services/api-cbl-sources'
-import { displayCblRepository, displayCblSourceTitle } from '../../utils/cblSourceDisplay'
+import { catalogSourceTitle, displayCblRepository } from '../../utils/cblSourceDisplay'
 import { catalogTotalLabel } from '../../utils/cblCatalogBrowse'
 import {
   FALLBACK_SOURCE_TITLE,
@@ -208,10 +208,10 @@ export function CblBrowseResults({
             <ul className="grid gap-2" aria-label="Source candidates">
               {browsePage.items.map((source) => {
                 const publicRepo = displayCblRepository(source.source_repository)
-                const title =
-                  displayCblSourceTitle(source.name, source.source_path) ??
-                  FALLBACK_SOURCE_TITLE
+                const parts = catalogSourceTitle(source.name, source.source_path)
+                const title = parts.title || FALLBACK_SOURCE_TITLE
                 const meta = [
+                  parts.context || null,
                   publicRepo,
                   source.declared_issue_count !== null
                     ? `${source.declared_issue_count} issues`
