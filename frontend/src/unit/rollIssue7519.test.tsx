@@ -260,13 +260,12 @@ describe('Roll Again result screen issue binding (#7519)', () => {
       () => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Daredevil'),
       { timeout: SETTLE_TIMEOUT },
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
-    expect(await screen.findByRole('menuitem', { name: 'ComicVine #21508' })).toBeVisible()
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.getByTestId('rating-view-top')).toHaveTextContent('COMICVINE #21508'),
+    )
     expect(offers).toBe(1)
 
     // Pick a rating on A so Save would be live if the old result stayed usable.
-    fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.0' } })
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeEnabled())
 
@@ -304,24 +303,18 @@ describe('Roll Again result screen issue binding (#7519)', () => {
     expect(resultScreen).not.toHaveTextContent('COMICVINE #21508')
     expect(resultScreen).not.toHaveTextContent('Daredevil')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
-    expect(screen.queryByRole('menuitem', { name: 'ComicVine #21508' })).not.toBeInTheDocument()
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
-
     // Once B's identity lands it replaces the loading state with B's id.
     await act(async () => {
       releaseIdentityB?.()
       await Promise.resolve()
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
-    expect(await screen.findByRole('menuitem', { name: 'ComicVine #99003' })).toBeVisible()
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.getByTestId('rating-view-top')).toHaveTextContent('COMICVINE #99003'),
+    )
 
-    // The new result starts a fresh rating session at the prediction floor
-    // (#7751): Save is already usable, but nothing has been written yet.
-    fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
-    expect(screen.getByTestId('save-and-continue')).toBeEnabled()
-    expect(rateWrites).toEqual([])
+    // The new result starts unpicked (a fresh rating session) and Save only
+    // becomes usable after choosing a value; it then writes B's exact issue.
+    expect(screen.getByTestId('save-and-continue')).toBeDisabled()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.0' } })
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeEnabled())
     fireEvent.click(screen.getByTestId('save-and-continue'))

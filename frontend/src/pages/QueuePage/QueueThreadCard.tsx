@@ -42,10 +42,6 @@ interface QueueThreadCardProps {
   onDragOver: React.DragEventHandler<HTMLElement>
   onDrop: React.DragEventHandler<HTMLElement>
   onSnooze: () => void
-  /** Destination ordinal shown immediately while a queue move is pending (#7728). */
-  optimisticPosition?: number
-  /** True while this row's move request is still in flight (#7728). */
-  isMoving?: boolean
   onMoveToFront: () => void
   onMoveToBack: () => void
   onReposition: () => void
@@ -86,8 +82,6 @@ export default function QueueThreadCard({
   onDragOver,
   onDrop,
   onSnooze,
-  optimisticPosition,
-  isMoving = false,
   onMoveToFront,
   onMoveToBack,
   onReposition,
@@ -223,23 +217,9 @@ export default function QueueThreadCard({
           placeholderTestId="queue-thread-series-cover-placeholder"
         />
         <div className="queue-art-badges pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
-          <div className="flex items-center gap-1.5">
-            <span
-              data-testid="queue-thread-position"
-              className="rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[11px] font-black tabular-nums text-[var(--theme-text-muted)]"
-            >
-              #{optimisticPosition ?? thread.queue_position ?? index + 1}
-            </span>
-            {isMoving && (
-              <span
-                data-testid="queue-thread-moving"
-                role="status"
-                className="rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[11px] font-bold text-[var(--theme-text-primary)]"
-              >
-                Moving…
-              </span>
-            )}
-          </div>
+          <span className="rounded-md border border-[var(--theme-border)] bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[11px] font-black tabular-nums text-[var(--theme-text-muted)]">
+            #{thread.queue_position ?? index + 1}
+          </span>
           {isBlocked && (
             <span className="rounded-md border border-[var(--theme-continuity-accent)]/40 bg-[var(--theme-bg-nav)]/90 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-continuity-accent)]">
               Blocked

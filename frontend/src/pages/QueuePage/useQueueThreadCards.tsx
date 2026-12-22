@@ -22,11 +22,6 @@ interface UseQueueThreadCardsParams {
   actions: QueueActions
   /** Active (non-completed) queue rows in server cursor order. */
   activeThreads: ThreadListItem[]
-  /**
-   * Authoritative whole-queue active total, including rows not loaded yet.
-   * Used as the destination shown while a "Move to back" PATCH is pending.
-   */
-  activeQueueCount?: number
   /** Modal controllers from the queue modals module. */
   modals: QueueModals
   /** Sessionless Roll state, used to resolve per-row snooze state. */
@@ -56,7 +51,6 @@ interface UseQueueThreadCardsParams {
 export function useQueueThreadCards({
   actions,
   activeThreads,
-  activeQueueCount,
   modals,
   rollState,
   positionActionsAvailable = true,
@@ -134,10 +128,8 @@ export function useQueueThreadCards({
           onDragOver={actions.handleDragOver(thread.id)}
           onDrop={actions.handleDrop(thread.id, activeThreads)}
           onSnooze={() => void actions.handleSnoozeToggle(thread, isSnoozed)}
-          optimisticPosition={actions.pendingMoves[thread.id]}
-          isMoving={actions.pendingMoves[thread.id] != null}
           onMoveToFront={() => actions.handleMoveToFront(thread.id)}
-          onMoveToBack={() => actions.handleMoveToBack(thread.id, activeQueueCount ?? activeThreads.length)}
+          onMoveToBack={() => actions.handleMoveToBack(thread.id)}
           onReposition={() => modals.openRepositionModal(thread)}
           onEdit={() => modals.showEditModal(thread)}
           onDependencies={() => modals.openDependenciesModal(thread)}
@@ -151,7 +143,7 @@ export function useQueueThreadCards({
         />
       )
     },
-    [actions, activeThreads, activeQueueCount, boundaryData, boundaryPending, blockedCardsByIssue, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy, onOpenIssueSheet],
+    [actions, activeThreads, boundaryData, boundaryPending, blockedCardsByIssue, modals, navigate, rollState, snoozedThreadIds, positionActionsAvailable, sortBy, onOpenIssueSheet],
   )
 
   // One shared failure notice belongs above the list; repeating an error and

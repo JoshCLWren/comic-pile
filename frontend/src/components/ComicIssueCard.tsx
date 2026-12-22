@@ -1,5 +1,4 @@
-import { focusRatingPanel } from './focusRatingPanel'
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { rememberIssueCover } from '../query/cacheEffects'
 import ImageWithLoading from './ImageWithLoading'
@@ -8,7 +7,7 @@ import { useIssueCover } from '../hooks/useIssueCover'
 import { useComicIssueActions } from '../hooks/useComicIssueActions'
 import { invalidateIssueCards } from '../query/cacheEffects'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
-import { buildIdentity } from './issueCardMappingIdentity'
+import type { IssueIdentityResponse } from '../services/api-comicvine'
 import { getApiErrorDetail } from '../utils/apiError'
 import { coverUrlForDisplay, type CoverDisplaySize } from '../utils/coverImageSource'
 import { comicVineIssueUrl } from '../utils/comicVineIssueLink'
@@ -261,8 +260,6 @@ export interface ComicIssueCardProps {
   children?: ReactNode
   /** Notified after a committed mutation so parents can reconcile snapshots. */
   onMutated?: (response: IssueReadRateResponse) => void
-  /** Notified after a deliberate read-and-rate save completes on this issue. */
-  onReadSaved?: (response: IssueReadRateResponse) => void
   /** Request the shared provider/tag reading details when an editor opens. */
   onReadingDetailsRequest?: () => void
   /** Hide the mapping control (provider-only entries use Add to ComicPile instead). */
@@ -287,9 +284,23 @@ export interface ComicIssueCardProps {
    * Host already owns the series-level Stop reading action (a Reading List
    * entry card next to this issue card), so the shared card does not repeat it.
    */
-  beforeMapping?: ReactNode
-  readerActionProvided?: boolean
   showStopReading?: boolean
+}
+
+/** Build a minimal identity projection for the mapping action from the card batch. */
+function buildIdentity(card: IssueCard | null | undefined, threadTitle: string): IssueIdentityResponse | undefined {
+  if (!card) return undefined
+  const state = card.mapping_state.trim().toLowerCase()
+  return {
+    issue_id: card.issue_id,
+    thread_id: card.thread_id,
+    thread_title: card.thread_title || threadTitle,
+    has_confirmed_identity: card.has_confirmed_identity,
+    comicvine_issue_id: card.comicvine_issue_id ?? null,
+    confirmed_mappings: [],
+    candidate_mappings: [],
+    has_unresolved: !card.has_confirmed_identity && state !== 'unmapped' && state !== 'none',
+  }
 }
 
 /**
@@ -315,7 +326,6 @@ export function ComicIssueCard({
   advisory,
   children,
   onMutated,
-  onReadSaved,
   onReadingDetailsRequest,
   showMapping = true,
   hideIdentity = false,
@@ -324,8 +334,6 @@ export function ComicIssueCard({
   isOwned = true,
   actionsFullWidth = false,
   showStopReading = true,
-  beforeMapping,
-  readerActionProvided = false,
 }: ComicIssueCardProps) {
   const queryClient = useQueryClient()
   // Each card instance owns stable, unique ids for its slider controls so
@@ -335,7 +343,6 @@ export function ComicIssueCard({
   const ratingValueId = `${baseId}-value`
   const ratingReasonId = `${baseId}-rating-reason`
   const actions = useComicIssueActions(issueId, { onMutated })
-  const savingRef = useRef(false)
   const [editor, setEditor] = useState<{ mode: 'read' | 'edit'; draftRating: number | null } | null>(null)
 
   const card = suppliedCard?.issue_id === issueId ? suppliedCard : undefined
@@ -361,21 +368,17 @@ export function ComicIssueCard({
   /** Commit the editor as one direct write (read+rate or rating correction). */
   async function handleSave() {
     // Save is disabled while no rating is picked; the write path refuses too,
-    // so no default can ever reach the mutation. The ref closes the same-tick
-    // double-activation gap before React renders the disabled button.
-    if (!editor || editor.draftRating === null || actions.isPending || savingRef.current) return
-    savingRef.current = true
-    const mode = editor.mode
+    // so no default can ever reach the mutation.
+    if (!editor || editor.draftRating === null || actions.isPending) return
     try {
-      const response = mode === 'edit'
-        ? await actions.updateRating(editor.draftRating)
-        : await actions.markReadAndRate(editor.draftRating)
+      if (editor.mode === 'edit') {
+        await actions.updateRating(editor.draftRating)
+      } else {
+        await actions.markReadAndRate(editor.draftRating)
+      }
       setEditor(null)
-      if (mode === 'read') onReadSaved?.(response)
     } catch {
       // The mutation owns the error state; the editor stays open with Retry.
-    } finally {
-      savingRef.current = false
     }
   }
 
@@ -467,14 +470,14 @@ export function ComicIssueCard({
         <div className={actionRowClass} data-testid="comic-issue-actions">
           {!isOwned ? null : resolvedStatus !== 'read' ? (
             <>
-              {!readerActionProvided && <button
+              <button
                 type="button"
                 onClick={() => openEditor('read')}
                 disabled={actions.isPending}
                 className={actionButtonClass(primaryClass)}
               >
                 Read now
-              </button>}
+              </button>
               <button
                 type="button"
                 onClick={() => openEditor('read')}
@@ -513,7 +516,7 @@ export function ComicIssueCard({
           )}
         </div>
       ) : (
-        <div tabIndex={-1} ref={readerActionProvided ? focusRatingPanel : undefined} className="mt-2 space-y-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] p-3" data-testid="comic-issue-rating-editor">
+        <div className="mt-2 space-y-2 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-hover)] p-3" data-testid="comic-issue-rating-editor">
           <p className="text-sm font-bold text-[var(--theme-text-primary)]">
             {editor.mode === 'edit' ? `Edit rating for ${issueLabel}` : `Rate ${issueLabel}`}
           </p>
@@ -554,7 +557,6 @@ export function ComicIssueCard({
           )}
         </div>
       )}
-      {beforeMapping}
       {showMapping && (
         <div className="mt-2 flex flex-wrap items-start gap-1" data-testid="comic-issue-mapping">
           <ComicIssueMappingAction

@@ -52,7 +52,6 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
 
     // Roll the die: the authoritative roll opens its rating view directly.
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     // Submit a rating
@@ -167,7 +166,6 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
 
     // Roll: the authoritative roll opens its rating view directly.
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     // Submit a 4.5 rating (above threshold, should trigger die stepping)
@@ -203,7 +201,6 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
 
     // Roll and rate in the directly opened rating view.
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     // Submit first rating
@@ -291,7 +288,6 @@ test.describe('P0-NATIVE-ISSUE: Rust native issue endpoint verification', () => 
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const ratingInput = page.locator('#rating-input')

@@ -33,7 +33,6 @@ test.describe('Issue #4140: HTTP request count verification', () => {
     // 1. Roll once to enter the rating view
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     
     // The scoped pool was read while Roll mounted.
@@ -70,7 +69,6 @@ test.describe('Issue #4140: HTTP request count verification', () => {
     // 1. Roll once to enter the rating view
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     
     // The scoped pool was read while Roll mounted.

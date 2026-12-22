@@ -62,7 +62,6 @@ test.describe('Issue #2104 zero readiness network requests', () => {
     await gotoRollPage(page)
     await waitForRollPageReady(page)
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     await page.goto(`/thread/${thread.id}`, { waitUntil: 'domcontentloaded' })

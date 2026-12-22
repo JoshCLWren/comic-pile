@@ -429,7 +429,6 @@ test.describe('Appearance mode (#6639)', () => {
     await expect(stage).toBeVisible()
 
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
     const stageBoxBefore = await page.getByTestId('roll-workspace').boundingBox()
     expect(stageBoxBefore).toBeTruthy()

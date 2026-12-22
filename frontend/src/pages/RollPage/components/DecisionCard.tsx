@@ -13,14 +13,10 @@ import {
 } from '../actionClasses'
 import type { RatingThread } from '../types'
 import { RollErrorNotice } from './RollErrorNotice'
-import { AffinityEstimate } from './IssueAffinityPanel'
-import type { IssueAffinityResponse } from '../../../services/api-issues'
 import OverflowMenu, { type OverflowMenuItem } from '../../../components/OverflowMenu'
 import { useStopReadingDialog } from '../../../hooks/useStopReadingDialog'
 
 interface DecisionCardProps {
-  offerManageSlot?: (slot: HTMLDivElement | null) => void
-  onBeginReading?: () => void
   activeRatingThread: RatingThread | null
   manual?: boolean
   embeddedReader?: boolean
@@ -31,10 +27,6 @@ interface DecisionCardProps {
   errorMessage: string
   rateIsPending: boolean
   rerollIsPending?: boolean
-  /** The rating prediction, folded into this card instead of a separate panel. */
-  prediction?: IssueAffinityResponse
-  predictionIsPending?: boolean
-  predictionIsError?: boolean
   onUpdateRating: (value: string) => void
   onSubmitRating: (finishSession: boolean) => void
   onReroll?: () => Promise<void>
@@ -54,17 +46,12 @@ interface DecisionCardProps {
  */
 export function DecisionCard({
   activeRatingThread,
-  onBeginReading,
-  offerManageSlot,
   manual = false,
   embeddedReader = false,
   alreadyRead = false,
   currentDie,
   rating,
   predictedDie,
-  prediction,
-  predictionIsPending = false,
-  predictionIsError = false,
   errorMessage,
   rateIsPending,
   onUpdateRating,
@@ -81,7 +68,6 @@ export function DecisionCard({
   const snoozeDescriptionId = useId()
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
   const isLastIssue = !manual && issuesRemaining === 1
-  const predictionIssueId = activeRatingThread?.issue_id ?? activeRatingThread?.next_issue_id ?? null
   const threadTitle = activeRatingThread?.title ?? null
   const issueNumber = activeRatingThread?.next_issue_number ?? activeRatingThread?.issue_number ?? null
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -130,12 +116,10 @@ export function DecisionCard({
 
   return (
     <section
-      aria-label={onBeginReading ? 'Comic actions' : undefined}
-      aria-labelledby={onBeginReading ? undefined : 'decision-heading'}
-      className={onBeginReading ? undefined : "space-y-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3 md:p-4"}
+      aria-labelledby="decision-heading"
+      className="space-y-3 rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] p-3 md:p-4"
       data-testid="decision-card"
     >
-      {!onBeginReading && <>
       <div className="flex items-center justify-between gap-2 border-b border-[var(--theme-border)] pb-2">
         <h3
           id="decision-heading"
@@ -189,17 +173,6 @@ export function DecisionCard({
         </div>
       </div>
 
-      {/* #7751: the prediction lives with the rating it seeds, not as a
-          separate panel beside the comic identity. Manual reads keep their
-          own direct-read surface. */}
-      {!manual && predictionIssueId != null && (
-        <AffinityEstimate
-          data={prediction}
-          isPending={predictionIsPending}
-          isError={predictionIsError}
-        />
-      )}
-
       <ComicIssueRatingSlider
         value={rating}
         onChange={onUpdateRating}
@@ -226,16 +199,13 @@ export function DecisionCard({
         </div>
       )}
 
-      </>}
       <RollErrorNotice message={errorMessage} onResetDice={onResetDice} />
 
       <div
-        className={onBeginReading ? "w-full space-y-2" : "w-full space-y-2 pt-3 pb-3 md:pt-1 md:pb-0 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-0 surface-glass"}
+        className="w-full space-y-2 pt-3 pb-3 md:pt-1 md:pb-0 border-t border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-0 surface-glass"
         data-testid="rating-actions"
       >
-        {onBeginReading ? (
-          <button type="button" className={rollPrimaryActionClass} data-testid="read-offer" onClick={onBeginReading}>Read it</button>
-        ) : <button
+        <button
           type="button"
           onClick={() => onSubmitRating(false)}
           disabled={rateIsPending || rating === null}
@@ -244,10 +214,10 @@ export function DecisionCard({
           className={manual ? readerPrimaryActionClass : rollPrimaryActionClass}
         >
           {rateIsPending ? 'Saving…' : alreadyRead ? 'Save rating' : manual ? 'Mark read and save' : isLastIssue ? 'Mark read & complete' : 'Mark read & save'}
-        </button>}
+        </button>
 
         <div
-          className={onBeginReading ? "flex flex-wrap gap-2 [&>button]:flex-auto" : rollSecondaryActionGroupClass}
+          className={rollSecondaryActionGroupClass}
           data-testid="rating-secondary-actions"
         >
           {onReroll && (
@@ -269,9 +239,9 @@ export function DecisionCard({
             data-testid="cancel-roll"
             className={rollSecondaryActionClass}
           >
-            {manual ? 'Back' : onBeginReading ? 'Cancel' : 'Cancel roll'}
+            {manual ? 'Back' : 'Cancel roll'}
           </button>}
-          {onBeginReading && offerManageSlot ? <div className="shrink-0" ref={offerManageSlot} /> : manageItems.length > 0 && (
+          {manageItems.length > 0 && (
             <OverflowMenu
               label="Manage"
               triggerTestId="roll-manage-menu"

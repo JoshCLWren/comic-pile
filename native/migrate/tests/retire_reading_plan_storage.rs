@@ -296,7 +296,6 @@ async fn retirement_preserves_canonical_data_and_drops_obsolete_storage() {
         "reading_plan_dependencies",
         "reading_plan_issues",
         "reading_plan_sources",
-        "reading_plan_release_sources",
         "continuity_rule_selected_members",
         "continuity_rules",
         "continuity_plans",
@@ -313,7 +312,10 @@ async fn retirement_preserves_canonical_data_and_drops_obsolete_storage() {
     }
 
     // Legacy Plan columns are gone while canonical rows are preserved.
-    for (table, column) in [("cbl_adoption_receipts", "plan_id")] {
+    for (table, column) in [
+        ("reading_plan_release_sources", "plan_id"),
+        ("cbl_adoption_receipts", "plan_id"),
+    ] {
         let exists: bool = client
             .query_one(
                 "SELECT EXISTS (SELECT 1 FROM information_schema.columns \
@@ -402,40 +404,28 @@ async fn retirement_preserves_canonical_data_and_drops_obsolete_storage() {
     let kept: Vec<i32> = deps.iter().map(|row| row.get(0)).collect();
     assert_eq!(kept, vec![702001, 702002, 702003]);
 
-    // Canonical subscription is preserved as a thread follow; the detached
-    // legacy row is gone and the retired table is dropped (#7406).
+    // Canonical subscription is preserved exactly; detached legacy row is gone.
     let subscriptions = client
         .query(
-            "SELECT thread_id, external_identity_id, append_list_id, enabled, \
+            "SELECT id, custom_cbl_list_id, thread_id, external_identity_id, enabled, \
                     last_synced_at = '2025-02-03T04:05:06Z', \
                     created_at = '2025-01-01T00:00:00Z', \
                     updated_at = '2025-01-05T00:00:00Z' \
-             FROM thread_release_follows ORDER BY id",
+             FROM reading_plan_release_sources ORDER BY id",
             &[],
         )
         .await
         .unwrap();
     assert_eq!(subscriptions.len(), 1);
     let row = &subscriptions[0];
-    assert_eq!(row.get::<_, i32>(0), 7001);
-    assert_eq!(row.get::<_, i32>(1), 700301);
-    assert_eq!(row.get::<_, Option<i32>>(2), Some(700101));
-    assert!(row.get::<_, bool>(3));
+    assert_eq!(row.get::<_, i32>(0), 703101);
+    assert_eq!(row.get::<_, Option<i32>>(1), Some(700101));
+    assert_eq!(row.get::<_, i32>(2), 7001);
+    assert_eq!(row.get::<_, i32>(3), 700301);
     assert!(row.get::<_, bool>(4));
     assert!(row.get::<_, bool>(5));
     assert!(row.get::<_, bool>(6));
-    let legacy_table: bool = client
-        .query_one(
-            "SELECT to_regclass('public.reading_plan_release_sources') IS NOT NULL",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(
-        !legacy_table,
-        "the retired Reading Plan release-source table must be dropped"
-    );
+    assert!(row.get::<_, bool>(7));
 
     // Adoption receipt row survives without the legacy Plan column.
     let receipt: i64 = client
@@ -479,7 +469,7 @@ async fn retirement_preserves_canonical_data_and_drops_obsolete_storage() {
                (SELECT count(*) FROM custom_cbl_lists), \
                (SELECT count(*) FROM custom_cbl_entries), \
                (SELECT count(*) FROM dependencies), \
-               (SELECT count(*) FROM thread_release_follows), \
+               (SELECT count(*) FROM reading_plan_release_sources), \
                (SELECT count(*) FROM tag_assignments), \
                (SELECT count(*) FROM cbl_adoption_receipts), \
                (SELECT count(*) FROM collection_exclusions))",

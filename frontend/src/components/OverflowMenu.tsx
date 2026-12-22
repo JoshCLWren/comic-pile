@@ -27,11 +27,10 @@ import OverlayPortal from './OverlayPortal'
  * trigger so a dialog opened by that item returns focus here on close.
  */
 
-interface MenuItemPresentation {
+export interface OverflowMenuItem {
   key: string
   label: string
   description?: string
-  destructive?: boolean
   ariaLabel?: string
   disabled?: boolean
   /**
@@ -40,12 +39,8 @@ interface MenuItemPresentation {
    * checked item instead of the first one.
    */
   checked?: boolean
+  onSelect: () => void
 }
-
-export type OverflowMenuItem = MenuItemPresentation & (
-  | { href: string; onSelect?: never }
-  | { href?: never; onSelect: () => void }
-)
 
 interface OverflowMenuProps {
   /** Accessible name for both the trigger and the menu surface. */
@@ -82,7 +77,7 @@ export default function OverflowMenu({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const triggerContainerRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const itemRefs = useRef<(HTMLButtonElement | HTMLAnchorElement | null)[]>([])
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
   const focusFirstItemRef = useRef(false)
   const itemCount = items.length
 
@@ -132,7 +127,7 @@ export default function OverflowMenu({
   )
 
   const focusItemAt = useCallback((index: number) => {
-    const itemsList = itemRefs.current.filter((item): item is HTMLButtonElement | HTMLAnchorElement => item != null)
+    const itemsList = itemRefs.current.filter((item): item is HTMLButtonElement => item != null)
     if (itemsList.length === 0) return
     const wrapped = (index + itemsList.length) % itemsList.length
     itemsList[wrapped]?.focus()
@@ -188,7 +183,7 @@ export default function OverflowMenu({
     const checkedIndex = items.findIndex((item) => item.checked)
     const target =
       (checkedIndex >= 0 ? itemRefs.current[checkedIndex] : undefined) ??
-      itemRefs.current.find((item): item is HTMLButtonElement | HTMLAnchorElement => item != null)
+      itemRefs.current.find((item): item is HTMLButtonElement => item != null)
     target?.focus()
   }, [items])
 
@@ -223,9 +218,10 @@ export default function OverflowMenu({
       return
     }
 
-    const itemsList = itemRefs.current.filter((item): item is HTMLButtonElement | HTMLAnchorElement => item != null)
+    const itemsList = itemRefs.current.filter((item): item is HTMLButtonElement => item != null)
     if (itemsList.length === 0) return
-    const currentIndex = itemsList.findIndex(item => item === document.activeElement)
+    // SAFETY: menu items are buttons, so activeElement must be a button when in menu
+    const currentIndex = itemsList.indexOf(document.activeElement as HTMLButtonElement)
 
     if (event.key === 'ArrowDown') {
       event.preventDefault()
@@ -252,7 +248,7 @@ export default function OverflowMenu({
     if (item.disabled) return
     // Run the action first so a dialog it opens captures the trigger as the
     // element to restore focus to, then collapse the menu.
-    item.onSelect?.()
+    item.onSelect()
     closeMenu(true)
   }
 
@@ -281,17 +277,10 @@ export default function OverflowMenu({
             role="menu"
             aria-label={label}
             onKeyDown={handleMenuKeyDown}
-            className="surface-panel fixed max-h-[calc(100dvh-1rem)] overflow-y-auto min-w-[13rem] max-w-[min(20rem,calc(100vw-1rem))] p-1 shadow-xl"
+            className="surface-panel fixed min-w-[13rem] max-w-[min(20rem,calc(100vw-1rem))] p-1 shadow-xl"
             style={position ?? { top: 0, left: 0, visibility: 'hidden' }}
           >
-            {items.map((item, index) => item.href ? (
-              <a key={item.key} href={item.href} target="_blank" rel="noreferrer" role="menuitem"
-                ref={element => { itemRefs.current[index] = element }}
-                onClick={() => closeMenu(true)}
-                className="flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-semibold text-[var(--theme-comic-accent)] hover:bg-[var(--theme-bg-hover)]">
-                {item.label}
-              </a>
-            ) : (
+            {items.map((item, index) => (
               <button
                 key={item.key}
                 ref={(element) => {
@@ -306,7 +295,6 @@ export default function OverflowMenu({
                 className={`flex min-h-11 w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-left transition-colors focus:outline-none focus-visible:bg-[var(--theme-bg-hover)] ${
                   item.disabled
                     ? 'cursor-not-allowed text-[var(--theme-text-dim)]'
-                    : item.destructive ? 'text-[var(--theme-danger)] hover:bg-[var(--theme-bg-hover)]'
                     : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:bg-[var(--theme-bg-hover)]'
                 }${item.checked ? ' bg-[var(--theme-primary-action)]/15' : ''}`}
               >
