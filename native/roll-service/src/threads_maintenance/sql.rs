@@ -65,7 +65,7 @@ ranked AS (
 page AS (
     SELECT t.id, t.next_unread_issue_id, t.title, t.queue_position, t.status,
            t.last_activity_at, t.is_blocked, t.total_issues, t.notes, t.created_at,
-           t.manual_creator_credits,
+           public.thread_manual_credits_json(t.id) AS manual_creator_credits,
            r.display_position,
            row_number() OVER (ORDER BY {order})::int AS page_ord,
            CASE WHEN t.total_issues IS NOT NULL
