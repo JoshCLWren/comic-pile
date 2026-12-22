@@ -52,10 +52,6 @@ pub(crate) enum CommitOutcome {
     Discarded,
 }
 
-fn scope_json(scope: &ComputedScope) -> serde_json::Value {
-    serde_json::to_value(scope).unwrap_or(serde_json::Value::Null)
-}
-
 /// Commit one abandonment. Caller holds the per-reader queue advisory lock.
 pub(crate) async fn commit(
     tx: &Transaction<'_>,
@@ -158,8 +154,8 @@ pub(crate) async fn commit(
     let operation_row = tx
         .query_one(
             "INSERT INTO reading_abandonment_operations \
-                 (user_id, list_id, mode, anchor_issue_id, scope_hash, queue_exclusion_group_id, preview) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7::json) RETURNING id",
+                 (user_id, list_id, mode, anchor_issue_id, scope_hash, queue_exclusion_group_id) \
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
             &[
                 &user.id(),
                 &list_id,
@@ -167,14 +163,11 @@ pub(crate) async fn commit(
                 &scope.anchor_issue_id,
                 &scope.scope_hash,
                 &group_id,
-                &scope_json(&scope),
             ],
         )
         .await
         .map_err(db::query_error)?;
     let operation_id: i32 = operation_row.get(0);
-    // Dual write (#7652): the typed preview rows alongside the JSON column
-    // that #7662 drops.
     preview_rows::write(tx, operation_id, &scope).await?;
 
     // Durable exclusions and targets are written set-based (no SQL in
