@@ -13,7 +13,7 @@ import AddToComicPileDialog from './AddToComicPileDialog'
 import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
-import { displayCblRepository, displayCblSourcePath, displayCblSourceTitle } from '../utils/cblSourceDisplay'
+import { catalogSourceTitle, displayCblRepository, displayCblSourcePath } from '../utils/cblSourceDisplay'
 import {
   cblEntryYear,
   cblSourceParticipation,
@@ -181,12 +181,14 @@ export function CblSourceDetailPanel({
     )
   }
 
-  const title = displayCblSourceTitle(detail?.name, detail?.source_path ?? '') ?? 'CBL source'
+  const titleParts = catalogSourceTitle(detail?.name, detail?.source_path ?? '')
+  const title = titleParts.title || 'CBL source'
   const shown = entries.length
   const previewData = previewQuery.data ?? null
   const scope = previewData ? cblSourceScope(previewData) : null
   const participation = previewData ? cblSourceParticipation(previewData) : null
   const meta = [
+    titleParts.context || null,
     displayCblRepository(detail?.source_repository ?? '') ?? 'Shared CBL source',
     `${detail?.entries_total ?? 0} positions`,
     scope && scope.seriesCount > 0 ? `${scope.seriesCount} series` : null,

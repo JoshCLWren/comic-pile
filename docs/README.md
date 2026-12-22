@@ -40,6 +40,7 @@ What’s New is backed by the release API and Neon release ledger. A dedicated p
 - [API documentation](API.md): REST API contracts and examples.
 - [Operational health](OPERATIONAL_HEALTH.md): native liveness, identity evidence, logging, and database-readiness checks.
 - [Reading List runtime](READING_LIST_RUNTIME.md): canonical reading order, Roll eligibility, manual Read/Rate, and current rollout-setting behavior.
+- [Read once per action plan](READ_ONCE_PLAN.md): issue #7616 plan for owner review to load the reading graph once per action and walk only the needed part.
 - [Reading List authoring](api/READING_LIST_AUTHORING.md): v2 write contract, graph validation, confirmation, and known cycle-response discrepancy.
 - [Roll bootstrap retirement](RUST_ROLL_BOOTSTRAP_CONTRACT.md): the deleted Roll bootstrap and session-initialization routes, what replaced them, and the guards that keep them retired.
 - [Shared catalog identity](SHARED_CATALOG_CONTRACT.md): catalog identity tables, current native readers, and the accepted future-writer invariants.

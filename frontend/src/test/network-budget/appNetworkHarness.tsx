@@ -6,7 +6,7 @@ import { AppRoutes, AuthProvider } from '../../App'
 import { BugReportRestoreProvider } from '../../contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from '../../contexts/NavCollapseContext'
 import { ToastProvider } from '../../contexts/ToastProvider'
-import api from '../../services/api'
+import api, { setAccessToken } from '../../services/api'
 import { routeModules } from '../../routes/routeModules'
 import {
   installNetworkLedger,
@@ -131,7 +131,7 @@ export function defaultHandlers(auth: AuthMode, user: HarnessUser): HandlerMap {
     'GET /api/v2/auth/csrf': () => ({ data: { csrf_token: 'harness-csrf' } }),
     'POST /api/v2/auth/refresh': () => (auth === 'authenticated' ? { data: { access_token: 'harness-token', refresh_token: 'harness-refresh' } } : unauthenticated()),
     'GET /api/v2/users/me/preferences': () => ({ data: { theme: 'classic', user_id: user.id } }),
-    'GET /api/v2/releases': () => ({ data: { releases: [], total: 0 } }),
+    'GET /api/v2/releases': () => ({ data: { releases: [], total: 0, limit: 20, next_cursor: null } }),
     'GET /api/v2/demo-roll': () => ({ data: DEMO_ROLL }),
     // Faithful healthy Roll graph shapes: the eligible-pool projection carries
     // authoritative graph health, so Roll withholds the detailed reading-graph
@@ -183,6 +183,15 @@ function createFreshQueryClient(): QueryClient {
 export function renderAppAtRoute(path: string, options: RenderAppOptions = {}): RenderedApp {
   const auth = options.auth ?? 'authenticated'
   const user = options.user ?? TEST_USER
+  // The server marks a live session with the readable hint; a guest has none.
+  // Reset per render so one case's session cannot leak into the next.
+  document.cookie = 'cp_session=; Path=/; Max-Age=0'
+  if (auth === 'authenticated') {
+    document.cookie = 'cp_session=1; Path=/; SameSite=Lax'
+  }
+  // Authenticated harness renders represent an already signed-in browser, so
+  // boot should validate the stored bearer token rather than rotate a cookie.
+  if (auth === 'authenticated') setAccessToken('harness-token')
   const queryClient = createFreshQueryClient()
   const ledgerOptions: NetworkLedgerOptions = {
     handlers: { ...defaultHandlers(auth, user), ...(options.handlers ?? {}) },

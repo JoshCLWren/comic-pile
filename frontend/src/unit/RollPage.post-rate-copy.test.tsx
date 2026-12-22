@@ -196,7 +196,7 @@ describe('RollPage post-rate copy prompt', () => {
     // ComicIssueRatingSlider as an <input>; the assertion exposes the input's
     // value/dataset, which the HTMLElement returned by the query does not have.
     const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
-    // #7506: the empty rating seeds the range at RATING_THRESHOLD (4.0), so
+    // #7506: the empty rating seeds the range at default liked threshold (4.0), so
     // React ignores a change to the value it already rendered. Nudge off the
     // seed before picking it, exactly as moving the thumb would.
     if (slider.dataset.empty === 'true' && slider.value === value) {
@@ -286,7 +286,7 @@ describe('RollPage post-rate copy prompt', () => {
     await user.click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.getByTestId('post-rate-copy-prompt')).toBeInTheDocument())
 
-    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
     expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument()
   })
 
@@ -301,7 +301,7 @@ describe('RollPage post-rate copy prompt', () => {
 
     await user.click(screen.getByRole('button', { name: 'Dismiss rating saved notice' }))
     expect(screen.queryByTestId('post-rate-copy-prompt')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Roll the dice' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
   })
 
   it('reports the failure/retry state when clipboard access is denied', async () => {

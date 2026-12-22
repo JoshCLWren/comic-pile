@@ -102,7 +102,7 @@ test.describe('Auth Outage Recovery', () => {
 
     // Verify we're on the roll page and authenticated
     await expect(page.locator('[data-app-shell-ready]')).toBeVisible()
-    await expect(page.getByText('Checking authentication...')).not.toBeVisible()
+    await expect(page.locator('[data-authenticated-shell]')).toBeVisible()
     await expect(page.getByLabel('Desktop navigation')).toBeVisible() // Navigation indicates authenticated state
 
     // Step 2: Persistent auth/me outage (survives bounded retries)

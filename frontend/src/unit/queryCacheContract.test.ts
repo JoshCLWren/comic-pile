@@ -160,7 +160,7 @@ describe('targeted cache effects', () => {
 
     // Exact-count guard: every invalidation below is intentional; an
     // accidental extra key (or a dropped one) must fail this test.
-    expect(invalidateQueries).toHaveBeenCalledTimes(15)
+    expect(invalidateQueries).toHaveBeenCalledTimes(17)
     // Reader-progress reconciliation refreshes the Finished Series shelf for
     // direct reads that complete a series; rating keeps its own conditional
     // reset when it marks a series completed.
@@ -194,6 +194,9 @@ describe('targeted cache effects', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.readerStats.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.customCBLs.all })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.issueCards.all })
+    // Creator analytics are derived from saved ratings (#7630, #7512).
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.creator.all })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.creators.all })
   })
 
   it('seeds the session last-read cache from a committed rate', async () => {

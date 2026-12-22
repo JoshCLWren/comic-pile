@@ -13,6 +13,7 @@ export function ComicIssueRatingSlider({
   showValue = true,
   phoneStars = false,
   emptyStartValue = 3,
+  likedThreshold,
 }: {
   /** Null means the reader has not picked a rating yet. */
   value: number | null
@@ -31,8 +32,11 @@ export function ComicIssueRatingSlider({
    * position, so the first arrow key starts here (Roll passes its liked line).
    */
   emptyStartValue?: number
+  /** Draws the reader's liked line on the scale when the host shows it. */
+  likedThreshold?: number
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const pressedWhileEmpty = useRef(false)
   const isEmpty = value === null
   const sliderValue = value ?? emptyStartValue
   const fillPct = isEmpty ? 0 : Math.min(100, Math.max(0, ((sliderValue - 0.5) / (5.0 - 0.5)) * 100))
@@ -61,6 +65,17 @@ export function ComicIssueRatingSlider({
         style={{ '--slider-fill': `${fillPct}%` } as CSSProperties}
         aria-label="Rating from 0.5 to 5.0 in steps of 0.5"
         aria-describedby={resolvedDescribedBy}
+        onPointerDown={(event) => {
+          pressedWhileEmpty.current = isEmpty && !disabled && event.button === 0
+        }}
+        onPointerCancel={() => { pressedWhileEmpty.current = false }}
+        onClick={(event) => {
+          const startedEmpty = pressedWhileEmpty.current
+          pressedWhileEmpty.current = false
+          // Native changes win. A click on the resting thumb produces no change
+          // event, so explicitly pick its value if this pointer click is still empty.
+          if (startedEmpty && isEmpty && !disabled && event.detail > 0) onChange(event.currentTarget.value)
+        }}
         onChange={(event) => onChange(event.target.value)}
       />
       {isEmpty && (
@@ -98,6 +113,12 @@ export function ComicIssueRatingSlider({
               </span>
             )
           })}
+        </div>
+      )}
+      {likedThreshold != null && (
+        <div className="relative h-5">
+          <span aria-hidden="true" className="absolute top-0 h-1 border-s border-[var(--theme-focus-ring)]" style={{ left: `${(likedThreshold - 0.5) / 4.5 * 100}%` }} />
+          <span className="absolute top-1 whitespace-nowrap text-xs" style={{ left: `${(likedThreshold - 0.5) / 4.5 * 100}%`, transform: `translateX(-${(likedThreshold - 0.5) / 4.5 * 100}%)` }}>Liked {likedThreshold.toFixed(1)}</span>
         </div>
       )}
       {showScaleNote && <p className="text-[11px] text-[var(--theme-text-dim)]">0.5 – 5.0 in half steps</p>}
