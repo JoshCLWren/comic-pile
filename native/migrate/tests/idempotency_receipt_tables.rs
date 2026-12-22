@@ -85,7 +85,8 @@ async fn seed_base(client: &Client) {
 /// Catalog receipts: one with every key (three covers, two refused rows, null
 /// issue/thread ids, saved/unchanged/unresolved statuses), one old receipt
 /// with only the keys that predate refused_rows/cover_outcomes, one with empty
-/// arrays, and SQL NULL and JSON null payloads.
+/// arrays, and a JSON null payload (the column is NOT NULL, so SQL NULL cannot
+/// occur).
 async fn seed_catalog_receipts(client: &Client) {
     let full = format!(
         r#"{{"idempotency_key": "key-full",
@@ -137,8 +138,6 @@ async fn seed_catalog_receipts(client: &Client) {
                 'fp-old', $2::text::json, NOW(), NOW()),
                (764852, 764800, 'key-empty', 'catalog_series_mapping_commit',
                 'fp-empty', $3::text::json, NOW(), NOW()),
-               (764853, 764800, 'key-sql-null', 'catalog_series_mapping_commit',
-                'fp-sql-null', NULL, NOW(), NOW()),
                (764854, 764800, 'key-json-null', 'catalog_series_mapping_commit',
                 'fp-json-null', 'null'::json, NOW(), NOW())",
             &[&full, &old, &empty],
