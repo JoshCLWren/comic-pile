@@ -170,7 +170,7 @@ test.describe('Rate Back control placement (#6671)', () => {
 
     const sheet = page.getByTestId('roll-candidate-actions-modal')
     await expect(sheet).toBeVisible()
-    await sheet.getByRole('button', { name: 'Read in the reader' }).click()
+    await sheet.getByRole('button', { name: 'Read now' }).click()
     await expect(page.getByTestId('manual-rating-workspace')).toBeVisible()
 
     // Manual (non-winning) Rate is untouched: no cover copy of the action and

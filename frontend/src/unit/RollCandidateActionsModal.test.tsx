@@ -92,7 +92,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(onAction).not.toHaveBeenCalled()
     expect(patchIssue).not.toHaveBeenCalled()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Read in the reader' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     expect(onAction).toHaveBeenCalledExactlyOnceWith('read', 88)
 
     await userEvent.click(screen.getByRole('button', { name: 'Close modal' }))
@@ -144,7 +144,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('roll-candidate-exact-identity')).toHaveTextContent('issue id 88')
     })
-    await userEvent.click(screen.getByRole('button', { name: 'Read in the reader' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     expect(onAction).toHaveBeenCalledExactlyOnceWith('read', 88)
   })
 
@@ -160,7 +160,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1)
     expect(screen.getAllByRole('status')[0]).toHaveTextContent('Loading the exact unread issue…')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Read in the reader' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Read now' })).not.toBeInTheDocument()
 
     resolveList(issueList([]))
     await waitFor(() => {
@@ -199,7 +199,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     expect(onAction).not.toHaveBeenCalled()
     expect(patchIssue).not.toHaveBeenCalled()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Read in the reader' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Read now' }))
     expect(onAction).toHaveBeenCalledExactlyOnceWith('read')
   })
 

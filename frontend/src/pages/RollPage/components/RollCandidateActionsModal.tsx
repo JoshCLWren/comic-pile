@@ -1,15 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import Modal from '../../../components/Modal'
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  BellIcon,
   BookOpenIcon,
-  CursorArrowRaysIcon,
-  MoonIcon,
-  PencilSquareIcon,
 } from '@heroicons/react/24/outline'
-import { ComicIssueReadingCard } from '../../../components/ComicIssueReadingCard'
+import { useState } from 'react'
+import { ComicIssueCard, ComicIssueCover } from '../../../components/ComicIssueCard'
+import StopReadingSeriesAction from '../../../components/StopReadingSeriesAction'
+import { TagSection } from '../../../components/Tags/TagSection'
+import { ComicIdentity } from './ComicIdentity'
 import {
   canSnoozeSeries,
   SNOOZE_REQUIRES_PENDING_SERIES_REASON,
@@ -53,6 +51,7 @@ export function RollCandidateActionsModal({
   onClose,
   onAction,
 }: RollCandidateActionsModalProps) {
+  const [moreFor, setMoreFor] = useState<number | null>(null)
   const knownIssueId = thread?.issue_id ?? null
   const needsIssueLookup = isOpen && thread != null && knownIssueId == null
   const nextUnread = useQuery({
@@ -88,6 +87,7 @@ export function RollCandidateActionsModal({
     ?? null
 
   if (!isOpen || thread == null) return null
+  const more = moreFor === thread.id
 
   const isSnoozed = snoozedThreads.some((entry) => entry.id === thread.id)
   const snoozeDisabled = !canSnoozeSeries({
@@ -100,26 +100,23 @@ export function RollCandidateActionsModal({
   const secondaryClass =
     'w-full py-3 px-4 bg-[var(--theme-bg-panel)] border border-[var(--theme-border)] rounded-xl text-left text-sm font-black text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] transition-all flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[var(--theme-bg-panel)]'
 
+  const moreToggle = <button type="button" className={secondaryClass} aria-expanded={more} onClick={() => setMoreFor(more ? null : thread.id)}>More</button>
+
   return (
     <Modal
       isOpen
       title={thread.title}
-      onClose={onClose}
+      onClose={() => { setMoreFor(null); onClose() }}
       size="large"
       data-testid="roll-candidate-actions-modal"
     >
       <div className="min-w-0 space-y-4" data-testid="roll-candidate-actions-surface">
-        <p className="text-xs text-[var(--theme-text-muted)]">
-          Inspect this exact owned issue. Nothing rolls or changes until you choose an action.
-        </p>
-
         {issueId != null && (
-          <p
-            data-testid="roll-candidate-exact-identity"
-            className="text-sm font-bold text-[var(--theme-text-primary)]"
-          >
-            Exact issue: {thread.title}{issueNumber ? ` #${issueNumber}` : ''} · issue id {issueId}
-          </p>
+          <div className="flex items-center gap-3" data-testid="roll-candidate-exact-identity">
+            <ComicIssueCover issueId={issueId} threadTitle={thread.title} issueNumber={issueNumber}
+              coverImageUrl={card?.cover_image_url ?? null} coverPending={!card} variant="compact" />
+            <span className="font-bold"><span className="sr-only">Exact issue: </span>{thread.title}{issueNumber ? ` #${issueNumber}` : ''}<span className="sr-only"> · issue id {issueId}</span></span>
+          </div>
         )}
         {lookupPending && (
           <p role="status" className="text-sm text-[var(--theme-text-muted)]">
@@ -140,7 +137,7 @@ export function RollCandidateActionsModal({
             )}
             <button type="button" onClick={() => onAction('read')} className={secondaryClass}>
               <BookOpenIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>Read in the reader</span>
+              <span>Read now</span>
             </button>
             {lookupError && (
               <button
@@ -162,65 +159,27 @@ export function RollCandidateActionsModal({
           </p>
         )}
 
-        {issueId != null && (
-          <section className="min-w-0 space-y-2" aria-labelledby="roll-candidate-issue-actions-heading">
-            <h3 id="roll-candidate-issue-actions-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">
-              Issue actions
-            </h3>
-            <button
-              type="button"
-              onClick={() => onAction('read', issueId)}
-              className="w-full py-3 px-4 rounded-xl bg-[var(--theme-primary-action)] text-left text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors flex items-center gap-3"
-            >
-              <BookOpenIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>Read in the reader</span>
-            </button>
-            <ComicIssueReadingCard
-              issueId={issueId}
-              card={card}
-              threadTitle={thread.title}
-              issueNumber={issueNumber}
-              status={status}
-              rating={card?.rating ?? null}
-              variant="compact"
-              showReadingDetails
-            />
-          </section>
-        )}
-
-        <section className="min-w-0 space-y-2" aria-labelledby="roll-candidate-series-actions-heading">
-          <h3 id="roll-candidate-series-actions-heading" className="text-sm font-bold text-[var(--theme-text-primary)]">
-            Series actions
-          </h3>
-          <button type="button" onClick={() => onAction('set-current-issue')} className={secondaryClass}>
-            <CursorArrowRaysIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>Set Current Issue</span>
+        <div className="grid grid-cols-2 gap-2">
+          {issueId != null && <button type="button" onClick={() => onAction('read', issueId)} className={secondaryClass}>Read now</button>}
+          <StopReadingSeriesAction threadId={thread.id} seriesTitle={thread.title} showSeriesTitle className={secondaryClass} />
+          <button type="button" disabled={snoozeDisabled} onClick={() => onAction('snooze')}
+            title={snoozeDisabled ? SNOOZE_REQUIRES_PENDING_SERIES_REASON : undefined} className={secondaryClass}>
+            {isSnoozed ? 'Unsnooze' : 'Snooze'}
           </button>
-          <button type="button" onClick={() => onAction('move-front')} className={secondaryClass}>
-            <ArrowUpIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>Move to Front</span>
-          </button>
-          <button type="button" onClick={() => onAction('move-back')} className={secondaryClass}>
-            <ArrowDownIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>Move to Back</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onAction('snooze')}
-            disabled={snoozeDisabled}
-            title={snoozeDisabled ? SNOOZE_REQUIRES_PENDING_SERIES_REASON : undefined}
-            className={secondaryClass}
-          >
-            {isSnoozed
-              ? <BellIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-              : <MoonIcon className="h-5 w-5 shrink-0" aria-hidden="true" />}
-            <span>{isSnoozed ? 'Unsnooze' : 'Snooze'}</span>
-          </button>
-          <button type="button" onClick={() => onAction('edit')} className={secondaryClass}>
-            <PencilSquareIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>Edit Series</span>
-          </button>
-        </section>
+          <button type="button" className={secondaryClass} onClick={() => onAction('move-front')}>Move to Front</button>
+        </div>
+        {issueId != null && <ComicIssueCard issueId={issueId} card={card} threadTitle={thread.title} issueNumber={issueNumber}
+          status={status} variant="compact" showMapping={more} showStopReading={false} showCover={false} hideIdentity readerActionProvided beforeMapping={moreToggle} />}
+        {issueId == null && moreToggle}
+        {more && <div className="space-y-2">
+          {issueId != null && <>
+            <ComicIdentity issueId={issueId} loadRelatedOnOpen />
+            <TagSection targetType="Issue" targetId={issueId} targetLabel={`${thread.title} #${issueNumber}`} />
+          </>}
+          <button type="button" className={secondaryClass} onClick={() => onAction('set-current-issue')}>Set Current Issue</button>
+          <button type="button" className={secondaryClass} onClick={() => onAction('move-back')}>Move to Back</button>
+          <button type="button" className={secondaryClass} onClick={() => onAction('edit')}>Edit Series</button>
+        </div>}
       </div>
     </Modal>
   )

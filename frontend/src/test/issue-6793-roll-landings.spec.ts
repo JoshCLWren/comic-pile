@@ -156,7 +156,7 @@ test('a single comic remains directly readable without issuing an offer', async 
   const writes = await open(page, 1, [])
   await openRollCandidates(page)
   await page.getByRole('button', { name: /Die face 1: Stage Comic 1/ }).click()
-  await page.getByTestId('roll-candidate-actions-modal').getByRole('button', { name: 'Read in the reader' }).click()
+  await page.getByTestId('roll-candidate-actions-modal').getByRole('button', { name: 'Read now' }).click()
   await expect(page.getByTestId('direct-read-issue-panel')).toBeVisible()
   expect(writes).toEqual([])
 })
