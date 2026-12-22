@@ -18,22 +18,22 @@ test('the page stays visible, dimmed, behind an open dialog', async ({ page }, i
   const layers = await page.evaluate(() => {
     const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
     if (!context) throw new Error('2D canvas unavailable')
-    return [...document.querySelectorAll('[data-overlay-root="true"] *')]
-      .filter((element) => {
-        const box = element.getBoundingClientRect()
-        return box.width >= window.innerWidth && box.height >= window.innerHeight
-      })
-      .map((element) => {
-        const style = getComputedStyle(element)
-        context.clearRect(0, 0, 1, 1)
-        context.fillStyle = style.backgroundColor
-        context.fillRect(0, 0, 1, 1)
-        return {
+    return [...document.querySelectorAll('[data-overlay-root="true"] *')].flatMap((element) => {
+      const box = element.getBoundingClientRect()
+      if (box.width < window.innerWidth || box.height < window.innerHeight) return []
+
+      const style = getComputedStyle(element)
+      context.clearRect(0, 0, 1, 1)
+      context.fillStyle = style.backgroundColor
+      context.fillRect(0, 0, 1, 1)
+      return [
+        {
           opacity: context.getImageData(0, 0, 1, 1).data[3] / 255,
           border: style.borderTopWidth,
           radius: style.borderTopLeftRadius,
-        }
-      })
+        },
+      ]
+    })
   })
 
   expect(layers.some((layer) => layer.opacity > 0), 'a backdrop dims the page').toBe(true)
