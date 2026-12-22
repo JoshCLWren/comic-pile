@@ -405,7 +405,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 25 | `issue_external_identity_mappings.evidence_json` | json | Payload | Written as evidence (`release_sync.rs:407`), no key predicate |
 | 26 | `reader_history_records.row_data` | jsonb | Payload | Archive copy of a row, read whole by the history view |
 | 27 | `reading_abandonment_operations.preview` | json | Payload | Normalized into `reading_abandonment_preview_*` (#7652); dual-written until #7662 |
-| 28 | `recommendation_contexts.candidate_factors` | json | Payload | No relational reader found |
+| 28 | `recommendation_contexts.candidate_factors` | json | Payload | Normalized into `recommendation_candidates` / `recommendation_candidate_factors` (#7646, #7670); no current Rust reader or writer; JSON rollback copy stays until drop issue #7660 |
 | 29 | `release_sync_runs.failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:601-686`); dual-written beside the typed `release_provenance` tables (#7645) until the drop issue (#7656-7662) |
