@@ -237,4 +237,22 @@ describe('useCreatorsList', () => {
 
     expect(listQueries()).toHaveLength(1)
   })
+
+  it('sends no request while disabled and reads one page once enabled', async () => {
+    // A withheld screen section (Creators hidden behind an exclusive view mode)
+    // must cost no `/creators` read at all (#7620).
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) => useCreatorsList({}, undefined, enabled),
+      { wrapper: createWrapper(), initialProps: { enabled: false } },
+    )
+
+    await act(async () => {})
+    expect(listQueries()).toHaveLength(0)
+    expect(result.current.isPending).toBe(true)
+
+    rerender({ enabled: true })
+
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+    expect(listQueries()).toEqual([{ sort: ['name'], limit: [PAGE_SIZE] }])
+  })
 })
