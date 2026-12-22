@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback } from 'react'
 import { useRollNudge } from './useRollNudge'
 import { useQueueCompletedSearch } from './useQueueCompletedSearch'
 import LoadingSpinner from '../../components/LoadingSpinner'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import QueueBulkReadOperations from './QueueBulkReadOperations'
 import { useCreateThread, useReactivateThread, useUpdateThread } from '../../hooks/useThread'
-import { useExcludedThreads, useMoveToPosition, useQueueThreads } from '../../hooks/useQueue'
+import { useMoveToPosition, useQueueThreads } from '../../hooks/useQueue'
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { readRollSnoozes } from '../../services/api-roll'
 import { useRollPendingSync } from './useRollPendingSync'
@@ -33,6 +33,7 @@ import { useQueueIssueSheet } from './useQueueIssueSheet'
 import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
 import { useQueueReposition } from './useQueueReposition'
+import { useRemovedShelf } from './useRemovedShelf'
 import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
 /**
@@ -55,6 +56,7 @@ export default function QueuePage() {
     nextPageToken,
     loadMore,
     activeCount,
+    excludedCount,
     resultCountText,
   } = queueLoader
 
@@ -71,22 +73,9 @@ export default function QueuePage() {
   const completed = useCompletedThreads(shelvesEnabled)
   // The removed shelf stays unread on open (#7620) and loads on the first
   // header tap, which opens the list and scrolls to it (#7726).
-  const [removedRequested, setRemovedRequested] = useState(false)
-  const [removedExpanded, setRemovedExpanded] = useState(false)
-  const removedScrollPending = useRef(false)
-  const { threads: excludedThreads } = useExcludedThreads(removedRequested)
+  const { excludedThreads, removedRequested, removedExpanded, setRemovedExpanded, openRemoved } = useRemovedShelf()
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
 
-  const openRemoved = useCallback(() => {
-    removedScrollPending.current = true
-    setRemovedRequested(true)
-    setRemovedExpanded(true)
-  }, [])
-  useEffect(() => {
-    if (!removedScrollPending.current || excludedThreads.length === 0) return
-    removedScrollPending.current = false
-    document.getElementById('excluded-threads-section')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
-  }, [excludedThreads.length])
   const restoreRemoved = useCallback((id: number) => {
     void handleRestore(id, excludedThreads.find((thread) => thread.id === id)?.title)
   }, [excludedThreads, handleRestore])
@@ -196,6 +185,7 @@ export default function QueuePage() {
           onBrowseFilterChange={browse.setBrowseFilter}
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
+          removedCount={excludedCount ?? 0}
           onOpenRemoved={openRemoved}
         />
         <LibrarySearchPanel initialScope="queue" />

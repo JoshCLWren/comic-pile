@@ -18517,6 +18517,14 @@
             "format": "int32",
             "type": "integer"
           },
+          "excluded_count": {
+            "description": "Total removed (excluded) threads for the reader, independent of the bounded page.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "filtered_count": {
             "description": "Total active Queue rows matching the applied search, independent of the bounded page.",
             "format": "int32",

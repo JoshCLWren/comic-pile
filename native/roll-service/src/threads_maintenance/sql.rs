@@ -217,6 +217,9 @@ SELECT json_build_object(
                          AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
                          {browse_filter}
                          {upcoming_filter}),
+    'excluded_count', (SELECT count(*)::int FROM threads t
+                       JOIN me ON t.user_id = me.user_id
+                       WHERE t.status = 'excluded'),
     -- #6292: the authored list name lives on the single shared definition;
     -- the owned custom_cbl_lists row is only the caller's participation
     -- projection. The adoption join is one-to-one and stays set-based, with

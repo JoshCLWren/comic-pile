@@ -6,8 +6,9 @@
  *   "Stop reading";
  * - tapping Resume reading shows a toast, puts the series at Queue position 1
  *   and in Roll Candidates;
- * - the Queue header shows a plain "Removed" button and opens the removed
- *   list in one tap without loading it on Queue open;
+ * - the Queue header shows "Removed (n)" from the active Queue response,
+ *   hides it at 0, and opens the removed list in one tap without loading it
+ *   on Queue open;
  * - "Restore to Queue" from that list shows a toast and puts the series at
  *   Queue position 1 and in Roll Candidates.
  */
@@ -80,6 +81,8 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
     await expectFirstInQueue(page, 'East of West')
+    // Nothing is removed yet, so the header count keeps the jump hidden.
+    await expect(page.getByTestId('queue-removed-jump')).toHaveCount(0)
     await expectInRollCandidates(page, 'East of West')
 
     // 3. The Queue header Removed button loads and opens the removed list in one tap.
@@ -88,6 +91,7 @@ for (const viewport of VIEWPORTS) {
     await waitForQueueReady(page)
     const removedJump = page.getByTestId('queue-removed-jump')
     await expect(removedJump).toBeVisible()
+    await expect(removedJump).toHaveText('Removed (1)')
     await removedJump.click()
     const restore = page.getByRole('button', { name: 'Restore Paper Girls to queue' })
     await expect(restore).toBeVisible()

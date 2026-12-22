@@ -16,7 +16,8 @@ import type { ThreadListItem } from '../types'
  * #7620: the finished shelf is a bounded read of its own rendered below the
  * active list (collapsed). While the active Queue still has a continuation
  * cursor it stays unread. The removed shelf also stays unread on open (#7620)
- * and loads once when the reader taps the Queue header Removed button (#7726).
+ * and loads once when the reader taps the Queue header Removed (n) button (#7726).
+ * The count comes from the active Queue response, not a second read.
  */
 class NoopIntersectionObserver {
   observe(): void {
@@ -35,6 +36,7 @@ class NoopIntersectionObserver {
 
 let transport: ReadingListTransport
 let servedRemoved: ThreadListItem[] = []
+let servedExcludedCount = 0
 
 function sagaThread() {
   return {
@@ -75,6 +77,7 @@ function collectionCalls(collection: 'completed' | 'excluded') {
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
   servedRemoved = []
+  servedExcludedCount = 0
   const handlers: HandlerMap = {
     'GET /api/v2/threads': (request) => {
       const collection = request.query.collection?.[0]
@@ -87,6 +90,7 @@ beforeEach(() => {
             total_count: 2,
             active_count: 2,
             filtered_count: 2,
+            excluded_count: servedExcludedCount,
           },
         }
       }
@@ -124,6 +128,7 @@ afterEach(() => {
 })
 
 it('defers the finished and removed shelves while the active queue has another page, then reads removed once on tap', async () => {
+  servedExcludedCount = 1
   const user = userEvent.setup()
   renderQueue()
 
@@ -132,8 +137,17 @@ it('defers the finished and removed shelves while the active queue has another p
   expect(collectionCalls('completed')).toHaveLength(0)
   expect(collectionCalls('excluded')).toHaveLength(0)
 
-  await user.click(screen.getByRole('button', { name: 'Removed' }))
+  await user.click(screen.getByTestId('queue-removed-jump'))
   await waitFor(() => expect(collectionCalls('excluded')).toHaveLength(1))
+})
+
+it('hides the Removed jump at 0 without reading the removed shelf', async () => {
+  renderQueue()
+
+  expect(await screen.findByText('Saga')).toBeInTheDocument()
+  await waitFor(() => expect(transport.ledger.requests().some((r) => r.path === '/api/v2/threads')).toBe(true))
+  expect(screen.queryByTestId('queue-removed-jump')).not.toBeInTheDocument()
+  expect(collectionCalls('excluded')).toHaveLength(0)
 })
 
 it('reads each shelf once when a search needs their rows', async () => {
@@ -148,7 +162,8 @@ it('reads each shelf once when a search needs their rows', async () => {
   expect(collectionCalls('excluded')).toHaveLength(1)
 })
 
-it('shows a plain Removed button in the Queue header and restores in one tap with a toast (#7726)', async () => {
+it('shows the Removed count from the active response and restores in one tap with a toast (#7726)', async () => {
+  servedExcludedCount = 1
   servedRemoved = [
     {
       id: 9, title: 'East of West', status: 'excluded', queue_position: 0, issues_remaining: 4,
@@ -160,7 +175,9 @@ it('shows a plain Removed button in the Queue header and restores in one tap wit
   const user = userEvent.setup()
   renderQueue()
 
-  await user.click(await screen.findByRole('button', { name: 'Removed' }))
+  const removedJump = await screen.findByRole('button', { name: 'Removed (1)' })
+  expect(collectionCalls('excluded')).toHaveLength(0)
+  await user.click(removedJump)
   expect(await screen.findByRole('button', { name: 'Restore East of West to queue' })).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Restore East of West to queue' }))
 
