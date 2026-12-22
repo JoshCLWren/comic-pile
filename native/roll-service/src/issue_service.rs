@@ -434,7 +434,15 @@ pub(crate) async fn refresh_blocked_from(
     user_id: i32,
     validated: &crate::reading_constraints::ValidatedReadingInputs,
 ) -> Result<(), ApiError> {
-    let mut blocked = blocked_thread_ids(validated)?;
+    write_blocked_threads(tx, user_id, &blocked_thread_ids(validated)?).await
+}
+
+async fn write_blocked_threads(
+    tx: &Transaction<'_>,
+    user_id: i32,
+    blocked: &[i32],
+) -> Result<(), ApiError> {
+    let mut blocked = blocked.to_vec();
     blocked.sort_unstable();
     blocked.dedup();
     // `id = ANY($2)` is false for an empty array, so this blocks exactly the
@@ -460,27 +468,8 @@ pub(crate) async fn refresh_blocked_threads(
     tx: &Transaction<'_>,
     user_id: i32,
 ) -> Result<(), ApiError> {
-    let user = AuthenticatedUser::from_id(user_id);
-    let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
-    let names: BTreeMap<i32, String> = inputs
-        .lists
-        .iter()
-        .map(|list| (list.list_id, list.name.clone()))
-        .collect();
-    let validated = match crate::reading_constraints::ValidatedReadingInputs::new(
-        inputs.clone(),
-        &names,
-    ) {
-        Ok(validated) => validated,
-        Err(crate::reading_constraints::ValidationError::Cycle { .. }) => {
-            crate::reading_constraints::ValidatedReadingInputs::contained(inputs, &names)
-                .map_err(|_| {
-                    ApiError::Internal("Reading constraint containment failed".to_string())
-                })?
-        }
-        Err(error) => return Err(crate::reading_graph::cycle_conflict(error, &inputs)),
-    };
-    refresh_blocked_from(tx, user_id, &validated).await
+    let blocked = canonical_blocked_thread_ids(tx, user_id).await?;
+    write_blocked_threads(tx, user_id, &blocked).await
 }
 
 async fn progress(tx: &Transaction<'_>, thread_id: i32) -> Result<ThreadProgress, ApiError> {
