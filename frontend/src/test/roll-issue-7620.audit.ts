@@ -7,8 +7,9 @@
  * distinct URLs:
  *
  * - Queue (Library): with a 60-series queue the active page is the only
- *   `/threads` read on open. The finished/removed shelves sit below the list
- *   and stay deferred until the active cursor is exhausted.
+ *   `/threads` read on open, and scrolling appends exactly one more active
+ *   page. The finished/removed shelves sit below the list and stay deferred
+ *   until the active cursor is exhausted.
  * - Creators: exactly one `/creators` read.
  * - Search: three debounced terms reuse one `/reading-lists` read (the fetch
  *   is term-independent), while `/threads` and `/creators` stay distinct per
