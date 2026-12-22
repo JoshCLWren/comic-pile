@@ -143,9 +143,7 @@ async function waitRating() {
   await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeInTheDocument())
 }
 function offers() { return transport.calls('POST /api/v2/roll/offer') }
-function patches() {
-  return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/queue-entries/'))
-}
+function patches() { return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/queue-entries/')) }
 function diceCommands() { return transport.calls('POST /api/v2/roll/dice-command') }
 function rateCalls() {
   return transport.ledger.requests().filter((r) => r.method === 'PATCH' && r.path.startsWith('/api/v2/issues/'))
