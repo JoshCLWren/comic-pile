@@ -228,9 +228,7 @@ export function loadBaseline(baselinePath) {
 }
 
 const ANSI = /(?:\x1b|\^\[)\[[0-9;]*m/g;
-// Vitest prints the project name before the path when projects are configured,
-// and "| N skipped" inside the parentheses when a file has skipped tests.
-const PER_FILE_LINE = /✓\s+(?:\S+\s+)?(src\/\S+\.(?:test|spec)\.[tj]sx?)\s+\(\d+ tests?(?:\s+\|\s+[^)]*)?\)\s+(\d+(?:\.\d+)?)(ms|s)\b/;
+const PER_FILE_LINE = /✓\s+(src\/\S+\.(?:test|spec)\.[tj]sx?)\s+\(\d+ tests?\)\s+(\d+(?:\.\d+)?)(ms|s)\b/;
 
 /**
  * Parse per-file durations (ms) from vitest default-reporter CI logs.
