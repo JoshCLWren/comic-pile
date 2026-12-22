@@ -20,12 +20,6 @@ SQL_PATH = Path(__file__).with_suffix(".sql")
 SOURCE_ID = 1
 TARGET_ID = 23199
 STATEMENT_MARKER = "-- NEXT_STATEMENT"
-APPLICATION_NAME = "comicpile-refresh-torque-qa-mirror"
-
-
-def engine_kwargs() -> dict[str, object]:
-    """Connection options for every engine this script creates."""
-    return {"connect_args": {"server_settings": {"application_name": APPLICATION_NAME}}}
 
 
 def load_statements(sql_path: Path = SQL_PATH) -> list[str]:
@@ -101,9 +95,7 @@ async def run(*, apply: bool, database_url: str) -> None:
         query["ssl"] = sslmode
     elif "ssl" not in query:
         query["ssl"] = "require"
-    engine = create_async_engine(
-        url.set(drivername="postgresql+asyncpg", query=query), **engine_kwargs()
-    )
+    engine = create_async_engine(url.set(drivername="postgresql+asyncpg", query=query))
     try:
         # Load and validate the complete script BEFORE any write transaction.
         statements = load_statements()
