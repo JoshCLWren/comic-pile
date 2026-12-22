@@ -10,6 +10,8 @@ import type { RatingThread, ThreadMetadata } from './types'
 import type { PostRateReference } from './components/PostRateCopyPrompt'
 import type { RateMutationOutcome } from '../../hooks/useRate'
 import { buildRatingThread, createExplosion } from './utils'
+import { DEFAULT_ESTIMATE } from './ratingPrediction'
+import { useRollRatingPrediction } from './useRollRatingPrediction'
 
 interface UseRollRatingParams {
   state: RollPageState & RollPageStateSetters
@@ -54,6 +56,7 @@ export function useRollRating({
     activeRatingThread,
     threadToMigrate,
     suppressPendingAutoOpenRef,
+    isRatingView,
     rating,
     setActiveRatingThread,
     setErrorMessage,
@@ -77,8 +80,6 @@ export function useRollRating({
   // disabled, and an interrupted submission may resolve twice. The guard is
   // synchronous and releases only on a retryable failure (#6638).
   const submitGuardRef = useRef(false)
-
-  const readerContextRequested = readingContextRequested
 
   // Reading orders and connected-thread metadata belong to the Reading Context
   // surface only, so they stay disabled until that surface is requested. The
@@ -104,6 +105,11 @@ export function useRollRating({
 
   const readingOrdersIsLoading = readingContextRequested && readingOrdersPending
   const connectedThreadsIsLoading = readingContextRequested && connectedThreadsPending
+
+  // The prediction seeds a pristine rating and always yields to a reader pick
+  // (#7751); its read is scoped to the open rating area (#7491).
+  const prediction = useRollRatingPrediction({ activeRatingThread, isRatingView, isRolling: state.isRolling, setRating })
+  const { markPicked, resetPicked } = prediction
 
   const clearLastRated = useCallback(() => setLastRated(null), [])
 
@@ -146,9 +152,11 @@ export function useRollRating({
       setReadingContextRequested(false)
       setReadingBoundariesRequested(false)
 
-      // The owner decision (#7506) is that a fresh rating starts empty: no
-      // pre-filled value may be submitted without the reader picking one.
-      setRating(null)
+      // #7751 replaces #7506: a fresh rating starts at the prediction (applied
+      // when it resolves) and never below the existing 3.5 floor, so Save is usable
+      // without a pick while a late prediction still cannot overwrite one.
+      resetPicked()
+      setRating(DEFAULT_ESTIMATE)
       setErrorMessage('')
       submitGuardRef.current = false
       setIsRatingView(true)
@@ -165,6 +173,7 @@ export function useRollRating({
       setIsActionSheetOpen,
       setIsOverrideOpen,
       setIsDieModalOpen,
+      resetPicked,
     ],
   )
 
@@ -201,9 +210,8 @@ export function useRollRating({
 
   const handleSimpleMigrationComplete = useCallback(
     (issueNumber: string, offerIssueId?: number | null) => {
-      // Save is disabled while no rating is picked (#7506); this guard keeps
-      // the migration completion from submitting a value the reader never
-      // chose even if it is reached another way.
+      // A null rating can still arrive from a stale control; the guard keeps
+      // the migration completion from submitting a value that was never set.
       if (rating === null) return
       const pickedRating = rating
       // The Rate mutation already fetches and publishes authoritative Roll
@@ -278,6 +286,9 @@ export function useRollRating({
 
   function updateRatingUI(val: string) {
     const num = parseFloat(val)
+    // The reader owns the value from the first interaction, even if it matches
+    // the current prediction: a late prediction never replaces it (#7751).
+    markPicked()
     if (num === likedThreshold) navigator.vibrate?.(8)
     setRating(num)
   }
@@ -288,8 +299,8 @@ export function useRollRating({
   // the rating-view contract intact without pretending the rating can finish a
   // session.
   async function handleSubmitRating(_finishSession = false, offerIssueId?: number | null) {
-    // Save is disabled while no rating is picked (#7506); the submit path
-    // itself refuses too, so no default can ever reach the mutation.
+    // A null rating can still arrive from a stale control; the submit path
+    // itself refuses too, so no missing value can reach the mutation.
     if (rating === null) return
     const pickedRating = rating
     if (submitGuardRef.current) return
@@ -459,7 +470,7 @@ export function useRollRating({
     clearLastRated,
     readingContextRequested,
     readingBoundariesRequested,
-    readerContextRequested,
+    readerContextRequested: readingContextRequested,
     fetchReadingContext,
     fetchReadingBoundaries,
     readingOrdersIsLoading,
@@ -468,6 +479,10 @@ export function useRollRating({
     connectedThreadsIsLoading,
     connectedThreadsIsError,
     connectedThreadsError,
+    prediction: prediction.prediction,
+    predictedRating: prediction.predictedRating,
+    predictionIsPending: prediction.isPending,
+    predictionIsError: prediction.isError,
     enterRatingView,
     handleMigrationComplete,
     handleMigrationSkip,
