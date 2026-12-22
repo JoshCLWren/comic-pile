@@ -21,12 +21,15 @@
  * muted gold fill plus the `text-[var(--theme-primary-action-text)]` label match the die-view Roll CTA's
  * established on-primary treatment so the whole screen has one primary look.
  */
-export const rollPrimaryActionClass = [
+const primaryActionBase = [
   'w-full min-h-11 rounded-xl border border-transparent bg-[var(--theme-primary-action)]',
-  'px-4 py-2.5 text-xs font-black uppercase tracking-[0.15em] text-[var(--theme-primary-action-text)]',
+  'px-4 py-2.5 text-xs font-black text-[var(--theme-primary-action-text)]',
   'transition hover:bg-[var(--theme-primary-action-hover)] active:scale-[0.98]',
   'focus:ring-2 focus:ring-[var(--theme-focus-ring)] disabled:opacity-50',
 ].join(' ')
+
+export const readerPrimaryActionClass = primaryActionBase
+export const rollPrimaryActionClass = `${primaryActionBase} uppercase tracking-[0.15em]`
 
 /**
  * Ordinary supporting action, shared verbatim by every peer button in a rating

@@ -1,34 +1,92 @@
 //! Single-statement SQL for the read-only library search resource.
 //!
-//! Both statements expand the viewer's owned library, at most one confirmed
-//! ComicVine identity per issue, the credit arrays inside that identity's
-//! metadata, and the effective tag inheritance set in one statement. There is
-//! no per-issue round trip and no provider call.
+//! Both statements read at most one confirmed ComicVine identity per issue,
+//! the credit arrays inside that identity's metadata, and the effective tag
+//! inheritance set in one statement. Facets expand the whole owned library.
+//! Search expands only the rows it can return: the requested page, or every
+//! candidate when a tag or facet filter needs them (#7729). There is no
+//! per-issue round trip and no provider call.
 
 use crate::tags::effective_sources::EFFECTIVE_TAG_SOURCES_CTE;
 use std::sync::LazyLock;
 
 // `$1` is the viewer id. The owner join is the only route to another reader's
-// rows, so every projection is owner-scoped by construction. The window
-// function replaces the per-issue LATERAL join with a single pass over the
-// confirmed mappings, dramatically improving performance on large libraries.
-const OWNED_CTE: &str = r#"
-WITH owned AS (
-  SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
-         t.status AS thread_status,
-         COALESCE(confirmed.metadata, '{}'::jsonb) AS metadata
-  FROM issues i
-  JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
-  LEFT JOIN (
-    SELECT iem.issue_id, ei.metadata_json::jsonb AS metadata,
-           ROW_NUMBER() OVER (PARTITION BY iem.issue_id ORDER BY iem.confidence DESC NULLS LAST, ei.id) AS rn
+// rows, so every projection is owner-scoped by construction.
+//
+// At most one confirmed ComicVine issue identity per owned issue: highest
+// confidence first, then the lowest identity id. The lookup is a per-issue
+// LATERAL probe of the mapping index, so it reads only the viewer's rows. A
+// window over every confirmed mapping read every reader's metadata on each
+// request and spilled its sort to disk (#7729).
+const CONFIRMED_METADATA_JOIN: &str = r#"
+  LEFT JOIN LATERAL (
+    SELECT ei.metadata_json::jsonb AS metadata
     FROM issue_external_identity_mappings iem
     JOIN external_identities ei ON ei.id = iem.external_identity_id
       AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
-    WHERE iem.status = 'confirmed'
-  ) confirmed ON confirmed.issue_id = i.id AND confirmed.rn = 1
-),
+    WHERE iem.issue_id = base.id AND iem.status = 'confirmed'
+    ORDER BY iem.confidence DESC NULLS LAST, ei.id
+    LIMIT 1
+  ) confirmed ON true
 "#;
+
+// Facets read the whole owned library.
+static OWNED_CTE: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        r#"
+WITH owned AS (
+  SELECT base.*, COALESCE(confirmed.metadata, '{{}}'::jsonb) AS metadata
+  FROM (
+    SELECT i.id, i.thread_id FROM issues i
+    JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+  ) base
+{CONFIRMED_METADATA_JOIN}),
+"#
+    )
+});
+
+// Search picks the rows it must enrich before any metadata, credit or tag
+// work (#7729). `scoped` applies only the cheap owner, keyset, text and Queue
+// filters. Without a tag or facet filter, `owned` is just the requested page,
+// so enrichment costs one page and not the whole library. With a tag or
+// facet filter, every scoped row stays a candidate, as before, because the
+// filter needs each candidate's tags or credits.
+static SEARCH_OWNED_CTE: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        r#"
+WITH scoped AS (
+  SELECT i.id, i.thread_id, t.title AS thread_title, t.queue_position,
+         t.status AS thread_status, i.issue_number, i.status, i.position
+  FROM issues i
+  JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+  WHERE i.id > $7::bigint
+    AND ($2::text IS NULL
+           OR t.title ILIKE $2 ESCAPE '\'
+           OR i.issue_number ILIKE $2 ESCAPE '\')
+    AND ($3::text <> 'queue' OR (t.status = 'active' AND i.status = 'unread'
+                                AND t.queue_position >= 1))
+),
+requested_facets AS (
+  SELECT k AS kind, v AS value
+  FROM unnest($5::text[], $6::text[]) AS r(k, v)
+),
+requested_tags AS (SELECT unnest($4::int[]) AS tag_id),
+filtering AS (
+  SELECT EXISTS (SELECT 1 FROM requested_facets)
+      OR EXISTS (SELECT 1 FROM requested_tags) AS active
+),
+owned AS (
+  SELECT base.*, COALESCE(confirmed.metadata, '{{}}'::jsonb) AS metadata
+  FROM (
+    (SELECT s.* FROM scoped s WHERE NOT (SELECT active FROM filtering)
+     ORDER BY s.id LIMIT $8::bigint)
+    UNION ALL
+    (SELECT s.* FROM scoped s WHERE (SELECT active FROM filtering))
+  ) base
+{CONFIRMED_METADATA_JOIN}),
+"#
+    )
+});
 
 // Facet references are read from both current and legacy credit keys. Only
 // numeric provider ids become identities, so a malformed metadata row is
@@ -62,7 +120,8 @@ tag_source AS (
 
 pub(super) static FACETS_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "{OWNED_CTE}{FACET_REFS_CTE}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
+        "{}{FACET_REFS_CTE}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
+        *OWNED_CTE,
         r#"
 all_refs AS (
   SELECT issue_id, kind, value, name FROM facet_refs
@@ -91,8 +150,33 @@ ORDER BY kind, count DESC, name
 
 pub(super) static SEARCH_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "{OWNED_CTE}{FACET_REFS_CTE}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
+        "{}{FACET_REFS_CTE}{EFFECTIVE_TAG_SOURCES_CTE},{TAG_SOURCE_CTE}{}",
+        *SEARCH_OWNED_CTE,
         r#"
+needed_kinds AS (SELECT COUNT(DISTINCT kind)::int AS n FROM requested_facets),
+facet_match AS (
+  SELECT fr.issue_id
+  FROM facet_refs fr JOIN requested_facets rf ON rf.kind = fr.kind AND rf.value = fr.value
+  GROUP BY fr.issue_id
+  HAVING COUNT(DISTINCT fr.kind) = (SELECT n FROM needed_kinds)
+),
+tag_match AS (
+  SELECT ts.issue_id FROM tag_source ts JOIN requested_tags rt ON rt.tag_id = ts.tag_id
+  GROUP BY ts.issue_id
+),
+-- The page holds only the rows the reader gets back. Every later step
+-- works on these rows alone, so its cost does not grow with the library
+-- (#7729).
+page AS (
+  SELECT o.* FROM owned o
+  -- Text, Queue and keyset filters already ran in `scoped`.
+  WHERE (NOT EXISTS (SELECT 1 FROM requested_facets)
+           OR EXISTS (SELECT 1 FROM facet_match fm WHERE fm.issue_id = o.id))
+      AND (NOT EXISTS (SELECT 1 FROM requested_tags)
+           OR EXISTS (SELECT 1 FROM tag_match tm WHERE tm.issue_id = o.id))
+  ORDER BY o.id
+  LIMIT $8::bigint
+),
 -- Publishing display is a projection of already-persisted provider evidence:
 -- one normalized volume id from the confirmed issue identity (both persisted
 -- keys are read; disagreement is contradictory and yields no volume), then the
@@ -100,7 +184,7 @@ pub(super) static SEARCH_SQL: LazyLock<String> = LazyLock::new(|| {
 -- label, volume start year, or provider call can supply either value.
 volume_candidates AS (
   SELECT o.id AS issue_id, candidate.value
-  FROM owned o
+  FROM page o
   CROSS JOIN LATERAL (VALUES
       (o.metadata->>'volume_id'),
       (o.metadata->'volume'->>'id')
@@ -128,24 +212,24 @@ volume_publisher AS (
     ON e.provider = 'comicvine' AND e.entity_type = 'series'
    AND e.external_id = ov.volume_id
 ),
-requested_facets AS (
-  SELECT k AS kind, v AS value
-  FROM unnest($5::text[], $6::text[]) AS r(k, v)
-),
-needed_kinds AS (SELECT COUNT(DISTINCT kind)::int AS n FROM requested_facets),
-facet_match AS (
-  SELECT fr.issue_id
-  FROM facet_refs fr JOIN requested_facets rf ON rf.kind = fr.kind AND rf.value = fr.value
-  GROUP BY fr.issue_id
-  HAVING COUNT(DISTINCT fr.kind) = (SELECT n FROM needed_kinds)
-),
-requested_tags AS (SELECT unnest($4::int[]) AS tag_id),
-tag_match AS (
-  SELECT ts.issue_id FROM tag_source ts JOIN requested_tags rt ON rt.tag_id = ts.tag_id
+page_tags AS (
+  SELECT ts.issue_id,
+         jsonb_agg(jsonb_build_object('id', tg.id, 'name', tg.name, 'scope', tg.scope)
+                   ORDER BY tg.normalized_name, tg.id) AS tags_json
+  FROM tag_source ts
+  JOIN page p ON p.id = ts.issue_id
+  JOIN tags tg ON tg.id = ts.tag_id
   GROUP BY ts.issue_id
 ),
-page AS (
-  SELECT o.id, o.thread_id, o.thread_title, i.issue_number, i.status, i.position,
+page_facets AS (
+  SELECT fr.issue_id,
+         jsonb_agg(jsonb_build_object('kind', fr.kind, 'value', fr.value, 'name', fr.name)
+                   ORDER BY fr.kind, fr.value) AS facets_json
+  FROM facet_refs fr
+  JOIN page p ON p.id = fr.issue_id
+  GROUP BY fr.issue_id
+)
+SELECT o.id, o.thread_id, o.thread_title, o.issue_number, o.status, o.position,
          COALESCE(
            o.metadata->>'image_url',
            o.metadata->>'primary_image',
@@ -187,37 +271,14 @@ page AS (
             )
            THEN substring(btrim(o.metadata->>'cover_date') from 1 for 4)::int
          END AS cover_year,
-         vp.publisher,
-         COALESCE((
-           SELECT jsonb_agg(jsonb_build_object(
-                    'id', tg.id, 'name', tg.name, 'scope', tg.scope)
-                    ORDER BY tg.normalized_name, tg.id)
-           FROM tag_source ts JOIN tags tg ON tg.id = ts.tag_id
-           WHERE ts.issue_id = o.id), '[]'::jsonb) AS tags_json,
-         COALESCE((
-           SELECT jsonb_agg(jsonb_build_object(
-                    'kind', fr.kind, 'value', fr.value, 'name', fr.name)
-                    ORDER BY fr.kind, fr.value)
-           FROM facet_refs fr WHERE fr.issue_id = o.id), '[]'::jsonb) AS facets_json
-  FROM owned o
-  JOIN issues i ON i.id = o.id
-  LEFT JOIN volume_publisher vp ON vp.issue_id = o.id
-  WHERE ($2::text IS NULL
-           OR o.thread_title ILIKE $2 ESCAPE '\'
-           OR i.issue_number ILIKE $2 ESCAPE '\')
-      AND ($3::text <> 'queue' OR (o.thread_status = 'active' AND i.status = 'unread'
-                                  AND o.queue_position >= 1))
-      AND o.id > $7::bigint
-      AND (NOT EXISTS (SELECT 1 FROM requested_facets)
-           OR EXISTS (SELECT 1 FROM facet_match fm WHERE fm.issue_id = o.id))
-      AND (NOT EXISTS (SELECT 1 FROM requested_tags)
-           OR EXISTS (SELECT 1 FROM tag_match tm WHERE tm.issue_id = o.id))
-  ORDER BY o.id
-  LIMIT $8::bigint
-)
-SELECT id, thread_id, thread_title, issue_number, status, position,
-       image_url, publisher, cover_year, tags_json, facets_json
-FROM page
+       vp.publisher,
+       COALESCE(pt.tags_json, '[]'::jsonb) AS tags_json,
+       COALESCE(pf.facets_json, '[]'::jsonb) AS facets_json
+FROM page o
+LEFT JOIN volume_publisher vp ON vp.issue_id = o.id
+LEFT JOIN page_tags pt ON pt.issue_id = o.id
+LEFT JOIN page_facets pf ON pf.issue_id = o.id
+ORDER BY o.id
 "#
     )
 });
@@ -245,12 +306,12 @@ mod tests {
             );
         }
         assert!(
-            SEARCH_SQL.contains("o.id > $7::bigint"),
+            SEARCH_SQL.contains("i.id > $7::bigint"),
             "keyset predicate missing"
         );
         assert!(SEARCH_SQL.contains("LIMIT $8::bigint"), "unbounded page");
         assert!(
-            SEARCH_SQL.contains("o.thread_status = 'active'"),
+            SEARCH_SQL.contains("t.status = 'active'"),
             "queue scope must require an active thread"
         );
         assert!(
