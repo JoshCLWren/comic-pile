@@ -82,7 +82,7 @@ for (const viewport of VIEWPORTS) {
     await waitForQueueReady(page)
     await expectFirstInQueue(page, 'East of West')
     // Nothing is removed yet, so the More menu keeps the Removed entry hidden.
-    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByTestId('queue-more-actions').click()
     await expect(page.getByRole('menuitem', { name: /Removed/ })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expectInRollCandidates(page, 'East of West')
@@ -91,7 +91,7 @@ for (const viewport of VIEWPORTS) {
     await stopSeries(page, paper.id)
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
-    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByTestId('queue-more-actions').click()
     const removedJump = page.getByRole('menuitem', { name: 'Removed (1)' })
     await expect(removedJump).toBeVisible()
     await removedJump.click()
