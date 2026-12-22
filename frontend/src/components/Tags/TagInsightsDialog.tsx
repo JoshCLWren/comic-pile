@@ -158,7 +158,7 @@ export function TagInsightsDialog({ tag, onClose }: TagInsightsDialogProps) {
             </dl>
 
             <p className="text-xs text-[var(--theme-text-muted)]">
-              Assigned to {assignmentText(data.assignments_by_target_type)}.
+              Direct assignments: {assignmentText(data.assignments_by_target_type)}.
             </p>
 
             <section aria-label="Comics with this tag" className="min-w-0 space-y-2">

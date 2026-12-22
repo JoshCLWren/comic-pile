@@ -99,7 +99,7 @@ describe('tag insights dialog (#7753)', () => {
     expect(screen.getByText('20')).toBeInTheDocument()
     expect(screen.getByText('55')).toBeInTheDocument()
     expect(
-      screen.getByText('Assigned to 2 issues, 1 reading list, 1 series.'),
+      screen.getByText('Direct assignments: 2 issues, 1 reading list, 1 series.'),
     ).toBeInTheDocument()
     expect(screen.getByText('1–2 of 60')).toBeInTheDocument()
     expect(screen.getByText('Cable #1')).toBeInTheDocument()
