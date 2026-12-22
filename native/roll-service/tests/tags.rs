@@ -424,6 +424,21 @@ async fn tag_insights_lists_effective_comics_and_rating_spread() {
     assert_eq!(second["comics"].as_array().unwrap().len(), 1);
     assert_eq!(second["has_more"], false);
     assert_eq!(second["comics"][0]["issue_id"], 103);
+
+    let (status, invalid) = read(
+        &state,
+        &token,
+        &format!("/api/v2/tags/{tag_id}/insights?limit=201"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid:?}");
+    assert!(
+        invalid["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("limit must be between 1 and 200"),
+        "{invalid:?}"
+    );
 }
 
 /// A private tag owned by another reader is indistinguishable from a missing one.
