@@ -152,4 +152,48 @@ async fn discover_hides_followed_and_authored_lists_until_include_mine() {
         StatusCode::OK,
         "private list must not open: {denied}"
     );
+
+    // The two foreign keys are independent. Transferring authority does not
+    // transfer the original, and a mismatched adoption cannot grant access.
+    {
+        let conn = state.pool.get().await.unwrap();
+        conn.execute(
+            "UPDATE global_cbl_definitions SET authority_user_id = $1 WHERE id = 9441",
+            &[&reader.id],
+        )
+        .await
+        .unwrap();
+        conn.execute(
+            "INSERT INTO global_cbl_definition_adoptions \
+             (definition_id, user_id, custom_cbl_list_id) VALUES (9441, $1, $2)",
+            &[&reader.id, &authored_list],
+        )
+        .await
+        .unwrap();
+    }
+    let (status, discover) = authed(
+        &state,
+        "GET",
+        "/api/v2/globalCblDefinitions?q=AAA%20Mine&page_size=1",
+        &reader,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{discover}");
+    assert_eq!(definition_ids(&discover), vec![9441]);
+    let (status, detail) = authed(
+        &state,
+        "GET",
+        "/api/v2/globalCblDefinitions/9441",
+        &reader,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    for item in [definition_by_id(&discover, 9441), &detail] {
+        assert_eq!(item["is_authority"], true);
+        assert_eq!(item["authority_custom_cbl_list_id"], Value::Null);
+        assert_eq!(item["my_adoption_id"], Value::Null);
+        assert_eq!(item["my_custom_cbl_list_id"], Value::Null);
+    }
 }

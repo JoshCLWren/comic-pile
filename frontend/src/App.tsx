@@ -17,9 +17,12 @@ import type { ComponentRouteDeclaration, RouteDeclaration } from './routes/route
 import Seo from './seo/Seo'
 import { useRoutePrefetch } from './hooks/useRoutePrefetch'
 import Navigation from './components/Navigation'
+import LoadingSpinner from './components/LoadingSpinner'
+import { RollLoading } from './pages/RollPage/components/RollPageFallbacks'
 import type { BugReportReceipt, ReportType } from './components/BugReportModal'
 import ResumeRecovery from './components/ResumeRecovery'
 import {
+  buildSessionRejectedError,
   clearAccessToken,
   getAccessToken,
   isSessionRefreshRejected,
@@ -27,6 +30,7 @@ import {
   refreshSession,
   setAccessToken,
 } from './services/api'
+import { clearSessionHint, hasSessionHint, isAccessTokenExpired } from './services/authCookies'
 import { authApi } from './services/api-auth'
 import { isDefinitiveAuthenticationFailure, createAuthError, type AuthState, calculateRetryDelay } from './services/authState'
 import type { AuthUser } from './types'
@@ -123,6 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resetQueryRetryBudget()
     recoveryPromise.current = null
     clearAccessToken()
+    clearSessionHint()
     clearSessionCache(client)
     // Cover pixels belong to the ended session; never carry them into the
     // next account in this tab (#6723).
@@ -152,10 +157,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const attempt = (async () => {
         try {
           if (isSessionRefreshRejected()) {
-            throw Object.assign(new Error('Session refresh unavailable'), {
-              isAxiosError: true,
-              response: { status: 401 },
-            })
+            throw buildSessionRejectedError()
+          }
+          const accessToken = getAccessToken()
+          // No credential and no session hint: this browser has never held a
+          // session, so any probe could only fail (#7622).
+          if (!accessToken && !hasSessionHint()) {
+            throw buildSessionRejectedError()
           }
           // AuthProvider owns this recovery attempt. Suppress the interceptor's
           // automatic refresh so an exhausted retry cannot rotate the cookie twice.
@@ -165,14 +173,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             skipAuthRefresh: true,
           })
           let response: AuthUser
-          try {
-            response = await validate()
-          } catch (error) {
-            if (generation !== sessionGeneration.current) return
-            if (!isDefinitiveAuthenticationFailure(error) || isSessionRefreshRejected()) throw error
+          if (!accessToken || isAccessTokenExpired(accessToken)) {
+            // A cookie-only session or expired bearer token cannot authorize
+            // /auth/me. Refresh first; a refresh 401 is terminal below.
             await refreshSession({ skipAuthRedirect: true })
             if (generation !== sessionGeneration.current) return
             response = await validate()
+          } else {
+            try {
+              response = await validate()
+            } catch (error) {
+              if (generation !== sessionGeneration.current) return
+              if (!isDefinitiveAuthenticationFailure(error) || isSessionRefreshRejected()) throw error
+              await refreshSession({ skipAuthRedirect: true })
+              if (generation !== sessionGeneration.current) return
+              response = await validate()
+            }
           }
           if (generation !== sessionGeneration.current) return
           // A successful recovery ends the outage for this bootstrap
@@ -302,6 +318,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (storedToken) {
           setAccessToken(storedToken)
         }
+      }
+
+      // No stored credential and no readable session hint: render the guest
+      // surface immediately instead of paying a guaranteed-401 probe (#7622).
+      if (!getAccessToken() && !hasSessionHint()) {
+        resetBootstrapRetry()
+        setAuthState(prev => ({
+          ...prev,
+          status: 'unauthenticated',
+          isLoading: false,
+        }))
+        return
       }
 
       try {
@@ -442,11 +470,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { authState } = useAuth()
   const location = useLocation()
-  
-  if (authState.isLoading) {
-    return <div className="flex min-h-screen items-center justify-center text-center text-[var(--theme-text-dim)]" data-app-shell-ready>Checking authentication...</div>
-  }
-  
+
+  // A pending probe is not a signed-out reader: the pending layout in
+  // `declaredRouteElement` already paints the normal app frame (#7685).
   if (authState.status === 'unauthenticated') {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
@@ -497,10 +523,6 @@ function RootRoute({ onBugReportSubmit, route, children }: { onBugReportSubmit: 
   const { authState } = useAuth()
   const GuestPage = route.guestKey ? routedComponent(route.guestKey) : null
 
-  if (authState.isLoading) {
-    return <div className="flex min-h-screen items-center justify-center text-center text-[var(--theme-text-dim)]" data-app-shell-ready>Checking authentication...</div>
-  }
-
   // Only a definitively unauthenticated visitor sees the logged-out landing page.
   // Degraded states (service_unavailable/network_error) must keep the authenticated
   // shell so the "your session is still active" recovery overlay stays coherent.
@@ -540,7 +562,7 @@ function AuthenticatedLayout({ children, onBugReportSubmit, wide = false, roll =
 }
 
 function PublicLayout({ children, onBugReportSubmit }: { children: ReactNode; onBugReportSubmit: BugReportSubmit }) {
-  return <div className="min-h-screen" data-app-shell-ready><main className="container mx-auto px-3 md:px-4 py-4 md:py-6 max-w-lg md:max-w-3xl lg:max-w-5xl xl:max-w-6xl pb-28">{children}</main><Navigation onBugReportSubmit={onBugReportSubmit} /></div>
+  return <div className="min-h-screen" data-app-shell-ready data-public-shell><main className="container mx-auto px-3 md:px-4 py-4 md:py-6 max-w-lg md:max-w-3xl lg:max-w-5xl xl:max-w-6xl pb-28">{children}</main><Navigation onBugReportSubmit={onBugReportSubmit} /></div>
 }
 
 function RouteChunkPrefetcher({ enabled }: { enabled: boolean }) {
@@ -551,7 +573,7 @@ function RouteChunkPrefetcher({ enabled }: { enabled: boolean }) {
 function declaredRouteElement(
   route: RouteDeclaration,
   submit: BugReportSubmit,
-  isAuthenticated: boolean,
+  authState: AuthState,
   ServiceUnavailableWrapper: ComponentType<{ children: ReactNode }>,
   rollPage?: ReactNode,
 ): ReactNode {
@@ -562,6 +584,32 @@ function declaredRouteElement(
   }
 
   const Page = routedComponent(route.key)
+  const isAuthenticated = authState.status === 'authenticated'
+
+  // The session probe is still pending: paint the normal signed-in frame with
+  // the page's own loading surface. A bare auth message - or the public layout
+  // chosen by treating "checking" as signed out - read as signed out on a cold
+  // open (#7685). Public credential pages keep their guest-first pending screen.
+  if (authState.isLoading) {
+    switch (route.layout) {
+      case 'root':
+        return (
+          <AuthenticatedLayout wide roll onBugReportSubmit={submit}>
+            {rollPage ?? <RollLoading isRetrying={false} onRetry={() => undefined} />}
+          </AuthenticatedLayout>
+        )
+      case 'demo':
+        // DemoRollPage paints its own seeding skeleton until the answer
+        // arrives, so its guest sign-in CTA cannot flash at a signed-in reader.
+        return <AuthenticatedLayout onBugReportSubmit={submit}><Page /></AuthenticatedLayout>
+      case 'private':
+        return <AuthenticatedLayout onBugReportSubmit={submit}><LoadingSpinner /></AuthenticatedLayout>
+      case 'public':
+      case 'notFound':
+        break
+    }
+  }
+
   switch (route.layout) {
     case 'root':
       return <RootRoute onBugReportSubmit={submit} route={route}>{rollPage ?? <Page />}</RootRoute>
@@ -608,7 +656,7 @@ function AppRoutes({ rollPage }: { rollPage?: ReactNode } = {}) {
           <Route
             key={route.path}
             path={route.path}
-            element={declaredRouteElement(route, submit, isAuthenticated, ServiceUnavailableWrapper, rollPage)}
+            element={declaredRouteElement(route, submit, authState, ServiceUnavailableWrapper, rollPage)}
           />
         ))}
       </Routes>

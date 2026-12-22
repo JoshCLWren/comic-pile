@@ -98,6 +98,14 @@ beforeEach(() => {
     'GET /api/v2/tags': () => ({ data: { tags: [] } }),
     'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
     'GET /api/v2/activity': () => ({ data: { items: [], next_page_token: null } }),
+    'GET /api/v2/demo-roll': () => ({
+      data: {
+        thread_id: 1, title: 'Demo Series', issues_remaining: 4, queue_position: 1, die_size: 20,
+        result: 17, offset: 0, snoozed_count: 0, issue_id: 11, issue_number: '1',
+        next_issue_id: null, next_issue_number: null, total_issues: 5,
+        reading_progress: '1 / 5', explanation: 'Deterministic demo roll.',
+      },
+    }),
   }
   for (const id of [1, 2, 1000084]) {
     handlers[`GET /api/v2/threads/${id}`] = () => ({
@@ -186,7 +194,12 @@ function signIn() {
 test('renders retained navigation labels', async () => {
   signIn()
   renderWithAuth('/')
-  const mobileNav = await screen.findByRole('navigation', { name: /mobile navigation/i }, { timeout: 5000 })
+  // #7685 paints the signed-in frame while the session probe is pending, so a
+  // navigation captured from the first paint can be torn down or hidden when
+  // the lazy Roll page suspends on the auth handoff. Read the labels from the
+  // settled Roll stage instead (the re-query pattern in Navigation.test.tsx).
+  await screen.findByRole('button', { name: 'Roll the d6' }, { timeout: 5000 })
+  const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /history page/i })).toBeInTheDocument()
@@ -416,12 +429,14 @@ describe('auth-loading shell handoff (issue #1245)', () => {
     window.__COMIC_PILE_ACCESS_TOKEN = 'test-token'
     renderWithAuth('/')
     await waitFor(() => {
-      expect(screen.getByText('Checking authentication...')).toBeInTheDocument()
+      expect(document.querySelector('[data-authenticated-shell]')).not.toBeNull()
     })
     const readyShell = document.querySelector('[data-app-shell-ready]')
     expect(readyShell).not.toBeNull()
-    expect(readyShell?.textContent).toContain('Checking authentication')
-    expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
+    // Pending is the signed-in frame with the page's loading surface, never a
+    // bare auth message or the public layout (#7685).
+    expect(screen.getByRole('navigation', { name: 'Desktop navigation' })).toBeInTheDocument()
+    expect(screen.queryByText(/Sign in|Log in/)).not.toBeInTheDocument()
     await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
   })
 
@@ -549,11 +564,10 @@ describe('slow auth recovery does not leave bootstrap shell mounted (issue #3242
     window.__COMIC_PILE_ACCESS_TOKEN = 'test-token'
     renderWithAuth('/')
     await waitFor(() => {
-      expect(screen.getByText('Checking authentication...')).toBeInTheDocument()
+      expect(document.querySelector('[data-authenticated-shell]')).not.toBeNull()
     })
     const readyShell = document.querySelector('[data-app-shell-ready]')
     expect(readyShell).not.toBeNull()
-    expect(readyShell?.textContent).toContain('Checking authentication')
     await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
     expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
   })

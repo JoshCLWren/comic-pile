@@ -16,7 +16,7 @@
 
 use axum::{
     body::{to_bytes, Body},
-    http::{header, Request, StatusCode},
+    http::{header, HeaderMap, Request, StatusCode},
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
@@ -76,6 +76,23 @@ pub async fn send(state: &Arc<AppState>, request: Request<Body>) -> (StatusCode,
     let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
     (
         status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+/// Like [`send`], but keeps the response headers so cache and validator
+/// assertions can read `Cache-Control`, `Vary` and `ETag`.
+pub async fn send_with_headers(
+    state: &Arc<AppState>,
+    request: Request<Body>,
+) -> (StatusCode, HeaderMap, Value) {
+    let response = router(state.clone()).oneshot(request).await.unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    (
+        status,
+        headers,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
 }

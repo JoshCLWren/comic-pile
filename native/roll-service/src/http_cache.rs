@@ -31,6 +31,9 @@ fn policy(method: &Method, path: &str) -> Policy {
         ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest"] => {
             Policy::Revalidate
         }
+        // The showcase handler owns its reader-day freshness; this policy only
+        // lets the shared weak ETag/304 boundary run over its JSON body.
+        ["api", "v2", "creators", "showcase"] => Policy::Revalidate,
         ["api", "v2", "threads" | "queue-entries" | "issues" | "reading-lists", id]
         | ["api", "v2", "threads", id, "issues" | "creatorCredits"]
         | ["api", "v2", "issues", id, "comicvine" | "reader-context"]
@@ -64,7 +67,7 @@ pub async fn ingress_default(request: Request, next: Next) -> Response {
     response
 }
 
-fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
+pub(crate) fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
     let strong = etag.strip_prefix("W/").unwrap_or(etag);
     headers
         .get_all(header::IF_NONE_MATCH)
@@ -91,6 +94,16 @@ async fn apply_response(
     request_headers: &HeaderMap,
     mut response: Response,
 ) -> Response {
+    // A revalidated handler may answer 304 itself from a cheap version, before
+    // any body exists (#7501). Keep its validator and policy as they are.
+    if selected == Policy::Revalidate
+        && response.status() == StatusCode::NOT_MODIFIED
+        && response.headers().contains_key(header::ETAG)
+        && response.headers().contains_key(header::CACHE_CONTROL)
+        && !response.headers().contains_key(header::SET_COOKIE)
+    {
+        return response;
+    }
     if selected == Policy::NoStore
         || response.status() != StatusCode::OK
         || response.headers().contains_key(header::SET_COOKIE)
@@ -98,10 +111,20 @@ async fn apply_response(
         no_store(response.headers_mut());
         return response;
     }
-    // Do not override an explicit handler policy or buffer streams/large bodies.
-    if response.headers().contains_key(header::CACHE_CONTROL) {
+    // A handler that sets its own validator owns revalidation for this
+    // representation. Replacing it with the body digest would make the
+    // handler's cheap conditional path unreachable: the browser could only
+    // ever send the digest back, never the validator the handler compares
+    // against (#7501).
+    if response.headers().contains_key(header::ETAG)
+        && response.headers().contains_key(header::CACHE_CONTROL)
+    {
         return response;
     }
+    // An explicit handler policy (for example the showcase's reader-day
+    // freshness) wins over the default, but the shared ETag/304 boundary below
+    // still applies to its JSON body.
+    let handler_cache_control = response.headers().get(header::CACHE_CONTROL).cloned();
     let is_json = response
         .headers()
         .get(header::CONTENT_TYPE)
@@ -148,10 +171,12 @@ async fn apply_response(
             .unwrap_or(false);
     parts.headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static(if fresh {
-            "private, max-age=300, must-revalidate"
-        } else {
-            "private, no-cache"
+        handler_cache_control.unwrap_or_else(|| {
+            HeaderValue::from_static(if fresh {
+                "private, max-age=300, must-revalidate"
+            } else {
+                "private, no-cache"
+            })
         }),
     );
     parts.headers.append(
@@ -199,6 +224,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn handler_freshness_survives_the_shared_etag_boundary() {
+        let headers = HeaderMap::new();
+        let mut response = json(1);
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, max-age=120"),
+        );
+        response.headers_mut().insert(
+            header::VARY,
+            HeaderValue::from_static("X-Reader-Timezone"),
+        );
+        let first = apply_response(Policy::Revalidate, &headers, response).await;
+        assert_eq!(first.headers()[header::CACHE_CONTROL], "private, max-age=120");
+        assert!(
+            first.headers()[header::ETAG]
+                .to_str()
+                .unwrap_or_default()
+                .starts_with("W/\"")
+        );
+        let vary: Vec<&str> = first
+            .headers()
+            .get_all(header::VARY)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .collect();
+        assert_eq!(vary, ["X-Reader-Timezone", "Authorization, Cookie"]);
+
+        let mut conditional = HeaderMap::new();
+        conditional.insert(header::IF_NONE_MATCH, first.headers()[header::ETAG].clone());
+        let same = apply_response(Policy::Revalidate, &conditional, json(1)).await;
+        assert_eq!(same.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(same.headers()[header::CACHE_CONTROL], "private, no-cache");
+        let mut handler_response = json(1);
+        handler_response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, max-age=120"),
+        );
+        let revalidated =
+            apply_response(Policy::Revalidate, &conditional, handler_response).await;
+        assert_eq!(revalidated.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(
+            revalidated.headers()[header::CACHE_CONTROL],
+            "private, max-age=120"
+        );
+    }
+
+    #[tokio::test]
     async fn never_cache_mutations_errors_or_cookie_setting_responses() {
         let mut conditional = HeaderMap::new();
         conditional.insert(header::IF_NONE_MATCH, HeaderValue::from_static("*"));
@@ -218,6 +290,69 @@ mod tests {
             assert_eq!(result.headers()[header::CACHE_CONTROL], "no-store");
             assert!(!result.headers().contains_key(header::ETAG));
         }
+    }
+
+    #[tokio::test]
+    async fn a_handler_304_with_its_own_validator_passes_through_only_when_revalidated() {
+        let headers = HeaderMap::new();
+        let handler_304 = || {
+            let mut response = StatusCode::NOT_MODIFIED.into_response();
+            response
+                .headers_mut()
+                .insert(header::ETAG, HeaderValue::from_static("W/\"pool\""));
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            );
+            response
+        };
+        let kept = apply_response(Policy::Revalidate, &headers, handler_304()).await;
+        assert_eq!(kept.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(kept.headers()[header::ETAG], "W/\"pool\"");
+        assert_eq!(kept.headers()[header::CACHE_CONTROL], "private, no-cache");
+        let stripped = apply_response(Policy::NoStore, &headers, handler_304()).await;
+        assert_eq!(stripped.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(!stripped.headers().contains_key(header::ETAG));
+    }
+
+    #[tokio::test]
+    async fn a_handler_validator_is_never_replaced_by_the_body_digest() {
+        let headers = HeaderMap::new();
+        let handler_owned = || {
+            let mut response = json(1);
+            response.headers_mut().insert(
+                header::ETAG,
+                HeaderValue::from_static("W/\"pool-version\""),
+            );
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            );
+            response.headers_mut().append(
+                header::VARY,
+                HeaderValue::from_static("Authorization, Cookie"),
+            );
+            response
+        };
+
+        let kept = apply_response(Policy::Revalidate, &headers, handler_owned()).await;
+        assert_eq!(kept.status(), StatusCode::OK);
+        assert_eq!(kept.headers()[header::ETAG], "W/\"pool-version\"");
+        assert_eq!(kept.headers()[header::CACHE_CONTROL], "private, no-cache");
+        assert_eq!(kept.headers()[header::VARY], "Authorization, Cookie");
+
+        // A body digest the handler did not emit must not turn its response
+        // into a 304 behind the handler's back: the handler already decided
+        // revalidation from its own cheap validator.
+        let digested = apply_response(Policy::Revalidate, &headers, json(1)).await;
+        let mut conditional = HeaderMap::new();
+        conditional.insert(
+            header::IF_NONE_MATCH,
+            digested.headers()[header::ETAG].clone(),
+        );
+        let kept = apply_response(Policy::Revalidate, &conditional, handler_owned()).await;
+        assert_eq!(kept.status(), StatusCode::OK);
+        assert_eq!(kept.headers()[header::ETAG], "W/\"pool-version\"");
     }
 
     #[tokio::test]
@@ -243,6 +378,10 @@ mod tests {
         );
         assert_eq!(
             policy(&Method::GET, "/api/v2/reading-lists/12/reader"),
+            Policy::Revalidate
+        );
+        assert_eq!(
+            policy(&Method::GET, "/api/v2/creators/showcase"),
             Policy::Revalidate
         );
         // The two read-only scoped Roll resources opt into private revalidation,

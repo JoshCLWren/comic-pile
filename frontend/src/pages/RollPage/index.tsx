@@ -220,14 +220,12 @@ export default function RollPage() {
   const moveToBackMutation = useMoveToBack()
   const unsnoozeMutation = useUnsnooze()
   const shuffleQueueMutation = useShuffleQueue()
-  const rateMutation = useRate()
+  // The liked line is read by the rating panel, never by Roll's mount.
+  const rateMutation = useRate({ likedThresholdEnabled: state.isRatingView })
   const { setRestoreAction, clearRestoreAction } = useBugReportRestore()
   const { showToast } = useToast()
 
-  // A committed snooze closes the rating view and the action sheet, so an
-  // exhausted authoritative refresh can only be reported from the page. The
-  // toast carries the refresh-only retry, which reloads Roll state without
-  // repeating the snooze.
+  // Retrying a failed refresh must never repeat the committed snooze.
   const retrySnoozeRefresh = snoozeMutation.retryRefresh
   const reportSnoozeRefreshFailed = useCallback((refreshError: unknown) => {
     showToast(
@@ -356,6 +354,9 @@ export default function RollPage() {
     refetchRollPool,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
+    onSeriesSnoozed: (id) => showToast('Series snoozed until tomorrow.', 'info', {
+      label: 'Undo', onClick: () => { void snooze.handleUnsnooze(id) },
+    }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
     reducedMotion,
@@ -543,8 +544,8 @@ export default function RollPage() {
     // Below `md` the page itself scrolls: a nested mobile scroll box would clip
     // the rating actions (#2919), so the bounded-height overflow starts at `md`.
     <div className="flex min-h-0 flex-1 flex-col md:h-[calc(100dvh-3rem)] md:overflow-y-auto">
-      <p className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">{winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}</p>
-      <RollHeader
+      <p className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">{rerollStageOpen ? 'Rolling…' : winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}</p>
+      {!manualReadOpen && <RollHeader
         currentDie={selectedDie}
         pool={pool}
         isRatingView={workspaceShown}
@@ -558,7 +559,7 @@ export default function RollPage() {
         onBackToQueue={handleBackToQueue}
         dieState={scopedDieState ?? null}
         filters={<RollTagFiltersBar />}
-      />
+      />}
 
       <ReadingModeLauncher />
 
@@ -675,7 +676,7 @@ export default function RollPage() {
                   </span>
                   Go to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
+                <RatingView pending={pendingSelection.selection} data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
               </div>
             ) : null}
 

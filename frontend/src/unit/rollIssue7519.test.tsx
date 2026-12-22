@@ -7,7 +7,7 @@
  * result must be hidden and inert, and right after B arrives every read and
  * action must target B's exact issue id — never A's.
  */
-import { act, fireEvent, render, renderHook, screen, waitFor } from '../test/renderWithQueryClient'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
@@ -260,22 +260,25 @@ describe('Roll Again result screen issue binding (#7519)', () => {
       () => expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Daredevil'),
       { timeout: SETTLE_TIMEOUT },
     )
-    await waitFor(() =>
-      expect(screen.getByTestId('rating-view-top')).toHaveTextContent('COMICVINE #21508'),
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
+    expect(await screen.findByRole('menuitem', { name: 'ComicVine #21508' })).toBeVisible()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     expect(offers).toBe(1)
 
     // Pick a rating on A so Save would be live if the old result stayed usable.
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.0' } })
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeEnabled())
 
-    // Roll Again: hold the offer so the old result is visible while pending.
+    // Roll Again: keep the offer pending while checking the old result's controls.
     fireEvent.click(screen.getByTestId('reroll-offer'))
     await waitFor(() => expect(offers).toBe(2))
 
     const rateStage = screen.getByTestId('roll-rate-stage')
     expect(rateStage).toHaveAttribute('hidden')
     expect(rateStage).toHaveAttribute('inert')
+    expect(within(rateStage).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.getByTestId('roll-winner-announcement')).toHaveTextContent('Rolling…')
     const save = screen.getByTestId('save-and-continue')
     expect(save).toBeInTheDocument()
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Daredevil')
@@ -301,18 +304,24 @@ describe('Roll Again result screen issue binding (#7519)', () => {
     expect(resultScreen).not.toHaveTextContent('COMICVINE #21508')
     expect(resultScreen).not.toHaveTextContent('Daredevil')
 
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
+    expect(screen.queryByRole('menuitem', { name: 'ComicVine #21508' })).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+
     // Once B's identity lands it replaces the loading state with B's id.
     await act(async () => {
       releaseIdentityB?.()
       await Promise.resolve()
     })
-    await waitFor(() =>
-      expect(screen.getByTestId('rating-view-top')).toHaveTextContent('COMICVINE #99003'),
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }))
+    expect(await screen.findByRole('menuitem', { name: 'ComicVine #99003' })).toBeVisible()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
 
-    // The new result starts unpicked (a fresh rating session) and Save only
-    // becomes usable after choosing a value; it then writes B's exact issue.
-    expect(screen.getByTestId('save-and-continue')).toBeDisabled()
+    // The new result starts a fresh rating session at the prediction floor
+    // (#7751): Save is already usable, but nothing has been written yet.
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
+    expect(screen.getByTestId('save-and-continue')).toBeEnabled()
+    expect(rateWrites).toEqual([])
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.0' } })
     await waitFor(() => expect(screen.getByTestId('save-and-continue')).toBeEnabled())
     fireEvent.click(screen.getByTestId('save-and-continue'))

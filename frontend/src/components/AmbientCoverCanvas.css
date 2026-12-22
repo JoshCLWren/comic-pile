@@ -50,6 +50,19 @@
     );
 }
 
+/* On Roll, the wall recedes immediately behind the die. Fade the blur and
+   wash together so the surrounding covers stay crisp. The scrim is inside
+   the artwork canvas, never above the die, captions, or controls. */
+.roll-stage .ambient-cover-canvas__scrim {
+  background: color-mix(in srgb, var(--theme-bg-page) 78%, transparent);
+  backdrop-filter: blur(2px);
+  mask-image: radial-gradient(
+    ellipse calc(var(--roll-hero-size) * 0.72) calc(var(--roll-hero-size) * 0.66) at 50% 42%,
+    black 34%,
+    transparent 100%
+  );
+}
+
 @keyframes ambient-tile-enter {
   from { opacity: 0; }
   to { opacity: 1; }

@@ -327,8 +327,12 @@ async fn a_writer_committing_during_the_backfill_supersedes_it() {
         })
         .collect();
     migrations.sort_by_key(|(version, _, _)| *version);
+    // This test owns the backfill and the drop that depends on it. Later
+    // migrations are unrelated, so bound the set here instead of asserting
+    // against whatever the current tail happens to be.
     let all: Vec<Migration> = migrations
         .iter()
+        .filter(|(version, _, _)| *version <= DROP_SESSIONS)
         .map(|(_, name, sql)| Migration::unapplied(name, sql).unwrap())
         .collect();
     // The run below stops at the dependent session-storage drop so the applied

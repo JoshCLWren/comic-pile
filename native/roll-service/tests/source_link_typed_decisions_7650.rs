@@ -20,7 +20,7 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 const MIGRATION: &str =
-    include_str!("../../migrate/migrations/U1797817226__source_link_typed_decisions.sql");
+    include_str!("../../migrate/migrations/U1797943779__source_link_typed_decisions.sql");
 
 struct Fixture {
     state: Arc<AppState>,
