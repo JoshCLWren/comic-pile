@@ -35,6 +35,7 @@ class NoopIntersectionObserver {
 }
 
 let transport: ReadingListTransport
+let pageHoldsNextPage = true
 let servedRemoved: ThreadListItem[] = []
 let servedExcludedCount = 0
 
@@ -74,8 +75,15 @@ function collectionCalls(collection: 'completed' | 'excluded') {
   )
 }
 
+function queueCalls() {
+  return transport.ledger.requests().filter(
+    (r) => r.method === 'GET' && r.path === '/api/v2/threads' && r.query.collection?.[0] === undefined,
+  )
+}
+
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
+  pageHoldsNextPage = true
   servedRemoved = []
   servedExcludedCount = 0
   const handlers: HandlerMap = {
@@ -86,7 +94,7 @@ beforeEach(() => {
           data: {
             threads: [sagaThread()],
             // More active series remain, so the shelves are not needed yet.
-            next_page_token: 'next-page',
+            next_page_token: pageHoldsNextPage ? 'next-page' : null,
             total_count: 2,
             active_count: 2,
             filtered_count: 2,
@@ -148,6 +156,34 @@ it('hides the Removed jump at 0 without reading the removed shelf', async () => 
   await waitFor(() => expect(transport.ledger.requests().some((r) => r.path === '/api/v2/threads')).toBe(true))
   expect(screen.queryByTestId('queue-removed-jump')).not.toBeInTheDocument()
   expect(collectionCalls('excluded')).toHaveLength(0)
+})
+
+it('reads one active page on open and loads each shelf only after the cursor is exhausted', async () => {
+  // A single bounded page exhausts the active cursor. The first list read is
+  // still only the active Queue; the finished and removed shelves follow it,
+  // once each, never as a parallel three-read burst on open (#7620).
+  pageHoldsNextPage = false
+  renderQueue()
+
+  expect(await screen.findByText('Saga')).toBeInTheDocument()
+  await waitFor(() => expect(collectionCalls('completed')).toHaveLength(1))
+  await waitFor(() => expect(collectionCalls('excluded')).toHaveLength(1))
+  expect(queueCalls()).toHaveLength(1)
+  expect(collectionCalls('completed')).toHaveLength(1)
+  expect(collectionCalls('excluded')).toHaveLength(1)
+
+  const requests = transport.ledger.requests()
+  const firstThreadRead = (collection: 'completed' | 'excluded' | undefined) =>
+    requests.findIndex(
+      (r) =>
+        r.method === 'GET' &&
+        r.path === '/api/v2/threads' &&
+        r.query.collection?.[0] === collection,
+    )
+  const activeIndex = firstThreadRead(undefined)
+  expect(activeIndex).toBeGreaterThanOrEqual(0)
+  expect(firstThreadRead('completed')).toBeGreaterThan(activeIndex)
+  expect(firstThreadRead('excluded')).toBeGreaterThan(activeIndex)
 })
 
 it('reads each shelf once when a search needs their rows', async () => {

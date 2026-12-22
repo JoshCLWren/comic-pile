@@ -22,5 +22,5 @@ else
         echo "Set CBL_INGEST_DATABASE_URL or MIGRATE_DATABASE_URL using the trusted runner." >&2
         exit 2
     fi
-    psql "$url" -X --set=ON_ERROR_STOP=1 --single-transaction --file="$tmp"
+    PGAPPNAME="comicpile-sync-cbl-catalog" psql "$url" -X --set=ON_ERROR_STOP=1 --single-transaction --file="$tmp"
 fi

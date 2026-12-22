@@ -80,6 +80,7 @@ declare module 'three' {
 
   export class PerspectiveCamera {
     constructor(fov: number, aspect: number, near: number, far: number)
+    fov: number
     position: Vector3
     aspect: number
     matrixWorldInverse: { elements: number[] }
