@@ -130,7 +130,7 @@ function setRating(value: string) {
   // value/dataset, which the HTMLElement returned by the query does not have.
   const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
   // #7506: an empty rating renders the range at its keyboard seed
-  // (RATING_THRESHOLD = 4.0), and React's value tracker drops a change to the
+  // (default liked threshold = 4.0), and React's value tracker drops a change to the
   // value it already rendered. Step off the seed first so a reader pick of the
   // seeded value still registers; Save then enables for the picked value.
   if (slider.dataset.empty === 'true' && slider.value === value) {
@@ -360,7 +360,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('manual-rating-workspace')).toContainElement(screen.getByTestId('direct-read-issue-panel'))
-    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
     enterPendingRating()
     await waitRating()
     setRating('5')
@@ -551,7 +551,7 @@ describe('RollPage parent handlers', () => {
     await user.click(screen.getByRole('button', { name: 'Open issue card' }))
     await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('manual-rating-workspace')).toHaveTextContent('Saga')
-    await user.click(screen.getByRole('button', { name: 'Cancel reading' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.queryByTestId('manual-rating-workspace')).not.toBeInTheDocument()
     expect(screen.getByTestId('comic-header-title')).toHaveTextContent('Pending Comic')
     expect(offers()).toEqual([])
@@ -811,7 +811,7 @@ describe('RollPage parent handlers', () => {
     expect(transport.calls('POST /api/v2/roll/offer')).toEqual([])
     // The manual workspace carries its own manual save, never an automatic
     // rating write: no rate PATCH has run.
-    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read & save')
+    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read and save')
     expect(rateCalls()).toEqual([])
   })
 
@@ -1021,7 +1021,7 @@ describe('RollPage parent handlers', () => {
     await user.click(await screen.findByRole('button', { name: 'Read in the reader' }))
     expect(screen.getByTestId('direct-read-issue-panel')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /start tracking/i })).not.toBeInTheDocument()
-    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read & save')
+    expect(screen.getByTestId('save-and-continue')).toHaveTextContent('Mark read and save')
     expect(offers()).toEqual([])
     expect(rateCalls()).toEqual([])
   })
