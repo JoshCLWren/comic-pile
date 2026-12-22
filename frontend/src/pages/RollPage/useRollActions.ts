@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { NavigateFunction } from 'react-router-dom'
-import type { RollResponse } from '../../types'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
@@ -21,12 +20,12 @@ import {
   resolveCommittedRerollLanding,
   resolveRollLandingSequence,
   snapshotRollFaces,
-  type RollFaceSnapshot,
   type RollLandingStep,
 } from './rollSpin'
 import {
   ROLL_ACTION_ANNOUNCE_MS,
   ROLL_SETTLE_TIMEOUT_MS,
+  type PendingRollSequence,
   type RollLandingAnnouncement,
 } from './rollLandingTypes'
 
@@ -54,7 +53,7 @@ interface UseRollActionsParams {
    * visible recovery surface (a toast with a refresh-only retry).
    */
   onSnoozeRefreshFailed?: (refreshError: unknown) => void
-  /** Read the exact displayed mapping at command time (never re-read later). */
+  /** Read the exact displayed mapping at command time, or when a loading pool first becomes available. */
   getFaceArt?: () => readonly DiceFaceArt[] | null
   getDieSides?: () => number
   reducedMotion?: boolean
@@ -126,19 +125,6 @@ export function useRollActions({
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
 
-  /**
-   * The authoritative landing sequence of the in-flight offer (#6791/#6793).
-   * `token` addresses the current step; `stepIndex` walks the commanded faces.
-   * The guard stays held across the entire animation, so a second activation
-   * can never issue another offer or interrupt the sequence.
-   */
-  interface PendingRollSequence {
-    token: number
-    steps: RollLandingStep[]
-    stepIndex: number
-    response: RollResponse
-    snapshot: RollFaceSnapshot
-  }
   const sequenceRef = useRef<PendingRollSequence | null>(null)
 
   const clearSettleTimeout = useCallback(() => {
@@ -385,7 +371,20 @@ export function useRollActions({
         ? { faceArt: getFaceArt(), sides: response.die_size }
         : idlePresentation
       if (isReroll) setRerollPresentation(presentation)
-      const snapshot = snapshotRollFaces(presentation.faceArt, presentation.sides)
+      let snapshot = snapshotRollFaces(presentation.faceArt, presentation.sides)
+      if (!isReroll && snapshot.faces.every(face => face.state === 'unused')) {
+        // A tappable loading die has no identities to freeze (#7749).
+        snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
+        if (snapshot.faces.every(face => face.state === 'unused') && response.thread_id > 0 && response.issue_id != null) {
+          pendingSelection?.seedFromOffer(response)
+          setIsRolling(false)
+          launchRef.current = null
+          setLaunch(null)
+          void enterRatingView(response.thread_id, response.result, response)
+          requestAnimationFrame(() => refreshPool?.())
+          return
+        }
+      }
       const sequence = (isReroll
         ? resolveRollLandingSequence(snapshot, response)
             ?? resolveCommittedRerollLanding(snapshot, response)

@@ -353,3 +353,50 @@ async fn status_has_no_last_run_before_the_first_recorded_cron() {
     .expect("get sync status");
     assert!(status.last_run.is_none());
 }
+
+#[tokio::test]
+async fn neither_successful_cron_path_returns_2xx_when_its_record_cannot_be_saved() {
+    let _guard = DB_LOCK.lock().await;
+    let state = test_state().await;
+    crate::test_support::reset(&state).await;
+
+    // Shadow just the run journal on both connections of this test's pool.
+    // Other requests, tests and the real journal never see this constraint.
+    let first = crate::db::checkout(&state).await.expect("first connection");
+    let second = crate::db::checkout(&state).await.expect("second connection");
+    for connection in [&first, &second] {
+        connection
+            .batch_execute(
+                "CREATE TEMP TABLE release_sync_runs
+                 (LIKE public.release_sync_runs INCLUDING DEFAULTS, CHECK (false))",
+            )
+            .await
+            .expect("reject inserts to the session-local journal");
+    }
+    drop((first, second));
+
+    let headers = cron_headers(RUN_SECRET);
+    let invoke =
+        || run_scheduled_release_sync(&state, &headers, Some(RUN_SECRET), CRON_MAX_DURATION);
+    let error = invoke().await.expect_err("unrecorded completed run");
+    assert_eq!(
+        error.into_response().status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+
+    let mut holder = crate::db::checkout(&state).await.expect("lock holder");
+    let transaction = holder.transaction().await.expect("lock transaction");
+    transaction
+        .query_one(
+            "SELECT pg_advisory_xact_lock($1)",
+            &[&RELEASE_SYNC_CRON_LOCK_KEY],
+        )
+        .await
+        .expect("hold cron lock");
+    let error = invoke().await.expect_err("unrecorded already-running result");
+    assert_eq!(
+        error.into_response().status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    transaction.rollback().await.expect("release lock");
+}

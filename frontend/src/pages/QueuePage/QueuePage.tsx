@@ -129,6 +129,7 @@ export default function QueuePage() {
   const { renderThreadCard, boundaryError, retryBoundaries } = useQueueThreadCards({
     actions,
     activeThreads,
+    activeQueueCount: authoritativeActiveCount,
     modals,
     rollState: rollPendingSync.rollState,
     sortBy,
