@@ -4,18 +4,6 @@ import type { NumberNormals } from './diceComicAtlas'
 export type FaceRotation = { x: number; y: number; z: number }
 export type ProjectedOffset = { x: number; y: number }
 
-/**
- * Members three.js r170 provides at runtime but the repository's minimal THREE
- * declarations omit. They describe the real objects; no behavior is added.
- */
-interface WorldMatrixMesh extends THREE.Mesh {
-  updateWorldMatrix(updateParents: boolean, updateChildren: boolean): void
-}
-
-interface ProjectableVector extends THREE.Vector3 {
-  applyMatrix4(matrix: { elements: number[] }): THREE.Vector3
-}
-
 export function lerp(start: number, end: number, alpha: number): number {
   return start + (end - start) * alpha;
 }
@@ -85,54 +73,5 @@ export function getProjectedCenterOffsetPx(
     };
   } catch {
     return { x: 0, y: 0 };
-  }
-}
-
-/**
- * Screen-space offset that centres the projected *solid* (its real vertices),
- * not the world-axis box around it. The axis box is a loose proxy while the die
- * rotates: its corners swing far outside the silhouette. Used by the idle
- * framing so a short phone canvas keeps the die off its edges (#6045).
- */
-export function getProjectedSolidOffsetPx(
-  mesh: THREE.Mesh,
-  camera: THREE.PerspectiveCamera,
-  width: number,
-  height: number,
-): ProjectedOffset {
-  try {
-    const position = mesh.geometry?.getAttribute('position')
-    if (!position || position.count === 0) return { x: 0, y: 0 }
-    // SAFETY: three.js Mesh always implements updateWorldMatrix; the local THREE
-    // declarations omit it, so this narrows to the real r170 surface.
-    const worldMesh = mesh as WorldMatrixMesh
-    worldMesh.updateWorldMatrix(true, false)
-    // SAFETY: three.js Vector3 always implements applyMatrix4; the local THREE
-    // declarations omit it, so this narrows to the real r170 surface.
-    const vertex = new THREE.Vector3() as ProjectableVector
-    let minX = Infinity
-    let maxX = -Infinity
-    let minY = Infinity
-    let maxY = -Infinity
-    for (let index = 0; index < position.count; index += 1) {
-      vertex
-        .set(position.getX(index), position.getY(index), position.getZ(index))
-        .applyMatrix4(mesh.matrixWorld)
-        .project(camera)
-      if (!Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) continue
-      minX = Math.min(minX, vertex.x)
-      maxX = Math.max(maxX, vertex.x)
-      minY = Math.min(minY, vertex.y)
-      maxY = Math.max(maxY, vertex.y)
-    }
-    if (maxX < minX || maxY < minY) return { x: 0, y: 0 }
-
-    const maxOffset = Math.min(width, height) * 0.18
-    return {
-      x: THREE.MathUtils.clamp(-((minX + maxX) * 0.5) * (width * 0.5), -maxOffset, maxOffset),
-      y: THREE.MathUtils.clamp((minY + maxY) * 0.5 * (height * 0.5), -maxOffset, maxOffset),
-    }
-  } catch {
-    return { x: 0, y: 0 }
   }
 }
