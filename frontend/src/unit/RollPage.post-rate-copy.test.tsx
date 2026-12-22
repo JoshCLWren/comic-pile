@@ -196,9 +196,9 @@ describe('RollPage post-rate copy prompt', () => {
     // ComicIssueRatingSlider as an <input>; the assertion exposes the input's
     // value/dataset, which the HTMLElement returned by the query does not have.
     const slider = screen.getByLabelText('Rating from 0.5 to 5.0 in steps of 0.5') as HTMLInputElement
-    // An empty slider (manual surfaces) seeds the range at the liked
-    // threshold, so React ignores a change to the value it already rendered.
-    // Nudge off the seed first, exactly as moving the thumb would.
+    // #7506: the empty rating seeds the range at default liked threshold (4.0), so
+    // React ignores a change to the value it already rendered. Nudge off the
+    // seed before picking it, exactly as moving the thumb would.
     if (slider.dataset.empty === 'true' && slider.value === value) {
       fireEvent.change(slider, { target: { value: value === '0.5' ? '1' : '0.5' } })
     }
