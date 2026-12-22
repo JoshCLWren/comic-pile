@@ -164,7 +164,6 @@ export default function RollPage() {
   // The Rate background upgrades to the provider's original only after it has
   // decoded; the already-loaded medium cover stays visible until then (#6638).
   const ratingFullArtUrl = coverUrlForDisplay(ratingArtUrl, 'full')
-
   // The committed pool is the single projection the board, gallery, header
   // count and pending-session hydration read (#6029). It never mixes a read
   // fetched before the latest committed write with a newer one.
@@ -190,7 +189,6 @@ export default function RollPage() {
   const retryPoolRefresh = useCallback(() => {
     void refetchRollPool()
   }, [refetchRollPool])
-
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
   // Pool reason and last_read come from scoped resources.
