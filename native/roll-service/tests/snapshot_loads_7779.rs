@@ -25,8 +25,8 @@ async fn roll_eligible_ids_records_stable_snapshot_loads_and_bytes() {
     assert_eq!(second.status, StatusCode::OK, "{:?}", second.body);
 
     eprintln!(
-        "#7779 GET roll eligible ids: loads={} bytes={} elapsed={:?} (second request {:?})",
-        first.snapshot.loads, first.snapshot.bytes, first.elapsed, second.elapsed
+        "#7779 GET roll eligible ids: loads={} bytes={}",
+        first.snapshot.loads, first.snapshot.bytes
     );
     assert!(
         first.snapshot.loads > 0,
