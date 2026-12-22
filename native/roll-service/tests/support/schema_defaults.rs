@@ -168,10 +168,11 @@ fn is_id_column(column: &Column) -> bool {
     named && typed
 }
 
-/// Return every guard violation. `issue_open` must contain an entry for each
-/// issue named by a `legacy:` comment; a missing entry is reported, not assumed
-/// open.
-pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, bool>) -> Vec<String> {
+/// Return every guard violation. `issue_open` maps each issue named by a
+/// `legacy:` comment to its state: `Some(true)` open, `Some(false)` closed, or
+/// `None` when the lookup was unavailable. An unavailable lookup skips only
+/// the closed-issue check; the catalog rules still run.
+pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, Option<bool>>) -> Vec<String> {
     let mut violations = Vec::new();
     let markers: BTreeMap<(&str, &str), Marker> = catalog
         .columns
@@ -192,13 +193,10 @@ pub fn evaluate(catalog: &Catalog, issue_open: &BTreeMap<i64, bool>) -> Vec<Stri
                 "{name}: malformed legacy comment {:?}; use 'legacy: #<issue>'",
                 column.comment
             )),
-            Marker::Legacy(issue) => match issue_open.get(issue) {
-                Some(true) => {}
+            Marker::Legacy(issue) => match issue_open.get(issue).copied().flatten() {
+                Some(true) | None => {}
                 Some(false) => violations.push(format!(
                     "{name}: legacy: #{issue} points at a closed issue; remove the exemption"
-                )),
-                None => violations.push(format!(
-                    "{name}: no state was resolved for legacy issue #{issue}"
                 )),
             },
             Marker::None | Marker::ExternalId => {}

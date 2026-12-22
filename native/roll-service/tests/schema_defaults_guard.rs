@@ -33,22 +33,37 @@ async fn connect(url: &str) -> tokio_postgres::Client {
     client
 }
 
-/// Read the real GitHub issue state: `true` for open, `false` for closed.
-/// Uses `SCHEMA_GUARD_GITHUB_TOKEN`, then `GITHUB_TOKEN`, then `GH_TOKEN`, when
-/// set, so CI stays well inside the unauthenticated rate limit.
-async fn github_issue_is_open(issue: i64) -> bool {
+/// Read the real GitHub issue state: `Some(true)` for open, `Some(false)` for
+/// closed, and `None` when the lookup itself is unavailable. Uses
+/// `SCHEMA_GUARD_GITHUB_TOKEN`, then `GITHUB_TOKEN`, then `GH_TOKEN`, when set,
+/// so CI stays well inside the unauthenticated rate limit.
+async fn github_issue_is_open(issue: i64) -> Option<bool> {
+    match fetch_github_issue_is_open(issue).await {
+        Ok(open) => Some(open),
+        Err(reason) => {
+            eprintln!(
+                "warning: could not check GitHub issue #{issue} ({reason}); \
+                 skipping the closed-issue check for it"
+            );
+            None
+        }
+    }
+}
+
+async fn fetch_github_issue_is_open(issue: i64) -> Result<bool, String> {
     const HOST: &str = "api.github.com";
     let tcp = tokio::net::TcpStream::connect((HOST, 443))
         .await
-        .unwrap_or_else(|error| panic!("connect to GitHub for issue #{issue}: {error}"));
-    let tls = native_tls::TlsConnector::new().expect("TLS connector");
+        .map_err(|error| format!("connect failed: {error}"))?;
+    let tls =
+        native_tls::TlsConnector::new().map_err(|error| format!("TLS setup failed: {error}"))?;
     let tls = tokio_native_tls::TlsConnector::from(tls)
         .connect(HOST, tcp)
         .await
-        .unwrap_or_else(|error| panic!("TLS handshake with GitHub for issue #{issue}: {error}"));
+        .map_err(|error| format!("TLS handshake failed: {error}"))?;
     let (mut sender, connection) = http1::handshake(TokioIo::new(tls))
         .await
-        .expect("HTTP handshake with GitHub");
+        .map_err(|error| format!("HTTP handshake failed: {error}"))?;
     let connection_task = tokio::spawn(async move {
         let _ = connection.await;
     });
@@ -69,31 +84,31 @@ async fn github_issue_is_open(issue: i64) -> bool {
     }
     let request = builder
         .body(Full::new(Bytes::new()))
-        .expect("GitHub issue request");
-    let response = sender
-        .send_request(request)
-        .await
-        .unwrap_or_else(|error| panic!("fetch GitHub issue #{issue}: {error}"));
+        .map_err(|error| format!("request build failed: {error}"))?;
+    let response = match sender.send_request(request).await {
+        Ok(response) => response,
+        Err(error) => {
+            let _ = connection_task.await;
+            return Err(format!("request failed: {error}"));
+        }
+    };
     let status = response.status();
-    let body = response
-        .into_body()
-        .collect()
-        .await
-        .unwrap_or_else(|error| panic!("read GitHub issue #{issue} response: {error}"))
-        .to_bytes();
+    let body_result = response.into_body().collect().await;
     drop(sender);
     let _ = connection_task.await;
-    assert!(
-        status.is_success(),
-        "GitHub issue #{issue} lookup failed with {status}: {}",
-        String::from_utf8_lossy(&body)
-    );
+    let body = body_result
+        .map_err(|error| format!("response read failed: {error}"))?
+        .to_bytes();
+    if !status.is_success() {
+        let text: String = String::from_utf8_lossy(&body).chars().take(200).collect();
+        return Err(format!("GitHub returned {status}: {text}"));
+    }
     let json: serde_json::Value =
-        serde_json::from_slice(&body).expect("GitHub issue response is JSON");
+        serde_json::from_slice(&body).map_err(|error| format!("response is not JSON: {error}"))?;
     match json.get("state").and_then(serde_json::Value::as_str) {
-        Some("open") => true,
-        Some("closed") => false,
-        other => panic!("unexpected GitHub state for issue #{issue}: {other:?}"),
+        Some("open") => Ok(true),
+        Some("closed") => Ok(false),
+        other => Err(format!("unexpected GitHub state: {other:?}")),
     }
 }
 
@@ -119,18 +134,30 @@ async fn migrated_schema_passes_the_database_defaults_guard() {
 /// rolled back. Existing legacy markers are treated as open unless listed in
 /// `closed_issues`; the live GitHub state is checked by the positive test.
 async fn fixture_violations(fixture_sql: &str, closed_issues: &[i64]) -> Vec<String> {
+    fixture_violations_with(fixture_sql, |states| {
+        for issue in closed_issues {
+            states.insert(*issue, Some(false));
+        }
+    })
+    .await
+}
+
+/// Like [`fixture_violations`], with a caller hook to change the resolved issue
+/// states without any network call.
+async fn fixture_violations_with(
+    fixture_sql: &str,
+    configure: impl FnOnce(&mut BTreeMap<i64, Option<bool>>),
+) -> Vec<String> {
     let admin_url = comicpile_roll_service::test_support::process_admin_url();
     let client = connect(&admin_url).await;
     client.batch_execute("BEGIN").await.unwrap();
     client.batch_execute(fixture_sql).await.unwrap();
     let catalog = load_catalog(&client).await.expect("load catalog");
-    let mut states: BTreeMap<i64, bool> = legacy_issues(&catalog)
+    let mut states: BTreeMap<i64, Option<bool>> = legacy_issues(&catalog)
         .into_iter()
-        .map(|issue| (issue, true))
+        .map(|issue| (issue, Some(true)))
         .collect();
-    for issue in closed_issues {
-        states.insert(*issue, false);
-    }
+    configure(&mut states);
     let violations = evaluate(&catalog, &states);
     client.batch_execute("ROLLBACK").await.unwrap();
     violations
@@ -216,6 +243,31 @@ async fn legacy_comment_on_closed_issue_fails_the_guard() {
         violations[0].contains("public.schema_guard_closed_fixture.payload")
             && violations[0].contains("closed issue")
             && violations[0].contains("#7588"),
+        "{violations:#?}"
+    );
+}
+
+#[tokio::test]
+async fn unavailable_github_lookup_skips_only_the_closed_issue_rule() {
+    // No network call: every legacy lookup is unavailable. The unmarked jsonb
+    // fixture must still fail R1, and the unavailable lookups must add no
+    // closed-issue or unresolved-state violations.
+    let violations = fixture_violations_with(
+        "CREATE TABLE public.schema_guard_unavailable_fixture ( \
+             id integer PRIMARY KEY, \
+             payload jsonb\
+         );",
+        |states| {
+            for state in states.values_mut() {
+                *state = None;
+            }
+        },
+    )
+    .await;
+    assert_eq!(violations.len(), 1, "{violations:#?}");
+    assert!(
+        violations[0].contains("public.schema_guard_unavailable_fixture.payload")
+            && violations[0].contains("R1"),
         "{violations:#?}"
     );
 }

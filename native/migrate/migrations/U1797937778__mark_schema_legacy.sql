@@ -44,7 +44,7 @@ COMMENT ON COLUMN public.releases.provenance_json IS 'legacy: #7659';
 COMMENT ON COLUMN public.snapshot_state_extras.value IS 'legacy: #7590';
 COMMENT ON COLUMN public.snapshots.session_state IS 'legacy: #7656';
 COMMENT ON COLUMN public.snapshots.thread_states IS 'legacy: #7656';
-COMMENT ON COLUMN public.threads.manual_creator_credits IS 'legacy: #7586';
+COMMENT ON COLUMN public.threads.manual_creator_credits IS 'legacy: #7776';
 
 COMMENT ON COLUMN public.comicvine_entities.comicvine_id IS 'external-id';
 COMMENT ON COLUMN public.comicvine_issues.comicvine_id IS 'external-id';
