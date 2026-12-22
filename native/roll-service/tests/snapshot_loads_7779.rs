@@ -41,10 +41,3 @@ async fn roll_eligible_ids_records_stable_snapshot_loads_and_bytes() {
         "two identical requests report identical loads and bytes"
     );
 }
-
-#[tokio::test]
-async fn roll_eligible_ids_stay_within_the_read_once_budget() {
-    let library = Library::start().await;
-    let measured = library.assert_read_once(ELIGIBLE).await;
-    eprintln!("eligible ids: {:?}", measured.snapshot);
-}

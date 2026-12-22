@@ -20,7 +20,9 @@ import {
   cblSourceScope,
 } from '../utils/cblSourceCatalog'
 import { isObject, isString, type JsonRecord } from '../utils/runtimeChecks'
-import { CBL_SOURCE_PAGE_SIZE, nextCblSourcePageParam } from '../utils/cblSourcePaging'
+
+/** One bounded page of source occurrences. */
+const PAGE_SIZE = 200
 
 interface CblSourceDetailPanelProps {
   /** CBL source list ID taken from the `list` query parameter. */
@@ -86,11 +88,16 @@ export function CblSourceDetailPanel({
     ? { path: backHref, label: backLabel ?? 'CBL results' }
     : routerBack
   const detailQuery = useInfiniteCollection<CBLSourceEntryDetail, CBLSourceListDetail, number>({
-    queryKey: queryKeys.cblSources.detail(listId, CBL_SOURCE_PAGE_SIZE),
+    queryKey: queryKeys.cblSources.detail(listId, PAGE_SIZE),
     queryFn: ({ pageParam }) =>
-      cblSourcesApi.detail(listId, { offset: pageParam, limit: CBL_SOURCE_PAGE_SIZE }),
+      cblSourcesApi.detail(listId, { offset: pageParam, limit: PAGE_SIZE }),
     initialPageParam: 0,
-    getNextPageParam: nextCblSourcePageParam,
+    getNextPageParam: (lastPage) => {
+      // `entries_offset` is an inclusive position bound now, not a row count.
+      // The next page starts after the last served unique position.
+      const last = lastPage.entries.at(-1)
+      return last && lastPage.entries.length >= PAGE_SIZE ? last.position + 1 : undefined
+    },
     selectPage: (page) => page.entries,
   })
 

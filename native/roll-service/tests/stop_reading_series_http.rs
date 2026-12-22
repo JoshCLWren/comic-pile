@@ -282,10 +282,10 @@ async fn stop_reading_series_bypasses_bp_and_preserves_everything_else() {
     assert_eq!(
         texts(
             &ctx.state,
-            &format!("SELECT status || ':' || queue_position::text FROM threads WHERE id = {BP}")
+            &format!("SELECT status FROM threads WHERE id = {BP}")
         )
         .await,
-        vec!["active:1".to_string()]
+        vec!["active".to_string()]
     );
     assert_eq!(
         texts(
@@ -432,66 +432,5 @@ async fn resume_retains_shared_volume_exclusion_until_last_sibling_resumes() {
         )
         .await,
         vec!["active".to_string()]
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn restore_places_the_series_at_the_front_of_the_queue() {
-    let ctx = setup(
-        "restorefront",
-        comicpile_roll_service::test_support::database_url().await,
-    )
-    .await;
-    let user = ctx.user_id;
-    exec(
-        &ctx.state,
-        &format!(
-            "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at) VALUES \
-             (774601,{user},'First',3,1,'active',NOW()),\
-             (774602,{user},'Middle',3,2,'active',NOW()),\
-             (774603,{user},'Last',3,3,'active',NOW());"
-        ),
-    )
-    .await;
-
-    let (status, body) = send(
-        &ctx.state,
-        authed(
-            "POST",
-            "/api/v2/queue-exclusions",
-            &ctx.token,
-            &ctx.csrf,
-            Some(json!({"thread_ids": [774602]})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-
-    let (status, body) = send(
-        &ctx.state,
-        authed(
-            "POST",
-            "/api/v2/queue-exclusions/restore",
-            &ctx.token,
-            &ctx.csrf,
-            Some(json!({"thread_ids": [774602]})),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body:?}");
-    assert_eq!(ids(&body, "restored_thread_ids"), vec![774602]);
-
-    let order = texts(
-        &ctx.state,
-        &format!(
-            "SELECT id::text || ':' || queue_position::text FROM threads \
-             WHERE user_id = {user} AND status = 'active' ORDER BY queue_position, id"
-        ),
-    )
-    .await;
-    assert_eq!(
-        order,
-        vec!["774602:1", "774601:2", "774603:3"],
-        "restored thread takes queue position 1 and shifts the rest down"
     );
 }

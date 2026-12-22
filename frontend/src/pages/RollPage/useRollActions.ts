@@ -16,11 +16,10 @@ import {
   diceSpecialFaceTargetLabel,
 } from '../../components/diceSpecialFaces'
 import {
-  getRollSettleIdentity, passedComicLabel,
+  getRollSettleIdentity,
   resolveCommittedRerollLanding,
   resolveRollLandingSequence,
   snapshotRollFaces,
-  withoutSnoozedSeries,
   type RollLandingStep,
 } from './rollSpin'
 import {
@@ -50,7 +49,7 @@ interface UseRollActionsParams {
   ) => Promise<void>
   /** The sheet has closed; the page offers a refresh-only retry. */
   onSnoozeRefreshFailed?: (refreshError: unknown) => void
-  onSeriesSnoozed?: (threadId: number, comic: string) => void
+  onSeriesSnoozed?: (threadId: number) => void
   /** Read the exact displayed mapping at command time, or when a loading pool first becomes available. */
   getFaceArt?: () => readonly DiceFaceArt[] | null
   getDieSides?: () => number
@@ -124,7 +123,7 @@ export function useRollActions({
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
 
-  const sequenceRef = useRef<(PendingRollSequence & { passedComic: string }) | null>(null)
+  const sequenceRef = useRef<PendingRollSequence | null>(null)
 
   const clearSettleTimeout = useCallback(() => {
     if (settleTimeoutRef.current) {
@@ -278,7 +277,7 @@ export function useRollActions({
     // so the next mount reads the committed die (#7387).
     clearRerollPresentation()
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
-    if (seq.response.snoozed_thread_id != null) onSeriesSnoozed?.(seq.response.snoozed_thread_id, seq.passedComic)
+    if (seq.response.snoozed_thread_id != null) onSeriesSnoozed?.(seq.response.snoozed_thread_id)
     requestAnimationFrame(() => refreshPool?.()) // One pool read once the result renders (#7511).
   }
 
@@ -347,7 +346,6 @@ export function useRollActions({
     clearSequence()
     // Reroll steps the die; only a plain Roll uses the pre-command mapping (#7387).
     const idlePresentation = { faceArt: getFaceArt(), sides: getDieSides() }
-    const passedComic = passedComicLabel(idlePresentation.faceArt, passedThreadId, state.activeRatingThread)
     const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
     launchRef.current = drawLaunch
     setLaunch(drawLaunch)
@@ -369,7 +367,7 @@ export function useRollActions({
         : await rerollMutation.mutate(passedThreadId)
       // Rebuild from the committed die, never the old mapping (#7387).
       const presentation = isReroll
-        ? { faceArt: withoutSnoozedSeries(getFaceArt(), response.snoozed_thread_id), sides: response.die_size }
+        ? { faceArt: getFaceArt(), sides: response.die_size }
         : idlePresentation
       if (isReroll) setRerollPresentation(presentation)
       let snapshot = snapshotRollFaces(presentation.faceArt, presentation.sides)
@@ -401,7 +399,7 @@ export function useRollActions({
       pendingSelection?.seedFromOffer(response)
       // Play the same authoritative sequence for Roll and Roll Again. Each
       // landing uses the captured mapping and never makes another offer call.
-      sequenceRef.current = { token: 0, steps: sequence.steps, stepIndex: 0, response, snapshot, passedComic }
+      sequenceRef.current = { token: 0, steps: sequence.steps, stepIndex: 0, response, snapshot }
       commandStep(sequenceRef.current, 0)
     } catch (error: unknown) {
       const status = getApiErrorStatus(error)
