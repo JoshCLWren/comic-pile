@@ -246,6 +246,10 @@ pub(crate) async fn restore_locked_excluded_ids(
 /// provenance group is created when anything was excluded. With `source`
 /// omitted, this is a direct per-thread removal: every id must be owned and
 /// valid before the write, and no provenance group is invented.
+///
+/// The `ord` column in `restore_locked_excluded_ids` ranks only active-bound
+/// rows so an active restored series always lands at position 1 after
+/// renormalization, even when completed candidates exist.
 #[utoipa::path(
     post,
     path = "/api/v2/queue-exclusions",
