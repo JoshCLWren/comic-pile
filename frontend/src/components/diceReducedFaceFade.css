@@ -1,0 +1,17 @@
+/* Accessibility: present the two stationary poses, never a simulated throw. */
+@media (prefers-reduced-motion: reduce) {
+  .dice-face-before {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    animation: reduced-die-disappear 200ms linear both;
+  }
+  .dice-3d:has(> .dice-face-before) > canvas,
+  .dice-3d:has(> .dice-face-before) > .dice-art-layer,
+  .roll-rate-stage:not([hidden]) {
+    animation: reduced-die-appear 200ms linear both;
+  }
+}
+@keyframes reduced-die-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes reduced-die-disappear { from { opacity: 1; } to { opacity: 0; } }
