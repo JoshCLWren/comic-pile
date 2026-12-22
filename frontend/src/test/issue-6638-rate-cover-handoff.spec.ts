@@ -393,7 +393,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
 
     const sheet = page.getByTestId('roll-candidate-actions-modal')
     await expect(sheet).toBeVisible()
-    await sheet.getByRole('button', { name: 'Read in the reader' }).click()
+    await sheet.getByRole('button', { name: 'Read now' }).click()
     const panel = page.getByTestId('direct-read-issue-panel')
     await expect(panel).toBeVisible()
     await expect(page.getByTestId('roll-workspace').getByTestId('rating-pillars-grid')).toBeVisible()
