@@ -203,49 +203,19 @@ async fn release_list_duplicate_subscriptions_keep_one_list_and_preserve_detache
     // V3 links every row through its plan, the Reading List ownership
     // migration keeps the enabled, most recently updated row on the list and
     // detaches the duplicates, then final storage retirement removes detached
-    // legacy-only rows and the legacy plan_id column.
-    let rows = client
-        .query(
-            "SELECT id, custom_cbl_list_id, enabled \
-             FROM reading_plan_release_sources ORDER BY id",
-            &[],
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        rows.len(),
-        1,
-        "only the canonical list-owned subscription survives"
-    );
-    assert_eq!(rows[0].get::<_, i32>(0), 387632);
-    assert_eq!(rows[0].get::<_, Option<i32>>(1), Some(387611));
-    assert!(rows[0].get::<_, bool>(2));
-    let plan_column: bool = client
+    // legacy-only rows, and the retired table is gone after the #7406
+    // contract migration.
+    let legacy_table: bool = client
         .query_one(
-            "SELECT EXISTS (SELECT 1 FROM information_schema.columns \
-             WHERE table_schema = 'public' \
-               AND table_name = 'reading_plan_release_sources' \
-               AND column_name = 'plan_id')",
-            &[],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert!(!plan_column, "legacy plan_id column must be dropped");
-
-    let unique_index: bool = client
-        .query_one(
-            "SELECT EXISTS (SELECT 1 FROM pg_indexes \
-             WHERE schemaname = 'public' \
-               AND indexname = 'uq_release_source_once_per_list_thread_volume')",
+            "SELECT to_regclass('public.reading_plan_release_sources') IS NOT NULL",
             &[],
         )
         .await
         .unwrap()
         .get(0);
     assert!(
-        unique_index,
-        "the ownership migration must allow one subscription per list, thread and volume"
+        !legacy_table,
+        "the retired Reading Plan release-source table must be dropped"
     );
 
     // #7406: the thread follow is copied from the one list-linked row only.
@@ -302,12 +272,22 @@ async fn list_subscriptions_become_one_follow_per_thread_and_volume() {
         (report.applied, report.adopted),
         (versions_after(2), versions_through(2))
     );
-    // Seed the pre-#7406 rows in their post-retirement shape (the legacy
-    // plan_id column is already gone), then re-apply the copy exactly as
+    // The contract migration already dropped the retired table, so recreate
+    // its pre-#7406 post-retirement shape to exercise the copy exactly as
     // shipped.
     client
         .batch_execute(
-            "DELETE FROM thread_release_follows;
+            "CREATE TABLE public.reading_plan_release_sources (
+               id integer PRIMARY KEY,
+               custom_cbl_list_id integer,
+               thread_id integer NOT NULL,
+               external_identity_id integer NOT NULL,
+               enabled boolean NOT NULL DEFAULT true,
+               last_synced_at timestamp with time zone,
+               created_at timestamp with time zone NOT NULL,
+               updated_at timestamp with time zone NOT NULL
+             );
+             DELETE FROM thread_release_follows;
              INSERT INTO reading_plan_release_sources
                (id, custom_cbl_list_id, thread_id, external_identity_id, enabled,
                 last_synced_at, created_at, updated_at)
