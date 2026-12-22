@@ -128,8 +128,10 @@ export function useQueueThreadCards({
           onDragOver={actions.handleDragOver(thread.id)}
           onDrop={actions.handleDrop(thread.id, activeThreads)}
           onSnooze={() => void actions.handleSnoozeToggle(thread, isSnoozed)}
+          optimisticPosition={actions.pendingMoves[thread.id]}
+          isMoving={actions.pendingMoves[thread.id] != null}
           onMoveToFront={() => actions.handleMoveToFront(thread.id)}
-          onMoveToBack={() => actions.handleMoveToBack(thread.id)}
+          onMoveToBack={() => actions.handleMoveToBack(thread.id, activeThreads.length)}
           onReposition={() => modals.openRepositionModal(thread)}
           onEdit={() => modals.showEditModal(thread)}
           onDependencies={() => modals.openDependenciesModal(thread)}

@@ -299,6 +299,57 @@ describe('useQueueThreadActions', () => {
     expect(result.current.isShuffleConfirmOpen).toBe(false)
   })
 
+  it('shows the destination and Moving state while a move to front is pending, then clears it (#7728)', async () => {
+    let resolveMove: () => void = () => undefined
+    const moveFront = {
+      mutate: vi.fn().mockReturnValue(new Promise<void>((resolve) => { resolveMove = resolve })),
+      isPending: false,
+      isError: false,
+    }
+    const { result } = renderHook(
+      () =>
+        useQueueThreadActions(
+          {
+            restoreSeriesActionsFocus: vi.fn(),
+          },
+          buildDeps({ moveToFrontHook: () => moveFront }),
+        ),
+      { wrapper },
+    )
+
+    let pending: Promise<void> | void
+    act(() => {
+      pending = result.current.handleMoveToFront(2)
+    })
+    expect(result.current.pendingMoves[2]).toBe(1)
+
+    await act(async () => {
+      resolveMove()
+      await pending
+    })
+    expect(result.current.pendingMoves[2]).toBeUndefined()
+  })
+
+  it('clears the optimistic move and shows a toast when a move to front fails (#7728)', async () => {
+    const moveFront = { mutate: vi.fn().mockRejectedValue(new Error('nope')), isPending: false, isError: false }
+    const { result } = renderHook(
+      () =>
+        useQueueThreadActions(
+          {
+            restoreSeriesActionsFocus: vi.fn(),
+          },
+          buildDeps({ moveToFrontHook: () => moveFront }),
+        ),
+      { wrapper },
+    )
+
+    await act(async () => {
+      await result.current.handleMoveToFront(2)
+    })
+    expect(result.current.pendingMoves[2]).toBeUndefined()
+    expect(toastSpy).toHaveBeenCalledWith('Failed to move series to front. Please try again.', 'error')
+  })
+
   it('validates reposition bounds before calling the mutation', async () => {
     const movePosition = { mutate: vi.fn().mockResolvedValue(undefined), isPending: false, isError: false }
     const { result } = renderHook(
