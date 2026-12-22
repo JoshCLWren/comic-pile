@@ -380,7 +380,28 @@ async fn refresh_blocked_from(
     user: AuthenticatedUser,
     validated: &ValidatedReadingInputs,
 ) -> Result<(), ApiError> {
-    crate::issue_service::refresh_blocked_from(tx, user.id(), validated).await
+    let blockers = validated
+        .frontier_blockers()
+        .map_err(|error| crate::reading_graph::cycle_conflict(error, validated.inputs()))?;
+    let mut blocked_thread_ids: Vec<i32> = blockers
+        .iter()
+        .filter(|frontier| !frontier.unsatisfied.is_empty())
+        .map(|frontier| frontier.thread_id)
+        .collect();
+    // Contained cyclic Threads are blocked by the canonical evaluator even
+    // though `frontier_blockers` omits them from the eligible frontier list.
+    blocked_thread_ids.extend(validated.affected_thread_ids().iter().copied());
+    blocked_thread_ids.sort_unstable();
+    blocked_thread_ids.dedup();
+    tx.execute(
+        "UPDATE threads t SET is_blocked = (t.id = ANY($2::int[])) \
+         WHERE t.user_id = $1 AND t.status = 'active' \
+           AND t.is_blocked IS DISTINCT FROM (t.id = ANY($2::int[]))",
+        &[&user.id(), &blocked_thread_ids],
+    )
+    .await
+    .map_err(db::query_error)?;
+    Ok(())
 }
 
 #[cfg(test)]

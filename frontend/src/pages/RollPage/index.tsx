@@ -225,7 +225,10 @@ export default function RollPage() {
   const { setRestoreAction, clearRestoreAction } = useBugReportRestore()
   const { showToast } = useToast()
 
-  // Retrying a failed refresh must never repeat the committed snooze.
+  // A committed snooze closes the rating view and the action sheet, so an
+  // exhausted authoritative refresh can only be reported from the page. The
+  // toast carries the refresh-only retry, which reloads Roll state without
+  // repeating the snooze.
   const retrySnoozeRefresh = snoozeMutation.retryRefresh
   const reportSnoozeRefreshFailed = useCallback((refreshError: unknown) => {
     showToast(
@@ -354,9 +357,6 @@ export default function RollPage() {
     refetchRollPool,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
-    onSeriesSnoozed: (id) => showToast('Series snoozed until tomorrow.', 'info', {
-      label: 'Undo', onClick: () => { void snooze.handleUnsnooze(id) },
-    }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
     reducedMotion,
@@ -676,7 +676,7 @@ export default function RollPage() {
                   </span>
                   Go to queue
                 </button>
-                <RatingView pending={pendingSelection.selection} data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
+                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
               </div>
             ) : null}
 

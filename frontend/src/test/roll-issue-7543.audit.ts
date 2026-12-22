@@ -63,7 +63,6 @@ async function rollOnce(page: Page): Promise<number> {
   // The injected hold keeps the roll in flight: the die is busy until the
   // offer answers.
   await expect(page.getByTestId('main-die-3d')).toHaveAttribute('aria-busy', 'true')
-  await page.getByRole('button', { name: 'Read it' }).click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 30_000 })
   return page.evaluate((start) => performance.now() - start, startedAt)
 }

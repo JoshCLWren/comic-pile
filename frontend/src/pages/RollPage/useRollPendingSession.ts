@@ -3,7 +3,6 @@ import type { RollPendingSelection } from '../../state/rollPendingSelection'
 import type { RollPoolThread } from '../../types/roll'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { RatingThread } from './types'
-import { DEFAULT_ESTIMATE } from './ratingPrediction'
 
 interface UseRollPendingSessionParams {
   state: RollPageState & RollPageStateSetters
@@ -67,8 +66,7 @@ export function useRollPendingSession({ state, pendingSelection, rollPool }: Use
     const isCurrentPendingSelection = Number(selectedThreadId) === pendingId
     const hasHydratedPendingMetadata = Boolean(activeRatingThread?.title)
 
-    if (isRatingView && isCurrentPendingSelection && hasHydratedPendingMetadata
-      && (pendingSelection.issueId == null || activeRatingThread?.issue_id === pendingSelection.issueId)) return
+    if (isRatingView && isCurrentPendingSelection && hasHydratedPendingMetadata) return
 
     const pooled = rollPool.find((thread) => thread.id === pendingId) ?? null
     const pendingResult = pendingSelection.result
@@ -84,9 +82,9 @@ export function useRollPendingSession({ state, pendingSelection, rollPool }: Use
       issue_number: pendingSelection.issueNumber ?? pooled?.issue_number ?? null,
     })
     if (shouldInitializeRatingView) {
-      // A pending read reopens at the 3.5 floor; its prediction replaces that
-      // once the affinity read answers, and a reader pick always wins (#7751).
-      setRating(DEFAULT_ESTIMATE)
+      // A pending read reopens with no picked rating: the reader must choose
+      // one before Save can submit (#7506).
+      setRating(null)
       setErrorMessage('')
       setIsRatingView(true)
     }

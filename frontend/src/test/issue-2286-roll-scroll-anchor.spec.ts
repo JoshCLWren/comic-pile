@@ -54,7 +54,6 @@ test.describe('issue #2286: fresh roll anchors the viewport to the rating surfac
       await page.locator('#main-die-3d').dispatchEvent('click')
 
       // The roll resolves into the rating view for the selected comic.
-      await page.getByRole('button', { name: 'Read it', exact: true }).click()
       await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
       await expect(page.getByTestId('rating-view-top')).toBeVisible()
 

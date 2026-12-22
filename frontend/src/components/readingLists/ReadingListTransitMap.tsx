@@ -3,7 +3,6 @@ import ImageWithLoading from '../ImageWithLoading'
 import { coverUrlForDisplay } from '../../utils/coverImageSource'
 import type { IssueCard } from '../../services/issueCardsApi'
 import type { ReadingListReader as ReadingListView } from '../../services/api-custom-cbl'
-import { ownedListTitle } from '../../utils/cblSourceDisplay'
 import {
   buildTransitNeighborhood,
   transitStepIssueId,
@@ -50,7 +49,6 @@ export function ReadingListTransitMap({
   totalEntryCount,
 }: ReadingListTransitMapProps) {
   const headingId = useId()
-  const { title, context } = ownedListTitle(view)
   const [local, setLocal] = useState<TransitViewport>({ full: false, anchor: null })
   const { full, anchor } = viewport ?? local
   const changeViewport = onViewportChange ?? setLocal
@@ -87,7 +85,7 @@ export function ReadingListTransitMap({
 
   return (
     <section
-      aria-label={`Nearby stops for ${title}`}
+      aria-label={`Nearby stops for ${view.name}`}
       className="surface-panel min-w-0 rounded-2xl p-3 md:p-4"
       data-testid="reading-list-transit-map"
     >
@@ -97,10 +95,10 @@ export function ReadingListTransitMap({
             Nearby stops
           </p>
           <h6 id={headingId} className="mt-1 break-words text-base font-black text-[var(--theme-text-primary)]">
-            {title}
+            {view.name}
           </h6>
           <p className="mt-1 text-xs text-[var(--theme-text-muted)]">
-            {context ? `${context} · ` : ''}{modeLabel} · {neighborhood.total} included issue{neighborhood.total === 1 ? '' : 's'}
+            {modeLabel} · {neighborhood.total} included issue{neighborhood.total === 1 ? '' : 's'}
           </p>
         </div>
         <p className="shrink-0 text-xs font-bold text-[var(--theme-text-primary)]" data-testid="reading-list-transit-range">

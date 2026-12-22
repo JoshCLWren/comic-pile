@@ -126,12 +126,12 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
       expect(originalState.position).toBe('50% 38%')
 
       // Controls are usable immediately; they never wait for the artwork.
-      // The rating starts at the prediction floor (#7751), so Save is already
-      // usable; the key press still exercises the live slider.
-      await page.getByRole('button', { name: 'Read it', exact: true }).click()
+      // A fresh rating starts empty (#7506): the slider is live, Save waits
+      // for the reader's pick, and one key press enables it.
       await expect(page.locator('#rating-input')).toBeEnabled()
-      await expect(page.getByTestId('save-and-continue')).toBeEnabled()
+      await expect(page.getByTestId('save-and-continue')).toBeDisabled()
       await page.locator('#rating-input').press('ArrowRight')
+      await expect(page.getByTestId('save-and-continue')).toBeEnabled()
 
       // No spinner may replace the warm cover while the original is held.
       await expect(page.locator('.roll-rate-art [role="status"]')).toHaveCount(0)
@@ -360,10 +360,8 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
       { die: 6, winner: 1, rateDelayMs: 400 },
       { width: 1440, height: 900 },
     )
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     const save = page.getByTestId('save-and-continue')
-    // The rating starts at the prediction floor (#7751); step it once so the
-    // repeated activation exercises a reader-picked value.
+    // A fresh rating starts empty (#7506): pick one so Save is activatable.
     await page.locator('#rating-input').press('ArrowRight')
     await save.focus()
     await page.keyboard.press('Enter')
@@ -393,7 +391,7 @@ test.describe('Winning cover stays steady while the original decodes (#6638)', (
 
     const sheet = page.getByTestId('roll-candidate-actions-modal')
     await expect(sheet).toBeVisible()
-    await sheet.getByRole('button', { name: 'Read now' }).click()
+    await sheet.getByRole('button', { name: 'Read in the reader' }).click()
     const panel = page.getByTestId('direct-read-issue-panel')
     await expect(panel).toBeVisible()
     await expect(page.getByTestId('roll-workspace').getByTestId('rating-pillars-grid')).toBeVisible()

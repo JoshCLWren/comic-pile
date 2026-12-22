@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import ConfirmDialog from './ConfirmDialog'
 import { threadsApi } from '../services/api-threads'
@@ -33,7 +33,6 @@ export default function StopReadingDialog({
 }: StopReadingDialogProps) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
-  const submittingRef = useRef(false)
 
   const stop = useMutation({
     mutationFn: () =>
@@ -48,9 +47,6 @@ export default function StopReadingDialog({
     },
     onError: (reason: unknown) => {
       setError(getApiErrorDetail(reason) || 'Could not stop reading this series.')
-    },
-    onSettled: () => {
-      submittingRef.current = false
     },
   })
 
@@ -67,11 +63,7 @@ export default function StopReadingDialog({
       cancelLabel="Cancel"
       isPending={isPending}
       error={error}
-      onConfirm={() => {
-        if (submittingRef.current || stop.isPending) return
-        submittingRef.current = true
-        void stop.mutate(undefined)
-      }}
+      onConfirm={() => void stop.mutate(undefined)}
       onCancel={onClose}
       data-testid="stop-reading-series-dialog"
     >

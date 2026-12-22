@@ -286,11 +286,10 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
       await page.goto('/', { waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('roll-stage')).toBeVisible()
       await page.getByTestId('main-die-3d').click()
-      await page.getByRole('button', { name: 'Read it', exact: true }).click()
       await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
-      // The rating starts at the prediction floor (#7751); step to the old 3.0
-      // default so the threshold branch this scroll test was built against
-      // still holds.
+      // A fresh rating starts empty (#7506): pick the pre-#7506 default (3.0)
+      // so the threshold branch this scroll test was built against still holds.
+      await page.locator('#rating-input').press('ArrowLeft')
       await page.locator('#rating-input').press('ArrowLeft')
       await expect(page.getByTestId('save-and-continue')).toBeEnabled()
 
@@ -344,11 +343,10 @@ test.describe('issue #7301: save returns the Roll stage to its settled position'
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('roll-stage')).toBeVisible()
     await page.getByTestId('main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
-    // The rating starts at the prediction floor (#7751); step to the old 3.0
-    // default so the threshold branch this scroll test was built against still
-    // holds.
+    // A fresh rating starts empty (#7506): pick the pre-#7506 default (3.0)
+    // so the threshold branch this scroll test was built against still holds.
+    await page.locator('#rating-input').press('ArrowLeft')
     await page.locator('#rating-input').press('ArrowLeft')
     await expect(page.getByTestId('save-and-continue')).toBeEnabled()
 

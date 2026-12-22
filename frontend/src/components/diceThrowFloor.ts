@@ -7,7 +7,7 @@ import {
 } from './diceThrowMotion'
 import {
   THROW_CONTACT_PROGRESS,
-  throwViewLimit,
+  THROW_VIEW_LIMIT,
   deepenThrowContactFloor,
   impactAngularTime,
   type ThrowSpatialPlan,
@@ -25,20 +25,18 @@ export function poseFloorDepth(
   cameraZ: number,
   home: RotationVector,
   depth: number,
-  fov = 50,
 ): number {
   const points = geometry.getAttribute('position')
   if (!points || points.count === 0) return 0
   const orientation = new Quaternion(rotation.x, rotation.y, rotation.z, rotation.w)
   const vertex = new Vector3()
-  const limit = throwViewLimit(fov)
   let floor = Infinity
   for (let i = 0; i < points.count; i++) {
     vertex.set(points.getX(i), points.getY(i), points.getZ(i)).applyQuaternion(orientation)
     const distance = cameraZ - (home.z + depth + vertex.z)
     if (!(distance > 1e-6)) return 0
     // A vertex stays inside while its height is at least -limit * distance.
-    floor = Math.min(floor, limit * distance + vertex.y + home.y)
+    floor = Math.min(floor, THROW_VIEW_LIMIT * distance + vertex.y + home.y)
   }
   return Number.isFinite(floor) ? Math.max(0, floor) : 0
 }
@@ -53,11 +51,10 @@ export function fitThrowContactFloor(
   geometry: BufferGeometry,
   cameraZ: number,
   home: RotationVector,
-  fov = 50,
 ): void {
   const at = angular.duration * THROW_CONTACT_PROGRESS
   const pose = sampleThrowLandingQuaternion(angular, impactAngularTime(at, angular.duration))
-  deepenThrowContactFloor(spatial, poseFloorDepth(geometry, pose, cameraZ, home, spatial.contactDepth, fov))
+  deepenThrowContactFloor(spatial, poseFloorDepth(geometry, pose, cameraZ, home, spatial.contactDepth))
 }
 
 /** Keep every landing frame inside the canvas with that frame's exact pose. */
@@ -67,8 +64,7 @@ export function keepThrowPoseInStage(
   rotation: Rotation,
   cameraZ: number,
   home: RotationVector,
-  fov = 50,
 ): RotationVector {
-  const floor = poseFloorDepth(geometry, rotation, cameraZ, home, offset.z, fov)
+  const floor = poseFloorDepth(geometry, rotation, cameraZ, home, offset.z)
   return offset.y >= -floor ? offset : { x: offset.x, y: -floor, z: offset.z }
 }

@@ -162,14 +162,13 @@ case "$SELECTOR_PYTHON" in
   /*) ;;
   *) SELECTOR_PYTHON="$ROOT_DIR/$SELECTOR_PYTHON" ;;
 esac
-# Keep the four-worker ceiling: two rendered files and two P0 specs at a time.
-# Tests inside one rendered file stay in order. These suites use separate
-# browser contexts and fresh fixture accounts.
+# Keep the current four-worker ceiling. The rendered group stays serial;
+# these suites use separate browser contexts and fresh fixture accounts.
 # Code that writes shared admin/catalog state does not belong in this overlap.
 rendered_output_dir="$(mktemp -d "${TMPDIR:-/tmp}/comicpile-rendered-audit.XXXXXX")"
 rendered_command=(env BASE_URL="$AUDIT_BASE_URL" "UI_AUDIT_PLAYWRIGHT_OUTPUT_DIR=$rendered_output_dir"
   pnpm --filter frontend exec playwright test
-  --config=playwright.audit.config.ts)
+  --config=playwright.audit.config.ts --workers=1)
 regression_command=(env BASE_URL="$AUDIT_BASE_URL" "E2E_SELECTOR_PYTHON=$SELECTOR_PYTHON"
   node "$ROOT_DIR/frontend/scripts/e2e-regression.mjs" --scope p0 --skip-build)
 
@@ -178,10 +177,10 @@ rendered_status=0
 regression_status=0
 if [[ "${GITHUB_ACTIONS:-}" == "true" && "${REGRESSION_WORKERS:-}" == "4" ]] \
   && command -v setsid >/dev/null 2>&1; then
-  echo "Running rendered and inventory P0 Chromium suites together (2+2 of 4 workers)."
-  setsid "${rendered_command[@]}" --workers 2 &
+  echo "Running rendered and inventory P0 Chromium suites together (1+3 of 4 workers)."
+  setsid "${rendered_command[@]}" &
   rendered_pid=$!
-  setsid "${regression_command[@]}" --workers 2 &
+  setsid "${regression_command[@]}" --workers 3 &
   regression_pid=$!
   wait "$rendered_pid" || rendered_status=$?
   rendered_pid=

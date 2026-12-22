@@ -166,7 +166,7 @@ async fn assert_frontiers(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn shelving_and_abandonment_both_bypass_to_the_upstream_comic() {
+async fn shelving_keeps_the_wait_but_abandonment_bypasses_to_the_upstream_comic() {
     let ctx = setup("abandon-bypass").await;
     let upstream = insert_thread(&ctx, ctx.user_id, "Upstream", "active", 1).await;
     let middle = insert_thread(&ctx, ctx.user_id, "Middle", "active", 2).await;
@@ -196,20 +196,6 @@ async fn shelving_and_abandonment_both_bypass_to_the_upstream_comic() {
         scalar_i64(&ctx, "SELECT count(*) FROM collection_exclusions", &[]).await,
         0
     );
-    // Removing the middle series from the queue contracts X while keeping the
-    // A-before-B order, exactly like a durable abandonment does (#7755).
-    assert_frontiers(&ctx, retained, b, a, a).await;
-
-    // Put the middle series back so the abandonment below still has an unread
-    // issue to exclude; its own bypass is the same contraction.
-    let (status, restored) = request(
-        &ctx,
-        "POST",
-        "/api/v2/queue-exclusions/restore",
-        Some(json!({"thread_ids": [middle]})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{restored}");
     assert_frontiers(&ctx, retained, b, x, a).await;
 
     let (status, abandoned) = request(

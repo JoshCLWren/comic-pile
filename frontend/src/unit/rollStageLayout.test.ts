@@ -4,7 +4,7 @@ import {
   HERO_DIE_MIN_SIZE,
   PRODUCTION_DICE_SIDES,
   computeHeroDieSize,
-  resolveHeroFov,
+  resolveHeroCameraDistance,
   resolveProductionDie,
 } from '../pages/RollPage/rollStageLayout'
 
@@ -16,11 +16,11 @@ describe('Roll hero stage geometry (#6045)', () => {
     expect(resolveProductionDie(Number.NaN)).toBe(6)
   })
 
-  it('uses a narrower lens than the previous 50° camera for every die', () => {
+  it('frames every production solid closer than the shared renderer default', () => {
     for (const die of PRODUCTION_DICE_SIDES) {
-      const fov = resolveHeroFov(die)
-      expect(fov, `d${die} vertical FOV`).toBeGreaterThan(15)
-      expect(fov, `d${die} vertical FOV`).toBeLessThan(30)
+      const distance = resolveHeroCameraDistance(die)
+      expect(distance, `d${die} camera distance`).toBeGreaterThan(1.5)
+      expect(distance, `d${die} camera distance`).toBeLessThan(4)
     }
   })
 
@@ -38,7 +38,7 @@ describe('Roll hero stage geometry (#6045)', () => {
     expect(computeHeroDieSize(900, Number.POSITIVE_INFINITY)).toBe(HERO_DIE_MIN_SIZE)
     expect(computeHeroDieSize(4000, 4000)).toBe(HERO_DIE_MAX_SIZE)
     for (const die of PRODUCTION_DICE_SIDES) {
-      expect(Number.isFinite(resolveHeroFov(die))).toBe(true)
+      expect(Number.isFinite(resolveHeroCameraDistance(die))).toBe(true)
     }
   })
 })

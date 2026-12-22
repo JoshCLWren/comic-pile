@@ -326,7 +326,7 @@ async fn load_transaction(
         .query_one(preauthenticated_statement(), &[&user.id()])
         .await
         .map_err(db::query_error)?;
-    let encoded = db::snapshot_cost::read_projection(&row)?;
+    let encoded: String = row.try_get(0).map_err(db::query_error)?;
     let snapshot: SnapshotRows = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid Reading List snapshot response");
         ApiError::Internal("Invalid reading snapshot".to_string())
@@ -343,7 +343,7 @@ async fn load_frontier_diagnostics_transaction(
         .query_one(frontier_diagnostics_statement(), &[&user.id()])
         .await
         .map_err(db::query_error)?;
-    let encoded = db::snapshot_cost::read_projection(&row)?;
+    let encoded: String = row.try_get(0).map_err(db::query_error)?;
     let snapshot: SnapshotRows = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid Reading List snapshot response");
         ApiError::Internal("Invalid reading snapshot".to_string())

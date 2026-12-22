@@ -60,7 +60,6 @@ test.describe('issue #2492: fresh roll keeps the rating start at the top when re
       await page.locator('#main-die-3d').dispatchEvent('click')
 
       // The roll resolves into the rating view for the selected comic.
-      await page.getByRole('button', { name: 'Read it', exact: true }).click()
       await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
       await expect(page.getByTestId('rating-view-top')).toBeVisible()
 

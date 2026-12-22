@@ -6,7 +6,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ReadingListHero } from '../components/readingLists/ReadingListHero'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
-import { ReadingListTransitMap } from '../components/readingLists/ReadingListTransitMap'
 import type {
   CustomCBLListItem,
   ReadingListReader as ReaderView,
@@ -430,37 +429,6 @@ it('uses the sanitized fallback for path, custom-cbl: and tags-only catalog name
   expect(screen.queryByText(/\/mnt\//)).not.toBeInTheDocument()
   expect(screen.queryByText('[DC]')).not.toBeInTheDocument()
   expect(screen.queryByText('DC')).not.toBeInTheDocument()
-})
-
-it('uses the catalog display rule for the transit map heading on the list detail page', () => {
-  const raw = '[DC] [2021-2022] Supergirl_ Woman of Tomorrow by Tom King'
-  const title = 'Supergirl: Woman of Tomorrow by Tom King'
-  mount(
-    <ReadingListTransitMap
-      view={reader({ name: raw, catalog_name: raw, entries: [entry(10, 1)] })}
-      cardsByIssue={new Map()}
-      selectedIssueId={null}
-      onSelectIssue={() => {}}
-    />,
-  )
-  const map = screen.getByRole('region', { name: `Nearby stops for ${title}` })
-  expect(within(map).getByRole('heading', { name: title })).toBeVisible()
-  expect(within(map).getByText(/DC · 2021–2022/)).toBeVisible()
-  expect(within(map).queryByText(/\[DC\]/)).not.toBeInTheDocument()
-  expect(within(map).queryByText(/Supergirl_/)).not.toBeInTheDocument()
-})
-
-it('keeps a personal list name verbatim in the transit map heading', () => {
-  mount(
-    <ReadingListTransitMap
-      view={reader({ name: '[DC] My_List', catalog_name: null, entries: [entry(10, 1)] })}
-      cardsByIssue={new Map()}
-      selectedIssueId={null}
-      onSelectIssue={() => {}}
-    />,
-  )
-  expect(screen.getByRole('region', { name: 'Nearby stops for [DC] My_List' })).toBeVisible()
-  expect(screen.getByRole('heading', { name: '[DC] My_List' })).toBeVisible()
 })
 
 it('carries the catalog title into the detail heading without rewriting a personal rename', () => {

@@ -92,8 +92,8 @@ runs:
         # fullyParallel, so they are independent across workers. The
         # regression config's non-CI default is already 4; the CI default
         # of 2 leaves half the runner's cores idle during the P0 segment
-        # (~126s of the audit step in run 49542377221). run_ui_audit.sh splits
-        # the four between the P0 specs and the rendered audit, two each.
+        # (~126s of the audit step in run 49542377221). The rendered audit
+        # is unaffected: it hardcodes --workers=1 in run_ui_audit.sh.
         REGRESSION_WORKERS: "4"
 
     - name: Upload rendered audit evidence

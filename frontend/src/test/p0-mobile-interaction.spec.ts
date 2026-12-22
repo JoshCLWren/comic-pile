@@ -107,7 +107,6 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await expect(page.getByTestId('comic-header-title')).toContainText('Mobile Roll Thread', {
       timeout: 15000,
     })
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
@@ -145,7 +144,6 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     await page.locator('#rating-input').fill('3')
@@ -179,7 +177,6 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     ])
     expect(nextOffer.ok()).toBeTruthy()
     expect(await nextOffer.json()).toMatchObject({ thread_id: nextThread.id })
-    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 

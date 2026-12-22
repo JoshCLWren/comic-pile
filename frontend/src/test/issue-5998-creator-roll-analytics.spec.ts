@@ -222,7 +222,6 @@ async function enterRatingView(page: Page, threadTitle: string): Promise<number>
   })
   await gotoRollPage(page)
   await page.locator('#main-die-3d').click()
-  await page.getByRole('button', { name: 'Read it', exact: true }).click()
   await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
   const offer = await rollResponse
   // SAFETY: the native roll offer response contract includes issue_id.

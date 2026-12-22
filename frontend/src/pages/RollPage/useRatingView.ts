@@ -2,7 +2,6 @@ import { useLikedThreshold } from '../../hooks/useLikedThreshold'
 import { useReaderContext } from '../../hooks/useReaderContext'
 import { useReadingBoundaries } from '../../hooks/useReadingBoundaries'
 import type { ReadingBoundaryExplanation } from '../../services/api-reading-boundaries'
-import type { IssueAffinityResponse } from '../../services/api-issues'
 import { computePredictedDie } from './utils'
 import type { RollPageState, RollPageStateSetters } from './useRollPageState'
 import type { RatingThread, ThreadMetadata } from './types'
@@ -29,10 +28,6 @@ interface UseRatingViewParams {
     handleCancelRating: (offer?: { threadId: number | null; issueId: number | null } | null) => Promise<void>
     handleRefreshThread: (options?: { forceRefresh?: boolean }) => Promise<void>
     enterRatingView: (threadId: number | null, result?: number | null, threadMetadata?: ThreadMetadata | null) => Promise<void>
-    prediction?: IssueAffinityResponse
-    predictedRating?: number | null
-    predictionIsPending?: boolean
-    predictionIsError?: boolean
   }
   snooze: { handleSnooze: (threadId?: number) => Promise<void> }
   onResetDice?: () => void
@@ -51,11 +46,6 @@ export interface RatingViewData {
   /** The reader's pick; null until they choose a value for this rating. */
   rating: number | null
   predictedDie: number
-  /** The affinity prediction shown beside the rating it seeds (#7751). */
-  prediction?: IssueAffinityResponse
-  predictedRating?: number | null
-  predictionIsPending?: boolean
-  predictionIsError?: boolean
   errorMessage: string
   rateIsPending: boolean
   snoozeIsPending?: boolean
@@ -162,10 +152,6 @@ export function useRatingView({
     rolledResult,
     rating: ratingValue,
     predictedDie,
-    prediction: rating.prediction,
-    predictedRating: rating.predictedRating ?? null,
-    predictionIsPending: rating.predictionIsPending ?? false,
-    predictionIsError: rating.predictionIsError ?? false,
     errorMessage,
     rateIsPending: rateMutation.isPending,
     snoozeIsPending: (rerollMutation ?? snoozeMutation).isPending,

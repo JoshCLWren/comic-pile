@@ -64,10 +64,7 @@ async fn an_unchanged_pool_answers_304_without_the_eligibility_query() {
     let elapsed = started.elapsed();
     assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(response.headers()[header::ETAG], etag);
-    assert_eq!(
-        response.headers()[header::CACHE_CONTROL],
-        "private, no-cache"
-    );
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-cache");
     assert_eq!(response.headers()[header::VARY], "Authorization, Cookie");
     assert!(to_bytes(response.into_body(), 4096)
         .await
@@ -90,22 +87,6 @@ async fn an_unchanged_pool_answers_304_without_the_eligibility_query() {
     let response = fixture.conditional(&revoked, &etag).await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
-}
-
-#[tokio::test]
-async fn snapshot_payload_measurement_is_stable_and_304_has_no_snapshot_cost() {
-    let fixture = Fixture::start().await.expect("Postgres fixture");
-    let token = fixture.token("reader-one", "reader-one-jti", STORED_EPOCH);
-    let ((etag, _), first) = db::snapshot_cost::measure(fixture.validator(&token)).await;
-    let (_, second) = db::snapshot_cost::measure(fixture.validator(&token)).await;
-    assert_eq!(first.queries, 1);
-    assert!(first.result_bytes > 0);
-    assert_eq!(first, second);
-
-    let (cached, cheap) = db::snapshot_cost::measure(fixture.conditional(&token, &etag)).await;
-    assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
-    assert_eq!(cheap.queries, 0);
-    assert_eq!(cheap.result_bytes, 0);
 }
 
 #[tokio::test]
@@ -251,11 +232,7 @@ async fn one_transaction_bumps_a_reader_once_and_a_deleted_reader_cascades() {
         )
         .await;
     let (_, after) = fixture.validator(&token).await;
-    assert_eq!(
-        after,
-        before + 1,
-        "a bulk transaction bumps the reader once"
-    );
+    assert_eq!(after, before + 1, "a bulk transaction bumps the reader once");
 
     // Deleting a reader cascades their events, whose trigger finds no user row
     // and bumps nothing, and the cascade removes their version row.
@@ -289,9 +266,7 @@ async fn the_helper_matches_the_body_version() {
         .write("UPDATE threads SET queue_position = 8 WHERE id = 50")
         .await;
     let (_, body) = fixture.validator(&token).await;
-    let connection = db::checkout(&fixture.state)
-        .await
-        .expect("helper connection");
+    let connection = db::checkout(&fixture.state).await.expect("helper connection");
     let helper = crate::roll_resources::pool_version::roll_pool_version(&connection, 1)
         .await
         .expect("helper version");

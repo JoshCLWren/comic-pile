@@ -42,11 +42,7 @@ export function makeRollShowcaseResponse(mikeCoverCount = 6) {
   }
 }
 
-export async function installCoverRoutes(
-  page: Page,
-  failIssueId?: number,
-  cover: { fill: string; ink: string } = { fill: '#334455', ink: 'white' },
-): Promise<string[]> {
+export async function installCoverRoutes(page: Page, failIssueId?: number): Promise<string[]> {
   const requests: string[] = []
   await page.route('**/covers/**', async (route) => {
     const url = route.request().url()
@@ -59,7 +55,7 @@ export async function installCoverRoutes(
     await route.fulfill({
       status: 200,
       contentType: 'image/svg+xml',
-      body: `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="${cover.fill}"/><text x="20" y="160" fill="${cover.ink}" font-size="24">${issueId}</text></svg>`,
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#334455"/><text x="20" y="160" fill="white" font-size="24">${issueId}</text></svg>`,
     })
   })
   return requests
