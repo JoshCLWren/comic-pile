@@ -1,3 +1,4 @@
+import { gateRollOffers } from './gatedRollOffers'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
 
@@ -44,10 +45,7 @@ for (const viewport of [
         originalOpen.call(this, method, url, async, username, password)
       }
     })
-    await page.route('**/api/v2/roll/offer', async route => {
-      if (route.request().method() === 'POST') await new Promise(resolve => setTimeout(resolve, 2000))
-      await route.fallback()
-    })
+    const gates = await gateRollOffers(page, 2)
     const offers = [
       { threadId: 1, issueId: 10, title: 'Daredevil', issueNumber: '174', result: 1, dieSize: 6 },
       { threadId: 2, issueId: 20, title: 'Void Rivals', issueNumber: '3', result: 2, dieSize: 8 },
@@ -79,12 +77,15 @@ for (const viewport of [
         }, { capture: true, once: true })
       }, offer.title)
       await action.click()
+      await gates[index].requested
+      await expect(page.getByTestId('main-die-3d')).toHaveAttribute('aria-busy', 'true')
+      expect(await page.evaluate(() => window.roll7491.forbidden)).toEqual([])
+      gates[index].release()
       await expect(result.getByTestId('comic-header-title')).toContainText(offer.title, { timeout: 15_000 })
       await expect(result).toBeVisible()
-      const trace = await page.evaluate(() => ({ ...window.roll7491, now: performance.now() }))
+      const trace = await page.evaluate(() => window.roll7491)
       expect(trace.tap).toBeGreaterThan(0)
       expect(trace.offerStarts).toHaveLength(1)
-      expect(trace.now - trace.offerStarts[0]).toBeGreaterThanOrEqual(1950)
       // Require both network reads on each reveal. A missing fixture or broken observer must fail.
       await expect.poll(() => page.evaluate(() => window.roll7491.observed)).toEqual(expect.arrayContaining([
         `creator:${offer.issueId}`, `/api/v2/issues/${offer.issueId}/affinity`,

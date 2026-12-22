@@ -67,6 +67,11 @@ interface ThreadPoolProps {
   blockedRecovery?: ReactNode
   /** Stable candidates trigger the page focuses after a direct read closes. */
   candidatesTriggerRef?: RefObject<HTMLButtonElement | null>
+  /** Whether the Candidates drawer layer is open (#7713). */
+  candidatesOpen?: boolean
+  /** Open/close the Candidates drawer layer (#7713). */
+  onOpenCandidates?: () => void
+  onCloseCandidates?: () => void
   /** Largest die on the authoritative ladder, for the max-size notice. */
   maxDie?: number
   /** Clear action offered when the saved tag filters hide every face (#6512). */
@@ -115,6 +120,9 @@ export function ThreadPool({
   filteredOutAction,
   actionFaceCount = 0,
   ownerId = 0,
+  candidatesOpen,
+  onOpenCandidates,
+  onCloseCandidates,
 }: ThreadPoolProps) {
   const navigate = useNavigate()
   const view: RollPresentationProps = presentation ?? { dieSlot: null, isRolling: false }
@@ -160,6 +168,9 @@ export function ThreadPool({
       ownerId={ownerId}
       onThreadClick={onThreadClick}
       candidatesTriggerRef={candidatesTriggerRef}
+      candidatesOpen={candidatesOpen}
+      onOpenCandidates={onOpenCandidates}
+      onCloseCandidates={onCloseCandidates}
     />
   )
 
@@ -192,7 +203,7 @@ export function ThreadPool({
           the creator wall keeps its committed canvas across reroll (#7523). */}
       <div className={isRatingView ? 'hidden' : 'flex min-h-0 flex-1 flex-col space-y-2 overflow-clip'} data-roll-pool aria-busy={isRatingView ? undefined : poolStatus === 'updating'} aria-hidden={isRatingView || undefined} aria-label={isRatingView ? undefined : poolStatus === 'unavailable' ? 'Roll pool not current' : `${displayPool.length} in play, ${displayPool.length} mapped result${displayPool.length === 1 ? '' : 's'}`}>
         {poolStatus === 'unavailable' ? (
-          <div className="text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
+          <div className="cover-wall-backing text-center py-6 space-y-3" data-testid="roll-pool-unavailable">
             <p className="text-xs font-bold text-[var(--theme-error)]" role="alert">
               The Roll pool could not refresh. Your roll and snoozes are saved.
             </p>
@@ -200,14 +211,14 @@ export function ThreadPool({
               <button
                 type="button"
                 onClick={onRetryPool}
-                className="h-11 min-h-[44px] px-4 bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
+                className="h-11 min-h-[44px] px-4 hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
               >
                 Retry refresh
               </button>
             ) : null}
           </div>
         ) : poolStatus === 'updating' ? board : displayPool.length === 0 && emptyPoolReason === 'all_blocked' ? (
-          <div className="text-center py-6 space-y-4">
+          <div className="cover-wall-backing text-center py-6 space-y-4">
             <LockClosedIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">
@@ -220,13 +231,13 @@ export function ThreadPool({
             {blockedRecovery}
             <button
               onClick={() => navigate('/queue')}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               Go to Queue
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_completed' ? (
-          <div className="text-center py-6 space-y-4">
+          <div className="cover-wall-backing text-center py-6 space-y-4">
             <BookOpenIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">
@@ -238,13 +249,13 @@ export function ThreadPool({
             </div>
             <button
               onClick={() => navigate('/queue', { state: { openCreate: true } })}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               + Add a Series
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_out_of_pool' ? (
-          <div className="text-center py-6 space-y-4">
+          <div className="cover-wall-backing text-center py-6 space-y-4">
             <BookOpenIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">
@@ -256,13 +267,13 @@ export function ThreadPool({
             </div>
             <button
               onClick={() => navigate('/queue')}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               Go to Queue
             </button>
           </div>
         ) : displayPool.length === 0 && emptyPoolReason === 'all_filtered_out' ? (
-          <div className="text-center py-6 space-y-4">
+          <div className="cover-wall-backing text-center py-6 space-y-4">
             <FunnelIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">
@@ -275,7 +286,7 @@ export function ThreadPool({
             {filteredOutAction}
           </div>
         ) : displayPool.length === 0 && !hasSnoozes ? (
-          <div className="text-center py-6 space-y-4">
+          <div className="cover-wall-backing text-center py-6 space-y-4">
             <CubeIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">Nothing to roll yet</p>
@@ -283,7 +294,7 @@ export function ThreadPool({
             </div>
             <button
               onClick={() => navigate('/queue', { state: { openCreate: true } })}
-              className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
+              className="w-full h-11 min-h-[44px] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
             >
               + Add a Series
             </button>
@@ -303,7 +314,7 @@ export function ThreadPool({
           // browser-only snooze can still make the pool empty even when
           // bootstrap reports no snoozes, so it reconciles the cookie state
           // with the server reason here.
-          <div className="text-center py-6 space-y-4">
+          <div className="cover-wall-backing text-center py-6 space-y-4">
             <LockClosedIcon className="mx-auto h-12 w-12 text-[var(--theme-text-muted)]" aria-hidden="true" />
             <div>
               <p className="text-sm font-bold text-[var(--theme-text-primary)]">
@@ -316,7 +327,7 @@ export function ThreadPool({
             <div className="flex flex-col gap-2">
               <button
                 onClick={() => navigate('/queue', { state: { openCreate: true } })}
-                className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
+                className="w-full h-11 min-h-[44px] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors"
               >
                 Add Comics
               </button>
@@ -328,7 +339,7 @@ export function ThreadPool({
                   }}
                   disabled={resetDicePending}
                   data-testid="reset-dice-zero-choice"
-                  className="w-full h-11 min-h-[44px] bg-[var(--theme-comic-accent)]/10 hover:bg-[var(--theme-comic-accent)]/20 border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors disabled:opacity-50"
+                  className="w-full h-11 min-h-[44px] hover:bg-[var(--theme-bg-hover)] border border-[var(--theme-comic-accent)]/20 rounded-xl text-xs font-semibold text-[var(--theme-comic-accent)] transition-colors disabled:opacity-50"
                 >
                   {resetDicePending ? 'Resetting…' : 'Reset Dice'}
                 </button>
