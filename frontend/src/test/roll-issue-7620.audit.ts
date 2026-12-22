@@ -103,12 +103,19 @@ for (const viewport of VIEWPORTS) {
     await page.waitForTimeout(500)
     expect(recorder.forPath('/api/v2/creators')).toHaveLength(1)
 
-    // Search: each term is a distinct query for threads/creators, but the
+    // Search: opening the page must send no list read until a term is typed.
+    // Each term is then a distinct query for threads/creators, but the
     // Reading Lists fetch ignores the term and must keep one canonical key.
+    const beforeSearch = recorder.calls.length
     await page.goto('/search', { waitUntil: 'domcontentloaded' })
     const input = page.getByLabel('Search your collection')
     await expect(input).toBeVisible()
-    const beforeSearch = recorder.calls.length
+    // A settle window covers an open-time read fired after first paint.
+    await page.waitForTimeout(500)
+    expect(
+      recorder.calls.slice(beforeSearch),
+      'no list read before the first search term',
+    ).toHaveLength(0)
     for (const term of SEARCH_TERMS) {
       const creatorsAnswered = page.waitForResponse((response) => {
         const url = new URL(response.url())
