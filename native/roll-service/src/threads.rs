@@ -432,8 +432,9 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
 pub async fn list_threads(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
+    request_headers: HeaderMap,
     Query(query): Query<ThreadListQuery>,
-) -> Result<Json<ThreadListResponse>, ApiError> {
+) -> Result<Response, ApiError> {
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
@@ -470,6 +471,23 @@ pub async fn list_threads(
     }
     let search = normalize_search(raw_search);
 
+    // Canonical request-scope params feed the validator so any change to the
+    // query shape or page cursor yields a new ETag without loading data.
+    let params = thread_list_params(&query);
+    let etag = match pool_version::not_modified_with_params(
+        &state,
+        &claims,
+        &request_headers,
+        &params,
+    )
+    .await?
+    {
+        pool_version::VersionCheck::NotModified(response) => return Ok(response),
+        pool_version::VersionCheck::Fresh(pool_version, as_of) => {
+            pool_version::etag_with_params(pool_version, &as_of, &params)
+        }
+    };
+
     match collection {
         "completed" => {
             let cursor = query
@@ -478,10 +496,13 @@ pub async fn list_threads(
                 .filter(|token| !token.is_empty())
                 .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
                 .transpose()?;
-            list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref()).await
+            let Json(body) =
+                list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref())
+                    .await?;
+            Ok(pool_version::ok_response(body, &etag)?)
         }
         "excluded" => {
-            list_excluded_page(
+            let Json(body) = list_excluded_page(
                 &state,
                 &claims,
                 raw_search,
@@ -489,7 +510,8 @@ pub async fn list_threads(
                 page_size,
                 query.page_token.as_deref(),
             )
-            .await
+            .await?;
+            Ok(pool_version::ok_response(body, &etag)?)
         }
         "stale" => {
             // Bound the horizon before narrowing it to the `int4` bind
@@ -505,7 +527,7 @@ pub async fn list_threads(
                 .filter(|token| !token.is_empty())
                 .map(|token| decode_stale_cursor(token, sort, &search, days))
                 .transpose()?;
-            list_stale_page(
+            let Json(body) = list_stale_page(
                 &state,
                 &claims,
                 &search,
@@ -514,7 +536,8 @@ pub async fn list_threads(
                 days,
                 cursor.as_ref(),
             )
-            .await
+            .await?;
+            Ok(pool_version::ok_response(body, &etag)?)
         }
         _ => {
             let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
