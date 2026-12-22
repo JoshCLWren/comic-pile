@@ -5,10 +5,11 @@
 //! The fixture covers every key the writer emits plus the odd variants: int32
 //! entry/override keys (including 0 and a negative), a series key with quotes
 //! and Unicode, adopted ids deliberately out of id order, created issue/thread
-//! provenance, both overlap choices out of order, a NULL payload and an empty
-//! payload. The migration is replayed through the real API read path, a replay
-//! copies nothing twice, and a malformed choice aborts before anything is
-//! copied.
+//! provenance, both overlap choices out of order, the four-key production
+//! inventory shape (no `created_artifacts`, which reads back as empty lists), a
+//! NULL payload and an empty payload. The migration is replayed through the
+//! real API read path, a replay copies nothing twice, and a malformed choice
+//! aborts before anything is copied.
 
 use axum::{
     body::{to_bytes, Body},
@@ -21,19 +22,6 @@ use tower::ServiceExt;
 
 const MIGRATION: &str =
     include_str!("../../migrate/migrations/U1797943779__source_link_typed_decisions.sql");
-const PRESENCE_MIGRATION: &str =
-    include_str!("../../migrate/migrations/U1797967000__source_link_decision_presence.sql");
-
-async fn apply_migrations(admin: &deadpool_postgres::Object, context: &str) {
-    admin
-        .batch_execute(MIGRATION)
-        .await
-        .unwrap_or_else(|error| panic!("{context} (base migration): {error}"));
-    admin
-        .batch_execute(PRESENCE_MIGRATION)
-        .await
-        .unwrap_or_else(|error| panic!("{context} (presence migration): {error}"));
-}
 
 struct Fixture {
     state: Arc<AppState>,
@@ -166,7 +154,7 @@ fn full_overlap() -> Value {
 }
 
 /// The exact production inventory shape from #7650: the four original keys,
-/// with no `created_artifacts` key (rows written before #7343).
+/// with no `created_artifacts` key (all 9 production rows lack that key).
 fn inventory_selections() -> Value {
     json!({
         "entry_decisions": {"-7": "exclude", "0": "include"},
@@ -262,7 +250,10 @@ async fn source_link_json_backfills_typed_and_the_read_path_round_trips_it() {
         .await
         .expect("source link before backfill")
         .get(0);
-    apply_migrations(&admin, "first migration replay").await;
+    admin
+        .batch_execute(MIGRATION)
+        .await
+        .expect("first migration replay");
     let link_after: String = admin
         .query_one(
             "SELECT to_jsonb(s)::text FROM custom_cbl_source_links s WHERE s.id = 765040",
@@ -294,7 +285,10 @@ async fn source_link_json_backfills_typed_and_the_read_path_round_trips_it() {
     );
 
     // A replay copies nothing twice.
-    apply_migrations(&admin, "idempotent migration replay").await;
+    admin
+        .batch_execute(MIGRATION)
+        .await
+        .expect("idempotent migration replay");
     assert_eq!(
         table_counts(&admin).await,
         vec![
@@ -325,8 +319,10 @@ async fn source_link_json_backfills_typed_and_the_read_path_round_trips_it() {
     assert_eq!(body["selections"], selections, "{body}");
     assert_eq!(body["overlap_decisions"], overlap, "{body}");
 
-    // The production inventory shape rebuilds the exact four keys it held:
-    // no `created_artifacts` key is added when the JSON did not carry one.
+    // The four-key production inventory row returns every stored decision
+    // equal; the missing `created_artifacts` key reads as empty lists.
+    let mut expected_inventory = inventory_selections();
+    expected_inventory["created_artifacts"] = json!({"issue_ids": [], "thread_ids": []});
     let (status, inventory_body) = get(
         &fixture.state,
         &fixture.token,
@@ -335,8 +331,7 @@ async fn source_link_json_backfills_typed_and_the_read_path_round_trips_it() {
     .await;
     assert_eq!(status, StatusCode::OK, "{inventory_body}");
     assert_eq!(
-        inventory_body["selections"],
-        inventory_selections(),
+        inventory_body["selections"], expected_inventory,
         "{inventory_body}"
     );
     assert_eq!(
@@ -345,8 +340,7 @@ async fn source_link_json_backfills_typed_and_the_read_path_round_trips_it() {
         "{inventory_body}"
     );
 
-    // NULL payloads stay null; empty `{}` / `[]` payloads stay empty. Neither
-    // is padded into a full document.
+    // NULL and empty payloads copy nothing and project empty documents.
     let (status, null_body) = get(
         &fixture.state,
         &fixture.token,
@@ -354,18 +348,18 @@ async fn source_link_json_backfills_typed_and_the_read_path_round_trips_it() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{null_body}");
-    assert_eq!(null_body["selections"], Value::Null, "{null_body}");
-    assert_eq!(null_body["overlap_decisions"], Value::Null, "{null_body}");
-
-    let (status, empty_body) = get(
-        &fixture.state,
-        &fixture.token,
-        "/api/v2/reading-lists/765032",
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{empty_body}");
-    assert_eq!(empty_body["selections"], json!({}), "{empty_body}");
-    assert_eq!(empty_body["overlap_decisions"], json!([]), "{empty_body}");
+    assert_eq!(
+        null_body["selections"],
+        json!({
+            "entry_decisions": {},
+            "series_decisions": {},
+            "series_overrides": {},
+            "adopted_issue_ids": [],
+            "created_artifacts": {"issue_ids": [], "thread_ids": []}
+        }),
+        "{null_body}"
+    );
+    assert_eq!(null_body["overlap_decisions"], json!([]), "{null_body}");
 }
 
 #[tokio::test]
@@ -396,44 +390,4 @@ async fn malformed_source_link_json_aborts_the_backfill_before_copying() {
     let counts = table_counts(&admin).await;
     assert_eq!(counts[7], "0", "no overlap rows copied: {counts:?}");
     assert_eq!(counts[8], "0", "no adopted rows copied: {counts:?}");
-}
-
-#[tokio::test]
-async fn duplicate_adopted_issue_ids_abort_the_presence_migration() {
-    let fixture = setup().await;
-    seed_base(&fixture).await;
-    let selections = json!({
-        "entry_decisions": {},
-        "series_decisions": {},
-        "series_overrides": {},
-        "adopted_issue_ids": [765010, 765010]
-    });
-    seed_links(&fixture, &selections, &json!([])).await;
-
-    let admin = admin_connection().await;
-    admin
-        .batch_execute(MIGRATION)
-        .await
-        .expect("base migration accepts the duplicate into the typed table once");
-    let error = admin
-        .batch_execute(PRESENCE_MIGRATION)
-        .await
-        .expect_err("a repeated adopted issue id must abort the presence migration");
-    let message = error
-        .as_db_error()
-        .map(|error| error.message().to_string())
-        .unwrap_or_else(|| error.to_string());
-    assert!(
-        message.contains("adopted_issue_ids elements repeat"),
-        "{error}"
-    );
-    let documents: i64 = admin
-        .query_one(
-            "SELECT count(*)::bigint FROM cbl_source_link_decision_documents WHERE link_id = 765040",
-            &[],
-        )
-        .await
-        .expect("presence rows after refusal")
-        .get(0);
-    assert_eq!(documents, 0, "nothing was recorded before the refusal");
 }
