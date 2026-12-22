@@ -452,6 +452,7 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
     ),
     responses(
         (status = 200, description = "Owner-scoped active threads page", body = ThreadListResponse),
+        (status = 304, description = "The browser's validator still matches the reader's library version"),
         (status = 400, description = "Invalid sort or page token"),
         (status = 401, description = "Not authenticated"),
         (status = 422, description = "Invalid bounds, browse filter or retired collection_id")
@@ -461,8 +462,9 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
 pub async fn list_threads(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
+    request_headers: HeaderMap,
     Query(query): Query<ThreadListQuery>,
-) -> Result<Json<ThreadListResponse>, ApiError> {
+) -> Result<Response, ApiError> {
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
@@ -498,8 +500,46 @@ pub async fn list_threads(
         return Err(unprocessable("search must be at least 1 character"));
     }
     let search = normalize_search(raw_search);
+    // Only the active collection reads the browse filter; the filtered
+    // collections keep their fixed membership.
+    let browse = match collection {
+        "active" => QueueBrowseFilter::parse(query.browse.as_deref())?,
+        _ => QueueBrowseFilter::All,
+    };
+    // Only the stale collection reads the day horizon. Bound it before it
+    // becomes an `int4` bind parameter; other collections ignore it as before.
+    let days = if collection == "stale" {
+        crate::thread_lifecycle::validate_stale_days(
+            query
+                .days
+                .unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
+        )?
+    } else {
+        0
+    };
 
-    match collection {
+    // The validator covers the reader's library version, the snapshot date,
+    // every parameter that selects the representation and the page cursor.
+    // A matching If-None-Match answers 304 before any list query runs.
+    let cache_key = format!(
+        "collection={collection}|sort={sort}|search={search}|browse={}|days={days}|page_size={page_size}|page_token={}",
+        browse.as_str(),
+        query.page_token.as_deref().unwrap_or("")
+    );
+    let etag = match pool_version::conditional(
+        &state,
+        &claims,
+        &request_headers,
+        "threads-v1",
+        &cache_key,
+    )
+    .await?
+    {
+        pool_version::Conditional::NotModified(response) => return Ok(response),
+        pool_version::Conditional::Proceed(etag) => etag,
+    };
+
+    let Json(body) = match collection {
         "completed" => {
             let cursor = query
                 .page_token
@@ -521,13 +561,6 @@ pub async fn list_threads(
             .await
         }
         "stale" => {
-            // Bound the horizon before narrowing it to the `int4` bind
-            // parameter.
-            let days = crate::thread_lifecycle::validate_stale_days(
-                query
-                    .days
-                    .unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
-            )?;
             let cursor = query
                 .page_token
                 .as_deref()
@@ -546,7 +579,6 @@ pub async fn list_threads(
             .await
         }
         _ => {
-            let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
             let cursor = query
                 .page_token
                 .as_deref()
@@ -624,7 +656,8 @@ pub async fn list_threads(
                 filtered_count: Some(filtered_count),
             }))
         }
-    }
+    }?;
+    pool_version::ok_response(body, &etag)
 }
 
 /// Read one owned thread using the exact ThreadDetail wire contract.
@@ -1396,6 +1429,8 @@ pub(crate) async fn query_page(
         params.iter().map(Param::as_sql).collect();
 
     let connection = db::checkout(state).await?;
+    #[cfg(test)]
+    record_list_statement();
     PAGE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
     let row = db::query_one_optional(state, connection, &sql, &bindings)
         .await?
