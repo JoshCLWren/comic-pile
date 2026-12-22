@@ -93,10 +93,11 @@ async function openCandidates() {
   await waitFor(() => expect(trigger).not.toBeDisabled())
   fireEvent.click(trigger)
 }
-async function openCandidateActions(user: ReturnType<typeof userEvent.setup>, title: string) {
+async function openCandidateActions(user: ReturnType<typeof userEvent.setup>, title: string, more = false) {
   await openCandidates()
   await user.click(await screen.findByRole('button', { name: new RegExp(`Die face \\d+: ${title}`, 'i') }))
   expect(await screen.findByTestId('roll-candidate-actions-modal')).toBeInTheDocument()
+  if (more) await user.click(screen.getByRole('button', { name: 'More' }))
 }
 interface PendingSeed {
   threadId: number; title: string; issueId?: number | null; result?: number | null
