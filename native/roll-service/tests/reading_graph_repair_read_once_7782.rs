@@ -66,6 +66,11 @@ async fn a_confirmed_repair_loads_the_snapshot_once() {
     assert_eq!(preview.status, StatusCode::OK, "{}", preview.body);
     assert_eq!(preview.body["status_before"], "cycle");
     assert_eq!(preview.body["status_after"], "ok");
+    eprintln!(
+        "preview repairs: {}",
+        serde_json::to_string_pretty(&preview.body["graph"]["repairs"]).unwrap()
+    );
+    eprintln!("prerequisite id: {prerequisite}, issues: {first}, {second}");
     assert_eq!(
         preview.snapshot.loads, 1,
         "a preview reads the graph once"
