@@ -413,7 +413,7 @@ def _candidate() -> dict[str, object]:
         "category": "Feature",
         "title": "Reader navigation improves",
         "summary": "The reading queue now keeps your place between visits.",
-        "provenance_json": {"reader_reachable_path": "/roll"},
+        "provenance": {"reader_reachable_path": "/roll"},
     }
 
 
@@ -428,7 +428,7 @@ def test_ground_candidate_rewrites_only_a_complete_test_only_diff() -> None:
     assert rewritten is True
     assert grounded["visibility"] == "internal"
     assert grounded["category"] == "Internal"
-    provenance = grounded["provenance_json"]
+    provenance = grounded["provenance"]
     assert isinstance(provenance, dict)
     assert provenance["reader_reachable"] is False
     assert "reader_reachable_path" not in provenance

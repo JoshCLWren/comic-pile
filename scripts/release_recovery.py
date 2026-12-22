@@ -644,7 +644,7 @@ def ground_candidate(
             "status": "published",
         }
     )
-    provenance = grounded.get("provenance_json")
+    provenance = grounded.get("provenance")
     if not isinstance(provenance, dict):
         raise RecoveryError("public candidate provenance must be an object")
     provenance.update(

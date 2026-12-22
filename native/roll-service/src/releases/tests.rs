@@ -32,7 +32,7 @@ fn valid_payload(pr_number: i32, merge_sha: &str) -> ReleaseUpsertRequest {
         visibility: "public".to_string(),
         status: "published".to_string(),
         sort_order: 0,
-        provenance_json: public_provenance(),
+        provenance: public_provenance(),
     }
 }
 
@@ -225,11 +225,11 @@ fn validation_mirrors_python_gates() {
     );
 
     payload = valid_payload(1220, &"5".repeat(40));
-    payload.provenance_json = json!({"source": "github"});
+    payload.provenance = json!({"source": "github"});
     assert!(validate_upsert_request(&payload)
         .unwrap_err()
         .detail()
-        .contains("provenance_json.classification"));
+        .contains("provenance.classification"));
 }
 
 #[tokio::test]
@@ -364,7 +364,7 @@ async fn public_list_repairs_historical_copy_without_mutating_rows() {
     let connection = db::checkout(&state).await.expect("fixture connection");
     connection
         .batch_execute(
-            "INSERT INTO releases (source_repository, source_pr_number, released_at, category, title, summary, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ('JoshCLWren/comic-pile', 9201, NOW(), 'What''s New', ': add occasional ComicPile-noticed taste discovery card', 'A new service in app/services/queue.py keeps your place.', 'public', 'published', 0, '{}'::json, NOW(), NOW())",
+            "INSERT INTO releases (source_repository, source_pr_number, released_at, category, title, summary, visibility, status, sort_order, created_at, updated_at) VALUES ('JoshCLWren/comic-pile', 9201, NOW(), 'What''s New', ': add occasional ComicPile-noticed taste discovery card', 'A new service in app/services/queue.py keeps your place.', 'public', 'published', 0, NOW(), NOW())",
         )
         .await
         .expect("seed repair fixture");
@@ -448,7 +448,7 @@ async fn public_list_walks_keyset_pages_across_ties_without_duplicates_or_gaps()
     {
         connection
             .execute(
-                "INSERT INTO releases (source_repository, source_pr_number, released_at, category, title, summary, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ('JoshCLWren/comic-pile', $1, $2::text::timestamptz, 'What''s New', $3, 'A reader-facing summary', 'public', 'published', $4, '{}'::json, NOW(), NOW())",
+                "INSERT INTO releases (source_repository, source_pr_number, released_at, category, title, summary, visibility, status, sort_order, created_at, updated_at) VALUES ('JoshCLWren/comic-pile', $1, $2::text::timestamptz, 'What''s New', $3, 'A reader-facing summary', 'public', 'published', $4, NOW(), NOW())",
                 &[&(9300 + index as i32), &released_at, &title, &sort_order],
             )
             .await

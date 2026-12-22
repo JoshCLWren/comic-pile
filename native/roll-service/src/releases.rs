@@ -58,7 +58,7 @@ pub struct ReleaseUpsertRequest {
     #[serde(default)]
     pub sort_order: i32,
     #[serde(default)]
-    pub provenance_json: Value,
+    pub provenance: Value,
 }
 
 fn default_visibility() -> String {
@@ -87,7 +87,7 @@ pub struct ReleaseResponse {
     pub visibility: String,
     pub status: String,
     pub sort_order: i32,
-    pub provenance_json: Value,
+    pub provenance: Value,
     #[schema(value_type = String, format = "date-time")]
     pub created_at: String,
     #[schema(value_type = String, format = "date-time")]
@@ -142,7 +142,7 @@ pub struct MinimalReleaseResponse {
     pub visibility: String,
     pub status: String,
     pub sort_order: i32,
-    pub provenance_json: Value,
+    pub provenance: Value,
     #[schema(value_type = String, format = "date-time")]
     pub created_at: String,
     #[schema(value_type = String, format = "date-time")]
@@ -602,7 +602,7 @@ fn provenance_text(provenance: &Value, name: &str, minimum: usize) -> Result<Str
     let value = provenance.get(name);
     let Some(text) = value.and_then(Value::as_str) else {
         return Err(unprocessable(format!(
-            "provenance_json.{name} must be a string to justify a public release"
+            "provenance.{name} must be a string to justify a public release"
         )));
     };
     let trimmed = text.trim().to_string();
@@ -614,12 +614,12 @@ fn provenance_text(provenance: &Value, name: &str, minimum: usize) -> Result<Str
     };
     if trimmed.chars().count() < minimum {
         return Err(unprocessable(format!(
-            "provenance_json.{name} must describe the change in at least {minimum} characters to justify a public release"
+            "provenance.{name} must describe the change in at least {minimum} characters to justify a public release"
         )));
     }
     if trimmed.chars().count() > maximum {
         return Err(unprocessable(format!(
-            "provenance_json.{name} must be at most {maximum} characters"
+            "provenance.{name} must be at most {maximum} characters"
         )));
     }
     Ok(trimmed)
@@ -634,19 +634,19 @@ fn provenance_string_list(provenance: &Value, name: &str) -> Result<Vec<String>,
         .cloned()
     else {
         return Err(unprocessable(format!(
-            "provenance_json.{name} must be a list of non-empty strings"
+            "provenance.{name} must be a list of non-empty strings"
         )));
     };
     let mut entries = Vec::new();
     for item in list {
         let Some(text) = item.as_str() else {
             return Err(unprocessable(format!(
-                "provenance_json.{name} must be a list of non-empty strings"
+                "provenance.{name} must be a list of non-empty strings"
             )));
         };
         if text.trim().is_empty() {
             return Err(unprocessable(format!(
-                "provenance_json.{name} must be a list of non-empty strings"
+                "provenance.{name} must be a list of non-empty strings"
             )));
         }
         entries.push(text.trim().to_string());
@@ -663,19 +663,19 @@ fn provenance_issue_numbers(provenance: &Value) -> Result<Vec<i64>, ApiError> {
         .cloned();
     let Some(items) = list else {
         return Err(unprocessable(
-            "provenance_json.inspected_issue_numbers must be a list of issue numbers",
+            "provenance.inspected_issue_numbers must be a list of issue numbers",
         ));
     };
     let mut numbers = Vec::new();
     for item in items {
         let Some(number) = item.as_i64() else {
             return Err(unprocessable(
-                "provenance_json.inspected_issue_numbers must be a list of issue numbers",
+                "provenance.inspected_issue_numbers must be a list of issue numbers",
             ));
         };
         if number < 1 {
             return Err(unprocessable(
-                "provenance_json.inspected_issue_numbers must be a list of issue numbers",
+                "provenance.inspected_issue_numbers must be a list of issue numbers",
             ));
         }
         numbers.push(number);
@@ -780,17 +780,17 @@ fn validate_upsert_request(request: &ReleaseUpsertRequest) -> Result<(), ApiErro
         }
     }
     // require_public_classification_evidence
-    let provenance = &request.provenance_json;
+    let provenance = &request.provenance;
     if provenance.get("classification").and_then(Value::as_str) != Some("public") {
         return Err(unprocessable(
-            "provenance_json.classification must be \"public\" for a public release",
+            "provenance.classification must be \"public\" for a public release",
         ));
     }
     let _ = provenance_text(provenance, "classification_reason", 1)?;
     let _ = provenance_text(provenance, "user_visible_evidence", 20)?;
     if provenance.get("reader_reachable").and_then(Value::as_bool) != Some(true) {
         return Err(unprocessable(
-            "provenance_json.reader_reachable must be true for a public release; classify the change as internal when no shipped reader path exists",
+            "provenance.reader_reachable must be true for a public release; classify the change as internal when no shipped reader path exists",
         ));
     }
     let _ = provenance_issue_numbers(provenance)?;
@@ -798,7 +798,7 @@ fn validate_upsert_request(request: &ReleaseUpsertRequest) -> Result<(), ApiErro
     let contradicting = provenance_string_list(provenance, "contradicting_evidence")?;
     if !scope_fences.is_empty() && contradicting.is_empty() {
         return Err(unprocessable(format!(
-            "linked issue scope fences contradict a public release ({}); classify the change as internal or record provenance_json.contradicting_evidence explaining the shipped reader path",
+            "linked issue scope fences contradict a public release ({}); classify the change as internal or record provenance.contradicting_evidence explaining the shipped reader path",
             scope_fences.join(", ")
         )));
     }
@@ -1162,7 +1162,7 @@ struct FullRelease {
     visibility: String,
     status: String,
     sort_order: i32,
-    provenance_json: Value,
+    provenance: Value,
     created_at: String,
     updated_at: String,
 }
@@ -1180,7 +1180,7 @@ struct MinimalRelease {
     visibility: String,
     status: String,
     sort_order: i32,
-    provenance_json: Value,
+    provenance: Value,
     created_at: String,
     updated_at: String,
 }
@@ -1200,7 +1200,7 @@ fn full_from_row(row: &Row) -> FullRelease {
         visibility: row.get("visibility"),
         status: row.get("status"),
         sort_order: row.get("sort_order"),
-        provenance_json: provenance_from_row(row),
+        provenance: provenance_from_row(row),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }
@@ -1220,7 +1220,7 @@ fn minimal_from_row(row: &Row) -> MinimalRelease {
         visibility: row.get("visibility"),
         status: row.get("status"),
         sort_order: row.get("sort_order"),
-        provenance_json: provenance_from_row(row),
+        provenance: provenance_from_row(row),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }
@@ -1267,7 +1267,7 @@ fn full_response(release: &FullRelease) -> ReleaseResponse {
         visibility: release.visibility.clone(),
         status: release.status.clone(),
         sort_order: release.sort_order,
-        provenance_json: release.provenance_json.clone(),
+        provenance: release.provenance.clone(),
         created_at: release.created_at.clone(),
         updated_at: release.updated_at.clone(),
     }
@@ -1287,7 +1287,7 @@ fn minimal_response(release: &MinimalRelease) -> MinimalReleaseResponse {
         visibility: release.visibility.clone(),
         status: release.status.clone(),
         sort_order: release.sort_order,
-        provenance_json: release.provenance_json.clone(),
+        provenance: release.provenance.clone(),
         created_at: release.created_at.clone(),
         updated_at: release.updated_at.clone(),
     }
@@ -1664,7 +1664,6 @@ async fn upsert_once(
             "source PR and merge SHA already identify different release records",
         ));
     }
-    let provenance_text = payload.provenance_json.to_string();
     if let Some(row) = found.first() {
         let existing = full_from_row(row);
         if let Err(error) = apply_payload_assert(
@@ -1678,7 +1677,7 @@ async fn upsert_once(
         // _apply_payload skips None PR/SHA; every other field overwrites.
         // Merged-at/released-at are supplied as text cast to timestamptz.
         tx.execute(
-            "UPDATE releases SET source_repository = $1, source_pr_number = COALESCE($2, source_pr_number), source_merge_sha = COALESCE($3, source_merge_sha), merged_at = $4::text::timestamptz, released_at = $5::text::timestamptz, category = $6, title = $7, summary = $8, body = $9, visibility = $10, status = $11, sort_order = $12, provenance_json = $13::text::json, updated_at = NOW() WHERE id = $14",
+            "UPDATE releases SET source_repository = $1, source_pr_number = COALESCE($2, source_pr_number), source_merge_sha = COALESCE($3, source_merge_sha), merged_at = $4::text::timestamptz, released_at = $5::text::timestamptz, category = $6, title = $7, summary = $8, body = $9, visibility = $10, status = $11, sort_order = $12, updated_at = NOW() WHERE id = $13",
             &[
                 &payload.source_repository,
                 &payload.source_pr_number,
@@ -1692,7 +1691,6 @@ async fn upsert_once(
                 &payload.visibility,
                 &payload.status,
                 &payload.sort_order,
-                &provenance_text,
                 &existing.id,
             ],
         )
@@ -1708,7 +1706,7 @@ async fn upsert_once(
     // from the typed tables.
     let inserted_id = match tx
         .query_one(
-            "INSERT INTO releases (source_repository, source_pr_number, source_merge_sha, merged_at, released_at, category, title, summary, body, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ($1,$2,$3,$4::text::timestamptz,$5::text::timestamptz,$6,$7,$8,$9,$10,$11,$12,$13::text::json,NOW(),NOW()) RETURNING id",
+            "INSERT INTO releases (source_repository, source_pr_number, source_merge_sha, merged_at, released_at, category, title, summary, body, visibility, status, sort_order, created_at, updated_at) VALUES ($1,$2,$3,$4::text::timestamptz,$5::text::timestamptz,$6,$7,$8,$9,$10,$11,$12,NOW(),NOW()) RETURNING id",
             &[
                 &payload.source_repository,
                 &payload.source_pr_number,
@@ -1722,7 +1720,6 @@ async fn upsert_once(
                 &payload.visibility,
                 &payload.status,
                 &payload.sort_order,
-                &provenance_text,
             ],
         )
         .await
@@ -1750,7 +1747,7 @@ pub async fn publish(
 ) -> Result<Json<ReleaseResponse>, ApiError> {
     decode_upsert(&mut payload);
     validate_upsert_request(&payload)?;
-    let provenance = parse_provenance(&payload.provenance_json)?;
+    let provenance = parse_provenance(&payload.provenance)?;
     check_writer_from_headers(&headers)?;
     match upsert_once(&state, &payload, &provenance, false).await {
         Ok(release) => Ok(Json(full_response(&release))),
@@ -1785,9 +1782,8 @@ pub async fn publish(
                 .start()
                 .await
                 .map_err(db::query_error)?;
-            let provenance_text = payload.provenance_json.to_string();
             tx.execute(
-                "UPDATE releases SET source_repository = $1, source_pr_number = COALESCE($2, source_pr_number), source_merge_sha = COALESCE($3, source_merge_sha), merged_at = $4::text::timestamptz, released_at = $5::text::timestamptz, category = $6, title = $7, summary = $8, body = $9, visibility = $10, status = $11, sort_order = $12, provenance_json = $13::text::json, updated_at = NOW() WHERE id = $14",
+                "UPDATE releases SET source_repository = $1, source_pr_number = COALESCE($2, source_pr_number), source_merge_sha = COALESCE($3, source_merge_sha), merged_at = $4::text::timestamptz, released_at = $5::text::timestamptz, category = $6, title = $7, summary = $8, body = $9, visibility = $10, status = $11, sort_order = $12, updated_at = NOW() WHERE id = $13",
                 &[
                     &payload.source_repository,
                     &payload.source_pr_number,
@@ -1801,7 +1797,6 @@ pub async fn publish(
                     &payload.visibility,
                     &payload.status,
                     &payload.sort_order,
-                    &provenance_text,
                     &existing.id,
                 ],
             )
