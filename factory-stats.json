@@ -10061,7 +10061,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-22T12:25:16+00:00",
+  "generated_at": "2026-12-22T12:27:53+00:00",
   "models": [
     {
       "health": {
@@ -42426,7 +42426,7 @@
   },
   "counts_generated_at": "2026-12-22T11:43:41.959453+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-22T12:25:18Z",
+    "generated_at": "2026-12-22T12:27:54Z",
     "sources": {
       "@credit_pool": [
         "deepseek"
@@ -42485,7 +42485,7 @@
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-22T12:25:19.464532+00:00",
+    "generated_at": "2026-12-22T12:27:55.678656+00:00",
     "schema_version": 1,
     "sources": {
       "bazaarlink": {
@@ -42619,7 +42619,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-22T12:25:19.627438+00:00",
+    "checked_at": "2026-12-22T12:27:55.801543+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -42628,7 +42628,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-22T12:25:20+00:00",
+    "checked_at": "2026-12-22T12:27:57+00:00",
     "code_version": 11,
     "last_upgrade": {
       "at": "2026-12-22T12:02:12+00:00",
@@ -42838,7 +42838,7 @@
     "stored_version": 11
   },
   "crashes": {
-    "generated_at": "2026-12-22T12:25:21Z",
+    "generated_at": "2026-12-22T12:27:57Z",
     "groups": [
       {
         "count": 10,
@@ -43081,13 +43081,22 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-22T12:22:33+00:00",
+    "generated_at": "2026-12-22T12:25:53+00:00",
     "items": [
       {
         "action": "implement",
         "lane": 3,
-        "priority": 3,
+        "priority": 0,
         "rank": 1,
+        "stage": "new",
+        "target": "issue:6756",
+        "title": "Simplify API contract vertically: Threads, Queue and ordering"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 2,
         "stage": "new",
         "target": "issue:7405",
         "title": "Make the daily release-sync cron observable: log the summary, fail on errors, record each run"
@@ -43096,7 +43105,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 2,
+        "rank": 3,
         "stage": "new",
         "target": "issue:7593",
         "title": "Index-path guard: reader queries must not need a full table scan"
@@ -43105,7 +43114,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 3,
+        "rank": 4,
         "stage": "new",
         "target": "issue:7602",
         "title": "events.context JSON -> typed event columns for the keys the app queries"
@@ -43114,7 +43123,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 4,
+        "rank": 5,
         "stage": "new",
         "target": "issue:7605",
         "title": "Keyset pagination: CBL catalog, sources, candidates and global Reading List discovery (no OFFSET)"
@@ -43123,7 +43132,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 5,
+        "rank": 6,
         "stage": "new",
         "target": "issue:7607",
         "title": "Keyset pagination: releases and story arc groups (no OFFSET)"
@@ -43132,7 +43141,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 6,
+        "rank": 7,
         "stage": "new",
         "target": "issue:7622",
         "title": "App start: no 401s on open. Auth check fires twice, a dead session retries 6x, and a cookieless visit makes 4 wasted cal"
@@ -43141,7 +43150,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 3,
-        "rank": 7,
+        "rank": 8,
         "stage": "new",
         "target": "issue:7623",
         "title": "CI keeps the prod database awake 24/7: skip migrate plan when no migrations changed; release writer reads the DB on ever"
@@ -43150,7 +43159,7 @@
         "action": "implement",
         "lane": 3,
         "priority": 2,
-        "rank": 8,
+        "rank": 9,
         "stage": "new",
         "target": "issue:6765",
         "title": "Simplify API contract vertically: Operational API, releases and public endpoints"
@@ -43159,104 +43168,17 @@
         "action": "implement",
         "lane": 3,
         "priority": 2,
-        "rank": 9,
+        "rank": 10,
         "stage": "new",
         "target": "issue:7111",
         "title": "P2 • Reuse shared definitions for catalog reading orders and preserve personal adaptations"
-      },
-      {
-        "action": "implement",
-        "lane": 3,
-        "priority": 2,
-        "rank": 10,
-        "stage": "new",
-        "target": "issue:7493",
-        "title": "Roll again: relabel 'Snooze & roll again' with Undo toast"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-22T12:25:23Z",
+    "generated_at": "2026-12-22T12:27:59Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1797941205,
-          "buckets": {
-            "reader": 12,
-            "workflow": 6
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4453,
-            "reset": 1797944113
-          },
-          "cache_hits": 0,
-          "github": 18,
-          "label": "dispatch pr:7777",
-          "paginated": 5,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              3
-            ],
-            [
-              "api GET repos/R/issues",
-              2
-            ],
-            [
-              "api GET rate_limit",
-              2
-            ],
-            [
-              "api GET repos/R/actions/workflows/free-model-factory-entry.yml/runs paginate",
-              2
-            ],
-            [
-              "api GET repos/R/actions/runs/N/jobs paginate",
-              2
-            ]
-          ],
-          "writes": 0
-        },
-        {
-          "at": 1797941532,
-          "buckets": {
-            "reader": 56,
-            "workflow": 30
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4174,
-            "reset": 1797944113
-          },
-          "cache_hits": 2,
-          "github": 86,
-          "label": "dispatch roster",
-          "paginated": 14,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              14
-            ],
-            [
-              "api GET repos/R/issues/N",
-              14
-            ],
-            [
-              "api GET rate_limit",
-              10
-            ],
-            [
-              "api POST graphql",
-              5
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              4
-            ]
-          ],
-          "writes": 7
-        },
         {
           "at": 1797941660,
           "buckets": {
@@ -43646,6 +43568,84 @@
             ]
           ],
           "writes": 0
+        },
+        {
+          "at": 1797942344,
+          "buckets": {
+            "reader": 156,
+            "workflow": 26
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 3037,
+            "reset": 1797944113
+          },
+          "cache_hits": 1,
+          "github": 182,
+          "label": "dispatch roster",
+          "paginated": 37,
+          "top": [
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              46
+            ],
+            [
+              "api GET repos/R/issues",
+              34
+            ],
+            [
+              "api GET repos/R/issues/N",
+              32
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              27
+            ],
+            [
+              "api GET rate_limit",
+              7
+            ]
+          ],
+          "writes": 8
+        },
+        {
+          "at": 1797942355,
+          "buckets": {
+            "reader": 246,
+            "workflow": 21
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 2989,
+            "reset": 1797944113
+          },
+          "cache_hits": 1,
+          "github": 267,
+          "label": "dispatch roster",
+          "paginated": 55,
+          "top": [
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              84
+            ],
+            [
+              "api GET repos/R/issues",
+              52
+            ],
+            [
+              "api GET repos/R/issues/N",
+              48
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              46
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ]
+          ],
+          "writes": 6
         }
       ],
       "merge": [
