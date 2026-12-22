@@ -17,6 +17,7 @@ use std::{
 use tokio_postgres::{IsolationLevel, Transaction};
 use unicode_casefold::UnicodeCaseFold;
 
+pub(crate) mod compact;
 mod timing;
 
 #[derive(Debug, Clone, Serialize)]
@@ -326,7 +327,7 @@ async fn load_transaction(
         .query_one(preauthenticated_statement(), &[&user.id()])
         .await
         .map_err(db::query_error)?;
-    let encoded: String = row.try_get(0).map_err(db::query_error)?;
+    let encoded = db::snapshot_cost::read_projection(&row)?;
     let snapshot: SnapshotRows = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid Reading List snapshot response");
         ApiError::Internal("Invalid reading snapshot".to_string())
@@ -343,7 +344,7 @@ async fn load_frontier_diagnostics_transaction(
         .query_one(frontier_diagnostics_statement(), &[&user.id()])
         .await
         .map_err(db::query_error)?;
-    let encoded: String = row.try_get(0).map_err(db::query_error)?;
+    let encoded = db::snapshot_cost::read_projection(&row)?;
     let snapshot: SnapshotRows = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid Reading List snapshot response");
         ApiError::Internal("Invalid reading snapshot".to_string())
@@ -375,9 +376,8 @@ async fn load_frontier_diagnostics_transaction(
 
 /// Assemble the validated Reading List inputs from one decoded snapshot.
 ///
-/// The caller owns the statement that produced the snapshot; this only turns
-/// the owner-scoped rows into the evaluator's inputs and fails closed on a
-/// row that references data the reader does not own.
+/// The caller owns the statement; this turns owner-scoped rows into evaluator
+/// inputs and fails closed on a row that references data the reader does not own.
 pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, ApiError> {
     // Upstream budget gate: DB-side counts over the canonical caps reject
     // before any row is assembled (never evaluate a SQL-truncated graph).

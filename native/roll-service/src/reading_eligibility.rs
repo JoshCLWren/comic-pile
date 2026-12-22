@@ -27,12 +27,14 @@ pub fn evaluate(
         incoming.entry(edge.target_issue_id).or_default().push(edge);
     }
 
-    // Determine read status and excluded status
+    // Determine read status and excluded status (durable exclusions plus the
+    // unread issues of Threads removed from the queue, #7755).
+    let excluded = crate::blocked_state::blocking_excluded_issue_ids(inputs);
     let read_issues: HashSet<i32> = inputs
         .core
         .issues
         .iter()
-        .filter(|i| i.status == "read" || inputs.excluded_issue_ids.contains(&i.id))
+        .filter(|i| i.status == "read" || excluded.contains(&i.id))
         .map(|i| i.id)
         .collect();
 

@@ -1,0 +1,141 @@
+use super::*;
+use crate::test_support;
+use serde_json::Value;
+
+fn document() -> serde_json::Value {
+    serde_json::to_value(contract_routes().into_openapi()).expect("tag insights OpenAPI")
+}
+
+#[test]
+fn insights_operation_is_documented_with_its_bounded_query() {
+    let document = document();
+    let operation = &document["paths"]["/api/v2/tags/{tag_id}/insights"]["get"];
+    assert_eq!(operation["operationId"], "get_tag_insights");
+    assert_eq!(operation["tags"], serde_json::json!(["tags"]));
+    let parameters = operation["parameters"].to_string();
+    assert!(parameters.contains("\"name\":\"limit\""), "{parameters}");
+    assert!(parameters.contains("\"name\":\"offset\""), "{parameters}");
+    assert_eq!(
+        operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+        "#/components/schemas/TagInsightsResponse"
+    );
+}
+
+#[test]
+fn paging_is_bounded() {
+    assert_eq!(TagInsightsQuery::default().bounded().unwrap(), (50, 0));
+    assert_eq!(
+        TagInsightsQuery {
+            limit: Some(200),
+            offset: Some(7)
+        }
+        .bounded()
+        .unwrap(),
+        (200, 7)
+    );
+    for query in [
+        TagInsightsQuery {
+            limit: Some(0),
+            offset: None,
+        },
+        TagInsightsQuery {
+            limit: Some(201),
+            offset: None,
+        },
+        TagInsightsQuery {
+            limit: None,
+            offset: Some(-1),
+        },
+    ] {
+        assert!(query.bounded().is_err(), "{query:?}");
+    }
+}
+
+/// Seed one reader whose tag covers `comics` rated comics, half of them also
+/// tagged through their series, and return the reader and tag ids.
+async fn seed_tagged_library(state: &AppState, comics: i32) -> (i32, i32) {
+    let conn = db::checkout(state).await.expect("connection");
+    conn.batch_execute(&format!(
+        "INSERT INTO users (id, username) VALUES (1, 'tag-reader');
+         INSERT INTO threads (id, title, issues_remaining, queue_position, status, user_id)
+              VALUES (1, 'Tagged series', 1, 1, 'active', 1),
+                     (2, 'Other series', 1, 2, 'active', 1);
+         INSERT INTO issues (id, thread_id, issue_number, status, created_at, position)
+              SELECT n, 1 + n % 2, n::text, 'unread', now(), n
+                FROM generate_series(1, {comics}) n;
+         INSERT INTO events (user_id, type, timestamp, issue_id, rating)
+              SELECT 1, 'rate', now(), n, 4.0 FROM generate_series(1, {comics}) n;
+         INSERT INTO tags (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+              VALUES (1, 'physical', 'physical', 'private', 1, '#DC2626', now(), now());
+         INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+              SELECT 1, 'Issue', n, now() FROM generate_series(1, {comics}) n;
+         INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
+              VALUES (1, 'Thread', 1, now());
+         ANALYZE threads, issues, events, tag_assignments;"
+    ))
+    .await
+    .expect("seed tagged library");
+    (1, 1)
+}
+
+/// Rows a plan node and its children read, kept or not.
+fn rows_visited(node: &Value) -> f64 {
+    let number = |key: &str| node[key].as_f64().unwrap_or(0.0);
+    let own = number("Actual Loops")
+        * (number("Actual Rows")
+            + number("Rows Removed by Filter")
+            + number("Rows Removed by Join Filter")
+            + number("Rows Removed by Index Recheck"));
+    let children = node["Plans"].as_array().into_iter().flatten();
+    own + children.map(rows_visited).sum::<f64>()
+}
+
+/// Run `sql` for a tag of `comics` comics and count the rows it visits when the
+/// planner has only nested loops, the plan it picks after underestimating.
+async fn worst_plan_work(state: &AppState, sql: &str, comics: i32) -> f64 {
+    test_support::truncate_application_tables(state).await;
+    let (user_id, tag_id) = seed_tagged_library(state, comics).await;
+    let mut conn = db::checkout(state).await.expect("connection");
+    let tx = conn.transaction().await.expect("transaction");
+    tx.batch_execute(
+        "SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off;
+         SET LOCAL enable_seqscan = off; SET LOCAL enable_memoize = off;",
+    )
+    .await
+    .expect("planner settings");
+    let sql = sql
+        .replace("$1", &user_id.to_string())
+        .replace("$2", &tag_id.to_string())
+        .replace("$3", &DEFAULT_LIMIT.to_string())
+        .replace("$4", "0");
+    let messages = tx
+        .simple_query(&format!("EXPLAIN (ANALYZE, FORMAT JSON) {sql}"))
+        .await
+        .expect("explain");
+    let plan = messages
+        .iter()
+        .find_map(|message| match message {
+            tokio_postgres::SimpleQueryMessage::Row(row) => row.get(0),
+            _ => None,
+        })
+        .expect("plan");
+    let plan: Value = serde_json::from_str(plan).expect("plan JSON");
+    rows_visited(&plan[0]["Plan"])
+}
+
+/// A tag on 4,106 comics timed out because its work grew with the square of the
+/// tag's size. Twice the comics must cost about twice the rows, not four times.
+#[tokio::test]
+async fn work_grows_in_step_with_the_tag_under_the_worst_plan() {
+    let state = test_support::test_state(2).await.expect("test database");
+    let _guard = test_support::reset_for_test(&state).await;
+    for (name, sql) in [("summary", summary_sql()), ("page", page_sql())] {
+        let small = worst_plan_work(&state, &sql, 200).await;
+        let large = worst_plan_work(&state, &sql, 400).await;
+        assert!(small > 200.0, "{name} must read the tagged comics: {small}");
+        assert!(
+            large < small * 3.0,
+            "{name}: {small} rows for 200 comics but {large} for 400"
+        );
+    }
+}

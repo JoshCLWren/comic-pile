@@ -121,6 +121,15 @@ describe('auth boot request counts (#7622)', () => {
     expect(refreshCalls()).toEqual([])
   })
 
+  it.each(['', '0', '%'])('treats an unissued session hint %j as a guest without probing', async value => {
+    clearAccessToken()
+    document.cookie = `cp_session=${value}; Path=/`
+    await act(async () => { renderProvider() })
+    expect(meCalls()).toEqual([])
+    expect(refreshCalls()).toEqual([])
+    expect(auth?.authState.status).toBe('unauthenticated')
+  })
+
   it('validates a signed-in cold open with one /auth/me and no refresh', async () => {
     renderProvider()
     await waitFor(() => expect(auth?.authState.status).toBe('authenticated'))

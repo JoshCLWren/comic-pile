@@ -364,68 +364,7 @@ pub(crate) async fn cards(
     })
 }
 
-/// Canonical blocked thread ids for one owner, read inside the caller's transaction.
-///
-/// This is the SQL form of `comic_pile.dependencies._get_blocked_thread_ids_uncached`:
-/// a thread is blocked when its current unread frontier issue
-/// (`threads.next_unread_issue_id`) has an unread prerequisite over a canonical
-/// `dependencies` edge. Historical CBL materialization rows (`cbl-order:%`
-/// notes) are inert and never block. Keep the predicate identical rather than
-/// introducing a second notion of "blocked".
-async fn canonical_blocked_thread_ids(
-    tx: &Transaction<'_>,
-    user_id: i32,
-) -> Result<Vec<i32>, ApiError> {
-    let rows = tx
-        .query(
-            "SELECT DISTINCT target_thread.id
-             FROM threads target_thread
-             JOIN issues next_unread_issue
-               ON next_unread_issue.id = target_thread.next_unread_issue_id
-             JOIN dependencies dependency
-               ON dependency.target_issue_id = next_unread_issue.id
-             JOIN issues source_issue
-               ON source_issue.id = dependency.source_issue_id
-             JOIN threads source_thread
-               ON source_thread.id = source_issue.thread_id
-             WHERE target_thread.user_id = $1
-               AND source_thread.user_id = $1
-               AND target_thread.next_unread_issue_id IS NOT NULL
-               AND source_issue.status <> 'read'
-               AND next_unread_issue.status <> 'read'
-               AND (dependency.note IS NULL OR dependency.note NOT LIKE 'cbl-order:%')",
-            &[&user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(rows.iter().map(|row| row.get(0)).collect())
-}
-
-/// Refresh the persisted derived `threads.is_blocked` flag for one owner.
-///
-/// `is_blocked` is denormalized issue-read state, so every writer that changes
-/// read state must refresh it in the same transaction. The Roll offer writer and
-/// the legacy queue projection both filter on the stored column; a stale value
-/// lets a re-blocked thread enter the pool or hides a just-unblocked one.
-/// Mirrors `comic_pile.dependencies.refresh_user_blocked_status`.
-pub(crate) async fn refresh_blocked_threads(
-    tx: &Transaction<'_>,
-    user_id: i32,
-) -> Result<(), ApiError> {
-    let blocked = canonical_blocked_thread_ids(tx, user_id).await?;
-    // `id = ANY($2)` is false for an empty array, so this blocks exactly the
-    // canonical set and clears every other stale flag in one owner-scoped write.
-    tx.execute(
-        "UPDATE threads t
-         SET is_blocked = (t.id = ANY($2::int[]))
-         WHERE t.user_id = $1
-           AND t.is_blocked IS DISTINCT FROM (t.id = ANY($2::int[]))",
-        &[&user_id, &blocked],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
-}
+pub(crate) use crate::blocked_state::{refresh_blocked_from, refresh_blocked_threads};
 
 async fn progress(tx: &Transaction<'_>, thread_id: i32) -> Result<ThreadProgress, ApiError> {
     let row = tx
@@ -861,8 +800,7 @@ pub(crate) async fn persist(
     }
 
     // Track die_after and the durable companion ids for roll_offer source
-    let (mut die_after, mut source_roll_event_id, mut rating_dice_event_id) =
-        (None, None, None);
+    let (mut die_after, mut source_roll_event_id, mut rating_dice_event_id) = (None, None, None);
 
     if alias_changed {
         let new_alias = requested_alias.clone().unwrap_or(None);
@@ -1379,7 +1317,9 @@ mod tests {
                      (40, 1, 'Cbl control run', 'active', 1, NULL,
                       'in_progress', NULL, 3, false, NULL, false),
                      (50, 1, 'Finished run', 'completed', 0, NULL,
-                      'completed', NULL, 0, false, NULL, false);
+                      'completed', NULL, 0, false, NULL, false),
+                     (60, 1, 'Live source run', 'active', 3, NULL,
+                      'in_progress', NULL, 4, false, NULL, false);
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, position, read_at, created_at)
                  VALUES
@@ -1389,16 +1329,19 @@ mod tests {
                      (201, 20, '1', 'unread', 1, NULL, now()),
                      (301, 30, '1', 'unread', 1, NULL, now()),
                      (401, 40, '1', 'unread', 1, NULL, now()),
-                     (501, 50, '1', 'read', 1, NOW(), now());
+                     (501, 50, '1', 'read', 1, NOW(), now()),
+                     (601, 60, '1', 'unread', 1, NULL, now());
                  UPDATE threads SET next_unread_issue_id = 101 WHERE id = 10;
                  UPDATE threads SET next_unread_issue_id = 201 WHERE id = 20;
                  UPDATE threads SET next_unread_issue_id = 301 WHERE id = 30;
                  UPDATE threads SET next_unread_issue_id = 401 WHERE id = 40;
+                 UPDATE threads SET next_unread_issue_id = 601 WHERE id = 60;
                  INSERT INTO dependencies
                      (id, created_at, source_issue_id, target_issue_id, note)
                  VALUES
                      (1, now(), 102, 301, NULL),
-                     (2, now(), 101, 401, 'cbl-order:legacy-materialization');
+                     (2, now(), 101, 401, 'cbl-order:legacy-materialization'),
+                     (3, now(), 601, 301, NULL);
                  INSERT INTO events
                      (user_id,type,selected_thread_id,die,result,issue_id,
                       issue_number,context,timestamp)
@@ -1529,13 +1472,59 @@ mod tests {
         tx.rollback().await.unwrap();
 
         // The persisted derived `threads.is_blocked` flag is what native Skip
-        // and the legacy queue filter on. A direct read must clear it for every
-        // dependent thread; a direct unread must set it again.
+        // and the legacy queue filter on. A source Thread removed from the
+        // queue (#7755) contributes nothing: reading issue 102 in excluded
+        // Thread 10 leaves thread 30 blocked only by the live prerequisite 601.
+        let tx = first.transaction().await.unwrap();
+        let removed_source_read = persist(
+            &tx,
+            user,
+            102,
+            &IssueReadRateRequest {
+                status: Some("read".into()),
+                rating: None,
+                issue_number_alias: None,
+                idempotency_key: "direct-issue-removed-source-01".into(),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert!(removed_source_read.read_event_created);
+        assert!(
+            first
+                .query_one("SELECT is_blocked FROM threads WHERE id=30", &[])
+                .await
+                .unwrap()
+                .get::<_, bool>(0),
+            "a removed source Thread must not clear another live prerequisite"
+        );
+        // Restore the removed source issue so the later next-unread
+        // assertions keep their original fixture shape.
+        let tx = first.transaction().await.unwrap();
+        persist(
+            &tx,
+            user,
+            102,
+            &IssueReadRateRequest {
+                status: Some("unread".into()),
+                rating: None,
+                issue_number_alias: None,
+                idempotency_key: "direct-issue-removed-source-restore-01".into(),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        // A direct read of the live prerequisite clears the dependent flag; a
+        // direct unread sets it again.
         let tx = first.transaction().await.unwrap();
         let unblocked = persist(
             &tx,
             user,
-            102,
+            601,
             &IssueReadRateRequest {
                 status: Some("read".into()),
                 rating: None,
@@ -1579,7 +1568,7 @@ mod tests {
         let reblocked = persist(
             &tx,
             user,
-            102,
+            601,
             &IssueReadRateRequest {
                 status: Some("unread".into()),
                 rating: None,
@@ -1636,9 +1625,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(reactivated_queue.get::<_, String>(0), "active");
-        // max_queue_position(user 1) is 3 (threads 30 and 40); the reactivated
-        // series appends at 4 and nothing else moves.
-        assert_eq!(reactivated_queue.get::<_, i32>(1), 4);
+        // max_queue_position(user 1) is 4 (threads 30, 40 and 60); the
+        // reactivated series appends at 5 and nothing else moves.
+        assert_eq!(reactivated_queue.get::<_, i32>(1), 5);
         let positions: Vec<(i32, i32)> = first
             .query(
                 "SELECT id,queue_position FROM threads WHERE user_id=1 AND id IN (30,40) ORDER BY id",

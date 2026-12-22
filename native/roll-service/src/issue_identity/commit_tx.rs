@@ -1,5 +1,17 @@
 use super::*;
 
+// Both helpers exist only for this commit path, so they are declared here
+// rather than in the parent module's already-capped declaration block.
+#[path = "commit_receipt.rs"]
+mod commit_receipt;
+#[path = "source_link_decisions.rs"]
+mod source_link_decisions;
+
+use commit_receipt::{replay_cbl_adoption_receipt, store_cbl_adoption_receipt};
+use source_link_decisions::{
+    commit_source_link, parse_json_text, SourceLinkCommit, SourceLinkWriteError,
+};
+
 pub(super) async fn do_cbl_adoption_commit(
     state: &Arc<AppState>,
     auth: AuthenticatedUser,
@@ -157,11 +169,17 @@ pub(super) async fn do_cbl_adoption_commit(
     let (canonical_list_id, current_version, previous_selections, canonical_name, created) = {
         let link = tx
             .run_query_opt(
-                "SELECT sl.custom_cbl_list_id, sl.list_version, sl.selections_json, l.name, sl.overlap_decisions_json
+                concat!(
+                    "SELECT sl.custom_cbl_list_id, sl.list_version, ",
+                    include_str!("../source_link_selections_text.sql"),
+                    ", l.name, ",
+                    include_str!("../source_link_overlap_text.sql"),
+                    "
                  FROM custom_cbl_source_links sl
                  JOIN custom_cbl_lists l ON l.id = sl.custom_cbl_list_id AND l.user_id = sl.user_id
                  WHERE sl.user_id = $1 AND sl.cbl_source_list_id = $2
-                 FOR UPDATE OF sl",
+                 FOR UPDATE OF sl"
+                ),
                 &[&user_id, &list_id],
             )
             .await
@@ -175,7 +193,7 @@ pub(super) async fn do_cbl_adoption_commit(
         if let Some(row) = link {
             let linked_list_id: i32 = row.get(0);
             let version: i32 = row.get(1);
-            let selections: Option<JsonValue> = row.get(2);
+            let selections: Option<JsonValue> = parse_json_text(row.get(2));
             let name: String = row.get(3);
             if let Some(expected) = request.list_version {
                 if expected != version {
@@ -189,7 +207,7 @@ pub(super) async fn do_cbl_adoption_commit(
             // Source answers are opaque preview IDs, not executable volume
             // mappings. Preserve the prior receipt choices; never claim to
             // install new answers over a reader's explicit personal rules.
-            let saved: Option<JsonValue> = row.get(4);
+            let saved: Option<JsonValue> = parse_json_text(row.get(4));
             if overlap_decisions != serde_json::json!([])
                 && saved.as_ref() != Some(&overlap_decisions)
             {
@@ -376,54 +394,39 @@ pub(super) async fn do_cbl_adoption_commit(
     // Persist the committed source identity, checkbox decisions and approved
     // overlap decisions in the same transaction as the list entries. This is
     // the state a reopened list restores; uncommitted UI selections never
-    // reach the database.
-    let selections = serde_json::json!({
-        "entry_decisions": entry_decisions_raw,
-        "series_decisions": series_decisions_raw,
-        "series_overrides": series_overrides_raw,
-        "adopted_issue_ids": adopted_issue_ids,
-        "created_artifacts": materialized.created_artifacts.accumulate(previous_selections.as_ref()),
-    });
-    // The link's list ID is immutable on conflict: a concurrent or stale write
-    // can never silently re-point this source at another Reading List. The
-    // reader-row lock above serializes adoption writers, so the returned ID
-    // must be the one this transaction already reconciled.
-    let linked_list_id: i32 = tx
-        .run_query_one(
-            "INSERT INTO custom_cbl_source_links
-               (user_id, cbl_source_list_id, custom_cbl_list_id, source_revision_sha,
-                source_content_hash, list_version, selections_json, overlap_decisions_json,
-                created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW())
-             ON CONFLICT (user_id, cbl_source_list_id)
-             DO UPDATE SET
-                source_revision_sha = EXCLUDED.source_revision_sha,
-                source_content_hash = EXCLUDED.source_content_hash,
-                list_version = EXCLUDED.list_version,
-                selections_json = EXCLUDED.selections_json,
-                overlap_decisions_json = EXCLUDED.overlap_decisions_json,
-                updated_at = NOW()
-             RETURNING custom_cbl_list_id",
-            &[
-                &user_id,
-                &list_id,
-                &canonical_list_id,
-                &revision_sha,
-                &content_hash,
-                &list_version,
-                &selections,
-                &overlap_decisions,
-            ],
-        )
-        .await
-        .map_err(|e| {
+    // reach the database. The helper dual-writes the typed rows (the only read
+    // path) and keeps the JSON columns complete until their drop step (#7661).
+    let created_artifacts = materialized
+        .created_artifacts
+        .accumulate(previous_selections.as_ref());
+    let (selections, linked_list_id) = commit_source_link(
+        &tx,
+        &SourceLinkCommit {
+            user_id,
+            list_id,
+            canonical_list_id,
+            revision_sha: &revision_sha,
+            content_hash: &content_hash,
+            list_version,
+            entry_decisions: &entry_decisions_raw,
+            series_decisions: &series_decisions_raw,
+            series_overrides: &series_overrides_raw,
+            adopted_issue_ids: &adopted_issue_ids,
+            created_artifacts: &created_artifacts,
+            overlap_decisions: &overlap_decisions,
+        },
+    )
+    .await
+    .map_err(|error| match error {
+        SourceLinkWriteError::Overlap(message) => CommitErr::Adoption(message),
+        SourceLinkWriteError::Db(e) => {
             if crate::db::is_transport_failure(&e) {
                 CommitErr::Db(ApiError::database_unavailable())
             } else {
-                CommitErr::Unexpected(format!("upsert adoption source link: {e}"))
+                CommitErr::Unexpected(format!("persist adoption source link: {e}"))
             }
-        })?
-        .get(0);
+        }
+    })?;
     if linked_list_id != canonical_list_id {
         return Err(CommitErr::AlreadyAdopted(format!(
             "This source is already linked to Reading List {linked_list_id}."
