@@ -30,15 +30,13 @@ async fn load_compact(state: &AppState, user_id: i32) -> (OptionInputs, usize) {
         .expect("compact snapshot");
     let encoded: String = row.get(0);
     let compact = serde_json::from_str(&encoded).expect("decode compact snapshot");
-    let inputs = assemble_compact(compact).ok().expect("assemble");
+    let inputs = assemble_compact(compact).expect("assemble");
     (inputs, encoded.len())
 }
 
 async fn load_full(state: &AppState, user_id: i32) -> OptionInputs {
     load_option_diagnostics(state, AuthenticatedUser::for_test(user_id))
-        .await
-        .ok()
-        .expect("full snapshot")
+        .await.expect("full snapshot")
 }
 
 /// Everything the Roll pool reads from a snapshot, or `None` when both loaders
