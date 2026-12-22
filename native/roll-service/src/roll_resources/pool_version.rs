@@ -1,14 +1,15 @@
-//! The cheap Roll pool version and the eligible-ids validator built from it (#7501).
+//! The cheap library version and the validators built from it (#7501, #7634).
 //!
 //! Database triggers bump `roll_pool_versions` (one row for each reader) and
 //! `roll_pool_catalog_version` (one row for shared catalog tables) whenever a
-//! table the Roll pool reads changes. A reader's pool version is the sum of
-//! the two rows. Both only grow, so the sum changes on every bump.
+//! table the Roll pool, the Queue or the Reading List graph reads changes. A
+//! reader's version is the sum of the two rows. Both only grow, so the sum
+//! changes on every bump.
 //!
-//! The eligible-ids ETag hashes the pool version, the release date the
-//! snapshot uses, the browser's snooze set and the build. A matching
+//! Each resource's ETag hashes that version, the release date the snapshot
+//! uses, its own canonical request key and the build. A matching
 //! `If-None-Match` therefore answers 304 after one small statement, and the
-//! eligibility statement never runs.
+//! resource query never runs.
 use crate::{
     auth::{validate_folded_auth, FoldedAuthRow, VerifiedAccessClaims, FOLDED_AUTH_CTES},
     db, ApiError, AppState,
