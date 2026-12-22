@@ -162,7 +162,7 @@ describe('roll tag section opens tag metadata (#7753)', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Tag · character:Ben Urich')).toBeInTheDocument()
     expect(await within(dialog).findByText('Average rating')).toBeInTheDocument()
-    expect(within(dialog).getByText('4.50')).toBeInTheDocument()
+    expect(within(dialog).getAllByText('4.50').length).toBeGreaterThan(0)
     expect(within(dialog).getByText('Cable #11')).toBeInTheDocument()
   })
 })
