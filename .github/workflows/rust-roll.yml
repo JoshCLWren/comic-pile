@@ -119,12 +119,16 @@ jobs:
           cargo nextest archive --workspace --locked --all-targets --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
       - name: List tests for shard assignment
         # The archive is already built; this list uses the same selectors so the
-        # discovered set is identical to the tests the archive contains.
+        # discovered set is identical to the tests the archive contains. Count
+        # through the same parser the shard script uses, so the completeness
+        # check below compares like with like (ignored and filtered-out cases
+        # are never assigned).
         run: |
           set -euo pipefail
           cargo nextest list --workspace --locked --all-targets --message-format json > "$RUNNER_TEMP/nextest-list.json"
-          test_count="$(python3 -c "import json; d=json.load(open('$RUNNER_TEMP/nextest-list.json')); print(sum(len(s.get('testcases',{})) for s in d.get('rust-suites',{}).values()))")"
-          echo "Discovered ${test_count} tests for sharding (identical selector to previous per-shard runs)."
+          discovered_names="$(python3 -c "import sys; sys.path.insert(0, 'scripts'); from rust_test_shards import parse_list_output; print(len({name for _, name in parse_list_output(open(sys.argv[1], encoding='utf-8').read())}))" "$RUNNER_TEMP/nextest-list.json")"
+          echo "Discovered ${discovered_names} unique test names for sharding (identical selector to previous per-shard runs)."
+          echo "DISCOVERED_TEST_NAMES=${discovered_names}" >> "$GITHUB_ENV"
       - name: Show shard assignment (evidence for identical test set)
         run: |
           set -euo pipefail
