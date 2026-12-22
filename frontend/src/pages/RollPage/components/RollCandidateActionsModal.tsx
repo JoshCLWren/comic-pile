@@ -31,6 +31,8 @@ interface RollCandidateActionsModalProps {
   pendingThreadId: number | null
   snoozedThreads: RollPoolThread[]
   onClose: () => void
+  /** Closes the whole inspection stack after an action completes. */
+  onActionDone: () => void
   /** `issueId` is the exact inspected issue, so a lookup-resolved read keeps it. */
   onAction: (action: string, issueId?: number) => void
 }
@@ -52,6 +54,7 @@ export function RollCandidateActionsModal({
   pendingThreadId,
   snoozedThreads,
   onClose,
+  onActionDone,
   onAction,
 }: RollCandidateActionsModalProps) {
   const queryClient = useQueryClient()
@@ -94,6 +97,7 @@ export function RollCandidateActionsModal({
   if (!isOpen || thread == null) return null
   const more = moreFor === thread.id
   const closeSheet = () => { setMoreFor(null); onClose() }
+  const finishAction = () => { setMoreFor(null); onActionDone() }
 
   async function undoStoppedSeries(target: RollPoolThread) {
     try {
@@ -209,7 +213,7 @@ export function RollCandidateActionsModal({
             showSeriesTitle
             className={secondaryClass}
             onStopped={() => {
-              closeSheet()
+              finishAction()
               announceStopped(thread)
             }}
           />
@@ -222,7 +226,7 @@ export function RollCandidateActionsModal({
         {issueId != null && <ComicIssueCard issueId={issueId} card={card} threadTitle={thread.title} issueNumber={issueNumber}
           status={status} variant="compact" showMapping={more} showStopReading={false} showCover={false} hideIdentity readerActionProvided beforeMapping={moreToggle}
           onReadSaved={() => {
-            closeSheet()
+            finishAction()
             announceRead(issueId, issueNumber ? `${thread.title} #${issueNumber}` : thread.title)
           }} />}
         {issueId == null && moreToggle}
