@@ -5,6 +5,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios'
 import type { AuthTokens } from '../types'
+import { clearSessionHint, getCookieValue, hasSessionHint } from './authCookies'
 import type { HttpClient, ApiRequestConfig } from './httpClient'
 import { setDefaultHttpClient } from './httpClient'
 
@@ -112,13 +113,21 @@ function discardAccessToken(): void {
 function markSessionRefreshRejected(): void {
   sessionRefreshRejected = true
   discardAccessToken()
+  // The server clears the hint on a rejected refresh; clear it here too so a
+  // client that never saw the response cannot probe again (#7622).
+  clearSessionHint()
 }
 
 export function isSessionRefreshRejected(): boolean {
   return sessionRefreshRejected
 }
 
-function buildRejectedRefreshError(): Error & { isAxiosError: true; response: { status: number } } {
+/**
+ * Error shape a terminal session rejection carries to recovery callers.
+ *
+ * @returns An Axios-shaped 401 so existing definitive-failure handling applies.
+ */
+export function buildSessionRejectedError(): Error & { isAxiosError: true; response: { status: number } } {
   return Object.assign(new Error('Session refresh unavailable'), {
     isAxiosError: true as const,
     response: { status: 401 },
@@ -131,10 +140,17 @@ export function refreshSession(options?: { skipAuthRedirect?: boolean }): Promis
 
 async function refreshSessionOn(
   client: ApiClient,
-  options?: { skipAuthRedirect?: boolean },
+  options?: { skipAuthRedirect?: boolean; allowWithoutCredential?: boolean },
 ): Promise<string> {
   if (sessionRefreshRejected) {
-    throw buildRejectedRefreshError()
+    throw buildSessionRejectedError()
+  }
+  // Without a credential or a session hint a refresh can only 401. Every
+  // refresh path (bootstrap and the 401 interceptor) funnels through here, so
+  // this is the one place that makes the probe structurally impossible (#7622).
+  if (!options?.allowWithoutCredential && !getAccessToken() && !hasSessionHint()) {
+    markSessionRefreshRejected()
+    throw buildSessionRejectedError()
   }
   if (refreshPromise) {
     return refreshPromise
@@ -161,21 +177,6 @@ async function refreshSessionOn(
   })()
 
   return refreshPromise
-}
-
-function getCookieValue(name: string): string | null {
-  if (typeof document === 'undefined' || !document.cookie) {
-    return null
-  }
-
-  const prefix = `${encodeURIComponent(name)}=`
-  for (const cookie of document.cookie.split('; ')) {
-    if (cookie.startsWith(prefix)) {
-      return decodeURIComponent(cookie.slice(prefix.length))
-    }
-  }
-
-  return null
 }
 
 function getRequestPathname(requestUrl: string): string {
@@ -228,6 +229,7 @@ function redirectToLogin(): void {
   isRedirectingToLogin = true
 
   clearAccessToken()
+  clearSessionHint()
 
   setTimeout(() => {
     isRedirectingToLogin = false
@@ -390,6 +392,10 @@ function createResponseErrorInterceptor(client: ApiClient) {
       try {
         const access_token = await refreshSessionOn(client, {
           skipAuthRedirect: originalRequest.skipAuthRedirect,
+          // A 401 response is proof that this request reached the API and
+          // needs the legacy refresh-and-retry contract even if its bearer
+          // token was already discarded by another tab or interceptor.
+          allowWithoutCredential: true,
         })
 
         processQueue(null, access_token)

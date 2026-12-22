@@ -115,7 +115,12 @@ async fn drop_preserves_history_and_rebuilds_event_owner_trigger() {
 
     let db = Scratch::create().await;
     let mut client = db.client().await;
-    let all = all_migrations();
+    // This test owns the drop migration only; later migrations are unrelated
+    // and must not change what it applies.
+    let all: Vec<refinery::Migration> = all_migrations()
+        .into_iter()
+        .filter(|migration| migration.version() <= DROP_SESSIONS)
+        .collect();
     let before: Vec<refinery::Migration> = all
         .iter()
         .filter(|migration| migration.version() < DROP_SESSIONS)

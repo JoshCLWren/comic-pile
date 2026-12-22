@@ -7,8 +7,9 @@
  * distinct URLs:
  *
  * - Queue (Library): with a 60-series queue the active page is the only
- *   `/threads` read on open. The finished/removed shelves sit below the list
- *   and stay deferred until the active cursor is exhausted.
+ *   `/threads` read on open, and scrolling appends exactly one more active
+ *   page. The finished/removed shelves sit below the list and stay deferred
+ *   until the active cursor is exhausted.
  * - Creators: exactly one `/creators` read.
  * - Search: three debounced terms reuse one `/reading-lists` read (the fetch
  *   is term-independent), while `/threads` and `/creators` stay distinct per
@@ -20,7 +21,11 @@
  */
 import type { Page, Request } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { waitForQueueReady } from './helpers'
+import {
+  queueThreadTitle,
+  scrollAppUntil,
+  waitForQueueReady,
+} from './helpers'
 
 const VIEWPORTS = [
   { name: 'phone-390x844', width: 390, height: 844 },
@@ -74,6 +79,23 @@ for (const viewport of VIEWPORTS) {
       'one active Queue page, no parallel finished/removed shelf reads',
     ).toHaveLength(1)
 
+    // Scrolling appends exactly one active page, never a second copy of the
+    // page already on screen. Finished/removed shelves are a separate
+    // collection and may follow only once the active cursor is exhausted.
+    const activeThreadCalls = () =>
+      recorder
+        .forPath('/api/v2/threads')
+        .filter((call) => !new URL(call.url).searchParams.has('collection'))
+    const activeBeforeScroll = activeThreadCalls().length
+    await scrollAppUntil(
+      page,
+      async () => queueThreadTitle(page, 'Test Thread 60').isVisible(),
+      'final thread of the 60-series Queue fixture',
+    )
+    await expect.poll(() => activeThreadCalls().length).toBe(activeBeforeScroll + 1)
+    const activeUrls = activeThreadCalls().map((call) => call.url)
+    expect(new Set(activeUrls).size, activeUrls.join('\n')).toBe(activeUrls.length)
+
     // Creators: one directory read, no parallel duplicate of the same URL.
     await page.goto('/creators', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('heading', { name: 'Creators you rated' })).toBeVisible()
@@ -81,12 +103,19 @@ for (const viewport of VIEWPORTS) {
     await page.waitForTimeout(500)
     expect(recorder.forPath('/api/v2/creators')).toHaveLength(1)
 
-    // Search: each term is a distinct query for threads/creators, but the
+    // Search: opening the page must send no list read until a term is typed.
+    // Each term is then a distinct query for threads/creators, but the
     // Reading Lists fetch ignores the term and must keep one canonical key.
+    const beforeSearch = recorder.calls.length
     await page.goto('/search', { waitUntil: 'domcontentloaded' })
     const input = page.getByLabel('Search your collection')
     await expect(input).toBeVisible()
-    const beforeSearch = recorder.calls.length
+    // A settle window covers an open-time read fired after first paint.
+    await page.waitForTimeout(500)
+    expect(
+      recorder.calls.slice(beforeSearch),
+      'no list read before the first search term',
+    ).toHaveLength(0)
     for (const term of SEARCH_TERMS) {
       const creatorsAnswered = page.waitForResponse((response) => {
         const url = new URL(response.url())
