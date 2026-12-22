@@ -28,7 +28,7 @@ export default function PublicPageFrame({
       className={`mx-auto w-full ${contentClassName} space-y-8 py-6 md:py-10`}
       data-testid={testId}
     >
-      <header className="cover-wall-backing space-y-3">
+      <header className="space-y-3">
         {eyebrow && (
           <p className="text-[10px] font-black uppercase tracking-[0.24em] text-[var(--theme-comic-accent)]">
             {eyebrow}

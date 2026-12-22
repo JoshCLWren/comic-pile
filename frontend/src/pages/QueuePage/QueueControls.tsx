@@ -33,10 +33,6 @@ interface QueueControlsProps {
   onBrowseFilterChange: (next: QueueBrowseFilter) => void
   searchQuery: string
   onSearchChange: (next: string) => void
-  /** Removed series count from the active Queue response; the jump hides at 0 (#7726). */
-  removedCount?: number
-  /** Opens the removed shelf and loads its rows on the first tap (#7726). */
-  onOpenRemoved?: () => void
 }
 
 /**
@@ -65,8 +61,6 @@ function QueueControlsInner({
   onBrowseFilterChange,
   searchQuery,
   onSearchChange,
-  removedCount = 0,
-  onOpenRemoved,
 }: QueueControlsProps) {
   const [localValue, setLocalValue] = useState(searchQuery)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -92,7 +86,7 @@ function QueueControlsInner({
     }
   }, [])
   return (
-    <header className="cover-wall-backing space-y-3 md:space-y-4 px-2">
+    <header className="space-y-3 md:space-y-4 px-2">
       <div className="flex flex-wrap justify-between items-start gap-2 md:gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-black leading-tight text-[var(--theme-text-primary)] mb-1">
@@ -103,16 +97,6 @@ function QueueControlsInner({
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5 md:gap-2 shrink-0">
-          {onOpenRemoved && removedCount > 0 && (
-            <button
-              type="button"
-              onClick={onOpenRemoved}
-              data-testid="queue-removed-jump"
-              className="action-quiet h-9 md:h-12 px-3 md:px-5 rounded-xl text-sm font-bold whitespace-nowrap"
-            >
-              Removed ({removedCount})
-            </button>
-          )}
           <button
             type="button"
             onClick={onShuffle}
