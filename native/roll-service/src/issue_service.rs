@@ -588,8 +588,7 @@ async fn insert_rating_snapshot(
     let session_state = json!({"current_die": snapshot.pre_die});
     // #3230: undo evidence is keyed by the rating event and its owner, never
     // by a session. It expires 90 days after creation
-    // (U1797230178__event_keyed_undo_evidence); expiration is
-    // evaluated by readers, with no archive or background job.
+    // (U1797230178__event_keyed_undo_evidence); readers evaluate expiration.
     let snapshot_id: i32 = tx
         .query_one(
             "INSERT INTO snapshots
@@ -872,7 +871,8 @@ pub(crate) async fn persist(
                 idempotency_key: &request.idempotency_key,
             };
             let (stepped, offered_by, dice_event_id) =
-                apply_roll_offer_effects(tx, user, &effects, placement_is_manual, &mut placement).await?;
+                apply_roll_offer_effects(tx, user, &effects, placement_is_manual, &mut placement)
+                    .await?;
             die_after = Some(stepped);
             source_roll_event_id = offered_by;
             rating_dice_event_id = Some(dice_event_id);
