@@ -85,10 +85,10 @@ for (const viewport of VIEWPORTS) {
     // Search: the Reading Lists and creator directory fetches ignore the term
     // and share one canonical key each; only the server-filtered series
     // searches re-run per term.
+    const beforeSearch = recorder.calls.length
     await page.goto('/search', { waitUntil: 'domcontentloaded' })
     const input = page.getByLabel('Search your collection')
     await expect(input).toBeVisible()
-    const beforeSearch = recorder.calls.length
     for (const term of SEARCH_TERMS) {
       const termAnswered = page.waitForResponse((response) => {
         const url = new URL(response.url())
