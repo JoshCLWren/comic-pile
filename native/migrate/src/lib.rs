@@ -25,7 +25,9 @@ mod embedded {
     embed_migrations!("migrations");
 }
 
+mod connection;
 mod error;
+pub use connection::{connect, connection_config, APPLICATION_NAME};
 use error::describe_refinery_error;
 
 /// Alembic revision whose schema `V1__baseline.sql` reproduces.
@@ -104,20 +106,6 @@ enum AlembicState {
     Empty,
     /// `alembic_version` contains other revisions.
     Other(Vec<String>),
-}
-
-/// Connect, using TLS when the URL's `sslmode` asks for it.
-pub async fn connect(url: &str) -> Result<Client, MigrateError> {
-    let config: tokio_postgres::Config = url
-        .parse()
-        .map_err(|e| MigrateError(format!("invalid database URL: {e}")))?;
-    let tls = native_tls::TlsConnector::new()
-        .map_err(|e| MigrateError(format!("TLS initialisation failed: {e}")))?;
-    let (client, connection) = config
-        .connect(postgres_native_tls::MakeTlsConnector::new(tls))
-        .await?;
-    tokio::spawn(connection);
-    Ok(client)
 }
 
 fn runner() -> refinery::Runner {
