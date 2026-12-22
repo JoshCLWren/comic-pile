@@ -250,8 +250,29 @@ export async function installFixtures(
         series_cover_image_url: null,
       })) } })
     }
+    const threadDetailMatch = /\/v2\/threads\/(\d+)$/.exec(path)
+    if (threadDetailMatch && route.request().method() === 'GET') {
+      const threadId = Number(threadDetailMatch[1])
+      return route.fulfill({ json: {
+        id: threadId,
+        title: threadTitle(threadId, longTitle),
+        status: 'active',
+        issues_remaining: 2,
+        queue_position: 1,
+        total_issues: 2,
+        notes: null,
+        next_unread_issue_number: '1',
+        last_rating: null,
+      } })
+    }
     if (path.endsWith('/v2/threads')) {
       return route.fulfill({ json: { threads: [], active_count: 0, next_page_token: null, filtered_count: 0 } })
+    }
+    if (path.endsWith('/v2/reading-boundaries')) {
+      return route.fulfill({ json: { evaluator: 'enabled', threads: {} } })
+    }
+    if (path.includes('/tags/effective/threads/')) {
+      return route.fulfill({ json: { target_type: 'Thread', target_id: 1, direct_tags: [], effective_tags: [] } })
     }
     if (path.endsWith('/v2/creators/showcase')) {
       return route.fulfill({ json: options.showcase ?? { scenes: [], fallback: { issues: [] } } })
