@@ -58,11 +58,24 @@ use std::{
 /// bookkeeping are outside this counter.
 pub static DIE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
 
-/// Handler-level query count for the eligible-identifier read.
-///
-/// Same caveat as [`DIE_STATEMENTS_ISSUED`]: it counts this handler's query, not
-/// every statement the server may execute for the connection.
-pub static ELIGIBLE_STATEMENTS_ISSUED: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+thread_local! {
+    /// Test-local count of eligibility statements, so parallel tests do not
+    /// see each other's reads.
+    static ELIGIBLE_STATEMENTS_ISSUED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Record one eligibility statement on the current test thread.
+#[cfg(test)]
+fn record_eligible_statement() {
+    ELIGIBLE_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
+}
+
+/// Number of eligibility statements recorded on the current test thread.
+#[cfg(test)]
+pub fn eligible_statements_issued() -> u64 {
+    ELIGIBLE_STATEMENTS_ISSUED.with(|count| count.get())
+}
 
 /// The most recent Roll recorded for this reader.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -294,11 +307,12 @@ async fn load_eligible_payload(
     let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
         [&username, &jti, &expected_epoch];
     let connection = db::checkout(state).await?;
-    ELIGIBLE_STATEMENTS_ISSUED.fetch_add(1, Ordering::Relaxed);
+    #[cfg(test)]
+    record_eligible_statement();
     let row = db::query_one_optional(state, connection, eligible_statement(), &bindings)
         .await?
         .ok_or_else(invalid_projection)?;
-    let encoded: String = row.try_get(0).map_err(db::query_error)?;
+    let encoded = db::snapshot_cost::read_projection(&row)?;
     let payload: EligiblePayload = serde_json::from_str(&encoded).map_err(|error| {
         tracing::error!(%error, "Invalid native Roll eligible-ids projection");
         invalid_projection()
