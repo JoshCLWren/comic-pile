@@ -18,6 +18,26 @@ use snapshot_loads::Library;
 async fn a_confirmed_repair_loads_the_snapshot_once() {
     let library = Library::start().await;
     let connection = library.state().pool.get().await.unwrap();
+    // The canonical graph analysis is bounded (8,192 issues). Trim the
+    // fixture below that bound so the cycle is repairable, keeping the same
+    // seeded shape and the shared counter.
+    connection
+        .execute(
+            "DELETE FROM custom_cbl_entries WHERE list_id IN
+                 (SELECT id FROM custom_cbl_lists WHERE user_id=$1)
+               AND issue_id IN (SELECT i.id FROM issues i JOIN threads t ON t.id=i.thread_id
+                                WHERE t.user_id=$1 AND t.queue_position > 700)",
+            &[&library.user_id()],
+        )
+        .await
+        .unwrap();
+    connection
+        .execute(
+            "DELETE FROM threads WHERE user_id=$1 AND queue_position > 700",
+            &[&library.user_id()],
+        )
+        .await
+        .unwrap();
     // The fixture's strict list holds the first issue of every series in queue
     // order. A prerequisite from a later series back to an earlier one makes
     // that list part of a cycle, so deleting the list is an offered repair.
@@ -52,9 +72,6 @@ async fn a_confirmed_repair_loads_the_snapshot_once() {
         .await
         .unwrap();
     drop(connection);
-
-    let graph = library.get("/api/v2/reading-graph").await;
-    eprintln!("graph status {} body {}", graph.status, graph.body);
 
     let request = |confirm: bool| {
         let mut body = json!({ "action": "delete_list", "list_id": list_id });
