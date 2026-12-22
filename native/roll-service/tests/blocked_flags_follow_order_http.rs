@@ -295,3 +295,56 @@ async fn reordering_issues_to_a_blocked_frontier_updates_the_flags() {
     )
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_the_only_overlap_decision_updates_the_flags() {
+    let ctx = seeded("flagsdeleteoverlap").await;
+    exec(
+        &ctx.state,
+        &format!(
+            "INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES \
+             ({FIRST},'comicvine','series','7815-1','{{}}'::json,NOW(),NOW()),\
+             ({SECOND},'comicvine','series','7815-2','{{}}'::json,NOW(),NOW());\
+             INSERT INTO thread_external_series_mappings (id, thread_id, external_identity_id, status, evidence_source, created_at, updated_at) VALUES \
+             ({FIRST},{FIRST},{FIRST},'confirmed','fixture',NOW(),NOW()),\
+             ({SECOND},{SECOND},{SECOND},'confirmed','fixture',NOW(),NOW());"
+        ),
+    )
+    .await;
+    // Strict order [FIRST, SECOND] blocks SECOND until the overlap decision
+    // excuses SECOND's volume from waiting on FIRST's volume.
+    let created = write_leaves(
+        &ctx,
+        "POST",
+        "/api/v2/reading-lists",
+        Some(list([FIRST, SECOND])),
+        &[SECOND],
+    )
+    .await;
+    let uri = format!("/api/v2/reading-lists/{}/overlap-decisions", created["id"]);
+    let (status, current) =
+        send(&ctx.state, authed("GET", &uri, &ctx.token, &ctx.csrf, None)).await;
+    assert_eq!(status, StatusCode::OK, "{current}");
+    let decided = write_leaves(
+        &ctx,
+        "PUT",
+        &uri,
+        Some(json!({
+            "continuing_volume_id": "comicvine:7815-2",
+            "waiting_volume_id": "comicvine:7815-1",
+            "expected_updated_at": current["updated_at"],
+        })),
+        &[],
+    )
+    .await;
+    // This is the list's only decision. Deleting it restores the strict-list
+    // block on SECOND, so the stored flags must change.
+    write_leaves(
+        &ctx,
+        "DELETE",
+        &format!("{uri}/{}", decided["decisions"][0]["id"]),
+        None,
+        &[SECOND],
+    )
+    .await;
+}

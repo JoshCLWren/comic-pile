@@ -1572,6 +1572,7 @@ pub async fn delete_overlap_decision(
     let all_decisions = load_overlap_decisions(&tx, user.id()).await?;
     let mut projected: std::collections::HashMap<i32, Vec<(String, String)>> =
         std::collections::HashMap::new();
+    projected.entry(list_id).or_default();
     for d in &all_decisions {
         if d.id != decision_id {
             projected
