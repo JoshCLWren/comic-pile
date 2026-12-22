@@ -188,27 +188,42 @@ describe('QueueThreadCard', () => {
     expect(screen.getByText(/Automatic Roll waits for prerequisites/)).toBeVisible()
   })
 
-  it('opens thread details when the card surface is clicked', async () => {
+  it('opens thread details from the cover and title, but not the card surface', async () => {
     const user = userEvent.setup()
     const onCardClick = vi.fn()
     renderCard(createMockThread(), { onCardClick })
 
     await user.click(screen.getByTestId('queue-thread-item'))
+    expect(onCardClick).not.toHaveBeenCalled()
 
-    expect(onCardClick).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'Open Test Thread' }).first())
+    await user.click(screen.getByRole('button', { name: 'Open Test Thread' }).last())
+
+    expect(onCardClick).toHaveBeenCalledTimes(2)
   })
 
-  it('opens thread details from the focused card with Enter or Space', async () => {
+  it('opens thread details from the focused title with Enter or Space', async () => {
     const user = userEvent.setup()
     const onCardClick = vi.fn()
     renderCard(createMockThread(), { onCardClick })
 
-    const card = screen.getByRole('link', { name: 'Open Test Thread details' })
-    card.focus()
+    const title = screen.getAllByRole('button', { name: 'Open Test Thread' }).at(-1)
+    expect(title).toBeDefined()
+    title?.focus()
     await user.keyboard('{Enter}')
     await user.keyboard(' ')
 
     expect(onCardClick).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not navigate when blocked explanation text or padding is clicked', async () => {
+    const user = userEvent.setup()
+    const onCardClick = vi.fn()
+    renderCard(createMockThread(), { isBlocked: true, onCardClick })
+
+    await user.click(screen.getByTestId('queue-thread-blocked-detail'))
+
+    expect(onCardClick).not.toHaveBeenCalled()
   })
 
     it('uses the shared action menu for dependency management without opening details', async () => {
