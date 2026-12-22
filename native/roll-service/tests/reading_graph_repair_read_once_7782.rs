@@ -18,8 +18,17 @@ use snapshot_loads::Library;
 async fn a_confirmed_repair_loads_the_snapshot_once() {
     let library = Library::start().await;
     let connection = library.state().pool.get().await.unwrap();
-    // Two first issues of different series point at each other: a reader-owned
-    // two-issue cycle whose repair options are both edges.
+    // The fixture's strict list holds the first issue of every series in queue
+    // order. A prerequisite from a later series back to an earlier one makes
+    // that list part of a cycle, so deleting the list is an offered repair.
+    let list_id: i32 = connection
+        .query_one(
+            "SELECT id FROM custom_cbl_lists WHERE user_id=$1 ORDER BY id LIMIT 1",
+            &[&library.user_id()],
+        )
+        .await
+        .unwrap()
+        .get(0);
     let ids: Vec<i32> = connection
         .query(
             "SELECT next_unread_issue_id FROM threads
@@ -34,15 +43,6 @@ async fn a_confirmed_repair_loads_the_snapshot_once() {
     let [first, second] = ids[..] else {
         panic!("two fixture issues")
     };
-    let prerequisite: i32 = connection
-        .query_one(
-            "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, note, origin)
-             VALUES (NOW(), $1, $2, '', 'reader') RETURNING id",
-            &[&first, &second],
-        )
-        .await
-        .unwrap()
-        .get(0);
     connection
         .execute(
             "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, note, origin)
@@ -53,40 +53,26 @@ async fn a_confirmed_repair_loads_the_snapshot_once() {
         .unwrap();
     drop(connection);
 
-    let preview = library
-        .send(library.request(
-            "POST",
-            "/api/v2/reading-graph/repairs",
-            Some(&json!({
-                "action": "delete_prerequisite",
-                "prerequisite_id": prerequisite,
-            })),
-        ))
-        .await;
+    let graph = library.get("/api/v2/reading-graph").await;
+    eprintln!("graph status {} body {}", graph.status, graph.body);
+
+    let request = |confirm: bool| {
+        let mut body = json!({ "action": "delete_list", "list_id": list_id });
+        if confirm {
+            body["confirm"] = json!(true);
+        }
+        library.request("POST", "/api/v2/reading-graph/repairs", Some(&body))
+    };
+    let preview = library.send(request(false)).await;
     assert_eq!(preview.status, StatusCode::OK, "{}", preview.body);
     assert_eq!(preview.body["status_before"], "cycle");
     assert_eq!(preview.body["status_after"], "ok");
-    eprintln!(
-        "preview repairs: {}",
-        serde_json::to_string_pretty(&preview.body["graph"]["repairs"]).unwrap()
-    );
-    eprintln!("prerequisite id: {prerequisite}, issues: {first}, {second}");
     assert_eq!(
         preview.snapshot.loads, 1,
         "a preview reads the graph once"
     );
 
-    let confirmed = library
-        .send(library.request(
-            "POST",
-            "/api/v2/reading-graph/repairs",
-            Some(&json!({
-                "action": "delete_prerequisite",
-                "prerequisite_id": prerequisite,
-                "confirm": true,
-            })),
-        ))
-        .await;
+    let confirmed = library.send(request(true)).await;
     assert_eq!(confirmed.status, StatusCode::OK, "{}", confirmed.body);
     assert_eq!(confirmed.body["applied"], true);
     assert_eq!(confirmed.body["status_after"], "ok");
