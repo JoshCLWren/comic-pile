@@ -5,7 +5,7 @@ import LoadingSpinner from '../../components/LoadingSpinner'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import QueueBulkReadOperations from './QueueBulkReadOperations'
 import { useCreateThread, useReactivateThread, useUpdateThread } from '../../hooks/useThread'
-import { useExcludedThreads, useMoveToPosition, useQueueThreads } from '../../hooks/useQueue'
+import { useMoveToPosition, useQueueThreads } from '../../hooks/useQueue'
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { readRollSnoozes } from '../../services/api-roll'
 import { useRollPendingSync } from './useRollPendingSync'
@@ -33,6 +33,7 @@ import { useQueueIssueSheet } from './useQueueIssueSheet'
 import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
 import { useQueueReposition } from './useQueueReposition'
+import { useRemovedShelf } from './useRemovedShelf'
 import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 
 /**
@@ -55,6 +56,7 @@ export default function QueuePage() {
     nextPageToken,
     loadMore,
     activeCount,
+    excludedCount,
     resultCountText,
   } = queueLoader
 
@@ -69,8 +71,14 @@ export default function QueuePage() {
   const queueSettled = threads !== null || isError
   const shelvesEnabled = queueSettled && (!nextPageToken || isSearching || isFiltering)
   const completed = useCompletedThreads(shelvesEnabled)
-  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
+  // The removed shelf stays unread on open (#7620) and loads on the first
+  // header tap, which opens the list and scrolls to it (#7726).
+  const { excludedThreads, removedRequested, removedExpanded, setRemovedExpanded, openRemoved } = useRemovedShelf()
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
+
+  const restoreRemoved = useCallback((id: number) => {
+    void handleRestore(id, excludedThreads.find((thread) => thread.id === id)?.title)
+  }, [excludedThreads, handleRestore])
 
   const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
   const authoritativeActiveCount = activeCount ?? activeThreads.length
@@ -79,7 +87,9 @@ export default function QueuePage() {
 
   // Completed/excluded rows carry maintenance counts and honor the issue filter,
   // sharing the page's shelf gate so a deferred read is never re-enabled (#6204/#7620).
-  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter, shelvesEnabled)
+  const completedSearch = useQueueCompletedSearch(
+    searchQuery, browseFilter, shelvesEnabled, removedRequested ? excludedThreads : undefined,
+  )
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
@@ -176,6 +186,8 @@ export default function QueuePage() {
           onBrowseFilterChange={browse.setBrowseFilter}
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
+          removedCount={excludedCount ?? 0}
+          onOpenRemoved={openRemoved}
         />
         <LibrarySearchPanel initialScope="queue" />
         <QueueBulkReadOperations />
@@ -230,8 +242,10 @@ export default function QueuePage() {
           threads={excludedThreads}
           isRestoring={isRestoring}
           error={restoreError}
-          onRestore={handleRestore}
+          onRestore={restoreRemoved}
           onRestoreGroup={handleRestoreGroup}
+          expanded={removedExpanded}
+          onExpandedChange={setRemovedExpanded}
         />
 
         {isError && threads !== null && (

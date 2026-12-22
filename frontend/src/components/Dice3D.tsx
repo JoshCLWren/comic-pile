@@ -1,3 +1,5 @@
+import { crossfadeReducedFace } from './diceReducedFaceFade'
+import './diceReducedFaceFade.css'
 import { advanceIdleHover } from './diceIdleHover'
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
@@ -139,6 +141,7 @@ export default function Dice3D({
   const hero = heroFov !== undefined
   const zRef = useRef(hero ? HERO_CAMERA_DISTANCE : 4)
   const phaseRef = useRef<DiceMotionPhase>('idle')
+  const requestPaintRef = useRef<(() => void) | null>(null)
   const lastFrameAtRef = useRef<number | null>(null)
   const showcaseOrderRef = useRef<number[]>([])
   const previewFaceRef = useRef<number | null>(null)
@@ -223,6 +226,7 @@ export default function Dice3D({
       camera.updateProjectionMatrix();
       applyDiceCanvasSize(renderer, size);
       artLayerRef.current?.syncBox(size.cssWidth, size.cssHeight, '');
+      requestPaintRef.current?.()
     };
 
     let resizeObserver: ResizeObserver | null = null;
@@ -459,6 +463,7 @@ export default function Dice3D({
         animationFrameId = requestAnimationFrame(animate)
         return
       }
+      animationFrameId = null
       const currentMesh = meshRef.current
       if (!currentMesh) {
         animationFrameId = requestAnimationFrame(animate);
@@ -501,7 +506,12 @@ export default function Dice3D({
         const landing = landingRef.current
         const target = getSettledFaceRotation(landing.face, sides, numberNormalsRef.current, faceFramesRef.current)
         if (reduced) {
-          // Reduced motion snaps to the exact commanded face without a decorative spin.
+          // Capture the old pose in this frame: WebGL need not preserve its drawing buffer.
+          const renderer = rendererRef.current
+          if (renderer && sceneRef.current && camera) {
+            renderer.render(sceneRef.current, camera)
+            crossfadeReducedFace(renderer.domElement, artLayerRef.current?.root)
+          }
           currentMesh.rotation.set(target.x, target.y, target.z)
           currentMesh.position.set(landing.home.x, landing.home.y, landing.home.z)
           settledTokenRef.current = landing.token
@@ -780,12 +790,16 @@ export default function Dice3D({
 
       // Hand off only after the final rendered pose and art are on screen.
       if (settleCallback) settleCallback()
-      animationFrameId = requestAnimationFrame(animate);
+      if (!reduced) animationFrameId = requestAnimationFrame(animate)
     };
 
-    animate();
+    requestPaintRef.current = () => {
+      if (animationFrameId === null) animationFrameId = requestAnimationFrame(animate)
+    }
+    requestPaintRef.current()
 
     return () => {
+      requestPaintRef.current = null
       if (animationFrameId !== null) {
         cancelAnimationFrame(animationFrameId);
       }
@@ -798,6 +812,8 @@ export default function Dice3D({
     // A new spin token or motion preference restarts the loop with fresh clocks.
   }, [freeze, lockMotion, isRolling, sides, spin, spinToken, launch, reducedMotion, idlePaused, idlePointer])
 
+  // A still canvas only needs another paint when its inputs actually change.
+  useEffect(() => { requestPaintRef.current?.() }, [artReady, faceArtSignature, value, renderConfig])
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes. An
   // active authoritative spin owns the target until it has settled.
