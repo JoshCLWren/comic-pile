@@ -81,17 +81,33 @@ test('log parsing reads per-file durations with ANSI escapes stripped', () => {
   });
 });
 
-test('log parsing accepts project names and skipped-test counts', () => {
+test('log parsing reads project-prefixed and skipped-test lines from multi-project runs', () => {
   const text = [
-    '2026-12-21T21:00:00Z  ✓  forks-isolated  src/unit/runtimeChecks.test.ts (25 tests) 23ms',
-    '2026-12-21T21:00:00Z  ✓  vmthreads  src/unit/ComicIdentity.test.tsx (52 tests) 1853ms',
-    '2026-12-21T21:00:00Z  ✓  vmthreads  src/unit/Skips.test.tsx (4 tests | 1 skipped) 12ms',
+    '✓ vmthreads src/unit/Foo.test.tsx (3 tests) 1234ms',
+    '✓ forks-isolated src/unit/Bar.test.ts (5 tests | 2 skipped) 2.5s',
+    '✓ vmthreads src/unit/NoSuchFile.test.tsx (1 test) 10ms',
   ].join('\n');
-  assert.deepEqual(parseVitestLogDurations(text), {
-    'src/unit/runtimeChecks.test.ts': 23,
-    'src/unit/ComicIdentity.test.tsx': 1853,
-    'src/unit/Skips.test.tsx': 12,
+  assert.deepEqual(parseVitestLogDurations(text.slice(0, text.lastIndexOf('\n'))), {
+    'src/unit/Foo.test.tsx': 1234,
+    'src/unit/Bar.test.ts': 2500,
   });
+});
+
+test('regenerating the baseline from a multi-project shard log measures every discovered file', () => {
+  const files = discoverTestFiles(frontendRoot);
+  const slowest = files[0];
+  // The default reporter prefixes every line with the project name once
+  // vitest.config.ts declares projects (vmthreads + forks-isolated), so an
+  // unprefixed-only parser drops all of them and update mode then fails with
+  // "only N/M discovered files have measured durations".
+  const log = files
+    .map(file => `✓ ${file === slowest ? 'forks-isolated' : 'vmthreads'} ${file} (1 test) ${file === slowest ? 4321 : 100}ms`)
+    .join('\n');
+  const parsed = parseVitestLogDurations(log);
+  assert.equal(Object.keys(parsed).length, files.length);
+  assert.equal(parsed[slowest], 4321);
+  assert.equal(assertMeasuredCoverage(files, parsed), files.length);
+  assert.doesNotThrow(() => assertLogDurationsMatchDiscovery(parsed, files));
 });
 
 test('log parsing rejects a file recorded by two shard logs', () => {
