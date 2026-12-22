@@ -157,15 +157,25 @@ def test_frontend_group_runs_the_ci_anti_slop_lint() -> None:
 
 def test_shared_group_always_runs_the_ci_test_determinism_guard() -> None:
     """Every gate invocation runs the CI Test Determinism Guard job's guard."""
-    # A docs-only change selects only the shared group, so the guard sitting
-    # in shared.commands proves it runs on every agent_check invocation, the
-    # same unconditional surface as the CI job.
-    groups = {group.name: group for group in agent_check.groups_for(["docs/README.md"])}
-    assert ("python3", "scripts/check_test_determinism.py") in groups["shared"].commands
-
-    # The frontend trigger surface stays covered as an extra case.
-    groups = {group.name: group for group in agent_check.groups_for(["frontend/src/App.test.tsx"])}
-    assert ("python3", "scripts/check_test_determinism.py") in groups["shared"].commands
+    # The CI job has no path filter, so the guard must sit in the always
+    # selected shared group for every kind of change, not in a per-language
+    # group. A docs-only change selects only shared, proving unconditional
+    # selection; each language path confirms the guard stays in shared there.
+    guard = ("python3", "scripts/check_test_determinism.py")
+    for changed in (
+        ["docs/README.md"],
+        ["scripts/agent_check.py"],
+        ["native/roll-service/src/lib.rs"],
+        ["frontend/src/App.test.tsx"],
+        ["scripts/tool.mjs"],
+    ):
+        groups = {group.name: group for group in agent_check.groups_for(changed)}
+        assert guard in groups["shared"].commands
+        assert all(
+            guard not in group.commands
+            for name, group in groups.items()
+            if name != "shared"
+        )
 
 
 def test_classify_does_not_treat_docs_as_code() -> None:
