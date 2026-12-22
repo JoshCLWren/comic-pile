@@ -65,13 +65,11 @@ export default function QueuePage() {
   const reactivateMutation = useReactivateThread()
   const moveToPositionMutation = useMoveToPosition()
   // Finished/removed shelves are separate bounded reads (#5171) rendered below
-  // the active list. They are requested only once the active list is settled
-  // and either its cursor is exhausted or a search/filter can actually show a
-  // finished or removed match, so opening the library sends one `/threads`
-  // read instead of three (#7620).
-  const shelvesAppear = isSearching || isFiltering
+  // the active list: read them only once it is exhausted or a search needs them (#7620).
   const queueSettled = threads !== null || isError
-  const shelvesEnabled = queueSettled && (!nextPageToken || shelvesAppear)
+  const shelvesEnabled = queueSettled && (!nextPageToken || isSearching || isFiltering)
+  const completed = useCompletedThreads(shelvesEnabled)
+  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
 
   const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
@@ -82,11 +80,6 @@ export default function QueuePage() {
   // Completed/excluded rows carry maintenance counts and honor the issue filter,
   // sharing the page's shelf gate so a deferred read is never re-enabled (#6204/#7620).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter, shelvesEnabled)
-  // The rendered shelves follow the same gate: an unfiltered Queue renders no
-  // completed/removed rows, so it must not read them either (#7620).
-  const shelvesCanShowRows = shelvesEnabled && shelvesAppear
-  const completed = useCompletedThreads(shelvesCanShowRows)
-  const { threads: excludedThreads } = useExcludedThreads(shelvesCanShowRows)
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>

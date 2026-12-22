@@ -32,7 +32,6 @@ class NoopIntersectionObserver {
 }
 
 let transport: ReadingListTransport
-let pageHoldsNextPage = true
 
 function sagaThread() {
   return {
@@ -70,26 +69,8 @@ function collectionCalls(collection: 'completed' | 'excluded') {
   )
 }
 
-function queueCalls() {
-  return transport.ledger.requests().filter(
-    (r) => r.method === 'GET' && r.path === '/api/v2/threads' && r.query.collection?.[0] === undefined,
-  )
-}
-
-/**
- * The page has settled the shelf gate once the active list answered and no
- * shelf request is outstanding; that is the state the #7620 budget asserts on.
- */
-function shelfGateSettled() {
-  const active = queueCalls()
-  return active.length > 0 && !transport.ledger.requests().some(
-    (r) => r.path === '/api/v2/threads' && r.query.collection?.[0] !== undefined,
-  )
-}
-
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', NoopIntersectionObserver)
-  pageHoldsNextPage = true
   const handlers: HandlerMap = {
     'GET /api/v2/threads': (request) => {
       const collection = request.query.collection?.[0]
@@ -98,7 +79,7 @@ beforeEach(() => {
           data: {
             threads: [sagaThread()],
             // More active series remain, so the shelves are not needed yet.
-            next_page_token: pageHoldsNextPage ? 'next-page' : null,
+            next_page_token: 'next-page',
             total_count: 2,
             active_count: 2,
             filtered_count: 2,
@@ -132,20 +113,6 @@ it('defers the finished and removed shelves while the active queue has another p
   expect(collectionCalls('excluded')).toHaveLength(0)
 })
 
-it('opens the library with one /threads read and no finished/removed shelf read', async () => {
-  // A single bounded page exhausts the active cursor, but an unfiltered Queue
-  // renders no completed/excluded rows, so neither shelf is worth a request:
-  // opening the Library sends exactly one list read (#7620).
-  pageHoldsNextPage = false
-  renderQueue()
-
-  expect(await screen.findByText('Saga')).toBeInTheDocument()
-  await waitFor(() => expect(shelfGateSettled()).toBe(true))
-  expect(collectionCalls('completed')).toHaveLength(0)
-  expect(collectionCalls('excluded')).toHaveLength(0)
-  expect(queueCalls()).toHaveLength(1)
-})
-
 it('reads each shelf once when a search needs their rows', async () => {
   renderQueue()
 
@@ -156,8 +123,4 @@ it('reads each shelf once when a search needs their rows', async () => {
 
   await waitFor(() => expect(collectionCalls('completed')).toHaveLength(1))
   expect(collectionCalls('excluded')).toHaveLength(1)
-  // Both the match search and the rendered shelf read one cache entry per
-  // shelf key: the completed page is requested exactly once, never per
-  // consumer (#7620).
-  expect(collectionCalls('completed')).toHaveLength(1)
 })
