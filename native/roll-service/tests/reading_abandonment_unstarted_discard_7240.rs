@@ -27,6 +27,21 @@ async fn unstarted_personal_adoption_discards_and_started_adoption_keeps_reversi
         user_id: other.2,
     };
     let other_seed = seed_personal_adoption_for(&other_ctx, "other").await;
+    // A bystander series whose blocked flag is wrong before the discard. The
+    // discard must refresh every series' flag, not only the removed adoption.
+    let bystander = insert_thread(&ctx, ctx.user_id, "bystander", "active", 2).await;
+    insert_issue(&ctx, bystander, 1, "unread").await;
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE threads SET is_blocked = true WHERE user_id = $1",
+            &[&ctx.user_id],
+        )
+        .await
+        .unwrap();
 
     // (i) unstarted adoption: preview reports discard, commit discards.
     let preview_path = format!(
@@ -61,6 +76,27 @@ async fn unstarted_personal_adoption_discards_and_started_adoption_keeps_reversi
     )
     .await;
     assert_eq!(status, axum::http::StatusCode::NO_CONTENT, "{body:?}");
+    // The discard refreshed every remaining series' blocked flag.
+    assert_eq!(
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM threads WHERE user_id = $1",
+            &[&ctx.user_id]
+        )
+        .await,
+        2,
+        "the bystander and started series remain"
+    );
+    assert_eq!(
+        scalar_i64(
+            &ctx,
+            "SELECT count(*) FROM threads WHERE user_id = $1 AND is_blocked",
+            &[&ctx.user_id]
+        )
+        .await,
+        0,
+        "discard left a stale blocked flag"
+    );
 
     // Adoption/list removed from Following/list.
     assert_eq!(
