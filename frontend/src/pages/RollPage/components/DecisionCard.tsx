@@ -13,8 +13,6 @@ import {
 } from '../actionClasses'
 import type { RatingThread } from '../types'
 import { RollErrorNotice } from './RollErrorNotice'
-import { AffinityEstimate } from './IssueAffinityPanel'
-import type { IssueAffinityResponse } from '../../../services/api-issues'
 import OverflowMenu, { type OverflowMenuItem } from '../../../components/OverflowMenu'
 import { useStopReadingDialog } from '../../../hooks/useStopReadingDialog'
 
@@ -29,10 +27,6 @@ interface DecisionCardProps {
   errorMessage: string
   rateIsPending: boolean
   rerollIsPending?: boolean
-  /** The rating prediction, folded into this card instead of a separate panel. */
-  prediction?: IssueAffinityResponse
-  predictionIsPending?: boolean
-  predictionIsError?: boolean
   onUpdateRating: (value: string) => void
   onSubmitRating: (finishSession: boolean) => void
   onReroll?: () => Promise<void>
@@ -58,9 +52,6 @@ export function DecisionCard({
   currentDie,
   rating,
   predictedDie,
-  prediction,
-  predictionIsPending = false,
-  predictionIsError = false,
   errorMessage,
   rateIsPending,
   onUpdateRating,
@@ -77,7 +68,6 @@ export function DecisionCard({
   const snoozeDescriptionId = useId()
   const issuesRemaining = activeRatingThread?.issues_remaining ?? 0
   const isLastIssue = !manual && issuesRemaining === 1
-  const predictionIssueId = activeRatingThread?.issue_id ?? activeRatingThread?.next_issue_id ?? null
   const threadTitle = activeRatingThread?.title ?? null
   const issueNumber = activeRatingThread?.next_issue_number ?? activeRatingThread?.issue_number ?? null
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
@@ -182,17 +172,6 @@ export function DecisionCard({
           </p>}
         </div>
       </div>
-
-      {/* #7751: the prediction lives with the rating it seeds, not as a
-          separate panel beside the comic identity. Manual reads keep their
-          own direct-read surface. */}
-      {!manual && predictionIssueId != null && (
-        <AffinityEstimate
-          data={prediction}
-          isPending={predictionIsPending}
-          isError={predictionIsError}
-        />
-      )}
 
       <ComicIssueRatingSlider
         value={rating}
