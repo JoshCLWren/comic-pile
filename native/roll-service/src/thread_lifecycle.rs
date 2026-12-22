@@ -96,9 +96,9 @@ pub(crate) const MAX_ISSUES_TO_ADD: i64 = 10_000;
 
 /// One manual creator credit as carried on a thread response.
 ///
-/// Readers rebuild this shape from `thread_manual_credits`, which the trigger
-/// dual-writes from `threads.manual_creator_credits` (#7586). The published
-/// contract pins `name` and `roles` instead of an arbitrary value.
+/// The stored column is free-form JSON; every writer normalizes it to this
+/// shape, so the published contract pins `name` and `roles` instead of an
+/// arbitrary value (the Python schema claimed the same shape).
 #[derive(Debug, Clone, utoipa::ToSchema)]
 pub struct ManualCreatorCredit {
     pub name: String,
@@ -453,7 +453,7 @@ async fn load_views(
                 {created}, t.total_issues, t.reading_progress,
                 t.next_unread_issue_id,
                 (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id),
-                public.thread_manual_credits_json(t.id), t.publishing_run_complete
+                t.manual_creator_credits, t.publishing_run_complete
          FROM unnest($3::int[]) WITH ORDINALITY AS wanted(id, ord)
          JOIN threads t ON t.id = wanted.id AND t.user_id = $1
          LEFT JOIN ranked r ON r.id = t.id
@@ -605,7 +605,7 @@ async fn find_owned(
     let id = i32::try_from(thread_id).map_err(|_| not_found(thread_id))?;
     let sql = format!(
         "SELECT id, title, total_issues, status, queue_position, notes,
-                public.thread_manual_credits_json(id)
+                manual_creator_credits
          FROM threads WHERE id = $1 AND user_id = $2{}",
         if for_update { " FOR UPDATE" } else { "" }
     );

@@ -23,6 +23,7 @@ import { installReadingListTransport, jsonBody, type ReadingListTransport } from
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { DieStateResponse } from '../services/rollResourcesApi'
+
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 /** A commanded landing settles on the renderer spin clock (SPIN_DURATION_MS),
  * backed by the ROLL_SETTLE_TIMEOUT_MS fallback; bound both production clocks. */
@@ -484,7 +485,6 @@ describe('RollPage parent handlers', () => {
     const snoozeItem = screen.getByRole('button', { name: /^snooze$/i })
     expect(snoozeItem).toBeDisabled()
     expect(snoozeItem).toHaveAttribute('title', SNOOZE_REQUIRES_PENDING_SERIES_REASON)
-    await user.click(screen.getAllByRole('button', { name: /close modal/i })[0])
     await user.click(screen.getByRole('button', { name: /close modal/i }))
     await user.click(await screen.findByRole('button', { name: /^current die d6$/i }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'd4' }))

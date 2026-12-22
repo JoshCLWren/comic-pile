@@ -93,7 +93,6 @@ pub(crate) async fn commit(
             ApiError::Internal("discard generation missing for unstarted adoption".to_string())
         })?;
         discard::discard_unstarted_adoption(tx, user.id(), generation).await?;
-        crate::issue_service::refresh_blocked_threads(tx, user.id()).await?;
         // Queue/group/list rows were removed; nothing remains to renormalize for
         // the deleted list itself, but keep the reader queue consistent.
         queue_exclusions::renormalize_active_queue(tx, user.id()).await?;
