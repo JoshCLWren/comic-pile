@@ -377,8 +377,8 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 
 | # | Column | Type | Verdict | Evidence / owner |
 | --- | --- | --- | --- | --- |
-| 1 | `catalog_commit_receipts.response_json` | json | Payload | Normalized into `catalog_commit_receipt_*` (#7648); dual-written until the drop issue |
-| 2 | `cbl_adoption_receipts.response_json` | jsonb | Payload | Normalized into `cbl_adoption_receipt_*` (#7648); dual-written until the drop issue |
+| 1 | `catalog_commit_receipts.response_json` | json | Payload | Normalized into `catalog_commit_receipt_series`, `catalog_commit_receipt_issues`, `catalog_commit_receipt_covers` and `catalog_commit_receipt_refused_rows` (#7648, #7674); reads come from the typed rows and JSON stays as the dual-written rollback copy until drop issue #7661 |
+| 2 | `cbl_adoption_receipts.response_json` | jsonb | Payload | Normalized into `cbl_adoption_receipt_positions` and `cbl_adoption_receipt_overlap_decisions` (#7648, #7674); replay rebuilds from those rows plus the live list and JSON stays as the dual-written rollback copy until drop issue #7661 |
 | 3 | `custom_cbl_entries.checkpoint_target_issue_ids` | json | **Violation** | Issue-id list unnested in SQL (`V13:50`); parsed to gate entries (`reading_list_replacement.rs:214`) - #7596 |
 | 4 | `custom_cbl_replacement_snapshots.after_state_json` | jsonb | Payload | Write-once snapshot |
 | 5 | `custom_cbl_replacement_snapshots.before_state_json` | jsonb | Payload | Write-once snapshot |
