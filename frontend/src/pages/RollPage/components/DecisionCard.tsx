@@ -6,6 +6,7 @@ import { ComicIssueRatingSlider } from '../../../components/ComicIssueCard'
 import { getRatingColorClass } from '../utils'
 import {
   rollPrimaryActionClass,
+  readerPrimaryActionClass,
   rollSecondaryActionClass,
   rollSecondaryActionGroupClass,
   rollUtilityActionClass,
@@ -18,6 +19,7 @@ import { useStopReadingDialog } from '../../../hooks/useStopReadingDialog'
 interface DecisionCardProps {
   activeRatingThread: RatingThread | null
   manual?: boolean
+  embeddedReader?: boolean
   alreadyRead?: boolean
   currentDie: number
   rating: number | null
@@ -45,6 +47,7 @@ interface DecisionCardProps {
 export function DecisionCard({
   activeRatingThread,
   manual = false,
+  embeddedReader = false,
   alreadyRead = false,
   currentDie,
   rating,
@@ -76,7 +79,7 @@ export function DecisionCard({
   // shared confirmation, or open the existing manual picker).
   const manageItems: OverflowMenuItem[] = []
   const ratingThreadId = activeRatingThread?.id ?? null
-  if (ratingThreadId != null) {
+  if (ratingThreadId != null && !embeddedReader) {
     manageItems.push({
       key: 'stop-reading-this-series',
       label: 'Stop reading this series',
@@ -164,9 +167,9 @@ export function DecisionCard({
           <p id="rating-value" className={`font-black max-md:text-sm md:text-5xl ${getRatingColorClass(rating, likedThreshold)}`}>
             {rating === null ? '–' : rating.toFixed(1)}
           </p>
-          <p className="text-[11px] font-bold text-[var(--theme-text-muted)]">
+          {!embeddedReader && <p className="text-[11px] font-bold text-[var(--theme-text-muted)]">
             {manual ? `d${currentDie} stays unchanged` : <GlossaryLink id="die-size">d{currentDie} → d{predictedDie}</GlossaryLink>}
-          </p>
+          </p>}
         </div>
       </div>
 
@@ -185,7 +188,7 @@ export function DecisionCard({
       <p id="queue-effect" className="text-[11px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
         {rating === null
           ? 'Pick a rating first.'
-          : manual ? 'Keeps your queue position and any pending roll unchanged.' : queueConsequence(rating, likedThreshold)}
+          : embeddedReader ? 'Ready to save.' : manual ? 'Keeps your queue position and any pending roll unchanged.' : queueConsequence(rating, likedThreshold)}
       </p>
 
       {isLastIssue && (
@@ -208,9 +211,9 @@ export function DecisionCard({
           disabled={rateIsPending || rating === null}
           aria-describedby={rating === null ? 'queue-effect' : undefined}
           data-testid="save-and-continue"
-          className={rollPrimaryActionClass}
+          className={manual ? readerPrimaryActionClass : rollPrimaryActionClass}
         >
-          {rateIsPending ? 'Saving…' : alreadyRead ? 'Save rating' : isLastIssue ? 'Mark read & complete' : 'Mark read & save'}
+          {rateIsPending ? 'Saving…' : alreadyRead ? 'Save rating' : manual ? 'Mark read and save' : isLastIssue ? 'Mark read & complete' : 'Mark read & save'}
         </button>
 
         <div
@@ -229,15 +232,15 @@ export function DecisionCard({
               {rerollIsPending ? 'Rolling…' : 'Snooze & roll again'}
             </button>
           )}
-          <button
+          {!embeddedReader && <button
             type="button"
             onClick={onCancel}
             disabled={manual && rateIsPending}
             data-testid="cancel-roll"
             className={rollSecondaryActionClass}
           >
-            {manual ? 'Cancel reading' : 'Cancel roll'}
-          </button>
+            {manual ? 'Back' : 'Cancel roll'}
+          </button>}
           {manageItems.length > 0 && (
             <OverflowMenu
               label="Manage"
