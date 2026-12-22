@@ -9901,7 +9901,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-22T08:30:42.355623+00:00",
+  "generated_at": "2026-12-22T08:41:09+00:00",
   "models": [
     {
       "health": {
@@ -41975,7 +41975,7 @@
   },
   "counts_generated_at": "2026-12-22T08:30:42.355623+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-22T08:30:43Z",
+    "generated_at": "2026-12-22T08:41:10Z",
     "sources": {
       "@credit_pool": [
         "deepseek"
@@ -42026,7 +42026,7 @@
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-22T08:30:44.369414+00:00",
+    "generated_at": "2026-12-22T08:41:11.810540+00:00",
     "schema_version": 1,
     "sources": {
       "bazaarlink": {
@@ -42132,7 +42132,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-22T08:30:44.505728+00:00",
+    "checked_at": "2026-12-22T08:41:11.986481+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -42141,7 +42141,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-22T08:30:45+00:00",
+    "checked_at": "2026-12-22T08:41:12+00:00",
     "code_version": 11,
     "last_upgrade": {
       "at": "2026-12-22T06:22:12+00:00",
@@ -42351,7 +42351,7 @@
     "stored_version": 11
   },
   "crashes": {
-    "generated_at": "2026-12-22T08:30:45Z",
+    "generated_at": "2026-12-22T08:41:13Z",
     "groups": [
       {
         "count": 41,
@@ -42591,7 +42591,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-22T08:23:24+00:00",
+    "generated_at": "2026-12-22T08:35:51+00:00",
     "items": [
       {
         "action": "review-findings",
@@ -42603,98 +42603,92 @@
         "title": "Series removed from the queue still block comics that are in it"
       },
       {
-        "action": "review-findings",
+        "action": "implement",
         "lane": 3,
-        "priority": 0,
+        "priority": 3,
         "rank": 2,
-        "stage": "factory:changes-requested",
-        "target": "pr:7619",
-        "title": "fix(scripts): run test determinism guard in agent_check gates (SUGGESTION-10)"
+        "stage": "new",
+        "target": "issue:7405",
+        "title": "Make the daily release-sync cron observable: log the summary, fail on errors, record each run"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 3,
+        "stage": "new",
+        "target": "issue:7406",
+        "title": "Follow a series from its thread: drop the Reading List requirement and the retired Reading Plan storage"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 4,
+        "stage": "new",
+        "target": "issue:7586",
+        "title": "Manual creator credits: move threads.manual_creator_credits (json) into a thread_manual_credits table"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 5,
+        "stage": "new",
+        "target": "issue:7592",
+        "title": "Schema guard test: fail CI on JSON data columns, unconstrained *_id columns and unindexed FKs"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 6,
+        "stage": "new",
+        "target": "issue:7593",
+        "title": "Index-path guard: reader queries must not need a full table scan"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 7,
+        "stage": "new",
+        "target": "issue:7602",
+        "title": "events.context JSON -> typed event columns for the keys the app queries"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 8,
+        "stage": "new",
+        "target": "issue:7605",
+        "title": "Keyset pagination: CBL catalog, sources, candidates and global Reading List discovery (no OFFSET)"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 9,
+        "stage": "new",
+        "target": "issue:7607",
+        "title": "Keyset pagination: releases and story arc groups (no OFFSET)"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 10,
+        "stage": "new",
+        "target": "issue:7622",
+        "title": "App start: no 401s on open. Auth check fires twice, a dead session retries 6x, and a cookieless visit makes 4 wasted cal"
       }
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-22T08:30:47Z",
+    "generated_at": "2026-12-22T08:41:15Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1797926290,
-          "buckets": {
-            "reader": 32,
-            "workflow": 18
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4951,
-            "reset": 1797929701
-          },
-          "cache_hits": 0,
-          "github": 50,
-          "label": "dispatch roster",
-          "paginated": 14,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              10
-            ],
-            [
-              "api GET rate_limit",
-              6
-            ],
-            [
-              "api POST graphql",
-              5
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              4
-            ],
-            [
-              "gh pr list",
-              2
-            ]
-          ],
-          "writes": 5
-        },
-        {
-          "at": 1797926508,
-          "buckets": {
-            "reader": 63,
-            "workflow": 22
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 4752,
-            "reset": 1797929701
-          },
-          "cache_hits": 0,
-          "github": 85,
-          "label": "dispatch roster",
-          "paginated": 18,
-          "top": [
-            [
-              "api GET repos/R/issues/N",
-              13
-            ],
-            [
-              "api GET repos/R/issues",
-              11
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              8
-            ],
-            [
-              "api GET rate_limit",
-              7
-            ],
-            [
-              "api POST graphql",
-              5
-            ]
-          ],
-          "writes": 6
-        },
         {
           "at": 1797926669,
           "buckets": {
@@ -43084,48 +43078,87 @@
             ]
           ],
           "writes": 2
-        }
-      ],
-      "merge": [
+        },
         {
-          "at": 1797919866,
+          "at": 1797928324,
           "buckets": {
-            "reader": 184,
-            "workflow": 15
+            "reader": 69,
+            "workflow": 25
           },
           "budget": {
             "limit": 5000,
-            "remaining": 4687,
-            "reset": 1797922498
+            "remaining": 4154,
+            "reset": 1797929701
           },
           "cache_hits": 0,
-          "github": 199,
-          "label": "merge drain",
-          "paginated": 36,
+          "github": 94,
+          "label": "dispatch roster",
+          "paginated": 17,
           "top": [
             [
-              "api GET repos/R/pulls/N",
-              46
-            ],
-            [
-              "gh pr view",
-              20
-            ],
-            [
               "api GET repos/R/issues/N",
-              17
-            ],
-            [
-              "api GET repos/R/issues/N/comments",
-              16
-            ],
-            [
-              "api GET repos/R/pulls/N/reviews",
               15
+            ],
+            [
+              "api GET repos/R/issues",
+              13
+            ],
+            [
+              "api GET rate_limit",
+              9
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              7
+            ],
+            [
+              "api POST graphql",
+              5
             ]
           ],
           "writes": 7
         },
+        {
+          "at": 1797928553,
+          "buckets": {
+            "reader": 46,
+            "workflow": 19
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4120,
+            "reset": 1797929701
+          },
+          "cache_hits": 0,
+          "github": 65,
+          "label": "dispatch roster",
+          "paginated": 16,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              11
+            ],
+            [
+              "api GET rate_limit",
+              7
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              6
+            ],
+            [
+              "api POST graphql",
+              5
+            ],
+            [
+              "api GET repos/R/issues/N",
+              5
+            ]
+          ],
+          "writes": 5
+        }
+      ],
+      "merge": [
         {
           "at": 1797920207,
           "buckets": {
@@ -43554,6 +43587,45 @@
             ]
           ],
           "writes": 8
+        },
+        {
+          "at": 1797928511,
+          "buckets": {
+            "reader": 10,
+            "workflow": 5
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4125,
+            "reset": 1797929701
+          },
+          "cache_hits": 0,
+          "github": 15,
+          "label": "merge drain",
+          "paginated": 10,
+          "top": [
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              10
+            ],
+            [
+              "api GET repos/R/issues",
+              1
+            ],
+            [
+              "api GET repos/R/pulls",
+              1
+            ],
+            [
+              "api GET repos/R/actions/runs",
+              1
+            ],
+            [
+              "api GET repos/R/commits/main/check-runs",
+              1
+            ]
+          ],
+          "writes": 0
         }
       ]
     }
