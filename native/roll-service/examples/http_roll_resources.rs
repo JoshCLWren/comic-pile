@@ -6,9 +6,7 @@ use axum::{
     http::Request,
 };
 use comicpile_roll_service::{
-    config::Config,
-    roll_resources::{DIE_STATEMENTS_ISSUED, ELIGIBLE_STATEMENTS_ISSUED},
-    router, AppState,
+    config::Config, roll_resources::DIE_STATEMENTS_ISSUED, router, AppState,
 };
 use std::sync::{atomic::Ordering, Arc};
 use tower::ServiceExt;
@@ -21,7 +19,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
     let app = router(Arc::new(AppState::new(config)?));
     let die_before = DIE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
-    let eligible_before = ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
     let response = app
         .oneshot(
             Request::builder()
@@ -39,9 +36,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         serde_json::json!({
             "status": status,
             "body": data,
-            "die_statements": DIE_STATEMENTS_ISSUED.load(Ordering::Relaxed) - die_before,
-            "eligible_statements": ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed)
-                - eligible_before
+            "die_statements": DIE_STATEMENTS_ISSUED.load(Ordering::Relaxed) - die_before
         })
     );
     Ok(())

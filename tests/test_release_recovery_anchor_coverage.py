@@ -184,3 +184,27 @@ def test_verify_coverage_fails_closed_on_conflicting_ledger_provenance() -> None
             lookup=lambda repository, numbers, shas: [(2250, 9, OLDER_SHA)],
         )
 
+
+@pytest.mark.parametrize("command", ["select_sources", "verify_coverage"])
+@pytest.mark.parametrize("merged", [False, True], ids=["no-merges", "not-deployed"])
+def test_no_publishable_source_opens_no_database_connection(
+    command: str, merged: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Neither a normal scan nor an explicit coverage check wakes an idle database."""
+    calls: list[str] = []
+
+    def unexpected_connection(dsn: str) -> None:
+        calls.append(dsn)
+        pytest.fail("recovery opened a database connection without a publishable source")
+
+    monkeypatch.setenv("RELEASE_NEON_DATABASE_URL", "postgresql://fixture.invalid/test")
+    monkeypatch.setattr(recovery, "ledger_connection", unexpected_connection)
+    fn = recovery.select_sources if command == "select_sources" else recovery.verify_coverage
+    summary = fn(
+        "JoshCLWren/comic-pile",
+        request_json=_pull_pages([_pull(4, "c" * 40)] if merged else []),
+        fetch_revision=lambda: DEPLOYED_SHA,
+        is_ancestor=lambda source, live: source == live,
+    )
+    assert summary["missing_count"] == 0
+    assert calls == []

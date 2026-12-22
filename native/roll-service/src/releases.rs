@@ -16,10 +16,18 @@ use axum::{
 use cursor::{cursor_query_error, decode_release_cursor, encode_release_cursor, ReleaseCursor};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::{Arc, OnceLock};
 use tokio_postgres::Row;
 use utoipa::ToSchema;
+
+mod provenance;
+mod provenance_sql;
+
+use provenance::{parse_provenance, provenance_from_row, write_typed_provenance, TypedProvenance};
+use provenance_sql::{
+    fetch_full_release, full_release_select, minimal_release_select, source_lookup_sql,
+};
 
 // ---------------------------------------------------------------------------
 // DTOs (wire shapes preserved from app/schemas/release.py)
@@ -1177,14 +1185,6 @@ struct MinimalRelease {
     updated_at: String,
 }
 
-fn provenance_from_row(row: &Row, column: &str) -> Value {
-    let text: Option<String> = row.try_get(column).ok();
-    match text {
-        Some(raw) => serde_json::from_str(&raw).unwrap_or(json!({})),
-        None => json!({}),
-    }
-}
-
 fn full_from_row(row: &Row) -> FullRelease {
     FullRelease {
         id: row.get("id"),
@@ -1200,7 +1200,7 @@ fn full_from_row(row: &Row) -> FullRelease {
         visibility: row.get("visibility"),
         status: row.get("status"),
         sort_order: row.get("sort_order"),
-        provenance_json: provenance_from_row(row, "provenance_json"),
+        provenance_json: provenance_from_row(row),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }
@@ -1220,7 +1220,7 @@ fn minimal_from_row(row: &Row) -> MinimalRelease {
         visibility: row.get("visibility"),
         status: row.get("status"),
         sort_order: row.get("sort_order"),
-        provenance_json: provenance_from_row(row, "provenance_json"),
+        provenance_json: provenance_from_row(row),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }
@@ -1354,8 +1354,6 @@ fn parse_source_pr(value: Option<&str>) -> Result<Option<i32>, ApiError> {
 
 const PUBLIC_FILTER: &str = "status = 'published' AND visibility = 'public' AND title <> summary";
 
-const PUBLIC_COLUMNS: &str = "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases";
-
 async fn list_published(
     state: &AppState,
     limit: i32,
@@ -1377,7 +1375,8 @@ async fn list_published(
         Some(cursor) => {
             conn.query(
                 &format!(
-                    "{PUBLIC_COLUMNS} WHERE {PUBLIC_FILTER} AND (released_at, sort_order, id) < ($1::text::timestamptz, $2::int, $3::int) {order} LIMIT $4"
+                    "{} WHERE {PUBLIC_FILTER} AND (released_at, sort_order, id) < ($1::text::timestamptz, $2::int, $3::int) {order} LIMIT $4",
+                    full_release_select()
                 ),
                 &[&cursor.released_at, &cursor.sort_order, &cursor.id, &fetch],
             )
@@ -1386,7 +1385,8 @@ async fn list_published(
         }
         None => {
             conn.query(
-                &format!("{PUBLIC_COLUMNS} WHERE {PUBLIC_FILTER} {order} LIMIT $1"),
+                &format!("{} WHERE {PUBLIC_FILTER} {order} LIMIT $1",
+                full_release_select()),
                 &[&fetch],
             )
             .await
@@ -1420,7 +1420,8 @@ async fn get_published(state: &AppState, release_id: i32) -> Result<Option<FullR
     let row = conn
         .query_opt(
             &format!(
-                "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1 AND {PUBLIC_FILTER}"
+                "{} WHERE id = $1 AND {PUBLIC_FILTER}",
+                full_release_select()
             ),
             &[&release_id],
         )
@@ -1436,23 +1437,24 @@ async fn find_minimal_by_source(
     source_merge_sha: Option<&str>,
 ) -> Result<Vec<MinimalRelease>, ApiError> {
     let conn = db::checkout(state).await?;
-    let sql = match (source_pr_number, source_merge_sha) {
-        (Some(_), Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND (source_pr_number = $2 OR source_merge_sha = $3)",
-        (Some(_), None) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_pr_number = $2",
-        (None, Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_merge_sha = $2",
-        (None, None) => return Ok(Vec::new()),
+    let Some(sql) = source_lookup_sql(
+        &minimal_release_select(),
+        source_pr_number,
+        source_merge_sha,
+    ) else {
+        return Ok(Vec::new());
     };
     let rows = match (source_pr_number, source_merge_sha) {
         (Some(pr), Some(sha)) => conn
-            .query(sql, &[&source_repository, &pr, &sha.to_string()])
+            .query(&sql, &[&source_repository, &pr, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (Some(pr), None) => conn
-            .query(sql, &[&source_repository, &pr])
+            .query(&sql, &[&source_repository, &pr])
             .await
             .map_err(db::query_error)?,
         (None, Some(sha)) => conn
-            .query(sql, &[&source_repository, &sha.to_string()])
+            .query(&sql, &[&source_repository, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (None, None) => Vec::new(),
@@ -1467,23 +1469,21 @@ async fn find_full_by_source(
     source_merge_sha: Option<&str>,
 ) -> Result<Vec<FullRelease>, ApiError> {
     let conn = db::checkout(state).await?;
-    let sql = match (source_pr_number, source_merge_sha) {
-        (Some(_), Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND (source_pr_number = $2 OR source_merge_sha = $3)",
-        (Some(_), None) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_pr_number = $2",
-        (None, Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_merge_sha = $2",
-        (None, None) => return Ok(Vec::new()),
+    let Some(sql) = source_lookup_sql(&full_release_select(), source_pr_number, source_merge_sha)
+    else {
+        return Ok(Vec::new());
     };
     let rows = match (source_pr_number, source_merge_sha) {
         (Some(pr), Some(sha)) => conn
-            .query(sql, &[&source_repository, &pr, &sha.to_string()])
+            .query(&sql, &[&source_repository, &pr, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (Some(pr), None) => conn
-            .query(sql, &[&source_repository, &pr])
+            .query(&sql, &[&source_repository, &pr])
             .await
             .map_err(db::query_error)?,
         (None, Some(sha)) => conn
-            .query(sql, &[&source_repository, &sha.to_string()])
+            .query(&sql, &[&source_repository, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (None, None) => Vec::new(),
@@ -1617,6 +1617,7 @@ pub async fn reconcile(
 async fn upsert_once(
     state: &AppState,
     payload: &ReleaseUpsertRequest,
+    provenance: &TypedProvenance,
     allow_insert_retry_lookup: bool,
 ) -> Result<FullRelease, ApiError> {
     let _ = allow_insert_retry_lookup;
@@ -1627,13 +1628,14 @@ async fn upsert_once(
         .await
         .map_err(db::query_error)?;
     // Identity lookup inside the transaction window.
-    let lookup_sql = match (payload.source_pr_number, payload.source_merge_sha.as_deref()) {
-        (Some(_), Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND (source_pr_number = $2 OR source_merge_sha = $3)",
-        (Some(_), None) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_pr_number = $2",
-        (None, Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_merge_sha = $2",
-        (None, None) => return Err(unprocessable(
+    let Some(lookup_sql) = source_lookup_sql(
+        &full_release_select(),
+        payload.source_pr_number,
+        payload.source_merge_sha.as_deref(),
+    ) else {
+        return Err(unprocessable(
             "source_pr_number or source_merge_sha is required",
-        )),
+        ));
     };
     let found: Vec<Row> = match (
         payload.source_pr_number,
@@ -1641,17 +1643,17 @@ async fn upsert_once(
     ) {
         (Some(pr), Some(sha)) => tx
             .query(
-                lookup_sql,
+                &lookup_sql,
                 &[&payload.source_repository, &pr, &sha.to_string()],
             )
             .await
             .map_err(db::query_error)?,
         (Some(pr), None) => tx
-            .query(lookup_sql, &[&payload.source_repository, &pr])
+            .query(&lookup_sql, &[&payload.source_repository, &pr])
             .await
             .map_err(db::query_error)?,
         (None, Some(sha)) => tx
-            .query(lookup_sql, &[&payload.source_repository, &sha.to_string()])
+            .query(&lookup_sql, &[&payload.source_repository, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (None, None) => Vec::new(),
@@ -1696,22 +1698,17 @@ async fn upsert_once(
         )
         .await
         .map_err(db::query_error)?;
-        let updated = tx
-            .query_one(
-                "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1",
-                &[&existing.id],
-            )
-            .await
-            .map_err(db::query_error)?;
-        let result = full_from_row(&updated);
+        write_typed_provenance(&tx, existing.id, provenance).await?;
+        let result = fetch_full_release(&tx, existing.id).await?;
         tx.commit().await.map_err(db::query_error)?;
         return Ok(result);
     }
-    // No post-commit refresh semantics for inserts: RETURNING keeps one
-    // round trip and avoids re-transferring the large body column.
-    let inserted = match tx
+    // The insert returns only the identity: the typed provenance rows are
+    // written next in this transaction, then one read assembles the response
+    // from the typed tables.
+    let inserted_id = match tx
         .query_one(
-            "INSERT INTO releases (source_repository, source_pr_number, source_merge_sha, merged_at, released_at, category, title, summary, body, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ($1,$2,$3,$4::text::timestamptz,$5::text::timestamptz,$6,$7,$8,$9,$10,$11,$12,$13::text::json,NOW(),NOW()) RETURNING id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at",
+            "INSERT INTO releases (source_repository, source_pr_number, source_merge_sha, merged_at, released_at, category, title, summary, body, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ($1,$2,$3,$4::text::timestamptz,$5::text::timestamptz,$6,$7,$8,$9,$10,$11,$12,$13::text::json,NOW(),NOW()) RETURNING id",
             &[
                 &payload.source_repository,
                 &payload.source_pr_number,
@@ -1730,7 +1727,7 @@ async fn upsert_once(
         )
         .await
     {
-        Ok(row) => row,
+        Ok(row) => row.get::<_, i32>(0),
         Err(error) if is_unique_violation(&error) => {
             let _ = tx.rollback().await;
             return Err(ApiError::UniqueViolation);
@@ -1740,7 +1737,8 @@ async fn upsert_once(
             return Err(db::query_error(error));
         }
     };
-    let result = full_from_row(&inserted);
+    write_typed_provenance(&tx, inserted_id, provenance).await?;
+    let result = fetch_full_release(&tx, inserted_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(result)
 }
@@ -1752,8 +1750,9 @@ pub async fn publish(
 ) -> Result<Json<ReleaseResponse>, ApiError> {
     decode_upsert(&mut payload);
     validate_upsert_request(&payload)?;
+    let provenance = parse_provenance(&payload.provenance_json)?;
     check_writer_from_headers(&headers)?;
-    match upsert_once(&state, &payload, false).await {
+    match upsert_once(&state, &payload, &provenance, false).await {
         Ok(release) => Ok(Json(full_response(&release))),
         Err(error) if error.is_unique_violation() => {
             // Concurrent duplicate retry: re-resolve identity and apply.
@@ -1808,14 +1807,8 @@ pub async fn publish(
             )
             .await
             .map_err(db::query_error)?;
-            let updated = tx
-                .query_one(
-                    "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1",
-                    &[&existing.id],
-                )
-                .await
-                .map_err(db::query_error)?;
-            let result = full_from_row(&updated);
+            write_typed_provenance(&tx, existing.id, &provenance).await?;
+            let result = fetch_full_release(&tx, existing.id).await?;
             tx.commit().await.map_err(db::query_error)?;
             Ok(Json(full_response(&result)))
         }
@@ -1837,7 +1830,7 @@ pub async fn retract(
         .map_err(db::query_error)?;
     let existing = tx
         .query_opt(
-            "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1 AND status = 'published'",
+            "SELECT id FROM releases WHERE id = $1 AND status = 'published'",
             &[&release_id],
         )
         .await
@@ -1852,14 +1845,7 @@ pub async fn retract(
     )
     .await
     .map_err(db::query_error)?;
-    let updated = tx
-        .query_one(
-            "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1",
-            &[&release_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    let result = full_from_row(&updated);
+    let result = fetch_full_release(&tx, release_id).await?;
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(full_response(&result)))
 }
