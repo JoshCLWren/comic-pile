@@ -19,7 +19,7 @@ const FIXED_EPOCH_SECONDS = 1_700_000_000
 
 interface BootOptions {
   token?: string
-  hint?: boolean
+  hint?: string
   meStatus?: number
   refreshStatus?: number
 }
@@ -38,8 +38,8 @@ async function bootScenario(page: Page, options: BootOptions): Promise<void> {
     localStorage.clear()
     if (token) localStorage.setItem('auth_token', token)
     document.cookie = 'cp_session=; Path=/; Max-Age=0'
-    if (hint) document.cookie = 'cp_session=1; Path=/; SameSite=Lax'
-  }, { token: options.token, hint: options.hint ?? false })
+    if (hint !== undefined) document.cookie = `cp_session=${hint}; Path=/; SameSite=Lax`
+  }, { token: options.token, hint: options.hint })
 
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname
@@ -94,6 +94,17 @@ for (const viewport of VIEWPORTS) {
     expect(traffic.requests).toEqual([])
   })
 
+  test(`#7622 audit: an invalid session marker cannot strand boot or start a refresh at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await bootScenario(page, { hint: '%' })
+    const traffic = recordAuthTraffic(page)
+
+    await page.goto('/glossary', { waitUntil: 'domcontentloaded' })
+
+    await expect(page.getByRole('heading', { name: /welcome back|welcome to comic pile/i })).toBeVisible()
+    expect(traffic.requests).toEqual([])
+  })
+
   test(`#7622 audit: a signed-in open makes one /auth/me at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await bootScenario(page, { token: 'audit-access-token' })
@@ -110,7 +121,7 @@ for (const viewport of VIEWPORTS) {
 
   test(`#7622 audit: an expired access token refreshes before /auth/me at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport)
-    await bootScenario(page, { token: expiredToken(), hint: true })
+    await bootScenario(page, { token: expiredToken(), hint: '1' })
     const traffic = recordAuthTraffic(page)
 
     await page.goto('/glossary', { waitUntil: 'domcontentloaded' })
@@ -125,7 +136,7 @@ for (const viewport of VIEWPORTS) {
 
   test(`#7622 audit: a cookie-only session refreshes before /auth/me at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport)
-    await bootScenario(page, { hint: true })
+    await bootScenario(page, { hint: '1' })
     const traffic = recordAuthTraffic(page)
 
     await page.goto('/glossary', { waitUntil: 'domcontentloaded' })
@@ -140,7 +151,7 @@ for (const viewport of VIEWPORTS) {
 
   test(`#7622 audit: a rejected refresh is terminal at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport)
-    await bootScenario(page, { token: expiredToken(), hint: true, refreshStatus: 401 })
+    await bootScenario(page, { token: expiredToken(), hint: '1', refreshStatus: 401 })
     const traffic = recordAuthTraffic(page)
     await page.clock.install()
 
