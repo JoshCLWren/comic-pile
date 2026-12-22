@@ -196,10 +196,8 @@ jobs:
           metrics={"total_open_prs":len(rows),"external_worker_executable":sum(1 for r in rows if r["external_worker_eligible"]),"owned_or_conflict":sum(1 for r in rows if r["owned"] in ("yes","CONFLICT") or r["linked_issue_owner"] in ("yes","CONFLICT")),"awaiting_ci":sum(1 for r in rows if r["ci"]=="pending"),"failing_ci":sum(1 for r in rows if r["ci"]=="failing"),"by_class":counts}
           def table_text(value):
               # Display text, never Markdown syntax or a mention. Preserve raw values in JSON.
-              # GitHub resolves &#64; back to @, so a zero-width space follows it to keep mentions dead.
               text = " ".join(str(value).splitlines())
-              encoded = "".join(ch if ch.isalnum() or ch in " .,:;/-" else f"&#{ord(ch)};" for ch in text)
-              return encoded.replace("&#64;", "&#64;\u200b")
+              return "".join(ch if ch.isalnum() or ch in " .,:;/-" else f"&#{ord(ch)};" for ch in text)
           lines=[]
           for r in rows:
               li=f"#{r['linked_issue']}({r['linked_issue_owner']})" if r["linked_issue"] else "-"
@@ -267,14 +265,11 @@ jobs:
     steps:
       - name: Update discussion body without unlocking comments
         env:
-          GH_TOKEN: ${{ secrets.PR_REBASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           BOARD64: ${{ needs.render.outputs.board }}
         run: |
           python3 - <<'PY'
           import base64, datetime, json, os, subprocess
-          token = os.environ.get("GH_TOKEN", "").strip()
-          if not token:
-              raise SystemExit("PR_REBASE_TOKEN secret is empty; the factory board publish needs it to edit discussion #7704")
           body = base64.b64decode(os.environ["BOARD64"], validate=True).decode()
           if not body.strip():
               raise ValueError("no rendered board")

@@ -130,7 +130,6 @@ declare module 'three' {
 
   export class Quaternion {
     constructor(x?: number, y?: number, z?: number, w?: number)
-    clone(): Quaternion
     x: number
     y: number
     z: number
@@ -149,9 +148,6 @@ declare module 'three' {
     y: number
     z: number
     set(x: number, y: number, z: number): this
-    copy(vector: Vector3): this
-    distanceTo(vector: Vector3): number
-    applyMatrix4(matrix: { elements: number[] }): this
     clone(): Vector3
     add(vector: Vector3): this
     sub(vector: Vector3): this
