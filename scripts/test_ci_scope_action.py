@@ -135,7 +135,6 @@ class FactoryScopeActionTests(unittest.TestCase):
             repo = self._repo(tmp)
             base = self._commit(repo, "base", {"docs/guide.md": "base\n"})
             self.assertEqual(self._run_action(repo, "pull_request", base, base), "full")
-            self.assertEqual(self._run_action(repo, "push", "0" * 40, base), "full")
             self._git(repo, "checkout", "-qb", "unknown")
             unknown = self._commit(repo, "unknown", {"mystery.txt": "x\n"})
             self.assertEqual(
@@ -148,17 +147,18 @@ class FactoryScopeActionTests(unittest.TestCase):
                 self._run_action(repo, "pull_request", base, unrelated), "full",
             )
 
-    def test_push_keeps_direct_base_to_head_comparison(self) -> None:
-        """Push events still compare before..after, even when they are not ancestors."""
+    def test_push_is_quick_while_scheduled_and_manual_runs_are_full(self) -> None:
+        """A merge reruns only quick checks; the full suite is scheduled (#7845)."""
         with tempfile.TemporaryDirectory() as tmp:
             repo = self._repo(tmp)
-            base, head = self._behind_main(
-                repo,
-                {"frontend/src/App.tsx": "x\n"},
-                {"native/roll-service/src/lib.rs": "x\n"},
+            base = self._commit(repo, "base", {"docs/guide.md": "base\n"})
+            head = self._commit(
+                repo, "both areas",
+                {"frontend/src/App.tsx": "x\n", "native/roll-service/src/lib.rs": "x\n"},
             )
-            # A merge-base comparison would call this frontend_only here.
-            self.assertEqual(self._run_action(repo, "push", base, head), "full")
+            self.assertEqual(self._run_action(repo, "push", base, head), "docs_only")
+            self.assertEqual(self._run_action(repo, "schedule", "", head), "full")
+            self.assertEqual(self._run_action(repo, "workflow_dispatch", "", head), "full")
 
 
 if __name__ == "__main__":
