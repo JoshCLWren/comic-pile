@@ -89,22 +89,6 @@ export function useTagUsage(id?: number | null) {
   })
 }
 
-/**
- * Metadata for one tag's detail view: effective comics, direct assignments and
- * the rating spread over those comics. Paging is bounded by the API.
- */
-export function useTagInsights(
-  id?: number | null,
-  limit = 50,
-  offset = 0,
-) {
-  return useQuery({
-    queryKey: id ? queryKeys.tags.insights(id, limit, offset) : [],
-    queryFn: () => tagsApi.insights(id!, { limit, offset }),
-    enabled: !!id,
-  })
-}
-
 export function useCreateTag() {
   return useMutation({
     mutationFn: (data: CreateTagPayload) => tagsApi.create(data),

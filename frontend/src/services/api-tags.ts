@@ -22,9 +22,6 @@ export type TagAssignment = Schemas['TagAssignmentResponse']
 export type BulkAssignPayload = Schemas['BulkAssignRequest']
 export type BulkAssignResponse = Schemas['BulkAssignResponse']
 export type TagUsage = Schemas['TagUsageResponse']
-export type TagInsights = Schemas['TagInsightsResponse']
-export type TagInsightsComic = Schemas['TagInsightsComic']
-export type TagRatingStats = Schemas['TagRatingStats']
 export type DeleteTagResponse = Schemas['TagDeleteResponse']
 export type InheritanceSource = Schemas['InheritanceSource']
 export type EffectiveTag = Schemas['EffectiveTag']
@@ -139,12 +136,6 @@ export function createTagsApi(client: HttpClient) {
       typedOperation(client, 'patch', '/api/v2/tags/{tag_id}', { ...tag(id), body: data }),
     delete: (id: number) => typedOperation(client, 'delete', '/api/v2/tags/{tag_id}', tag(id)),
     usage: (id: number) => typedOperation(client, 'get', '/api/v2/tags/{tag_id}/usage', tag(id)),
-    /** Reader-scoped metadata: tagged comics, direct assignment counts and ratings. */
-    insights: (id: number, params: { limit?: number; offset?: number } = {}) =>
-      typedOperation(client, 'get', '/api/v2/tags/{tag_id}/insights', {
-        ...tag(id),
-        query: params,
-      }),
     assign: (id: number, data: AssignTagPayload) =>
       typedOperation(client, 'post', '/api/v2/tags/{tag_id}/assignments', { ...tag(id), body: data }),
     unassign: (id: number, data: AssignTagPayload) =>

@@ -62,25 +62,15 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         .and_then(|value| value.to_str().ok())
         .filter(|value| !value.is_empty())
         .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
-    let (response, snapshot) = crate::db::snapshot_cost::measure(next.run(request)).await;
+    let response = next.run(request).await;
     tracing::info!(
         %request_id,
         %method,
         %route,
         status = response.status().as_u16(),
         elapsed_ms = started.elapsed().as_millis() as u64,
-        db_snapshot_result_bytes = snapshot.result_bytes,
-        db_snapshot_queries = snapshot.queries,
         "request completed"
     );
-    if snapshot.result_bytes > 100_000 {
-        tracing::warn!(
-            %request_id,
-            db_snapshot_result_bytes = snapshot.result_bytes,
-            db_snapshot_queries = snapshot.queries,
-            "reading snapshot results exceeded 100 KB"
-        );
-    }
     response
 }
 
