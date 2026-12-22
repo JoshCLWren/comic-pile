@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { useEffectiveTags, useUnassignTag } from '../../hooks/useTags'
-import type { Tag, TagTargetType } from '../../services/api-tags'
+import type { TagTargetType } from '../../services/api-tags'
 import { TagChips } from './TagChips'
 import { TagEditor } from './TagEditor'
-import { TagInsightsDialog } from './TagInsightsDialog'
 import { tagErrorMessage } from './tagErrors'
 import { useAdminFlag } from './useAdminFlag'
 
@@ -36,11 +35,6 @@ export interface TagSectionProps {
    * chips; `editor` hides it there so × appears only in Edit tags mode (#7540).
    */
   removal?: 'inline' | 'editor'
-  /**
-   * Open the tag metadata view when a chip is activated. Roll enables it so a
-   * tag is an entry point into its own stats and comic list.
-   */
-  tagInsights?: boolean
 }
 
 /**
@@ -61,10 +55,8 @@ export function TagSection({
   grouped = false,
   collapseAfter,
   removal = 'inline',
-  tagInsights = false,
 }: TagSectionProps) {
   const [internalEditorOpen, setInternalEditorOpen] = useState(false)
-  const [insightsTag, setInsightsTag] = useState<Tag | null>(null)
   const open = editorOpen ?? internalEditorOpen
   const setOpen = (next: boolean) => {
     if (editorOpen === undefined) setInternalEditorOpen(next)
@@ -122,15 +114,7 @@ export function TagSection({
         onRetry={() => void effective.refetch()}
         groupTags={grouped}
         collapseAfter={collapseAfter}
-        onTagClick={tagInsights ? setInsightsTag : undefined}
       />
-      {insightsTag && (
-        <TagInsightsDialog
-          key={insightsTag.id}
-          tag={insightsTag}
-          onClose={() => setInsightsTag(null)}
-        />
-      )}
       <TagEditor
         targetType={targetType}
         targetId={targetId}

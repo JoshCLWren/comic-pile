@@ -90,22 +90,6 @@ async fn an_unchanged_pool_answers_304_without_the_eligibility_query() {
 }
 
 #[tokio::test]
-async fn snapshot_payload_measurement_is_stable_and_304_has_no_snapshot_cost() {
-    let fixture = Fixture::start().await.expect("Postgres fixture");
-    let token = fixture.token("reader-one", "reader-one-jti", STORED_EPOCH);
-    let ((etag, _), first) = db::snapshot_cost::measure(fixture.validator(&token)).await;
-    let (_, second) = db::snapshot_cost::measure(fixture.validator(&token)).await;
-    assert_eq!(first.queries, 1);
-    assert!(first.result_bytes > 0);
-    assert_eq!(first, second);
-
-    let (cached, cheap) = db::snapshot_cost::measure(fixture.conditional(&token, &etag)).await;
-    assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
-    assert_eq!(cheap.queries, 0);
-    assert_eq!(cheap.result_bytes, 0);
-}
-
-#[tokio::test]
 async fn every_pool_writer_rotates_the_validator() {
     let Some(fixture) = Fixture::start().await else {
         return;

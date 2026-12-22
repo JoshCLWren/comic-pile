@@ -123,7 +123,7 @@ export async function migrateThreadToIssues(
     await markLeadingIssuesRead(client, issues.slice(0, lastIssueRead))
   }
 
-  return typedOperation(client, 'get', '/api/v2/threads/{thread_id}', { path: { thread_id: threadId } })
+  return client.get<Thread>(`/v2/threads/${threadId}`)
 }
 
 /** Read the persisted, position-ordered collection before changing progress.
@@ -163,7 +163,7 @@ export async function setThreadCurrentIssue(
   threadId: number,
   issueNumber: string,
 ): Promise<SetCurrentIssueResponse> {
-  const thread = await typedOperation(client, 'get', '/api/v2/threads/{thread_id}', { path: { thread_id: threadId } })
+  const thread = await client.get<Thread>(`/v2/threads/${threadId}`)
   if (thread.status !== 'active') throw new Error('Series is not active.')
   const issues = await listOwnedThreadIssues(client, threadId)
   const targetIndex = issues.findIndex((issue) => issue.issue_number === issueNumber.trim())
@@ -177,7 +177,7 @@ export async function setThreadCurrentIssue(
     })
   }
   await markLeadingIssuesRead(client, issues.slice(0, targetIndex))
-  const updated = await typedOperation(client, 'get', '/api/v2/threads/{thread_id}', { path: { thread_id: threadId } })
+  const updated = await client.get<Thread>(`/v2/threads/${threadId}`)
   return {
     thread_id: updated.id,
     title: updated.title,

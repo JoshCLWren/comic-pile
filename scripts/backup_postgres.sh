@@ -48,8 +48,6 @@ parse_database_url() {
     PGUSER="${credentials%%:*}"
     PGPASSWORD="${credentials#*:}"
     export PGPASSWORD
-    PGAPPNAME="comicpile-backup-postgres"
-    export PGAPPNAME
     
     # Extract host:port/database
     local rest="${clean_url#*@}"
