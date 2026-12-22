@@ -1,2 +1,0 @@
-frontend/src/unit/HistoryPage.activity.test.tsx
-522
