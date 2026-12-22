@@ -13,8 +13,7 @@ import { isNonEmptyString, isNumber, isObject, isString, type JsonRecord, type J
  *
  * Lifetime rules (owner-settled in #4350 step 1):
  * - cleared only by a successful read/rating of that exact issue, a
- *   successful snooze of its series, an explicit cancel, Reset, or the next
- *   sign-in, which discards every partition (#7628);
+ *   successful snooze of its series, an explicit cancel, or Reset;
  * - a failed request keeps it, and a successful read of an unrelated issue
  *   keeps it;
  * - partitioned by user id, so an account switch (or logout, where the id
@@ -170,11 +169,7 @@ function parseSelection(raw: string | null, userKey: string): RollPendingSelecti
   if (record.userId !== undefined && record.userId !== userKey) return null
   const threadId = record.threadId
   const issueId = nullableSafeInteger(record.issueId)
-  const storedResult = nullableSafeInteger(record.result)
-  // Die faces are one-based. The unsnooze response reports 0 for "no roll
-  // result"; stored that way it would render as the manual-pick tombstone
-  // ("Picked manually"), which it is not (#7628).
-  const result = storedResult === 0 ? null : storedResult
+  const result = nullableSafeInteger(record.result)
   // Absent on records written before the die was stored with the result; a
   // legacy record still restores, it just makes no die claim (#7626).
   const dieSize = nullableSafeInteger(record.dieSize)
@@ -305,9 +300,7 @@ export function writeRollPendingSelectionFromOffer(
     threadId: response.thread_id,
     issueId: response.issue_id ?? null,
     title: response.title,
-    // A die face is one-based; 0 is the unsnooze response's "no roll result"
-    // marker, never a face. Persisting it would render as a manual pick.
-    result: response.result != null && response.result > 0 ? response.result : null,
+    result: response.result ?? null,
     dieSize: response.die_size ?? null,
     issuesRemaining: response.issues_remaining ?? 0,
     queuePosition: response.queue_position ?? 0,
@@ -343,37 +336,6 @@ export function clearRollPendingSelectionForThread(userId: RollPendingUserId, th
   if (!current || current.threadId !== threadId) return false
   clearRollPendingSelection(userId)
   return true
-}
-
-/**
- * Discard every browser-owned pending selection at a sign-in boundary (#7628).
- *
- * A pending selection may survive reloads for the reader who created it, but a
- * new sign-in must start from the server's current offer instead of restoring
- * a pick persisted by an earlier session (for example a series restored by an
- * unsnooze after a Roll Again had already superseded it). Every partition is
- * removed, so a previous identity's record can never surface under the new
- * one either.
- */
-export function clearRollPendingSelectionsOnSignIn(): void {
-  const keys = new Set<string>()
-  for (const key of memoryFallback.keys()) {
-    if (key.startsWith(STORAGE_KEY_PREFIX)) keys.add(key)
-  }
-  try {
-    const storage = globalThis.localStorage
-    for (let index = 0; storage && index < storage.length; index += 1) {
-      const key = storage.key(index)
-      if (key?.startsWith(STORAGE_KEY_PREFIX)) keys.add(key)
-    }
-  } catch {
-    // Storage unavailable: the in-memory mirror collected above still clears.
-  }
-  for (const key of keys) {
-    writeRaw(key, null)
-    snapshotCache.delete(key)
-    notifyChange(key.slice(STORAGE_KEY_PREFIX.length))
-  }
 }
 
 /** Decode the detail of the same-tab event emitted by `notifyChange`. */

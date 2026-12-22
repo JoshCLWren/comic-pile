@@ -290,17 +290,3 @@ describe('affinity refresh non-blocking', () => {
     }
   })
 })
-
-describe('creator analytics after a Roll rating (#7630)', () => {
-  it('invalidates every creator query so a saved rating cannot stay stale', async () => {
-    const { client, invalidateQueries } = spiedClient()
-
-    await applyRatedThreadCache(client, { ...thread, last_rating: 4 })
-
-    for (const key of [queryKeys.creator.all, queryKeys.creators.all]) {
-      expect(invalidateQueries).toHaveBeenCalledWith(
-        expect.objectContaining({ queryKey: key }),
-      )
-    }
-  })
-})

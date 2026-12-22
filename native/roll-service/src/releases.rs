@@ -5,29 +5,18 @@
 //! this change. Production runtime evidence for the native path is tracked
 //! by issue #4849 and is not asserted by this module.
 
-mod cursor;
-
 use crate::{db, ApiError, AppState};
 use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     Json,
 };
-use cursor::{cursor_query_error, decode_release_cursor, encode_release_cursor, ReleaseCursor};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
 use tokio_postgres::Row;
 use utoipa::ToSchema;
-
-mod provenance;
-mod provenance_sql;
-
-use provenance::{parse_provenance, provenance_from_row, write_typed_provenance, TypedProvenance};
-use provenance_sql::{
-    fetch_full_release, full_release_select, minimal_release_select, source_lookup_sql,
-};
 
 // ---------------------------------------------------------------------------
 // DTOs (wire shapes preserved from app/schemas/release.py)
@@ -111,18 +100,13 @@ pub struct PublicReleaseResponse {
     pub updated_at: String,
 }
 
-/// One page of published releases for What's New.
-///
-/// The page is ordered by `(released_at DESC, sort_order DESC, id DESC)`; the
-/// order is total because `id` is the primary key. `next_cursor` is the opaque
-/// continuation for the next page and is null on the last page.
+/// Paginated published releases for What's New.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ReleaseListResponse {
     pub releases: Vec<PublicReleaseResponse>,
     pub total: i64,
     pub limit: i32,
-    #[schema(required)]
-    pub next_cursor: Option<String>,
+    pub offset: i32,
 }
 
 /// Minimal release data for reconciliation endpoints (no body).
@@ -1017,7 +1001,6 @@ fn normalize_title(title: &str) -> String {
     if let Some(first) = text.chars().next() {
         if first.is_lowercase() {
             let head = first.to_uppercase().to_string();
-            // not-pagination: drops the leading marker character.
             let rest: String = text.chars().skip(1).collect();
             text = head + &rest;
         }
@@ -1185,6 +1168,14 @@ struct MinimalRelease {
     updated_at: String,
 }
 
+fn provenance_from_row(row: &Row, column: &str) -> Value {
+    let text: Option<String> = row.try_get(column).ok();
+    match text {
+        Some(raw) => serde_json::from_str(&raw).unwrap_or(json!({})),
+        None => json!({}),
+    }
+}
+
 fn full_from_row(row: &Row) -> FullRelease {
     FullRelease {
         id: row.get("id"),
@@ -1200,7 +1191,7 @@ fn full_from_row(row: &Row) -> FullRelease {
         visibility: row.get("visibility"),
         status: row.get("status"),
         sort_order: row.get("sort_order"),
-        provenance_json: provenance_from_row(row),
+        provenance_json: provenance_from_row(row, "provenance_json"),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }
@@ -1220,7 +1211,7 @@ fn minimal_from_row(row: &Row) -> MinimalRelease {
         visibility: row.get("visibility"),
         status: row.get("status"),
         sort_order: row.get("sort_order"),
-        provenance_json: provenance_from_row(row),
+        provenance_json: provenance_from_row(row, "provenance_json"),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }
@@ -1300,7 +1291,7 @@ fn minimal_response(release: &MinimalRelease) -> MinimalReleaseResponse {
 #[derive(Debug, Deserialize, Default)]
 pub struct ListQuery {
     limit: Option<String>,
-    cursor: Option<String>,
+    offset: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -1323,6 +1314,25 @@ fn parse_limit(value: Option<&str>) -> Result<i32, ApiError> {
             })?;
             if !(1..=100).contains(&parsed) {
                 return Err(unprocessable("limit must be between 1 and 100"));
+            }
+            Ok(parsed)
+        }
+    }
+}
+
+fn parse_offset(value: Option<&str>) -> Result<i32, ApiError> {
+    match value {
+        None => Ok(0),
+        Some(raw) => {
+            let parsed: i32 = raw.parse().map_err(|e| {
+                tracing::debug!(
+                    error_kind = crate::error_kind(&e),
+                    "preserved underlying error before mapping"
+                );
+                unprocessable("offset must be an integer")
+            })?;
+            if parsed < 0 {
+                return Err(unprocessable("offset must be at least 0"));
             }
             Ok(parsed)
         }
@@ -1357,8 +1367,8 @@ const PUBLIC_FILTER: &str = "status = 'published' AND visibility = 'public' AND 
 async fn list_published(
     state: &AppState,
     limit: i32,
-    cursor: Option<&ReleaseCursor>,
-) -> Result<(Vec<FullRelease>, i64, Option<String>), ApiError> {
+    offset: i32,
+) -> Result<(Vec<FullRelease>, i64), ApiError> {
     let conn = db::checkout(state).await?;
     let total_row = conn
         .query_one(
@@ -1368,51 +1378,17 @@ async fn list_published(
         .await
         .map_err(db::query_error)?;
     let total: i64 = total_row.get(0);
-    // One extra row decides whether a next cursor exists, never a guess.
-    let fetch = i64::from(limit) + 1;
-    let order = "ORDER BY released_at DESC, sort_order DESC, id DESC";
-    let rows = match cursor {
-        Some(cursor) => {
-            conn.query(
-                &format!(
-                    "{} WHERE {PUBLIC_FILTER} AND (released_at, sort_order, id) < ($1::text::timestamptz, $2::int, $3::int) {order} LIMIT $4",
-                    full_release_select()
-                ),
-                &[&cursor.released_at, &cursor.sort_order, &cursor.id, &fetch],
-            )
-            .await
-            .map_err(cursor_query_error)?
-        }
-        None => {
-            conn.query(
-                &format!("{} WHERE {PUBLIC_FILTER} {order} LIMIT $1",
-                full_release_select()),
-                &[&fetch],
-            )
-            .await
-            .map_err(db::query_error)?
-        }
-    };
-    let mut releases: Vec<FullRelease> = rows.iter().map(full_from_row).collect();
-    let more = releases.len() > limit as usize;
-    if more {
-        releases.truncate(limit as usize);
-    }
-    let next_cursor = if more {
-        releases
-            .last()
-            .map(|last| {
-                encode_release_cursor(&ReleaseCursor {
-                    released_at: last.released_at.clone(),
-                    sort_order: last.sort_order,
-                    id: last.id,
-                })
-            })
-            .transpose()?
-    } else {
-        None
-    };
-    Ok((releases, total, next_cursor))
+    let (limit, offset) = (i64::from(limit), i64::from(offset));
+    let rows = conn
+        .query(
+            &format!(
+                "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE {PUBLIC_FILTER} ORDER BY released_at DESC, sort_order DESC, id DESC OFFSET $1 LIMIT $2"
+            ),
+            &[&offset, &limit],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok((rows.iter().map(full_from_row).collect(), total))
 }
 
 async fn get_published(state: &AppState, release_id: i32) -> Result<Option<FullRelease>, ApiError> {
@@ -1420,8 +1396,7 @@ async fn get_published(state: &AppState, release_id: i32) -> Result<Option<FullR
     let row = conn
         .query_opt(
             &format!(
-                "{} WHERE id = $1 AND {PUBLIC_FILTER}",
-                full_release_select()
+                "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1 AND {PUBLIC_FILTER}"
             ),
             &[&release_id],
         )
@@ -1437,24 +1412,23 @@ async fn find_minimal_by_source(
     source_merge_sha: Option<&str>,
 ) -> Result<Vec<MinimalRelease>, ApiError> {
     let conn = db::checkout(state).await?;
-    let Some(sql) = source_lookup_sql(
-        &minimal_release_select(),
-        source_pr_number,
-        source_merge_sha,
-    ) else {
-        return Ok(Vec::new());
+    let sql = match (source_pr_number, source_merge_sha) {
+        (Some(_), Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND (source_pr_number = $2 OR source_merge_sha = $3)",
+        (Some(_), None) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_pr_number = $2",
+        (None, Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_merge_sha = $2",
+        (None, None) => return Ok(Vec::new()),
     };
     let rows = match (source_pr_number, source_merge_sha) {
         (Some(pr), Some(sha)) => conn
-            .query(&sql, &[&source_repository, &pr, &sha.to_string()])
+            .query(sql, &[&source_repository, &pr, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (Some(pr), None) => conn
-            .query(&sql, &[&source_repository, &pr])
+            .query(sql, &[&source_repository, &pr])
             .await
             .map_err(db::query_error)?,
         (None, Some(sha)) => conn
-            .query(&sql, &[&source_repository, &sha.to_string()])
+            .query(sql, &[&source_repository, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (None, None) => Vec::new(),
@@ -1469,21 +1443,23 @@ async fn find_full_by_source(
     source_merge_sha: Option<&str>,
 ) -> Result<Vec<FullRelease>, ApiError> {
     let conn = db::checkout(state).await?;
-    let Some(sql) = source_lookup_sql(&full_release_select(), source_pr_number, source_merge_sha)
-    else {
-        return Ok(Vec::new());
+    let sql = match (source_pr_number, source_merge_sha) {
+        (Some(_), Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND (source_pr_number = $2 OR source_merge_sha = $3)",
+        (Some(_), None) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_pr_number = $2",
+        (None, Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_merge_sha = $2",
+        (None, None) => return Ok(Vec::new()),
     };
     let rows = match (source_pr_number, source_merge_sha) {
         (Some(pr), Some(sha)) => conn
-            .query(&sql, &[&source_repository, &pr, &sha.to_string()])
+            .query(sql, &[&source_repository, &pr, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (Some(pr), None) => conn
-            .query(&sql, &[&source_repository, &pr])
+            .query(sql, &[&source_repository, &pr])
             .await
             .map_err(db::query_error)?,
         (None, Some(sha)) => conn
-            .query(&sql, &[&source_repository, &sha.to_string()])
+            .query(sql, &[&source_repository, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (None, None) => Vec::new(),
@@ -1532,12 +1508,11 @@ fn apply_payload_assert(
     description = "Public list of published release notes, newest first. No reader credential is needed.",
     params(
         ("limit" = Option<i32>, Query, description = "Maximum releases to return (1-100, default 20)"),
-        ("cursor" = Option<String>, Query, description = "Opaque continuation from a previous page's next_cursor; omit for the first page")
+        ("offset" = Option<i32>, Query, description = "Number of matching releases to skip (default 0)")
     ),
     responses(
         (status = 200, description = "Published releases", body = ReleaseListResponse),
-        (status = 400, description = "Invalid cursor", body = crate::ErrorBody<'static>),
-        (status = 422, description = "Invalid limit", body = crate::ErrorBody<'static>),
+        (status = 422, description = "Invalid pagination", body = crate::ErrorBody<'static>),
         (status = 503, description = "Database temporarily unavailable")
     )
 )]
@@ -1546,17 +1521,13 @@ pub async fn list(
     Query(query): Query<ListQuery>,
 ) -> Result<Json<ReleaseListResponse>, ApiError> {
     let limit = parse_limit(query.limit.as_deref())?;
-    let cursor = query
-        .cursor
-        .as_deref()
-        .map(decode_release_cursor)
-        .transpose()?;
-    let (releases, total, next_cursor) = list_published(&state, limit, cursor.as_ref()).await?;
+    let offset = parse_offset(query.offset.as_deref())?;
+    let (releases, total) = list_published(&state, limit, offset).await?;
     Ok(Json(ReleaseListResponse {
         releases: releases.iter().map(public_from_full).collect(),
         total,
         limit,
-        next_cursor,
+        offset,
     }))
 }
 
@@ -1617,7 +1588,6 @@ pub async fn reconcile(
 async fn upsert_once(
     state: &AppState,
     payload: &ReleaseUpsertRequest,
-    provenance: &TypedProvenance,
     allow_insert_retry_lookup: bool,
 ) -> Result<FullRelease, ApiError> {
     let _ = allow_insert_retry_lookup;
@@ -1628,14 +1598,13 @@ async fn upsert_once(
         .await
         .map_err(db::query_error)?;
     // Identity lookup inside the transaction window.
-    let Some(lookup_sql) = source_lookup_sql(
-        &full_release_select(),
-        payload.source_pr_number,
-        payload.source_merge_sha.as_deref(),
-    ) else {
-        return Err(unprocessable(
+    let lookup_sql = match (payload.source_pr_number, payload.source_merge_sha.as_deref()) {
+        (Some(_), Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND (source_pr_number = $2 OR source_merge_sha = $3)",
+        (Some(_), None) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_pr_number = $2",
+        (None, Some(_)) => "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE source_repository = $1 AND source_merge_sha = $2",
+        (None, None) => return Err(unprocessable(
             "source_pr_number or source_merge_sha is required",
-        ));
+        )),
     };
     let found: Vec<Row> = match (
         payload.source_pr_number,
@@ -1643,17 +1612,17 @@ async fn upsert_once(
     ) {
         (Some(pr), Some(sha)) => tx
             .query(
-                &lookup_sql,
+                lookup_sql,
                 &[&payload.source_repository, &pr, &sha.to_string()],
             )
             .await
             .map_err(db::query_error)?,
         (Some(pr), None) => tx
-            .query(&lookup_sql, &[&payload.source_repository, &pr])
+            .query(lookup_sql, &[&payload.source_repository, &pr])
             .await
             .map_err(db::query_error)?,
         (None, Some(sha)) => tx
-            .query(&lookup_sql, &[&payload.source_repository, &sha.to_string()])
+            .query(lookup_sql, &[&payload.source_repository, &sha.to_string()])
             .await
             .map_err(db::query_error)?,
         (None, None) => Vec::new(),
@@ -1698,17 +1667,22 @@ async fn upsert_once(
         )
         .await
         .map_err(db::query_error)?;
-        write_typed_provenance(&tx, existing.id, provenance).await?;
-        let result = fetch_full_release(&tx, existing.id).await?;
+        let updated = tx
+            .query_one(
+                "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1",
+                &[&existing.id],
+            )
+            .await
+            .map_err(db::query_error)?;
+        let result = full_from_row(&updated);
         tx.commit().await.map_err(db::query_error)?;
         return Ok(result);
     }
-    // The insert returns only the identity: the typed provenance rows are
-    // written next in this transaction, then one read assembles the response
-    // from the typed tables.
-    let inserted_id = match tx
+    // No post-commit refresh semantics for inserts: RETURNING keeps one
+    // round trip and avoids re-transferring the large body column.
+    let inserted = match tx
         .query_one(
-            "INSERT INTO releases (source_repository, source_pr_number, source_merge_sha, merged_at, released_at, category, title, summary, body, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ($1,$2,$3,$4::text::timestamptz,$5::text::timestamptz,$6,$7,$8,$9,$10,$11,$12,$13::text::json,NOW(),NOW()) RETURNING id",
+            "INSERT INTO releases (source_repository, source_pr_number, source_merge_sha, merged_at, released_at, category, title, summary, body, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ($1,$2,$3,$4::text::timestamptz,$5::text::timestamptz,$6,$7,$8,$9,$10,$11,$12,$13::text::json,NOW(),NOW()) RETURNING id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at",
             &[
                 &payload.source_repository,
                 &payload.source_pr_number,
@@ -1727,7 +1701,7 @@ async fn upsert_once(
         )
         .await
     {
-        Ok(row) => row.get::<_, i32>(0),
+        Ok(row) => row,
         Err(error) if is_unique_violation(&error) => {
             let _ = tx.rollback().await;
             return Err(ApiError::UniqueViolation);
@@ -1737,8 +1711,7 @@ async fn upsert_once(
             return Err(db::query_error(error));
         }
     };
-    write_typed_provenance(&tx, inserted_id, provenance).await?;
-    let result = fetch_full_release(&tx, inserted_id).await?;
+    let result = full_from_row(&inserted);
     tx.commit().await.map_err(db::query_error)?;
     Ok(result)
 }
@@ -1750,9 +1723,8 @@ pub async fn publish(
 ) -> Result<Json<ReleaseResponse>, ApiError> {
     decode_upsert(&mut payload);
     validate_upsert_request(&payload)?;
-    let provenance = parse_provenance(&payload.provenance_json)?;
     check_writer_from_headers(&headers)?;
-    match upsert_once(&state, &payload, &provenance, false).await {
+    match upsert_once(&state, &payload, false).await {
         Ok(release) => Ok(Json(full_response(&release))),
         Err(error) if error.is_unique_violation() => {
             // Concurrent duplicate retry: re-resolve identity and apply.
@@ -1807,8 +1779,14 @@ pub async fn publish(
             )
             .await
             .map_err(db::query_error)?;
-            write_typed_provenance(&tx, existing.id, &provenance).await?;
-            let result = fetch_full_release(&tx, existing.id).await?;
+            let updated = tx
+                .query_one(
+                    "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1",
+                    &[&existing.id],
+                )
+                .await
+                .map_err(db::query_error)?;
+            let result = full_from_row(&updated);
             tx.commit().await.map_err(db::query_error)?;
             Ok(Json(full_response(&result)))
         }
@@ -1830,7 +1808,7 @@ pub async fn retract(
         .map_err(db::query_error)?;
     let existing = tx
         .query_opt(
-            "SELECT id FROM releases WHERE id = $1 AND status = 'published'",
+            "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1 AND status = 'published'",
             &[&release_id],
         )
         .await
@@ -1845,7 +1823,14 @@ pub async fn retract(
     )
     .await
     .map_err(db::query_error)?;
-    let result = fetch_full_release(&tx, release_id).await?;
+    let updated = tx
+        .query_one(
+            "SELECT id, source_repository, source_pr_number, source_merge_sha, merged_at::text AS merged_at, released_at::text AS released_at, category, title, summary, body, visibility, status, sort_order, provenance_json::text AS provenance_json, created_at::text AS created_at, updated_at::text AS updated_at FROM releases WHERE id = $1",
+            &[&release_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let result = full_from_row(&updated);
     tx.commit().await.map_err(db::query_error)?;
     Ok(Json(full_response(&result)))
 }
@@ -1860,4 +1845,391 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 mod contract_tests;
 
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+    use crate::{db, test_support};
+
+    fn public_provenance() -> Value {
+        json!({
+            "classification": "public",
+            "classification_reason": "Queue page behavior changed for every reader.",
+            "user_visible_evidence": "frontend/src/pages/QueuePage.tsx now shows a saved-search filter.",
+            "reader_reachable": true,
+            "inspected_issue_numbers": [1070],
+            "scope_fences": [],
+            "contradicting_evidence": [],
+            "reader_reachable_path": "Queue page at /queue",
+        })
+    }
+
+    fn valid_payload(pr_number: i32, merge_sha: &str) -> ReleaseUpsertRequest {
+        ReleaseUpsertRequest {
+            source_repository: "JoshCLWren/comic-pile".to_string(),
+            source_pr_number: Some(pr_number),
+            source_merge_sha: Some(merge_sha.to_string()),
+            merged_at: Some("2026-01-01T00:00:00Z".to_string()),
+            released_at: "2026-01-01T00:00:00Z".to_string(),
+            category: "What's New".to_string(),
+            title: format!("Release {pr_number}"),
+            summary: "A user-facing release summary".to_string(),
+            body: Some("More release detail".to_string()),
+            visibility: "public".to_string(),
+            status: "published".to_string(),
+            sort_order: 0,
+            provenance_json: public_provenance(),
+        }
+    }
+
+    async fn database_fixture() -> (Arc<AppState>, tokio::sync::MutexGuard<'static, ()>) {
+        let state = test_support::test_state(2)
+            .await
+            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+        let guard = test_support::reset_for_test(&state).await;
+        (state, guard)
+    }
+
+    /// Serialize process-global writer-token access alongside the DB lock.
+    fn set_writer_token(token: Option<&str>) {
+        match token {
+            Some(value) => std::env::set_var("RELEASE_WRITER_TOKEN", value),
+            None => std::env::remove_var("RELEASE_WRITER_TOKEN"),
+        }
+    }
+
+    fn writer_headers() -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-release-writer-token",
+            "writer-secret".parse().expect("writer token header"),
+        );
+        headers
+    }
+
+    fn empty_headers() -> HeaderMap {
+        HeaderMap::new()
+    }
+
+    #[test]
+    fn writer_token_requires_configuration_then_credential() {
+        assert_eq!(
+            check_writer_token(Some("writer-secret"), "")
+                .unwrap_err()
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            check_writer_token(None, "writer-secret")
+                .unwrap_err()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            check_writer_token(Some("wrong"), "writer-secret")
+                .unwrap_err()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(check_writer_token(Some("writer-secret"), "writer-secret").is_ok());
+    }
+
+    #[test]
+    fn escape_decoding_matches_python() {
+        assert_eq!(
+            decode_release_escapes(r"GitHub links added to What\u0027s New page"),
+            "GitHub links added to What's New page"
+        );
+        assert_eq!(
+            decode_release_escapes(r"The Roll page\'s rating view"),
+            "The Roll page's rating view"
+        );
+    }
+
+    #[test]
+    fn repair_matches_python_title_cases() {
+        for (stored, expected) in [
+            (
+                ": add occasional ComicPile-noticed taste discovery card",
+                "Add occasional ComicPile-noticed taste discovery card",
+            ),
+            (
+                "Phase 2: capture the reader timezone on reading sessions",
+                "Capture the reader timezone on reading sessions",
+            ),
+            ("Fix source_roll_event_id tracking", "Fix tracking"),
+            (
+                "Added `source_roll_event_id` instrumentation detail",
+                "Added instrumentation detail",
+            ),
+            ("A new service in app/services/queue.py", "A new service"),
+            ("...", ""),
+        ] {
+            let (title, _) = repair_release_copy(
+                "JoshCLWren/comic-pile",
+                Some(9101),
+                stored,
+                "A complete reader-facing summary for this release.",
+            );
+            assert_eq!(title, expected, "stored={stored}");
+        }
+    }
+
+    #[test]
+    fn repair_summary_matches_python_cases() {
+        assert_eq!(
+            repair_summary(
+                "of the recommendation-selection refactor introduces app/services/recommendation_selection.py, preserving exact candidate-pool boundaries",
+                "Preserve exact legacy selection"
+            ),
+            ""
+        );
+        assert_eq!(
+            repair_summary(
+                "A new service in app/services/queue.py keeps your place. Reopening a comic resumes on the page you left.",
+                "Queue keeps your place"
+            ),
+            "Reopening a comic resumes on the page you left."
+        );
+        assert_eq!(
+            repair_summary(
+                "Roll recovery now resumes interrupted sessions (#1886).",
+                "Roll recovery now resumes interrupted sessions"
+            ),
+            ""
+        );
+        assert_eq!(
+            repair_summary("The rollout reached phase 2.", "Rollout status"),
+            ""
+        );
+        assert_eq!(
+            repair_summary(
+                "The API now supports importing a saved reading list.",
+                "Improve imports"
+            ),
+            "The API now supports importing a saved reading list."
+        );
+        assert_eq!(
+            repair_summary(
+                "Refactor the repository layout and migrate the schema. Your saved filters now survive a reload.",
+                "Saved filters survive reloads"
+            ),
+            "Your saved filters now survive a reload."
+        );
+    }
+
+    #[test]
+    fn curated_repairs_match_python() {
+        for (pr, stored, expected) in [
+            (
+                1881,
+                "time on what\u{2019}s new",
+                "Show relative and absolute timestamps on What's New",
+            ),
+            (
+                1889,
+                "errors when changing themes",
+                "Theme changes now save your preference",
+            ),
+            (
+                2394,
+                "Commit reviewed material into a Reading Plan",
+                "Add reviewed material to an existing Reading Plan",
+            ),
+            (
+                2493,
+                "Roling should not move the user to anywhere ont he screen",
+                "Keep the Roll page at the cover art when reading boundaries load",
+            ),
+        ] {
+            let (title, summary) = repair_release_copy(
+                "JoshCLWren/comic-pile",
+                Some(pr),
+                stored,
+                "Historical stored summary for this release.",
+            );
+            assert_eq!(title, expected);
+            assert!(!summary.is_empty());
+        }
+    }
+
+    #[test]
+    fn validation_mirrors_python_gates() {
+        let mut payload = valid_payload(1201, &"a".repeat(40));
+        assert!(validate_upsert_request(&payload).is_ok());
+
+        payload.title = "T".to_string();
+        let error = validate_upsert_request(&payload).unwrap_err();
+        assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(error.detail().contains("title must contain meaningful"));
+
+        payload = valid_payload(1213, &"7".repeat(40));
+        payload.title = "incomplete #1551 fix for roll recovery".to_string();
+        assert_eq!(
+            validate_upsert_request(&payload).unwrap_err().status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+
+        payload = valid_payload(1220, &"5".repeat(40));
+        payload.provenance_json = json!({"source": "github"});
+        assert!(validate_upsert_request(&payload)
+            .unwrap_err()
+            .detail()
+            .contains("provenance_json.classification"));
+    }
+
+    #[tokio::test]
+    async fn publish_upsert_reconcile_retract_round_trip() {
+        let (state, _guard) = database_fixture().await;
+        set_writer_token(Some("writer-secret"));
+        let payload = valid_payload(1202, &"b".repeat(40));
+
+        let Json(first) = publish(
+            State(state.clone()),
+            writer_headers(),
+            Json(payload.clone()),
+        )
+        .await
+        .expect("publish creates the ledger row");
+        assert_eq!(first.source_pr_number, Some(1202));
+
+        let mut updated_payload = payload.clone();
+        updated_payload.summary = "Updated release summary".to_string();
+        let Json(retry) = publish(
+            State(state.clone()),
+            writer_headers(),
+            Json(updated_payload),
+        )
+        .await
+        .expect("publish retries idempotently");
+        assert_eq!(retry.id, first.id);
+        assert_eq!(retry.summary, "Updated release summary");
+
+        // Source reconciliation resolves the same identity without body.
+        let Json(reconciled) = reconcile(
+            State(state.clone()),
+            writer_headers(),
+            Query(SourceQuery {
+                source_repository: Some("JoshCLWren/comic-pile".to_string()),
+                source_pr_number: Some("1202".to_string()),
+                source_merge_sha: None,
+            }),
+        )
+        .await
+        .expect("source reconciles");
+        assert!(reconciled.exists);
+        assert_eq!(reconciled.release.expect("release").id, first.id);
+
+        // Public list/get serve the repaired projection.
+        let Json(listed) = list(
+            State(state.clone()),
+            Query(ListQuery {
+                limit: None,
+                offset: None,
+            }),
+        )
+        .await
+        .expect("list serves");
+        assert!(listed.releases.iter().any(|item| item.id == first.id));
+
+        let Json(fetched) = get(State(state.clone()), Path(first.id))
+            .await
+            .expect("get serves");
+        assert_eq!(fetched.id, first.id);
+
+        // Retraction removes it from the public ledger.
+        let Json(retracted) = retract(State(state.clone()), writer_headers(), Path(first.id))
+            .await
+            .expect("retract succeeds");
+        assert_eq!(retracted.status, "retracted");
+        let fetched_after = get(State(state.clone()), Path(first.id)).await;
+        assert_eq!(fetched_after.unwrap_err().status(), StatusCode::NOT_FOUND);
+
+        let missing = retract(State(state.clone()), writer_headers(), Path(999999))
+            .await
+            .unwrap_err();
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+
+        set_writer_token(None);
+    }
+
+    #[tokio::test]
+    async fn publish_rejects_unauthorized_writers_and_conflicts() {
+        let (state, _guard) = database_fixture().await;
+        set_writer_token(Some("writer-secret"));
+        let payload = valid_payload(1203, &"c".repeat(40));
+
+        let rejected = publish(State(state.clone()), empty_headers(), Json(payload.clone()))
+            .await
+            .unwrap_err();
+        assert_eq!(rejected.status(), StatusCode::UNAUTHORIZED);
+
+        let Json(_) = publish(
+            State(state.clone()),
+            writer_headers(),
+            Json(payload.clone()),
+        )
+        .await
+        .expect("first publish");
+
+        let conflicting = valid_payload(1204, &"c".repeat(40));
+        let conflict_error = publish(State(state.clone()), writer_headers(), Json(conflicting))
+            .await
+            .unwrap_err();
+        assert_eq!(conflict_error.status(), StatusCode::CONFLICT);
+
+        set_writer_token(None);
+    }
+
+    #[tokio::test]
+    async fn public_read_hides_title_equals_summary_but_retract_still_works() {
+        let (state, _guard) = database_fixture().await;
+        set_writer_token(Some("writer-secret"));
+        let mut payload = valid_payload(1303, &"c".repeat(40));
+        payload.title = "makes issue and pull-request".to_string();
+        payload.summary = "makes issue and pull-request".to_string();
+        payload.category = "ROLL RECOVERY".to_string();
+
+        let Json(created) = publish(State(state.clone()), writer_headers(), Json(payload))
+            .await
+            .expect("hidden row publishes");
+        let fetched = get(State(state.clone()), Path(created.id)).await;
+        assert_eq!(fetched.unwrap_err().status(), StatusCode::NOT_FOUND);
+
+        let Json(retracted) = retract(State(state.clone()), writer_headers(), Path(created.id))
+            .await
+            .expect("hidden row retracts");
+        assert_eq!(retracted.status, "retracted");
+
+        set_writer_token(None);
+    }
+
+    #[tokio::test]
+    async fn public_list_repairs_historical_copy_without_mutating_rows() {
+        let (state, _guard) = database_fixture().await;
+        let connection = db::checkout(&state).await.expect("fixture connection");
+        connection
+            .batch_execute(
+                "INSERT INTO releases (source_repository, source_pr_number, released_at, category, title, summary, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ('JoshCLWren/comic-pile', 9201, NOW(), 'What''s New', ': add occasional ComicPile-noticed taste discovery card', 'A new service in app/services/queue.py keeps your place.', 'public', 'published', 0, '{}'::json, NOW(), NOW())",
+            )
+            .await
+            .expect("seed repair fixture");
+        drop(connection);
+
+        let Json(listed) = list(
+            State(state.clone()),
+            Query(ListQuery {
+                limit: Some("100".to_string()),
+                offset: Some("0".to_string()),
+            }),
+        )
+        .await
+        .expect("list repairs");
+        let item = listed
+            .releases
+            .iter()
+            .find(|item| item.title == "Add occasional ComicPile-noticed taste discovery card")
+            .expect("repaired title is served");
+        assert!(!item.summary.contains("app/services"));
+
+        set_writer_token(None);
+    }
+}

@@ -3,14 +3,14 @@ import { evaluateReadingProgress } from '../../utils/readingProgress'
 import type { SessionThread } from '../../types'
 import type { RatingThread, ThreadMetadata } from './types'
 
-import { defaultLikedThreshold } from '../../utils/likedThreshold'
+export const RATING_THRESHOLD = 4.0
 
-export function computePredictedDie(currentDie: number, rating: number | null, likedThreshold = defaultLikedThreshold): number {
+export function computePredictedDie(currentDie: number, rating: number | null): number {
   const die = currentDie || 6
   // No picked rating yet: the die readout must not promise a move (#7506).
   if (rating === null) return die
   const idx = DICE_LADDER.indexOf(die)
-  if (rating >= likedThreshold) {
+  if (rating >= RATING_THRESHOLD) {
     return idx > 0 ? DICE_LADDER[idx - 1] : DICE_LADDER[0]
   }
   return idx < DICE_LADDER.length - 1 ? DICE_LADDER[idx + 1] : DICE_LADDER[DICE_LADDER.length - 1]
@@ -77,12 +77,12 @@ export function buildRatingThread(
   return null
 }
 
-export function getRatingColorClass(rating: number | null, likedThreshold = defaultLikedThreshold): string {
+export function getRatingColorClass(rating: number | null): string {
   if (rating === null) return 'text-[var(--theme-text-muted)]'
-  if (rating >= likedThreshold) return 'text-[var(--theme-personal-accent)]'
   if (rating < 2.0) return 'text-[var(--theme-danger)]'
   if (rating < 3.0) return 'text-[var(--theme-warning)]'
-  return 'text-[var(--theme-comic-accent)]'
+  if (rating < RATING_THRESHOLD) return 'text-[var(--theme-comic-accent)]'
+  return 'text-[var(--theme-personal-accent)]'
 }
 
 /**

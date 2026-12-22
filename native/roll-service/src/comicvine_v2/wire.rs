@@ -46,13 +46,11 @@ pub struct ComicVineSeriesSearchResponse {
     pub query: String,
     pub results: Vec<ComicVineSeriesResult>,
     pub total_available: Option<i64>,
-    // not-pagination: ComicVine's own provider offset, echoed to the caller.
     pub offset: i32,
     pub limit: i32,
     pub has_more: bool,
     /// `offset + results` can exceed `i32` at the accepted offset bound, so
     /// paging arithmetic is widened (#4636390843).
-    // not-pagination: provider-side offset arithmetic, not local list paging.
     pub next_offset: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discovery: Option<DiscoveryExplanation>,
@@ -272,7 +270,6 @@ pub struct SearchQuery {
     #[serde(default = "default_limit", deserialize_with = "de_lax_i32")]
     pub limit: i32,
     #[serde(default, deserialize_with = "de_lax_i32")]
-    // not-pagination: passed through to ComicVine's own API paging.
     pub offset: i32,
     /// Optional local issue whose confirmed context ranks the provider rows
     /// (#6348). Without it the route stays a plain provider search.

@@ -57,9 +57,7 @@ WITH owned_mappings AS MATERIALIZED (
     ORDER BY (arc.value->>'id')::int, arc.ordinality
   ) expanded
 ), page_arcs AS (
-  SELECT arc_id, reference FROM arc_refs
-  WHERE ($3::int IS NULL OR arc_id > $3::int)
-  ORDER BY arc_id LIMIT $4::int
+  SELECT arc_id, reference FROM arc_refs ORDER BY arc_id OFFSET $3 LIMIT $4::int
 ), provider_members AS MATERIALIZED (
   SELECT p.arc_id, ei.id AS identity_id, ei.external_id, ei.external_url,
          ei.metadata_json::jsonb AS metadata
@@ -138,8 +136,7 @@ pub struct StoryArcGroupListQuery {
     /// Groups per page, 1..=50. Defaults to 20.
     #[serde(default)]
     pub page_size: Option<i32>,
-    /// Opaque keyset continuation returned as `next_page_token`: it carries
-    /// the last arc id of the previous page, never a row offset.
+    /// Opaque offset token returned as `next_page_token`.
     #[serde(default)]
     pub page_token: Option<String>,
 }
@@ -334,33 +331,36 @@ fn project_group(wire: WireGroup) -> StoryArcGroup {
     }
 }
 
-fn decode_token(token: Option<&str>) -> Result<Option<i32>, ApiError> {
+fn decode_token(token: Option<&str>) -> Result<i64, ApiError> {
     let Some(token) = token else {
-        return Ok(None);
+        return Ok(0);
     };
-    let invalid = || ApiError::BadRequest("Invalid page_token".to_string());
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(token)
-        .map_err(|_| invalid())?;
-    let text = String::from_utf8(bytes).map_err(|_| invalid())?;
-    let arc_id = text.parse::<i32>().map_err(|_| invalid())?;
-    if arc_id < 0 {
-        return Err(invalid());
-    }
-    Ok(Some(arc_id))
+        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
+    let text = String::from_utf8(bytes)
+        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))?;
+    text.parse::<i64>()
+        .map_err(|_| ApiError::BadRequest("Invalid page_token".to_string()))
+        .and_then(|offset| {
+            if offset < 0 {
+                Err(ApiError::BadRequest("Invalid page_token".to_string()))
+            } else {
+                Ok(offset)
+            }
+        })
 }
 
-fn encode_token(arc_id: i32) -> String {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(arc_id.to_string())
+fn encode_token(offset: i64) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(offset.to_string())
 }
 
-/// One bounded, set-based statement. `$2` filters a single arc when present
-/// and `$3` is the exclusive keyset cursor (the last arc id of the prior page).
+/// One bounded, set-based statement. `$2` filters a single arc when present.
 async fn load_groups(
     state: &Arc<AppState>,
     user_id: i32,
     arc_id: Option<i32>,
-    cursor: Option<i32>,
+    offset: i64,
     limit: i32,
 ) -> Result<Vec<StoryArcGroup>, ApiError> {
     let connection = db::checkout(state).await?;
@@ -368,7 +368,7 @@ async fn load_groups(
         state,
         connection,
         GROUPS_SQL,
-        &[&user_id, &arc_id, &cursor, &limit, &(MAX_MEMBERS_PER_ARC)],
+        &[&user_id, &arc_id, &offset, &limit, &(MAX_MEMBERS_PER_ARC)],
     )
     .await?
     .ok_or_else(|| ApiError::Internal("Internal Server Error".to_string()))?;
@@ -410,17 +410,13 @@ pub async fn list_story_arc_groups(
             "page_size must be between 1 and {MAX_PAGE_SIZE}"
         )));
     }
-    let cursor = decode_token(query.page_token.as_deref())?;
+    let offset = decode_token(query.page_token.as_deref())?;
     // Fetch one extra group so `next_page_token` is exact, never a guess.
     let mut groups =
-        load_groups(&state, user.id(), None, cursor, page_size.saturating_add(1)).await?;
+        load_groups(&state, user.id(), None, offset, page_size.saturating_add(1)).await?;
     let more = groups.len() > page_size as usize;
     groups.truncate(page_size as usize);
-    let next_page_token = if more {
-        groups.last().map(|group| encode_token(group.comicvine_arc_id))
-    } else {
-        None
-    };
+    let next_page_token = more.then(|| encode_token(offset + page_size as i64));
     Ok(Json(StoryArcGroupList {
         groups,
         next_page_token,
@@ -521,7 +517,7 @@ pub async fn create_reading_list_from_story_arc(
     Json(request): Json<StoryArcReadingListCreate>,
 ) -> Result<(StatusCode, Json<ReadingList>), ApiError> {
     let arc_id = request.comicvine_arc_id;
-    let mut groups = load_groups(&state, user.id(), Some(arc_id), None, 2).await?;
+    let mut groups = load_groups(&state, user.id(), Some(arc_id), 0, 2).await?;
     if groups.is_empty() {
         return Err(ApiError::NotFound("Story arc not found".to_string()));
     }

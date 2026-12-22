@@ -3,6 +3,7 @@ import { setAccessToken } from '../../services/api'
 import { renderAppAtRoute } from './appNetworkHarness'
 import {
   AUTHENTICATED_SHELL,
+  GUEST_AUTH_PROBE,
   auxBudget,
   isPeerRollRow,
 } from './routeBudgets'
@@ -46,7 +47,7 @@ describe('auxiliary route network budgets', () => {
 
     // Wait on the observable redirect itself, not on request idleness.
     await app.settleUntil(() => app.currentPath() === '/login', 'guest redirected to /login')
-    expect(app.rows()).toEqual([])
+    expect(app.rows()).toEqual([...GUEST_AUTH_PROBE])
     expect(app.rows().some(row => row.includes('/api/v2/releases'))).toBe(false)
   })
 
@@ -64,7 +65,7 @@ describe('auxiliary route network budgets', () => {
 
     await app.navigate('/whats-new')
     const toWhatsNew = app.rows(app.ledger.since(first))
-    expect(toWhatsNew).toEqual(['GET /api/v2/releases?limit=20 x1'])
+    expect(toWhatsNew).toEqual(['GET /api/v2/releases?limit=20&offset=0 x1'])
 
     const second = app.ledger.mark()
     await app.navigate('/glossary')

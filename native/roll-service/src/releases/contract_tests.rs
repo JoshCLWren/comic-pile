@@ -19,7 +19,7 @@ fn handler_registration_publishes_only_the_live_releases_read() {
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(codes, ["200", "400", "422", "503"]);
+    assert_eq!(codes, ["200", "422", "503"]);
     assert!(
         operation.get("security").is_none(),
         "release notes are public"
@@ -30,7 +30,7 @@ fn handler_registration_publishes_only_the_live_releases_read() {
         .iter()
         .map(|parameter| parameter["name"].as_str().expect("name"))
         .collect();
-    assert_eq!(names, ["limit", "cursor"]);
+    assert_eq!(names, ["limit", "offset"]);
     assert_eq!(
         operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
         json!("#/components/schemas/ReleaseListResponse")

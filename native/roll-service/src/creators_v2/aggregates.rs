@@ -303,7 +303,6 @@ pub(super) fn recent_rows(
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
-        // Keyset conversion is owned by #7606 (creator aggregate paging).
         .skip(page_offset)
         .take(limit)
         .map(|issue| issue_row(library, creator_id, issue, IssueRowOrder::Recent))

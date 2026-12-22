@@ -13,7 +13,7 @@ import { CblSourceDetailPanel } from '../../components/CblSourceDetailPanel'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import { cblSourcesApi } from '../../services/api-cbl-sources'
 import { buildCblSeriesGroups } from '../../utils/cblAdoptionPlan'
-import { catalogSourceTitle } from '../../utils/cblSourceDisplay'
+import { displayCblSourceTitle } from '../../utils/cblSourceDisplay'
 import { isStaleBrowsePosition } from '../../utils/cblCatalogBrowse'
 import { adoptionErrorMessage as errorMessage } from '../../utils/cblAdoptionErrors'
 import { isObject, isString } from '../../utils/runtimeChecks'
@@ -76,7 +76,7 @@ export default function CblBrowserPage() {
    * folders and sources without requiring a search submission.
    */
   const browseQuery = useQuery({
-    queryKey: queryKeys.cblSources.browse(folder, submittedQuery, page, pageToken),
+    queryKey: queryKeys.cblSources.browse(folder, submittedQuery, page),
     queryFn: () =>
       cblSourcesApi.browse({ folder, query: submittedQuery, page, pageSize: PAGE_SIZE, pageToken }),
     placeholderData: keepPreviousData,
@@ -107,13 +107,10 @@ export default function CblBrowserPage() {
     deepLinkedListId !== null
       ? (browsePage?.items.find((item) => item.id === deepLinkedListId) ?? null)
       : null
-  const selectedSourceParts = selectedSource
-    ? catalogSourceTitle(selectedSource.name, selectedSource.source_path)
+  const selectedSourceTitle = selectedSource
+    ? (displayCblSourceTitle(selectedSource.name, selectedSource.source_path) ??
+      FALLBACK_SOURCE_TITLE)
     : null
-  const selectedSourceTitle = selectedSourceParts
-    ? (selectedSourceParts.title || FALLBACK_SOURCE_TITLE)
-    : null
-  const selectedSourceContext = selectedSourceParts?.context ?? ''
 
   const previewQuery = useQuery({
     queryKey: selectedSource
@@ -222,7 +219,7 @@ export default function CblBrowserPage() {
     discover,
     folder,
     submittedQuery,
-    page, pageToken,
+    page,
     includeMine,
     isCommitting,
     commitMutation,
@@ -344,7 +341,6 @@ export default function CblBrowserPage() {
           {selectedSource && selectedSourceTitle && (
             <CblSourcePreviewPanel
               sourceTitle={selectedSourceTitle}
-              sourceContext={selectedSourceContext}
               preview={preview}
               ownedListId={ownedLink?.listId ?? null}
               ownedListName={ownedListQuery.data?.name ?? null}

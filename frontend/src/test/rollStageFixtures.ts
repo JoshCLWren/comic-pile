@@ -235,19 +235,6 @@ export async function installFixtures(
         affected_lists: [], affected_threads: [], unresolved_reference_count: 0,
       } })
     }
-    if (path.endsWith('/v2/threads:batchGet')) {
-      // The Roll snooze shelf resolves titles for browser-snoozed ids with one
-      // exact-ID batch read (#6684); answer every requested id deterministically.
-      // SAFETY: this fixture route only receives the threads:batchGet body,
-      // which is a plain object with a `thread_ids` array by contract; the
-      // `?? []` below also tolerates a missing field in an empty body.
-      const body = route.request().postDataJSON() as { thread_ids?: number[] }
-      return route.fulfill({ json: { threads: (body.thread_ids ?? []).map((id) => ({
-        id,
-        title: threadTitle(id, longTitle),
-        series_cover_image_url: null,
-      })) } })
-    }
     if (path.endsWith('/v2/threads')) {
       return route.fulfill({ json: { threads: [], active_count: 0, next_page_token: null, filtered_count: 0 } })
     }

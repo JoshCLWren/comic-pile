@@ -143,15 +143,14 @@ per-owner ownership rules still apply.
 
 ### ComicVine metadata hydration (retired background repair)
 
-ComicVine issue hydration has no dedicated schedule. The ComicVine
+ComicVine issue hydration is no longer a scheduled job. The ComicVine
 metadata-repair GitHub Actions workflow (schedule, repository dispatch and
 manual run), the maintenance drain/backfill endpoints and the repair-dispatch
 token are removed. `vercel.json` schedules only the release-sync cron above.
-`CRON_SECRET` is required for release sync. Deep issue details are fetched when
-an issue enters the library (single-issue import and the daily release append)
-and by a finite catch-up on the existing release-sync cron; opening an issue
-never calls ComicVine. An incomplete confirmed identity reports `needs_hydration`
-and remains recoverable without remapping. No polling or automatic retry loop remains.
+`CRON_SECRET` is required for release sync. Hydration happens inside the
+exact issue map/remap request or the explicit authenticated `metadata:refresh`
+(Retry) request; an incomplete confirmed identity reports `needs_hydration` and
+remains recoverable without remapping. No polling or automatic retry loop remains.
 
 Each hydrating request reports a truthful, bounded outcome (#5840):
 `POST /api/v2/comicvine/issues/{issue_id}/metadata:refresh` returns
@@ -169,10 +168,10 @@ transaction or lock, and the result is persisted only if the issue is still
 confirmed to the identity that was fetched. Series imports and series-mapping
 commits persist only the confirmed roster identities and their lightweight
 provider data: they make zero per-issue provider requests and expose no enqueue,
-dispatch, queue or worker path. Deep metadata is fetched at import/append and by
-the bounded daily catch-up, not on view: the explicit authenticated
-`metadata:refresh` request remains for admins, through the single-issue path;
-one request hydrates exactly one issue.
+dispatch, queue or worker path. Deep metadata is fetched only when a
+`not_deep_fetched` exact issue is deliberately opened or a `needs_hydration`
+issue is loaded by an explicit Retry, through the single-issue path; one request
+hydrates exactly that issue.
 
 ### Concurrency and retry behavior
 
@@ -226,9 +225,7 @@ log window:
 - one `release sync source failed` WARN line per failed source, with its
   source, thread and volume ids and the error text;
 - one `release_sync_runs` row per cron invocation with `started_at`,
-  `finished_at`, `status`, the summary counts, and the failures as JSON
-  (dual-written beside the typed `release_sync_run_failures` rows until the
-  drop issue #7662).
+  `finished_at`, `status`, the summary counts, and the failures as JSON.
   `GET /api/v2/releases/sync/status` returns the newest row as `last_run`
   (`null` before the first run).
 

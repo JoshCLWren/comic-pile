@@ -9,7 +9,7 @@
  * On the result screen at 390 px and 1440 px this audit checks what the
  * browser can see, with the strings as rendered at this head:
  * - primary: `Mark read & save` alone at the top of the action region;
- * - secondary group: `Snooze & roll again`, `Cancel roll`, `Manage`;
+ * - secondary group: `Roll again`, `Cancel roll`, `Manage`;
  * - rare actions only in the Manage menu: `Stop reading this series`
  *   ("Drops its unread issues from your reading order. Reading history and
  *   ratings stay.") and `Pick manually` ("Choose a specific series to read
@@ -104,7 +104,7 @@ for (const viewport of VIEWPORTS) {
     await expect(primary).toBeVisible()
     await expect(primary).toHaveText('Mark read & save')
     await expect(secondary).toBeVisible()
-    await expect(secondary.getByTestId('reroll-offer')).toHaveText('Snooze & roll again')
+    await expect(secondary.getByTestId('reroll-offer')).toHaveText('Roll again')
     await expect(secondary.getByTestId('cancel-roll')).toHaveText('Cancel roll')
     await expect(secondary.getByRole('button')).toHaveCount(3)
 

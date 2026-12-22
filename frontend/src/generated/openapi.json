@@ -14968,17 +14968,15 @@
         "type": "object"
       },
       "ReleaseListResponse": {
-        "description": "One page of published releases for What's New.\n\nThe page is ordered by `(released_at DESC, sort_order DESC, id DESC)`; the\norder is total because `id` is the primary key. `next_cursor` is the opaque\ncontinuation for the next page and is null on the last page.",
+        "description": "Paginated published releases for What's New.",
         "properties": {
           "limit": {
             "format": "int32",
             "type": "integer"
           },
-          "next_cursor": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "offset": {
+            "format": "int32",
+            "type": "integer"
           },
           "releases": {
             "items": {
@@ -14995,7 +14993,7 @@
           "releases",
           "total",
           "limit",
-          "next_cursor"
+          "offset"
         ],
         "type": "object"
       },
@@ -15782,11 +15780,6 @@
           "pool_reason": {
             "$ref": "#/components/schemas/PoolReason",
             "description": "Why an empty in-play pool has no faces, when it does.\nDerived from the already-loaded Reading List inputs and the eligible\nfrontiers before the die bound and browser snoozes. `ready` means at least one\nfrontier is eligible; the other variants name why an empty pool has\nno in-play faces (`no_series`, `all_blocked`, `all_completed`,\n`all_out_of_pool`). It never carries a list or whole-library report."
-          },
-          "pool_version": {
-            "description": "The reader's Roll pool version (#7501). It changes whenever any data the\npool reads changes, so mutation responses and pre-drawn rolls can tell\nwhether this list is still current without reading it again. The\nschema marks it optional so clients stay correct against a server\nthat does not send it yet.",
-            "format": "int64",
-            "type": "integer"
           },
           "thread_ids": {
             "description": "The owning thread identifiers, parallel to `issue_ids`.",
@@ -21353,7 +21346,7 @@
                 }
               }
             },
-            "description": "Bearer token revoked when present and the refresh and hint cookies cleared"
+            "description": "Bearer token revoked when present and the refresh cookie cleared"
           },
           "503": {
             "content": {
@@ -21366,7 +21359,7 @@
             "description": "Database temporarily unavailable"
           }
         },
-        "summary": "Revoke the presented access token and clear the refresh and hint cookies.",
+        "summary": "Revoke the presented access token and clear the refresh cookie.",
         "tags": [
           "auth"
         ],
@@ -21459,7 +21452,7 @@
                 }
               }
             },
-            "description": "Missing, invalid, revoked or stale refresh token; clears the refresh and session-hint cookies"
+            "description": "Missing, invalid, revoked or stale refresh token"
           },
           "429": {
             "content": {
@@ -28912,12 +28905,13 @@
             }
           },
           {
-            "description": "Opaque continuation from a previous page's next_cursor; omit for the first page",
+            "description": "Number of matching releases to skip (default 0)",
             "in": "query",
-            "name": "cursor",
+            "name": "offset",
             "required": false,
             "schema": {
-              "type": "string"
+              "format": "int32",
+              "type": "integer"
             }
           }
         ],
@@ -28932,16 +28926,6 @@
             },
             "description": "Published releases"
           },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "Invalid cursor"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -28950,7 +28934,7 @@
                 }
               }
             },
-            "description": "Invalid limit"
+            "description": "Invalid pagination"
           },
           "503": {
             "description": "Database temporarily unavailable"
@@ -29359,7 +29343,7 @@
     },
     "/api/v2/roll/eligible-issue-ids": {
       "get": {
-        "description": "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does. A matching If-None-Match answers 304 from the reader's pool version without running the eligibility query.",
+        "description": "The ordered eligible issue identifiers for the current die. Temporary snoozes are passed as a query parameter and applied exactly as the offer does.",
         "operationId": "eligible_issue_ids",
         "parameters": [
           {
@@ -29382,9 +29366,6 @@
               }
             },
             "description": "Ordered eligible issue identifiers for the current die"
-          },
-          "304": {
-            "description": "The browser's validator still matches the reader's pool version"
           },
           "400": {
             "description": "Query string cannot be parsed (plain text)"
@@ -30069,7 +30050,7 @@
             }
           },
           {
-            "description": "Opaque keyset continuation returned as `next_page_token`: it carries\nthe last arc id of the previous page, never a row offset.",
+            "description": "Opaque offset token returned as `next_page_token`.",
             "in": "query",
             "name": "page_token",
             "required": false,

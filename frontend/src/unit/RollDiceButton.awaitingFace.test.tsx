@@ -53,7 +53,7 @@ describe('Roll hint for a late face (#7413)', () => {
     rerender(button(true, { token: 7, face: 3 }))
     expect(hint()).toHaveTextContent('Rolling…')
     rerender(button(false, { token: 7, face: 3 }))
-    expect(hint()).toHaveTextContent('Tap the die to roll')
+    expect(hint()).toHaveTextContent('Tap or click to roll')
   })
 
   it('starts a new budget for each roll', () => {

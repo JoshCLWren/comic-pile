@@ -131,9 +131,9 @@ export function RollDiceButton({
   const focused = faceArt?.find((entry) => entry.face === (isRolling || hasRolled ? value : captionPreviewFace)) ?? faceArt?.[0]
   const focusedAction = normalizeDiceSpecialFace(focused?.action)
   const isCoin = displaySides === 2
-  const label = isCoin ? 'Flip the coin' : `Roll the d${displaySides}`
+  const label = isCoin ? 'Flip the coin' : 'Roll the dice'
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
-  const hint = isCoin ? 'Tap the coin to flip' : 'Tap the die to roll'
+  const hint = isCoin ? 'Tap or click to flip' : 'Tap or click to roll'
   const awaitingFace = useRollAwaitingFace(isRolling, spin != null, reducedMotion)
   // `presentationFace` is a presentation-only reverse-transition override
   // (orient the die to the return target after Rate). It must reach the
@@ -248,7 +248,6 @@ export function RollDiceButton({
       <div
         className="roll-dice-caption"
         data-testid="roll-dice-caption"
-        data-preview={!isRolling && !hasRolled && !announcement && focused ? true : undefined}
         data-face-kind={announcement ? 'action' : focusedAction ? 'action' : focused ? 'comic' : undefined}
         data-action-kind={announcement?.kind ?? focusedAction?.kind}
       >
@@ -265,10 +264,7 @@ export function RollDiceButton({
         )}
         {!announcement && focused && !isRolling && (
           <>
-            <span className="roll-dice-caption-meta">
-              {!hasRolled && 'In the pool'}
-              <span className={hasRolled ? undefined : 'sr-only'}>{!hasRolled && ': '}Face {focused.face} of {displaySides}</span>
-            </span>
+            <span className="roll-dice-caption-meta">Face {focused.face} of {displaySides}</span>
             <span className="roll-dice-caption-title" data-face-kind={focusedAction ? 'action' : 'comic'}>
               <span className="roll-dice-caption-title-text">{focusedTitle}</span>
               {focusedIssue && (

@@ -13,10 +13,8 @@ export type ReleaseListResponse = components['schemas']['ReleaseListResponse']
  */
 export function createReleasesApi(client: HttpClient) {
   return {
-    list: (limit = 20, cursor: string | null = null): Promise<ReleaseListResponse> =>
-      typedOperation(client, 'get', '/api/v2/releases', {
-        query: cursor === null ? { limit } : { limit, cursor },
-      }),
+    list: (limit = 20, offset = 0): Promise<ReleaseListResponse> =>
+      typedOperation(client, 'get', '/api/v2/releases', { query: { limit, offset } }),
   }
 }
 
