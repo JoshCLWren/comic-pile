@@ -92,7 +92,7 @@ function QueueControlsInner({
     }
   }, [])
   return (
-    <header className="space-y-3 md:space-y-4 px-2">
+    <header className="cover-wall-backing space-y-3 md:space-y-4 px-2">
       <div className="flex flex-wrap justify-between items-start gap-2 md:gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-black leading-tight text-[var(--theme-text-primary)] mb-1">
