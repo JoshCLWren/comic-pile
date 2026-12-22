@@ -247,7 +247,7 @@ source_kinds AS (
      GROUP BY issue_id
 )
 SELECT c.issue_id, c.thread_id, c.thread_title, c.issue_number, c.status,
-       c.read_at, c.rating, sk.sources
+       c.read_at, c.rating, COALESCE(sk.sources, ARRAY[]::text[])
   FROM comics c
   LEFT JOIN source_kinds sk ON sk.issue_id = c.issue_id
  ORDER BY c.thread_title, c.position, c.issue_id
