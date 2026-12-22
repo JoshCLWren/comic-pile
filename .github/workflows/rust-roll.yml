@@ -140,9 +140,17 @@ jobs:
             cat "$RUNNER_TEMP/shard-${shard}.txt" >> "$RUNNER_TEMP/all-shard-tests.txt"
           done
           sort "$RUNNER_TEMP/all-shard-tests.txt" > "$RUNNER_TEMP/all-shard-tests.sorted.txt"
+          assigned_count="$(wc -l < "$RUNNER_TEMP/all-shard-tests.sorted.txt")"
           echo "=== total assigned tests ==="
-          wc -l < "$RUNNER_TEMP/all-shard-tests.sorted.txt"
-          if [ "$(wc -l < "$RUNNER_TEMP/all-shard-tests.sorted.txt")" != "$(sort -u "$RUNNER_TEMP/all-shard-tests.sorted.txt" | wc -l)" ]; then
+          echo "$assigned_count"
+          # Every assigned name comes from the discovered list, so count
+          # equality plus no duplicates proves the shards cover that list
+          # exactly once: no test can be dropped by an assignment bug.
+          if [ "$assigned_count" != "$DISCOVERED_TEST_NAMES" ]; then
+            echo "::error::Shard assignment covers ${assigned_count} of ${DISCOVERED_TEST_NAMES} discovered tests."
+            exit 1
+          fi
+          if [ "$assigned_count" != "$(sort -u "$RUNNER_TEMP/all-shard-tests.sorted.txt" | wc -l)" ]; then
             echo "::error::Duplicate test assignment detected across shards."
             exit 1
           fi
