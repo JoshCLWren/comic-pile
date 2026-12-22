@@ -196,9 +196,11 @@ export default function QueueThreadCard({
       <div className="queue-series-art relative">
         <button
           type="button"
-          className="block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--theme-focus-ring)]"
+          className="block w-full focus-visible:outline-none"
           onClick={openThread}
-          aria-label={`Open ${thread.title}`}
+          // Pointer shortcut: the title button below is the one keyboard stop.
+          tabIndex={-1}
+          aria-label={`View ${thread.title}`}
         >
           <ComicIssueCover
             coverImageUrl={thread.series_cover_image_url ?? null}

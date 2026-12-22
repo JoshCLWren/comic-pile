@@ -29,7 +29,7 @@ test.describe('Queue return position (#7830)', () => {
       )
       const opened = page.getByTestId('queue-thread-item').filter({ hasText: 'Test Thread 40' })
       const scrollBefore = await readAppScrollState(page)
-      await opened.getByRole('button', { name: 'Open Test Thread 40' }).last().click()
+      await opened.getByRole('button', { name: 'Open Test Thread 40' }).click()
       await expect(page).toHaveURL(/\/thread\//)
 
       if (returnMode === 'browser back') {
@@ -42,7 +42,7 @@ test.describe('Queue return position (#7830)', () => {
       await expect(search).toHaveValue('Test Thread')
       await expect(page.getByRole('button', { name: 'Title', exact: true })).toHaveAttribute('aria-pressed', 'true')
       await expect(page.getByTestId('queue-thread-item').filter({ hasText: 'Test Thread 40' })).toBeVisible()
-      await expect(page.getByTestId('queue-thread-item').filter({ hasText: 'Test Thread 40' }).getByRole('button', { name: 'Open Test Thread 40' }).last()).toBeFocused()
+      await expect(page.getByTestId('queue-thread-item').filter({ hasText: 'Test Thread 40' }).getByRole('button', { name: 'Open Test Thread 40' })).toBeFocused()
       await expect.poll(async () => (await readAppScrollState(page)).rootScrollTop).toBeGreaterThan(scrollBefore.rootScrollTop - 100)
     })
   }
