@@ -54,8 +54,8 @@ reader_prerequisites AS (
 -- 5. Exclusions (issues that are excluded from the reading graph)
 exclusions AS (
     SELECT 
-        e.source_issue_id,
-        e.target_issue_id,
+        e.issue_id AS source_issue_id,
+        e.thread_id AS target_issue_id,
         'exclusion' AS edge_kind
     FROM exclusion_rows e
 )
