@@ -1,3 +1,5 @@
+import type { RollResponse } from '../../types'
+import type { RollFaceSnapshot, RollLandingStep } from './rollSpin'
 import type { DiceSpecialFaceKind } from '../../components/diceSpecialFaces'
 
 /**
@@ -17,4 +19,18 @@ export interface RollLandingAnnouncement {
   kind: DiceSpecialFaceKind
   label: string
   detail: string | null
+}
+
+/**
+ * The authoritative landing sequence of the in-flight offer (#6791/#6793).
+ * `token` addresses the current step; `stepIndex` walks the commanded faces.
+ * The guard stays held across the entire animation, so a second activation
+ * can never issue another offer or interrupt the sequence.
+ */
+export interface PendingRollSequence {
+  token: number
+  steps: RollLandingStep[]
+  stepIndex: number
+  response: RollResponse
+  snapshot: RollFaceSnapshot
 }

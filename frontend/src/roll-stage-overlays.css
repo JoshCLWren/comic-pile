@@ -33,6 +33,25 @@
   object-position: 50% 0%;
 }
 
+/* Keep the same disclosure track even with zero snoozes. Its contents
+   must not resize the flex-measured die directly above it (#7524). */
+.roll-snooze-shelf {
+  position: relative;
+  z-index: 10;
+  flex: 0 0 2.75rem;
+  margin-block-start: 0.25rem;
+}
+
+.roll-snooze-list {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  max-height: min(40dvh, 18rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--theme-bg-panel);
+}
+
 /* Idle face names are pool previews, subordinate to the Roll action. */
 .roll-dice-caption[data-preview] .roll-dice-caption-meta,
 .roll-dice-caption[data-preview] .roll-dice-caption-title {
