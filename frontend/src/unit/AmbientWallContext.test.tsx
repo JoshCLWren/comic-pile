@@ -63,6 +63,25 @@ it('owns one wall, reads the cover pool once and shares its pause across the app
   expect(ledger.requests()).toHaveLength(1)
 })
 
+it('treats a malformed cover-pool response as no covers instead of crashing the app', async () => {
+  stubMeasuredViewport()
+  installNetworkLedger(api, {
+    handlers: {
+      'GET /api/v2/ambientCovers': () => ({ data: {} }),
+    },
+  })
+
+  render(
+    <AmbientWallProvider ownerId={1}>
+      <p>page content</p>
+    </AmbientWallProvider>,
+  )
+
+  await waitFor(() => expect(screen.getByTestId('app-cover-wall')).toBeInTheDocument())
+  expect(screen.getByText('page content')).toBeInTheDocument()
+  expect(screen.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
+})
+
 it('renders no wall for a guest', () => {
   render(<AmbientWallProvider ownerId={0}><PauseControl /></AmbientWallProvider>)
   expect(screen.queryByTestId('app-cover-wall')).toBeNull()

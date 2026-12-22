@@ -67,8 +67,9 @@ function usable(pages: CoverPoolResponse[], failed: Set<string>) {
   const seen = new Set<string>()
   const covers: AmbientCoverReference[] = []
   for (const page of pages) {
-    for (const item of page.items) {
-      const src = coverUrlForDisplay(item.image_url?.trim(), 'compact')
+    const items = Array.isArray(page?.items) ? page.items : []
+    for (const item of items) {
+      const src = coverUrlForDisplay(item?.image_url?.trim(), 'compact')
       if (!src || seen.has(src) || failed.has(src)) continue
       seen.add(src)
       covers.push({ id: item.issue_id, coverUrl: src })
@@ -98,18 +99,24 @@ export function useAmbientCovers(
     queryKey,
     enabled: active,
     initialPageParam: null,
-    queryFn: ({ pageParam }) => {
+    queryFn: async ({ pageParam }) => {
       const pages = cache.getQueryData<InfiniteData<CoverPoolResponse>>(queryKey)?.pages
       const count = pageParam && pages ? usable(pages, failed).length : 0
-      return client.coverPool({
+      const page = await client.coverPool({
         query: {
           limit: Math.min(PAGE_SIZE, Math.max(1, Math.max(target, need) - count)),
           page_token: pageParam ?? undefined,
         },
       })
+      // A decorative wall must never take the page down (#7799): a malformed
+      // or unexpected body is treated as no covers, not a render crash.
+      return Array.isArray(page?.items) ? page : { items: [], next_page_token: null }
     },
-    selectPage: page => page.items,
-    getNextPageParam: (page, pages) => pages.length < MAX_PAGES ? page.next_page_token : null,
+    selectPage: page => (Array.isArray(page?.items) ? page.items : []),
+    getNextPageParam: (page, pages) =>
+      pages.length < MAX_PAGES && typeof page?.next_page_token === 'string' && page.next_page_token
+        ? page.next_page_token
+        : null,
     staleTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
