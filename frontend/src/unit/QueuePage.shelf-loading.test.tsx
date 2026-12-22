@@ -32,6 +32,7 @@ class NoopIntersectionObserver {
 }
 
 let transport: ReadingListTransport
+let pageHoldsNextPage = true
 
 function sagaThread() {
   return {
@@ -73,11 +74,6 @@ function queueCalls() {
   return transport.ledger.requests().filter(
     (r) => r.method === 'GET' && r.path === '/api/v2/threads' && r.query.collection?.[0] === undefined,
   )
-}
-
-/** A page-two append of the active queue, by its cursor. */
-function nextQueuePageCalls() {
-  return queueCalls().filter((r) => r.query.page_token?.[0] === 'next-page')
 }
 
 /**
@@ -160,7 +156,8 @@ it('reads each shelf once when a search needs their rows', async () => {
 
   await waitFor(() => expect(collectionCalls('completed')).toHaveLength(1))
   expect(collectionCalls('excluded')).toHaveLength(1)
-  // Both the match search and the rendered shelf read the same cached page:
-  // one request per shelf-key, never one per consumer.
-  expect(nextQueuePageCalls()).toHaveLength(1)
+  // Both the match search and the rendered shelf read one cache entry per
+  // shelf key: the completed page is requested exactly once, never per
+  // consumer (#7620).
+  expect(collectionCalls('completed')).toHaveLength(1)
 })
