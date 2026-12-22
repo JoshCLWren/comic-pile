@@ -11,6 +11,7 @@ import type { RatingThread, ThreadMetadata } from './types'
 import type { PostRateReference } from './components/PostRateCopyPrompt'
 import type { RateMutationOutcome } from '../../hooks/useRate'
 import { buildRatingThread, createExplosion } from './utils'
+import { DEFAULT_ESTIMATE, predictedRating } from './ratingPrediction'
 
 interface UseRollRatingParams {
   state: RollPageState & RollPageStateSetters
@@ -55,6 +56,7 @@ export function useRollRating({
     activeRatingThread,
     threadToMigrate,
     suppressPendingAutoOpenRef,
+    isRatingView,
     rating,
     setActiveRatingThread,
     setErrorMessage,
@@ -78,6 +80,10 @@ export function useRollRating({
   // disabled, and an interrupted submission may resolve twice. The guard is
   // synchronous and releases only on a retryable failure (#6638).
   const submitGuardRef = useRef(false)
+  // True once the reader moves the rating control themselves. A prediction
+  // that resolves late may fill a pristine rating but must never overwrite a
+  // value the reader already picked (#7751).
+  const ratingPickedRef = useRef(false)
 
   const readerContextRequested = readingContextRequested
 
@@ -105,6 +111,44 @@ export function useRollRating({
 
   const readingOrdersIsLoading = readingContextRequested && readingOrdersPending
   const connectedThreadsIsLoading = readingContextRequested && connectedThreadsPending
+
+  const ratingIssueId =
+    activeRatingThread?.issue_id ?? activeRatingThread?.next_issue_id ?? null
+  // The prediction belongs to the rating area, so it reads only while that area
+  // is open. A roll in flight keeps it idle: the prediction is heavy and must
+  // never compete with the offer (#7491).
+  const affinity = useIssueAffinity(isRatingView ? ratingIssueId : null, {
+    rollPending: state.isRolling,
+  })
+  // Match the response to the issue that requested it: a suppressed duplicate
+  // resolves to its canonical id, and a previous issue's late result must not
+  // read as this one's prediction.
+  const prediction = affinity.data?.requestedIssueId === ratingIssueId
+    ? affinity.data.prediction
+    : undefined
+  const predictedRatingValue = predictedRating(prediction)
+  const predictionIsPending = ratingIssueId != null && affinity.isPending
+  const predictionIsError = ratingIssueId != null && affinity.isError
+
+  // One rating session per offered issue. Re-entering (or hydrating a pending
+  // read) resets the pristine flag so the new issue's prediction may fill it;
+  // metadata refreshes of the same issue keep the reader's pick.
+  const ratingTargetKey = activeRatingThread
+    ? `${activeRatingThread.id}:${ratingIssueId ?? 'none'}`
+    : null
+  useEffect(() => {
+    ratingPickedRef.current = false
+  }, [ratingTargetKey])
+
+  // Fill a pristine rating from the prediction. The reader's own pick always
+  // wins, including one made while a slow prediction was still in flight
+  // (#7751); a failed or missing prediction leaves the 3.5 floor in place.
+  useEffect(() => {
+    if (!isRatingView) return
+    if (ratingPickedRef.current) return
+    if (predictedRatingValue == null) return
+    setRating(predictedRatingValue)
+  }, [isRatingView, predictedRatingValue, setRating])
 
   const clearLastRated = useCallback(() => setLastRated(null), [])
 
@@ -147,9 +191,11 @@ export function useRollRating({
       setReadingContextRequested(false)
       setReadingBoundariesRequested(false)
 
-      // The owner decision (#7506) is that a fresh rating starts empty: no
-      // pre-filled value may be submitted without the reader picking one.
-      setRating(null)
+      // #7751 replaces #7506: a fresh rating starts at the prediction (applied
+      // when it resolves) and never below the existing 3.5 floor, so Save is
+      // usable without a pick while a late prediction still cannot overwrite one.
+      ratingPickedRef.current = false
+      setRating(DEFAULT_ESTIMATE)
       setErrorMessage('')
       submitGuardRef.current = false
       setIsRatingView(true)
@@ -202,9 +248,8 @@ export function useRollRating({
 
   const handleSimpleMigrationComplete = useCallback(
     (issueNumber: string, offerIssueId?: number | null) => {
-      // Save is disabled while no rating is picked (#7506); this guard keeps
-      // the migration completion from submitting a value the reader never
-      // chose even if it is reached another way.
+      // A null rating can still arrive from a stale control; the guard keeps
+      // the migration completion from submitting a value that was never set.
       if (rating === null) return
       const pickedRating = rating
       // The Rate mutation already fetches and publishes authoritative Roll
@@ -279,6 +324,9 @@ export function useRollRating({
 
   function updateRatingUI(val: string) {
     const num = parseFloat(val)
+    // The reader owns the value from the first interaction, even if it matches
+    // the current prediction: a late prediction never replaces it (#7751).
+    ratingPickedRef.current = true
     if (num === likedThreshold) navigator.vibrate?.(8)
     setRating(num)
   }
@@ -289,8 +337,8 @@ export function useRollRating({
   // the rating-view contract intact without pretending the rating can finish a
   // session.
   async function handleSubmitRating(_finishSession = false, offerIssueId?: number | null) {
-    // Save is disabled while no rating is picked (#7506); the submit path
-    // itself refuses too, so no default can ever reach the mutation.
+    // A null rating can still arrive from a stale control; the submit path
+    // itself refuses too, so no missing value can reach the mutation.
     if (rating === null) return
     const pickedRating = rating
     if (submitGuardRef.current) return
@@ -469,6 +517,10 @@ export function useRollRating({
     connectedThreadsIsLoading,
     connectedThreadsIsError,
     connectedThreadsError,
+    prediction,
+    predictedRating: predictedRatingValue,
+    predictionIsPending,
+    predictionIsError,
     enterRatingView,
     handleMigrationComplete,
     handleMigrationSkip,
