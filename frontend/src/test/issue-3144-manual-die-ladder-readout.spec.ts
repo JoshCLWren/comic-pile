@@ -37,6 +37,7 @@ async function openRatingView(page: Page): Promise<void> {
   // #6045: the die roll opens the rating view directly; the retired inline
   // candidate board is no longer an intermediate step.
   await page.locator('#main-die-3d').click()
+  await page.getByRole('button', { name: 'Read it', exact: true }).click()
   await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
 }
 

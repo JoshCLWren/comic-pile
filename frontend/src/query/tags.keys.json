@@ -34,6 +34,17 @@
       ]
     ]
   },
+  "insights": {
+    "samples": [
+      [
+        "tags",
+        "insights",
+        3,
+        50,
+        0
+      ]
+    ]
+  },
   "effective": {
     "samples": [
       [

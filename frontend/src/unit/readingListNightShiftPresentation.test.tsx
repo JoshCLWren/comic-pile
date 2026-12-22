@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ReadingListHero } from '../components/readingLists/ReadingListHero'
 import { ReadingListIndexGallery } from '../components/readingLists/ReadingListIndexGallery'
+import { ReadingListTransitMap } from '../components/readingLists/ReadingListTransitMap'
 import type {
   CustomCBLListItem,
   ReadingListReader as ReaderView,
@@ -401,6 +402,65 @@ it('shows imported titles without confusing same-name runs or changing personal 
   }
   expect(run.name).toBe(raw)
   expect(readerCalls()).toHaveLength(0)
+})
+
+it('uses the sanitized fallback for path, custom-cbl: and tags-only catalog names', async () => {
+  const lists: CustomCBLListItem[] = [
+    {
+      id: 81, name: 'custom-cbl:42', catalog_name: 'custom-cbl:42', description: null, mode: 'strict',
+      issue_count: 1, active_count: 1, read_count: 0, updated_at: '',
+    },
+    {
+      id: 82, name: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl',
+      catalog_name: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl', description: null,
+      mode: 'loose', issue_count: 1, active_count: 1, read_count: 0, updated_at: '',
+    },
+    {
+      id: 83, name: '[DC]', catalog_name: '[DC]', description: null, mode: 'loose',
+      issue_count: 1, active_count: 1, read_count: 0, updated_at: '',
+    },
+  ]
+  listResponder = () => ({ data: lists })
+  mount(<ReadingListIndexGallery />)
+
+  expect(await screen.findByRole('heading', { name: 'Custom Reading List' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Alpha Flight' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Reading List' })).toBeVisible()
+  expect(screen.queryByText(/custom-cbl:/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/\/mnt\//)).not.toBeInTheDocument()
+  expect(screen.queryByText('[DC]')).not.toBeInTheDocument()
+  expect(screen.queryByText('DC')).not.toBeInTheDocument()
+})
+
+it('uses the catalog display rule for the transit map heading on the list detail page', () => {
+  const raw = '[DC] [2021-2022] Supergirl_ Woman of Tomorrow by Tom King'
+  const title = 'Supergirl: Woman of Tomorrow by Tom King'
+  mount(
+    <ReadingListTransitMap
+      view={reader({ name: raw, catalog_name: raw, entries: [entry(10, 1)] })}
+      cardsByIssue={new Map()}
+      selectedIssueId={null}
+      onSelectIssue={() => {}}
+    />,
+  )
+  const map = screen.getByRole('region', { name: `Nearby stops for ${title}` })
+  expect(within(map).getByRole('heading', { name: title })).toBeVisible()
+  expect(within(map).getByText(/DC · 2021–2022/)).toBeVisible()
+  expect(within(map).queryByText(/\[DC\]/)).not.toBeInTheDocument()
+  expect(within(map).queryByText(/Supergirl_/)).not.toBeInTheDocument()
+})
+
+it('keeps a personal list name verbatim in the transit map heading', () => {
+  mount(
+    <ReadingListTransitMap
+      view={reader({ name: '[DC] My_List', catalog_name: null, entries: [entry(10, 1)] })}
+      cardsByIssue={new Map()}
+      selectedIssueId={null}
+      onSelectIssue={() => {}}
+    />,
+  )
+  expect(screen.getByRole('region', { name: 'Nearby stops for [DC] My_List' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: '[DC] My_List' })).toBeVisible()
 })
 
 it('carries the catalog title into the detail heading without rewriting a personal rename', () => {
