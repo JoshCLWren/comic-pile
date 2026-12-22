@@ -20,7 +20,11 @@
  */
 import type { Page, Request } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { waitForQueueReady } from './helpers'
+import {
+  queueThreadTitle,
+  scrollAppUntil,
+  waitForQueueReady,
+} from './helpers'
 
 const VIEWPORTS = [
   { name: 'phone-390x844', width: 390, height: 844 },
@@ -73,6 +77,23 @@ for (const viewport of VIEWPORTS) {
       libraryThreadCalls.map((call) => call.search),
       'one active Queue page, no parallel finished/removed shelf reads',
     ).toHaveLength(1)
+
+    // Scrolling appends exactly one active page, never a second copy of the
+    // page already on screen. Finished/removed shelves are a separate
+    // collection and may follow only once the active cursor is exhausted.
+    const activeThreadCalls = () =>
+      recorder
+        .forPath('/api/v2/threads')
+        .filter((call) => !new URL(call.url).searchParams.has('collection'))
+    const activeBeforeScroll = activeThreadCalls().length
+    await scrollAppUntil(
+      page,
+      async () => queueThreadTitle(page, 'Test Thread 60').isVisible(),
+      'final thread of the 60-series Queue fixture',
+    )
+    await expect.poll(() => activeThreadCalls().length).toBe(activeBeforeScroll + 1)
+    const activeUrls = activeThreadCalls().map((call) => call.url)
+    expect(new Set(activeUrls).size, activeUrls.join('\n')).toBe(activeUrls.length)
 
     // Creators: one directory read, no parallel duplicate of the same URL.
     await page.goto('/creators', { waitUntil: 'domcontentloaded' })
