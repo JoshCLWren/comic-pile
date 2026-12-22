@@ -3,11 +3,13 @@
 
 The constants, provenance types, bounded GitHub/health reads, and discovery
 live here so the CLI entrypoint and the coverage verifier use one identical
-implementation. This module is read-only and never opens a database.
+implementation. This module is read-only; ledger reads open one read-only
+connection only when called.
 """
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -17,8 +19,10 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 PRODUCTION_HEALTH_URL = "https://comic-pile.vercel.app/api/v2/health"
+LEDGER_CLIENT_APPLICATION_NAME = "comicpile-release-recovery"
 GITHUB_API_BASE = "https://api.github.com"
 NATIVE_BUILD_PACKAGE = "comicpile-vercel-native"
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
@@ -396,6 +400,53 @@ def production_revision(payload: object) -> str:
     if not isinstance(revision, str) or SHA_PATTERN.fullmatch(revision) is None:
         raise RecoveryError("production health response lacks a valid deployed revision")
     return revision
+
+
+class LedgerCursor(Protocol):
+    """The ledger cursor surface used by release recovery."""
+
+    def execute(self, query: str, params: object) -> object:
+        """Run one query with positional parameters."""
+        ...
+
+    def fetchall(self) -> list[tuple[object, ...]]:
+        """Return every result row."""
+        ...
+
+    def __enter__(self) -> LedgerCursor:
+        """Enter this cursor context."""
+        ...
+
+    def __exit__(self, *exc: object) -> bool:
+        """Close this cursor context."""
+        ...
+
+
+class LedgerConnection(Protocol):
+    """The ledger connection surface used by release recovery."""
+
+    def cursor(self) -> LedgerCursor:
+        """Open a cursor on this connection."""
+        ...
+
+    def __enter__(self) -> LedgerConnection:
+        """Enter this connection context."""
+        ...
+
+    def __exit__(self, *exc: object) -> bool:
+        """Close this connection context."""
+        ...
+
+
+def ledger_connection(dsn: str) -> LedgerConnection:
+    """Open a read-only psycopg connection named for pg_stat_activity (#7683)."""
+    psycopg = importlib.import_module("psycopg")
+    return psycopg.connect(
+        dsn,
+        connect_timeout=15,
+        options="-c default_transaction_read_only=on",
+        application_name=LEDGER_CLIENT_APPLICATION_NAME,
+    )
 
 
 def fetch_production_revision(

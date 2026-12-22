@@ -8,7 +8,9 @@ import { act } from '../test/renderWithQueryClient'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ROLL_SETTLE_TIMEOUT_MS } from '../pages/RollPage/useRollActions'
 import type { RollResponse } from '../types'
-import { flushMicrotasks, renderActions, rollResponse } from './testUtils/rollActionsHarness'
+import type { DiceFaceArt } from '../components/diceTypes'
+import { readRollPendingSelection } from '../state/rollPendingSelection'
+import { faceArt, flushMicrotasks, renderActions, rollResponse } from './testUtils/rollActionsHarness'
 
 function deferredRoll() {
   let resolve: (value: RollResponse) => void = () => {}
@@ -23,6 +25,30 @@ function deferredRoll() {
 describe('Roll tap with a late face (#7413)', () => {
   beforeEach(() => { vi.useFakeTimers(); localStorage.clear() })
   afterEach(() => { vi.useRealTimers() })
+
+  it.each([true, false])('opens the offered comic after a tap on a loading pool (pool resolves first: %s)', async (poolFirst) => {
+    const offer = rollResponse(3, 4)
+    const pending = deferredRoll()
+    const roll = pending.roll
+    const enter = vi.fn(() => Promise.resolve())
+    const presentation = { faces: Array<DiceFaceArt>() }
+    const { result } = renderActions(roll, enter, presentation)
+    act(() => result.current.actions.handleRoll())
+    if (poolFirst) presentation.faces = faceArt
+    pending.resolve(offer)
+    await flushMicrotasks()
+    if (poolFirst) {
+      expect(result.current.actions.spin).toMatchObject({ face: 4, threadId: 903, issueId: 103 })
+      act(() => result.current.actions.handleSettled(result.current.actions.spin?.token ?? 0, 4))
+    } else {
+      expect(result.current.actions.spin).toBeNull()
+      presentation.faces = faceArt
+    }
+    expect(enter).toHaveBeenCalledExactlyOnceWith(903, 4, offer)
+    expect(readRollPendingSelection(1)).toMatchObject({ threadId: 903, issueId: 103 })
+    expect(result.current.state.errorMessage).toBeFalsy()
+    expect(roll).toHaveBeenCalledTimes(1)
+  })
 
   it('acknowledges the tap at once, sends one offer and picks no local face while the network waits', async () => {
     const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())

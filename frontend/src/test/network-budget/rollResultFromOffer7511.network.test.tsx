@@ -31,6 +31,9 @@ const RESULT_READS = [
   'GET /api/v2/issues/401/comicvine x1',
   'GET /api/v2/roll/eligible-issue-ids x1',
   'GET /api/v2/tags/effective/issues/401 x1',
+  // #7505: the rating panel needs the account’s liked line. It may load only
+  // after the settled result; a hanging preference must not delay the comic.
+  'GET /api/v2/users/me/preferences x1',
 ]
 
 /**
@@ -38,7 +41,7 @@ const RESULT_READS = [
  *
  * Counts alone cannot separate a read that started during the landing from the
  * same read started after the result committed: both land in the same
- * after-click window and both are one of the five allowed rows. The rendered
+ * after-click window and both are in the same allowed request set. The rendered
  * result marker can: it exists only after the result commits, so a non-offer
  * read that starts while it is absent crossed the boundary early.
  */
@@ -96,6 +99,7 @@ function loadHandlers(): HandlerMap {
     'GET /api/v2/issues/401/comicvine': () => ({ data: null }),
     'GET /api/v2/issues/401/affinity': () => ({ data: null }),
     'GET /api/v2/tags/effective/issues/401': () => ({ data: null }),
+    'GET /api/v2/users/me/preferences': () => ({ data: { liked_threshold: 3 } }),
   }
 }
 
@@ -162,10 +166,10 @@ test('the full result screen renders from the offer while every other route hang
     expect(app.rows(app.ledger.since(click).slice(beforeResult))).toEqual(RESULT_READS)
   }, { timeout: 8000 })
 
-  // Ordering proof, alongside the exact five: every non-offer read started
+  // Ordering proof, alongside the exact read set: every non-offer read started
   // only after the result marker was in the document. The capture above happens
   // while the 1600ms landing is still pending, so this rejects a read that
-  // started during the landing even when the eventual rows are exactly five.
+  // started during the landing even when all eventual rows match the expected set.
   expect(earlyReads(boundary)).toEqual([])
   expect(boundary.reads).toHaveLength(RESULT_READS.length)
 
@@ -212,7 +216,7 @@ test('the ordering guard rejects one expected read moved into the landing', { ti
   // the interval the old boundary captured mid-burst.
   expect(screen.queryByTestId(RESULT_MARKER)).toBeNull()
 
-  // Move one expected read into that interval. Its URL is one of the five the
+  // Move one expected read into that interval. Its URL is one of the reads the
   // result screen starts later, so a count-only guard cannot tell the two
   // orderings apart; only the request-start marker check can. The client's
   // baseURL is `/api`, so the service-relative path is what reaches the

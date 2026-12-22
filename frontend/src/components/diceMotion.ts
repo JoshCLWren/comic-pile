@@ -101,13 +101,15 @@ export function hashIdleSeed(value: string): number {
  * fixed repeating tour, and no per-frame randomness. A d2 flips continuously.
  */
 export function getIdleRotation(elapsed: number, sides: number, base: FaceRotation, seed = 0): FaceRotation {
-  const time = Math.max(0, elapsed)
   if (sides === 2) {
+    const time = Math.max(0, elapsed)
     const speed = IDLE_COIN_FLIP_RADIANS_PER_MS * (0.82 + 0.36 * seedUnit(seed, 1))
     const wobble = 0.18 * Math.sin(time * 0.00043 + seedUnit(seed, 2) * Math.PI * 2)
       + 0.08 * Math.sin(time * 0.0011 + seedUnit(seed, 3) * Math.PI * 2)
     return { x: base.x + time * speed * (1 + wobble), y: base.y, z: base.z }
   }
+  // One third of the former tour speed: ~40 degrees/s without changing its path.
+  const time = Math.max(0, elapsed) / 3
   // Phase/rate offsets derived from the seed vary the path without breaking
   // full-sphere coverage: the base tour still sweeps pole-to-pole while the
   // seeded wobble slowly reorients that sweep. Every perturbation is zero at

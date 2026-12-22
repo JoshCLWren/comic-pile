@@ -1,0 +1,110 @@
+[
+  {
+    "sides": 2,
+    "viewport": {
+      "width": 390,
+      "height": 600
+    },
+    "elapsed": 64.5,
+    "samples": 130,
+    "degPerSec": 152.99524869237538,
+    "driftPx": 0,
+    "marginPx": 18.811963871735642
+  },
+  {
+    "sides": 4,
+    "viewport": {
+      "width": 390,
+      "height": 600
+    },
+    "elapsed": 64.5,
+    "samples": 130,
+    "degPerSec": 40.6432019537702,
+    "driftPx": 0,
+    "marginPx": 12.30938205023348
+  },
+  {
+    "sides": 6,
+    "viewport": {
+      "width": 390,
+      "height": 600
+    },
+    "elapsed": 64.5,
+    "samples": 130,
+    "degPerSec": 40.7474007769787,
+    "driftPx": 0,
+    "marginPx": 10.440612890986301
+  },
+  {
+    "sides": 8,
+    "viewport": {
+      "width": 390,
+      "height": 600
+    },
+    "elapsed": 64.5,
+    "samples": 130,
+    "degPerSec": 40.38284053298251,
+    "driftPx": 0,
+    "marginPx": 9.915862031128796
+  },
+  {
+    "sides": 10,
+    "viewport": {
+      "width": 390,
+      "height": 600
+    },
+    "elapsed": 64.5,
+    "samples": 130,
+    "degPerSec": 40.51939192594224,
+    "driftPx": 0,
+    "marginPx": 16.07570295942037
+  },
+  {
+    "sides": 12,
+    "viewport": {
+      "width": 390,
+      "height": 600
+    },
+    "elapsed": 64.5,
+    "samples": 130,
+    "degPerSec": 40.02886968703047,
+    "driftPx": 0,
+    "marginPx": 20.743820882825503
+  },
+  {
+    "sides": 20,
+    "viewport": {
+      "width": 390,
+      "height": 600
+    },
+    "elapsed": 64.5,
+    "samples": 130,
+    "degPerSec": 40.44109632339067,
+    "driftPx": 0,
+    "marginPx": 17.56759343170114
+  },
+  {
+    "sides": 4,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "elapsed": 64.5,
+    "samples": 130,
+    "degPerSec": 40.64284820041159,
+    "driftPx": 0,
+    "marginPx": 33.36270993026497
+  },
+  {
+    "sides": 20,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "elapsed": 64.5,
+    "samples": 130,
+    "degPerSec": 40.44116826725043,
+    "driftPx": 0,
+    "marginPx": 47.85764329632451
+  }
+]

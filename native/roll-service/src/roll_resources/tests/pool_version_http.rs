@@ -3,7 +3,7 @@
 use super::{Fixture, STORED_EPOCH};
 use crate::{
     db,
-    roll_resources::{pool_version::POOL_VERSION_STATEMENTS_ISSUED, ELIGIBLE_STATEMENTS_ISSUED},
+    roll_resources::{eligible_statements_issued, pool_version::pool_version_statements_issued},
 };
 use axum::{
     body::{to_bytes, Body},
@@ -12,7 +12,6 @@ use axum::{
 };
 use deadpool_postgres::Object;
 use serde_json::Value;
-use std::sync::atomic::Ordering;
 use tower::ServiceExt;
 
 const ELIGIBLE: &str = "/api/v2/roll/eligible-issue-ids";
@@ -58,8 +57,8 @@ async fn an_unchanged_pool_answers_304_without_the_eligibility_query() {
     let token = fixture.token("reader-one", "reader-one-jti", STORED_EPOCH);
     let (etag, _) = fixture.validator(&token).await;
 
-    let eligible_before = ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
-    let version_before = POOL_VERSION_STATEMENTS_ISSUED.load(Ordering::Relaxed);
+    let eligible_before = eligible_statements_issued();
+    let version_before = pool_version_statements_issued();
     let started = std::time::Instant::now();
     let response = fixture.conditional(&token, &etag).await;
     let elapsed = started.elapsed();
@@ -72,12 +71,12 @@ async fn an_unchanged_pool_answers_304_without_the_eligibility_query() {
         .unwrap()
         .is_empty());
     assert_eq!(
-        ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed),
+        eligible_statements_issued(),
         eligible_before,
         "the 304 path never runs the eligibility statement"
     );
     assert_eq!(
-        POOL_VERSION_STATEMENTS_ISSUED.load(Ordering::Relaxed),
+        pool_version_statements_issued(),
         version_before + 1,
         "the 304 path runs exactly one small version statement"
     );
@@ -88,6 +87,22 @@ async fn an_unchanged_pool_answers_304_without_the_eligibility_query() {
     let response = fixture.conditional(&revoked, &etag).await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+}
+
+#[tokio::test]
+async fn snapshot_payload_measurement_is_stable_and_304_has_no_snapshot_cost() {
+    let fixture = Fixture::start().await.expect("Postgres fixture");
+    let token = fixture.token("reader-one", "reader-one-jti", STORED_EPOCH);
+    let ((etag, _), first) = db::snapshot_cost::measure(fixture.validator(&token)).await;
+    let (_, second) = db::snapshot_cost::measure(fixture.validator(&token)).await;
+    assert_eq!(first.queries, 1);
+    assert!(first.result_bytes > 0);
+    assert_eq!(first, second);
+
+    let (cached, cheap) = db::snapshot_cost::measure(fixture.conditional(&token, &etag)).await;
+    assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(cheap.queries, 0);
+    assert_eq!(cheap.result_bytes, 0);
 }
 
 #[tokio::test]
