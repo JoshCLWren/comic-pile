@@ -1,19 +1,20 @@
 -- #7643 Mapping evidence 3/4: move
 -- `global_comicvine_mapping_conflicts.evidence_json` into typed
--- `mapping_evidence` tables and typed conflict columns.
+-- `mapping_evidence` tables and a typed one-to-one conflict-facts table.
 --
--- Additive only (owner rule 2026-12-20): this file adds nullable columns,
+-- Additive only (owner rule 2026-12-20): this file creates a new table,
 -- indexes, functions and a trigger, and copies data. It drops no object or
--- column, changes no pre-existing column and deletes no row. The backfill
--- writes only the newly added nullable columns; `evidence_json` and every
--- pre-existing column keep their exact value. The old `evidence_json` column
--- stays complete and is still written, so rolling the app back is safe. The
--- drop step is #7658.
+-- column, changes no pre-existing column and deletes no row. It does not
+-- UPDATE any existing row of `global_comicvine_mapping_conflicts` (R10); the
+-- five conflict facts live in `mapping_conflict_facts`, keyed one-to-one by
+-- `conflict_id`. The backfill fills that new table with INSERT ... ON
+-- CONFLICT DO NOTHING. The old `evidence_json` column stays complete and is
+-- still written, so rolling the app back is safe. The drop step is #7658.
 --
 -- Shape: one `mapping_evidence` row per conflict (`mapping_conflict_id` set,
 -- the exclusive-arc column and unique partial index from #7641). The five
--- conflict facts are stripped from the evidence document and stored on the
--- conflict row itself:
+-- conflict facts are stripped from the evidence document and stored in
+-- `mapping_conflict_facts`:
 --   * `edition_key`: the competing personal mapping's edition key. In V15 it
 --     equals `global_comicvine_mapping_conflicts.edition_key`, but in the V16
 --     repair rows the conflict row holds the winner's key and the JSON holds
@@ -26,8 +27,8 @@
 --     `personal_series_mapping_id` FK `thread_external_series_mappings(id)`,
 --     with a CHECK that at most one is set and it matches `mapping_kind`.
 -- Every new FK has a leading index (ADR R3). The FKs use ON DELETE SET NULL so
--- a conflict snapshot survives deletion of the personal mapping or user; the
--- old JSON column still holds the original id for the drop step.
+-- a conflict fact snapshot survives deletion of the personal mapping or user;
+-- the old JSON column still holds the original id for the drop step.
 --
 -- Remaining evidence keys go through #7641/#7642's `mapping_evidence_write`,
 -- and reads rebuild the document through
@@ -37,40 +38,48 @@
 -- read path. The backfill is strict: any `unparsed` value stops the migration
 -- with a report by key; dangling ids are counted and kept as repairs.
 
-ALTER TABLE public.global_comicvine_mapping_conflicts
-    ADD COLUMN IF NOT EXISTS user_id INTEGER
-        REFERENCES public.users (id) ON DELETE SET NULL,
-    ADD COLUMN IF NOT EXISTS personal_issue_mapping_id INTEGER
+CREATE TABLE public.mapping_conflict_facts (
+    conflict_id INTEGER PRIMARY KEY
+        REFERENCES public.global_comicvine_mapping_conflicts (id) ON DELETE CASCADE,
+    mapping_kind TEXT NOT NULL,
+    user_id INTEGER REFERENCES public.users (id) ON DELETE SET NULL,
+    personal_issue_mapping_id INTEGER
         REFERENCES public.issue_external_identity_mappings (id) ON DELETE SET NULL,
-    ADD COLUMN IF NOT EXISTS personal_series_mapping_id INTEGER
+    personal_series_mapping_id INTEGER
         REFERENCES public.thread_external_series_mappings (id) ON DELETE SET NULL,
-    ADD COLUMN IF NOT EXISTS competing_status TEXT,
-    ADD COLUMN IF NOT EXISTS competing_external_id TEXT,
-    ADD COLUMN IF NOT EXISTS competing_edition_key TEXT,
-    ADD CONSTRAINT ck_global_comicvine_conflict_competing_status CHECK (
+    competing_status TEXT,
+    competing_external_id TEXT,
+    competing_edition_key TEXT,
+    CONSTRAINT ck_mapping_conflict_facts_kind CHECK (
+        mapping_kind IN ('issue', 'series')
+    ),
+    CONSTRAINT ck_mapping_conflict_facts_competing_status CHECK (
         competing_status IS NULL OR competing_status IN (
             'unresolved', 'candidate', 'confirmed', 'rejected', 'deferred'
         )
     ),
-    ADD CONSTRAINT ck_global_comicvine_conflict_personal_mapping CHECK (
+    CONSTRAINT ck_mapping_conflict_facts_personal_mapping CHECK (
         num_nonnulls(personal_issue_mapping_id, personal_series_mapping_id) <= 1
         AND (mapping_kind = 'issue' OR personal_issue_mapping_id IS NULL)
         AND (mapping_kind = 'series' OR personal_series_mapping_id IS NULL)
-    );
+    )
+);
 
-COMMENT ON COLUMN public.global_comicvine_mapping_conflicts.competing_external_id
+COMMENT ON COLUMN public.mapping_conflict_facts.competing_external_id
     IS 'external-id';
 
-CREATE INDEX IF NOT EXISTS ix_global_comicvine_conflicts_user
-    ON public.global_comicvine_mapping_conflicts (user_id);
-CREATE INDEX IF NOT EXISTS ix_global_comicvine_conflicts_personal_issue_mapping
-    ON public.global_comicvine_mapping_conflicts (personal_issue_mapping_id);
-CREATE INDEX IF NOT EXISTS ix_global_comicvine_conflicts_personal_series_mapping
-    ON public.global_comicvine_mapping_conflicts (personal_series_mapping_id);
+CREATE INDEX IF NOT EXISTS ix_mapping_conflict_facts_user
+    ON public.mapping_conflict_facts (user_id);
+CREATE INDEX IF NOT EXISTS ix_mapping_conflict_facts_personal_issue_mapping
+    ON public.mapping_conflict_facts (personal_issue_mapping_id);
+CREATE INDEX IF NOT EXISTS ix_mapping_conflict_facts_personal_series_mapping
+    ON public.mapping_conflict_facts (personal_series_mapping_id);
 
 -- Copies one conflict's evidence into `mapping_evidence` and its five conflict
--- facts into the conflict row's typed columns. Idempotent: the upsert keeps one
+-- facts into `mapping_conflict_facts`. Idempotent: the upsert keeps one
 -- evidence row per conflict and `mapping_evidence_write` replaces derived rows.
+-- The backfill inserts fresh rows (ON CONFLICT DO NOTHING would also be safe
+-- for a new table); the trigger uses the same upsert to keep facts in step.
 -- Returns how many values went to `unparsed` (evidence + conflict facts).
 CREATE FUNCTION public.mapping_evidence_sync_mapping_conflict(
     p_conflict_id INTEGER,
@@ -223,14 +232,33 @@ BEGIN
         END IF;
     END IF;
 
-    UPDATE public.global_comicvine_mapping_conflicts
-    SET user_id = v_user_id,
-        personal_issue_mapping_id = v_issue_mapping_id,
-        personal_series_mapping_id = v_series_mapping_id,
-        competing_status = v_status,
-        competing_external_id = v_external_id,
-        competing_edition_key = v_edition_key
-    WHERE id = p_conflict_id;
+    INSERT INTO public.mapping_conflict_facts (
+        conflict_id,
+        mapping_kind,
+        user_id,
+        personal_issue_mapping_id,
+        personal_series_mapping_id,
+        competing_status,
+        competing_external_id,
+        competing_edition_key
+    ) VALUES (
+        p_conflict_id,
+        v_kind,
+        v_user_id,
+        v_issue_mapping_id,
+        v_series_mapping_id,
+        v_status,
+        v_external_id,
+        v_edition_key
+    )
+    ON CONFLICT (conflict_id) DO UPDATE SET
+        mapping_kind = EXCLUDED.mapping_kind,
+        user_id = EXCLUDED.user_id,
+        personal_issue_mapping_id = EXCLUDED.personal_issue_mapping_id,
+        personal_series_mapping_id = EXCLUDED.personal_series_mapping_id,
+        competing_status = EXCLUDED.competing_status,
+        competing_external_id = EXCLUDED.competing_external_id,
+        competing_edition_key = EXCLUDED.competing_edition_key;
 
     RETURN unparsed;
 END
@@ -249,8 +277,8 @@ CREATE TRIGGER tr_global_comicvine_mapping_conflicts_evidence
     FOR EACH ROW EXECUTE FUNCTION public.mapping_evidence_mapping_conflict_trigger();
 
 -- The read path: rebuilds the original evidence document from the typed
--- conflict columns and the `mapping_evidence` row. Repairs (`null`, `unparsed`,
--- `dangling`, `method`, repair notes) come back unchanged through
+-- conflict-facts row and the `mapping_evidence` row. Repairs (`null`,
+-- `unparsed`, `dangling`, `method`, repair notes) come back unchanged through
 -- `mapping_evidence_as_json`; typed conflict facts win when present.
 CREATE FUNCTION public.global_comicvine_mapping_conflict_evidence_json(
     p_conflict_id INTEGER
@@ -259,14 +287,18 @@ LANGUAGE plpgsql STABLE AS $$
 BEGIN
     RETURN (
     WITH conflict AS (
-        SELECT jsonb_strip_nulls(jsonb_build_object(
-            'user_id', c.user_id,
-            'personal_mapping_id',
-                COALESCE(c.personal_issue_mapping_id, c.personal_series_mapping_id),
-            'status', c.competing_status,
-            'external_id', c.competing_external_id,
-            'edition_key', c.competing_edition_key
-        )) AS doc
+        SELECT COALESCE((
+            SELECT jsonb_strip_nulls(jsonb_build_object(
+                'user_id', f.user_id,
+                'personal_mapping_id',
+                    COALESCE(f.personal_issue_mapping_id, f.personal_series_mapping_id),
+                'status', f.competing_status,
+                'external_id', f.competing_external_id,
+                'edition_key', f.competing_edition_key
+            ))
+            FROM public.mapping_conflict_facts f
+            WHERE f.conflict_id = c.id
+        ), '{}'::JSONB) AS doc
         FROM public.global_comicvine_mapping_conflicts c
         WHERE c.id = p_conflict_id
     ),

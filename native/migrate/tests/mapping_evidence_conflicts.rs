@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! #7643 checks for `U1797957184__mapping_evidence_mapping_conflicts`: the
 //! backfill copies conflict evidence into `mapping_evidence` and the five
-//! conflict facts into typed columns; reads rebuild the JSON; the trigger keeps
-//! both in step; the strict backfill stops on an unfit value.
+//! conflict facts into `mapping_conflict_facts`; reads rebuild the JSON; the
+//! trigger keeps both in step; the strict backfill stops on an unfit value.
 #[path = "support/comicvine.rs"]
 mod comicvine;
 #[path = "support/migration_files.rs"]
@@ -245,7 +245,7 @@ async fn backfill_copies_conflicts_and_the_read_path_rebuilds_every_fixture() {
         .query_one(
             "SELECT user_id, personal_issue_mapping_id, personal_series_mapping_id,
                     competing_status, competing_external_id, competing_edition_key
-             FROM global_comicvine_mapping_conflicts WHERE id = 96441",
+             FROM mapping_conflict_facts WHERE conflict_id = 96441",
             &[],
         )
         .await
@@ -275,8 +275,10 @@ async fn backfill_copies_conflicts_and_the_read_path_rebuilds_every_fixture() {
     // competing mapping's; both survive separately.
     let repair_key = client
         .query_one(
-            "SELECT edition_key, competing_edition_key, personal_series_mapping_id
-             FROM global_comicvine_mapping_conflicts WHERE id = 96443",
+            "SELECT c.edition_key, f.competing_edition_key, f.personal_series_mapping_id
+             FROM global_comicvine_mapping_conflicts c
+             JOIN mapping_conflict_facts f ON f.conflict_id = c.id
+             WHERE c.id = 96443",
             &[],
         )
         .await
@@ -296,12 +298,12 @@ async fn backfill_copies_conflicts_and_the_read_path_rebuilds_every_fixture() {
     // Dangling ids stay in repairs, not in the FK columns.
     let dangling = client
         .query_one(
-            "SELECT c.user_id, c.personal_issue_mapping_id,
+            "SELECT f.user_id, f.personal_issue_mapping_id,
                     (SELECT string_agg(r.field || ':' || r.repair_tag, ',' ORDER BY r.field)
                      FROM mapping_evidence_repairs r
                      JOIN mapping_evidence e ON e.id = r.evidence_id
                      WHERE e.mapping_conflict_id = 96447)
-             FROM global_comicvine_mapping_conflicts c WHERE c.id = 96447",
+             FROM mapping_conflict_facts f WHERE f.conflict_id = 96447",
             &[],
         )
         .await
@@ -364,11 +366,11 @@ async fn the_trigger_keeps_typed_rows_in_step_and_never_blocks_a_write() {
             "user_id": 76430, "personal_mapping_id": 86432, "status": "candidate",
             "external_id": "5000-3", "edition_key": "e21", "source": "owner"
         }),
-        "an update replaces the typed row and its conflict columns"
+        "an update replaces the typed row and its conflict facts"
     );
     let status: Option<String> = client
         .query_one(
-            "SELECT competing_status FROM global_comicvine_mapping_conflicts WHERE id = 96470",
+            "SELECT competing_status FROM mapping_conflict_facts WHERE conflict_id = 96470",
             &[],
         )
         .await
@@ -472,18 +474,17 @@ async fn the_backfill_stops_with_a_report_when_a_value_does_not_fit() {
             && message.contains("unknown_key=1"),
         "the report names each key: {message}"
     );
-    let column: i64 = client
+    let table: i64 = client
         .query_one(
-            "SELECT count(*) FROM information_schema.columns
+            "SELECT count(*) FROM information_schema.tables
              WHERE table_schema = 'public'
-               AND table_name = 'global_comicvine_mapping_conflicts'
-               AND column_name = 'competing_status'",
+               AND table_name = 'mapping_conflict_facts'",
             &[],
         )
         .await
         .unwrap()
         .get(0);
-    assert_eq!(column, 0, "the failed migration transaction rolls back");
+    assert_eq!(table, 0, "the failed migration transaction rolls back");
     let copied: i64 = client
         .query_one(
             "SELECT count(*) FROM mapping_evidence WHERE mapping_conflict_id IS NOT NULL",
@@ -493,5 +494,80 @@ async fn the_backfill_stops_with_a_report_when_a_value_does_not_fit() {
         .unwrap()
         .get(0);
     assert_eq!(copied, 0, "nothing was copied before the RAISE");
+    db.drop_database().await;
+}
+
+#[tokio::test]
+async fn concurrent_writers_leave_typed_rows_matching_the_final_json() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    migrate_before(&mut client).await;
+    client.batch_execute(SEED).await.unwrap();
+    migrate_all(&mut client).await.unwrap();
+
+    let initial = json!({
+        "user_id": 76430, "personal_mapping_id": 86431, "status": "confirmed",
+        "external_id": "5000-2", "edition_key": "e0"
+    });
+    insert_conflict(&client, 96490, "issue", "conflict-edition-90", &initial).await;
+
+    let a = db.client().await;
+    let b = db.client().await;
+    a.batch_execute("BEGIN").await.unwrap();
+    a.execute(
+        "UPDATE global_comicvine_mapping_conflicts
+         SET evidence_json = $1::text::jsonb WHERE id = 96490",
+        &[&json!({
+            "user_id": 76430, "personal_mapping_id": 86431, "status": "candidate",
+            "external_id": "5000-2", "edition_key": "ea", "source": "a"
+        })
+        .to_string()],
+    )
+    .await
+    .unwrap();
+
+    let b_task = tokio::spawn(async move {
+        b.execute(
+            "UPDATE global_comicvine_mapping_conflicts
+             SET evidence_json = $1::text::jsonb WHERE id = 96490",
+            &[&json!({
+                "user_id": 76430, "personal_mapping_id": 86432, "status": "deferred",
+                "external_id": "5000-3", "edition_key": "eb", "source": "b"
+            })
+            .to_string()],
+        )
+        .await
+        .unwrap();
+        b
+    });
+
+    // Let B block on the row lock held by A.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    a.batch_execute("COMMIT").await.unwrap();
+    let b = b_task.await.unwrap();
+
+    let expected = json!({
+        "user_id": 76430, "personal_mapping_id": 86432, "status": "deferred",
+        "external_id": "5000-3", "edition_key": "eb", "source": "b"
+    });
+    assert_eq!(rebuilt(&client, 96490).await, expected);
+    let facts = client
+        .query_one(
+            "SELECT user_id, personal_issue_mapping_id, competing_status,
+                    competing_external_id, competing_edition_key
+             FROM mapping_conflict_facts WHERE conflict_id = 96490",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(facts.get::<_, Option<i32>>(0), Some(76430));
+    assert_eq!(facts.get::<_, Option<i32>>(1), Some(86432));
+    assert_eq!(
+        facts.get::<_, Option<String>>(2).as_deref(),
+        Some("deferred")
+    );
+    assert_eq!(facts.get::<_, Option<String>>(3).as_deref(), Some("5000-3"));
+    assert_eq!(facts.get::<_, Option<String>>(4).as_deref(), Some("eb"));
+    drop(b);
     db.drop_database().await;
 }
