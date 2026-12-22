@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom'
+import { OfferManageMenu } from './OfferManageMenu'
 import { useState, useMemo } from 'react'
 import IssueCorrectionDialog from '../../../components/IssueCorrectionDialog'
 import { ComicIssueIdentity } from '../../../components/ComicIssueCard'
@@ -18,6 +20,9 @@ import { useEffectiveTags } from '../../../hooks/useTags'
 import { RollResultDetails } from './RollResultDetails'
 
 interface ComicPillarProps {
+  offerManageSlot?: HTMLDivElement | null
+  onOpenOverride?: () => void
+  onRemoveFromQueue?: () => void
   offerDetails?: boolean
   activeRatingThread: RatingThread | null
   coverUrl?: string | null
@@ -33,12 +38,13 @@ const METADATA_SEPARATOR = '\u00a0· '
 
 export function ComicPillar({
   activeRatingThread,
-  offerDetails = false,
+  offerDetails = false, offerManageSlot, onOpenOverride, onRemoveFromQueue,
   coverUrl,
   manual = false,
   onRefreshThread,
   rollPending = false,
 }: ComicPillarProps) {
+  const [editTags, setEditTags] = useState(false)
   const [isCorrectionDialogOpen, setIsCorrectionDialogOpen] = useState(false)
   const [isSeriesMappingDialogOpen, setIsSeriesMappingDialogOpen] = useState(false)
 
@@ -177,7 +183,7 @@ export function ComicPillar({
         <div className="min-w-0 space-y-3" data-testid="comic-header-row">
           {/* Provider eyebrow and title block */}
           <div className="space-y-2">
-            {identityState?.has_confirmed_identity && identityState.comicvine_issue_id && (
+            {!offerDetails && identityState?.has_confirmed_identity && identityState.comicvine_issue_id && (
               <div className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: 'var(--theme-comic-accent)' }}>
                 {providerIdentityUrl ? (
                   <a
@@ -240,7 +246,7 @@ export function ComicPillar({
 
           {/* Mapping is a first-class visible action (#4450), not overflow-only.
               Occasional correction actions still collapse into one overflow menu. */}
-          {(identityState != null || correctionItems.length > 0) && (
+          {!offerDetails && (identityState != null || correctionItems.length > 0) && (
             <div
               className="flex min-w-0 flex-wrap items-center gap-2"
               data-testid="comic-header-controls"
@@ -285,6 +291,9 @@ export function ComicPillar({
                 }
                 title="Characters & teams"
                 grouped
+                editorTrigger={!offerDetails}
+                editorOpen={offerDetails ? editTags : undefined}
+                onEditorOpenChange={offerDetails ? setEditTags : undefined}
                 removal="editor"
                 tagInsights
               />
@@ -293,7 +302,13 @@ export function ComicPillar({
         </div>
       </div>
 
-      {/* Rich content continues in ComicIdentity component */}
+      {/* The offer action slot shares this exact issue and its mapping/tag state. */}
+      {offerDetails && offerManageSlot && activeRatingThread && createPortal(
+        <OfferManageMenu thread={activeRatingThread} issueId={issueId} issueNumber={issueNumber}
+          mapping={mapping} identityUrl={providerIdentityUrl} correctionItems={correctionItems}
+          onEditTags={() => setEditTags(true)} onOpenOverride={onOpenOverride}
+          onRemoved={onRemoveFromQueue} coverMissing={!coverUrl} />, offerManageSlot,
+      )}
 
       {activeRatingThread ? (
         <IssueCorrectionDialog

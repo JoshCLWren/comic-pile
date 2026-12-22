@@ -23,12 +23,12 @@ function parseAccessTokenClaims(encodedPayload: string): AccessTokenClaims | nul
 }
 
 /**
- * Read one cookie value from `document.cookie`.
+ * Read one wire-format cookie value from `document.cookie`.
  *
  * @param name - Cookie name.
- * @returns The decoded value, or null without a DOM or when the cookie is absent.
+ * @returns The raw value, or null without a DOM or when the cookie is absent.
  */
-export function getCookieValue(name: string): string | null {
+function rawCookieValue(name: string): string | null {
   if (typeof document === 'undefined' || !document.cookie) {
     return null
   }
@@ -36,20 +36,26 @@ export function getCookieValue(name: string): string | null {
   const prefix = `${encodeURIComponent(name)}=`
   for (const cookie of document.cookie.split('; ')) {
     if (cookie.startsWith(prefix)) {
-      return decodeURIComponent(cookie.slice(prefix.length))
+      return cookie.slice(prefix.length)
     }
   }
 
   return null
 }
 
+/** Decode a cookie value for clients which use percent-encoded credentials. */
+export function getCookieValue(name: string): string | null {
+  const raw = rawCookieValue(name)
+  return raw === null ? null : decodeURIComponent(raw)
+}
+
 /**
  * Whether the server last issued a session.
  *
- * @returns True when the non-secret hint cookie is present.
+ * @returns True only for the exact marker issued alongside the refresh cookie.
  */
 export function hasSessionHint(): boolean {
-  return getCookieValue(SESSION_HINT_COOKIE) !== null
+  return rawCookieValue(SESSION_HINT_COOKIE) === '1'
 }
 
 /** Drop the hint locally when the session ends or refresh is rejected. */

@@ -800,8 +800,7 @@ pub(crate) async fn persist(
     }
 
     // Track die_after and the durable companion ids for roll_offer source
-    let (mut die_after, mut source_roll_event_id, mut rating_dice_event_id) =
-        (None, None, None);
+    let (mut die_after, mut source_roll_event_id, mut rating_dice_event_id) = (None, None, None);
 
     if alias_changed {
         let new_alias = requested_alias.clone().unwrap_or(None);
