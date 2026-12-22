@@ -78,9 +78,6 @@ pub struct Measured {
     pub status: StatusCode,
     pub snapshot: SnapshotLoads,
     pub body: Value,
-    /// Wall time of the request through the router (recorded, never asserted:
-    /// bytes are deterministic, timings are not).
-    pub elapsed: std::time::Duration,
 }
 
 /// The seeded library, an authenticated reader, and the serialized database.
@@ -239,10 +236,8 @@ impl Library {
 
     /// Drive one request through the router and measure its snapshot cost.
     pub async fn send(&self, request: Request<Body>) -> Measured {
-        let started = std::time::Instant::now();
         let (response, cost) =
             snapshot_cost::measure(router(self.state.clone()).oneshot(request)).await;
-        let elapsed = started.elapsed();
         let response = response.expect("the application router is infallible");
         let status = response.status();
         let bytes = to_bytes(response.into_body(), 16 * 1024 * 1024)
@@ -252,7 +247,6 @@ impl Library {
             status,
             snapshot: SnapshotLoads::from_cost(cost),
             body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-            elapsed,
         }
     }
 
