@@ -69,7 +69,7 @@ function poolCard(thread: PoolThread): IssueCard {
     mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null,
   }
 }
-type QueueLocationState = { openCreate?: boolean; editThreadId?: number }
+type QueueLocationState = { openAddSeries?: boolean; editThreadId?: number }
 function renderRollPage(state?: QueueLocationState) {
   const result = render(
     <MemoryRouter initialEntries={state ? [{ pathname: '/roll', state }] : undefined}>
