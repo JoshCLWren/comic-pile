@@ -765,6 +765,7 @@ async fn load_graph(
     state: &AppState,
     user: AuthenticatedUser,
 ) -> Result<ReadingGraphResponse, crate::ApiError> {
+    let user_id = user.id();
     let diagnostics = option_inputs::load_frontier_diagnostics(state, user).await?;
     if !diagnostics.inputs.unresolved.is_empty() {
         return Ok(invalid_response(&diagnostics.inputs));
@@ -777,6 +778,7 @@ async fn load_graph(
     );
     if response.status != ReadingGraphStatus::Ok {
         tracing::warn!(
+            user_id = user_id,
             status = response.status.as_str(),
             cycle_count = response.cycles.len(),
             affected_lists = response.affected_lists.len(),
