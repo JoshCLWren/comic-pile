@@ -50,6 +50,13 @@
     );
 }
 
+/* #7799: the one shared wall behind every signed-in page. The extra page wash
+   sits under the existing radial and linear scrim so ordinary text keeps WCAG
+   AA contrast even on the brightest cover, while the art stays visible. */
+.app-cover-wall .ambient-cover-canvas__scrim {
+  background-color: color-mix(in srgb, var(--theme-bg-page) 55%, transparent);
+}
+
 /* On Roll, the wall recedes immediately behind the die. Fade the blur and
    wash together so the surrounding covers stay crisp. The scrim is inside
    the artwork canvas, never above the die, captions, or controls. */
