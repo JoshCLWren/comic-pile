@@ -3,6 +3,7 @@ import { ComicIssueCover } from '../components/ComicIssueCard'
 import FollowReleasesAction from '../components/FollowReleasesAction'
 import StopReadingSeriesAction from '../components/StopReadingSeriesAction'
 import { formatIssueCount } from '../utils/formatIssueCount'
+import DataSourceCredit, { comicVineSource } from '../components/DataSourceCredit'
 
 interface SeriesDetailHeroProps {
   threadId: number
@@ -125,6 +126,7 @@ export default function SeriesDetailHero({
               className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             />
           </div>
+          <DataSourceCredit className="mt-3" sources={[comicVineSource()]} />
         </div>
       </div>
     </header>

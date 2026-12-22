@@ -1,0 +1,45 @@
+import { render, screen } from '../test/renderWithQueryClient'
+import { describe, expect, it } from 'vitest'
+import DataSourceCredit, { comicVineSource } from '../components/DataSourceCredit'
+
+describe('DataSourceCredit', () => {
+  it('links to the comic ComicVine page when an issue id is known', () => {
+    render(<DataSourceCredit sources={[comicVineSource('4000-12345')]} />)
+
+    const link = screen.getByRole('link', { name: 'ComicVine' })
+    expect(link).toHaveAttribute('href', 'https://comicvine.gamespot.com/issue/4000-12345/')
+    expect(screen.getByTestId('data-source-credit')).toHaveTextContent('Data from ComicVine')
+  })
+
+  it('falls back to the ComicVine home page when no page address is available', () => {
+    render(<DataSourceCredit sources={[comicVineSource(null)]} />)
+
+    expect(screen.getByRole('link', { name: 'ComicVine' })).toHaveAttribute(
+      'href',
+      'https://comicvine.gamespot.com',
+    )
+  })
+
+  it('can name more than one source', () => {
+    render(
+      <DataSourceCredit
+        sources={[
+          comicVineSource(null),
+          { name: 'Example Source', href: 'https://example.com/source' },
+        ]}
+      />,
+    )
+
+    expect(screen.getByRole('link', { name: 'ComicVine' })).toHaveAttribute(
+      'href',
+      'https://comicvine.gamespot.com',
+    )
+    expect(screen.getByRole('link', { name: 'Example Source' })).toHaveAttribute(
+      'href',
+      'https://example.com/source',
+    )
+    expect(screen.getByTestId('data-source-credit')).toHaveTextContent(
+      'Data from ComicVine and Example Source',
+    )
+  })
+})

@@ -34,6 +34,7 @@ import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
 import { useQueueReposition } from './useQueueReposition'
 import LibrarySearchPanel from '../../components/LibrarySearchPanel'
+import DataSourceCredit, { comicVineSource } from '../../components/DataSourceCredit'
 
 /**
  * Route entry for the Queue page. The component composes the focused
@@ -327,6 +328,8 @@ export default function QueuePage() {
             returnFocusRef={issueSheet.returnFocusRef}
           />
         )}
+
+        <DataSourceCredit className="mt-6 px-1" sources={[comicVineSource()]} />
       </div>
     </PositionMenuProvider>
   )
