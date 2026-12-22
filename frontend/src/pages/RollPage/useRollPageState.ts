@@ -26,6 +26,12 @@ export interface CloseLayerOptions {
    * so a queued Back can never undo the new route.
    */
   onClosed?: () => void
+  /**
+   * When closing the sheet after an action completes, also close the
+   * candidates drawer underneath so its backdrop does not block the page.
+   * Dismiss gestures (Back, Escape, x, tap outside) leave this unset.
+   */
+  closeCandidates?: boolean
 }
 
 function layersFromHistoryState(state: RollHistoryState | null): RollLayer[] {
@@ -187,7 +193,8 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
       afterClose?.()
       return
     }
-    const next = prev.filter((item) => item !== layer)
+    const shouldCloseCandidates = layer === 'sheet' && options?.closeCandidates === true
+    const next = prev.filter((item) => item !== layer && !(shouldCloseCandidates && item === 'candidates'))
     syncLayers(next)
     if (afterClose) afterCloseRef.current = afterClose
 
@@ -198,16 +205,17 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
       return
     }
 
-    if (prev[prev.length - 1] === layer) {
-      // Closing the top layer pops its history entry, so the next Back keeps
-      // its ordinary meaning instead of consuming a dead entry.
+    if (prev[prev.length - 1] === layer && next.length === prev.length - 1) {
+      // Closing only the top layer pops its history entry, so the next Back
+      // keeps its ordinary meaning instead of consuming a dead entry.
       busyRef.current = true
       window.history.back()
       return
     }
 
-    // Closing a lower layer has no matching earlier entry: collapse to the
-    // base entry and push the remaining stack.
+    // Closing a lower layer, or collapsing multiple layers at once, has no
+    // matching earlier entry: collapse to the base entry and push the
+    // remaining stack.
     resetTargetRef.current = next
     busyRef.current = true
     window.history.go(-prev.length)

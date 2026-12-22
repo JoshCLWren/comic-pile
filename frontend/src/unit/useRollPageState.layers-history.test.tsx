@@ -44,6 +44,28 @@ async function settle() {
 describe('useRollPageState layer history (#7713)', () => {
   afterEach(() => vi.restoreAllMocks())
 
+  it('closes the full candidate inspection when a sheet action completes', async () => {
+    const fake = fakeHistory()
+    vi.spyOn(window.history, 'pushState').mockImplementation(fake.pushState)
+    vi.spyOn(window.history, 'replaceState').mockImplementation(fake.replaceState)
+    vi.spyOn(window.history, 'go').mockImplementation(fake.go)
+    vi.spyOn(window.history, 'back').mockImplementation(fake.back)
+
+    const { result } = renderHook(() => useRollPageState())
+
+    act(() => result.current.openLayer('candidates'))
+    act(() => result.current.openLayer('sheet'))
+
+    await act(async () => {
+      result.current.closeLayer('sheet', { closeCandidates: true })
+      await settle()
+      await settle()
+    })
+
+    expect(result.current.openLayers).toEqual([])
+    expect(fake.current()).toBeNull()
+  })
+
   it('defers Edit navigation until the closed sheet entry is consumed', async () => {
     const fake = fakeHistory()
     vi.spyOn(window.history, 'pushState').mockImplementation(fake.pushState)

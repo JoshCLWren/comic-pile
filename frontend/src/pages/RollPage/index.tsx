@@ -825,6 +825,7 @@ export default function RollPage() {
           candidateCards={scopedIssueCards?.items ?? null}
           pendingThreadId={pendingSelection.selection?.threadId ?? null}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
+          onActionDone={() => state.closeLayer('sheet', { closeCandidates: true })}
           onAction={actions.handleAction}
           isSetCurrentIssueOpen={state.isSetCurrentIssueOpen}
           onCloseSetCurrentIssue={() => state.setIsSetCurrentIssueOpen(false)}
