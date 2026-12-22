@@ -121,3 +121,10 @@ async fn mark_read_and_rate_each_load_one_snapshot() {
         "reactivated frontier has an unread prerequisite"
     );
 }
+
+#[tokio::test]
+async fn roll_eligible_ids_stay_within_the_read_once_budget() {
+    let library = Library::start().await;
+    let measured = library.assert_read_once(ELIGIBLE).await;
+    eprintln!("eligible ids: {:?}", measured.snapshot);
+}

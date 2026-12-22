@@ -1,7 +1,7 @@
 //! Reader-scoped metadata for one tag: where it is assigned, which comics it
 //! effectively tags, and the rating spread over those comics.
 //!
-//! The comic list uses the same effective-tag paths as Roll and library search
+//! The comic list follows the same effective-tag paths as Roll and library search
 //! (direct issue, owning thread, canonical reading-list membership), so the
 //! reported count matches what the reader sees on a comic rather than only the
 //! direct `Issue` assignments.
@@ -9,7 +9,7 @@
 use crate::{
     auth::AuthenticatedUser,
     db,
-    tags::{effective_sources::EFFECTIVE_TAG_SOURCES_CTE, load_tag_conn, not_found, Tag},
+    tags::{load_tag_conn, not_found, Tag},
     ApiError, AppState,
 };
 use axum::{
@@ -101,43 +101,93 @@ pub struct TagInsightsResponse {
     pub has_more: bool,
 }
 
-/// Shared CTE prefix: the reader's comics, the effective tag paths, and the
-/// latest saved rating per tagged comic.
-fn base_sql() -> String {
+/// The reader's comics carrying the tag, each with its assignment kinds, and
+/// the latest saved rating as a per-comic lookup.
+///
+/// A tag can cover thousands of comics, and the planner badly underestimates
+/// how many. Reading from the tag outward and touching each comic through an
+/// index keeps the work proportional to the tag whichever plan is chosen:
+/// nothing here joins one derived list to another.
+const TAGGED_COMICS_CTES: &str = r#"
+WITH sources AS (
+    SELECT i.id AS issue_id, ta.target_type
+      FROM tag_assignments ta
+      JOIN issues i ON i.id = ta.target_id
+      JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+     WHERE ta.tag_id = $2 AND ta.target_type = 'Issue'
+    UNION ALL
+    SELECT i.id, ta.target_type
+      FROM tag_assignments ta
+      JOIN threads t ON t.id = ta.target_id AND t.user_id = $1
+      JOIN issues i ON i.thread_id = t.id
+     WHERE ta.tag_id = $2 AND ta.target_type = 'Thread'
+    UNION ALL
+    SELECT i.id, ta.target_type
+      FROM tag_assignments ta
+      JOIN custom_cbl_lists l ON l.id = ta.target_id AND l.user_id = $1
+      JOIN custom_cbl_entries e ON e.list_id = l.id
+      JOIN issues i ON i.id = e.issue_id
+      JOIN threads t ON t.id = i.thread_id AND t.user_id = $1
+     WHERE ta.tag_id = $2 AND ta.target_type = 'ReadingList'
+),
+tagged AS MATERIALIZED (
+    SELECT issue_id,
+           array_agg(DISTINCT target_type::text ORDER BY target_type::text) AS sources
+      FROM sources
+     GROUP BY issue_id
+)"#;
+
+/// The latest saved rating of `i`.
+///
+/// Only the `(type, issue_id)` index may serve this. Both the aggregate (rather
+/// than `ORDER BY ... LIMIT 1`) and the unindexable owner check keep the planner
+/// from walking the reader's whole history once per comic.
+const LATEST_RATING_JOIN: &str = r#"
+  LEFT JOIN LATERAL (
+      SELECT (array_agg(e.rating ORDER BY e.timestamp DESC, e.id DESC))[1] AS rating
+        FROM events e
+       WHERE e.type = 'rate'
+         AND e.issue_id = i.id
+         AND e.user_id IS NOT DISTINCT FROM $1
+         AND e.rating IS NOT NULL
+         AND e.context->>'undone_by_snapshot_id' IS NULL
+  ) lr ON TRUE"#;
+
+/// Counts and rating spread over every tagged comic.
+fn summary_sql() -> String {
     format!(
-        r#"
-WITH owned AS (
-    SELECT i.id, i.thread_id
-      FROM issues i
-      JOIN threads t ON t.id = i.thread_id
-     WHERE t.user_id = $1
-),
-{EFFECTIVE_TAG_SOURCES_CTE},
-tagged AS (
-    SELECT DISTINCT issue_id
-      FROM effective_tag_sources
-     WHERE tag_id = $2
-),
-latest_rating AS (
-    SELECT DISTINCT ON (e.issue_id) e.issue_id, e.rating
-      FROM events e
-      JOIN tagged tg ON tg.issue_id = e.issue_id
-     WHERE e.user_id = $1
-       AND e.type = 'rate'
-       AND e.rating IS NOT NULL
-       AND e.context->>'undone_by_snapshot_id' IS NULL
-     ORDER BY e.issue_id, e.timestamp DESC, e.id DESC
-),
-comics AS (
-    SELECT i.id AS issue_id, i.thread_id, t.title AS thread_title,
-           i.issue_number, i.status,
-           to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS read_at,
-           lr.rating, i.position
+        "{TAGGED_COMICS_CTES}
+SELECT COUNT(*)::bigint,
+       COUNT(*) FILTER (WHERE i.status = 'read')::bigint,
+       COUNT(*) FILTER (WHERE i.status <> 'read')::bigint,
+       COUNT(lr.rating)::bigint,
+       AVG(lr.rating),
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY lr.rating),
+       MIN(lr.rating),
+       MAX(lr.rating)
+  FROM tagged tg
+  JOIN issues i ON i.id = tg.issue_id{LATEST_RATING_JOIN}"
+    )
+}
+
+/// One page of tagged comics; ratings are read for that page only.
+fn page_sql() -> String {
+    format!(
+        "{TAGGED_COMICS_CTES},
+page AS MATERIALIZED (
+    SELECT i.id, i.thread_id, t.title AS thread_title, i.issue_number, i.status,
+           to_char(i.read_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS read_at,
+           i.position, tg.sources
       FROM tagged tg
       JOIN issues i ON i.id = tg.issue_id
       JOIN threads t ON t.id = i.thread_id
-      LEFT JOIN latest_rating lr ON lr.issue_id = i.id
-)"#
+     ORDER BY t.title, i.position, i.id
+     LIMIT $3 OFFSET $4
+)
+SELECT i.id, i.thread_id, i.thread_title, i.issue_number, i.status,
+       i.read_at, lr.rating, i.sources
+  FROM page i{LATEST_RATING_JOIN}
+ ORDER BY i.thread_title, i.position, i.id"
     )
 }
 
@@ -205,23 +255,8 @@ pub async fn get_tag_insights(
     }
     let total_assignments = assignments_by_target_type.values().sum();
 
-    let base = base_sql();
     let summary = conn
-        .query_one(
-            &format!(
-                "{base}
-SELECT COUNT(*)::bigint,
-       COUNT(*) FILTER (WHERE status = 'read')::bigint,
-       COUNT(*) FILTER (WHERE status <> 'read')::bigint,
-       COUNT(rating)::bigint,
-       AVG(rating),
-       percentile_cont(0.5) WITHIN GROUP (ORDER BY rating),
-       MIN(rating),
-       MAX(rating)
-  FROM comics"
-            ),
-            &[&user_id, &tag_id],
-        )
+        .query_one(&summary_sql(), &[&user_id, &tag_id])
         .await
         .map_err(db::query_error)?;
     let comic_count: i64 = summary.get(0);
@@ -236,25 +271,7 @@ SELECT COUNT(*)::bigint,
     };
 
     let rows = conn
-        .query(
-            &format!(
-                "{base},
-source_kinds AS (
-    SELECT issue_id,
-           array_agg(DISTINCT target_type ORDER BY target_type) AS sources
-      FROM effective_tag_sources
-     WHERE tag_id = $2
-     GROUP BY issue_id
-)
-SELECT c.issue_id, c.thread_id, c.thread_title, c.issue_number, c.status,
-       c.read_at, c.rating, COALESCE(sk.sources, ARRAY[]::text[])
-  FROM comics c
-  LEFT JOIN source_kinds sk ON sk.issue_id = c.issue_id
- ORDER BY c.thread_title, c.position, c.issue_id
- LIMIT $3 OFFSET $4"
-            ),
-            &[&user_id, &tag_id, &limit, &offset],
-        )
+        .query(&page_sql(), &[&user_id, &tag_id, &limit, &offset])
         .await
         .map_err(db::query_error)?;
     let comics: Vec<TagInsightsComic> = rows
@@ -293,55 +310,4 @@ pub(crate) fn contract_routes() -> OpenApiRouter<Arc<AppState>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn document() -> serde_json::Value {
-        serde_json::to_value(contract_routes().into_openapi()).expect("tag insights OpenAPI")
-    }
-
-    #[test]
-    fn insights_operation_is_documented_with_its_bounded_query() {
-        let document = document();
-        let operation = &document["paths"]["/api/v2/tags/{tag_id}/insights"]["get"];
-        assert_eq!(operation["operationId"], "get_tag_insights");
-        assert_eq!(operation["tags"], serde_json::json!(["tags"]));
-        let parameters = operation["parameters"].to_string();
-        assert!(parameters.contains("\"name\":\"limit\""), "{parameters}");
-        assert!(parameters.contains("\"name\":\"offset\""), "{parameters}");
-        assert_eq!(
-            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
-            "#/components/schemas/TagInsightsResponse"
-        );
-    }
-
-    #[test]
-    fn paging_is_bounded() {
-        assert_eq!(TagInsightsQuery::default().bounded().unwrap(), (50, 0));
-        assert_eq!(
-            TagInsightsQuery {
-                limit: Some(200),
-                offset: Some(7)
-            }
-            .bounded()
-            .unwrap(),
-            (200, 7)
-        );
-        for query in [
-            TagInsightsQuery {
-                limit: Some(0),
-                offset: None,
-            },
-            TagInsightsQuery {
-                limit: Some(201),
-                offset: None,
-            },
-            TagInsightsQuery {
-                limit: None,
-                offset: Some(-1),
-            },
-        ] {
-            assert!(query.bounded().is_err(), "{query:?}");
-        }
-    }
-}
+mod tests;
