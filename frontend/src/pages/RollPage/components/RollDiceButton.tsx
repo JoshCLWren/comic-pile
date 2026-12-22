@@ -21,7 +21,7 @@ import {
   normalizeDiceSpecialFace,
 } from '../../../components/diceSpecialFaces'
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
-import { resolveHeroCameraDistance } from '../rollStageLayout'
+import { resolveHeroFov } from '../rollStageLayout'
 import { useRollAwaitingFace } from '../useRollAwaitingFace'
 
 /**
@@ -230,7 +230,7 @@ export function RollDiceButton({
             showValue={false}
             color={NIGHT_SHIFT_DIE_COLOR}
             faceArt={faceArt}
-            cameraDistance={resolveHeroCameraDistance(displaySides)}
+            heroFov={resolveHeroFov(displaySides)}
             spin={spin}
             launch={launch}
             onSettled={onSettled}
@@ -248,6 +248,7 @@ export function RollDiceButton({
       <div
         className="roll-dice-caption"
         data-testid="roll-dice-caption"
+        data-preview={!isRolling && !hasRolled && !announcement && focused ? true : undefined}
         data-face-kind={announcement ? 'action' : focusedAction ? 'action' : focused ? 'comic' : undefined}
         data-action-kind={announcement?.kind ?? focusedAction?.kind}
       >
@@ -264,7 +265,10 @@ export function RollDiceButton({
         )}
         {!announcement && focused && !isRolling && (
           <>
-            <span className="roll-dice-caption-meta">Face {focused.face} of {displaySides}</span>
+            <span className="roll-dice-caption-meta">
+              {!hasRolled && 'In the pool'}
+              <span className={hasRolled ? undefined : 'sr-only'}>{!hasRolled && ': '}Face {focused.face} of {displaySides}</span>
+            </span>
             <span className="roll-dice-caption-title" data-face-kind={focusedAction ? 'action' : 'comic'}>
               <span className="roll-dice-caption-title-text">{focusedTitle}</span>
               {focusedIssue && (

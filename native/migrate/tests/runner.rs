@@ -194,22 +194,18 @@ async fn fresh_database_gets_all_migrations_and_alembic_stamp() {
         assert!(exists, "migration must create {relation}");
     }
 
-    let release_list_col: bool = client
+    let release_tables_ok: bool = client
         .query_one(
-            "SELECT EXISTS (\
-               SELECT 1 FROM information_schema.columns \
-               WHERE table_schema = 'public' \
-                 AND table_name = 'reading_plan_release_sources' \
-                 AND column_name = 'custom_cbl_list_id'\
-             )",
+            "SELECT to_regclass('public.reading_plan_release_sources') IS NULL \
+                    AND to_regclass('public.thread_release_follows') IS NOT NULL",
             &[],
         )
         .await
         .unwrap()
         .get(0);
     assert!(
-        release_list_col,
-        "V3 must add custom_cbl_list_id to reading_plan_release_sources"
+        release_tables_ok,
+        "the retired release-source table must be dropped and thread_release_follows kept (#7406)"
     );
 
     let alias_col: bool = client
@@ -345,11 +341,11 @@ async fn release_list_backfill_preserves_subscriptions_and_requires_unambiguous_
 
     let rows = client
         .query(
-            "SELECT id, custom_cbl_list_id, enabled, \
+            "SELECT thread_id, external_identity_id, append_list_id, enabled, \
                     last_synced_at = '2024-01-02T03:04:05Z', \
                     created_at = '2023-01-01T00:00:00Z', \
                     updated_at = '2023-01-02T00:00:00Z' \
-             FROM reading_plan_release_sources ORDER BY id",
+             FROM thread_release_follows ORDER BY id",
             &[],
         )
         .await
@@ -359,27 +355,28 @@ async fn release_list_backfill_preserves_subscriptions_and_requires_unambiguous_
         1,
         "only the canonical list-owned subscription survives final storage retirement"
     );
-    assert_eq!(rows[0].get::<_, i32>(0), 387435);
-    assert_eq!(rows[0].get::<_, Option<i32>>(1), Some(387411));
-    assert!(rows[0].get::<_, bool>(2));
+    assert_eq!(rows[0].get::<_, i32>(0), 387400);
+    assert_eq!(rows[0].get::<_, i32>(1), 387420);
+    assert_eq!(rows[0].get::<_, Option<i32>>(2), Some(387411));
+    assert!(rows[0].get::<_, bool>(3));
     assert!(
-        rows[0].get::<_, bool>(3),
+        rows[0].get::<_, bool>(4),
         "last_synced_at must be preserved"
     );
-    assert!(rows[0].get::<_, bool>(4), "created_at must be preserved");
-    assert!(rows[0].get::<_, bool>(5), "updated_at must be preserved");
-    let plan_column: bool = client
+    assert!(rows[0].get::<_, bool>(5), "created_at must be preserved");
+    assert!(rows[0].get::<_, bool>(6), "updated_at must be preserved");
+    let legacy_table: bool = client
         .query_one(
-            "SELECT EXISTS (SELECT 1 FROM information_schema.columns \
-             WHERE table_schema = 'public' \
-               AND table_name = 'reading_plan_release_sources' \
-               AND column_name = 'plan_id')",
+            "SELECT to_regclass('public.reading_plan_release_sources') IS NOT NULL",
             &[],
         )
         .await
         .unwrap()
         .get(0);
-    assert!(!plan_column, "legacy plan_id column must be dropped");
+    assert!(
+        !legacy_table,
+        "the retired Reading Plan release-source table must be dropped"
+    );
 
     drop(client);
     db.drop_database().await;

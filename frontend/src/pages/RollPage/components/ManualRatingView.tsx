@@ -100,6 +100,8 @@ export function ManualRatingView({ issue, card, threadTitle, currentDie, onClose
         rolledResult: null,
         rating,
         predictedDie: currentDie,
+        predictionIsPending: false,
+        predictionIsError: false,
         errorMessage: actions.isError ? getApiErrorDetail(actions.error) : '',
         rateIsPending: actions.isPending,
         onUpdateRating: (value) => setRating(Number(value)),

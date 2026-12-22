@@ -25,6 +25,7 @@ test.describe('RATE-001: Rating a comic', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
@@ -41,6 +42,7 @@ test.describe('RATE-001: Rating a comic', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const ratingInput = page.locator('#rating-input')
@@ -95,6 +97,7 @@ test.describe('RATE-001: Rating a comic', () => {
     ])
     expect(nextOffer.ok()).toBeTruthy()
     expect(await nextOffer.json()).toMatchObject({ thread_id: nextThread.id })
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
@@ -111,6 +114,7 @@ test.describe('RATE-001: Rating a comic', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const rerollOffer = page.getByTestId('reroll-offer')
@@ -129,6 +133,7 @@ test.describe('RATE-001: Rating a comic', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const cancelBtn = page.getByTestId('cancel-roll')
