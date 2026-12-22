@@ -15,11 +15,20 @@ function provenance(data: IssueAffinityResponse): string {
   return [`${data.matching_evidence_issues} matching rated comics`, ...categories].join(' · ')
 }
 
-export function IssueAffinityPanel({ issueId, rollPending = false }: { issueId: number; rollPending?: boolean }) {
-  const { data: result, isPending, isError } = useIssueAffinity(issueId, { rollPending })
-  // The server resolves an owned suppressed duplicate to its canonical ID.
-  // Match this result to the selection that requested it, not to the returned ID.
-  const data = result?.requestedIssueId === issueId ? result.prediction : undefined
+/**
+ * The prediction line itself, shared by the standalone panel and the rating
+ * area it is folded into (#7751). Loading, failure and the explicit default
+ * stay distinct; it never fabricates an estimate.
+ */
+export function AffinityEstimate({
+  data,
+  isPending,
+  isError,
+}: {
+  data?: IssueAffinityResponse
+  isPending: boolean
+  isError: boolean
+}) {
   // The response always carries a numeric estimate for an owned target;
   // insufficient evidence is the explicit 3.5 default.
   const estimate = data?.status === 'ready' ? data.estimate : null
@@ -49,6 +58,14 @@ export function IssueAffinityPanel({ issueId, rollPending = false }: { issueId: 
       )}
     </div>
   )
+}
+
+export function IssueAffinityPanel({ issueId, rollPending = false }: { issueId: number; rollPending?: boolean }) {
+  const { data: result, isPending, isError } = useIssueAffinity(issueId, { rollPending })
+  // The server resolves an owned suppressed duplicate to its canonical ID.
+  // Match this result to the selection that requested it, not to the returned ID.
+  const data = result?.requestedIssueId === issueId ? result.prediction : undefined
+  return <AffinityEstimate data={data} isPending={isPending} isError={isError} />
 }
 
 export default IssueAffinityPanel
