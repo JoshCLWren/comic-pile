@@ -225,3 +225,69 @@ async fn oversized_comicvine_volume_id_is_a_client_error_not_a_database_error() 
         vec!["0".to_string()]
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mixed_completed_and_active_restore_lands_active_series_at_front() {
+    let ctx = setup(
+        "restoremixed",
+        comicpile_roll_service::test_support::database_url().await,
+    )
+    .await;
+    let user = ctx.user_id;
+    // The completed-bound excluded row has the lowest id; the active-bound
+    // excluded row must still take queue position 1 (#7726).
+    exec(
+        &ctx.state,
+        &format!(
+            "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at) VALUES \
+             (774701,{user},'Excluded finished',0,0,'excluded',NOW()),\
+             (774702,{user},'Excluded active',2,0,'excluded',NOW()),\
+             (774703,{user},'First active',3,1,'active',NOW()),\
+             (774704,{user},'Second active',3,2,'active',NOW());"
+        ),
+    )
+    .await;
+
+    let (status, body) = send(
+        &ctx.state,
+        authed(
+            "POST",
+            "/api/v2/queue-exclusions/restore",
+            &ctx.token,
+            &ctx.csrf,
+            Some(json!({"thread_ids": [774701, 774702]})),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(ids(&body, "restored_thread_ids"), vec![774701, 774702]);
+
+    let excluded = texts(
+        &ctx.state,
+        &format!(
+            "SELECT id::text || ':' || status || ':' || queue_position::text FROM threads \
+             WHERE user_id = {user} AND id IN (774701, 774702) ORDER BY id"
+        ),
+    )
+    .await;
+    assert_eq!(
+        excluded,
+        vec![
+            "774701:completed:0".to_string(),
+            "774702:active:1".to_string()
+        ]
+    );
+    let order = texts(
+        &ctx.state,
+        &format!(
+            "SELECT id::text || ':' || queue_position::text FROM threads \
+             WHERE user_id = {user} AND status = 'active' ORDER BY queue_position, id"
+        ),
+    )
+    .await;
+    assert_eq!(
+        order,
+        vec!["774702:1", "774703:2", "774704:3"],
+        "active restored series takes position 1 and shifts the former #1 down"
+    );
+}

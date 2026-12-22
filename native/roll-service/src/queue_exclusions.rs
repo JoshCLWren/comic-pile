@@ -206,7 +206,10 @@ pub(crate) async fn restore_locked_excluded_ids(
         .await
         .map_err(db::query_error)?;
 
-    // Restore: active rows shift existing active rows and enter at the front (#7726).
+    // Restore: active-bound rows enter at the front in id order and shift
+    // existing active rows down; fully-read rows return to the completed shelf.
+    // `ord` ranks only active-bound rows so a lower-id completed candidate
+    // never pushes an active restored row past position 1 (#7726).
     transaction
         .execute(
             "WITH restoring AS (SELECT count(*)::int AS active_count FROM threads \
@@ -223,7 +226,7 @@ pub(crate) async fn restore_locked_excluded_ids(
         .query(
             "WITH candidates AS (SELECT t.id, \
                  CASE WHEN t.issues_remaining > 0 THEN 'active' ELSE 'completed' END AS new_status, \
-                 row_number() OVER (ORDER BY t.id)::int AS ord \
+                 row_number() OVER (PARTITION BY t.issues_remaining > 0 ORDER BY t.id)::int AS ord \
                  FROM threads t WHERE t.user_id = $1 AND t.id = ANY($3::int[]) AND t.status = 'excluded') \
              UPDATE threads t SET status = c.new_status, \
                  queue_position = CASE WHEN c.new_status = 'active' THEN $2 + c.ord - 1 ELSE 0 END, \
@@ -246,10 +249,6 @@ pub(crate) async fn restore_locked_excluded_ids(
 /// provenance group is created when anything was excluded. With `source`
 /// omitted, this is a direct per-thread removal: every id must be owned and
 /// valid before the write, and no provenance group is invented.
-///
-/// The `ord` column in `restore_locked_excluded_ids` ranks only active-bound
-/// rows so an active restored series always lands at position 1 after
-/// renormalization, even when completed candidates exist.
 #[utoipa::path(
     post,
     path = "/api/v2/queue-exclusions",
