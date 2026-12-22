@@ -20,10 +20,11 @@ function createD4Geometry(atlasInfo: DiceAtlasLayout): THREE.BufferGeometry {
   ];
 
   const faces = [
-    [0, 2, 1, 1],
-    [0, 1, 3, 2],
-    [0, 3, 2, 3],
-    [1, 2, 3, 4]
+    // Counterclockwise from the exterior, in the same order as the UV triangle.
+    [0, 1, 2, 1],
+    [0, 3, 1, 2],
+    [0, 2, 3, 3],
+    [1, 3, 2, 4]
   ];
 
   for (let i = 0; i < faces.length; i++) {
@@ -140,12 +141,13 @@ function createD2Geometry(atlasInfo: DiceAtlasLayout): THREE.BufferGeometry {
   return geometry
 }
 
-function createD6Geometry(atlasInfo: DiceAtlasLayout): THREE.BufferGeometry {
+function createD6Geometry(atlasInfo: DiceAtlasLayout, unitRadius = false): THREE.BufferGeometry {
   const { cols, rows, uvInset } = atlasInfo;
   const verts: number[] = []
   const uvs: number[] = []
   const inds: number[] = []
-  const s = 0.9;
+  // Hero projection uses a unit circumradius; keep the legacy non-hero cube.
+  const s = unitRadius ? 1 / Math.sqrt(3) : 0.9;
 
   const corners: Vector3Tuple[] = [
     [-s, -s, -s],
@@ -360,8 +362,8 @@ export function buildFaceFramesForDie(
 }
 
 /** Build once, before painting. All artwork and the renderer share this mesh. */
-export function buildDieSurface(sides: number, layout: DiceAtlasLayout) {
-  const geometry = buildGeometry(sides, layout)
+export function buildDieSurface(sides: number, layout: DiceAtlasLayout, hero = false) {
+  const geometry = hero && sides === 6 ? createD6Geometry(layout, true) : buildGeometry(sides, layout)
   const frames = buildFaceFramesForDie(geometry, layout.cols, layout.rows, sides)
   return { geometry, frames }
 }

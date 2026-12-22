@@ -19,7 +19,7 @@ export function registerIdleClockRegression(frameDriver: () => { tick: (timestam
     const old = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
     const oldDistances = { 2: 2.65, 4: 2.6, 6: 3.99, 8: 2.55, 10: 2.7, 12: 2.8, 20: 2.72 }
     old.position.z = oldDistances[sides]
-    const pixels = [390, 1440].map(width => ({ width, old: 0, now: 0 }))
+    const maxExtent = { old: 0, now: 0 }
     let maxDrift = 0, arc = 0, scaleRatio = 1
     let previous: THREE.Quaternion | null = null
     const width = 242, height = 182 // measured 390x600 short-phone canvas
@@ -48,7 +48,9 @@ export function registerIdleClockRegression(frameDriver: () => { tick: (timestam
         const depth = camera.position.z - projected.z
         nearest = Math.min(nearest, depth); farthest = Math.max(farthest, depth)
         for (const [j, c] of [camera, old].entries()) {
-          projected.fromBufferAttribute(verts, i).applyMatrix4(mesh.matrixWorld).project(c)
+          projected.fromBufferAttribute(verts, i)
+          if (c === old && sides === 6) projected.divideScalar(1 / (0.9 * Math.sqrt(3)))
+          projected.applyMatrix4(mesh.matrixWorld).project(c)
           const r = ranges[j]
           r.l = Math.min(r.l, projected.x); r.r = Math.max(r.r, projected.x)
           r.b = Math.min(r.b, projected.y); r.t = Math.max(r.t, projected.y)
@@ -58,13 +60,12 @@ export function registerIdleClockRegression(frameDriver: () => { tick: (timestam
         bbox.ymin = Math.min(bbox.ymin, projected.y); bbox.ymax = Math.max(bbox.ymax, projected.y)
       }
       scaleRatio = Math.max(scaleRatio, farthest / nearest)
-      for (const sample of pixels) {
-        const extent = (r: typeof ranges[number]) => Math.max(r.r - r.l, r.t - r.b) * sample.width / 2
-        sample.now = Math.max(sample.now, extent(ranges[0])); sample.old = Math.max(sample.old, extent(ranges[1]))
-      }
+      const extent = (r: typeof ranges[number]) => Math.max((r.r - r.l) * width / 2, (r.t - r.b) * height / 2)
+      maxExtent.now = Math.max(maxExtent.now, extent(ranges[0]))
+      maxExtent.old = Math.max(maxExtent.old, extent(ranges[1]))
     }
     expect(scaleRatio).toBeLessThanOrEqual(1.4)
-    for (const sample of pixels) expect(Math.abs(sample.now / sample.old - 1), JSON.stringify(sample)).toBeLessThanOrEqual(0.05)
+    expect(Math.abs(maxExtent.now / maxExtent.old - 1), JSON.stringify(maxExtent)).toBeLessThanOrEqual(0.05)
     // A sphere about the pivot bounds every orientation, including poses
     // between samples. Its projected tangent has slope r/sqrt(d²-r²).
     const verts = mesh.geometry.getAttribute('position')

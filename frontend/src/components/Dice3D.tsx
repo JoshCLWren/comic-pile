@@ -136,7 +136,8 @@ export default function Dice3D({
   const faceArtRef = useRef(faceArt)
   const valueRef = useRef(value)
   const fovRef = useRef(heroFov ?? 50)
-  const zRef = useRef(heroFov === undefined ? 4 : HERO_CAMERA_DISTANCE)
+  const hero = heroFov !== undefined
+  const zRef = useRef(hero ? HERO_CAMERA_DISTANCE : 4)
   const phaseRef = useRef<DiceMotionPhase>('idle')
   const lastFrameAtRef = useRef<number | null>(null)
   const showcaseOrderRef = useRef<number[]>([])
@@ -320,8 +321,8 @@ export default function Dice3D({
     // serialized content, so an equal-but-fresh array never rebuilds the mesh.
     const currentFaceArt = faceArtRef.current
     const atlasInfo = currentFaceArt === null
-      ? createTextureAtlas(sides, resolvedConfig)
-      : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt);
+      ? createTextureAtlas(sides, resolvedConfig, hero)
+      : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt, hero);
     const { geometry } = atlasInfo
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
@@ -368,7 +369,7 @@ export default function Dice3D({
     meshRef.current = mesh;
 
     previousSidesRef.current = sides;
-  }, [resources, sides, color, renderConfig, faceArtSignature]);
+  }, [resources, sides, color, renderConfig, faceArtSignature, hero]);
 
   useEffect(() => {
     if (!rendererRef.current) return;
