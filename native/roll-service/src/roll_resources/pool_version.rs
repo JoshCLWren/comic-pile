@@ -215,26 +215,7 @@ pub(super) async fn not_modified(
     if !request_headers.contains_key(header::IF_NONE_MATCH) {
         return Ok(None);
     }
-    let expected_epoch = claims.expected_epoch()?;
-    let username = claims.username().to_string();
-    let jti = claims.jti().to_string();
-    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
-        [&username, &jti, &expected_epoch];
-    let connection = db::checkout(state).await?;
-    #[cfg(test)]
-    record_pool_version_statement();
-    let row = db::query_one_optional(state, connection, version_statement(), &bindings)
-        .await?
-        .ok_or_else(super::invalid_projection)?;
-    let encoded: String = row.try_get(0).map_err(db::query_error)?;
-    let payload: VersionPayload = serde_json::from_str(&encoded).map_err(|error| {
-        tracing::error!(%error, "Invalid native Roll pool version projection");
-        super::invalid_projection()
-    })?;
-    validate_folded_auth(claims, payload.auth.as_ref())?;
-    let (Some(pool_version), Some(as_of)) = (payload.pool_version, payload.as_of) else {
-        return Err(super::invalid_projection());
-    };
+    let (pool_version, as_of) = pool_version_and_as_of(state, claims).await?;
     let etag = etag(pool_version, &as_of, snoozed);
     if !crate::http_cache::matches_validator(request_headers, &etag) {
         return Ok(None);
@@ -242,6 +223,32 @@ pub(super) async fn not_modified(
     let mut response = StatusCode::NOT_MODIFIED.into_response();
     set_validator(response.headers_mut(), &etag)?;
     Ok(Some(response))
+}
+
+/// Like [`not_modified`], but includes the request's query parameters and page
+/// cursor in the validator. On a cache miss returns [`VersionCheck::Fresh`]
+/// with the pool version and as-of date so the caller can stamp the 200
+/// response with the same validator; on a cache hit returns the 304 response.
+///
+/// Always issues one version statement, so the caller never issues a second
+/// one to stamp the 200 response.
+pub(super) async fn not_modified_with_params(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    request_headers: &HeaderMap,
+    params: &str,
+) -> Result<VersionCheck, ApiError> {
+    let (pool_version, as_of) = pool_version_and_as_of(state, claims).await?;
+    let etag = etag_with_params(pool_version, &as_of, params);
+    if !request_headers.contains_key(header::IF_NONE_MATCH) {
+        return Ok(VersionCheck::Fresh(pool_version, as_of));
+    }
+    if !crate::http_cache::matches_validator(request_headers, &etag) {
+        return Ok(VersionCheck::Fresh(pool_version, as_of));
+    }
+    let mut response = StatusCode::NOT_MODIFIED.into_response();
+    set_validator(response.headers_mut(), &etag)?;
+    Ok(VersionCheck::NotModified(response))
 }
 
 #[cfg(test)]
