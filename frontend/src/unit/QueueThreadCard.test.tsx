@@ -142,6 +142,7 @@ beforeEach(() => {
 afterEach(() => {
   const unhandled = transport.ledger.unhandled()
   transport.restore()
+  sessionStorage.removeItem('comic-pile:queue-focus-thread')
   expect(unhandled).toEqual([])
 })
 
@@ -196,8 +197,9 @@ describe('QueueThreadCard', () => {
     await user.click(screen.getByTestId('queue-thread-item'))
     expect(onCardClick).not.toHaveBeenCalled()
 
-    await user.click(screen.getByRole('button', { name: 'Open Test Thread' }).first())
-    await user.click(screen.getByRole('button', { name: 'Open Test Thread' }).last())
+    const openButtons = screen.getAllByRole('button', { name: 'Open Test Thread' })
+    await user.click(openButtons[0])
+    await user.click(openButtons[1])
 
     expect(onCardClick).toHaveBeenCalledTimes(2)
   })
