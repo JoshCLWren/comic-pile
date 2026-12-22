@@ -57,7 +57,8 @@ test('#7527: reduced motion keeps the die still and fades to the winner', async 
   } finally { release() }
   await response
   await page.clock.runFor(50)
-  expect(await observedTransition).toEqual([
+  const measured = await observedTransition
+  expect(measured).toEqual([
     { name: 'reduced-die-disappear', durationMs: 200, moving: 'none' },
     { name: 'reduced-die-appear', durationMs: 200, moving: 'none' },
   ])
@@ -66,5 +67,5 @@ test('#7527: reduced motion keeps the die still and fades to the winner', async 
   const result = page.getByTestId('roll-rate-stage')
   await expect(result).toHaveCSS('animation-name', 'reduced-die-appear')
   await expect(result).toHaveCSS('transform', 'none')
-  await info.attach('reduced-motion-result', { body: await page.screenshot(), contentType: 'image/png' })
+  await info.attach('reduced-motion-timing', { body: JSON.stringify({ viewport, idle, measured }), contentType: 'application/json' })
 })
