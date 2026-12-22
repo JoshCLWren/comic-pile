@@ -1607,6 +1607,24 @@ mod tests {
                 .get::<_, bool>(0),
             "a removed source Thread must not clear another live prerequisite"
         );
+        // Restore the removed source issue so the later next-unread
+        // assertions keep their original fixture shape.
+        let tx = first.transaction().await.unwrap();
+        persist(
+            &tx,
+            user,
+            102,
+            &IssueReadRateRequest {
+                status: Some("unread".into()),
+                rating: None,
+                issue_number_alias: None,
+                idempotency_key: "direct-issue-removed-source-restore-01".into(),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
         // A direct read of the live prerequisite clears the dependent flag; a
         // direct unread sets it again.
         let tx = first.transaction().await.unwrap();
