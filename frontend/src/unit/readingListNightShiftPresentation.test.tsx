@@ -403,6 +403,34 @@ it('shows imported titles without confusing same-name runs or changing personal 
   expect(readerCalls()).toHaveLength(0)
 })
 
+it('uses the sanitized fallback for path, custom-cbl: and tags-only catalog names', async () => {
+  const lists: CustomCBLListItem[] = [
+    {
+      id: 81, name: 'custom-cbl:42', catalog_name: 'custom-cbl:42', description: null, mode: 'strict',
+      issue_count: 1, active_count: 1, read_count: 0, updated_at: '',
+    },
+    {
+      id: 82, name: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl',
+      catalog_name: '/mnt/bigdata/CBL-ReadingLists/Alpha Flight.cbl', description: null,
+      mode: 'loose', issue_count: 1, active_count: 1, read_count: 0, updated_at: '',
+    },
+    {
+      id: 83, name: '[DC]', catalog_name: '[DC]', description: null, mode: 'loose',
+      issue_count: 1, active_count: 1, read_count: 0, updated_at: '',
+    },
+  ]
+  listResponder = () => ({ data: lists })
+  mount(<ReadingListIndexGallery />)
+
+  expect(await screen.findByRole('heading', { name: 'Custom Reading List' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Alpha Flight' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Reading List' })).toBeVisible()
+  expect(screen.queryByText(/custom-cbl:/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/\/mnt\//)).not.toBeInTheDocument()
+  expect(screen.queryByText('[DC]')).not.toBeInTheDocument()
+  expect(screen.queryByText('DC')).not.toBeInTheDocument()
+})
+
 it('carries the catalog title into the detail heading without rewriting a personal rename', () => {
   const raw = '[DC] [2021-2022] Supergirl_ Woman of Tomorrow by Tom King'
   mount(<ReadingListHero view={reader({ name: raw, catalog_name: raw })} cardsByIssue={new Map()} />)

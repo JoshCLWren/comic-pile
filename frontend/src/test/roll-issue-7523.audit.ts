@@ -1,0 +1,119 @@
+import { setTimeout as delayResponse } from 'node:timers/promises'
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from './fixtures'
+import { openRollPage } from './rollStageFixtures'
+
+const scene = {
+  canonical_creator_key: 'writer:7523', display_name: 'Stage Writer', average_rating: 4.5,
+  ratings_count: 6, credited_roles: ['writer'],
+  coverage: { status: 'complete', rated_issue_count: 6, unrated_attributed_issue_count: 0 },
+  issues: Array.from({ length: 6 }, (_, i) => ({
+    issue_id: 100 + i, issue_number: String(i + 1), thread_id: 42, thread_title: 'Wall comic',
+    effective_rating: 4.5, cover_url: `https://cover.example.test/7523/${i}.svg`,
+  })),
+}
+
+async function watchThrow(page: Page, trigger: Locator, measurement: string) {
+  // Sample the actual settled exhibit, not the backdrop, offscreen staging canvas or an empty wall.
+  await expect(trigger).toBeVisible()
+  await expect(trigger).toBeEnabled()
+  await trigger.click({ trial: true })
+  await trigger.evaluate((button, name) => {
+    button.addEventListener('click', () => {
+      const start = performance.now()
+      let frames = 0
+      let brokenFrames = 0
+      let firstVisibleAt: number | undefined
+      let lastVisibleAt: number | undefined
+      let firstCanvas: Element | null = null
+      const frame = () => {
+        const die = document.querySelector('#main-die-3d')
+        const result = document.querySelector('[data-testid="roll-rate-stage"]')
+        if (frames && result?.getBoundingClientRect().height && !result.hasAttribute('hidden')) {
+          performance.measure(name, {
+            start, end: performance.now(), detail: {
+              frames, brokenFrames, firstVisibleAt, lastVisibleAt,
+            },
+          })
+          return
+        }
+        if (die?.getBoundingClientRect().height) {
+          const now = performance.now() - start
+          firstVisibleAt ??= now
+          lastVisibleAt = now
+          frames += 1
+          const canvas = document.querySelector('[data-testid="creator-showcase-wall"] [data-testid="ambient-cover-canvas"]')
+          const image = canvas?.querySelector('img')
+          if (firstCanvas === null && canvas) firstCanvas = canvas
+          if (!canvas || canvas !== firstCanvas || !canvas.getBoundingClientRect().height
+            || canvas.getAttribute('data-art-ready') !== 'true'
+            || !image?.complete || !image.naturalWidth) brokenFrames += 1
+        }
+        requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    }, { once: true, capture: true })
+  }, measurement)
+  await trigger.click()
+  await expect.poll(() => page.evaluate(name => performance.getEntriesByName(name, 'measure').length, measurement), {
+    timeout: 20_000,
+  }).toBe(1)
+  const observation = await page.evaluate(name => {
+    const record = performance.getEntriesByType('measure').find(entry => entry.name === name)
+    if (!(record instanceof PerformanceMeasure)) throw new Error('missing throw observation')
+    return {
+      duration: record.duration,
+      frames: Number(record.detail.frames),
+      broken: Number(record.detail.brokenFrames),
+      sampledSpan: Number(record.detail.lastVisibleAt) - Number(record.detail.firstVisibleAt),
+    }
+  }, measurement)
+  expect(observation.duration).toBeGreaterThanOrEqual(2000)
+  // The delayed response alone cannot satisfy coverage: require visible samples
+  // across most of the throw, with headroom for frames missed on a busy runner.
+  expect(observation.frames, `${measurement}: painted sample count`).toBeGreaterThanOrEqual(10)
+  expect(observation.sampledSpan, `${measurement}: sampled throw span`)
+    .toBeGreaterThanOrEqual(observation.duration * 0.75)
+  expect(observation.broken, `${measurement}: blank or replaced committed art`).toBe(0)
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  test(`#7523 preserves the visible cover mosaic through both throws at ${viewport.width}px`, async ({ page }) => {
+    test.setTimeout(60_000)
+    await page.route('**/7523/*.svg', route => route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120"><rect width="80" height="120" fill="teal"/></svg>',
+    }))
+    let posts = 0
+    await page.route('**/api/v2/roll/offer', async route => {
+      if (route.request().method() === 'POST') {
+        posts += 1
+        await delayResponse(2000)
+      }
+      await route.fallback()
+    })
+    await openRollPage(page, viewport, { value: 6 }, {
+      showcase: { scenes: [scene], fallback: { issues: [] } },
+      offers: [
+        { threadId: 1, issueId: 10, title: 'First Wall Pick', issueNumber: '1', result: 1 },
+        { threadId: 2, issueId: 20, title: 'Second Wall Pick', issueNumber: '2', result: 2, snoozedCount: 1 },
+      ],
+      identityByIssue: {
+        10: { threadId: 1, title: 'First Wall Pick', comicVineIssueId: '752301' },
+        20: { threadId: 2, title: 'Second Wall Pick', comicVineIssueId: '752302' },
+      },
+    })
+    await expect(page.getByTestId('creator-showcase-wall').getByTestId('ambient-cover-canvas'))
+      .toHaveAttribute('data-art-ready', 'true')
+    await watchThrow(page, page.getByTestId('main-die-3d'), 'first-throw')
+    const header = page.getByTestId('comic-header-title')
+    const result = page.getByTestId('rating-view-top')
+    await expect(header).toContainText('First Wall Pick')
+    await expect(result).toContainText('COMICVINE #752301')
+    await watchThrow(page, page.getByTestId('reroll-offer'), 'reroll')
+    await expect(header).toContainText('Second Wall Pick')
+    await expect(result).toContainText('COMICVINE #752302')
+    await expect(result).not.toContainText('COMICVINE #752301')
+    expect(posts).toBe(2)
+  })
+}

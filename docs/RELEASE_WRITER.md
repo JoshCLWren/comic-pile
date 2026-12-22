@@ -75,6 +75,27 @@ a correct entry.
 No Vercel invocation or ComicPile HTTP API is needed to check/write releases.
 The public What's New read API continues to read the releases table.
 
+## Typed provenance (#7645)
+
+`releases.provenance_json` is normalized into a 1:1 `release_provenance` row
+plus child tables (`release_inspected_issue_numbers`, `release_scope_fences`,
+`release_contradicting_evidence`, `release_linked_issues`,
+`release_changed_files`, `release_internal_terms`). The Rust release API reads
+provenance only from the typed tables and, in the same transaction, still
+writes the legacy JSON column (dual write), so rolling the application back is
+safe. The additive migration backfills in one set-based pass, is idempotent on
+re-run, and raises instead of silently losing an object it cannot represent.
+
+The direct-Neon publisher used by this workflow is installed from the
+Rotisserie factory runtime, not this repository. It inserts into `releases`
+and sets only `provenance_json`. The `trg_releases_project_provenance` trigger
+copies each inserted or changed object into the typed tables, so a release
+from any writer reads back with its provenance. An object that does not fit
+the typed shape is stored as legacy JSON only. The trigger logs a WARNING and
+clears the stale typed projection.
+The legacy column and the dual write are removed by the drop issue
+(#7656-7662), never by this step.
+
 ## Secrets and scope
 
 The existing production migration configuration NEON_API_KEY (repository secret)
