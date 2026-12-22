@@ -18,6 +18,7 @@ import { useEffectiveTags } from '../../../hooks/useTags'
 import { RollResultDetails } from './RollResultDetails'
 
 interface ComicPillarProps {
+  offerDetails?: boolean
   activeRatingThread: RatingThread | null
   coverUrl?: string | null
   manual?: boolean
@@ -32,6 +33,7 @@ const METADATA_SEPARATOR = '\u00a0· '
 
 export function ComicPillar({
   activeRatingThread,
+  offerDetails = false,
   coverUrl,
   manual = false,
   onRefreshThread,
@@ -168,7 +170,7 @@ export function ComicPillar({
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(11rem,1fr)_minmax(10rem,1fr)] xl:grid-cols-[minmax(17rem,1fr)_minmax(10rem,1fr)] gap-4 items-start">
         {/* Cover rail */}
         <div className="flex-shrink-0 w-full lg:w-auto">
-          <ComicIdentity quietCreatorStatus showPrediction issueId={issueId} coverUrl={coverUrl} rollPending={rollPending} />
+          <ComicIdentity showCover={!offerDetails} quietCreatorStatus issueId={issueId} coverUrl={coverUrl} rollPending={rollPending} />
         </div>
 
         {/* Issue identity and details */}
@@ -190,7 +192,7 @@ export function ComicPillar({
                 )}
               </div>
             )}
-            <div className="flex flex-col gap-2">
+            {!offerDetails && <div className="flex flex-col gap-2">
               {rollResultLine ? (
                 <p
                   data-testid="comic-roll-result"
@@ -226,13 +228,13 @@ export function ComicPillar({
                   </span>
                 ))}
               </p>}
-            </div>
+            </div>}
           </div>
 
           <RollResultDetails
             view={resultView}
-            reason={activeRatingThread?.explanation ?? resultView?.reason ?? null}
-            showMetadata={metadata == null}
+            reason={offerDetails ? null : activeRatingThread?.explanation ?? resultView?.reason ?? null}
+            showMetadata={!offerDetails && metadata == null}
             showTags={effectiveTags.data == null}
           />
 
@@ -284,6 +286,7 @@ export function ComicPillar({
                 title="Characters & teams"
                 grouped
                 removal="editor"
+                tagInsights
               />
             </div>
           )}

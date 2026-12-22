@@ -114,7 +114,7 @@ for (const viewport of VIEWPORTS) {
     const credits = page.getByTestId('roll-result-credits')
     await expect(credits).toContainText('Fiona Staples')
     await expect(credits).toContainText('Brian K. Vaughan')
-    await expect(credits).toContainText(RESULT_VIEW.cover_date)
+    await expect(credits.locator('time')).toHaveAttribute('datetime', RESULT_VIEW.cover_date)
     const tags = page.getByTestId('roll-result-tags')
     for (const tag of ['Alana', 'The Will', 'space opera']) await expect(tags).toContainText(tag)
     const cover = page.locator(`img[src="${FIXTURE_COVER_URL}"]`).first()
@@ -128,6 +128,8 @@ for (const viewport of VIEWPORTS) {
     expect(reasonBox?.width ?? 0).toBeGreaterThan(0)
     expect((reasonBox?.x ?? 0) + (reasonBox?.width ?? 0)).toBeLessThanOrEqual(viewport.width + 1)
     // The rating control is usable while every other read still hangs.
+    await expect(page.locator('#rating-input')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Read it' }).click()
     await expect(page.locator('#rating-input')).toBeEnabled()
 
     const raw = await page.evaluate(() => JSON.stringify(window.__roll7511))

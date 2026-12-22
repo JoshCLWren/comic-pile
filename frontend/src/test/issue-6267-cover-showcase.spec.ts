@@ -290,7 +290,7 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     await expect(wall).toBeVisible()
     await expect(wall.getByTestId('ambient-cover-canvas')).toBeVisible()
 
-    await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
     await expect(wall).toBeHidden()
   })
 

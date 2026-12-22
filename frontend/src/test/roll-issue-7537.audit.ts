@@ -42,7 +42,7 @@ test.describe('Ready stage creator attribution (#7537)', () => {
       await expect(page.locator('#main-die-3d')).toHaveAttribute('aria-busy', 'true')
       await expect(artwork).toBeVisible()
       await expect(credit).toBeVisible()
-      await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+      await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
       // A slow Playwright assertion is not proof that the offer was delayed.
       // Measure the actual in-page resource between request start and response end.
       const durations = await page.evaluate(() => {
