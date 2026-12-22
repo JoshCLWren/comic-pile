@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsPage from '../pages/SettingsPage'
+import { queryClient } from '../query/queryClient'
+import { rollKeys } from '../query/rollKeys'
 import { AuthProvider } from '../App'
 import { APPEARANCE_STORAGE_KEY, initializeAppearance } from '../appearance'
 import { clearAccessToken, setAccessToken } from '../services/api'
@@ -31,9 +33,14 @@ beforeEach(() => {
   logoutResponder = () => ({ data: {} })
   localStorage.clear()
   setAccessToken('test-token')
+  let specialFaces = false
   const handlers: HandlerMap = {
-    'GET /api/v2/users/me/preferences': () => ({ data: { user_id: 1, liked_threshold: 4 } }),
-    'PATCH /api/v2/users/me/preferences': () => ({ data: { user_id: 1, liked_threshold: 3 } }),
+    'GET /api/v2/users/me/preferences': () => ({ data: { user_id: 1, liked_threshold: 4, special_faces_enabled: specialFaces } }),
+    'PATCH /api/v2/users/me/preferences': (request) => {
+      if (request.body === '{"special_faces_enabled":true}') specialFaces = true
+      if (request.body === '{"special_faces_enabled":false}') specialFaces = false
+      return { data: { user_id: 1, liked_threshold: 3, special_faces_enabled: specialFaces } }
+    },
     'GET /api/v2/auth/me': () => servedUser
       ? { data: servedUser }
       : { status: 401, data: { detail: 'unauthenticated' } },
@@ -84,6 +91,24 @@ describe('SettingsPage', () => {
     expect(transport.ledger.requests()).toContainEqual(expect.objectContaining({
       method: 'PATCH', path: '/api/v2/users/me/preferences', body: '{"liked_threshold":3}',
     }))
+  })
+
+  it('saves only the reader’s special-face setting and makes the next die and face plan reload', async () => {
+    queryClient.setQueryData(rollKeys.dieState(), { die: 6 })
+    queryClient.setQueryData(rollKeys.eligibleIssueIdsAll(), { issue_ids: [10] })
+    render(<MemoryRouter><AuthProvider><SettingsPage /></AuthProvider></MemoryRouter>)
+    const toggle = await screen.findByRole('checkbox', { name: 'Special dice faces' })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    expect(toggle).not.toBeChecked()
+    const user = userEvent.setup()
+    await user.click(toggle)
+    await waitFor(() => expect(toggle).toBeChecked())
+    expect(queryClient.getQueryState(rollKeys.dieState())?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(rollKeys.eligibleIssueIdsAll())?.isInvalidated).toBe(true)
+    await user.click(toggle)
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    expect(transport.ledger.requests().filter(r => r.method === 'PATCH').map(r => r.body))
+      .toEqual(['{"special_faces_enabled":true}', '{"special_faces_enabled":false}'])
   })
 
   it('persists an explicit appearance choice and applies it immediately', async () => {
