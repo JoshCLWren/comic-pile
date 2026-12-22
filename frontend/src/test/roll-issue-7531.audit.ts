@@ -43,7 +43,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     }
 
     await page.getByTestId('main-die-3d').click()
-    await expect(page.getByTestId('save-and-continue')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
     expect(offers).toEqual([{ thread_id: 3, result: 3 }])
     await expect(page.getByText(/enjoy the next adventure|read more comics\.|your collection\. new discoveries\. greater stories\./i)).toHaveCount(0)
     await expect(page.locator('a[href="/demo"]')).toHaveCount(0)

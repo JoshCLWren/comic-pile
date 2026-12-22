@@ -59,6 +59,7 @@ export interface RollStageOfferFixture {
   totalIssues?: number
   issuesRemaining?: number
   queuePosition?: number
+  snoozedThreadId?: number
   snoozedCount?: number
   explanation?: string | null
   resultView?: unknown
@@ -180,6 +181,7 @@ export async function installFixtures(
         die_size: offer.dieSize ?? selectedDie.value,
         offset: 0,
         snoozed_count: offer.snoozedCount ?? 0,
+        snoozed_thread_id: offer.snoozedThreadId ?? null,
         issue_id: offer.issueId,
         issue_number: offer.issueNumber,
         next_issue_id: null,

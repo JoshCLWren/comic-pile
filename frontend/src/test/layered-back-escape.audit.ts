@@ -14,16 +14,38 @@ async function openCandidatesAndSheet(page: Page) {
   await expect(page.getByTestId('roll-candidate-actions-modal')).toBeVisible()
 }
 
+async function openRollWithQueueBehind(page: Page, viewport: { width: number; height: number }) {
+  await openRollPage(page, { width: viewport.width, height: viewport.height })
+  // Leave a real same-origin entry behind Roll so Back leaving Roll lands on
+  // the Queue route instead of the initial about:blank document.
+  await page.getByRole('link', { name: 'Queue page' }).first().click()
+  await expect(page).toHaveURL('/queue')
+  await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Roll page' }).first().click()
+  await expect(page).toHaveURL('/')
+  await expect(page.getByTestId('roll-stage')).toBeVisible()
+}
+
 for (const viewport of VIEWPORTS) {
   test(`Roll layers close one step at a time with Back and Forward at ${viewport.name}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await openRollPage(page, { width: viewport.width, height: viewport.height })
 
-    // Measure only navigations caused by layer changes, not the initial load.
-    let frameNavigations = 0
-    page.on('framenavigated', () => {
-      frameNavigations++
+    // Playwright's framenavigated also fires for same-document history entries,
+    // so measure only full document loads: main-frame navigation requests plus
+    // an audit slot that a reload would clear. Both start after the initial load.
+    let documentLoads = 0
+    page.on('request', (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        documentLoads++
+      }
     })
+    const documentMarker = `roll-layer-audit-${viewport.name}`
+    await page.evaluate((marker) => {
+      // SAFETY: audit-only window slot used to detect a full document reload.
+      const auditWindow = window as Window & { __rollLayerAuditMarker?: string }
+      auditWindow.__rollLayerAuditMarker = marker
+    }, documentMarker)
 
     const candidatesTrigger = page.getByTestId('roll-candidates-trigger')
     const candidatesDialog = page.getByTestId('roll-candidates-dialog')
@@ -66,9 +88,11 @@ for (const viewport of VIEWPORTS) {
     await expect(page).toHaveURL('/')
 
     // Tapping outside the sheet closes only the sheet, and Back then closes
-    // the drawer with no dead press.
+    // the drawer with no dead press. The corner sits in the sheet backdrop's
+    // outer margin outside the panel at both viewports.
     await openCandidatesAndSheet(page)
-    await page.click('body', { position: { x: viewport.width / 4, y: viewport.height / 4 } })
+    await expect(sheet).toBeVisible()
+    await page.mouse.click(4, 4)
     await expect(sheet).toHaveCount(0)
     await expect(candidatesDialog).toBeVisible()
     await page.goBack()
@@ -84,13 +108,19 @@ for (const viewport of VIEWPORTS) {
     await expect(candidatesDialog).toHaveCount(0)
     await expect(page).toHaveURL('/')
 
-    // No layer change may reload the page: no full-frame navigation may fire.
-    expect(frameNavigations).toBe(0)
+    // No layer change may reload the page: no document request or reload marker
+    // change may occur after the initial load.
+    expect(documentLoads).toBe(0)
+    expect(await page.evaluate(() => {
+      // SAFETY: reads the audit-only window slot set before the layer sequence.
+      const auditWindow = window as Window & { __rollLayerAuditMarker?: string }
+      return auditWindow.__rollLayerAuditMarker
+    })).toBe(documentMarker)
   })
 
   test(`Escape then Back has no dead press and Back after the reader leaves Roll at ${viewport.name}`, async ({ page }) => {
     await page.setViewportSize(viewport)
-    await openRollPage(page, { width: viewport.width, height: viewport.height })
+    await openRollWithQueueBehind(page, viewport)
 
     const candidatesDialog = page.getByTestId('roll-candidates-dialog')
     const sheet = page.getByTestId('roll-candidate-actions-modal')
@@ -114,7 +144,7 @@ for (const viewport of VIEWPORTS) {
     // Opening the reader clears the drawer and sheet, and Back closes only the
     // reader. The next Back leaves Roll instead of consuming their stale entries.
     await openCandidatesAndSheet(page)
-    await sheet.getByRole('button', { name: 'Read in the reader' }).first().click()
+    await sheet.getByRole('button', { name: 'Read now', exact: true }).click()
     await expect(reader).toBeVisible()
     await expect(candidatesDialog).toHaveCount(0)
     await expect(sheet).toHaveCount(0)
@@ -141,9 +171,30 @@ for (const viewport of VIEWPORTS) {
   test(`Edit from the candidate sheet stays on the thread and Back returns to Roll at ${viewport.name}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await openRollPage(page, { width: viewport.width, height: viewport.height })
+    // The short sheet defers Edit Series behind More; answer the optional
+    // detail reads it opens with deterministic fixtures.
+    await page.route('**/api/v2/issues/10/comicvine*', (route) => route.fulfill({
+      json: {
+        comicvine_issue_id: '10',
+        series_id: 1,
+        series_name: 'Stage Comic 1',
+        issue_number: '1',
+        name: 'Stage Comic 1',
+        story_arcs: [],
+        creators: [],
+      },
+    }))
+    await page.route('**/api/v2/creators/summaries*', (route) => route.fulfill({
+      json: { summaries: {}, coverage: null },
+    }))
+    await page.route('**/api/v2/issues/10/affinity*', (route) => route.fulfill({
+      json: { issue_id: 10, status: 'insufficient_history', estimate: null, contributions: [] },
+    }))
 
     await openCandidatesAndSheet(page)
-    await page.getByTestId('roll-candidate-actions-modal').getByRole('button', { name: 'Edit Series' }).click()
+    const sheet = page.getByTestId('roll-candidate-actions-modal')
+    await sheet.getByRole('button', { name: 'More', exact: true }).click()
+    await sheet.getByRole('button', { name: 'Edit Series' }).click()
 
     // Closing the sheet consumes its history entry before the route change, so
     // the reader stays on the edit page instead of being bounced back to Roll.

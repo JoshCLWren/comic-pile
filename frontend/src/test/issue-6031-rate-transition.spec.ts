@@ -80,7 +80,7 @@ test.describe('Die-face to Rate transition (#6031)', () => {
 
     await expect(page.locator('.roll-rate-stage')).toBeVisible({ timeout: 15000 })
     await expect(page.locator('.roll-rate-stage')).toBeVisible()
-    await expect(page.locator('#rating-input')).toBeVisible()
+    await expect(page.getByTestId('read-offer')).toBeVisible()
     await expect(page.getByTestId('roll-workspace')).toHaveAttribute(
       'data-roll-transition-stage',
       'rating',
@@ -183,7 +183,7 @@ test.describe('Die-face to Rate transition (#6031)', () => {
     await expect(page.getByTestId('roll-cover-flight')).toHaveCount(0)
     await expect(page.getByTestId('roll-rate-art')).toBeVisible()
     await expect(page.getByTestId('roll-rate-warm-cover')).toHaveCount(0)
-    await expect(page.locator('#rating-input')).toBeVisible()
+    await expect(page.getByTestId('read-offer')).toBeVisible()
     expect(offers).toHaveLength(1)
   })
 
