@@ -9,7 +9,6 @@
 //! snapshot uses, the browser's snooze set and the build. A matching
 //! `If-None-Match` therefore answers 304 after one small statement, and the
 //! eligibility statement never runs.
-use super::RollEligibleIssueIdsResponse;
 use crate::{
     auth::{validate_folded_auth, FoldedAuthRow, VerifiedAccessClaims, FOLDED_AUTH_CTES},
     db, ApiError, AppState,
