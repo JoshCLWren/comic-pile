@@ -84,10 +84,7 @@ async fn a_confirmed_repair_loads_the_snapshot_once() {
     assert_eq!(preview.status, StatusCode::OK, "{}", preview.body);
     assert_eq!(preview.body["status_before"], "cycle");
     assert_eq!(preview.body["status_after"], "ok");
-    assert_eq!(
-        preview.snapshot.loads, 1,
-        "a preview reads the graph once"
-    );
+    assert_eq!(preview.snapshot.loads, 1, "a preview reads the graph once");
 
     let confirmed = library.send(request(true)).await;
     assert_eq!(confirmed.status, StatusCode::OK, "{}", confirmed.body);
