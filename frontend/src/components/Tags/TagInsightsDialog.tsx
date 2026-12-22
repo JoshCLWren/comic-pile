@@ -6,14 +6,21 @@ import type { Tag, TagInsightsComic } from '../../services/api-tags'
 /** Comics per page in the insights list. The API caps a page at 200. */
 export const TAG_INSIGHTS_PAGE_SIZE = 50
 
-const SOURCE_LABELS: Record<string, string> = {
-  Issue: 'direct',
-  Thread: 'from series',
-  ReadingList: 'from reading list',
+function sourceLabel(source: string): string {
+  switch (source) {
+    case 'Issue':
+      return 'direct'
+    case 'Thread':
+      return 'from series'
+    case 'ReadingList':
+      return 'from reading list'
+    default:
+      return source
+  }
 }
 
 function sourceText(sources: string[]): string {
-  const labels = sources.map((source) => SOURCE_LABELS[source] ?? source)
+  const labels = sources.map(sourceLabel)
   return labels.length > 0 ? labels.join(' · ') : 'direct'
 }
 
@@ -25,19 +32,24 @@ function formatComicRating(value: number | null): string {
   return value == null ? 'Not rated' : `${value.toFixed(1)} / 5`
 }
 
-function assignmentText(byType: Record<string, number>): string {
-  const nouns: Record<string, [string, string]> = {
-    Issue: ['issue', 'issues'],
-    Thread: ['series', 'series'],
-    ReadingList: ['reading list', 'reading lists'],
+function targetNoun(type: string, count: number): string {
+  switch (type) {
+    case 'Issue':
+      return count === 1 ? 'issue' : 'issues'
+    case 'Thread':
+      return 'series'
+    case 'ReadingList':
+      return count === 1 ? 'reading list' : 'reading lists'
+    default:
+      return type.toLowerCase()
   }
+}
+
+function assignmentText(byType: Record<string, number>): string {
   const entries = Object.entries(byType).filter(([, count]) => count > 0)
   if (entries.length === 0) return 'not assigned anywhere yet'
   return entries
-    .map(([type, count]) => {
-      const [one, many] = nouns[type] ?? [type.toLowerCase(), type.toLowerCase()]
-      return `${count} ${count === 1 ? one : many}`
-    })
+    .map(([type, count]) => `${count} ${targetNoun(type, count)}`)
     .join(', ')
 }
 
