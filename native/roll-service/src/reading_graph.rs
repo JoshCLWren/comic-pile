@@ -755,30 +755,37 @@ pub async fn reading_graph(
         pool_version::Conditional::NotModified(response) => return Ok(response),
         pool_version::Conditional::Proceed(etag) => etag,
     };
-    let diagnostics = option_inputs::load_frontier_diagnostics(&state, user).await?;
-    let body = if !diagnostics.inputs.unresolved.is_empty() {
-        invalid_response(&diagnostics.inputs)
-    } else {
-        let validated = option_inputs::validated_contained(diagnostics.inputs)?;
-        let response = project(
-            validated.inputs(),
-            &validated,
-            Some(&diagnostics.legacy_evidence),
-        );
-        if response.status != ReadingGraphStatus::Ok {
-            tracing::warn!(
-                user_id = user.id(),
-                status = response.status.as_str(),
-                cycle_count = response.cycles.len(),
-                affected_lists = response.affected_lists.len(),
-                affected_threads = response.affected_threads.len(),
-                unresolved_reference_count = response.unresolved_reference_count,
-                "reading_graph reports recoverable problem"
-            );
-        }
-        response
-    };
+    let body = load_graph(&state, user).await?;
     pool_version::ok_response(body, &etag)
+}
+
+/// Load and project the graph answer. Kept separate from the conditional HTTP
+/// boundary so focused tests can exercise the typed response directly.
+async fn load_graph(
+    state: &AppState,
+    user: AuthenticatedUser,
+) -> Result<ReadingGraphResponse, crate::ApiError> {
+    let diagnostics = option_inputs::load_frontier_diagnostics(state, user).await?;
+    if !diagnostics.inputs.unresolved.is_empty() {
+        return Ok(invalid_response(&diagnostics.inputs));
+    }
+    let validated = option_inputs::validated_contained(diagnostics.inputs)?;
+    let response = project(
+        validated.inputs(),
+        &validated,
+        Some(&diagnostics.legacy_evidence),
+    );
+    if response.status != ReadingGraphStatus::Ok {
+        tracing::warn!(
+            status = response.status.as_str(),
+            cycle_count = response.cycles.len(),
+            affected_lists = response.affected_lists.len(),
+            affected_threads = response.affected_threads.len(),
+            unresolved_reference_count = response.unresolved_reference_count,
+            "reading_graph reports recoverable problem"
+        );
+    }
+    Ok(response)
 }
 
 fn remove_from_inputs(
