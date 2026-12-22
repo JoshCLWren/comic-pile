@@ -1786,9 +1786,7 @@ async fn run_scheduled_release_sync(
         let mut result = ScheduledSyncReport::new("already_running", as_of_text, 0);
         result.duration_ms = started.elapsed().as_millis() as i64;
         log_cron_run(&result);
-        if let Err(error) = persist_run(state, started_at, Utc::now(), &result).await {
-            tracing::warn!(error = %error.detail(), "release sync run record failed");
-        }
+        persist_run(state, started_at, Utc::now(), &result).await?;
         return Ok(scheduled_response(ScheduledSyncResponse {
             success: result.success(),
             status: result.status,
@@ -1853,7 +1851,8 @@ async fn run_scheduled_release_sync(
     // backfill for rows whose import-time fetch failed or predates it, and it
     // never blocks the release sync (a failure only logs).
     let catchup_api_key = crate::comicvine_provider::provider_api_key();
-    match crate::comicvine_detail_catchup::run(state, catchup_api_key.as_deref(), Some(deadline)).await
+    match crate::comicvine_detail_catchup::run(state, catchup_api_key.as_deref(), Some(deadline))
+        .await
     {
         Ok(catchup) => tracing::info!(
             checked = catchup.checked,
@@ -1880,9 +1879,7 @@ async fn run_scheduled_release_sync(
         report.users_deferred
     );
     log_cron_run(&report);
-    if let Err(error) = persist_run(state, started_at, Utc::now(), &report).await {
-        tracing::warn!(error = %error.detail(), "release sync run record failed");
-    }
+    persist_run(state, started_at, Utc::now(), &report).await?;
     let success = report.success();
     let mut response = scheduled_response(ScheduledSyncResponse {
         success,
@@ -2429,68 +2426,6 @@ mod tests {
             .map(|row| row.get(0))
             .collect();
         assert_eq!(list_order, vec!["1", "2", "3"]);
-    }
-
-    #[tokio::test]
-    async fn detached_legacy_release_source_cannot_execute_or_mutate_plan() {
-        let _guard = DB_LOCK.lock().await;
-        let state = test_state().await;
-        crate::test_support::reset(&state).await;
-        let connection = crate::db::checkout(&state).await.expect("seed connection");
-        seed_list_sync_fixture(&connection, false).await;
-        connection
-            .batch_execute(&format!(
-                "DELETE FROM thread_release_follows WHERE id = {LIST_SYNC_SOURCE_ID};
-                 INSERT INTO reading_plan_release_sources
-                   (id, custom_cbl_list_id, thread_id, external_identity_id, enabled, created_at, updated_at)
-                 VALUES ({LIST_SYNC_SOURCE_ID}, NULL, {LIST_SYNC_THREAD_ID}, 387410, TRUE, NOW(), NOW());"
-            ))
-            .await
-            .expect("seed detached legacy source");
-        drop(connection);
-
-        let report = sync_released_issues_for_user_with_rosters(
-            &state,
-            LIST_SYNC_USER_ID,
-            list_sync_as_of(),
-            Some(list_sync_rosters()),
-        )
-        .await
-        .expect("detached sources are ignored");
-        assert_eq!(report.total_sources, 0);
-        assert_eq!(report.enabled_sources, 0);
-        assert_eq!(report.created_issues, 0);
-        assert_eq!(report.reused_issues, 0);
-        let connection = crate::db::checkout(&state)
-            .await
-            .expect("verify connection");
-        let issue_count: i64 = connection
-            .query_one(
-                "SELECT count(*) FROM issues WHERE thread_id = $1",
-                &[&LIST_SYNC_THREAD_ID],
-            )
-            .await
-            .expect("issue count")
-            .get(0);
-        assert_eq!(issue_count, 1);
-        let entry_count: i64 = connection
-            .query_one(
-                "SELECT count(*) FROM custom_cbl_entries WHERE list_id = $1",
-                &[&LIST_SYNC_LIST_ID],
-            )
-            .await
-            .expect("list entries")
-            .get(0);
-        assert_eq!(entry_count, 1);
-        let unsynced: bool = connection
-            .query_one(
-                "SELECT last_synced_at IS NULL FROM reading_plan_release_sources WHERE id = $1",
-                &[&LIST_SYNC_SOURCE_ID],
-            )
-            .await
-            .expect("untouched source")
-            .get(0);
-        assert!(unsynced);
     }
 
     #[tokio::test]

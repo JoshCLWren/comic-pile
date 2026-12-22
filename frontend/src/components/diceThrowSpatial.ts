@@ -1,4 +1,3 @@
-import { clampHeroCameraDistance } from './diceGeometryPrimitives'
 import type { DiceLaunchContext } from './diceTypes'
 import { SPIN_DURATION_MS } from './diceMotion'
 import { resolveThrowSeed, type RotationVector } from './diceThrowMotion'
@@ -41,7 +40,7 @@ const ZERO_VECTOR: RotationVector = { x: 0, y: 0, z: 0 }
 const FOV_DEGREES = 50
 const VIEW_FIT = 0.98
 /** Fraction of the half view height a vertex may use, per unit of camera distance. */
-export const THROW_VIEW_LIMIT = VIEW_FIT * Math.tan((FOV_DEGREES * Math.PI) / 360)
+export const throwViewLimit = (fov: number) => VIEW_FIT * Math.tan((fov * Math.PI) / 360)
 export const THROW_CONTACT_PROGRESS = 0.42
 export const THROW_REBOUND_PROGRESS = 0.7
 
@@ -119,13 +118,13 @@ export function computeThrowSpatialBounds(
   aspect = 1,
   fovDegrees = FOV_DEGREES,
 ): ThrowSpatialBounds {
-  const distance = clampHeroCameraDistance(cameraDistance)
+  const distance = cameraDistance
   const radius = Number.isFinite(geometryRadius) && geometryRadius > 0 ? geometryRadius : 1
   const safeAspect = Number.isFinite(aspect) ? Math.max(0.5, Math.min(2.5, aspect)) : 1
-  const tanHalf = Math.tan((fovDegrees * Math.PI) / 360)
-  const restRoom = Math.max(0, VIEW_FIT * tanHalf * distance - radius)
+  const limit = throwViewLimit(fovDegrees)
+  const restRoom = Math.max(0, limit * distance - radius)
   const roomAt = (z: number) =>
-    VIEW_FIT * tanHalf * (distance - z) - (radius * distance) / Math.max(1e-6, distance - z)
+    limit * (distance - z) - (radius * distance) / Math.max(1e-6, distance - z)
   const targetNearRoom = Math.max(0.02 * radius, restRoom * 0.65)
   let zNear = 0
   let low = 0

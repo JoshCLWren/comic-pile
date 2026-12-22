@@ -173,7 +173,7 @@ test('clicking the die rolls over the kept backdrop and the rating result drops 
   await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {
     timeout: 15000,
   })
-  await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
   // The rating composition owns the workspace, so the stage is gone by then.
   await expect(backdrop).toHaveCount(0)
 })

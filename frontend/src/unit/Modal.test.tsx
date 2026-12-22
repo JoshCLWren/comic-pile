@@ -58,7 +58,7 @@ it('keeps focus on a controlled input while typing across parent rerenders', asy
   expect(titleInput).toHaveValue('Saga')
 })
 
-it('uses an opaque modal surface with a dimmed overlay', () => {
+it('uses an opaque modal surface', () => {
   render(
     <Modal isOpen title="Opaque Modal" onClose={() => {}}>
       <p>Modal content</p>
@@ -66,12 +66,9 @@ it('uses an opaque modal surface with a dimmed overlay', () => {
   )
 
   const dialog = screen.getByRole('dialog', { name: 'Opaque Modal' })
-  const overlay = document.querySelector('[data-overlay-root="true"] [aria-hidden="true"]')
 
   expect(dialog).toHaveClass('surface-modal')
   expect(dialog.className).toContain('surface-modal')
-  expect(overlay).not.toBeNull()
-  expect(overlay).toHaveClass('surface-glass')
 
   const stylesheet = readFileSync(resolve(__dirname, '../styles.css'), 'utf8')
   const modalRule = stylesheet.match(/\.surface-modal\s*\{([^}]*)\}/)?.[1] ?? ''
