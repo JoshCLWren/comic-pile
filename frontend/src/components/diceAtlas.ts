@@ -10,7 +10,7 @@ type ResolvedDiceConfig = DiceRenderGlobalConfig
  * unpainted margin outside each face inset is the canonical edge material
  * sampled by the d2 rim.
  */
-export function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig) {
+export function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDiceConfig, hero = false) {
   const {
     tileSize,
     uvInset,
@@ -38,7 +38,7 @@ export function createTextureAtlas(maxNumber: number, renderConfig: ResolvedDice
   // margin even if a custom render config asks for no UV inset.
   const faceInset = Math.max(uvInset, 0.01)
 
-  const surface = buildDieSurface(maxNumber, { ...renderConfig, cols, rows, uvInset: faceInset })
+  const surface = buildDieSurface(maxNumber, { ...renderConfig, cols, rows, uvInset: faceInset }, hero)
   canvas.width = tileSize * cols;
   canvas.height = tileSize * rows;
   const ctx = canvas.getContext('2d')
