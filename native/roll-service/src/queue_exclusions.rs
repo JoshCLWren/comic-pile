@@ -7,7 +7,7 @@
 //! queue (status `excluded`, queue_position 0) exactly like the per-thread
 //! exclude path.
 
-use crate::{auth::AuthenticatedUser, db, queue, ApiError, AppState};
+use crate::{auth::AuthenticatedUser, db, issue_service, queue, ApiError, AppState};
 use axum::{
     extract::{Path, State},
     Json,
@@ -91,8 +91,8 @@ pub(crate) async fn renormalize_active_queue(
 /// Caller must hold the per-reader queue advisory lock. Every requested id is
 /// locked and validated before the set-based write, so a missing/foreign id is
 /// indistinguishable from another missing id and no row is mutated on failure.
-/// Exclusion deliberately does not touch `is_blocked`: it is distinct from
-/// prerequisite blocking.
+/// The caller refreshes `threads.is_blocked` from the canonical evaluator after
+/// this write: a removed series no longer contributes blocking (#7755).
 async fn exclude_manual_locked(
     transaction: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
@@ -296,6 +296,12 @@ pub async fn bulk_exclude(
     if manual {
         let excluded_thread_ids =
             exclude_manual_locked(&transaction, user.id(), &thread_ids).await?;
+        if !excluded_thread_ids.is_empty() {
+            // Removing a series from the queue releases what it blocked, so
+            // the denormalized flag is refreshed from the canonical evaluator
+            // in the same transaction (#7755).
+            issue_service::refresh_blocked_threads(&transaction, user.id()).await?;
+        }
         transaction.commit().await.map_err(db::query_error)?;
         return Ok(Json(BulkQueueExclusionResponse {
             group: None,
@@ -353,6 +359,9 @@ pub async fn bulk_exclude(
         .map_err(db::query_error)?;
 
     renormalize_active_queue(&transaction, user.id()).await?;
+    // A container bulk removal changes queue membership too: refresh the
+    // derived blocked flags from the canonical evaluator before commit (#7755).
+    issue_service::refresh_blocked_threads(&transaction, user.id()).await?;
     transaction.commit().await.map_err(db::query_error)?;
 
     Ok(Json(BulkQueueExclusionResponse {
@@ -398,6 +407,9 @@ async fn restore_ids(
     }
 
     let restored = restore_locked_excluded_ids(&transaction, user_id, &excluded_ids).await?;
+    // Restoring a series brings its original blocking back, so recompute the
+    // denormalized flags in the same transaction (#7755).
+    issue_service::refresh_blocked_threads(&transaction, user_id).await?;
     transaction.commit().await.map_err(db::query_error)?;
     Ok(restored)
 }
@@ -542,6 +554,7 @@ pub async fn restore_group(
 
     let restored_thread_ids =
         restore_locked_excluded_ids(&transaction, user.id(), &thread_ids).await?;
+    issue_service::refresh_blocked_threads(&transaction, user.id()).await?;
     transaction.commit().await.map_err(db::query_error)?;
     Ok(Json(BulkQueueRestoreResponse {
         restored_thread_ids,
