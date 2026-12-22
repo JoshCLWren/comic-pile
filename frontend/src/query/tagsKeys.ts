@@ -12,6 +12,12 @@ export const tagsKeys = {
   detail: (tagId: number) => ['tags', 'detail', tagId] as const,
   usage: (tagId: number) => ['tags', 'usage', tagId] as const,
   /**
+   * Tag metadata view page. It sits under the `tags` prefix so assignment
+   * mutations refresh an open insights dialog with every other tag read.
+   */
+  insights: (tagId: number, limit: number, offset: number) =>
+    ['tags', 'insights', tagId, limit, offset] as const,
+  /**
    * Canonical effective-tags key per target. Effective tags union direct
    * assignments with every inherited parent path (issue #3031); the key is
    * stable per target so assignment mutations can invalidate precisely.
