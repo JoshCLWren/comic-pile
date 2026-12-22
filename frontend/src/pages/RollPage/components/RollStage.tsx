@@ -64,11 +64,18 @@ export function RollStage({
   const [candidatesOpen, setCandidatesOpen] = useState(false)
 
   const measure = useCallback(() => {
+    // The rating workspace hides the pool with display: none. A zero
+    // measurement there is not a real stage resize: publishing it would
+    // unmount the committed wall while the stage itself stays mounted.
     const node = stageRef.current
-    if (node == null) return
+    if (node == null || isRatingView) return
+    // A hidden stage reports 0x0. A stale ResizeObserver callback can run
+    // while the rating workspace hides the stage; ignore that zero so the
+    // measured stage and its committed wall survive to the next reveal.
+    if (node.clientWidth === 0 && node.clientHeight === 0) return
     setStageBox({ width: node.clientWidth, height: node.clientHeight })
     setSize(computeHeroDieSize(node.clientWidth, node.clientHeight))
-  }, [])
+  }, [isRatingView])
 
   useEffect(() => {
     measure()
@@ -81,8 +88,8 @@ export function RollStage({
 
   // The stage can settle before the observer reports a size (or never report
   // one in jsdom); measuring on every pool change keeps a real die visible.
-  // #7247: measure on every pool change in a layout effect so a remount
-  // (a cancel returns to the idle board) paints with the real hero size.
+  // #7247: measure in a layout effect when the visible pool changes,
+  // including when reroll reveals the stage again, before the next paint.
   useLayoutEffect(() => {
     measure()
   }, [pool.length, measure])
