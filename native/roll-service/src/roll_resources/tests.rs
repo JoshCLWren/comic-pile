@@ -418,12 +418,12 @@ async fn empty_library_reports_no_series_at_eligible_ids() {
     };
     let token = fixture.token("reader-empty", "reader-empty-jti", STORED_EPOCH);
 
-    let issued = eligible_statements_issued();
+    let issued = ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
     let (status, eligible) = fixture
         .get("/api/v2/roll/eligible-issue-ids", Some(&token))
         .await;
     assert_eq!(
-        eligible_statements_issued() - issued,
+        ELIGIBLE_STATEMENTS_ISSUED.load(Ordering::Relaxed) - issued,
         1,
         "graph health must ride the one eligible statement, not a second read"
     );

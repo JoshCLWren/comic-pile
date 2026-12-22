@@ -1,2 +1,2 @@
 frontend/src/unit/ComicIdentity.test.tsx
-1566
+1582

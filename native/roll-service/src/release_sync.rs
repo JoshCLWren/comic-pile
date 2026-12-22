@@ -1786,7 +1786,9 @@ async fn run_scheduled_release_sync(
         let mut result = ScheduledSyncReport::new("already_running", as_of_text, 0);
         result.duration_ms = started.elapsed().as_millis() as i64;
         log_cron_run(&result);
-        persist_run(state, started_at, Utc::now(), &result).await?;
+        if let Err(error) = persist_run(state, started_at, Utc::now(), &result).await {
+            tracing::warn!(error = %error.detail(), "release sync run record failed");
+        }
         return Ok(scheduled_response(ScheduledSyncResponse {
             success: result.success(),
             status: result.status,
@@ -1878,7 +1880,9 @@ async fn run_scheduled_release_sync(
         report.users_deferred
     );
     log_cron_run(&report);
-    persist_run(state, started_at, Utc::now(), &report).await?;
+    if let Err(error) = persist_run(state, started_at, Utc::now(), &report).await {
+        tracing::warn!(error = %error.detail(), "release sync run record failed");
+    }
     let success = report.success();
     let mut response = scheduled_response(ScheduledSyncResponse {
         success,
