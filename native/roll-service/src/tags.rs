@@ -23,7 +23,7 @@ pub use types::*;
 fn bad_request(detail: &str) -> ApiError {
     ApiError::BadRequest(detail.to_string())
 }
-pub(crate) fn not_found(detail: &str) -> ApiError {
+fn not_found(detail: &str) -> ApiError {
     ApiError::NotFound(detail.to_string())
 }
 fn forbidden(detail: &str) -> ApiError {
@@ -142,7 +142,7 @@ fn row_to_tag(row: &tokio_postgres::Row) -> Tag {
 
 const TAG_SELECT: &str = "SELECT id, name, normalized_name, scope, owner_user_id, color, created_at::text, updated_at::text FROM tags";
 
-pub(crate) async fn load_tag_conn(
+async fn load_tag_conn(
     conn: &deadpool_postgres::Object,
     tag_id: i32,
 ) -> Result<Option<Tag>, ApiError> {

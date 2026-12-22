@@ -104,16 +104,6 @@
     },
     {
       "bucket": "operations",
-      "method": "GET",
-      "path": "/api/v2/tags/{tag_id}/insights",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/tags/[^/]+/insights$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 7753
-    },
-    {
-      "bucket": "operations",
       "method": "POST",
       "path": "/api/v2/tags/{tag_id}/assignments",
       "dest": "/api/native_api.rs",

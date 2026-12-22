@@ -62,8 +62,8 @@ class RecordingRenderer {
 
 const observedResources: typeof browserDiceResources = {
   renderer: () => new RecordingRenderer(),
-  camera(aspect, fov) {
-    const camera = browserDiceResources.camera(aspect, fov)
+  camera(aspect) {
+    const camera = browserDiceResources.camera(aspect)
     diceMock.lastCamera = camera
     return camera
   },

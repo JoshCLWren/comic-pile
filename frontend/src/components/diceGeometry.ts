@@ -141,13 +141,12 @@ function createD2Geometry(atlasInfo: DiceAtlasLayout): THREE.BufferGeometry {
   return geometry
 }
 
-function createD6Geometry(atlasInfo: DiceAtlasLayout, unitRadius = false): THREE.BufferGeometry {
+function createD6Geometry(atlasInfo: DiceAtlasLayout): THREE.BufferGeometry {
   const { cols, rows, uvInset } = atlasInfo;
   const verts: number[] = []
   const uvs: number[] = []
   const inds: number[] = []
-  // Hero projection uses a unit circumradius; keep the legacy non-hero cube.
-  const s = unitRadius ? 1 / Math.sqrt(3) : 0.9;
+  const s = 0.9;
 
   const corners: Vector3Tuple[] = [
     [-s, -s, -s],
@@ -362,8 +361,8 @@ export function buildFaceFramesForDie(
 }
 
 /** Build once, before painting. All artwork and the renderer share this mesh. */
-export function buildDieSurface(sides: number, layout: DiceAtlasLayout, hero = false) {
-  const geometry = hero && sides === 6 ? createD6Geometry(layout, true) : buildGeometry(sides, layout)
+export function buildDieSurface(sides: number, layout: DiceAtlasLayout) {
+  const geometry = buildGeometry(sides, layout)
   const frames = buildFaceFramesForDie(geometry, layout.cols, layout.rows, sides)
   return { geometry, frames }
 }

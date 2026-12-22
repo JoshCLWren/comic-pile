@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 import { Quaternion, Vector3 } from 'three'
 import { quaternionAngleBetween, quaternionFromEuler, type Quaternion as Rotation } from '../../components/diceThrowMotion'
 import type { DiceLaunchContext, DiceSide } from '../../components/diceTypes'
-import { resolveHeroFov } from '../../pages/RollPage/rollStageLayout'
+import { resolveHeroCameraDistance } from '../../pages/RollPage/rollStageLayout'
 import { ObservedDie as Dice3D, diceMock } from './dice3dHarness'
 
 /** One rendered frame of a throw on the real Three.js camera and mesh. */
@@ -73,8 +73,8 @@ export function traceBounce(
   }))
   const tick = (at: number) => act(() => { nextFrame?.(at) })
   const onSettled = vi.fn()
-  const heroFov = resolveHeroFov(sides)
-  const props = { sides, value: 1, isRolling: true, launch, onSettled, heroFov, reducedMotion }
+  const cameraDistance = resolveHeroCameraDistance(sides)
+  const props = { sides, value: 1, isRolling: true, launch, onSettled, cameraDistance, reducedMotion }
   const view = render(createElement(Dice3D, props))
   const frames: BounceFrame[] = []
   const record = (at: number) => {

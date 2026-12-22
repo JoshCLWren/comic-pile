@@ -93,7 +93,7 @@ restore_backup() {
     fi
     log_info "Restoring from $BACKUP_FILE..."
     log_info "Restoring database..."
-    docker compose exec -T -e PGAPPNAME=comicpile-rollback db psql -U comicpile -d comicpile < "$BACKUP_FILE"
+    docker compose exec -T db psql -U comicpile -d comicpile < "$BACKUP_FILE"
     log_info "Restore complete"
 }
 

@@ -420,8 +420,9 @@ describe('#4276 Roll and Queue request budget', () => {
 
     expect(app.rows().filter(row => row.includes('/affinity'))).toEqual(['GET /api/v2/issues/401/affinity x1'])
     const rate = app.ledger.mark()
-    // #7751: the rating starts at the 3.5 floor, so Save is already enabled;
-    // the change still exercises an explicit reader pick before the write.
+    // #7506: the rating starts empty and Save stays disabled until a pick, so
+    // the rate write needs an explicit reader pick first (3.0 is the value this
+    // flow used before the empty start).
     fireEvent.change(screen.getByRole('slider', { name: /rating from 0.5 to 5.0/i }), {
       target: { value: '3' },
     })

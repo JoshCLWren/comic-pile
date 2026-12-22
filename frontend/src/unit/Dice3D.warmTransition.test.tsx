@@ -33,36 +33,36 @@ describe('Dice3D warm denomination transition (#6046)', () => {
     unmount()
   })
 
-  it('eases the camera framing on a warm switch and settles on the new field of view', () => {
+  it('eases the camera framing on a warm switch and settles on the new distance', () => {
     const frames = frameDriver()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={1} heroFov={29.1} />)
+    const { rerender, unmount } = render(<Dice3D sides={6} value={1} cameraDistance={4} />)
     frames.tick(1000)
     const camera = diceMock.lastCamera
     if (camera == null) throw new Error('the mounted die must have a camera')
-    expect(camera.fov).toBeCloseTo(29.1, 3)
+    expect(camera.position.z).toBeCloseTo(4, 3)
 
-    rerender(<Dice3D sides={20} value={1} heroFov={19.3} />)
+    rerender(<Dice3D sides={20} value={1} cameraDistance={2.75} />)
     frames.tick(1016)
-    const eased = camera.fov
-    expect(eased).toBeLessThan(29.1)
-    expect(eased).toBeGreaterThan(19.3)
+    const eased = camera.position.z
+    expect(eased).toBeLessThan(4)
+    expect(eased).toBeGreaterThan(2.75)
     for (let at = 1032; at <= 2200; at += 16) frames.tick(at)
-    expect(camera.fov).toBeCloseTo(19.3, 2)
+    expect(camera.position.z).toBeCloseTo(2.75, 2)
     unmount()
   })
 
   it('snaps the camera framing to a new denomination under reduced motion', () => {
     const frames = frameDriver()
-    const { rerender, unmount } = render(<Dice3D sides={6} value={1} heroFov={29.1} reducedMotion />)
+    const { rerender, unmount } = render(<Dice3D sides={6} value={1} cameraDistance={4} reducedMotion />)
     frames.tick(1000)
     const camera = diceMock.lastCamera
     if (camera == null) throw new Error('the mounted die must have a camera')
 
-    // Reduced motion must not interpolate the framing: the new field of view is
+    // Reduced motion must not interpolate the framing: the new distance is
     // applied exactly, with no intermediate eased pose.
-    rerender(<Dice3D sides={20} value={1} heroFov={19.3} reducedMotion />)
+    rerender(<Dice3D sides={20} value={1} cameraDistance={2.75} reducedMotion />)
     frames.tick(1016)
-    expect(camera.fov).toBeCloseTo(19.3, 6)
+    expect(camera.position.z).toBeCloseTo(2.75, 6)
     unmount()
   })
 

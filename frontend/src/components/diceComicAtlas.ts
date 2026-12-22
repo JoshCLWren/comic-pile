@@ -24,7 +24,6 @@ export function createComicTextureAtlas(
   maxNumber: number,
   renderConfig: DiceRenderGlobalConfig,
   faceArt: readonly DiceFaceArt[] | null,
-  hero = false,
 ) {
   const {
     tileSize,
@@ -51,7 +50,7 @@ export function createComicTextureAtlas(
   const cols = Math.ceil(Math.sqrt(maxNumber))
   const rows = Math.ceil(maxNumber / cols)
 
-  const surface = buildDieSurface(maxNumber, { ...renderConfig, cols, rows }, hero)
+  const surface = buildDieSurface(maxNumber, { ...renderConfig, cols, rows })
   canvas.width = tileSize * cols;
   canvas.height = tileSize * rows;
   const ctx = canvas.getContext('2d')
