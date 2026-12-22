@@ -1,6 +1,7 @@
 import { useLikedThreshold } from '../../hooks/useLikedThreshold'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConnectedThreads, useReadingOrdersForThread } from '../../hooks/useReaderContext'
+import { useIssueAffinity } from '../../hooks/useIssueAffinity'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RatePayload, Thread } from '../../types'
 import type { RollPoolThread } from '../../types/roll'
