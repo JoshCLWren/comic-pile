@@ -1,7 +1,7 @@
 import { advanceIdleHover } from './diceIdleHover'
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
-import { clampHeroCameraDistance } from './diceGeometryPrimitives'
+import { HERO_CAMERA_DISTANCE } from './diceGeometryPrimitives'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
 import { DiceFallbackSurface } from './DiceFallbackSurface'
 import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
@@ -102,7 +102,7 @@ export default function Dice3D({
   onRollComplete = null,
   renderConfig = null,
   faceArt = null,
-  cameraDistance = 4,
+  heroFov,
   spin = null,
   launch = null,
   onSettled = null,
@@ -135,7 +135,8 @@ export default function Dice3D({
   const onSettledRef = useRef<((token: number, face: number) => void) | null>(onSettled)
   const faceArtRef = useRef(faceArt)
   const valueRef = useRef(value)
-  const cameraDistanceRef = useRef(cameraDistance)
+  const fovRef = useRef(heroFov ?? 50)
+  const zRef = useRef(heroFov === undefined ? 4 : HERO_CAMERA_DISTANCE)
   const phaseRef = useRef<DiceMotionPhase>('idle')
   const lastFrameAtRef = useRef<number | null>(null)
   const showcaseOrderRef = useRef<number[]>([])
@@ -161,7 +162,8 @@ export default function Dice3D({
   onSettledRef.current = onSettled;
   faceArtRef.current = faceArt;
   valueRef.current = value;
-  cameraDistanceRef.current = cameraDistance;
+  fovRef.current = heroFov ?? 50;
+  zRef.current = heroFov === undefined ? 4 : HERO_CAMERA_DISTANCE;
   idlePausedRef.current = idlePaused;
   reducedMotionRef.current = reducedMotion ?? prefersReducedMotionFallback();
   launchRef.current = launch ?? spin?.launch ?? null;
@@ -182,8 +184,8 @@ export default function Dice3D({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = resources.camera(w / h);
-    camera.position.set(0, 0, clampHeroCameraDistance(cameraDistanceRef.current));
+    const camera = resources.camera(w / h, fovRef.current);
+    camera.position.set(0, 0, zRef.current);
     cameraRef.current = camera;
 
     let renderer: THREE.WebGLRenderer;
@@ -287,11 +289,11 @@ export default function Dice3D({
   // mesh rebuild below preserves its pose so geometry and mapping commit together.
   useEffect(() => {
     const camera = cameraRef.current
-    if (!camera || reducedMotion || lockMotion) {
-      camera?.position.set(0, 0, clampHeroCameraDistance(cameraDistance))
-      camera?.updateProjectionMatrix()
+    if (camera && (reducedMotion || lockMotion)) {
+      camera.fov = fovRef.current
+      camera.updateProjectionMatrix()
     }
-  }, [cameraDistance, lockMotion, reducedMotion])
+  }, [heroFov, lockMotion, reducedMotion])
 
   useEffect(() => {
     if (!sceneRef.current) return;
@@ -390,8 +392,9 @@ export default function Dice3D({
 
     const boundsFor = (meshInstance: THREE.Mesh): ThrowSpatialBounds => computeThrowSpatialBounds(
       resolveGeometryRadius(meshInstance.geometry),
-      clampHeroCameraDistance(cameraDistanceRef.current),
+      zRef.current,
       viewportSizeRef.current.w / Math.max(1, viewportSizeRef.current.h),
+      cameraRef.current?.fov ?? fovRef.current,
     )
 
     const beginTumble = (meshInstance: THREE.Mesh): TumbleState => ({
@@ -477,8 +480,9 @@ export default function Dice3D({
       if (camera && (phaseRef.current !== 'idle' || isRollingRef.current || spin != null)) {
         camera.position.y = 0
       }
-      if (camera && !reduced && !lockMotion) {
-        camera.position.z = lerp(camera.position.z, clampHeroCameraDistance(cameraDistanceRef.current), 0.12)
+      if (camera && !reduced && !lockMotion && Math.abs(camera.fov - fovRef.current) > 0.0001) {
+        camera.fov = lerp(camera.fov, fovRef.current, 0.12)
+        camera.updateProjectionMatrix()
       }
 
       if (lockMotion) {
@@ -594,7 +598,7 @@ export default function Dice3D({
               spatialBounds,
             )
             if (camera) {
-              fitThrowContactFloor(landing.spatialPlan, landing.plan, currentMesh.geometry, camera.position.z, spatialHome)
+              fitThrowContactFloor(landing.spatialPlan, landing.plan, currentMesh.geometry, camera.position.z, spatialHome, camera.fov)
             }
             landing.startedAt = timestamp
           }
@@ -622,7 +626,7 @@ export default function Dice3D({
             if (landing.spatialPlan) {
               const sampledOffset = sampleThrowSpatialLanding(landing.spatialPlan, elapsed)
               const offset = camera
-                ? keepThrowPoseInStage(sampledOffset, currentMesh.geometry, sampled, camera.position.z, landing.home)
+                ? keepThrowPoseInStage(sampledOffset, currentMesh.geometry, sampled, camera.position.z, landing.home, camera.fov)
                 : sampledOffset
               currentMesh.position.set(
                 landing.home.x + offset.x,
