@@ -104,6 +104,18 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
         .unwrap()
         .get(0);
     conn.execute(
+        "INSERT INTO cbl_source_link_decision_documents
+           (link_id, has_selections, selections_entry_decisions,
+            selections_series_decisions, selections_series_overrides,
+            selections_adopted_issue_ids, selections_created_artifacts,
+            created_artifacts_issue_ids, created_artifacts_thread_ids,
+            has_overlap_decisions)
+         VALUES ($1, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, FALSE)",
+        &[&link_id],
+    )
+    .await
+    .unwrap();
+    conn.execute(
         "INSERT INTO cbl_source_link_created_issues (link_id, issue_id) VALUES ($1, $2)",
         &[&link_id, &issue_id],
     )
@@ -295,6 +307,18 @@ pub async fn seed_personal_adoption_for(ctx: &CtxRef<'_>, prefix: &str) -> Adopt
         .await
         .unwrap()
         .get(0);
+    conn.execute(
+        "INSERT INTO cbl_source_link_decision_documents
+           (link_id, has_selections, selections_entry_decisions,
+            selections_series_decisions, selections_series_overrides,
+            selections_adopted_issue_ids, selections_created_artifacts,
+            created_artifacts_issue_ids, created_artifacts_thread_ids,
+            has_overlap_decisions)
+         VALUES ($1, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, FALSE)",
+        &[&link_id],
+    )
+    .await
+    .unwrap();
     conn.execute(
         "INSERT INTO cbl_source_link_created_issues (link_id, issue_id) VALUES ($1, $2)",
         &[&link_id, &issue_id],

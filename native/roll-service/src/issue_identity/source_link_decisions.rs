@@ -180,6 +180,32 @@ pub(super) async fn commit_source_link(
     let link_id: i32 = row.get(0);
     let linked_list_id: i32 = row.get(1);
 
+    // Record that this commit writes every decision key, so the read path
+    // reproduces this exact document instead of treating an empty list as an
+    // absent legacy payload. Same transaction and row lock as the JSON write.
+    tx.execute(
+        "INSERT INTO public.cbl_source_link_decision_documents
+           (link_id, has_selections, selections_entry_decisions,
+            selections_series_decisions, selections_series_overrides,
+            selections_adopted_issue_ids, selections_created_artifacts,
+            created_artifacts_issue_ids, created_artifacts_thread_ids,
+            has_overlap_decisions)
+         VALUES ($1, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
+         ON CONFLICT (link_id) DO UPDATE SET
+            has_selections = EXCLUDED.has_selections,
+            selections_entry_decisions = EXCLUDED.selections_entry_decisions,
+            selections_series_decisions = EXCLUDED.selections_series_decisions,
+            selections_series_overrides = EXCLUDED.selections_series_overrides,
+            selections_adopted_issue_ids = EXCLUDED.selections_adopted_issue_ids,
+            selections_created_artifacts = EXCLUDED.selections_created_artifacts,
+            created_artifacts_issue_ids = EXCLUDED.created_artifacts_issue_ids,
+            created_artifacts_thread_ids = EXCLUDED.created_artifacts_thread_ids,
+            has_overlap_decisions = EXCLUDED.has_overlap_decisions",
+        &[&link_id],
+    )
+    .await
+    .map_err(SourceLinkWriteError::Db)?;
+
     let (entry_keys, entry_values) = entry_rows(commit.entry_decisions);
     let (series_keys, series_values) = series_rows(commit.series_decisions);
     let (override_keys, override_values) = override_rows(commit.series_overrides);
