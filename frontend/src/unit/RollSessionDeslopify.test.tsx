@@ -3,7 +3,6 @@ import { render, screen } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ToastProvider } from '../contexts/ToastProvider'
 import { RollCandidateActionsModal } from '../pages/RollPage/components/RollCandidateActionsModal'
 import { ReadingPathPanel } from '../pages/RollPage/components/ReadingPathPanel'
 import { ReadingRouteExplanation } from '../pages/RollPage/components/ReadingRouteExplanation'
@@ -29,17 +28,15 @@ function mountModal(overrides: Partial<ModalProps> = {}) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <ToastProvider>
-          <RollCandidateActionsModal
-            isOpen
-            thread={thread}
-            pendingThreadId={71}
-            snoozedThreads={[]}
-            onClose={vi.fn()}
-            onAction={vi.fn()}
-            {...overrides}
-          />
-        </ToastProvider>
+        <RollCandidateActionsModal
+          isOpen
+          thread={thread}
+          pendingThreadId={71}
+          snoozedThreads={[]}
+          onClose={vi.fn()}
+          onAction={vi.fn()}
+          {...overrides}
+        />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -88,23 +85,14 @@ describe('Roll and Session deslopify regression (#6368)', () => {
     mountModal({ onAction })
 
     for (const [name, action] of [
-      ['Move to Front', 'move-front'],
-      ['Snooze', 'snooze'],
-    ] as const) {
-      const button = screen.getByRole('button', { name })
-      expect(button).toHaveTextContent(name)
-      await user.click(button)
-      expect(onAction).toHaveBeenCalledWith(action)
-    }
-
-    await user.click(screen.getByRole('button', { name: 'More' }))
-    for (const [name, action] of [
       ['Set Current Issue', 'set-current-issue'],
+      ['Move to Front', 'move-front'],
       ['Move to Back', 'move-back'],
+      ['Snooze', 'snooze'],
       ['Edit Series', 'edit'],
     ] as const) {
       const button = screen.getByRole('button', { name })
-      expect(button).toHaveTextContent(name)
+      expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
       await user.click(button)
       expect(onAction).toHaveBeenCalledWith(action)
     }
@@ -119,7 +107,7 @@ describe('Roll and Session deslopify regression (#6368)', () => {
     })
 
     const unsnooze = screen.getByRole('button', { name: 'Unsnooze' })
-    expect(unsnooze).toHaveTextContent('Unsnooze')
+    expect(unsnooze.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
     await user.click(unsnooze)
     expect(onAction).toHaveBeenCalledExactlyOnceWith('snooze')
   })

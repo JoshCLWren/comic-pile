@@ -363,9 +363,7 @@ async fn neither_successful_cron_path_returns_2xx_when_its_record_cannot_be_save
     // Shadow just the run journal on both connections of this test's pool.
     // Other requests, tests and the real journal never see this constraint.
     let first = crate::db::checkout(&state).await.expect("first connection");
-    let second = crate::db::checkout(&state)
-        .await
-        .expect("second connection");
+    let second = crate::db::checkout(&state).await.expect("second connection");
     for connection in [&first, &second] {
         connection
             .batch_execute(
@@ -395,9 +393,7 @@ async fn neither_successful_cron_path_returns_2xx_when_its_record_cannot_be_save
         )
         .await
         .expect("hold cron lock");
-    let error = invoke()
-        .await
-        .expect_err("unrecorded already-running result");
+    let error = invoke().await.expect_err("unrecorded already-running result");
     assert_eq!(
         error.into_response().status(),
         StatusCode::INTERNAL_SERVER_ERROR

@@ -63,16 +63,32 @@ export function hasAmbientWallSpace(width: number, height: number): boolean {
   return width >= SHOWCASE_MIN_STAGE_WIDTH && height >= SHOWCASE_MIN_STAGE_HEIGHT
 }
 
-/** Vertical field of view at the common seven-unit camera distance (#7747).
- * Preserves each solid's previous maximum projected envelope. The coin is
- * calibrated separately because its thickness and edge-on tour differ.
+/**
+ * Camera framing for the hero renderer. The shared Dice3D camera defaults to
+ * `z = 4`, which leaves a comic face occupying roughly half of its canvas —
+ * the prototype's "too small" die. Each solid has a different bounding radius,
+ * so a small per-denomination table keeps the projected silhouette close to
+ * 75–90% of the measured stage without clipping it while spinning.
+ *
+ * Values are presentation-only and intentionally conservative: the rotation
+ * envelope, not a single face-on frame, must stay inside the stage. The d2
+ * coin flips about one axis and its envelope barely varies, so it needs the
+ * most headroom; the d4 tetrahedron sits at the 0.90 line and gets a little
+ * more. The d6 stays just under the shared 4-unit default bound asserted by
+ * rollStageLayout.test.ts.
  */
-const HERO_FOV: Record<ProductionDie, number> = {
-  2: 18.8, 4: 16.8, 6: 17.9, 8: 19.3, 10: 19.2, 12: 20, 20: 19.3,
+const HERO_CAMERA_DISTANCE: Record<ProductionDie, number> = {
+  2: 2.65,
+  4: 2.6,
+  6: 3.99,
+  8: 2.55,
+  10: 2.7,
+  12: 2.8,
+  20: 2.72,
 }
 
-export function resolveHeroFov(value: number): number {
-  return HERO_FOV[resolveProductionDie(value)]
+export function resolveHeroCameraDistance(value: number): number {
+  return HERO_CAMERA_DISTANCE[resolveProductionDie(value)]
 }
 
 /**

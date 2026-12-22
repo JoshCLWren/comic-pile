@@ -108,8 +108,7 @@ async function enterDeterministicRatingState(page: Page): Promise<void> {
   expect(offer.ok(), `roll offer failed: ${offer.status()}`).toBe(true)
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible()
   await expect(page.getByTestId('rating-actions')).toBeVisible()
-  // A fresh rating starts at the prediction floor (#7751), so Save is usable
-  // without a pick; the press still exercises the slider's keyboard path.
+  // A fresh rating starts empty (#7506); the Save action waits for a pick.
   await page.locator('#rating-input').press('ArrowRight')
   await expect(page.getByTestId('save-and-continue')).toBeEnabled()
 }

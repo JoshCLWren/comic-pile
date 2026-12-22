@@ -696,7 +696,7 @@ async fn manual_exclude_persists_without_group_and_is_idempotent() {
     assert_eq!(row.get::<_, i32>(1), 0);
     assert!(!row.get::<_, bool>(2));
     assert!(row.get::<_, Option<i32>>(3).is_none());
-    assert!(!row.get::<_, bool>(4), "a removed series is not blocked");
+    assert!(row.get::<_, bool>(4), "exclusion must not clear is_blocked");
 
     let group_count: i64 = ctx
         .state
@@ -921,7 +921,7 @@ async fn single_id_v2_restore_matches_v1_counters_and_completed_shelf() {
     assert_eq!(row.get::<_, i32>(3), 1);
     assert_eq!(row.get::<_, i32>(4), first_unread);
     assert_eq!(row.get::<_, &str>(5), "in_progress");
-    assert!(!row.get::<_, bool>(6), "restore refreshes blocking");
+    assert!(row.get::<_, bool>(6), "partial reads preserve blocking");
     assert!(!row.get::<_, bool>(7));
     assert!(row.get::<_, Option<i32>>(8).is_none());
 
