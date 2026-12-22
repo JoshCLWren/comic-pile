@@ -360,7 +360,7 @@ def select_sources(
     ]
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
-    existing = lookup(repository, numbers, shas)
+    existing = lookup(repository, numbers, shas) if deployed else []
     existing_identities = set(existing)
     missing_sources = [
         {"pr_number": source.number, "merge_sha": source.merge_commit_sha}
@@ -498,7 +498,7 @@ def verify_coverage(
     ]
     numbers = [source.number for source in deployed]
     shas = [source.merge_commit_sha for source in deployed]
-    rows = lookup(repository, numbers, shas)
+    rows = lookup(repository, numbers, shas) if deployed else []
 
     by_number: dict[int, list[tuple[int | None, int | None, str | None]]] = {}
     by_sha: dict[str, list[tuple[int | None, int | None, str | None]]] = {}
