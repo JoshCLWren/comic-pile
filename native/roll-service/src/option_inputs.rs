@@ -19,6 +19,26 @@ use unicode_casefold::UnicodeCaseFold;
 
 mod timing;
 
+#[cfg(test)]
+thread_local! {
+    /// Test-local count of Reading List snapshot reads, so parallel tests do
+    /// not see each other's statements when they assert a 304 skipped the
+    /// list or graph query.
+    static SNAPSHOT_STATEMENTS_ISSUED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Record one snapshot read on the current test thread.
+#[cfg(test)]
+fn record_snapshot_statement() {
+    SNAPSHOT_STATEMENTS_ISSUED.with(|count| count.set(count.get() + 1));
+}
+
+/// Number of snapshot reads recorded on the current test thread.
+#[cfg(test)]
+pub(crate) fn snapshot_statements_issued() -> u64 {
+    SNAPSHOT_STATEMENTS_ISSUED.with(|count| count.get())
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ReadingEntry {
     pub issue_id: i32,
@@ -620,6 +640,8 @@ pub async fn load_option_diagnostics(
     state: &AppState,
     user: AuthenticatedUser,
 ) -> Result<OptionInputs, ApiError> {
+    #[cfg(test)]
+    record_snapshot_statement();
     let started = Instant::now();
     let mut pending = Pending(Some(db::checkout(state).await?));
     let checkout_done = Instant::now();
@@ -707,6 +729,8 @@ pub async fn load_frontier_diagnostics(
     state: &AppState,
     user: AuthenticatedUser,
 ) -> Result<OptionDiagnostics, ApiError> {
+    #[cfg(test)]
+    record_snapshot_statement();
     let started = Instant::now();
     let mut pending = Pending(Some(db::checkout(state).await?));
     let result = tokio::time::timeout(crate::db::db_budget(state), async {
