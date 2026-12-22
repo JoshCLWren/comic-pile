@@ -118,6 +118,8 @@ interface RollModalsProps {
    */
   pendingThreadId: number | null
   onCloseActionSheet: () => void
+  /** Closes the full candidate inspection after an in-sheet action completes. */
+  onActionDone: () => void
   onAction: (action: string) => void
   isSetCurrentIssueOpen: boolean
   onCloseSetCurrentIssue: () => void
@@ -167,6 +169,7 @@ export function RollModals({
   candidateCards = null,
   pendingThreadId,
   onCloseActionSheet,
+  onActionDone,
   onAction,
   isSetCurrentIssueOpen,
   onCloseSetCurrentIssue,
@@ -293,6 +296,7 @@ export function RollModals({
         pendingThreadId={pendingThreadId}
         snoozedThreads={snoozedThreads}
         onClose={onCloseActionSheet}
+        onActionDone={onActionDone}
         onAction={onAction}
       />
 
