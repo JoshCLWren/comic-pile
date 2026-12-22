@@ -250,6 +250,23 @@ fn normalize_search(search: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
+/// Canonical encoding of the `GET /api/v2/threads` request's query parameters
+/// and page cursor. Included in the ETag so any change to the query shape or
+/// page yields a new validator without loading data.
+fn thread_list_params(query: &ThreadListQuery) -> String {
+    let sort = query.sort.as_deref().or(query.order_by.as_deref());
+    format!(
+        "collection={:?}|sort={:?}|browse={:?}|search={:?}|page_size={:?}|page_token={:?}|days={:?}",
+        query.collection,
+        sort,
+        query.browse,
+        query.search,
+        query.page_size,
+        query.page_token,
+        query.days,
+    )
+}
+
 /// Canonical SQL expression that groups blocked rows last in display order.
 ///
 /// The Queue list, the single-thread detail and the pending Roll offer all use
@@ -611,13 +628,16 @@ pub async fn list_threads(
                 .map(|row| row.into_item(Some(&projection), Some(&reasons)))
                 .collect::<Result<Vec<_>, ApiError>>()?;
 
-            Ok(Json(ThreadListResponse {
-                threads,
-                next_page_token,
-                active_count,
-                filtered_count: Some(filtered_count),
-                excluded_count: Some(removed),
-            }))
+            Ok(pool_version::ok_response(
+                ThreadListResponse {
+                    threads,
+                    next_page_token,
+                    active_count,
+                    filtered_count: Some(filtered_count),
+                    excluded_count: Some(removed),
+                },
+                &etag,
+            )?)
         }
     }
 }
