@@ -3258,7 +3258,7 @@ async fn adoption_commit_restores_committed_choices_on_reopen_issue_4022() {
         {"series_name": "provider-series:comicvine:4050-9", "decision": "exclude"}
     ]);
     body["overlap_decisions"] = json!([
-        {"continuing_volume_id": "4050-9", "waiting_volume_id": "4050-10"}
+        {"overlap_id": "provider-series:comicvine:4050-9|provider-series:comicvine:4050-10", "choice": "protect_order"}
     ]);
 
     let (status, committed) = post_json(
@@ -3272,7 +3272,7 @@ async fn adoption_commit_restores_committed_choices_on_reopen_issue_4022() {
     assert_eq!(status, StatusCode::CREATED, "{committed}");
     assert_eq!(
         committed["overlap_decisions"],
-        json!([{"continuing_volume_id": "4050-9", "waiting_volume_id": "4050-10"}]),
+        json!([{"overlap_id": "provider-series:comicvine:4050-9|provider-series:comicvine:4050-10", "choice": "protect_order"}]),
         "{committed}"
     );
     let list_id = committed["custom_cbl_list_id"].as_i64().unwrap() as i32;
@@ -3290,7 +3290,7 @@ async fn adoption_commit_restores_committed_choices_on_reopen_issue_4022() {
     );
     assert_eq!(selections["series_overrides"]["0"], "include", "{reopened}");
     assert_eq!(
-        reopened["overlap_decisions"][0]["waiting_volume_id"], "4050-10",
+        reopened["overlap_decisions"][0]["choice"], "protect_order",
         "{reopened}"
     );
 }

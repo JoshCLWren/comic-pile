@@ -162,7 +162,7 @@ export async function openRollManualRead(page: Page, title: string): Promise<Loc
   await rollPoolThreadByTitle(page, title).click()
   const sheet = page.getByTestId('roll-candidate-actions-modal')
   await expect(sheet).toBeVisible()
-  await sheet.getByRole('button', { name: 'Read in the reader' }).first().click()
+  await sheet.getByRole('button', { name: 'Read now' }).first().click()
   const panel = page.getByTestId('direct-read-issue-panel')
   await expect(panel).toBeVisible()
   return panel

@@ -100,6 +100,19 @@ async fn mutation(
     .await
 }
 
+async fn read(state: &Arc<AppState>, token: &str, path: &str) -> (StatusCode, Value) {
+    send(
+        state,
+        Request::builder()
+            .method("GET")
+            .uri(path)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+}
+
 async fn assignment_count(state: &Arc<AppState>, tag_id: i32) -> i64 {
     state
         .pool
@@ -320,4 +333,139 @@ async fn delete_tag_cascades_assignments() {
         .get(0);
     assert_eq!(remaining, 0);
     assert_eq!(assignment_count(&state, tag_id).await, 0);
+}
+
+/// The tag metadata view counts effective comics (direct, thread and reading
+/// list paths), lists them with saved ratings, and aggregates the rating spread.
+#[tokio::test]
+async fn tag_insights_lists_effective_comics_and_rating_spread() {
+    let (state, token, tag_id, _guard) = setup().await;
+    let client = state.pool.get().await.unwrap();
+    let user_id: i32 = client
+        .query_one("SELECT user_id FROM threads WHERE id = 1", &[])
+        .await
+        .unwrap()
+        .get(0);
+    client
+        .batch_execute(
+            "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position, read_at)
+             VALUES (101, 1, '1', 'read', now(), 1, now()),
+                    (102, 1, '2', 'read', now(), 2, now()),
+                    (103, 1, '3', 'unread', now(), 3, NULL)",
+        )
+        .await
+        .unwrap();
+    client
+        .execute(
+            "INSERT INTO events (user_id, type, timestamp, issue_id, rating)
+             VALUES ($1, 'rate', now() - interval '1 day', 101, 2.0),
+                    ($1, 'rate', now(), 101, 5.0),
+                    ($1, 'rate', now(), 102, 3.0)",
+            &[&user_id],
+        )
+        .await
+        .unwrap();
+    drop(client);
+
+    for (target_type, target_id) in [("Issue", 101), ("Thread", 1)] {
+        let assigned = mutation(
+            &state,
+            &token,
+            "POST",
+            &format!("/api/v2/tags/{tag_id}/assignments"),
+            serde_json::json!({"target_type": target_type, "target_id": target_id}),
+        )
+        .await;
+        assert_eq!(assigned.0, StatusCode::OK, "{assigned:?}");
+    }
+
+    let (status, first) = read(
+        &state,
+        &token,
+        &format!("/api/v2/tags/{tag_id}/insights?limit=2&offset=0"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first:?}");
+    assert_eq!(first["comic_count"], 3);
+    assert_eq!(first["read_comics"], 2);
+    assert_eq!(first["unread_comics"], 1);
+    assert_eq!(first["total_assignments"], 2);
+    assert_eq!(
+        first["assignments_by_target_type"],
+        serde_json::json!({"Issue": 1, "Thread": 1})
+    );
+    assert_eq!(first["ratings"]["rated_comics"], 2);
+    assert_eq!(first["ratings"]["average"], 4.0);
+    assert_eq!(first["ratings"]["median"], 4.0);
+    assert_eq!(first["ratings"]["minimum"], 3.0);
+    assert_eq!(first["ratings"]["maximum"], 5.0);
+    assert_eq!(first["comics"].as_array().unwrap().len(), 2);
+    assert_eq!(first["has_more"], true);
+    let direct = first["comics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|comic| comic["issue_id"] == 101)
+        .unwrap();
+    assert_eq!(direct["rating"], 5.0);
+    assert_eq!(
+        direct["sources"],
+        serde_json::json!(["Issue", "Thread"]),
+        "both direct and inherited paths are reported"
+    );
+
+    let (status, second) = read(
+        &state,
+        &token,
+        &format!("/api/v2/tags/{tag_id}/insights?limit=2&offset=2"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second:?}");
+    assert_eq!(second["comics"].as_array().unwrap().len(), 1);
+    assert_eq!(second["has_more"], false);
+    assert_eq!(second["comics"][0]["issue_id"], 103);
+
+    let (status, invalid) = read(
+        &state,
+        &token,
+        &format!("/api/v2/tags/{tag_id}/insights?limit=201"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid:?}");
+    assert!(
+        invalid["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("limit must be between 1 and 200"),
+        "{invalid:?}"
+    );
+}
+
+/// A private tag owned by another reader is indistinguishable from a missing one.
+#[tokio::test]
+async fn tag_insights_hides_another_readers_private_tag() {
+    let (state, token, _tag_id, _guard) = setup().await;
+    let client = state.pool.get().await.unwrap();
+    let other_id: i32 = client
+        .query_one(
+            "INSERT INTO users (username) VALUES ('other-reader') RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let hidden: i32 = client
+        .query_one(
+            "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+             VALUES ('Hidden', 'hidden', 'private', $1, '#DC2626', now(), now()) RETURNING id",
+            &[&other_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    drop(client);
+
+    let (status, body) = read(&state, &token, &format!("/api/v2/tags/{hidden}/insights")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+    assert_eq!(body["detail"], format!("Tag {hidden} does not exist"));
 }
