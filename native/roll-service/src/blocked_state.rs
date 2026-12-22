@@ -59,7 +59,7 @@ async fn load_validated(
     let user = AuthenticatedUser::from_id(user_id);
     // Only the datasets that feed the blocked answer: no roll tags, release
     // gates, or per-issue provider-date lookup on every read-state write.
-    let inputs = option_inputs::load_blocking_inputs_in_transaction(tx, user).await?;
+    let inputs = load_blocking_inputs_in_transaction(tx, user).await?;
     let names: BTreeMap<i32, String> = inputs
         .lists
         .iter()
