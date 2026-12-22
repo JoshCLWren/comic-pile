@@ -12,7 +12,7 @@ export function NextComic({ thread, coverUrl, children }: {
 }) {
   const issueId = thread.issue_id ?? thread.next_issue_id
   const view = useRollResultView(issueId)
-  const { metadata } = useComicVineIssueIntelligence(issueId)
+  const { metadata, isLoading: metadataLoading } = useComicVineIssueIntelligence(issueId)
   const number = thread.issue_number ?? thread.next_issue_number
   const story = view?.story_title ?? metadata?.name
   const date = view?.cover_date ?? metadata?.cover_date
@@ -33,11 +33,19 @@ export function NextComic({ thread, coverUrl, children }: {
           <ComicIssueIdentity threadTitle={thread.title} issueNumber={number ?? '?'} issueNumberAlias={thread.issue_number_alias}
             status="unread" rating={null} heading headingTestId="comic-header-title" variant="featured" showStatus={false} />
         </div>
-        {story && <p data-testid="comic-story-title" className="text-xl font-semibold">{story}</p>}
+        {/* #7545: fixed slots for the story title and credits while the
+            issue's own metadata read is in flight. Heights match the
+            loaded one-line treatments (text-xl = h-7, text-sm = h-5) so
+            the actions below do not move when metadata lands. */}
+        {story ? <p data-testid="comic-story-title" className="text-xl font-semibold">{story}</p>
+          : metadataLoading && <div data-testid="roll-result-story-skeleton" aria-hidden="true" className="h-7 w-3/5 max-w-72 rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />}
         <div data-testid="roll-result-credits" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-[var(--theme-text-muted)]">
           {writers.length > 0 && <p>Writer: {writers.join(', ')}</p>}
           {artists.length > 0 && <p>Artist: {artists.join(', ')}</p>}
           {date && <time dateTime={date} title={date}>{date.slice(0, 4)}</time>}
+          {writers.length === 0 && artists.length === 0 && !date && metadataLoading && (
+            <span data-testid="roll-result-credits-skeleton" aria-hidden="true" className="block h-5 w-56 max-w-full self-center rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+          )}
         </div>
         {rolled && <p className="text-sm text-[var(--theme-text-muted)]" data-testid="comic-roll-result">{rolled}</p>}
         {reason && <p data-testid="roll-result-reason" className="text-base">{reason}</p>}

@@ -650,7 +650,7 @@ pub async fn get_thread_detail(
                      ELSE 'in_progress' END,
                 CASE WHEN t.total_issues IS NULL
                      THEN t.next_unread_issue_id ELSE visible.next_id END,
-                t.manual_creator_credits::text,
+                public.thread_manual_credits_json(t.id)::text,
                 CASE WHEN t.total_issues IS NULL
                      THEN (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id)
                      ELSE (SELECT i.issue_number FROM issues i WHERE i.id = visible.next_id) END,
