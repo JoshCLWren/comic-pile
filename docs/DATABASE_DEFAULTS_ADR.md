@@ -123,7 +123,8 @@ Additionally, the surviving id-list columns are
 `roll_tag_filters.exclude_tag_ids` (#7595, #7596, #7597), plus the undo-ledger
 payload `issue_duplicate_reconciliations.duplicate_issue_ids` (open decision).
 `threads.blocked_by_issue_ids` / `blocked_by_thread_ids` named in the epic are
-not present in the live DDL; they were already retired.
+still present in production as unused leftovers from the Python app; migration
+`U1797968542__drop_unused_thread_blocked_columns.sql` (#7594) drops them.
 
 **Enforcement.** #7592: every `*_id`/`*_ids` column (integer, bigint, array,
 JSON) fails without an FK constraint, an `external-id` comment, or a
