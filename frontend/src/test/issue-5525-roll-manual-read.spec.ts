@@ -9,7 +9,7 @@ import { RETIRED_PENDING_HANDOFF } from './pendingOffer'
 import { chooseRollMoreAction } from './rollMoreActions'
 
 test.describe('P0 #5525 Roll manual selection', () => {
-  test('Read in the reader from a candidate opens an exact owned issue with no pending offer write', async ({
+  test('Read now from a candidate opens an exact owned issue with no pending offer write', async ({
     authenticatedPage,
   }) => {
     const page = authenticatedPage
@@ -33,7 +33,7 @@ test.describe('P0 #5525 Roll manual selection', () => {
     await openRollCandidates(page)
     await rollPoolThreadByTitle(page, title).click()
     const actionSheet = page.getByTestId('roll-candidate-actions-modal')
-    await actionSheet.getByRole('button', { name: 'Read in the reader' }).click()
+    await actionSheet.getByRole('button', { name: 'Read now' }).click()
     const manualCard = page.getByTestId('direct-read-issue-panel')
     await expect(manualCard).toBeVisible()
     await expect(page.getByTestId('roll-workspace').getByTestId('rating-pillars-grid')).toBeVisible()
@@ -41,7 +41,7 @@ test.describe('P0 #5525 Roll manual selection', () => {
     await expect(manualCard.getByTestId('comic-header-title')).toContainText('#1')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(manualCard.getByRole('slider')).toBeVisible()
-    await manualCard.getByRole('button', { name: 'Cancel reading' }).click()
+    await manualCard.getByRole('button', { name: 'Back' }).click()
     await expect(manualCard).toHaveCount(0)
     expect(rollRequests).toEqual([])
     await expect(page).toHaveURL(/\/$/)
@@ -75,19 +75,20 @@ test.describe('P0 #5525 Roll manual selection', () => {
     await picker.getByRole('button', { name: 'Open issue card' }).click()
     await page
       .getByTestId('roll-candidate-actions-modal')
-      .getByRole('button', { name: 'Read in the reader' })
+      .getByRole('button', { name: 'Read now' })
       .click()
     const card = page.getByTestId('direct-read-issue-panel')
     await expect(card.getByTestId('comic-header-title')).toContainText('#1')
     await expect(card.getByTestId('rating-pillars-grid')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    await card.getByRole('button', { name: 'Choose another owned issue' }).click()
+    await card.getByRole('link', { name: 'Choose another owned issue' }).click()
     const chooser = page.getByTestId('direct-read-issue-picker')
     await chooser.getByRole('button', { name: `${title} #2 (unread)` }).click()
     await expect(card.getByTestId('comic-header-title')).toContainText('#2')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     const directWrite = page.waitForResponse((response) => response.request().method() === 'PATCH' && /\/api\/v2\/issues\/\d+$/.test(new URL(response.url()).pathname))
-    await card.getByRole('button', { name: 'Mark read & save' }).click()
+    await card.getByRole('slider').press('ArrowRight')
+    await card.getByRole('button', { name: 'Mark read and save' }).click()
     const saved = await directWrite
     expect(saved.ok()).toBeTruthy()
     expect(saved.request().postDataJSON()).toMatchObject({ source: 'direct', status: 'read' })

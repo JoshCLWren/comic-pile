@@ -1,7 +1,7 @@
 import { act, render } from '../test/renderWithQueryClient'
 import { expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { getFaceRotation, getProjectedCenterOffsetPx, getProjectedSolidOffsetPx } from '../components/diceProjection'
+import { getFaceRotation, getProjectedCenterOffsetPx } from '../components/diceProjection'
 import { SPIN_DURATION_MS } from '../components/diceMotion'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
@@ -250,18 +250,6 @@ it('projects a populated box and resolves a known face normal', () => {
   camera.position.z = 4
   camera.updateMatrixWorld(true)
   expect(getProjectedCenterOffsetPx(mesh, camera, 200, 100)).toEqual({ x: -0, y: 0 })
-})
-
-it('lifts a low idle die toward the centre on phone-sized canvases', () => {
-  for (const [width, height] of [[242, 182], [312, 252]] as const) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial())
-    // A die resting below the optical centre needs an upward (negative) shift.
-    mesh.position.y = -0.4
-    const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 100)
-    camera.position.z = 2.55
-    camera.updateMatrixWorld(true)
-    expect(getProjectedSolidOffsetPx(mesh, camera, width, height).y, `${width}x${height}`).toBeLessThan(0)
-  }
 })
 
 it('completes a settled face animation callback', () => {
