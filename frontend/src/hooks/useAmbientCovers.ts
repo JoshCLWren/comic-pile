@@ -114,9 +114,7 @@ export function useAmbientCovers(
     },
     selectPage: page => (Array.isArray(page?.items) ? page.items : []),
     getNextPageParam: (page, pages) =>
-      pages.length < MAX_PAGES && typeof page?.next_page_token === 'string' && page.next_page_token
-        ? page.next_page_token
-        : null,
+      pages.length < MAX_PAGES ? page?.next_page_token || null : null,
     staleTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
