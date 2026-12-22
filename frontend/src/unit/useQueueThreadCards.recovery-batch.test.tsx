@@ -60,6 +60,7 @@ function boundaryFor(threadId: number, issueId: number, reason: string) {
 function Harness() {
   // SAFETY: only the render-time drag accessors run here, as inert stubs
   const actions = {} as QueueThreadCardsParams['actions']
+  actions.pendingMoves = {}
   actions.handleDragStart = () => () => {}
   actions.handleDragOver = () => () => {}
   actions.handleDrop = () => () => {}

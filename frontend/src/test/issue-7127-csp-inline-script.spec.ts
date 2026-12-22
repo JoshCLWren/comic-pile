@@ -147,6 +147,7 @@ test.describe('Issue #7127: CSP inline-script guard', () => {
     await expect(
       authenticatedPage.getByTestId('comic-header-title'),
     ).toContainText('CSP Roll Thread', { timeout: 15000 })
+    await authenticatedPage.getByRole('button', { name: 'Read it' }).click()
     await expect(authenticatedPage.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     const rollViolations = (await readCspViolations(authenticatedPage)).filter(isBlockedInlineScript)

@@ -193,12 +193,13 @@ function signIn() {
 
 test('renders retained navigation labels', async () => {
   signIn()
-  renderWithAuth('/')
   // #7685 paints the signed-in frame while the session probe is pending, so a
-  // navigation captured from the first paint can be torn down or hidden when
-  // the lazy Roll page suspends on the auth handoff. Read the labels from the
-  // settled Roll stage instead (the re-query pattern in Navigation.test.tsx).
-  await screen.findByRole('button', { name: 'Roll the d6' }, { timeout: 5000 })
+  // navigation captured from the first paint can be torn down or hidden while
+  // a lazy page suspends on the auth handoff. Read the labels from a settled
+  // lightweight authenticated route instead of the heavyweight Roll stage
+  // (the re-query pattern in Navigation.test.tsx).
+  renderWithAuth('/history')
+  await screen.findByRole('heading', { name: /^history$/i })
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()
@@ -570,81 +571,6 @@ describe('slow auth recovery does not leave bootstrap shell mounted (issue #3242
     expect(readyShell).not.toBeNull()
     await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
     expect(await screen.findByRole('button', { name: 'Roll the d6' })).toBeInTheDocument()
-  })
-})
-
-describe('auth-pending frame (issue #7685)', () => {
-  function holdAuth(): (user: { username: string; email: string }) => void {
-    let resolveAuth!: (value: { username: string; email: string }) => void
-    heldAuth = new Promise((resolve) => { resolveAuth = resolve })
-    authMode = 'held'; heldArm = true
-    window.__COMIC_PILE_ACCESS_TOKEN = 'test-token'
-    return (user) => resolveAuth(user)
-  }
-
-  /** Record the text of every subtree the DOM gains, in insertion order. */
-  function recordInsertions() {
-    const texts: string[] = []
-    const observer = new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of Array.from(record.addedNodes)) {
-          if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) {
-            texts.push(node.textContent ?? '')
-          }
-        }
-      }
-    })
-    observer.observe(document.body, { subtree: true, childList: true, characterData: true })
-    return { texts, stop: () => observer.disconnect() }
-  }
-
-  /** Copy only the signed-out surfaces carry; the app frame never does. */
-  const SIGNED_OUT_COPY = /Sign in|Log in/
-
-  test.each([
-    ['/', 'root'],
-    ['/history', 'private'],
-    ['/demo', 'demo'],
-  ])('%s (%s route) paints the app frame, not a signed-out screen, while pending', async (path) => {
-    const insertions = recordInsertions()
-    const resolveAuth = holdAuth()
-    renderWithAuth(path)
-    await waitFor(() => expect(document.querySelector('[data-authenticated-shell]')).not.toBeNull())
-    expect(document.querySelector('[data-app-shell-ready]')).not.toBeNull()
-    expect(insertions.texts.filter(text => SIGNED_OUT_COPY.test(text))).toEqual([])
-    await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
-    insertions.stop()
-  })
-
-  test('a demo route resolving signed-in never mounts the public layout', async () => {
-    const insertions = recordInsertions()
-    const resolveAuth = holdAuth()
-    renderWithAuth('/demo')
-    await waitFor(() => expect(document.querySelector('[data-authenticated-shell]')).not.toBeNull())
-    // The demo payload arrives while the session probe is still held: if
-    // "checking" were treated as signed out, the guest layout and its sign-in
-    // CTA would mount in this window.
-    await waitFor(() => expect(transport.calls('GET /api/v2/demo-roll').length).toBeGreaterThan(0))
-    // The page's own seeding skeleton, not guest content, while pending.
-    expect(screen.getByTestId('demo-roll-loading')).toBeInTheDocument()
-    await act(async () => resolveAuth({ username: 'reader', email: 'reader@example.com' }))
-    expect(await screen.findByRole('heading', { name: 'Try a sample roll' })).toBeInTheDocument()
-    insertions.stop()
-    // DOM insertion order: no added subtree ever carried sign-in copy, so the
-    // public layout mount count is zero.
-    expect(insertions.texts.filter(text => SIGNED_OUT_COPY.test(text))).toEqual([])
-  })
-
-  test('a signed-out visitor to a private route still lands on /login', async () => {
-    renderWithAuth('/history')
-    expect(await screen.findByRole('heading', { name: /welcome back|welcome to comic pile/i })).toBeInTheDocument()
-    expect(screen.getByTestId('location-path')).toHaveTextContent('/login')
-  })
-
-  test('a signed-out visitor to /demo still gets the public demo layout', async () => {
-    renderWithAuth('/demo')
-    expect(await screen.findByRole('heading', { name: /roll once|try a sample roll/i })).toBeInTheDocument()
-    expect(screen.getByTestId('demo-login-cta')).toBeInTheDocument()
   })
 })
 

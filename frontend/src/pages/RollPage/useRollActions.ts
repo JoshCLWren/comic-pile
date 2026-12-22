@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { NavigateFunction } from 'react-router-dom'
-import type { RollResponse } from '../../types'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
 import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
@@ -17,16 +16,17 @@ import {
   diceSpecialFaceTargetLabel,
 } from '../../components/diceSpecialFaces'
 import {
-  getRollSettleIdentity,
+  getRollSettleIdentity, passedComicLabel,
   resolveCommittedRerollLanding,
   resolveRollLandingSequence,
   snapshotRollFaces,
-  type RollFaceSnapshot,
+  withoutSnoozedSeries,
   type RollLandingStep,
 } from './rollSpin'
 import {
   ROLL_ACTION_ANNOUNCE_MS,
   ROLL_SETTLE_TIMEOUT_MS,
+  type PendingRollSequence,
   type RollLandingAnnouncement,
 } from './rollLandingTypes'
 
@@ -48,13 +48,10 @@ interface UseRollActionsParams {
     result?: number | null,
     metadata?: ThreadMetadata | null,
   ) => Promise<void>
-  /**
-   * Reports that the committed snooze could not refresh authoritative Roll
-   * state. The action sheet has already closed by then, so the page owns the
-   * visible recovery surface (a toast with a refresh-only retry).
-   */
+  /** The sheet has closed; the page offers a refresh-only retry. */
   onSnoozeRefreshFailed?: (refreshError: unknown) => void
-  /** Read the exact displayed mapping at command time (never re-read later). */
+  onSeriesSnoozed?: (threadId: number, comic: string) => void
+  /** Read the exact displayed mapping at command time, or when a loading pool first becomes available. */
   getFaceArt?: () => readonly DiceFaceArt[] | null
   getDieSides?: () => number
   reducedMotion?: boolean
@@ -75,6 +72,7 @@ export function useRollActions({
   refetchRollPool,
   enterRatingView,
   onSnoozeRefreshFailed,
+  onSeriesSnoozed,
   getFaceArt = () => null,
   getDieSides = () => 6,
   reducedMotion = false,
@@ -126,20 +124,7 @@ export function useRollActions({
   const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [landingAnnouncement, setLandingAnnouncement] = useState<RollLandingAnnouncement | null>(null)
 
-  /**
-   * The authoritative landing sequence of the in-flight offer (#6791/#6793).
-   * `token` addresses the current step; `stepIndex` walks the commanded faces.
-   * The guard stays held across the entire animation, so a second activation
-   * can never issue another offer or interrupt the sequence.
-   */
-  interface PendingRollSequence {
-    token: number
-    steps: RollLandingStep[]
-    stepIndex: number
-    response: RollResponse
-    snapshot: RollFaceSnapshot
-  }
-  const sequenceRef = useRef<PendingRollSequence | null>(null)
+  const sequenceRef = useRef<(PendingRollSequence & { passedComic: string }) | null>(null)
 
   const clearSettleTimeout = useCallback(() => {
     if (settleTimeoutRef.current) {
@@ -293,6 +278,7 @@ export function useRollActions({
     // so the next mount reads the committed die (#7387).
     clearRerollPresentation()
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
+    if (seq.response.snoozed_thread_id != null) onSeriesSnoozed?.(seq.response.snoozed_thread_id, seq.passedComic)
     requestAnimationFrame(() => refreshPool?.()) // One pool read once the result renders (#7511).
   }
 
@@ -361,6 +347,7 @@ export function useRollActions({
     clearSequence()
     // Reroll steps the die; only a plain Roll uses the pre-command mapping (#7387).
     const idlePresentation = { faceArt: getFaceArt(), sides: getDieSides() }
+    const passedComic = passedComicLabel(idlePresentation.faceArt, passedThreadId, state.activeRatingThread)
     const drawLaunch = launchContext ?? createDiceLaunchContext(0, 0)
     launchRef.current = drawLaunch
     setLaunch(drawLaunch)
@@ -382,10 +369,23 @@ export function useRollActions({
         : await rerollMutation.mutate(passedThreadId)
       // Rebuild from the committed die, never the old mapping (#7387).
       const presentation = isReroll
-        ? { faceArt: getFaceArt(), sides: response.die_size }
+        ? { faceArt: withoutSnoozedSeries(getFaceArt(), response.snoozed_thread_id), sides: response.die_size }
         : idlePresentation
       if (isReroll) setRerollPresentation(presentation)
-      const snapshot = snapshotRollFaces(presentation.faceArt, presentation.sides)
+      let snapshot = snapshotRollFaces(presentation.faceArt, presentation.sides)
+      if (!isReroll && snapshot.faces.every(face => face.state === 'unused')) {
+        // A tappable loading die has no identities to freeze (#7749).
+        snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
+        if (snapshot.faces.every(face => face.state === 'unused') && response.thread_id > 0 && response.issue_id != null) {
+          pendingSelection?.seedFromOffer(response)
+          setIsRolling(false)
+          launchRef.current = null
+          setLaunch(null)
+          void enterRatingView(response.thread_id, response.result, response)
+          requestAnimationFrame(() => refreshPool?.())
+          return
+        }
+      }
       const sequence = (isReroll
         ? resolveRollLandingSequence(snapshot, response)
             ?? resolveCommittedRerollLanding(snapshot, response)
@@ -401,7 +401,7 @@ export function useRollActions({
       pendingSelection?.seedFromOffer(response)
       // Play the same authoritative sequence for Roll and Roll Again. Each
       // landing uses the captured mapping and never makes another offer call.
-      sequenceRef.current = { token: 0, steps: sequence.steps, stepIndex: 0, response, snapshot }
+      sequenceRef.current = { token: 0, steps: sequence.steps, stepIndex: 0, response, snapshot, passedComic }
       commandStep(sequenceRef.current, 0)
     } catch (error: unknown) {
       const status = getApiErrorStatus(error)
