@@ -65,11 +65,17 @@ export function RollStage({
   ownerId = 0,
   onThreadClick,
   candidatesTriggerRef,
+  candidatesOpen: controlledCandidatesOpen,
+  onOpenCandidates,
+  onCloseCandidates,
 }: RollStageProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(0)
   const [stageBox, setStageBox] = useState({ width: 0, height: 0 })
-  const [candidatesOpen, setCandidatesOpen] = useState(false)
+  // Standalone drawer state, used when the page does not control the drawer.
+  const [internalCandidatesOpen, setInternalCandidatesOpen] = useState(false)
+  const candidatesOpen =
+    controlledCandidatesOpen ?? internalCandidatesOpen
 
   const measure = useCallback(() => {
     const node = stageRef.current
@@ -137,7 +143,10 @@ export function RollStage({
           data-testid="roll-candidates-trigger"
           aria-label={`Candidates (${pool.length})`}
           aria-haspopup="dialog"
-          onClick={() => setCandidatesOpen(true)}
+          onClick={() => {
+            if (controlledCandidatesOpen === undefined) setInternalCandidatesOpen(true)
+            onOpenCandidates?.()
+          }}
           disabled={isRolling || pool.length === 0}
           className="min-h-11 rounded px-3 text-sm font-medium text-[var(--theme-text-muted)] underline underline-offset-4 transition-colors hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
         >
@@ -148,7 +157,10 @@ export function RollStage({
         isOpen={candidatesOpen}
         title="Roll candidates"
         data-testid="roll-candidates-dialog"
-        onClose={() => setCandidatesOpen(false)}
+        onClose={() => {
+          if (controlledCandidatesOpen === undefined) setInternalCandidatesOpen(false)
+          onCloseCandidates?.()
+        }}
         size="large"
       >
         <p className="mb-3 text-xs text-[var(--theme-text-muted)]">
@@ -168,7 +180,7 @@ export function RollStage({
                   aria-haspopup="dialog"
                   aria-pressed={selectedThreadId != null && Number(selectedThreadId) === thread.id}
                   onClick={() => {
-                    setCandidatesOpen(false)
+                    // Keep the drawer open: the sheet stacks on top of it (#7713).
                     onThreadClick(thread)
                   }}
                   className="flex w-full min-h-11 items-center gap-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-left transition-colors hover:border-[var(--theme-comic-accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
