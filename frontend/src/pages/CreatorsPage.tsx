@@ -75,10 +75,10 @@ export default function CreatorsPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
-      <h1 className="text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
+      <h1 className="cover-wall-backing w-fit text-xl font-bold md:text-2xl" style={{ color: 'var(--theme-text-primary)' }}>
         Creators you rated
       </h1>
-      <p className="mt-1 text-sm" style={{ color: 'var(--theme-text-muted)' }}>
+      <p className="cover-wall-backing mt-1 w-fit text-sm" style={{ color: 'var(--theme-text-muted)' }}>
         Explore the people behind your comics.
       </p>
 

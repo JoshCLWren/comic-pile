@@ -189,7 +189,7 @@ function StatsContent({ available, paused, onPause }: {
   const { data, isPending, isError, error, refetch, isFetching } = useReaderStats(days)
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-      <header className="flex flex-wrap items-end justify-between gap-3 px-2 rounded-lg bg-[var(--theme-bg-page)]/85">
+      <header className="cover-wall-backing flex flex-wrap items-end justify-between gap-3 px-2">
         <div className="relative pr-12">
           {available && (
             <button
@@ -235,7 +235,7 @@ function StatsContent({ available, paused, onPause }: {
       </header>
 
       {isPending ? (
-        <p role="status" className="bg-[var(--theme-bg-page)] text-sm font-bold text-[var(--theme-text-muted)]">
+        <p role="status" className="cover-wall-backing text-sm font-bold text-[var(--theme-text-muted)]">
           Loading your reading stats…
         </p>
       ) : null}

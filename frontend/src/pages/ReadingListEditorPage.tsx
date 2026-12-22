@@ -123,7 +123,7 @@ function ReadingListEditorPageContent() {
   if (id === undefined) {
     return (
       <div className="space-y-4 p-3 md:p-4">
-        <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Reading Lists</h1>
+        <h1 className="cover-wall-backing w-fit text-2xl font-bold text-[var(--theme-text-primary)]">Reading Lists</h1>
         <nav aria-label="Reading List views" className="flex gap-3 font-bold">
           <Link className="inline-flex min-h-11 items-center px-3 aria-[current=page]:underline" aria-current={!discover ? 'page' : undefined} to="/reading-lists">Following</Link>
           <Link className="inline-flex min-h-11 items-center px-3 aria-[current=page]:underline" aria-current={discover ? 'page' : undefined} to="?view=discover">Discover</Link>
@@ -178,7 +178,7 @@ function ReadingListEditorPageContent() {
   return (
     <div className="space-y-4 p-3 md:p-4">
       <Link to="/reading-lists" className="text-sm font-bold text-[var(--theme-text-primary)] underline">All Reading Lists</Link>
-      <h1 className="text-2xl font-bold text-[var(--theme-text-primary)]">Edit Reading List</h1>
+      <h1 className="cover-wall-backing w-fit text-2xl font-bold text-[var(--theme-text-primary)]">Edit Reading List</h1>
       {listQuery.data && readActionLabel && (
         <section
           aria-label="Reading progress for this Reading List"

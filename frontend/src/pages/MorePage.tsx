@@ -37,7 +37,7 @@ export default function MorePage() {
 
   return (
     <div className="relative isolate -mx-3 -mt-4 min-h-[calc(100dvh-7rem)] px-3 pt-4 md:-mx-4 md:-mt-6 md:min-h-[calc(100dvh-1.5rem)] md:px-4 md:pt-6">
-      <header className="relative w-fit max-w-full space-y-1 rounded-lg bg-[var(--theme-bg-page)]/90 pr-14">
+      <header className="cover-wall-backing relative w-fit max-w-full space-y-1 pr-14">
         {available && (
           <button
             type="button"
@@ -61,7 +61,7 @@ export default function MorePage() {
           <section key={group.title} aria-labelledby={`more-${group.title.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
             <h2
               id={`more-${group.title.toLowerCase().replace(/[^a-z]+/g, '-')}`}
-              className="mb-3 w-fit rounded-lg bg-[var(--theme-bg-page)]/90 pr-2 text-xl font-bold text-[var(--theme-text-primary)]"
+              className="cover-wall-backing mb-3 w-fit pr-2 text-xl font-bold text-[var(--theme-text-primary)]"
             >
               {group.title}
             </h2>

@@ -148,6 +148,9 @@ beforeEach(() => {
     'GET /api/v2/threads/1/issueDependencies': () => ({ data: { issues: [] } }),
     'PATCH /api/v2/threads/1': () => ({ data: { ...MIGRATED_THREAD } }),
     'PATCH /api/v2/threads/7': () => ({ data: { ...UNMIGRATED_THREAD } }),
+    // The edit dialog debounces a duplicate-title check; answer it so a loaded
+    // machine can never turn that debounce into an unhandled request.
+    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
     'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
     'POST /api/v2/threads:explainEligibility': (request) => {
       const body = jsonBody<{ thread_ids: number[] }>(request)
