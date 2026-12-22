@@ -1424,7 +1424,9 @@ mod tests {
                      (40, 1, 'Cbl control run', 'active', 1, NULL,
                       'in_progress', NULL, 3, false, NULL, false),
                      (50, 1, 'Finished run', 'completed', 0, NULL,
-                      'completed', NULL, 0, false, NULL, false);
+                      'completed', NULL, 0, false, NULL, false),
+                     (60, 1, 'Live source run', 'active', 3, NULL,
+                      'in_progress', NULL, 4, false, NULL, false);
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, position, read_at, created_at)
                  VALUES
@@ -1434,16 +1436,19 @@ mod tests {
                      (201, 20, '1', 'unread', 1, NULL, now()),
                      (301, 30, '1', 'unread', 1, NULL, now()),
                      (401, 40, '1', 'unread', 1, NULL, now()),
-                     (501, 50, '1', 'read', 1, NOW(), now());
+                     (501, 50, '1', 'read', 1, NOW(), now()),
+                     (601, 60, '1', 'unread', 1, NULL, now());
                  UPDATE threads SET next_unread_issue_id = 101 WHERE id = 10;
                  UPDATE threads SET next_unread_issue_id = 201 WHERE id = 20;
                  UPDATE threads SET next_unread_issue_id = 301 WHERE id = 30;
                  UPDATE threads SET next_unread_issue_id = 401 WHERE id = 40;
+                 UPDATE threads SET next_unread_issue_id = 601 WHERE id = 60;
                  INSERT INTO dependencies
                      (id, created_at, source_issue_id, target_issue_id, note)
                  VALUES
                      (1, now(), 102, 301, NULL),
-                     (2, now(), 101, 401, 'cbl-order:legacy-materialization');
+                     (2, now(), 101, 401, 'cbl-order:legacy-materialization'),
+                     (3, now(), 601, 301, NULL);
                  INSERT INTO events
                      (user_id,type,selected_thread_id,die,result,issue_id,
                       issue_number,context,timestamp)
@@ -1574,13 +1579,41 @@ mod tests {
         tx.rollback().await.unwrap();
 
         // The persisted derived `threads.is_blocked` flag is what native Skip
-        // and the legacy queue filter on. A direct read must clear it for every
-        // dependent thread; a direct unread must set it again.
+        // and the legacy queue filter on. A source Thread removed from the
+        // queue (#7755) contributes nothing: reading issue 102 in excluded
+        // Thread 10 leaves thread 30 blocked only by the live prerequisite 601.
+        let tx = first.transaction().await.unwrap();
+        let removed_source_read = persist(
+            &tx,
+            user,
+            102,
+            &IssueReadRateRequest {
+                status: Some("read".into()),
+                rating: None,
+                issue_number_alias: None,
+                idempotency_key: "direct-issue-removed-source-01".into(),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert!(removed_source_read.read_event_created);
+        assert!(
+            first
+                .query_one("SELECT is_blocked FROM threads WHERE id=30", &[])
+                .await
+                .unwrap()
+                .get::<_, bool>(0),
+            "a removed source Thread must not clear another live prerequisite"
+        );
+        // A direct read of the live prerequisite clears the dependent flag; a
+        // direct unread sets it again.
         let tx = first.transaction().await.unwrap();
         let unblocked = persist(
             &tx,
             user,
-            102,
+            601,
             &IssueReadRateRequest {
                 status: Some("read".into()),
                 rating: None,
@@ -1624,7 +1657,7 @@ mod tests {
         let reblocked = persist(
             &tx,
             user,
-            102,
+            601,
             &IssueReadRateRequest {
                 status: Some("unread".into()),
                 rating: None,
@@ -1681,9 +1714,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(reactivated_queue.get::<_, String>(0), "active");
-        // max_queue_position(user 1) is 3 (threads 30 and 40); the reactivated
-        // series appends at 4 and nothing else moves.
-        assert_eq!(reactivated_queue.get::<_, i32>(1), 4);
+        // max_queue_position(user 1) is 4 (threads 30, 40 and 60); the
+        // reactivated series appends at 5 and nothing else moves.
+        assert_eq!(reactivated_queue.get::<_, i32>(1), 5);
         let positions: Vec<(i32, i32)> = first
             .query(
                 "SELECT id,queue_position FROM threads WHERE user_id=1 AND id IN (30,40) ORDER BY id",
