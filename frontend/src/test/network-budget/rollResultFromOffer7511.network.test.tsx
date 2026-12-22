@@ -180,15 +180,15 @@ test('the full result screen renders from the offer while every other route hang
   expect(app.ledger.unhandled()).toEqual([])
 
   // Phone and desktop layouts place the comic pillar in different regions.
-  const comic = screen.getByTestId('comic-header-row').parentElement!.parentElement!
+  const comic = screen.getByRole('region', { name: 'Your next comic' })
   expect(within(comic).getByTestId('comic-header-title')).toHaveTextContent('Saga')
   expect(within(comic).getByTestId('comic-story-title')).toHaveTextContent('Chapter Five')
   expect(within(comic).getByTestId(RESULT_MARKER)).toHaveTextContent('Saga is next in your queue.')
   const credits = within(comic).getByTestId('roll-result-credits')
   expect(credits).toHaveTextContent('Brian K. Vaughan')
   expect(credits).toHaveTextContent('Fiona Staples')
-  expect(credits).toHaveTextContent('2012-08-01')
-  const tags = within(comic).getByTestId('roll-result-tags')
+  expect(credits.querySelector('time')).toHaveAttribute('datetime', '2012-08-01')
+  const tags = screen.getByTestId('roll-result-tags')
   for (const tag of ['Alana', 'The Will', 'space opera']) expect(tags).toHaveTextContent(tag)
   expect(document.querySelector(`img[src="${COVER}"]`)).not.toBeNull()
 })

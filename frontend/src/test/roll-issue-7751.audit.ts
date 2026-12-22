@@ -50,6 +50,7 @@ for (const viewport of VIEWPORTS) {
     })
 
     await page.getByTestId('main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     const save = page.getByTestId('save-and-continue')
     await expect(save).toBeVisible({ timeout: 20000 })
     await requested.promise
@@ -87,6 +88,7 @@ for (const viewport of VIEWPORTS) {
     })
 
     await page.getByTestId('main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     const save = page.getByTestId('save-and-continue')
     await expect(save).toBeVisible({ timeout: 20000 })
     await requested.promise
@@ -121,6 +123,7 @@ for (const viewport of VIEWPORTS) {
     }))
 
     await page.getByTestId('main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     const save = page.getByTestId('save-and-continue')
     await expect(save).toBeVisible({ timeout: 20000 })
     await expect(page.locator('#rating-value')).toHaveText('3.5')

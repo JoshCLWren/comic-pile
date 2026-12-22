@@ -195,7 +195,7 @@ test('compact controls stay reachable and roll activation still works (A7)', asy
   await expect(page.getByTestId('comic-header-title')).toContainText('Stage Comic 1', {
     timeout: 15000,
   })
-  await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
+  await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: 15000 })
 })
 
 test('all seven denominations stay a single reachable hero on mobile touch', async ({ page }) => {

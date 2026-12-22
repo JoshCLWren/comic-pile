@@ -84,10 +84,10 @@ for (const viewport of viewports) {
       const offer = await request
       await expect(wall).toBeVisible()
       await expect(browse).toBeVisible()
-      await expect(page.locator('#rating-input')).toBeHidden()
+      await expect(page.getByTestId('read-offer')).toBeHidden()
 
       releaseOffer()
-      await expect(page.locator('#rating-input')).toBeVisible()
+      await expect(page.getByTestId('read-offer')).toBeVisible()
       await expect(wall).toBeHidden()
       expect(offers).toBe(1)
       // Measure the fetch from the page's clock; runner polling and render time

@@ -67,6 +67,7 @@ test.describe('Roll primary-action hierarchy (#2197, #5981)', () => {
     await expect(die).toBeEnabled()
     await die.click()
     await expect(die).toBeDisabled({ timeout: 3000 })
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
@@ -86,6 +87,7 @@ test.describe('Roll primary-action hierarchy (#2197, #5981)', () => {
     await die.focus()
     await expect(die).toBeFocused()
     await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 })

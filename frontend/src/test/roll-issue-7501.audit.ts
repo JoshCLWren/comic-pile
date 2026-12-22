@@ -90,9 +90,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await die.evaluate(button => {
         const start = (at: number) => {
           const observer = new MutationObserver(() => {
-            const rating = document.querySelector('#rating-input')
+            const rating = document.querySelector('[data-testid="read-offer"]')
             if (!rating || rating.getBoundingClientRect().height === 0) return
-            performance.measure('roll-7501:activation-to-rating', { start: at, end: performance.now() })
+            performance.measure('roll-7501:activation-to-offer', { start: at, end: performance.now() })
             observer.disconnect()
           })
           observer.observe(document.body, { childList: true, subtree: true, attributes: true })
@@ -104,13 +104,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       else await die.click()
 
       await expect(die).toHaveAttribute('aria-busy', 'true')
-      await expect(page.locator('#rating-input')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
+      await expect(page.getByTestId('read-offer')).toBeVisible({ timeout: OFFER_DELAY_MS + 15_000 })
       const elapsed = await page.evaluate(() =>
-        performance.getEntriesByName('roll-7501:activation-to-rating')[0]?.duration,
+        performance.getEntriesByName('roll-7501:activation-to-offer')[0]?.duration,
       )
-      expect(elapsed, 'page-measured activation-to-rating includes the injected 2s offer delay')
+      expect(elapsed, 'page-measured activation-to-offer includes the injected 2s offer delay')
         .toBeGreaterThanOrEqual(OFFER_DELAY_MS)
-      test.info().annotations.push({ type: 'activation-to-rating-ms', description: String(elapsed) })
+      test.info().annotations.push({ type: 'activation-to-offer-ms', description: String(elapsed) })
       test.info().annotations.push({ type: 'eligible-reads', description: String(eligibleReads) })
       expect(offers).toBe(1)
       for (const issueId of requestedCards) expect(served).toContain(issueId)

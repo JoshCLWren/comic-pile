@@ -149,6 +149,7 @@ test.describe('Issue #2544: Roll Page Back Button', () => {
     // 1. Roll once to enter the rating view (the in-flight read).
     await gotoRollPage(page)
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     expect(rollPosts).toBe(1)
 
@@ -169,6 +170,7 @@ test.describe('Issue #2544: Roll Page Back Button', () => {
     // additional roll attempt.
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByTestId('rating-view-top')).toBeVisible({ timeout: 20000 })
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     expect(rollPosts).toBe(1)
   })

@@ -47,12 +47,9 @@ interface UseRollActionsParams {
     result?: number | null,
     metadata?: ThreadMetadata | null,
   ) => Promise<void>
-  /**
-   * Reports that the committed snooze could not refresh authoritative Roll
-   * state. The action sheet has already closed by then, so the page owns the
-   * visible recovery surface (a toast with a refresh-only retry).
-   */
+  /** The sheet has closed; the page offers a refresh-only retry. */
   onSnoozeRefreshFailed?: (refreshError: unknown) => void
+  onSeriesSnoozed?: (threadId: number) => void
   /** Read the exact displayed mapping at command time, or when a loading pool first becomes available. */
   getFaceArt?: () => readonly DiceFaceArt[] | null
   getDieSides?: () => number
@@ -74,6 +71,7 @@ export function useRollActions({
   refetchRollPool,
   enterRatingView,
   onSnoozeRefreshFailed,
+  onSeriesSnoozed,
   getFaceArt = () => null,
   getDieSides = () => 6,
   reducedMotion = false,
@@ -279,6 +277,7 @@ export function useRollActions({
     // so the next mount reads the committed die (#7387).
     clearRerollPresentation()
     void enterRatingView(seq.response.thread_id, seq.response.result, seq.response)
+    if (seq.response.snoozed_thread_id != null) onSeriesSnoozed?.(seq.response.snoozed_thread_id)
     requestAnimationFrame(() => refreshPool?.()) // One pool read once the result renders (#7511).
   }
 

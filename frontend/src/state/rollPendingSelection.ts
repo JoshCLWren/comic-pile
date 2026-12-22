@@ -33,6 +33,8 @@ const BROADCAST_CHANNEL_NAME = 'comicpile-roll-pending-selection'
 export const ROLL_PENDING_SELECTION_CHANGED_EVENT = 'comicpile:roll-pending-selection-changed'
 
 export interface RollPendingSelection {
+  /** Undefined on legacy selections, which already opened the rating screen. */
+  reading?: boolean
   userId: string
   threadId: number
   issueId: number | null
@@ -53,6 +55,7 @@ export interface RollPendingSelection {
 }
 
 export interface RollPendingSelectionInput {
+  reading?: boolean
   threadId: number
   issueId?: number | null
   title: string
@@ -205,6 +208,7 @@ function parseSelection(raw: string | null, userKey: string): RollPendingSelecti
   }
   return {
     userId: userKey,
+    reading: record.reading !== false,
     threadId,
     issueId,
     title,
@@ -275,6 +279,7 @@ export function writeRollPendingSelection(
   const selection: RollPendingSelection = {
     userId: userKey,
     threadId: input.threadId,
+    reading: input.reading ?? true,
     issueId: input.issueId ?? null,
     title: input.title,
     result: input.result ?? null,
@@ -296,6 +301,15 @@ export function writeRollPendingSelection(
   return selection
 }
 
+/** Read it is a browser-owned transition, not an issue read or a rating.
+ * A tab displaying a superseded offer must not change its replacement. */
+export function beginReadingOffer(userId: RollPendingUserId, threadId: number, issueId: number | null): boolean {
+  const current = readRollPendingSelection(userId)
+  if (!current || current.threadId !== threadId || current.issueId !== issueId) return false
+  writeRollPendingSelection(userId, { ...current, reading: true })
+  return true
+}
+
 /** Seed the selection from a successful `POST /v2/roll/offer` response. */
 export function writeRollPendingSelectionFromOffer(
   userId: RollPendingUserId,
@@ -303,6 +317,7 @@ export function writeRollPendingSelectionFromOffer(
 ): RollPendingSelection | null {
   return writeRollPendingSelection(userId, {
     threadId: response.thread_id,
+    reading: false,
     issueId: response.issue_id ?? null,
     title: response.title,
     // A die face is one-based; 0 is the unsnooze response's "no roll result"

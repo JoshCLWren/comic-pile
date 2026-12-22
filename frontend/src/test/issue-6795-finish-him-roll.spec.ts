@@ -73,6 +73,7 @@ async function rollUntilFinishHim(
     await trigger()
     const response = await offerResponse
     expect(response.ok(), await response.text()).toBeTruthy()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 20000 })
     // SAFETY: the native roll offer response carries the resolving face and
     // the exact comic it resolved to.
