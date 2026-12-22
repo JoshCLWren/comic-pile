@@ -74,7 +74,6 @@ import { RollDiceButton } from './components/RollDiceButton'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
-
 /**
  * Route entry for the Roll page. The component composes the focused retained
  * feature modules (`useRollPendingSession`,
@@ -106,7 +105,6 @@ export default function RollPage() {
   // Why the Rate workspace last closed; consumed by `useRollViewport` on the
   // actual close so a failed save that keeps Rate open cannot spend it.
   const ratingExitIntentRef = useRef<RatingExitIntent>('dismissed')
-
   const {
     data: scopedDieState,
     isPending: isDieStateLoading,
@@ -116,7 +114,6 @@ export default function RollPage() {
   // #4352: derive during render, no effect/no state. Scoped-only, defaulting
   // to d6 only before the reader's die has ever been read.
   const selectedDie = resolveRollSelectedDie(scopedDieState)
-
   // Browser-owned pending selection (#6493), partitioned by the signed-in
   // user's id. The store falls back to a pre-auth partition only until an id
   // is known, so a logout/account switch never surfaces another reader's
