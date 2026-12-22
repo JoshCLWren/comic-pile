@@ -33,8 +33,7 @@ interface QueueControlsProps {
   onBrowseFilterChange: (next: QueueBrowseFilter) => void
   searchQuery: string
   onSearchChange: (next: string) => void
-  /** Number of removed series shown in the header jump control (#7726). */
-  removedCount?: number
+  /** Opens the removed shelf; the header button stays count-free until tapped (#7726). */
   onOpenRemoved?: () => void
 }
 
@@ -64,7 +63,6 @@ function QueueControlsInner({
   onBrowseFilterChange,
   searchQuery,
   onSearchChange,
-  removedCount = 0,
   onOpenRemoved,
 }: QueueControlsProps) {
   const [localValue, setLocalValue] = useState(searchQuery)
@@ -102,14 +100,14 @@ function QueueControlsInner({
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5 md:gap-2 shrink-0">
-          {removedCount > 0 && onOpenRemoved && (
+          {onOpenRemoved && (
             <button
               type="button"
               onClick={onOpenRemoved}
               data-testid="queue-removed-jump"
               className="action-quiet h-9 md:h-12 px-3 md:px-5 rounded-xl text-sm font-bold whitespace-nowrap"
             >
-              Removed ({removedCount})
+              Removed
             </button>
           )}
           <button

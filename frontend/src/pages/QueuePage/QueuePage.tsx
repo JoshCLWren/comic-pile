@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRollNudge } from './useRollNudge'
 import { useQueueCompletedSearch } from './useQueueCompletedSearch'
 import LoadingSpinner from '../../components/LoadingSpinner'
@@ -69,16 +69,24 @@ export default function QueuePage() {
   const queueSettled = threads !== null || isError
   const shelvesEnabled = queueSettled && (!nextPageToken || isSearching || isFiltering)
   const completed = useCompletedThreads(shelvesEnabled)
-  // Removed series always load once so the Queue header can show Removed (n)
-  // and open the list in one tap (#7726); the finished shelf stays deferred.
-  const { threads: excludedThreads } = useExcludedThreads(true)
+  // The removed shelf stays unread on open (#7620) and loads on the first
+  // header tap, which opens the list and scrolls to it (#7726).
+  const [removedRequested, setRemovedRequested] = useState(false)
   const [removedExpanded, setRemovedExpanded] = useState(false)
+  const removedScrollPending = useRef(false)
+  const { threads: excludedThreads } = useExcludedThreads(removedRequested)
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
 
   const openRemoved = useCallback(() => {
+    removedScrollPending.current = true
+    setRemovedRequested(true)
     setRemovedExpanded(true)
-    requestAnimationFrame(() => document.getElementById('excluded-threads-section')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }))
   }, [])
+  useEffect(() => {
+    if (!removedScrollPending.current || excludedThreads.length === 0) return
+    removedScrollPending.current = false
+    document.getElementById('excluded-threads-section')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  }, [excludedThreads.length])
   const restoreRemoved = useCallback((id: number) => {
     void handleRestore(id, excludedThreads.find((thread) => thread.id === id)?.title)
   }, [excludedThreads, handleRestore])
@@ -90,7 +98,9 @@ export default function QueuePage() {
 
   // Completed/excluded rows carry maintenance counts and honor the issue filter,
   // sharing the page's shelf gate so a deferred read is never re-enabled (#6204/#7620).
-  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter, shelvesEnabled, excludedThreads)
+  const completedSearch = useQueueCompletedSearch(
+    searchQuery, browseFilter, shelvesEnabled, removedRequested ? excludedThreads : undefined,
+  )
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
@@ -186,7 +196,6 @@ export default function QueuePage() {
           onBrowseFilterChange={browse.setBrowseFilter}
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
-          removedCount={excludedThreads.length}
           onOpenRemoved={openRemoved}
         />
         <LibrarySearchPanel initialScope="queue" />

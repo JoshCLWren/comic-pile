@@ -15,8 +15,8 @@ import type { ThreadListItem } from '../types'
 /**
  * #7620: the finished shelf is a bounded read of its own rendered below the
  * active list (collapsed). While the active Queue still has a continuation
- * cursor it stays unread. The removed shelf is read once so the Queue header
- * can show Removed (n) and open it in one tap (#7726).
+ * cursor it stays unread. The removed shelf also stays unread on open (#7620)
+ * and loads once when the reader taps the Queue header Removed button (#7726).
  */
 class NoopIntersectionObserver {
   observe(): void {
@@ -123,12 +123,16 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
-it('defers the finished shelf and reads removed series once for the header count while the active queue has another page', async () => {
+it('defers the finished and removed shelves while the active queue has another page, then reads removed once on tap', async () => {
+  const user = userEvent.setup()
   renderQueue()
 
   expect(await screen.findByText('Saga')).toBeInTheDocument()
   await waitFor(() => expect(transport.ledger.requests().some((r) => r.path === '/api/v2/threads')).toBe(true))
   expect(collectionCalls('completed')).toHaveLength(0)
+  expect(collectionCalls('excluded')).toHaveLength(0)
+
+  await user.click(screen.getByRole('button', { name: 'Removed' }))
   await waitFor(() => expect(collectionCalls('excluded')).toHaveLength(1))
 })
 
@@ -144,7 +148,7 @@ it('reads each shelf once when a search needs their rows', async () => {
   expect(collectionCalls('excluded')).toHaveLength(1)
 })
 
-it('shows Removed (1) in the Queue header and restores in one tap with a toast (#7726)', async () => {
+it('shows a plain Removed button in the Queue header and restores in one tap with a toast (#7726)', async () => {
   servedRemoved = [
     {
       id: 9, title: 'East of West', status: 'excluded', queue_position: 0, issues_remaining: 4,
@@ -156,7 +160,7 @@ it('shows Removed (1) in the Queue header and restores in one tap with a toast (
   const user = userEvent.setup()
   renderQueue()
 
-  await user.click(await screen.findByRole('button', { name: 'Removed (1)' }))
+  await user.click(await screen.findByRole('button', { name: 'Removed' }))
   expect(await screen.findByRole('button', { name: 'Restore East of West to queue' })).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Restore East of West to queue' }))
 

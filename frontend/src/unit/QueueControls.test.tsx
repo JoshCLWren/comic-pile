@@ -291,18 +291,18 @@ describe('QueueControls', () => {
     expect(baseProps.onBrowseFilterChange).toHaveBeenLastCalledWith('upcoming')
   })
 
-  it('shows Removed (n) in the Queue header and opens it in one tap (#7726)', async () => {
+  it('shows a plain Removed button in the Queue header and opens it in one tap (#7726)', async () => {
     const user = userEvent.setup()
     const onOpenRemoved = vi.fn()
-    render(<QueueControls {...baseProps} removedCount={3} onOpenRemoved={onOpenRemoved} />)
+    render(<QueueControls {...baseProps} onOpenRemoved={onOpenRemoved} />)
 
-    await user.click(screen.getByRole('button', { name: 'Removed (3)' }))
+    await user.click(screen.getByRole('button', { name: 'Removed' }))
 
     expect(onOpenRemoved).toHaveBeenCalledTimes(1)
   })
 
-  it('hides the Removed jump when no series are removed', () => {
-    render(<QueueControls {...baseProps} removedCount={0} onOpenRemoved={vi.fn()} />)
+  it('hides the Removed jump when the Queue cannot open it', () => {
+    render(<QueueControls {...baseProps} />)
 
     expect(screen.queryByRole('button', { name: /Removed/ })).not.toBeInTheDocument()
   })
