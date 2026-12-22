@@ -566,27 +566,11 @@ pub(crate) fn assemble_snapshot(snapshot: SnapshotRows) -> Result<OptionInputs, 
             excluded_issues.insert(row.issue_id);
         }
     }
-    // A Thread removed from the queue is not a source of reading order while it
-    // is out: its unread issues join the collection-excluded set so the one
-    // evaluator contracts them through `excluded_bypass` (A -> removed -> B
-    // still keeps A before B). Restoring the Thread drops this derivation and
-    // the original stored rules apply again (#7755).
-    let removed_threads: HashSet<i32> = core
-        .threads
-        .iter()
-        .filter(|thread| thread.status == "excluded")
-        .map(|thread| thread.id)
-        .collect();
-    let excluded_issue_ids = core
-        .issues
-        .iter()
-        .filter(|i| {
-            excluded_issues.contains(&i.id)
-                || excluded_threads.contains(&i.thread_id)
-                || (i.status != "read" && removed_threads.contains(&i.thread_id))
-        })
-        .map(|i| i.id)
-        .collect();
+    let excluded_issue_ids = crate::blocked_state::excluded_issue_ids(
+        &core,
+        &excluded_issues,
+        &excluded_threads,
+    );
     unresolved.sort();
     let mut roll_filter_issue_tag_hits: BTreeMap<i32, BTreeSet<i32>> = BTreeMap::new();
     for hit in snapshot.roll_filter_issue_tag_hits {

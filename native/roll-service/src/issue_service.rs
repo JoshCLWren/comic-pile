@@ -10,7 +10,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use tokio_postgres::Transaction;
 
 /// Upper bound for one visible issue-card group. Keeps the set request bounded
@@ -364,126 +364,7 @@ pub(crate) async fn cards(
     })
 }
 
-/// Canonical blocked thread ids for one owner, read inside the caller's transaction.
-///
-/// This is the frontier answer of the same evaluator the Queue, Roll and
-/// Reading Boundary read paths use. A flat SQL prerequisite join is not
-/// equivalent: collection exclusions and Threads removed from the queue are
-/// contracted by `excluded_bypass`, so `A -> removed -> B` still blocks B on A,
-/// while a removed prerequisite with nothing upstream no longer blocks. Keep one
-/// authority instead of a second notion of "blocked" (#7755).
-async fn canonical_blocked_thread_ids(
-    tx: &Transaction<'_>,
-    user_id: i32,
-) -> Result<Vec<i32>, ApiError> {
-    let user = AuthenticatedUser::from_id(user_id);
-    let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
-    let names: BTreeMap<i32, String> = inputs
-        .lists
-        .iter()
-        .map(|list| (list.list_id, list.name.clone()))
-        .collect();
-    // A historical cycle must not make every read-state write fail; contain it
-    // exactly as the Queue read path does and mark only its own Threads.
-    let validated = match crate::reading_constraints::ValidatedReadingInputs::new(
-        inputs.clone(),
-        &names,
-    ) {
-        Ok(validated) => validated,
-        Err(crate::reading_constraints::ValidationError::Cycle { .. }) => {
-            crate::reading_constraints::ValidatedReadingInputs::contained(inputs, &names)
-                .map_err(|_| {
-                    ApiError::Internal("Reading constraint containment failed".to_string())
-                })?
-        }
-        Err(error) => return Err(crate::reading_graph::cycle_conflict(error, &inputs)),
-    };
-    blocked_thread_ids(&validated)
-}
-
-/// The evaluator's blocked Thread set for one validated snapshot.
-///
-/// Every active Thread whose next unread frontier still has an unsatisfied
-/// contracted edge is blocked, whether or not it currently holds a queue
-/// position. A contained cyclic Thread is blocked even though it has no healthy
-/// frontier. Shared by every `is_blocked` refresh so the stored flag cannot
-/// disagree with eligibility.
-pub(crate) fn blocked_thread_ids(
-    validated: &crate::reading_constraints::ValidatedReadingInputs,
-) -> Result<Vec<i32>, ApiError> {
-    let blocked_targets: std::collections::HashSet<i32> = validated
-        .unsatisfied_edges()
-        .map_err(|error| crate::reading_graph::cycle_conflict(error, validated.inputs()))?
-        .into_iter()
-        .map(|edge| edge.target_issue_id)
-        .collect();
-    let next_unread = validated.next_unread_by_thread();
-    let mut blocked: Vec<i32> = validated
-        .inputs()
-        .core
-        .threads
-        .iter()
-        .filter(|thread| thread.status == "active")
-        .filter(|thread| {
-            next_unread
-                .get(&thread.id)
-                .is_some_and(|issue| blocked_targets.contains(issue))
-        })
-        .map(|thread| thread.id)
-        .collect();
-    blocked.extend(validated.affected_thread_ids().iter().copied());
-    Ok(blocked)
-}
-
-/// Write the evaluator's blocked answer to the persisted derived
-/// `threads.is_blocked` flag for one owner.
-///
-/// `is_blocked` is denormalized issue-read state, so every writer that changes
-/// read state or queue membership refreshes it in the same transaction. Rows
-/// that are not active are never blocked, so a removed or completed Thread
-/// cannot keep a stale true flag.
-pub(crate) async fn refresh_blocked_from(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    validated: &crate::reading_constraints::ValidatedReadingInputs,
-) -> Result<(), ApiError> {
-    write_blocked_threads(tx, user_id, &blocked_thread_ids(validated)?).await
-}
-
-async fn write_blocked_threads(
-    tx: &Transaction<'_>,
-    user_id: i32,
-    blocked: &[i32],
-) -> Result<(), ApiError> {
-    let mut blocked = blocked.to_vec();
-    blocked.sort_unstable();
-    blocked.dedup();
-    // `id = ANY($2)` is false for an empty array, so this blocks exactly the
-    // canonical set and clears every other stale flag in one owner-scoped write.
-    tx.execute(
-        "UPDATE threads t
-         SET is_blocked = (t.status = 'active' AND t.id = ANY($2::int[]))
-         WHERE t.user_id = $1
-           AND t.is_blocked IS DISTINCT FROM (t.status = 'active' AND t.id = ANY($2::int[]))",
-        &[&user_id, &blocked],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
-}
-
-/// Refresh the persisted derived `threads.is_blocked` flag for one owner.
-///
-/// Loads the canonical snapshot once, contains any historical cycle, and
-/// writes the evaluator's answer. Callers that already hold a validated
-/// snapshot use [`refresh_blocked_from`] instead.
-pub(crate) async fn refresh_blocked_threads(
-    tx: &Transaction<'_>,
-    user_id: i32,
-) -> Result<(), ApiError> {
-    let blocked = canonical_blocked_thread_ids(tx, user_id).await?;
-    write_blocked_threads(tx, user_id, &blocked).await
-}
+pub(crate) use crate::blocked_state::{refresh_blocked_from, refresh_blocked_threads};
 
 async fn progress(tx: &Transaction<'_>, thread_id: i32) -> Result<ThreadProgress, ApiError> {
     let row = tx
