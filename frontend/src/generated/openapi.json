@@ -26587,6 +26587,9 @@
             },
             "description": "Graph status, cycles and safe repair options"
           },
+          "304": {
+            "description": "The browser's validator still matches the reader's library version"
+          },
           "401": {
             "description": "Not authenticated"
           },
@@ -31338,6 +31341,9 @@
               }
             },
             "description": "Owner-scoped active threads page"
+          },
+          "304": {
+            "description": "The browser's validator still matches the reader's library version"
           },
           "400": {
             "description": "Invalid sort or page token"
