@@ -74,7 +74,6 @@ import { RollDiceButton } from './components/RollDiceButton'
 import { RollErrorNotice } from './components/RollErrorNotice'
 import { RollGraphProblemCard } from './components/RollGraphProblemCard'
 import ReadingModeLauncher from '../../components/ReadingModeLauncher'
-
 /**
  * Route entry for the Roll page. The component composes the focused retained
  * feature modules (`useRollPendingSession`,
@@ -106,7 +105,6 @@ export default function RollPage() {
   // Why the Rate workspace last closed; consumed by `useRollViewport` on the
   // actual close so a failed save that keeps Rate open cannot spend it.
   const ratingExitIntentRef = useRef<RatingExitIntent>('dismissed')
-
   const {
     data: scopedDieState,
     isPending: isDieStateLoading,
@@ -116,7 +114,6 @@ export default function RollPage() {
   // #4352: derive during render, no effect/no state. Scoped-only, defaulting
   // to d6 only before the reader's die has ever been read.
   const selectedDie = resolveRollSelectedDie(scopedDieState)
-
   // Browser-owned pending selection (#6493), partitioned by the signed-in
   // user's id. The store falls back to a pre-auth partition only until an id
   // is known, so a logout/account switch never surfaces another reader's
@@ -164,7 +161,6 @@ export default function RollPage() {
   // The Rate background upgrades to the provider's original only after it has
   // decoded; the already-loaded medium cover stays visible until then (#6638).
   const ratingFullArtUrl = coverUrlForDisplay(ratingArtUrl, 'full')
-
   // The committed pool is the single projection the board, gallery, header
   // count and pending-session hydration read (#6029). It never mixes a read
   // fetched before the latest committed write with a newer one.
@@ -190,7 +186,6 @@ export default function RollPage() {
   const retryPoolRefresh = useCallback(() => {
     void refetchRollPool()
   }, [refetchRollPool])
-
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
   // Pool reason and last_read come from scoped resources.
@@ -220,14 +215,12 @@ export default function RollPage() {
   const moveToBackMutation = useMoveToBack()
   const unsnoozeMutation = useUnsnooze()
   const shuffleQueueMutation = useShuffleQueue()
-  const rateMutation = useRate()
+  // The liked line is read by the rating panel, never by Roll's mount.
+  const rateMutation = useRate({ likedThresholdEnabled: state.isRatingView })
   const { setRestoreAction, clearRestoreAction } = useBugReportRestore()
   const { showToast } = useToast()
 
-  // A committed snooze closes the rating view and the action sheet, so an
-  // exhausted authoritative refresh can only be reported from the page. The
-  // toast carries the refresh-only retry, which reloads Roll state without
-  // repeating the snooze.
+  // Retrying a failed refresh must never repeat the committed snooze.
   const retrySnoozeRefresh = snoozeMutation.retryRefresh
   const reportSnoozeRefreshFailed = useCallback((refreshError: unknown) => {
     showToast(
@@ -356,6 +349,9 @@ export default function RollPage() {
     refetchRollPool,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
+    onSeriesSnoozed: (id, comic) => showToast(`${comic} snoozed until tomorrow.`, 'info', {
+      label: 'Undo', onClick: () => { void snooze.handleUnsnooze(id) },
+    }),
     getFaceArt: () => committedDieRef.current.faceArt,
     getDieSides: () => committedDieRef.current.sides,
     reducedMotion,
@@ -544,7 +540,7 @@ export default function RollPage() {
     // the rating actions (#2919), so the bounded-height overflow starts at `md`.
     <div className="flex min-h-0 flex-1 flex-col md:h-[calc(100dvh-3rem)] md:overflow-y-auto">
       <p className="sr-only" role="status" aria-atomic="true" data-testid="roll-winner-announcement">{rerollStageOpen ? 'Rolling…' : winner ? `Rolled ${winner.title}${winnerIssue != null && winnerIssue !== '' ? ` #${winnerIssue}` : ''}` : ''}</p>
-      <RollHeader
+      {!manualReadOpen && <RollHeader
         currentDie={selectedDie}
         pool={pool}
         isRatingView={workspaceShown}
@@ -558,7 +554,7 @@ export default function RollPage() {
         onBackToQueue={handleBackToQueue}
         dieState={scopedDieState ?? null}
         filters={<RollTagFiltersBar />}
-      />
+      />}
 
       <ReadingModeLauncher />
 
@@ -675,7 +671,7 @@ export default function RollPage() {
                   </span>
                   Go to queue
                 </button>
-                <RatingView data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
+                <RatingView pending={pendingSelection.selection} data={{ ...transitionedRatingViewData, onReroll: ratingViewData.onReroll }} coverUrl={ratingArtUrl} phoneBackClearance onOpenOverride={modals.openOverrideModal} rollPending={rollPending} />
               </div>
             ) : null}
 
@@ -718,6 +714,9 @@ export default function RollPage() {
               isRatingView={state.isRatingView && !rerollStageOpen}
               selectedThreadId={state.selectedThreadId}
               candidatesTriggerRef={candidatesTriggerRef}
+              candidatesOpen={state.openLayers.includes('candidates')}
+              onOpenCandidates={() => state.openLayer('candidates')}
+              onCloseCandidates={() => state.closeLayer('candidates')}
               // Empty-pool explanation migration (#4719): server-computed reason is authoritative once settled.
               emptyPoolReason={poolReason}
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
@@ -826,6 +825,7 @@ export default function RollPage() {
           candidateCards={scopedIssueCards?.items ?? null}
           pendingThreadId={pendingSelection.selection?.threadId ?? null}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
+          onActionDone={() => state.closeLayer('sheet', { closeCandidates: true })}
           onAction={actions.handleAction}
           isSetCurrentIssueOpen={state.isSetCurrentIssueOpen}
           onCloseSetCurrentIssue={() => state.setIsSetCurrentIssueOpen(false)}

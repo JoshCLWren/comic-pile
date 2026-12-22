@@ -311,16 +311,20 @@ mod transaction_budget {
     // (#7121); the scoped fallback load (#7109 remainder) issues one extra
     // statement because source entries carry confirmed series identities,
     // and logged 37 on that same shape. The #7648 receipt dual-write adds
-    // four set-based statements to the same commit transaction, after the
-    // pre-existing receipt upsert: DELETE positions, DELETE overlap
-    // decisions, INSERT positions, INSERT overlap decisions. None is
-    // eliminable waste: the receipt is upserted per (reader, source list),
-    // so stale typed children must be deleted before the replace, and each
-    // insert is one statement regardless of entry count. The recorded value
-    // is therefore 41, and a 42-command regression in either the fresh or
-    // the warm commit must fail here.
-    pub(super) const FRESH_MAX_COMMANDS: usize = 41;
-    pub(super) const WARM_MAX_COMMANDS: usize = 41;
+    // three set-based statements to the same commit transaction, after the
+    // pre-existing receipt upsert: one DELETE clearing both child tables,
+    // INSERT positions, INSERT overlap decisions. The #7650 source-link
+    // mirror adds one more: its typed children are cleared inside the
+    // source-link upsert, then every table is refilled by one statement.
+    // None is eliminable waste: each typed parent is upserted per (reader,
+    // source list), so stale children must be deleted before the replace,
+    // and each insert is one statement regardless of entry count. The #7813
+    // fix adds one more: a new order can block or free comics, so the commit
+    // stores the reader's blocked flags with one set-based UPDATE. The
+    // recorded value is therefore 42, and a 43-command regression in either
+    // the fresh or the warm commit must fail here.
+    pub(super) const FRESH_MAX_COMMANDS: usize = 42;
+    pub(super) const WARM_MAX_COMMANDS: usize = 42;
 
     thread_local! { static PHASE: Cell<Option<Phase>> = const { Cell::new(None) }; }
     struct Recorder;

@@ -4,6 +4,8 @@ import { cblSourceScopeLabel } from '../utils/cblSourceCatalog'
 
 interface CblSourceHeadingProps {
   title: string
+  /** Recognized catalog context, e.g. publisher and years. */
+  context?: string
   preview: CBLAdoptionPreview | null
   ownedListId: number | null
   ownedListName: string | null
@@ -13,6 +15,7 @@ interface CblSourceHeadingProps {
 /** Source identity and the committed owned-list link shown above the preview. */
 export function CblSourceHeading({
   title,
+  context = '',
   preview,
   ownedListId,
   ownedListName,
@@ -27,6 +30,9 @@ export function CblSourceHeading({
         <h2 id="cbl-preview-heading" className="text-base font-black text-[var(--theme-text-primary)]">
           {title}
         </h2>
+        {context && (
+          <p className="mt-1 text-xs text-[var(--theme-text-muted)]">{context}</p>
+        )}
         {preview && (
           <p data-testid="cbl-source-meta" className="mt-1 text-xs text-[var(--theme-text-muted)]">
             {cblSourceScopeLabel(preview)}
