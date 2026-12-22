@@ -46,10 +46,21 @@ function CreatorSceneMeta({ exhibit }: { exhibit: CreatorExhibit }) {
       : null
   const roles = formatCreatorRoles(exhibit.roles)
   return (
-    <div className="sr-only" role="group" aria-label={exhibit.title} data-testid="creator-showcase-meta">
-      <p>{exhibit.title}{roles ? ` · ${roles}` : ''}</p>
-      <p>{avg ? `Avg ${avg}/5 · ` : ''}{exhibit.ratingsCount} rated comics</p>
-      <p>Your ratings of these comics</p>
+    <div
+      className="min-w-0 text-[var(--theme-text-muted)]"
+      role="group"
+      aria-label={exhibit.title}
+      data-testid="creator-showcase-meta"
+    >
+      <p className="truncate text-sm font-semibold text-[var(--theme-text-primary)]">
+        {exhibit.title}
+        {roles ? <span className="font-normal"> · {roles}</span> : null}
+      </p>
+      <p className="text-xs">
+        {avg ? `Avg ${avg}/5 · ` : ''}
+        {exhibit.ratingsCount} rated comics
+      </p>
+      <p className="text-[11px] text-[var(--theme-text-dim)]">Your ratings of these comics</p>
     </div>
   )
 }

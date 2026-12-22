@@ -19,8 +19,7 @@ test.describe('Ready stage creator attribution (#7537)', () => {
       const artwork = wall.getByTestId('ambient-cover-canvas')
       const credit = wall.getByRole('group', { name: 'Mike Chiarello' })
       await expect(artwork).toBeVisible()
-      await expect(credit).toHaveCSS('width', '1px')
-      await expect(credit).toHaveCSS('height', '1px')
+      await expect(credit).toBeVisible()
       await expect(credit).toContainText('Mike Chiarello · Writer / Artist')
       await expect(credit).toContainText('14 rated comics')
       await expect(credit.locator('a, button, [tabindex="0"]')).toHaveCount(0)
@@ -33,7 +32,7 @@ test.describe('Ready stage creator attribution (#7537)', () => {
       await offer
       await expect(page.locator('#main-die-3d')).toHaveAttribute('aria-busy', 'true')
       await expect(artwork).toBeVisible()
-      await expect(credit).toHaveCSS('width', '1px')
+      await expect(credit).toBeVisible()
       await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
       // A slow Playwright assertion is not proof that the offer was delayed.
       // Measure the actual in-page resource between request start and response end.
