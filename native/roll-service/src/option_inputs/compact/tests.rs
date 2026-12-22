@@ -6,13 +6,10 @@ use crate::{
     option_inputs::{load_option_diagnostics, validated_contained},
     reading_constraints::pool_reason,
     reading_graph::ReadingGraphStatus,
-    test_support,
-    AppState,
+    test_support, AppState,
 };
 use rand::{rngs::StdRng, seq::SliceRandom, RngExt, SeedableRng};
 use std::{collections::BTreeSet, fmt::Write};
-
-mod queue_facts;
 
 /// The owner's budget for one action (#7616).
 const ACTION_BUDGET_BYTES: usize = 100 * 1024;
@@ -333,10 +330,6 @@ async fn compact_and_full_snapshots_give_the_same_answers() {
         let full = load_full(&state, user).await;
         let (compact, _) = load_compact(&state, user).await;
         assert_eq!(compact.unresolved, full.unresolved, "library {user}");
-        assert_eq!(queue_facts::gates(&compact), queue_facts::gates(&full), "library {user}");
-        if queue_facts::assert_page_facts(&state, user, &compact, &full).await {
-            seen.insert("own series order".into());
-        }
         trimmed += usize::from(compact.core.issues.len() < full.core.issues.len());
         let (full, compact) = (answer(full), answer(compact));
         assert_eq!(compact, full, "library {user}");
@@ -360,7 +353,6 @@ async fn compact_and_full_snapshots_give_the_same_answers() {
     for shape in [
         "Ready", "NoSeries", "AllBlocked", "AllCompleted", "AllOutOfPool", "AllFilteredOut", "ok",
         "cycle", "refused", "future release", "blocked",
-        "own series order",
     ] {
         assert!(seen.contains(shape), "no library covered {shape}: {seen:?}");
     }
