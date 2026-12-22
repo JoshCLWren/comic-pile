@@ -25,7 +25,30 @@ export function RollResultDetails({ view, reason, showMetadata, showTags }: Roll
   const tags = showTags && view != null
     ? [...view.tags.characters, ...view.tags.teams, ...view.tags.other]
     : []
-  if (reason == null && credits.length === 0 && coverDate == null && tags.length === 0) return null
+  if (reason == null && credits.length === 0 && coverDate == null && tags.length === 0) {
+    // #7545: while the issue's own reads are still in flight, reserve the
+    // credits and tag slots at their loaded heights (11px text lines and
+    // one chip row) instead of rendering nothing and popping in later.
+    // A settled empty result renders nothing, as before.
+    if (!showMetadata && !showTags) return null
+    return (
+      <div data-testid="roll-result-details-skeleton" role="status" aria-live="polite" className="min-w-0">
+        <span className="sr-only">Loading comic details…</span>
+        {showMetadata && (
+          <div aria-hidden="true" className="space-y-1">
+            <span className="block h-4 w-32 max-w-full rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+            <span className="block h-4 w-52 max-w-full rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+          </div>
+        )}
+        {showTags && (
+          <div aria-hidden="true" className={`flex flex-wrap gap-1.5 ${showMetadata ? 'mt-2' : ''}`}>
+            <span className="block h-[22px] w-20 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+            <span className="block h-[22px] w-16 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="min-w-0 space-y-2">
       {reason ? (
