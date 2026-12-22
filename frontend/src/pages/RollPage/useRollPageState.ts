@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RollPoolThread } from '../../types/roll'
 import type { RatingThread } from './types'
 
@@ -104,7 +104,8 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
   const isActionSheetOpen = openLayers.includes('sheet')
   const isDirectReadOpen = openLayers.includes('reader')
 
-  function openLayer(layer: RollLayer) {
+  // Stable across renders: they only touch the state setter and globals.
+  const openLayer = useCallback((layer: RollLayer) => {
     setOpenLayers((prev) => {
       if (prev.includes(layer)) return prev
       const next = [...prev.filter((item) => item !== layer)]
@@ -114,19 +115,19 @@ export function useRollPageState(): RollPageState & RollPageStateSetters {
       history.pushState({ openLayers: next }, '', window.location.href)
       return next
     })
-  }
+  }, [])
 
-  function closeLayer(layer: RollLayer) {
+  const closeLayer = useCallback((layer: RollLayer) => {
     setOpenLayers((prev) => prev.filter((item) => item !== layer))
-  }
+  }, [])
 
-  function setIsActionSheetOpen(value: boolean) {
+  const setIsActionSheetOpen = useCallback((value: boolean) => {
     value ? openLayer('sheet') : closeLayer('sheet')
-  }
+  }, [openLayer, closeLayer])
 
-  function setIsDirectReadOpen(value: boolean) {
+  const setIsDirectReadOpen = useCallback((value: boolean) => {
     value ? openLayer('reader') : closeLayer('reader')
-  }
+  }, [openLayer, closeLayer])
 
   // Browser Back closes the top Roll layer instead of leaving the page while a
   // layer is open. Each open pushed a history entry, so Back fires popstate and
