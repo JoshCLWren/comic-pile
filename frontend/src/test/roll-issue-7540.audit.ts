@@ -216,7 +216,8 @@ for (const viewport of VIEWPORTS) {
     }
 
     // Edit tags mode is where × lives.
-    await tags.getByRole('button', { name: 'Edit tags' }).click()
+    await page.getByRole('button', { name: 'Manage', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit tags' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Remove tag character:Ben Urich' })).toBeVisible()
