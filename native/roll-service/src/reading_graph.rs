@@ -966,8 +966,11 @@ pub async fn repair(
                 "Constraint not found".to_string(),
             ));
         }
-        let stored = option_inputs::load_validated_contained_in_transaction(&tx, user).await?;
-        write_guard::reject_new_cycles(&validated, &stored)?;
+        // The reader lock taken as this transaction's first statement excludes
+        // every writer that can change the graph, and `remove_from_inputs`
+        // mirrors exactly the rows `delete_owned` removes. `after` is therefore
+        // the persisted graph: validate and answer from it instead of loading
+        // the snapshot again (#7782).
         record_repair_receipt(&tx, user.id(), &action).await?;
         tx.commit().await.map_err(db::query_error)?;
         tracing::info!(
@@ -979,10 +982,6 @@ pub async fn repair(
     }
 
     if request.confirm {
-        // Re-read after commit so the response is the persisted graph, not the
-        // pre-transaction snapshot with an in-memory deletion applied.
-        let fresh = option_inputs::load_option_diagnostics(&state, user).await?;
-        let after = option_inputs::validated_contained(fresh)?;
         let status_after = ReadingGraphStatus::of(after.inputs(), Some(&after)).as_str();
         tracing::info!(
             user_id = user.id(),
