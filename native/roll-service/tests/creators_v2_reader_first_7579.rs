@@ -1,10 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Parity regressions for the reader-first creator reads (#7579). The scoped
-//! summaries path parses credits only for the reader's own confirmed
-//! identities. These tests seed every supported credit-key shape, string ids
-//! and comma-joined roles for two readers, and check that the scoped path and
-//! the full-library path agree and that the other reader changes nothing.
-//! Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
+//! summaries path reads the reader's own confirmed identities and their typed
+//! ComicVine credits; the full-library path still parses the archived JSON, so
+//! comparing them keeps the JSON version as the parity oracle. These tests seed
+//! every supported credit-key shape, string ids and comma-joined roles for two
+//! readers, and check that the scoped path and the full-library path agree and
+//! that the other reader changes nothing. Requires
+//! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 use axum::{
     body::{to_bytes, Body},
@@ -69,8 +71,6 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32) -> i32 
     .get(0)
 }
 
-/// Maps `issue_id` to a new ComicVine identity whose `metadata_json` is
-/// `metadata` exactly, so each credit-key shape can be seeded as stored.
 /// A numeric ComicVine id unique to one reader and slot. The typed
 /// ComicVine tables are filled from it by the normalize trigger (#7577), so
 /// this parity test reads the same rows production reads (#7579).
@@ -78,6 +78,8 @@ fn comicvine_id(user_id: i32, slot: i32) -> String {
     (7_000_000_000_i64 + i64::from(user_id) * 100 + i64::from(slot)).to_string()
 }
 
+/// Maps `issue_id` to a new ComicVine identity whose `metadata_json` is
+/// `metadata` exactly, so each credit-key shape can be seeded as stored.
 async fn identity(conn: &Conn, issue_id: i32, external_id: &str, metadata: Value, status: &str) {
     let identity: i32 = conn
         .query_one(
@@ -240,7 +242,8 @@ async fn reader_first_coverage_matches_full_library_for_every_credit_shape() {
     .await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
 
-    // Scoped (reader-first SQL) and full-library (Rust) coverage agree.
+    // Scoped (reader-first typed SQL) and full-library (archived JSON) coverage
+    // agree: the JSON version stays the parity oracle for the typed reads.
     assert_eq!(summaries["coverage"], list["coverage"]);
     let coverage = &list["coverage"];
     // Rated: canonical, person, invalid, candidate, raw_only. Only the three
