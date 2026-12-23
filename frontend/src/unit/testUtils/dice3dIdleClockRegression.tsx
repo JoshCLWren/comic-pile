@@ -81,9 +81,8 @@ export function registerIdleClockRegression(frameDriver: () => { tick: (timestam
       maxExtent.now = Math.max(maxExtent.now, extent(ranges[0]))
       maxExtent.old = Math.max(maxExtent.old, extent(ranges[1]))
     }
-    // The four-sided bar (#7930) is longer than the pyramid it replaced.
-    expect(scaleRatio).toBeLessThanOrEqual(sides === 4 ? 1.43 : 1.4)
-    if (sides !== 4) expect(Math.abs(maxExtent.now / maxExtent.old - 1), JSON.stringify(maxExtent)).toBeLessThanOrEqual(0.05)
+    expect(scaleRatio).toBeLessThanOrEqual(1.4)
+    expect(Math.abs(maxExtent.now / maxExtent.old - 1), JSON.stringify(maxExtent)).toBeLessThanOrEqual(0.05)
     // A sphere about the pivot bounds every orientation, including poses
     // between samples. Its projected tangent has slope r/sqrt(d²-r²).
     const verts = mesh.geometry.getAttribute('position')

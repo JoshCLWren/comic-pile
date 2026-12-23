@@ -4,7 +4,6 @@ import FollowReleasesAction from '../components/FollowReleasesAction'
 import ResumeReadingSeriesAction from '../components/ResumeReadingSeriesAction'
 import StopReadingSeriesAction from '../components/StopReadingSeriesAction'
 import { formatIssueCount } from '../utils/formatIssueCount'
-import DataSourceCredit, { comicVineSource } from '../components/DataSourceCredit'
 
 interface SeriesDetailHeroProps {
   threadId: number
@@ -12,7 +11,6 @@ interface SeriesDetailHeroProps {
   /** Thread lifecycle status; excluded series are stopped and show Resume. */
   status: string
   coverImageUrl: string | null
-  comicVineIssueId?: string | number | null
   lastRating: number | null
   /** Read count from the shared progress evaluator, or null when unknown. */
   readCount: number | null
@@ -35,7 +33,6 @@ export default function SeriesDetailHero({
   title,
   status,
   coverImageUrl,
-  comicVineIssueId = null,
   lastRating,
   readCount,
   totalIssues,
@@ -140,7 +137,6 @@ export default function SeriesDetailHero({
               />
             )}
           </div>
-          <DataSourceCredit className="mt-3" sources={[comicVineSource(comicVineIssueId)]} />
         </div>
       </div>
     </header>
