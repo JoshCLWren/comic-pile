@@ -178,8 +178,8 @@ where
             .await
             .map_err(query_error)?;
         // Group entities by identity id first.
-        let mut by_identity: HashMap<i64, Vec<(String, i64, Option<String>, String)>> =
-            HashMap::new();
+        type EntityRow = (String, i64, Option<String>, String);
+        let mut by_identity: HashMap<i64, Vec<EntityRow>> = HashMap::new();
         for row in &entity_rows {
             let identity_id: i64 = row.get(0);
             let kind: String = row.get(1);
@@ -198,13 +198,11 @@ where
             typed_issues.insert(*issue_id);
             // Aggregate person roles per provider id.
             let mut person_roles: HashMap<i64, (String, Vec<String>)> = HashMap::new();
-            let mut person_order: Vec<i64> = Vec::new();
             let mut semantic_credits_for_issue: Vec<SemanticCredit> = Vec::new();
             for (kind, comicvine_id, role, name) in entities {
                 match kind.as_str() {
                     "person" => {
                         let entry = person_roles.entry(*comicvine_id).or_insert_with(|| {
-                            person_order.push(*comicvine_id);
                             (name.clone(), Vec::new())
                         });
                         if entry.0.is_empty() {
@@ -241,20 +239,23 @@ where
                 }
             }
             // Build CreatorCredit list from aggregated persons.
+            let mut person_ids: Vec<i64> = person_roles.keys().copied().collect();
+            person_ids.sort_unstable();
             let mut found_credits: Vec<CreatorCredit> = Vec::new();
-            for pid in &person_order {
-                let (name, roles) = person_roles.get(pid).unwrap();
-                // Skip persons with no usable role (matches current: empty roles
-                // produce no feature). But keep a single credit with empty roles?
-                // Current extract_roles yields empty -> no feature. Skip entirely.
-                if roles.is_empty() {
-                    continue;
+            for pid in &person_ids {
+                if let Some((name, roles)) = person_roles.get(pid) {
+                    // Skip persons with no usable role (matches current: empty roles
+                    // produce no feature). But keep a single credit with empty roles?
+                    // Current extract_roles yields empty -> no feature. Skip entirely.
+                    if roles.is_empty() {
+                        continue;
+                    }
+                    found_credits.push(CreatorCredit {
+                        external_id: *pid,
+                        roles: roles.clone(),
+                        display_name: name.clone(),
+                    });
                 }
-                found_credits.push(CreatorCredit {
-                    external_id: *pid,
-                    roles: roles.clone(),
-                    display_name: name.clone(),
-                });
             }
             // Dedup credits by (external_id, roles).
             let mut seen: HashSet<(i64, Vec<String>)> = HashSet::new();
