@@ -163,7 +163,7 @@ pub(super) enum LibraryScope {
     Creators(Vec<i64>),
 }
 
-/// Library-wide coverage totals used as scoped-request denominators. Rating,
+/// Thread ids that may carry credits for `creator_ids`: threads with a
 /// confirmed ComicVine credit for one of them (filtered in SQL) plus threads
 /// whose manual credits resolve to one of them.
 pub(super) async fn candidate_threads(

@@ -71,6 +71,13 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32) -> i32 
 
 /// Maps `issue_id` to a new ComicVine identity whose `metadata_json` is
 /// `metadata` exactly, so each credit-key shape can be seeded as stored.
+/// A numeric ComicVine id unique to one reader and slot. The typed
+/// ComicVine tables are filled from it by the normalize trigger (#7577), so
+/// this parity test reads the same rows production reads (#7579).
+fn comicvine_id(user_id: i32, slot: i32) -> String {
+    (7_000_000_000_i64 + i64::from(user_id) * 100 + i64::from(slot)).to_string()
+}
+
 async fn identity(conn: &Conn, issue_id: i32, external_id: &str, metadata: Value, status: &str) {
     let identity: i32 = conn
         .query_one(
@@ -121,7 +128,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         canonical,
-        &format!("cv-{tag}-1"),
+        &comicvine_id(user_id, 1),
         json!({"creator_credits": [credit(json!(300), "Integer Id", "writer")]}),
         "confirmed",
     )
@@ -132,7 +139,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         person,
-        &format!("cv-{tag}-2"),
+        &comicvine_id(user_id, 2),
         json!({"person_credits": [credit(json!("301"), "String Id", "writer, penciller")]}),
         "confirmed",
     )
@@ -143,7 +150,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         raw,
-        &format!("cv-{tag}-3"),
+        &comicvine_id(user_id, 3),
         json!({
             "creator_credits": [],
             "raw_provider_payload": {
@@ -158,7 +165,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         invalid,
-        &format!("cv-{tag}-4"),
+        &comicvine_id(user_id, 4),
         json!({"creator_credits": [{"name": "No Id", "role": "writer"}]}),
         "confirmed",
     )
@@ -169,7 +176,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         candidate,
-        &format!("cv-{tag}-5"),
+        &comicvine_id(user_id, 5),
         json!({"creator_credits": [credit(json!(300), "Integer Id", "writer")]}),
         "candidate",
     )
@@ -183,7 +190,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         raw_only,
-        &format!("cv-{tag}-7"),
+        &comicvine_id(user_id, 7),
         json!({"raw_provider_payload": {"person_credits": [credit(json!(303), "Raw Only", "writer")]}}),
         "confirmed",
     )
@@ -200,7 +207,7 @@ async fn seed_other_reader(conn: &Conn, user_id: i32) {
         identity(
             conn,
             id,
-            &format!("cv-other-{n}"),
+            &comicvine_id(user_id, n),
             json!({"creator_credits": [
                 credit(json!(300), "Integer Id", "writer"),
                 credit(json!(303), "Raw Only", "inker")
