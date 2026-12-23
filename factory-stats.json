@@ -10111,7 +10111,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-23T00:49:13.204338+00:00",
+  "generated_at": "2026-12-23T00:51:43+00:00",
   "models": [
     {
       "health": {
@@ -43093,7 +43093,7 @@
   },
   "counts_generated_at": "2026-12-23T00:49:13.204338+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-23T00:49:14Z",
+    "generated_at": "2026-12-23T00:51:44Z",
     "sources": {
       "@redline_checked_sources": [
         "experiential-free",
@@ -43112,11 +43112,19 @@
       "opencode-free": [
         "muse-ember-1.1-free",
         "opencode-go/muse-ember-1.1-free"
+      ],
+      "ovh": [
+        "DeepSeek-V4.1-Flash-1017",
+        "laguna-xs-2.1"
+      ],
+      "plamo-api": [
+        "plamo-2.2-prime",
+        "plamo-3.0-translate-trial"
       ]
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-23T00:49:16.011022+00:00",
+    "generated_at": "2026-12-23T00:51:45.994547+00:00",
     "schema_version": 1,
     "sources": {
       "opencode-free": {
@@ -43140,11 +43148,39 @@
           "outcome": "provider_quota:no-credentials",
           "status": "unknown"
         }
+      },
+      "ovh": {
+        "DeepSeek-V4.1-Flash-1017": {
+          "available_after": "2026-12-23T00:56:02+00:00",
+          "basis": "",
+          "outcome": "provider_failure",
+          "status": "cooling"
+        },
+        "laguna-xs-2.1": {
+          "available_after": "2026-12-23T00:56:02+00:00",
+          "basis": "",
+          "outcome": "provider_failure",
+          "status": "cooling"
+        }
+      },
+      "plamo-api": {
+        "plamo-2.2-prime": {
+          "available_after": "2026-12-23T00:56:11+00:00",
+          "basis": "",
+          "outcome": "provider_failure",
+          "status": "cooling"
+        },
+        "plamo-3.0-translate-trial": {
+          "available_after": "2026-12-23T00:56:11+00:00",
+          "basis": "",
+          "outcome": "provider_failure",
+          "status": "cooling"
+        }
       }
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-23T00:49:16.130910+00:00",
+    "checked_at": "2026-12-23T00:51:46.178285+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -43153,7 +43189,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-23T00:49:17+00:00",
+    "checked_at": "2026-12-23T00:51:47+00:00",
     "code_version": 11,
     "last_upgrade": {
       "at": "2026-12-22T20:37:57+00:00",
@@ -43363,7 +43399,7 @@
     "stored_version": 11
   },
   "crashes": {
-    "generated_at": "2026-12-23T00:49:17Z",
+    "generated_at": "2026-12-23T00:51:47Z",
     "groups": [
       {
         "count": 11,
@@ -43609,13 +43645,40 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-23T00:47:14+00:00",
+    "generated_at": "2026-12-23T00:51:18+00:00",
     "items": [
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 0,
+        "rank": 1,
+        "stage": "new",
+        "target": "issue:6756",
+        "title": "Simplify API contract vertically: Threads, Queue and ordering"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 4,
+        "rank": 2,
+        "stage": "new",
+        "target": "issue:7616",
+        "title": "Roll eligibility: traverse only the frontier's subgraph instead of loading the whole library (~50 MB per action today; t"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 4,
+        "rank": 3,
+        "stage": "new",
+        "target": "issue:7634",
+        "title": "Make 'nothing changed' (304) answers cheap for /threads and /reading-graph: today they still take 1-1.8 s"
+      },
       {
         "action": "review-findings",
         "lane": 3,
         "priority": 4,
-        "rank": 1,
+        "rank": 4,
         "stage": "factory:changes-requested",
         "target": "pr:7868",
         "title": "fix(scripts): run test determinism guard in agent_check gates (SUGGESTION-10)"
@@ -43624,7 +43687,7 @@
         "action": "review-findings",
         "lane": 3,
         "priority": 4,
-        "rank": 2,
+        "rank": 5,
         "stage": "factory:changes-requested",
         "target": "pr:7869",
         "title": "Simplify API contract vertically: Threads, Queue and ordering"
@@ -43632,87 +43695,9 @@
     ]
   },
   "gh_usage": {
-    "generated_at": "2026-12-23T00:49:20Z",
+    "generated_at": "2026-12-23T00:51:50Z",
     "jobs": {
       "dispatch": [
-        {
-          "at": 1797979540,
-          "buckets": {
-            "reader": 37,
-            "workflow": 19
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3771,
-            "reset": 1797980192
-          },
-          "cache_hits": 0,
-          "github": 56,
-          "label": "dispatch roster",
-          "paginated": 18,
-          "top": [
-            [
-              "api GET repos/R/issues",
-              10
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              9
-            ],
-            [
-              "api GET rate_limit",
-              6
-            ],
-            [
-              "api POST graphql",
-              6
-            ],
-            [
-              "gh issue list",
-              2
-            ]
-          ],
-          "writes": 6
-        },
-        {
-          "at": 1797979555,
-          "buckets": {
-            "reader": 180,
-            "workflow": 12
-          },
-          "budget": {
-            "limit": 5000,
-            "remaining": 3768,
-            "reset": 1797980192
-          },
-          "cache_hits": 0,
-          "github": 192,
-          "label": "dispatch issue:7662",
-          "paginated": 46,
-          "top": [
-            [
-              "api GET repos/R/issues/N/dependencies/blocked_by",
-              63
-            ],
-            [
-              "api GET repos/R/issues",
-              43
-            ],
-            [
-              "api GET repos/R/issues/N",
-              25
-            ],
-            [
-              "api GET repos/R/issues/comments paginate",
-              21
-            ],
-            [
-              "api GET repos/R/issues/N/comments paginate",
-              21
-            ]
-          ],
-          "writes": 3
-        },
         {
           "at": 1797979918,
           "buckets": {
@@ -44102,6 +44087,84 @@
             ]
           ],
           "writes": 19
+        },
+        {
+          "at": 1797987006,
+          "buckets": {
+            "reader": 798,
+            "workflow": 57
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4684,
+            "reset": 1797987453
+          },
+          "cache_hits": 8,
+          "github": 855,
+          "label": "dispatch roster",
+          "paginated": 161,
+          "top": [
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              242
+            ],
+            [
+              "api GET repos/R/issues/N",
+              221
+            ],
+            [
+              "api GET repos/R/issues",
+              142
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              142
+            ],
+            [
+              "gh pr checks",
+              31
+            ]
+          ],
+          "writes": 19
+        },
+        {
+          "at": 1797987081,
+          "buckets": {
+            "reader": 51,
+            "workflow": 21
+          },
+          "budget": {
+            "limit": 5000,
+            "remaining": 4657,
+            "reset": 1797987453
+          },
+          "cache_hits": 0,
+          "github": 72,
+          "label": "dispatch roster",
+          "paginated": 16,
+          "top": [
+            [
+              "api GET repos/R/issues",
+              12
+            ],
+            [
+              "api GET repos/R/issues/N",
+              10
+            ],
+            [
+              "api GET rate_limit",
+              6
+            ],
+            [
+              "api GET repos/R/issues/N/comments paginate",
+              6
+            ],
+            [
+              "api GET repos/R/issues/N/dependencies/blocked_by",
+              6
+            ]
+          ],
+          "writes": 8
         }
       ],
       "merge": [
