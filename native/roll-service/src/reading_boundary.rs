@@ -2,7 +2,9 @@
 //! Implements the same contract as Python's POST /api/v2/reading-boundaries.
 
 use crate::{
-    auth::AuthenticatedUser, db, option_inputs, reading_constraints::ValidatedReadingInputs,
+    auth::AuthenticatedUser,
+    db, option_inputs,
+    reading_constraints::{ThreadEligibility, ValidatedReadingInputs},
     ApiError, AppState,
 };
 use axum::{
@@ -11,7 +13,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
 use tokio_postgres::{IsolationLevel, Transaction};
@@ -153,55 +155,24 @@ pub struct ReadingBoundaryBatchResponseV2 {
     pub evaluator: BoundaryEvaluator,
 }
 
-#[derive(Debug, Serialize)]
-struct BoundaryThreadLabels {
-    thread_id: i32,
-    title: String,
-    status: String,
-    volume_label: Option<String>,
+/// Names for the issues and Reading Lists one answer mentions.
+#[derive(Debug, Default)]
+struct BoundaryLabels {
+    issues: HashMap<i32, BoundaryIssueLabels>,
+    lists: HashMap<i32, String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 struct BoundaryIssueLabels {
-    issue_id: i32,
     thread_id: i32,
     thread_title: String,
     issue_number: String,
     volume_label: Option<String>,
-    reading_lists: Vec<BoundaryReadingListMembership>,
+    reading_lists: Vec<(i32, String)>,
 }
 
-#[derive(Debug, Serialize)]
-struct BoundaryReadingListMembership {
-    list_id: i32,
-    name: String,
-    mode: String,
-}
-
-#[derive(Debug, Serialize)]
-struct BoundaryListLabels {
-    list_id: i32,
-    name: String,
-    mode: String,
-}
-
-#[derive(Debug, Serialize)]
-struct BoundaryPrerequisiteLabels {
-    prerequisite_id: i32,
-    source_issue_id: i32,
-    target_issue_id: i32,
-    origin: Option<String>,
-    provenance: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct BoundaryShadowLabels {
-    threads: HashMap<i32, BoundaryThreadLabels>,
-    issues: HashMap<i32, BoundaryIssueLabels>,
-    lists: HashMap<i32, BoundaryListLabels>,
-    prerequisites: HashMap<i32, BoundaryPrerequisiteLabels>,
-    prerequisite_ids_by_thread: HashMap<i32, Vec<i32>>,
-}
+/// How the kind of a series' own order edge ends; the series name precedes it.
+const SERIES_ORDER: &str = " series order";
 
 const KIND_TEXT: &[(&str, &str)] = &[
     ("strict_order", "Strict order"),
@@ -244,12 +215,12 @@ fn prerequisite_origin_label(origin: Option<&str>) -> String {
     }
 }
 
-fn issue_label(labels: &BoundaryShadowLabels, issue_id: i32) -> BoundaryIssue {
+fn issue_label(labels: &BoundaryLabels, issue_id: i32) -> BoundaryIssue {
     labels
         .issues
         .get(&issue_id)
         .map(|row| BoundaryIssue {
-            issue_id: row.issue_id,
+            issue_id,
             thread_id: row.thread_id,
             thread_title: row.thread_title.clone(),
             issue_number: row.issue_number.clone(),
@@ -260,10 +231,10 @@ fn issue_label(labels: &BoundaryShadowLabels, issue_id: i32) -> BoundaryIssue {
             reading_lists: row
                 .reading_lists
                 .iter()
-                .map(|m| BoundaryReadingList {
-                    list_id: m.list_id,
-                    name: m.name.clone(),
-                    mode: list_mode_from_str(&m.mode),
+                .map(|(list_id, mode)| BoundaryReadingList {
+                    list_id: *list_id,
+                    name: list_name(labels, Some(*list_id)),
+                    mode: list_mode_from_str(mode),
                 })
                 .collect(),
         })
@@ -278,7 +249,7 @@ fn issue_label(labels: &BoundaryShadowLabels, issue_id: i32) -> BoundaryIssue {
         })
 }
 
-fn issue_names(labels: &BoundaryShadowLabels, issue_ids: &[i32]) -> String {
+fn issue_names(labels: &BoundaryLabels, issue_ids: &[i32]) -> String {
     issue_ids
         .iter()
         .map(|&id| issue_label(labels, id).label)
@@ -286,31 +257,20 @@ fn issue_names(labels: &BoundaryShadowLabels, issue_ids: &[i32]) -> String {
         .join(", ")
 }
 
-fn list_name(
-    snapshot: &ReadingEligibilitySnapshot,
-    labels: &BoundaryShadowLabels,
-    list_id: Option<i32>,
-) -> String {
+fn list_name(labels: &BoundaryLabels, list_id: Option<i32>) -> String {
     list_id
-        .and_then(|id| {
-            labels
-                .lists
-                .get(&id)
-                .map(|l| l.name.clone())
-                .or_else(|| snapshot.list_labels.get(&id).cloned())
-        })
+        .and_then(|id| labels.lists.get(&id).cloned())
         .unwrap_or_else(|| "Reading List".to_string())
 }
 
 fn blocker_editor(
-    snapshot: &ReadingEligibilitySnapshot,
-    labels: &BoundaryShadowLabels,
+    labels: &BoundaryLabels,
     blocker: &crate::reading_constraints::Blocker,
 ) -> Option<BoundaryEditorTarget> {
     if let Some(list_id) = blocker.list_id {
         return Some(BoundaryEditorTarget {
             kind: EditorKind::ReadingList,
-            label: list_name(snapshot, labels, Some(list_id)),
+            label: list_name(labels, Some(list_id)),
             list_id: Some(list_id),
             thread_id: None,
             issue_id: None,
@@ -323,18 +283,17 @@ fn blocker_editor(
         kind: EditorKind::Prerequisite,
         label: prerequisite_origin_label(blocker.origin.as_deref()),
         list_id: None,
-        thread_id: source_id.and_then(|id| snapshot.issue_thread_ids.get(&id).copied()),
+        thread_id: source_id.and_then(|id| labels.issues.get(&id).map(|issue| issue.thread_id)),
         issue_id: source_id,
         prerequisite_id: blocker.prerequisite_id,
     })
 }
 
 fn blocker_reason(
-    snapshot: &ReadingEligibilitySnapshot,
-    labels: &BoundaryShadowLabels,
+    labels: &BoundaryLabels,
     gate: &crate::reading_blocker_projection::DescribedBlockerGate,
 ) -> String {
-    let label = gate_label(snapshot, labels, &gate.blocker);
+    let label = gate_label(labels, &gate.blocker);
     if gate.blocker.kind == "release_date" {
         return match gate.blocker.release_date.as_deref() {
             Some(date) => format!("Not released until {date}."),
@@ -355,8 +314,7 @@ fn blocker_reason(
 }
 
 fn gate_label(
-    snapshot: &ReadingEligibilitySnapshot,
-    labels: &BoundaryShadowLabels,
+    labels: &BoundaryLabels,
     blocker: &crate::reading_constraints::Blocker,
 ) -> String {
     if blocker.kind == "prerequisite" {
@@ -368,7 +326,16 @@ fn gate_label(
     if blocker.kind == "release_date" {
         return "Release date".to_string();
     }
-    let list_name = list_name(snapshot, labels, blocker.list_id);
+    let list_name = list_name(labels, blocker.list_id);
+    // The compact snapshot has no titles, so name the series here.
+    let series = blocker
+        .waiting_on_issue_ids
+        .first()
+        .and_then(|id| labels.issues.get(id))
+        .filter(|_| blocker.kind.ends_with(SERIES_ORDER));
+    if let Some(issue) = series {
+        return format!("Thread {}{SERIES_ORDER} in {list_name}", issue.thread_title);
+    }
     format!(
         "{} in {list_name}",
         KIND_TEXT
@@ -380,8 +347,7 @@ fn gate_label(
 }
 
 fn project_blocker(
-    snapshot: &ReadingEligibilitySnapshot,
-    labels: &BoundaryShadowLabels,
+    labels: &BoundaryLabels,
     gate: &crate::reading_blocker_projection::DescribedBlockerGate,
 ) -> ReadingBoundaryBlocker {
     let blocker = &gate.blocker;
@@ -395,20 +361,20 @@ fn project_blocker(
     ReadingBoundaryBlocker {
         kind: blocker_kind_from_str(&blocker.kind),
         origin: blocker_origin_from_str(origin),
-        reason: blocker_reason(snapshot, labels, gate),
+        reason: blocker_reason(labels, gate),
         waiting_on: gate
             .described_issue_ids
             .iter()
             .map(|&id| issue_label(labels, id))
             .collect(),
-        editor: blocker_editor(snapshot, labels, blocker),
+        editor: blocker_editor(labels, blocker),
         release_date: blocker.release_date.clone(),
     }
 }
 
 fn summary(
     title: &str,
-    state: Option<&crate::reading_constraints::ThreadEligibility>,
+    state: Option<&ThreadEligibility>,
     next_issue: Option<&BoundaryIssue>,
     blockers: &[ReadingBoundaryBlocker],
     requirements: usize,
@@ -433,215 +399,92 @@ fn summary(
     format!("{} is available next.", next_issue.label)
 }
 
-#[derive(Debug, Serialize)]
-pub struct ReadingEligibilitySnapshot {
-    user_id: i32,
-    threads: HashMap<i32, crate::reading_constraints::ThreadEligibility>,
-    queued_thread_ids: HashSet<i32>,
-    excluded_issue_ids: HashSet<i32>,
-    unread_counts: HashMap<i32, i32>,
-    issue_numbers: HashMap<i32, String>,
-    issue_labels: HashMap<i32, String>,
-    issue_thread_ids: HashMap<i32, i32>,
-    list_labels: HashMap<i32, String>,
-    thread_labels: HashMap<i32, String>,
-    active_prerequisite_ids: HashSet<i32>,
+/// The issues and lists an answer about `thread_ids` names.
+fn named(
+    states: &HashMap<i32, ThreadEligibility>,
+    thread_ids: &[i32],
+) -> (BTreeSet<i32>, BTreeSet<i32>) {
+    let (mut issues, mut lists) = (BTreeSet::new(), BTreeSet::new());
+    for state in thread_ids.iter().filter_map(|id| states.get(id)) {
+        issues.extend(state.next_issue_id);
+        for blocker in &state.blockers {
+            issues.extend(&blocker.waiting_on_issue_ids);
+            lists.extend(blocker.list_id);
+        }
+    }
+    (issues, lists)
 }
 
+/// Read names for only the issues and Reading Lists the answer mentions.
 async fn load_boundary_labels(
     db: &Transaction<'_>,
     user: AuthenticatedUser,
-    requested_thread_ids: &HashSet<i32>,
-) -> Result<BoundaryShadowLabels, ApiError> {
+    inputs: &option_inputs::OptionInputs,
+    states: &HashMap<i32, ThreadEligibility>,
+    thread_ids: &[i32],
+) -> Result<BoundaryLabels, ApiError> {
     let user_id = user.id();
-
-    // Load all owned threads
-    let thread_rows = db
+    let (issue_ids, mut list_ids) = named(states, thread_ids);
+    let rows = db
         .query(
-            "SELECT id, title, status FROM threads WHERE user_id = $1",
-            &[&user_id],
+            "SELECT i.id, i.thread_id, t.title, i.issue_number
+             FROM issues i JOIN threads t ON t.id = i.thread_id
+             WHERE i.id = ANY($1) AND t.user_id = $2",
+            &[&issue_ids.iter().copied().collect::<Vec<_>>(), &user_id],
         )
         .await
         .map_err(db::query_error)?;
+    let series: HashSet<i32> = rows.iter().map(|row| row.get(1)).collect();
+    let volumes = volume_labels_by_thread(db, user_id, &series).await?;
+    let mut issues: HashMap<i32, BoundaryIssueLabels> = rows
+        .into_iter()
+        .map(|row| {
+            let thread_id: i32 = row.get(1);
+            let labels = BoundaryIssueLabels {
+                thread_id,
+                thread_title: row.get(2),
+                issue_number: row.get(3),
+                volume_label: volumes.get(&thread_id).cloned(),
+                reading_lists: vec![],
+            };
+            (row.get(0), labels)
+        })
+        .collect();
 
-    let thread_ids: HashSet<i32> = thread_rows.iter().map(|r| r.get(0)).collect();
-    let volume_by_thread = _volume_labels_by_thread(db, user_id, &thread_ids).await?;
-
-    let mut thread_labels = HashMap::new();
-    for row in &thread_rows {
-        let id: i32 = row.get(0);
-        thread_labels.insert(
-            id,
-            BoundaryThreadLabels {
-                thread_id: id,
-                title: row.get(1),
-                status: row.get(2),
-                volume_label: volume_by_thread.get(&id).cloned(),
-            },
-        );
+    // Memberships come from the inputs eligibility used. Retain authored entries
+    // in storage; skip and collection exclusion are reader state.
+    for list in &inputs.lists {
+        for entry in &list.entries {
+            if entry.skipped || inputs.excluded_issue_ids.contains(&entry.issue_id) {
+                continue;
+            }
+            if let Some(issue) = issues.get_mut(&entry.issue_id) {
+                issue.reading_lists.push((list.list_id, list.mode.clone()));
+                list_ids.insert(list.list_id);
+            }
+        }
     }
-
-    // Load all owned issues
-    let issue_rows = if thread_ids.is_empty() {
-        vec![]
-    } else {
-        db.query(
-            "SELECT i.id, i.thread_id, i.issue_number FROM issues i WHERE i.thread_id = ANY($1)",
-            &[&thread_ids.iter().copied().collect::<Vec<_>>()],
+    // The shared display name may change. Execution mode always comes from
+    // the reader's participation, even when an adoption links a template.
+    let lists = db
+        .query(
+            "SELECT l.id, COALESCE(d.name, l.name)
+             FROM custom_cbl_lists l
+             LEFT JOIN global_cbl_definition_adoptions a
+                    ON a.custom_cbl_list_id = l.id AND a.user_id = l.user_id
+             LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
+             WHERE l.id = ANY($1) AND l.user_id = $2",
+            &[&list_ids.into_iter().collect::<Vec<_>>(), &user_id],
         )
         .await
         .map_err(db::query_error)?
-    };
-
-    let mut issue_labels: HashMap<i32, BoundaryIssueLabels> = HashMap::new();
-    for row in &issue_rows {
-        let Some(thread) = thread_labels.get(&row.get(1)) else {
-            continue;
-        };
-        issue_labels.insert(
-            row.get(0),
-            BoundaryIssueLabels {
-                issue_id: row.get(0),
-                thread_id: row.get(1),
-                thread_title: thread.title.clone(),
-                issue_number: row.get(2),
-                volume_label: thread.volume_label.clone(),
-                reading_lists: vec![],
-            },
-        );
-    }
-
-    // The shared display name may change. Execution mode always comes from
-    // the reader's participation, even when an adoption links a template.
-    let list_rows = db
-        .query(
-            "SELECT l.id, COALESCE(d.name, l.name) AS name, \
-                    l.mode AS mode \
-             FROM custom_cbl_lists l \
-             LEFT JOIN global_cbl_definition_adoptions a \
-                    ON a.custom_cbl_list_id = l.id AND a.user_id = l.user_id \
-             LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id \
-             WHERE l.user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-
-    let list_ids: Vec<i32> = list_rows.iter().map(|r| r.get(0)).collect();
-    let active_list_ids: HashSet<i32> = if list_ids.is_empty() {
-        HashSet::new()
-    } else {
-        let entry_list_ids = db
-            .query(
-                "SELECT DISTINCT list_id FROM custom_cbl_entries WHERE list_id = ANY($1)",
-                &[&list_ids],
-            )
-            .await
-            .map_err(db::query_error)?
-            .iter()
-            .map(|r| r.get(0))
-            .collect::<HashSet<_>>();
-        entry_list_ids
-    };
-
-    let mut lists = HashMap::new();
-    for row in list_rows {
-        let id: i32 = row.get(0);
-        if active_list_ids.contains(&id) {
-            lists.insert(
-                id,
-                BoundaryListLabels {
-                    list_id: id,
-                    name: row.get(1),
-                    mode: row.get(2),
-                },
-            );
-        }
-    }
-
-    // Load enforced prerequisites (reader-authored and unknown-historical).
-    // Known-inert archival rows (cbl-order, canonical:rule) are not
-    // unknown-historical prerequisites and stay out of enforcement (#5993).
-    let prerequisite_rows = db
-        .query(
-            r#"
-            SELECT d.id, d.source_issue_id, d.target_issue_id,
-                   d.origin, d.classification, d.provenance
-            FROM dependencies d
-            JOIN issues si ON si.id = d.source_issue_id
-            JOIN issues ti ON ti.id = d.target_issue_id
-            JOIN threads st ON st.id = si.thread_id
-            JOIN threads tt ON tt.id = ti.thread_id
-            WHERE st.user_id = $1 AND tt.user_id = $1
-              AND (d.origin = 'reader'
-                   OR (d.origin IS NULL
-                       AND (d.note IS NULL
-                            OR (d.note NOT LIKE 'cbl-order:%'
-                                AND d.note NOT LIKE 'canonical:rule:%'))))
-              AND (si.thread_id = ANY($2) OR ti.thread_id = ANY($2))
-            ORDER BY d.id
-            "#,
-            &[
-                &user_id,
-                &requested_thread_ids.iter().copied().collect::<Vec<_>>(),
-            ],
-        )
-        .await
-        .map_err(db::query_error)?;
-
-    let mut prerequisites = HashMap::new();
-    for row in prerequisite_rows {
-        let origin: Option<String> = row.get(3);
-        let classification: Option<String> = row.get(4);
-        let provenance: Option<String> = row.get(5);
-        prerequisites.insert(
-            row.get(0),
-            BoundaryPrerequisiteLabels {
-                prerequisite_id: row.get(0),
-                source_issue_id: row.get(1),
-                target_issue_id: row.get(2),
-                origin: origin.clone(),
-                provenance: vec![
-                    format!(
-                        "classification:{}",
-                        classification.as_deref().unwrap_or("None")
-                    ),
-                    provenance.unwrap_or_default(),
-                ],
-            },
-        );
-    }
-
-    // Index incident edges
-    let mut incident_ids: HashMap<i32, HashSet<i32>> = HashMap::new();
-    for (prereq_id, prereq) in &prerequisites {
-        let source_thread = issue_labels[&prereq.source_issue_id].thread_id;
-        let target_thread = issue_labels[&prereq.target_issue_id].thread_id;
-        incident_ids
-            .entry(source_thread)
-            .or_default()
-            .insert(*prereq_id);
-        incident_ids
-            .entry(target_thread)
-            .or_default()
-            .insert(*prereq_id);
-    }
-
-    let prerequisite_ids_by_thread = incident_ids
         .into_iter()
-        .map(|(k, v)| (k, v.into_iter().collect()))
+        .map(|row| (row.get(0), row.get(1)))
         .collect();
-
-    Ok(BoundaryShadowLabels {
-        threads: thread_labels,
-        issues: issue_labels,
-        lists,
-        prerequisites,
-        prerequisite_ids_by_thread,
-    })
+    Ok(BoundaryLabels { issues, lists })
 }
 
-async fn _volume_labels_by_thread(
+async fn volume_labels_by_thread(
     db: &Transaction<'_>,
     user_id: i32,
     thread_ids: &HashSet<i32>,
@@ -692,16 +535,12 @@ async fn _volume_labels_by_thread(
     Ok(labels)
 }
 
-pub async fn project_boundary_explanation(
-    snapshot: &ReadingEligibilitySnapshot,
-    labels: &BoundaryShadowLabels,
+fn project_boundary_explanation(
+    labels: &BoundaryLabels,
     thread_id: i32,
-) -> Result<ReadingBoundaryExplanationV2, ApiError> {
-    let thread = labels
-        .threads
-        .get(&thread_id)
-        .ok_or(ApiError::NotFound(format!("Thread {thread_id} not found")))?;
-    let state = snapshot.threads.get(&thread_id);
+    title: &str,
+    state: Option<&ThreadEligibility>,
+) -> ReadingBoundaryExplanationV2 {
     let next_issue = state
         .and_then(|s| s.next_issue_id)
         .map(|id| issue_label(labels, id));
@@ -711,7 +550,7 @@ pub async fn project_boundary_explanation(
     );
     let blockers: Vec<ReadingBoundaryBlocker> = gates
         .iter()
-        .map(|gate| project_blocker(snapshot, labels, gate))
+        .map(|gate| project_blocker(labels, gate))
         .collect();
     let requirements = crate::reading_blocker_projection::requirement_count(&gates);
 
@@ -722,11 +561,11 @@ pub async fn project_boundary_explanation(
         Some(_) => BoundaryState::Blocked,
     };
 
-    Ok(ReadingBoundaryExplanationV2 {
+    ReadingBoundaryExplanationV2 {
         thread_id,
         state: boundary_state,
         summary: summary(
-            &thread.title,
+            title,
             state,
             next_issue.as_ref(),
             &blockers,
@@ -749,7 +588,34 @@ pub async fn project_boundary_explanation(
             }
         }),
         blockers,
-    })
+    }
+}
+
+/// Explain each owned series from one reading snapshot.
+pub(crate) async fn explain(
+    db: &Transaction<'_>,
+    user: AuthenticatedUser,
+    validated: &ValidatedReadingInputs,
+    titles: &HashMap<i32, String>,
+) -> Result<HashMap<i32, ReadingBoundaryExplanationV2>, ApiError> {
+    let thread_ids: Vec<i32> = titles.keys().copied().collect();
+    let states = crate::reading_eligibility::evaluate(validated)?;
+    let labels = load_boundary_labels(db, user, validated.inputs(), &states, &thread_ids).await?;
+    Ok(titles
+        .iter()
+        .map(|(&thread_id, title)| {
+            // The compact snapshot leaves out a series with nothing to read.
+            let finished = ThreadEligibility {
+                thread_id,
+                next_issue_id: None,
+                eligible: false,
+                blockers: vec![],
+            };
+            let state = states.get(&thread_id).unwrap_or(&finished);
+            let explanation = project_boundary_explanation(&labels, thread_id, title, Some(state));
+            (thread_id, explanation)
+        })
+        .collect())
 }
 
 async fn get_reading_boundary_explanations(
@@ -758,7 +624,6 @@ async fn get_reading_boundary_explanations(
     thread_ids: Vec<i32>,
 ) -> Result<ReadingBoundaryBatchResponseV2, ApiError> {
     validate_thread_ids(&thread_ids)?;
-    let requested: HashSet<i32> = thread_ids.iter().copied().collect();
     // One RepeatableRead read-only snapshot for labels + Reading List inputs so a
     // concurrent reading-list mutation cannot produce an internally
     // inconsistent explanation (#4347).
@@ -772,21 +637,27 @@ async fn get_reading_boundary_explanations(
             .start()
             .await
             .map_err(db::query_error)?;
-        let labels = load_boundary_labels(&tx, user, &requested).await?;
-        let missing = thread_ids
-            .iter()
-            .copied()
-            .find(|id| !labels.threads.contains_key(id));
-        if let Some(thread_id) = missing {
+        let titles: HashMap<i32, String> = tx
+            .query(
+                "SELECT id, title FROM threads WHERE id = ANY($1) AND user_id = $2",
+                &[&thread_ids, &user.id()],
+            )
+            .await
+            .map_err(db::query_error)?
+            .into_iter()
+            .map(|row| (row.get(0), row.get(1)))
+            .collect();
+        if let Some(thread_id) = thread_ids.iter().find(|id| !titles.contains_key(id)) {
             tx.rollback().await.map_err(db::query_error)?;
             return Err(ApiError::NotFound(format!("Thread {thread_id} not found")));
         }
-        let validated = option_inputs::load_validated_contained_in_transaction(&tx, user).await?;
+        let validated = option_inputs::compact::load_contained_in_transaction(&tx, user).await?;
+        let threads = explain(&tx, user, &validated, &titles).await?;
         tx.rollback().await.map_err(db::query_error)?;
-        Ok::<_, ApiError>((labels, validated))
+        Ok::<_, ApiError>(threads)
     })
     .await;
-    let (mut labels, validated) = match result {
+    let threads = match result {
         Err(error) => {
             tracing::debug!(
                 error_kind = crate::error_kind(&error),
@@ -795,117 +666,14 @@ async fn get_reading_boundary_explanations(
             return Err(ApiError::DatabaseUnavailable);
         }
         Ok(Err(error)) => return Err(error),
-        Ok(Ok(values)) => {
+        Ok(Ok(threads)) => {
             pending.release();
-            values
+            threads
         }
     };
-    // Project memberships from the same owner-scoped, validated inputs as eligibility.
-    // Retain authored entries in storage; skip and collection exclusion are reader state.
-    let inputs = validated.inputs();
-    for list in &inputs.lists {
-        for entry in &list.entries {
-            if entry.skipped || inputs.excluded_issue_ids.contains(&entry.issue_id) {
-                continue;
-            }
-            if let Some(issue) = labels.issues.get_mut(&entry.issue_id) {
-                issue.reading_lists.push(BoundaryReadingListMembership {
-                    list_id: list.list_id,
-                    name: list.name.clone(),
-                    mode: list.mode.clone(),
-                });
-            }
-        }
-    }
-    let snapshot = build_eligibility_snapshot(&validated, &labels, &requested)?;
-
-    let mut threads = HashMap::new();
-    for thread_id in thread_ids {
-        threads.insert(
-            thread_id,
-            project_boundary_explanation(&snapshot, &labels, thread_id).await?,
-        );
-    }
-
     Ok(ReadingBoundaryBatchResponseV2 {
         threads,
         evaluator: BoundaryEvaluator::Enabled,
-    })
-}
-
-fn build_eligibility_snapshot(
-    validated: &ValidatedReadingInputs,
-    labels: &BoundaryShadowLabels,
-    _requested_thread_ids: &HashSet<i32>,
-) -> Result<ReadingEligibilitySnapshot, ApiError> {
-    let core = validated.inputs();
-    let inputs = core;
-
-    // Build queued thread IDs from stored eligibility
-    let queued_thread_ids: HashSet<i32> = inputs
-        .core
-        .stored
-        .iter()
-        .filter(|s| s.queue_position >= 1)
-        .map(|s| s.thread_id)
-        .collect();
-
-    // Build excluded issue IDs
-    let excluded_issue_ids: HashSet<i32> = inputs.excluded_issue_ids.iter().copied().collect();
-
-    // Build unread counts
-    let mut unread_counts = HashMap::new();
-    for issue in &inputs.core.issues {
-        if issue.status != "read" && !excluded_issue_ids.contains(&issue.id) {
-            *unread_counts.entry(issue.thread_id).or_insert(0) += 1;
-        }
-    }
-
-    // Build issue labels and thread mappings
-    let mut issue_numbers = HashMap::new();
-    let issue_labels = HashMap::new();
-    let mut issue_thread_ids = HashMap::new();
-    for issue in &inputs.core.issues {
-        issue_numbers.insert(issue.id, issue.issue_number.clone());
-        issue_thread_ids.insert(issue.id, issue.thread_id);
-        // We'll use the label from boundary labels
-    }
-
-    // Build thread labels
-    let mut thread_labels = HashMap::new();
-    for thread in &inputs.core.threads {
-        thread_labels.insert(thread.id, thread.title.clone());
-    }
-
-    // Build list labels from provided labels (not from raw input which may not have names)
-    let list_labels: HashMap<i32, String> = labels
-        .lists
-        .values()
-        .map(|l| (l.list_id, l.name.clone()))
-        .collect();
-
-    // Build active prerequisite IDs
-    let active_prerequisite_ids: HashSet<i32> = inputs
-        .prerequisites
-        .iter()
-        .map(|p| p.prerequisite_id)
-        .collect();
-
-    // Get the evaluated threads from the validated inputs
-    let evaluated_threads = crate::reading_eligibility::evaluate(validated)?;
-
-    Ok(ReadingEligibilitySnapshot {
-        user_id: 0, // Will be set by caller
-        threads: evaluated_threads,
-        queued_thread_ids,
-        excluded_issue_ids,
-        unread_counts,
-        issue_numbers,
-        issue_labels,
-        issue_thread_ids,
-        list_labels,
-        thread_labels,
-        active_prerequisite_ids,
     })
 }
 
