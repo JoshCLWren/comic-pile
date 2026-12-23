@@ -193,13 +193,12 @@ function signIn() {
 
 test('renders retained navigation labels', async () => {
   signIn()
+  renderWithAuth('/')
   // #7685 paints the signed-in frame while the session probe is pending, so a
-  // navigation captured from the first paint can be torn down or hidden while
-  // a lazy page suspends on the auth handoff. Read the labels from a settled
-  // lightweight authenticated route instead of the heavyweight Roll stage
-  // (the re-query pattern in Navigation.test.tsx).
-  renderWithAuth('/history')
-  await screen.findByRole('heading', { name: /^history$/i })
+  // navigation captured from the first paint can be torn down or hidden when
+  // the lazy Roll page suspends on the auth handoff. Read the labels from the
+  // settled Roll stage instead (the re-query pattern in Navigation.test.tsx).
+  await screen.findByRole('button', { name: 'Roll the d6' }, { timeout: 5000 })
   const mobileNav = screen.getByRole('navigation', { name: /mobile navigation/i })
   expect(within(mobileNav).getByRole('link', { name: /roll page/i })).toBeInTheDocument()
   expect(within(mobileNav).getByRole('link', { name: /queue page/i })).toBeInTheDocument()

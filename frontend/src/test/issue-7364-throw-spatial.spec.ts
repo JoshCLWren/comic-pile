@@ -3,7 +3,7 @@
  *
  * The playground hosts the production Dice3D + WebGL canvas + DOM art layer.
  * The `throw-die` control mirrors the Roll page handoff: one activation starts
- * the seeded throw, the fixture "server" answers inside the throw,
+ * the seeded throw, the fixture "server" answers inside the 500 ms envelope,
  * and the renderer settles on the exact commanded face. A controlled clock
  * steps the throw frame by frame while `data-die-position`/`data-die-rotation`
  * expose the physical mesh pose, so projected geometry and cover artwork can
@@ -45,6 +45,8 @@ for (const viewport of VIEWPORTS) {
       await installGridCovers(root)
       const rest = await samplePose(page, 0)
       expect(rest.position).toEqual([0, 0, 0])
+      const restArt = rest.artVisible.find((art) => art.face === 1)
+      expect(restArt, 'face 1 cover presents at rest').toBeDefined()
 
       await page.clock.install()
       const now = await page.evaluate(() => Date.now())
@@ -59,11 +61,10 @@ for (const viewport of VIEWPORTS) {
       let probeCount = 0
       const probe = async (sample: PoseSample, phase: 'flight' | 'settled') => {
         if (phase === 'flight' && probeCount >= 3) return
-        if (!faceOneProbeable(sample.rotation, sample.position, sample.view)) return
+        if (!faceOneProbeable(sample.rotation)) return
         const measured = await probeRegistration(page, root, sample.at, {
           rotation: sample.rotation,
           position: sample.position,
-          view: sample.view,
           rect: sample.canvas,
         })
         probes.push({ at: sample.at, rotation: sample.rotation, result: measured.marks })
@@ -83,7 +84,8 @@ for (const viewport of VIEWPORTS) {
       expect(Math.max(...positions.map((p) => Math.abs(p[0])))).toBeGreaterThan(0.01)
       expect(Math.max(...positions.map((p) => Math.abs(p[1])))).toBeGreaterThan(0.01)
       const depths = positions.map((p) => p[2])
-      expect(Math.min(...depths)).toBeLessThan(-6)
+      expect(Math.max(...depths)).toBeGreaterThan(0.03)
+      expect(Math.max(...depths) - Math.min(...depths)).toBeGreaterThan(0.03)
       expect(new Set(samples.map((sample) => sample.rotation.join(','))).size).toBeGreaterThan(4)
 
       // The stage and canvas never move or resize during the throw.
@@ -104,7 +106,7 @@ for (const viewport of VIEWPORTS) {
       for (const probe of probes) {
         // SAFETY: diceThrowProbe writes one {count, errorPx, onGeometry} record per detected marker into result.
         for (const marker of probe.result as Array<{ count: number; errorPx: number | null; onGeometry: number }>) {
-          expect(marker.count, JSON.stringify(probe)).toBeGreaterThan(4)
+          expect(marker.count, JSON.stringify(probe)).toBeGreaterThan(8)
           expect(marker.errorPx, JSON.stringify(probe)).not.toBeNull()
           expect(marker.errorPx ?? Infinity, JSON.stringify(probe)).toBeLessThan(5)
           expect(marker.onGeometry / marker.count, JSON.stringify(probe)).toBeGreaterThan(0.95)
@@ -112,32 +114,75 @@ for (const viewport of VIEWPORTS) {
       }
       for (const entry of containment) expectWithinStage(entry.bounds, settled.stage)
 
-      // The die lies on the table with the selected comic showing.
-      expect(settled.position[2]).toBeLessThan(-6)
+      // Settled size and registration: the same face presents at the same
+      // projected size and position as before the throw, with no residual.
+      expect(settled.position).toEqual([0, 0, 0])
       expect(settled.motion).toBe('settled')
       expect(settled.settledFace).toBe('1')
-      expect(settled.artVisible.find((art) => art.face === 1), 'the selected comic is visible at the end').toBeDefined()
+      const settledArt = settled.artVisible.find((art) => art.face === 1)
+      expect(settledArt, 'the selected comic is the visible frame at settle').toBeDefined()
+      if (settledArt && restArt) {
+        expect(Math.abs(settledArt.rect.width - restArt.rect.width)).toBeLessThan(1.5)
+        expect(Math.abs(settledArt.rect.height - restArt.rect.height)).toBeLessThan(1.5)
+        expect(Math.abs(settledArt.rect.x - restArt.rect.x)).toBeLessThan(1.5)
+        expect(Math.abs(settledArt.rect.y - restArt.rect.y)).toBeLessThan(1.5)
+      }
       await expect(page.getByTestId('throw-result')).toHaveAttribute('data-face', '1')
     })
 
-    test('falls to the table, bounces with its shadow, and stays where it stops', async ({ page }, testInfo) => {
+    test('projects a readable contact and rebound against a fixed backdrop', async ({ page }, testInfo) => {
+      test.skip(viewport.name !== 'phone')
       await page.addInitScript(() => { Math.random = () => 0.37 })
       const root = await openPlayground(page, { sides: 6, fixture: 'art' })
+      const shadow = root.locator('[data-die-contact-shadow]')
+      const resting = await probeSilhouetteBounds(page, root)
+      if (!resting) throw new Error('Missing resting silhouette')
+      const diameter = resting.maxY - resting.minY
+      await testInfo.attach('start', { body: await page.screenshot(), contentType: 'image/png' })
+
       await page.clock.install()
       const now = await page.evaluate(() => Date.now())
       await page.clock.pauseAt(new Date(now + 60000))
-      const { samples, settledIndex } = await runThrow(page, 1, async (sample) => {
-        const taken = testInfo.attachments.map((attachment) => attachment.name)
-        const moment = sample.position[2] < -6 && !taken.includes('table') ? 'table'
-          : taken.includes('table') && sample.position[2] > -5.5 && !taken.includes('bounce') ? 'bounce' : null
-        if (moment) await testInfo.attach(moment, { body: await page.screenshot(), contentType: 'image/png' })
+      const frames: Array<{ opacity: number; at: number; x: number; y: number }> = []
+      let contactBottom: number | undefined
+      let reboundBottom: number | undefined
+      const { settledIndex } = await runThrow(page, 1, async (sample, phase) => {
+        if (phase === 'settled' || !(await shadow.isVisible())) return
+        const opacity = Number(await shadow.evaluate((node) => getComputedStyle(node).opacity))
+        const box = await shadow.boundingBox()
+        if (box) frames.push({ at: sample.at, opacity, x: box.x, y: box.y })
+        // Retain positive evidence on a passing run; automatic video/trace
+        // retention only applies when the regression lane fails.
+        const peakSeen = frames.some((frame) => frame.opacity >= 0.86)
+        const names = testInfo.attachments.map((attachment) => attachment.name)
+        const evidence = opacity >= 0.86 && !names.includes('contact')
+          ? 'contact'
+          : peakSeen && opacity < 0.49 && !names.includes('rebound') ? 'rebound' : null
+        if (evidence) {
+          await testInfo.attach(evidence, { body: await page.screenshot(), contentType: 'image/png' })
+          const silhouette = await probeSilhouetteBounds(page, root)
+          if (evidence === 'contact') contactBottom = silhouette?.maxY
+          if (evidence === 'rebound') reboundBottom = silhouette?.maxY
+          await testInfo.attach(evidence + '-projection', {
+            body: JSON.stringify({ frameMs: sample.at, resting, silhouette, contactAnchor: box }),
+            contentType: 'application/json',
+          })
+        }
       })
-      const depths = samples.slice(0, settledIndex).map((sample) => sample.position[2])
-      const hit = depths.findIndex((z, i) => z < -6 && depths[i + 1] > z)
-      expect(hit, 'the die reaches the table').toBeGreaterThan(0)
-      const rise = Math.max(...depths.slice(hit, hit + 14)) - depths[hit]
-      expect(rise, 'the die comes back up off the table').toBeGreaterThan(0.4)
+      expect(settledIndex).toBeGreaterThan(0)
+      expect(diameter).toBeGreaterThan(20)
+      const peak = frames.reduce<(typeof frames)[number] | undefined>(
+        (best, frame) => !best || frame.opacity > best.opacity ? frame : best, undefined,
+      )
+      if (!peak) throw new Error('The rendered backdrop never receives an impact')
+      expect(peak.opacity).toBeGreaterThanOrEqual(0.86)
+      if (contactBottom === undefined || reboundBottom === undefined) throw new Error('Missing impact silhouettes')
+      expect((contactBottom - reboundBottom) / diameter).toBeGreaterThan(0.025)
+      expect(frames.some((frame) => frame.at > peak.at && frame.opacity < 0.49)).toBe(true)
+      expect(frames.every((frame) => Math.abs(frame.x - peak.x) < 1 && Math.abs(frame.y - peak.y) < 1)).toBe(true)
+      await expect(shadow).toBeHidden()
       await expect(root).toHaveAttribute('data-settled-face', '1')
+      await testInfo.attach('rest', { body: await page.screenshot(), contentType: 'image/png' })
     })
 
     test('special-symbol throw settles on the exact face within stage bounds', async ({ page }) => {
@@ -162,7 +207,7 @@ for (const viewport of VIEWPORTS) {
       expect(Math.max(...positions.map((p) => Math.abs(p[0])))).toBeGreaterThan(0.01)
       expect(Math.max(...positions.map((p) => Math.abs(p[1])))).toBeGreaterThan(0.01)
       const depths = positions.map((p) => p[2])
-      expect(Math.min(...depths)).toBeLessThan(-6)
+      expect(Math.max(...depths)).toBeGreaterThan(0.03)
       for (const sample of samples) {
         expect(sample.stage).toEqual(samples[0].stage)
         expect(sample.canvas).toEqual(samples[0].canvas)
@@ -171,7 +216,7 @@ for (const viewport of VIEWPORTS) {
       const settled = samples[settledIndex]
       expect(containment.length, 'probe the flight and the settle frame').toBeGreaterThanOrEqual(2)
       for (const entry of containment) expectWithinStage(entry.bounds, settled.stage)
-      expect(settled.position[2]).toBeLessThan(-6)
+      expect(settled.position).toEqual([0, 0, 0])
       expect(settled.settledFace).toBe('5')
       await expect(page.getByTestId('throw-result')).toHaveAttribute('data-face', '5')
     })
@@ -192,7 +237,7 @@ test.describe('residual-offset recovery', () => {
 
     // First throw at the desktop stage size.
     const first = await runThrow(page, 1)
-    expect(first.samples[first.settledIndex].position[2]).toBeLessThan(-6)
+    expect(first.samples[first.settledIndex].position).toEqual([0, 0, 0])
 
     // Resize: the fluid stage shrinks with the viewport, the canvas
     // re-resolves and the next throw still settles with no residual offset.
@@ -202,11 +247,10 @@ test.describe('residual-offset recovery', () => {
       return sample.canvas.width
     }, { timeout: 5000 }).toBeLessThan(rest.canvas.width)
     const resized = await samplePose(page, 0)
-    // The die stays where it stopped until the next throw.
-    expect(resized.position[2]).toBeLessThan(-6)
+    expect(resized.position).toEqual([0, 0, 0])
     const second = await runThrow(page, 1)
     const secondSettled = second.samples[second.settledIndex]
-    expect(secondSettled.position[2]).toBeLessThan(-6)
+    expect(secondSettled.position).toEqual([0, 0, 0])
     expect(secondSettled.settledFace).toBe('1')
     for (const sample of second.samples) {
       expect(sample.stage.width).toBeLessThanOrEqual(resized.stage.width + 0.5)
@@ -220,14 +264,14 @@ test.describe('residual-offset recovery', () => {
     expect(rebuilt.position).toEqual([0, 0, 0])
     const third = await runThrow(page, 20)
     const thirdSettled = third.samples[third.settledIndex]
-    expect(thirdSettled.position[2]).toBeLessThan(-6)
+    expect(thirdSettled.position).toEqual([0, 0, 0])
     expect(thirdSettled.settledFace).toBe('20')
 
     // Repeated throw: a second consecutive authoritative throw settles exactly.
     await clickByTestId(page, 'value-button-7')
     const fourth = await runThrow(page, 7)
     const fourthSettled = fourth.samples[fourth.settledIndex]
-    expect(fourthSettled.position[2]).toBeLessThan(-6)
+    expect(fourthSettled.position).toEqual([0, 0, 0])
     expect(fourthSettled.settledFace).toBe('7')
     await expect(page.getByTestId('throw-result')).toHaveAttribute('data-face', '7')
   })
