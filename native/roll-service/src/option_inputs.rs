@@ -169,7 +169,7 @@ impl TryFrom<Vec<Value>> for RollTagFilterRow {
         if v.is_empty() {
             return Ok(Self { include_mode: default_any(), include_tag_ids: vec![], exclude_tag_ids: vec![] });
         }
-        let include_mode = v.get(0).and_then(|x| x.as_str()).unwrap_or("any").to_string();
+        let include_mode = v.first().and_then(|x| x.as_str()).unwrap_or("any").to_string();
         let include_tag_ids = v.get(1).and_then(|x| x.as_array())
             .map(|a| a.iter().filter_map(|y| y.as_i64().map(|z| z as i32)).collect())
             .unwrap_or_default();
@@ -1891,10 +1891,9 @@ impl<'de> serde::Deserialize<'de> for ThreadRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             Ok(Self {
                 id: o.get("id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("id"))? as i32,
                 status: o.get("status").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -1914,10 +1913,9 @@ impl<'de> serde::Deserialize<'de> for IssueRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             Ok(Self {
                 id: o.get("id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("id"))? as i32,
                 thread_id: o.get("thread_id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("thread_id"))? as i32,
@@ -1938,10 +1936,9 @@ impl<'de> serde::Deserialize<'de> for ListRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             Ok(Self {
                 id: o.get("id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("id"))? as i32,
                 mode: o.get("mode").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -1958,10 +1955,9 @@ impl<'de> serde::Deserialize<'de> for EntryRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             Ok(Self {
                 id: o.get("id").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
                 list_id: o.get("list_id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("list_id"))? as i32,
@@ -1980,10 +1976,9 @@ impl<'de> serde::Deserialize<'de> for PrerequisiteRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             Ok(Self {
                 id: o.get("id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("id"))? as i32,
                 source_issue_id: o.get("source_issue_id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("source_issue_id"))? as i32,
@@ -2003,10 +1998,9 @@ impl<'de> serde::Deserialize<'de> for VolumeEvidenceRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             Ok(Self {
                 thread_id: o.get("thread_id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("thread_id"))? as i32,
                 provider: o.get("provider").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -2024,10 +2018,9 @@ impl<'de> serde::Deserialize<'de> for OverlapRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             Ok(Self {
                 list_id: o.get("list_id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("list_id"))? as i32,
                 continuing_provider: o.get("continuing_provider").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -2046,10 +2039,9 @@ impl<'de> serde::Deserialize<'de> for ExclusionRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             Ok(Self {
                 issue_id: o.get("issue_id").and_then(|x| x.as_i64()).map(|x| x as i32),
                 thread_id: o.get("thread_id").and_then(|x| x.as_i64()).map(|x| x as i32),
@@ -2067,10 +2059,9 @@ impl<'de> serde::Deserialize<'de> for IssueVolumeRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             Ok(Self {
                 issue_id: o.get("issue_id").and_then(|x| x.as_i64()).ok_or_else(|| Error::custom("issue_id"))? as i32,
                 provider: o.get("provider").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -2087,10 +2078,9 @@ impl<'de> serde::Deserialize<'de> for RollTagFilterRow {
     where D: serde::Deserializer<'de> {
         use serde::de::Error;
         let value = Value::deserialize(deserializer).map_err(Error::custom)?;
-        if value.is_array() {
-            Self::try_from(value.as_array().cloned().unwrap()).map_err(Error::custom)
-        } else if value.is_object() {
-            let o = value.as_object().unwrap();
+        if let Some(arr) = value.as_array() {
+            Self::try_from(arr.clone()).map_err(Error::custom)
+        } else if let Some(o) = value.as_object() {
             let include_tag_ids = o.get("include_tag_ids").and_then(|x| x.as_array())
                 .map(|a| a.iter().filter_map(|y| y.as_i64().map(|z| z as i32)).collect())
                 .unwrap_or_default();
