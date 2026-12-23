@@ -35,12 +35,6 @@ interface QueueListProps {
   onRestoreCompletedSeries?: (threadId: number) => void
   onOpenExcludedSeries?: (threadId: number) => void
   /**
-   * Opens the existing series-create flow. The Queue page wires this to the
-   * create modal; direct list consumers (tests, regression harnesses) may
-   * omit it, in which case the empty state renders copy only.
-   */
-  onAddSeries?: () => void
-  /**
    * Injectable window-virtualizer hook forwarded to VirtualizedThreadList.
    * Production leaves this unset; tests substitute a deterministic virtualizer.
    */
@@ -65,7 +59,6 @@ export function QueueList({
   sentinelRef,
   hasNextPage,
   useVirtualizer,
-  onAddSeries,
   isLoading = false,
   completedMatches = [],
   excludedMatches = [],
@@ -194,16 +187,6 @@ export function QueueList({
             Your reading queue is empty — add some comic series to get started.
           </p>
         </div>
-        {onAddSeries && (
-          <button
-            type="button"
-            onClick={onAddSeries}
-            data-testid="queue-empty-add-series"
-            className="mt-4 h-11 min-h-[44px] w-full sm:w-auto sm:min-w-52 px-5 rounded-xl bg-[var(--theme-primary-action)] text-sm font-black text-[var(--theme-primary-action-text)] hover:bg-[var(--theme-primary-action-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
-          >
-            Add Series
-          </button>
-        )}
       </div>
     )
   }
