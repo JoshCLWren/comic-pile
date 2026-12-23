@@ -165,12 +165,16 @@ test.describe('ROLL-001: Roll selection', () => {
     // Real move action: the second pool row moves to the front through the
     // action sheet; the settled pool order is the visible acceptance.
     await poolRows.nth(1).click()
-    const sheet = page.getByRole('dialog')
+    // The picker stays mounted beneath the sheet so Back closes one layer at a
+    // time (#7713), so an unscoped `getByRole('dialog')` matches both. Target
+    // the sheet by its own test id.
+    const sheet = page.getByTestId('roll-candidate-actions-modal')
     await expect(sheet).toBeVisible()
     await sheet.getByRole('button', { name: /Move to Front/ }).click()
+    // A completed action closes the whole inspection: the sheet and the picker
+    // underneath both go away. Reopen the picker to observe the settled order.
     await expect(sheet).toBeHidden({ timeout: 15000 })
-    // The picker closes when it hands off to the shared action sheet; reopen
-    // it to observe the settled authoritative order.
+    await expect(page.getByTestId('roll-candidates-dialog')).toBeHidden({ timeout: 15000 })
     await page.getByTestId('roll-candidates-trigger').click()
     await expect(poolRows.first()).toContainText('Move To Front Beta', { timeout: 15000 })
     await page.keyboard.press('Escape')

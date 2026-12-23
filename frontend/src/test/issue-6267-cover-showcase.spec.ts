@@ -230,7 +230,10 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
 
     await page.waitForTimeout(1500)
     expect(showcaseRequests).toHaveLength(1)
-    expect(ambientRequests).toEqual([])
+    // #7799 mounts one shared ambient wall on every signed-in page, so the
+    // global wall makes its own cover-pool read; the creator showcase still
+    // must not issue extra ambient pool requests.
+    expect(ambientRequests).toHaveLength(1)
     expect(bootstrapRequests).toHaveLength(0)
     expect(coverRequests.every((url) => /\/covers\/(10[1-6]|20[1-9]|21[0-5])\.svg$/.test(url))).toBe(true)
 
@@ -315,7 +318,10 @@ test.describe('Creator showcase wall on idle Roll (#6515/#6870/#7225)', () => {
     expect(await page.locator('#main-die-3d').boundingBox()).toEqual(dieBefore)
     await assertNoHorizontalOverflow(page)
     expect(showcaseRequests.length).toBeGreaterThan(0)
-    expect(ambientRequests).toEqual([])
+    // #7799 mounts one shared ambient wall on every signed-in page, so the
+    // global wall makes its own cover-pool read; the creator showcase still
+    // must not issue extra ambient pool requests.
+    expect(ambientRequests).toHaveLength(1)
   })
 
   test('compact desktop still paints the full wall with no spare-width requirement (#6870)', async ({ page }) => {

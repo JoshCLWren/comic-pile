@@ -145,16 +145,19 @@ it('defers the finished and removed shelves while the active queue has another p
   expect(collectionCalls('completed')).toHaveLength(0)
   expect(collectionCalls('excluded')).toHaveLength(0)
 
-  await user.click(screen.getByTestId('queue-removed-jump'))
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(screen.getByRole('menuitem', { name: /Removed \(1\)/ }))
   await waitFor(() => expect(collectionCalls('excluded')).toHaveLength(1))
 })
 
-it('hides the Removed jump at 0 without reading the removed shelf', async () => {
+it('hides the Removed entry at 0 without reading the removed shelf', async () => {
+  const user = userEvent.setup()
   renderQueue()
 
   expect(await screen.findByText('Saga')).toBeInTheDocument()
   await waitFor(() => expect(transport.ledger.requests().some((r) => r.path === '/api/v2/threads')).toBe(true))
-  expect(screen.queryByTestId('queue-removed-jump')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  expect(screen.queryByRole('menuitem', { name: /Removed/ })).not.toBeInTheDocument()
   expect(collectionCalls('excluded')).toHaveLength(0)
 })
 
@@ -211,7 +214,8 @@ it('shows the Removed count from the active response and restores in one tap wit
   const user = userEvent.setup()
   renderQueue()
 
-  const removedJump = await screen.findByRole('button', { name: 'Removed (1)' })
+  await user.click(await screen.findByRole('button', { name: 'More' }))
+  const removedJump = await screen.findByRole('menuitem', { name: 'Removed (1)' })
   expect(collectionCalls('excluded')).toHaveLength(0)
   await user.click(removedJump)
   expect(await screen.findByRole('button', { name: 'Restore East of West to queue' })).toBeVisible()

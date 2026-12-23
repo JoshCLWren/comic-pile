@@ -5,7 +5,7 @@ use crate::releases::{publish, reconcile, SourceQuery};
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::Json;
-use serde_json::{json, Value};
+use serde_json::json;
 
 #[test]
 fn provenance_parser_keeps_shape_and_rejects_unknown_keys() {
@@ -53,7 +53,7 @@ fn provenance_parser_keeps_shape_and_rejects_unknown_keys() {
 }
 
 #[tokio::test]
-async fn publish_dual_writes_and_reads_typed_provenance() {
+async fn publish_writes_and_reads_typed_provenance() {
     let (state, _guard) = database_fixture().await;
     set_writer_token(Some("writer-secret"));
     let merge_sha = "d".repeat(40);
@@ -93,23 +93,21 @@ async fn publish_dual_writes_and_reads_typed_provenance() {
         Json(payload.clone()),
     )
     .await
-    .expect("publish dual-writes provenance");
+    .expect("publish writes typed provenance");
     assert_eq!(created.provenance_json, expected);
 
     let connection = db::checkout(&state).await.expect("fixture connection");
+    // The legacy column still exists in this step, but the writer must not use
+    // it: the release saved above and the column keeps its placeholder default.
     let legacy: String = connection
         .query_one(
             "SELECT provenance_json::text FROM releases WHERE id = $1",
             &[&created.id],
         )
         .await
-        .expect("legacy column")
+        .expect("legacy column still exists")
         .get(0);
-    assert_eq!(
-        serde_json::from_str::<Value>(&legacy).expect("legacy JSON"),
-        expected,
-        "dual write keeps the rollback column identical"
-    );
+    assert_eq!(legacy, "{}", "writer leaves the legacy column alone");
     let counts = connection
         .query_one(
             "SELECT \
