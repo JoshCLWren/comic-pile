@@ -157,6 +157,7 @@ where
     }
     identity_ids.sort_unstable();
     identity_ids.dedup();
+    eprintln!("DEBUG identity_ids={:?} issue_identity={:?}", identity_ids, issue_identity);
     if !identity_ids.is_empty() {
         let entity_rows = connection
             .query(
@@ -173,6 +174,7 @@ where
             )
             .await
             .map_err(query_error)?;
+        eprintln!("DEBUG entity_rows len={}", entity_rows.len());
         // Group entities by identity id first.
         let mut by_identity: HashMap<i64, Vec<(String, i64, Option<String>, String)>> =
             HashMap::new();
