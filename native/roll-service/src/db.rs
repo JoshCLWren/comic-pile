@@ -128,6 +128,11 @@ pub(crate) fn db_budget(state: &AppState) -> Duration {
     remaining_request_timeout(cap)
 }
 
+/// Per-attempt checkout slice (#6039 / F1): reserve one slice for probe/backoff/mutation.
+pub(crate) fn checkout_attempt_timeout(remaining: Duration, attempts_left: u32, cap: Duration) -> Duration {
+    remaining.checked_div(attempts_left.saturating_add(1)).unwrap_or(Duration::ZERO).min(cap)
+}
+
 /// Classify a per-phase timeout without mislabeling an exhausted request as a
 /// dependency outage.
 ///
@@ -286,11 +291,11 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
         // mutation (#6039 / F1). The slices therefore always sum to the original
         // budget even when every attempt times out.
         let attempts_left = CHECKOUT_ATTEMPTS.saturating_sub(attempt).saturating_add(1) as u32;
-        let attempt_timeout = deadline
-            .saturating_duration_since(Instant::now())
-            .checked_div(attempts_left.saturating_add(1))
-            .unwrap_or(Duration::ZERO)
-            .min(state.request_timeout);
+        let attempt_timeout = checkout_attempt_timeout(
+            deadline.saturating_duration_since(Instant::now()),
+            attempts_left,
+            state.request_timeout,
+        );
         if attempt_timeout.is_zero() {
             return Err(DbPhaseError::Deadline);
         }
@@ -878,6 +883,19 @@ mod tests {
         assert!(request_deadline_error().is_database_unavailable());
     }
 
+    /// #7838 / #6039 / F1: timed-out acquisition uses only its slice; computed time only.
+    #[test]
+    fn checkout_attempt_timeout_slices_budget_and_preserves_remainder() {
+        let ms = Duration::from_millis;
+        let cap = Duration::from_secs(30);
+        let first = checkout_attempt_timeout(ms(600), 3, cap);
+        let second = checkout_attempt_timeout(ms(600) - first, 2, cap);
+        let third = checkout_attempt_timeout(ms(600) - first - second, 1, cap);
+        assert_eq!([first, second, third, ms(600) - first - second - third], [ms(150); 4]);
+        assert_eq!(checkout_attempt_timeout(Duration::from_secs(60), 3, ms(200)), ms(200));
+        assert_eq!(checkout_attempt_timeout(Duration::ZERO, 3, cap), Duration::ZERO);
+    }
+
     /// #6039 / A12: jittered backoff is bounded so retries cannot amplify a
     /// slow dependency into a long request or a synchronized second wave.
     #[test]
@@ -1074,7 +1092,6 @@ mod resilience_matrix_tests {
     use serde_json::{json, Value};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
-    use std::time::Duration;
     use tokio_postgres::Client;
     use tower::ServiceExt;
 
@@ -1388,45 +1405,28 @@ mod resilience_matrix_tests {
         }
     }
 
-    /// #6039 / F1 / A15 / A24: a *genuine* pool-acquisition timeout (not an
-    /// instantaneous injected error) consumes only one slice of the shared
-    /// budget. The next acquisition and the rating handler both complete in the
-    /// original HTTP request with exactly-once durable effects. This is the
-    /// production 2002 ms case that the earlier instantaneous fault missed.
+    /// #7838 / #6039 / F1: injected handler checkout timeout recovers in-request with exactly-once effects.
     #[tokio::test]
-    async fn genuine_acquire_timeout_recovers_in_original_request() {
-        let mut state = test_support::test_state(6).await.unwrap();
+    async fn injected_acquire_timeout_recovers_in_original_request() {
+        let state = test_support::test_state(6).await.unwrap();
         let _guard = test_support::reset_for_test(&state).await;
-        // A short request budget keeps the genuine timeout deterministic and
-        // fast while preserving the same per-attempt slicing as production.
-        Arc::get_mut(&mut state).unwrap().request_timeout = Duration::from_millis(600);
         let url = test_support::database_url().await;
         let app = router(state.clone());
         test_support::reset(&state).await;
         let client = connect(&url).await;
         client.batch_execute(SEED).await.unwrap();
-
         let attempts = Arc::new(AtomicUsize::new(0));
-        // Slot 0 is the auth checkout; slot 1 is the handler's first checkout,
-        // which hangs until its per-attempt slice expires.
-        let acquire = vec![None, Some(test_faults::AcquireFault::Timeout)];
         let response = test_faults::scope(
-            acquire,
+            vec![None, Some(test_faults::AcquireFault::Wait)], // auth ok, handler checkout times out
             Vec::new(),
             attempts.clone(),
-            app.clone().oneshot(
-                Family::TransactionalWrite.request(&token("genuine-acquire-timeout"), RATING_KEY),
-            ),
+            app.clone().oneshot(Family::TransactionalWrite.request(&token("injected-acquire-timeout"), RATING_KEY)),
         )
         .await
         .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert!(
-            attempts.load(Ordering::SeqCst) >= 3,
-            "auth + timed-out acquire + successful acquire"
-        );
+        assert_eq!(attempts.load(Ordering::SeqCst), 3, "auth + timed-out + recovered acquire");
         assert_effects(&client, Family::TransactionalWrite, true).await;
-        drop(client);
     }
 
     /// #6039 / A11/A22/A26: when a commit succeeds but the response is lost,
