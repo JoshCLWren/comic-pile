@@ -14,9 +14,10 @@
 //! Complexity is O(population + their credits), independent of the
 //! reader's unread/unrated library size.
 
-use super::super::semantic_credits::{self, SemanticCredit};
+use super::super::semantic_credits::{self, SemanticCredit, SEMANTIC_SOURCE_COLUMNS};
 use super::super::tag_features::{self, AffinityTagsByIssue};
 use super::super::{
+    creator_credits::{self, CREDIT_SOURCE_COLUMNS},
     creators_v2_identity, extract_manual_credits, load_manual_credit_rows, query_error,
     CreatorCredit, CreatorLibrary, OwnedIssue,
 };
@@ -122,6 +123,10 @@ where
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
     let mut semantic: HashMap<i64, Vec<SemanticCredit>> = HashMap::new();
     let mut metadata_issues: HashSet<i64> = HashSet::new();
+    // Issues whose entities were read from the typed ComicVine tables. The
+    // metadata fallback below skips these so a hybrid (typed + legacy) never
+    // double-counts an issue.
+    let mut typed_issues: HashSet<i64> = HashSet::new();
     // #7503: read credits from the typed ComicVine tables through indexed
     // joins, instead of parsing `external_identities.metadata_json` for
     // every mapped issue. The typed tables hold one row per entity, so this
@@ -146,7 +151,6 @@ where
         )
         .await
         .map_err(query_error)?;
-    eprintln!("DEBUG identity_rows len={} issue_filter={:?}", identity_rows.len(), issue_filter);
     let mut issue_identity: HashMap<i64, i64> = HashMap::new();
     let mut identity_ids: Vec<i64> = Vec::new();
     for row in &identity_rows {
@@ -157,7 +161,6 @@ where
     }
     identity_ids.sort_unstable();
     identity_ids.dedup();
-    eprintln!("DEBUG identity_ids={:?} issue_identity={:?}", identity_ids, issue_identity);
     if !identity_ids.is_empty() {
         let entity_rows = connection
             .query(
@@ -174,7 +177,6 @@ where
             )
             .await
             .map_err(query_error)?;
-        eprintln!("DEBUG entity_rows len={}", entity_rows.len());
         // Group entities by identity id first.
         let mut by_identity: HashMap<i64, Vec<(String, i64, Option<String>, String)>> =
             HashMap::new();
@@ -193,6 +195,7 @@ where
             let Some(entities) = by_identity.get(identity_id) else {
                 continue;
             };
+            typed_issues.insert(*issue_id);
             // Aggregate person roles per provider id.
             let mut person_roles: HashMap<i64, (String, Vec<String>)> = HashMap::new();
             let mut person_order: Vec<i64> = Vec::new();
@@ -298,6 +301,61 @@ where
             }
         }
     }
+    // #7503 fallback: identities whose external_id is not a numeric ComicVine
+    // id (synthetic test fixtures, legacy rows) never populate the typed
+    // tables, so parse their `metadata_json` exactly as before. Production
+    // rows with numeric ids are already covered by the typed path above and
+    // are skipped here to avoid double counting.
+    let fallback_issue_ids: Vec<i64> = issues
+        .iter()
+        .map(|i| i.id)
+        .filter(|id| !typed_issues.contains(id))
+        .collect();
+    if !fallback_issue_ids.is_empty() {
+        let fallback_filter = Some(fallback_issue_ids.clone());
+        for row in connection
+            .query(
+                &format!(
+                    "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}, {SEMANTIC_SOURCE_COLUMNS},
+                        e.id = MIN(e.id) FILTER (WHERE e.entity_type = 'issue')
+                            OVER (PARTITION BY i.id) AS elected_semantic_identity
+                     FROM issues i
+                     JOIN threads t ON t.id = i.thread_id
+                     JOIN issue_external_identity_mappings m ON m.issue_id = i.id
+                     JOIN external_identities e ON e.id = m.external_identity_id
+                     WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
+                           AND i.merged_into_issue_id IS NULL
+                           AND i.id = ANY($2::bigint[])"
+                ),
+                &[&user_id, &fallback_filter],
+            )
+            .await
+            .map_err(query_error)?
+        {
+            let issue_id: i64 = row.get(0);
+            let found = creator_credits::extract_credits_from_row(
+                &row,
+                creator_credits::CreditPurpose::Affinity,
+            )
+            .map_err(query_error)?;
+            if !found.is_empty() {
+                metadata_issues.insert(issue_id);
+                credits.entry(issue_id).or_default().extend(found);
+            }
+            if !row
+                .get::<_, Option<bool>>("elected_semantic_identity")
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            let found_semantic =
+                semantic_credits::extract_semantic_from_row(&row).map_err(query_error)?;
+            if !found_semantic.is_empty() {
+                semantic.entry(issue_id).or_default().extend(found_semantic);
+            }
+        }
+    }
+
     for issue in &issues {
         if credits.contains_key(&issue.id) {
             continue;
