@@ -453,7 +453,7 @@ export default function CblBrowserPage() {
        * to reach them (#7355 / A1-A2). The panel keeps its own bounded cursor
        * and stays collapsed until requested.
        */}
-      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} onIncludeMine={() => toggleIncludeMine(true)} embedded />}
+      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine, pageToken)} sources={browsePage?.items ?? []} includeMine={includeMine} onIncludeMine={() => toggleIncludeMine(true)} embedded />}
 
       {graph && (
         <ReadingGraphOverlapDialog

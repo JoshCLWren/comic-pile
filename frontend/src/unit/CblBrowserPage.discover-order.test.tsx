@@ -1,5 +1,6 @@
-import { screen } from '../test/renderWithQueryClient'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, screen } from '../test/renderWithQueryClient'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { customCBLApi, type DefinitionSummary } from '../services/api-custom-cbl'
 import {
   browsePage,
   renderPage,
@@ -14,6 +15,31 @@ function expectBefore(first: HTMLElement, second: HTMLElement) {
     'expected the first element to precede the second in the document',
   ).toBeTruthy()
 }
+
+function definition(overrides: Partial<DefinitionSummary> = {}): DefinitionSummary {
+  return {
+    id: 42,
+    definition_key: 'omega',
+    name: 'Omega adapted',
+    mode: 'strict',
+    revision: 'r1',
+    is_authority: false,
+    authority_user_id: 1,
+    created_at: 'v1',
+    updated_at: 'v1',
+    entry_count: 3,
+    adopter_count: 1,
+    my_resolved_entry_count: 1,
+    my_unresolved_reference_count: 0,
+    source_cbl_source_list_id: 91,
+    source_path: 'Marvel/Omega.cbl',
+    ...overrides,
+  }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('Discover section order (#7355 / A1-A2)', () => {
   it('puts one search field, Include my lists and the catalog before the shared panel', async () => {
@@ -43,5 +69,23 @@ describe('Discover section order (#7355 / A1-A2)', () => {
     expectBefore(search, includeMine)
     expectBefore(includeMine, catalog)
     expectBefore(catalog, sharedToggle)
+  })
+
+  it('keeps the catalog page token when a shared order links back to its source', async () => {
+    serveBrowse(browsePage({ page: 2, has_previous: true, has_next: true }))
+    vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({
+      definitions: [definition()],
+      next_page_token: null,
+    })
+    renderPage('/reading-lists?view=discover&page=2&token=page-two')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+
+    const link = await screen.findByRole('link', { name: 'Omega' })
+    const params = new URL(link.getAttribute('href') ?? '', 'http://localhost').searchParams
+    expect(params.get('view')).toBe('discover')
+    expect(params.get('page')).toBe('2')
+    expect(params.get('token')).toBe('page-two')
+    expect(params.get('list')).toBe('91')
   })
 })
