@@ -4,7 +4,6 @@ import * as THREE from 'three'
 import Dice3D from './testUtils/headlessDie'
 import { DiceArtLayer } from '../components/diceArtLayer'
 import type { FaceFrame } from '../components/diceArtProjection'
-import { SPIN_DURATION_MS } from '../components/diceMotion'
 import { cast } from '../utils/cast'
 
 // Real Three geometry, rotations and matrices; only the GPU is substituted in
@@ -206,7 +205,7 @@ describe('rigid die artwork registration (#6046)', () => {
       tick(1000)
       const fractions = [0.15, 0.25, 0.35, 0.65, 0.75, 0.85]
       const orientations = fractions.map((fraction) => {
-        tick(1000 + fraction * SPIN_DURATION_MS)
+        tick(1000 + fraction * 1_000)
         const value = container.querySelector('.dice-3d')?.getAttribute('data-die-rotation')
         if (!value) throw new Error('Missing sampled rotation')
         const [x, y, z] = value.split(',').map(Number)
@@ -215,7 +214,7 @@ describe('rigid die artwork registration (#6046)', () => {
         return [d * b * c + a * e * f, a * e * c - d * b * f,
           a * b * f + d * e * c, a * b * c - d * e * f]
       })
-      tick(1000 + SPIN_DURATION_MS + 1)
+      for (let at = 2_016; at <= 5_000; at += 16) tick(at)
       expect(onSettled).toHaveBeenCalledExactlyOnceWith(1, 1)
       const separation = orientations.slice(0, 3).map((a, index) => {
         const b = orientations[orientations.length - 1 - index]
