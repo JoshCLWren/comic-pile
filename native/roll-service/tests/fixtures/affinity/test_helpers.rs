@@ -22,7 +22,7 @@ pub(super) async fn metadata_identity(
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
              created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &metadata],
+            &[&external_id.as_str(), &metadata],
         )
         .await
         .unwrap()

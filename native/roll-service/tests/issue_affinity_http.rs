@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-#[path = "affinity_test_helpers.rs"]
+#[path = "fixtures/affinity/test_helpers.rs"]
 mod affinity_test_helpers;
 use affinity_test_helpers::{credit_identity, metadata_identity};
 
