@@ -65,7 +65,7 @@ ranked AS (
 page AS (
     SELECT t.id, t.next_unread_issue_id, t.title, t.queue_position, t.status,
            t.last_activity_at, t.is_blocked, t.total_issues, t.notes, t.created_at,
-           t.manual_creator_credits,
+           public.thread_manual_credits_json(t.id) AS manual_creator_credits,
            r.display_position,
            row_number() OVER (ORDER BY {order})::int AS page_ord,
            CASE WHEN t.total_issues IS NOT NULL
@@ -217,6 +217,9 @@ SELECT json_build_object(
                          AND ($4 = '' OR t.title ILIKE '%' || $4 || '%')
                          {browse_filter}
                          {upcoming_filter}),
+    'excluded_count', (SELECT count(*)::int FROM threads t
+                       JOIN me ON t.user_id = me.user_id
+                       WHERE t.status = 'excluded'),
     -- #6292: the authored list name lives on the single shared definition;
     -- the owned custom_cbl_lists row is only the caller's participation
     -- projection. The adoption join is one-to-one and stays set-based, with
