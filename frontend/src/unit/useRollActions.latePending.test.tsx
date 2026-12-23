@@ -95,6 +95,31 @@ describe('Roll tap with a late face (#7413)', () => {
     expect(result.current.state.isRolling).toBe(false)
     expect(result.current.actions.spin).toBeNull()
     expect(offer.roll).toHaveBeenCalledTimes(1)
+    expect(result.current.state.errorMessage).toBe('That roll did not go through. Tap the die to try again.')
     expect(enterRatingView).not.toHaveBeenCalled()
+  })
+
+  it('retries a late roll once more and lands only the newest answer (#7522)', async () => {
+    const enterRatingView = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const answers: Array<{ ok: (value: RollResponse) => void; fail: (reason: Error) => void }> = []
+    const roll = vi.fn(() => new Promise<RollResponse>((ok, fail) => { answers.push({ ok, fail }) }))
+    const { result } = renderActions(roll, enterRatingView)
+    act(() => { result.current.actions.handleRoll() })
+    const firstLaunch = result.current.actions.launch
+    act(() => { result.current.actions.retryLateRoll() })
+    expect(roll).toHaveBeenCalledTimes(2)
+    expect(result.current.actions.launch).not.toBe(firstLaunch)
+
+    // The replaced request may still fail or answer; neither touches the new throw.
+    answers[0].fail(new Error('network down'))
+    await flushMicrotasks()
+    expect(result.current.state.isRolling).toBe(true)
+    expect(result.current.state.errorMessage).toBeFalsy()
+    answers[1].ok(rollResponse(3, 2))
+    await flushMicrotasks()
+    expect(result.current.actions.spin).toMatchObject({ face: 4, issueId: 103 })
+    // Once the face is known there is nothing left to retry.
+    act(() => { result.current.actions.retryLateRoll() })
+    expect(roll).toHaveBeenCalledTimes(2)
   })
 })
