@@ -195,7 +195,7 @@ FROM issues i JOIN external_identities e ON e.external_id = 'large-7729-' || i.i
 async fn tag(conn: &Client, name: &str, owner: i32) -> i32 {
     conn.query_one(
         "INSERT INTO tags (name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
-         VALUES ($1, $2, 'personal', $3, 'red', now(), now()) RETURNING id",
+         VALUES ($1, $2, 'private', $3, 'red', now(), now()) RETURNING id",
         &[&name, &name.to_lowercase(), &owner],
     )
     .await
