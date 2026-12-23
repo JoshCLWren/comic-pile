@@ -47,7 +47,7 @@ export interface RestoreThreadDeps {
   invalidate?: QueueInvalidateFn
 }
 
-type ApiSort = 'position' | 'title' | 'created'
+type ApiSort = NonNullable<ThreadQueryParams['sort']>
 
 function toApiSort(sort: QueueSortBy): ApiSort {
   // The backend cursor contract uses `title` for the alphabetical order.

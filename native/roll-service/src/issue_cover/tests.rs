@@ -147,6 +147,50 @@ fn cover_sql_guards_every_candidate_and_keeps_no_bind_slots() {
     );
 }
 
+#[tokio::test]
+async fn typed_cover_column_matches_json_projection_for_normalized_candidates() {
+    // This scalar query reads no application tables. Use the guarded local
+    // test DSN and actual PostgreSQL regex/NULL semantics, not SQL text checks.
+    let url = crate::test_support::required_test_admin_url();
+    let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    let task = tokio::spawn(connection);
+    let query = format!(
+        "SELECT {}, {} FROM (VALUES ($1::text)) AS cv(cover_image_url)",
+        typed_cover_sql("cv.cover_image_url"),
+        cover_sql("jsonb_build_object('cover_image_url', cv.cover_image_url)"),
+    );
+    let query = client.prepare(&query).await.unwrap();
+    for (input, allowed) in [
+        (None, false),
+        (Some(""), false),
+        (Some("  "), false),
+        (Some("https://example.test/c.jpg"), true),
+        (Some("HTTP://example.test/c.jpg"), true),
+        (Some("//cdn.example.test/c.jpg"), true),
+        (Some("covers/c.jpg"), true),
+        (Some("/covers/c.jpg"), true),
+        (Some("blob:https://example.test/id"), true),
+        (Some("data:image/png;base64,AAAA"), true),
+        (Some("data:image/svg+xml,<svg width='8'/>"), true),
+        (Some("data:image/png"), false),
+        (Some("data:text/plain,text"), false),
+        (Some("data:image/png;base64,A\tA"), false),
+        (Some("FILE:///local.jpg"), false),
+        (Some("javascript:alert(1)"), false),
+        (Some(r"\covers\c.jpg"), false),
+        (Some("https://example.test/a b.jpg"), false),
+    ] {
+        let row = client.query_one(&query, &[&input]).await.unwrap();
+        let expected = input.filter(|_| allowed);
+        assert_eq!(row.get::<_, Option<String>>(0).as_deref(), expected, "{input:?}");
+        assert_eq!(row.get::<_, Option<String>>(1).as_deref(), expected, "{input:?}");
+    }
+    drop(client);
+    task.await.unwrap().unwrap();
+}
+
 #[test]
 fn provider_patch_omits_null_cover_and_keeps_first_nonempty_size() {
     let payload = json!({"id": 42, "image": {"original_url": "", "super_url": " https://example.test/super.jpg "}});
