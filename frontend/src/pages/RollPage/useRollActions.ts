@@ -1,20 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
-import type { NavigateFunction } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
-import type { RollPendingSelectionController } from '../../state/rollPendingSelection'
-import { useRollThreadActions, type RollMutations } from './useRollThreadActions'
-import type { RollPageState, RollPageStateSetters } from './useRollPageState'
+import { useRollThreadActions } from './useRollThreadActions'
 import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 import { recoverCommittedReroll, recoverPendingRollOffer } from './rollOfferRecovery'
-import type { ThreadMetadata } from './types'
+import type { UseRollActionsParams } from './rollActionTypes'
+import { useUnseenLanding } from './useUnseenLanding'
 import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../components/diceTypes'
 import { createDiceLaunchContext } from '../../components/diceThrowMotion'
-import {
-  diceSpecialFaceLabel,
-  diceSpecialFaceTargetLabel,
-} from '../../components/diceSpecialFaces'
+import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../../components/diceSpecialFaces'
 import {
   getRollSettleIdentity, passedComicLabel,
   resolveCommittedRerollLanding,
@@ -31,31 +25,6 @@ import {
 } from './rollLandingTypes'
 
 export { ROLL_ACTION_ANNOUNCE_MS, ROLL_SETTLE_TIMEOUT_MS, type RollLandingAnnouncement } from './rollLandingTypes'
-
-interface UseRollActionsParams {
-  state: RollPageState & RollPageStateSetters
-  /**
-   * Browser-owned pending selection (#6493). The die tap reopens it instead
-   * of rolling again, the snooze guard reads its thread, and a successful
-   * offer seeds it.
-   */
-  pendingSelection?: RollPendingSelectionController | null
-  navigate: NavigateFunction
-  mutations: RollMutations
-  refetchRollPool: () => Promise<void>
-  enterRatingView: (
-    threadId: number | null,
-    result?: number | null,
-    metadata?: ThreadMetadata | null,
-  ) => Promise<void>
-  /** The sheet has closed; the page offers a refresh-only retry. */
-  onSnoozeRefreshFailed?: (refreshError: unknown) => void
-  onSeriesSnoozed?: (threadId: number, comic: string) => void
-  /** Read the exact displayed mapping at command time, or when a loading pool first becomes available. */
-  getFaceArt?: () => readonly DiceFaceArt[] | null
-  getDieSides?: () => number
-  reducedMotion?: boolean
-}
 
 /**
  * Owns the retained roll orchestration: the timed dice roll, the
@@ -102,6 +71,8 @@ export function useRollActions({
   // returning from Rate releases it (#5981).
   const rollGuardRef = useRef(false)
   const rerollInFlightRef = useRef(false)
+  // Only the newest request may land: a retry replaces a late one (#7522).
+  const attemptRef = useRef<{ passedThreadId?: number } | null>(null)
   const [rerollPresentation, setRerollPresentation] = useState<{
     faceArt: readonly DiceFaceArt[] | null
     sides: number
@@ -342,6 +313,8 @@ export function useRollActions({
 
   async function playOffer(launchContext?: DiceLaunchContext, passedThreadId?: number) {
     const isReroll = passedThreadId !== undefined
+    const attempt = { passedThreadId }
+    attemptRef.current = attempt
     if (rollIntervalRef.current) clearInterval(rollIntervalRef.current)
     if (rollTimeoutRef.current) clearTimeout(rollTimeoutRef.current)
     clearSequence()
@@ -367,6 +340,7 @@ export function useRollActions({
       const response = passedThreadId === undefined
         ? await rollMutation.mutate()
         : await rerollMutation.mutate(passedThreadId)
+      if (attemptRef.current !== attempt) return
       // Rebuild from the committed die, never the old mapping (#7387).
       const presentation = isReroll
         ? { faceArt: withoutSnoozedSeries(getFaceArt(), response.snoozed_thread_id), sides: response.die_size }
@@ -404,8 +378,11 @@ export function useRollActions({
       sequenceRef.current = { token: 0, steps: sequence.steps, stepIndex: 0, response, snapshot, passedComic }
       commandStep(sequenceRef.current, 0)
     } catch (error: unknown) {
+      if (attemptRef.current !== attempt) return
       const status = getApiErrorStatus(error)
-      const detail = getApiErrorDetail(error)
+      // Without a status the detail is a raw network message, never for readers.
+      const detail = status == null ? null : getApiErrorDetail(error)
+      const lost = 'That roll did not go through. Tap the die to try again.'
       if (status === 409 || isAmbiguousNetworkFailure(error)) {
         try {
           const recovered = passedThreadId === undefined
@@ -426,18 +403,34 @@ export function useRollActions({
         }
         const message = isReroll
           ? 'Roll Again may have committed, but its result could not be confirmed. Refresh before rolling again.'
-          : 'A roll is already pending. Rate, snooze, or cancel it before rolling again.'
+          : status == null ? lost : 'A roll is already pending. Rate, snooze, or cancel it before rolling again.'
         failOffer(detail || message, { suppressPending: isReroll })
         return
       }
       console.error(isReroll ? 'Roll Again failed:' : 'Roll failed:', error)
       // Definite failure: restore Rate for retry; unverified stays suppressed (#7387).
-      failOffer(detail || (isReroll ? 'Failed to roll again' : 'Failed to roll'), {
+      failOffer(detail || (isReroll ? 'Failed to roll again' : lost), {
         restorePending: isReroll,
       })
     }
   }
 
+  /** Throw the die onto an offer that is already known. */
+  function landKnownOffer(response: PendingRollSequence['response']): boolean {
+    const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
+    const sequence = resolveRollLandingSequence(snapshot, response)
+    if (!sequence?.steps.length) return false
+    rollGuardRef.current = suppressPendingAutoOpenRef.current = true
+    launchRef.current = createDiceLaunchContext(0, 0)
+    setLaunch(launchRef.current)
+    setIsRolling(true)
+    const known = { token: 0, steps: sequence.steps, stepIndex: 0, response, snapshot, passedComic: '' }
+    sequenceRef.current = known
+    commandStep(known, 0)
+    return true
+  }
+
+  useUnseenLanding({ pendingSelection, busyRef: suppressPendingAutoOpenRef, isRatingView, sides: getDieSides, land: landKnownOffer })
   function handleRoll(launchContext?: DiceLaunchContext) {
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
@@ -459,6 +452,12 @@ export function useRollActions({
     setErrorMessage('')
     navigator.vibrate?.(15)
     await playOffer(undefined, expectedThreadId)
+  }
+
+  /** Ask again for a very late answer. The offer key is reused, so it can never roll twice. */
+  function retryLateRoll() {
+    if (!isRolling || sequenceRef.current != null || attemptRef.current == null) return
+    void playOffer(createDiceLaunchContext(0, 0), attemptRef.current.passedThreadId)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -487,6 +486,7 @@ export function useRollActions({
     recoverPendingRollConflict,
     handleRoll,
     handleReroll,
+    retryLateRoll,
     handleKeyDown,
     rerollPresentation,
     spin,
