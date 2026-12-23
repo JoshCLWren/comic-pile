@@ -56,7 +56,7 @@ describe('ThreadPool empty-pool branch coverage', () => {
   it('opens create from the completed branch', () => {
     mount({ pool: [], emptyPoolReason: 'all_completed' })
     fireEvent.click(screen.getByRole('button', { name: '+ Add a Series' }))
-    expectQueue({ openCreate: true })
+    expectQueue({ openAddSeries: true })
   })
 
   it('navigates to the queue from the out-of-pool branch', () => {
@@ -73,7 +73,7 @@ describe('ThreadPool empty-pool branch coverage', () => {
     }
     const first = mount(zeroChoice)
     fireEvent.click(screen.getByRole('button', { name: 'Add Comics' }))
-    expectQueue({ openCreate: true })
+    expectQueue({ openAddSeries: true })
     first.unmount()
 
     mount(zeroChoice)
