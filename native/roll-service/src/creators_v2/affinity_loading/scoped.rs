@@ -14,10 +14,10 @@
 //! Complexity is O(population + their credits), independent of the
 //! reader's unread/unrated library size.
 
-use super::super::semantic_credits::{self, SemanticCredit, SEMANTIC_SOURCE_COLUMNS};
+use super::super::semantic_credits::{self, SemanticCredit, SemanticKind};
 use super::super::tag_features::{self, AffinityTagsByIssue};
 use super::super::{
-    creator_credits::{self, CREDIT_SOURCE_COLUMNS},
+    creator_credits,
     creators_v2_identity, extract_manual_credits, load_manual_credit_rows, query_error,
     CreatorCredit, CreatorLibrary, OwnedIssue,
 };
@@ -33,6 +33,11 @@ const MAX_AFFINITY_HISTORY_ROWS: usize = 100_000;
 /// Population query limit: `MAX_AFFINITY_HISTORY_ROWS + 1` so overflow
 /// is detectable from the returned row count alone.
 const AFFINITY_POPULATION_LIMIT: i64 = 100_001;
+
+/// The typed ComicVine tables do not retain the source-array distinction from
+/// the archived payload.  They are the normalized union of those arrays, so
+/// expose the canonical source name while preserving the feature contract.
+const TYPED_SEMANTIC_SOURCES: [&str; 3] = ["characters", "teams", "story_arcs"];
 
 const POPULATION_SQL: &str = "WITH target_identity AS (
         SELECT MIN(m.external_identity_id::bigint) AS identity_id
@@ -126,7 +131,60 @@ where
     for row in connection
         .query(
             &format!(
-                "SELECT i.id::bigint, {CREDIT_SOURCE_COLUMNS}, {SEMANTIC_SOURCE_COLUMNS},
+                "SELECT i.id::bigint,
+                    COALESCE((
+                        SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                        FROM comicvine_issue_entities ie
+                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'person'
+                    ), ARRAY[]::bigint[]) AS creator_ids,
+                    COALESCE((
+                        SELECT array_agg(ce.name ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                        FROM comicvine_issue_entities ie
+                        JOIN comicvine_entities ce
+                          ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
+                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'person'
+                    ), ARRAY[]::text[]) AS creator_names,
+                    COALESCE((
+                        SELECT array_agg(COALESCE(ie.role, '') ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                        FROM comicvine_issue_entities ie
+                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'person'
+                    ), ARRAY[]::text[]) AS creator_roles,
+                    COALESCE((
+                        SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id)
+                        FROM comicvine_issue_entities ie
+                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'character'
+                    ), ARRAY[]::bigint[]) AS character_ids,
+                    COALESCE((
+                        SELECT array_agg(ce.name ORDER BY ie.comicvine_id)
+                        FROM comicvine_issue_entities ie
+                        JOIN comicvine_entities ce
+                          ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
+                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'character'
+                    ), ARRAY[]::text[]) AS character_names,
+                    COALESCE((
+                        SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id)
+                        FROM comicvine_issue_entities ie
+                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'team'
+                    ), ARRAY[]::bigint[]) AS team_ids,
+                    COALESCE((
+                        SELECT array_agg(ce.name ORDER BY ie.comicvine_id)
+                        FROM comicvine_issue_entities ie
+                        JOIN comicvine_entities ce
+                          ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
+                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'team'
+                    ), ARRAY[]::text[]) AS team_names,
+                    COALESCE((
+                        SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id)
+                        FROM comicvine_issue_entities ie
+                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'story_arc'
+                    ), ARRAY[]::bigint[]) AS story_arc_ids,
+                    COALESCE((
+                        SELECT array_agg(ce.name ORDER BY ie.comicvine_id)
+                        FROM comicvine_issue_entities ie
+                        JOIN comicvine_entities ce
+                          ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
+                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'story_arc'
+                    ), ARRAY[]::text[]) AS story_arc_names,
                     e.id = MIN(e.id) FILTER (WHERE e.entity_type = 'issue')
                         OVER (PARTITION BY i.id) AS elected_semantic_identity
              FROM issues i
@@ -141,16 +199,30 @@ where
         )
         .await
         .map_err(query_error)?
-    {
-        let issue_id: i64 = row.get(0);
-        let found = creator_credits::extract_credits_from_row(
-            &row,
-            creator_credits::CreditPurpose::Affinity,
-        )
-        .map_err(query_error)?;
-        if !found.is_empty() {
-            metadata_issues.insert(issue_id);
-            credits.entry(issue_id).or_default().extend(found);
+        {
+            let issue_id: i64 = row.get(0);
+            let creator_ids: Vec<i64> = row.get(1);
+            let creator_names: Vec<String> = row.get(2);
+            let creator_roles: Vec<String> = row.get(3);
+            let found = creator_ids
+                .into_iter()
+                .zip(creator_names)
+                .zip(creator_roles)
+                .filter_map(|((external_id, display_name), role)| {
+                    let roles = role
+                        .split(',')
+                        .filter_map(|part| super::super::normalize_manual_role(part))
+                        .collect();
+                    (!roles.is_empty()).then_some(CreatorCredit {
+                        external_id,
+                        roles,
+                        display_name,
+                    })
+                })
+                .collect::<Vec<_>>();
+            if !found.is_empty() {
+                metadata_issues.insert(issue_id);
+                credits.entry(issue_id).or_default().extend(found);
         }
         // Match the exact issue election used by load_dedupe, without
         // changing the creator-credit projection or its fallback behavior.
@@ -160,8 +232,24 @@ where
         {
             continue;
         }
-        let found_semantic =
-            semantic_credits::extract_semantic_from_row(&row).map_err(query_error)?;
+        let mut found_semantic = Vec::new();
+        for (kind, ids_index, names_index, source) in [
+            (SemanticKind::Character, 4, 5, TYPED_SEMANTIC_SOURCES[0]),
+            (SemanticKind::Team, 6, 7, TYPED_SEMANTIC_SOURCES[1]),
+            (SemanticKind::StoryArc, 8, 9, TYPED_SEMANTIC_SOURCES[2]),
+        ] {
+            let ids: Vec<i64> = row.get(ids_index);
+            let names: Vec<String> = row.get(names_index);
+            found_semantic.extend(ids.into_iter().zip(names).map(|(external_id, display_name)| {
+                SemanticCredit {
+                    kind,
+                    external_id,
+                    display_name,
+                    source,
+                    aliases: Default::default(),
+                }
+            }));
+        }
         if !found_semantic.is_empty() {
             semantic.entry(issue_id).or_default().extend(found_semantic);
         }
