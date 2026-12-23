@@ -234,7 +234,9 @@ async fn old_issue_volumes<C: deadpool_postgres::GenericClient>(
 }
 
 async fn snapshot_json<C: deadpool_postgres::GenericClient>(conn: &C, user_id: i32) -> String {
-    conn.query_one(&snapshot_statement(), &[&user_id])
+    let sql = snapshot_statement();
+    eprintln!("SNAPSHOT_SQL_BEGIN\n{}\nSNAPSHOT_SQL_END", sql);
+    conn.query_one(&sql, &[&user_id])
         .await
         .expect("snapshot row")
         .get(0)
