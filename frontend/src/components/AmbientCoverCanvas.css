@@ -50,6 +50,15 @@
     );
 }
 
+/* #7799: the one shared wall behind every signed-in page. It gets its own
+   single, even page wash instead of stacking on the Roll-style radial: covers
+   read at about 25% strength across the whole page with no faded centre.
+   Ordinary text stays readable through the shared `.cover-wall-backing`
+   class, never by hiding the art. */
+.app-cover-wall .ambient-cover-canvas__scrim {
+  background: color-mix(in srgb, var(--theme-bg-page) 75%, transparent);
+}
+
 /* On Roll, the wall recedes immediately behind the die. Fade the blur and
    wash together so the surrounding covers stay crisp. The scrim is inside
    the artwork canvas, never above the die, captions, or controls. */

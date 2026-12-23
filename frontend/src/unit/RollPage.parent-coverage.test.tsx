@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
-import { SPIN_DURATION_MS } from '../components/diceMotion'
 import { ROLL_SETTLE_TIMEOUT_MS } from '../pages/RollPage/useRollActions'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
@@ -24,9 +23,9 @@ import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { DieStateResponse } from '../services/rollResourcesApi'
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
-/** A commanded landing settles on the renderer spin clock (SPIN_DURATION_MS),
+/** A commanded landing settles on the renderer's own clock,
  * backed by the ROLL_SETTLE_TIMEOUT_MS fallback; bound both production clocks. */
-const SETTLE_SEQUENCE_TIMEOUT_MS = SPIN_DURATION_MS + ROLL_SETTLE_TIMEOUT_MS
+const SETTLE_SEQUENCE_TIMEOUT_MS = ROLL_SETTLE_TIMEOUT_MS + 1_000
 interface PoolThread { id: number; title: string; issueId: number; issueNumber?: string }
 
 let transport: ReadingListTransport
@@ -69,7 +68,7 @@ function poolCard(thread: PoolThread): IssueCard {
     mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null,
   }
 }
-type QueueLocationState = { openCreate?: boolean; editThreadId?: number }
+type QueueLocationState = { openAddSeries?: boolean; editThreadId?: number }
 function renderRollPage(state?: QueueLocationState) {
   const result = render(
     <MemoryRouter initialEntries={state ? [{ pathname: '/roll', state }] : undefined}>
@@ -960,7 +959,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     await waitRating()
     expect(await screen.findByText('Complete pending')).toBeInTheDocument()
-    expect(screen.getByText(/#4|issue 4/i)).toBeInTheDocument()
+    expect(screen.getByTestId('roll-winner-announcement')).toHaveTextContent('Complete pending #4')
     setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
