@@ -21,7 +21,7 @@ use axum::http::StatusCode;
 
 use crate::{
     auth::VerifiedAccessClaims,
-    db, option_inputs,
+    db, option_inputs, roll_resources::pool_version::library_response,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
     ApiError, AppState,
 };
@@ -435,7 +435,9 @@ pub async fn list_threads(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
     Query(query): Query<ThreadListQuery>,
-) -> Result<Json<ThreadListResponse>, ApiError> {
+    uri: axum::http::Uri,
+    headers: axum::http::HeaderMap,
+) -> Result<axum::response::Response, ApiError> {
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
@@ -472,71 +474,43 @@ pub async fn list_threads(
     }
     let search = normalize_search(raw_search);
 
+    let token = query.page_token.as_deref().filter(|token| !token.is_empty());
+    if collection == "stale" {
+        let days = crate::thread_lifecycle::validate_stale_days(
+            query.days.unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
+        )?;
+        let cursor = token.map(|token| decode_stale_cursor(token, sort, &search, days)).transpose()?;
+        return library_response(&state, &claims, &headers, &uri, Some(days), |user| {
+            list_stale_page(&state, &claims, user, &search, sort, page_size, days, cursor.as_ref())
+        }).await;
+    }
+    let browse = if collection == "active" {
+        QueueBrowseFilter::parse(query.browse.as_deref())?
+    } else {
+        QueueBrowseFilter::All
+    };
+    let cursor = token.map(|token| decode_cursor(token, sort, &search, browse)).transpose()?;
     match collection {
-        "completed" => {
-            let cursor = query
-                .page_token
-                .as_deref()
-                .filter(|token| !token.is_empty())
-                .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
-                .transpose()?;
-            list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref()).await
-        }
-        "excluded" => {
-            list_excluded_page(
-                &state,
-                &claims,
-                raw_search,
-                sort,
-                page_size,
-                query.page_token.as_deref(),
-            )
-            .await
-        }
-        "stale" => {
-            // Bound the horizon before narrowing it to the `int4` bind
-            // parameter.
-            let days = crate::thread_lifecycle::validate_stale_days(
-                query
-                    .days
-                    .unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
-            )?;
-            let cursor = query
-                .page_token
-                .as_deref()
-                .filter(|token| !token.is_empty())
-                .map(|token| decode_stale_cursor(token, sort, &search, days))
-                .transpose()?;
-            list_stale_page(
-                &state,
-                &claims,
-                &search,
-                sort,
-                page_size,
-                days,
-                cursor.as_ref(),
-            )
-            .await
-        }
+        "completed" => library_response(&state, &claims, &headers, &uri, None, |_| {
+            list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref())
+        }).await,
+        "excluded" => library_response(&state, &claims, &headers, &uri, None, |_| {
+            list_excluded_page(&state, &claims, &search, sort, page_size, cursor.as_ref())
+        }).await,
         _ => {
-            let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
-            let cursor = query
-                .page_token
-                .as_deref()
-                .filter(|token| !token.is_empty())
-                .map(|token| decode_cursor(token, sort, &search, browse))
-                .transpose()?;
+            let state = state.as_ref();
+            let claims = &claims;
+            library_response(state, claims, &headers, &uri, None, |user| async move {
 
             // Grouping, availability and frontier require the evaluated graph before
             // the page can be ordered or sliced.
-            let user = crate::auth::authenticate_claims(&state, &claims).await?;
-            let validated = option_inputs::compact::load_contained(&state, user).await?;
+            let validated = option_inputs::compact::load_contained(state, user).await?;
             let projection = ReadingProjection::build(&validated)?;
             let preauthenticated = Some(user.id());
 
             let (_auth, active_count, filtered_count, removed, list_names, rows) = query_page(
-                &state,
-                &claims,
+                state,
+                claims,
                 preauthenticated,
                 Some(&projection),
                 search.as_str(),
@@ -584,7 +558,7 @@ pub async fn list_threads(
             };
 
             let page = rows.iter().map(|row| row.id).collect();
-            let facts = projection.page_facts(&state, user.id(), page).await?;
+            let facts = projection.page_facts(state, user.id(), page).await?;
             let threads: Vec<ThreadListItem> = rows
                 .into_iter()
                 .map(|row| row.into_item(Some((&projection, &facts, &list_names))))
@@ -597,6 +571,7 @@ pub async fn list_threads(
                 filtered_count: Some(filtered_count),
                 excluded_count: Some(removed),
             }))
+            }).await
         }
     }
 }
@@ -741,33 +716,23 @@ pub async fn get_thread_detail(
 /// Queue ordinal (their `queue_position` is zero), and `active_count` is the
 /// schema default of zero. Parameter validation (`search`, `sort`, `page_size`)
 /// is the caller's responsibility (`list_threads` with `collection=excluded`).
-pub(crate) async fn list_excluded_page(
+async fn list_excluded_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
-    raw_search: Option<&str>,
-    requested_sort: &str,
+    search: &str,
+    sort: &str,
     page_size: i64,
-    page_token: Option<&str>,
+    cursor: Option<&QueueCursor>,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
-    let sort = if requested_sort == "position" {
-        "created"
-    } else {
-        requested_sort
-    };
-    let search = normalize_search(raw_search);
-    let cursor = page_token
-        .filter(|token| !token.is_empty())
-        .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
-        .transpose()?;
     let (auth, _active_count, _filtered_count, _excluded_count, _list_names, rows) = query_page(
         state,
         claims,
         None,
         None,
-        &search,
+        search,
         sort,
         page_size,
-        cursor.as_ref(),
+        cursor,
         "excluded",
         QueueBrowseFilter::All,
     )
@@ -779,7 +744,7 @@ pub(crate) async fn list_excluded_page(
         rows.last().map(|last| {
             encode_cursor(&QueueCursor {
                 sort: sort.to_string(),
-                search,
+                search: search.to_string(),
                 browse: QueueBrowseFilter::All,
                 values: match sort {
                     "title" => vec![last.title.clone(), last.id.to_string()],

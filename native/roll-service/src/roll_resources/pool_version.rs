@@ -21,7 +21,7 @@ use axum::{
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, sync::OnceLock};
+use std::{collections::HashSet, future::Future, sync::OnceLock};
 
 #[cfg(test)]
 thread_local! {

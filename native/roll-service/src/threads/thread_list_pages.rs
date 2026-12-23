@@ -224,13 +224,13 @@ impl StaleParam {
 pub(crate) async fn list_stale_page(
     state: &AppState,
     claims: &VerifiedAccessClaims,
+    user: crate::auth::AuthenticatedUser,
     search: &str,
     sort: &str,
     page_size: i64,
     days: i32,
     cursor: Option<&StaleCursor>,
 ) -> Result<Json<ThreadListResponse>, ApiError> {
-    let user = crate::auth::authenticate_claims(state, claims).await?;
     let validated = option_inputs::compact::load_contained(state, user).await?;
     let projection = ReadingProjection::build(&validated)?;
     let mut available_ids: Vec<i32> = projection.candidates.iter().copied().collect();

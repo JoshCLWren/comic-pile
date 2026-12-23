@@ -732,9 +732,18 @@ fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
 )]
 pub async fn reading_graph(
     State(state): State<Arc<AppState>>,
+    claims: crate::auth::VerifiedAccessClaims,
+    uri: axum::http::Uri,
+    headers: axum::http::HeaderMap,
+) -> Result<axum::response::Response, ApiError> {
+    crate::roll_resources::pool_version::library_response(&state, &claims, &headers, &uri, None, |user| load_graph(&state, user)).await
+}
+
+async fn load_graph(
+    state: &AppState,
     user: AuthenticatedUser,
 ) -> Result<Json<ReadingGraphResponse>, crate::ApiError> {
-    let diagnostics = option_inputs::load_frontier_diagnostics(&state, user).await?;
+    let diagnostics = option_inputs::load_frontier_diagnostics(state, user).await?;
     if !diagnostics.inputs.unresolved.is_empty() {
         return Ok(Json(invalid_response(&diagnostics.inputs)));
     }
