@@ -77,7 +77,6 @@ export default function QueuePage() {
   const authoritativeActiveCount = activeCount ?? activeThreads.length
   // True while the Queue list is still fetching, told apart from a settled zero-match (#3912).
   const queueListLoading = useQueueListLoading()
-
   // Completed/excluded rows carry maintenance counts and honor the issue filter,
   // sharing the page's shelf gate so a deferred read is never re-enabled (#6204/#7620).
   const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter, shelvesEnabled)
@@ -328,7 +327,6 @@ export default function QueuePage() {
             returnFocusRef={issueSheet.returnFocusRef}
           />
         )}
-
         <DataSourceCredit className="mt-6 px-1" sources={[comicVineSource()]} />
       </div>
     </PositionMenuProvider>
