@@ -17,6 +17,7 @@
 use super::super::semantic_credits::{self, SemanticCredit, SEMANTIC_SOURCE_COLUMNS};
 use super::super::tag_features::{self, AffinityTagsByIssue};
 use super::super::creators_v2_identity;
+use super::super::creators_v2_identity;
 use super::super::{
     creator_credits::{self, CREDIT_SOURCE_COLUMNS},
     creators_v2_identity, extract_manual_credits, load_manual_credit_rows, query_error,
