@@ -11,6 +11,9 @@ on:
   push:
     branches:
       - main
+  schedule:
+    # The full suite on main. A push to main runs only the quick checks.
+    - cron: '17 */3 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -22,9 +25,10 @@ concurrency:
   # same bucket replaced an unrelated PR's pending run and left that PR without
   # a terminal CI Summary (deadlocking the required ruleset check). Capacity is
   # handled by GitHub-hosted runner/job queueing; no external semaphore/service.
-  # Push/dispatch runs stay isolated per ref with cancel-in-progress false so
-  # main is never cancelled or pending-replaced by PR traffic.
-  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-ref-{1}', github.workflow, github.ref) }}
+  # Push, schedule and dispatch runs each get their own group per ref, with
+  # cancel-in-progress false: a long full run never holds up or replaces the
+  # quick run that merges wait for.
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-ref-{2}', github.workflow, github.event_name, github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
