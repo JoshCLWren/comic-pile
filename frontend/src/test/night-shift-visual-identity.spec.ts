@@ -264,11 +264,13 @@ test.describe('Night Shift single visual identity (#5980)', () => {
         ).toBeNull()
         if (label === 'queue') {
           expect(
-            await controlContrast(page.getByRole('button', { name: 'Add Series', exact: true }).first()),
+            await controlContrast(page.getByRole('button', { name: 'Add series', exact: true }).first()),
           ).toBeGreaterThanOrEqual(4.5)
+          await page.getByTestId('queue-more-actions').click()
           expect(
-            await controlContrast(page.getByRole('button', { name: 'Shuffle', exact: true })),
+            await controlContrast(page.getByRole('menuitem', { name: 'Shuffle', exact: true })),
           ).toBeGreaterThanOrEqual(4.5)
+          await page.keyboard.press('Escape')
           await expect(page.getByRole('button', { name: 'Position', exact: true })).toHaveAttribute(
             'aria-pressed',
             'true',
@@ -276,7 +278,7 @@ test.describe('Night Shift single visual identity (#5980)', () => {
         }
         if (label === 'reading-lists') {
           expect(
-            await controlContrast(page.getByRole('button', { name: 'Create', exact: true })),
+            await controlContrast(page.getByRole('link', { name: 'Add reading list', exact: true })),
           ).toBeGreaterThanOrEqual(4.5)
         }
 

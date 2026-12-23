@@ -1,0 +1,9 @@
+/* #7799: the one page-coloured backing for text that sits directly on the
+   shared comic wall (page titles, subtitles, empty states, toolbars). Reuse
+   this class; never restate the colour on an individual page. It comes after
+   the control classes so a quiet control can opt into the backing while its
+   own hover state still wins. */
+.cover-wall-backing {
+  background: color-mix(in srgb, var(--theme-bg-page) 90%, transparent);
+  border-radius: 0.5rem;
+}

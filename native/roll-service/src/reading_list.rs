@@ -515,9 +515,9 @@ async fn graph_preflight_with(
         .iter()
         .map(|list| (list.list_id, list.name.clone()))
         .collect();
-    ValidatedReadingInputs::new(inputs.clone(), &names)
+    let validated = ValidatedReadingInputs::new(inputs.clone(), &names)
         .map_err(|error| cycle_error(error, &inputs))?;
-    Ok(inputs)
+    crate::issue_service::refresh_blocked_from(tx, user.id(), &validated).await.map(|()| inputs)
 }
 
 fn strict_coverage_warnings(

@@ -1,15 +1,13 @@
-//! Typed preview rows for one abandonment operation (#7652).
+//! Typed preview rows for one abandonment operation (#7652, #7662).
 //!
-//! `reading_abandonment_operations.preview` is still written during the
-//! transition (dual write); these rows are the typed copy that reads move to.
-//! The JSON column is dropped by #7662.
+//! These rows are the canonical persisted copy of the computed scope.
 
 use crate::reading_abandonment::scope::ComputedScope;
 use crate::{db, ApiError};
 use deadpool_postgres::Transaction;
 
 /// Copy one computed scope into its typed rows. Runs in the operation's
-/// transaction, so the JSON column and these rows always agree.
+/// transaction so the rows and the operation record commit together.
 pub(crate) async fn write(
     tx: &Transaction<'_>,
     operation_id: i32,
