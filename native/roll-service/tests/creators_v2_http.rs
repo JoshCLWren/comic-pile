@@ -379,13 +379,7 @@ async fn two_reader_shared_identity_creator_projection_is_owner_isolated() {
 
     // Reader B alone owns a distinct edition with a different creator.
     let b2 = issue(&conn, thread_b, "2", 2, "read").await;
-    credit_identity(
-        &conn,
-        b2,
-        "910010",
-        json!([writer(200, "Edition Writer")]),
-    )
-    .await;
+    credit_identity(&conn, b2, "910010", json!([writer(200, "Edition Writer")])).await;
     rate(&conn, user_b, thread_b, b2, 5.0).await;
 
     let (status, list_a) = send(&state, get("/api/v2/creators", &token_a, &csrf_a)).await;
