@@ -1,4 +1,4 @@
-/// Typed ComicVine credits shared by creator analytics and affinity.
+//! Typed ComicVine credits shared by creator analytics and affinity.
 
 use super::{normalize_manual_role, CreatorCredit};
 use std::collections::BTreeSet;
@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 /// credits without parsing any provider JSON. `ce` is exposed for a caller
 /// that filters on the creator id.
 pub(crate) const CV_PERSON_CREDITS: &str = r#"JOIN comicvine_issue_entities ce
-        ON ce.issue_external_identity_id = m.external_identity_id
+        ON ce.issue_external_identity_id = r.external_identity_id
        AND ce.kind = 'person'"#;
 
 /// Elect the semantic identity before joining credits: an elected issue
@@ -28,7 +28,7 @@ pub(super) const READER_CREDITS: &str = "WITH reader_identities AS MATERIALIZED 
     SELECT r.issue_id, ce.kind::text, ce.comicvine_id, entity.name,
            array_remove(array_agg(ce.role), NULL) AS roles
     FROM reader_identities r
-    JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = m.external_identity_id
+    JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = r.external_identity_id
     JOIN comicvine_entities entity USING (kind, comicvine_id)
     WHERE ce.kind = 'person' OR ($3 AND r.elected AND ce.kind IN ('character','team','story_arc'))
     GROUP BY r.issue_id, ce.kind, ce.comicvine_id, entity.name
@@ -166,4 +166,177 @@ pub(crate) fn extract_credits(
         }
     }
     vec![]
+}
+
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::legacy::*;
+
+    fn ids_and_roles(credits: &[CreatorCredit]) -> Vec<(i64, String)> {
+        credits
+            .iter()
+            .map(|credit| (credit.external_id, credit.roles.join(",")))
+            .collect()
+    }
+
+    #[test]
+    fn canonical_credits_parse_roles_ids_and_duplicates() {
+        let canonical = serde_json::json!([
+            {"id": 3267, "name": "Mark Texeira", "role": "penciller, inker, Cover Artist"},
+            {"id": "3267", "name": "Mark Texeira", "role": "penciler,inker,cover"},
+            {"id": 12272, "name": "  Larry Hama  ", "role": ["writer", "writer"]},
+            {"id": 25538, "name": "Marie Javins", "role": ""},
+            {"id": 40985, "name": "Bob Harras"},
+            {"name": "No Stable Id", "role": "writer"},
+            {"id": 7, "name": "   ", "role": "writer"},
+            {"id": "not-a-number", "name": "Bad Id", "role": "writer"},
+            "not-an-object",
+            null
+        ])
+        .to_string();
+        let legacy = serde_json::json!([
+            {"id": 999, "name": "Loser", "role": "writer"}
+        ])
+        .to_string();
+        let credits = extract_credits(
+            Some(&canonical),
+            Some(&legacy),
+            None,
+            CreditPurpose::Analytics,
+        );
+        assert_eq!(
+            ids_and_roles(&credits),
+            vec![
+                (3267, "cover,inker,penciler".to_string()),
+                (12272, "writer".to_string()),
+                (25538, String::new()),
+                (40985, String::new()),
+            ]
+        );
+        assert_eq!(credits[0].display_name, "Mark Texeira");
+        assert_eq!(credits[1].display_name, "Larry Hama");
+    }
+
+    #[test]
+    fn canonical_precedence_prevents_mixing_equivalent_sources() {
+        let canonical = serde_json::json!([
+            {"id": 1, "name": "Canonical", "role": "writer"}
+        ])
+        .to_string();
+        let legacy = serde_json::json!([
+            {"id": 1, "name": "Canonical", "role": "writer"},
+            {"id": 2, "name": "Legacy Only", "role": "penciler"}
+        ])
+        .to_string();
+        let raw = serde_json::json!([
+            {"id": 3, "name": "Raw Only", "role": "inker"}
+        ])
+        .to_string();
+        let credits = extract_credits(
+            Some(&canonical),
+            Some(&legacy),
+            Some(&raw),
+            CreditPurpose::Analytics,
+        );
+        assert_eq!(ids_and_roles(&credits), vec![(1, "writer".to_string())]);
+    }
+
+    #[test]
+    fn empty_or_unusable_canonical_falls_back_to_legacy_then_raw() {
+        let legacy = serde_json::json!([
+            {"id": 12272, "name": "Larry Hama", "role": "writer"}
+        ])
+        .to_string();
+        let raw = serde_json::json!([
+            {"id": 25538, "name": "Marie Javins", "role": "colorist"}
+        ])
+        .to_string();
+
+        for canonical in [
+            None,
+            Some("null"),
+            Some("[]"),
+            Some("{}"),
+            Some("not json"),
+            Some("[{\"role\":\"writer\"}]"),
+            Some("[{\"id\":1,\"name\":\"   \"}]"),
+        ] {
+            assert_eq!(
+                ids_and_roles(&extract_credits(
+                    canonical,
+                    Some(&legacy),
+                    Some(&raw),
+                    CreditPurpose::Analytics
+                )),
+                vec![(12272, "writer".to_string())],
+                "canonical {canonical:?}"
+            );
+        }
+
+        for legacy in [
+            None,
+            Some("null"),
+            Some("[]"),
+            Some("{}"),
+            Some("[\"bad\"]"),
+        ] {
+            assert_eq!(
+                ids_and_roles(&extract_credits(
+                    Some("[]"),
+                    legacy,
+                    Some(&raw),
+                    CreditPurpose::Analytics
+                )),
+                vec![(25538, "colorist".to_string())],
+                "legacy {legacy:?}"
+            );
+        }
+        assert!(extract_credits(None, None, None, CreditPurpose::Analytics).is_empty());
+        assert!(
+            extract_credits(Some("[]"), Some("[]"), Some("[]"), CreditPurpose::Analytics)
+                .is_empty()
+        );
+    }
+    #[test]
+    fn affinity_uses_first_source_with_roles_but_analytics_keeps_roleless_credits() {
+        let roleless = r#"[{"id":1,"name":"Canonical"}]"#;
+        let mixed = r#"[{"id":1,"name":"Canonical"},{"id":2,"name":"Writer","role":"writer"}]"#;
+        let legacy = r#"[{"id":3,"name":"Legacy","role":"penciller"}]"#;
+        let raw = r#"[{"id":4,"name":"Raw","role":"inker"}]"#;
+        for (canonical, fallback, purpose, id, role) in [
+            (roleless, legacy, CreditPurpose::Analytics, 1, ""),
+            (roleless, legacy, CreditPurpose::Affinity, 3, "penciler"),
+            (mixed, legacy, CreditPurpose::Affinity, 2, "writer"),
+            (roleless, roleless, CreditPurpose::Affinity, 4, "inker"),
+        ] {
+            let credits = extract_credits(Some(canonical), Some(fallback), Some(raw), purpose);
+            assert_eq!(ids_and_roles(&credits), vec![(id, role.to_string())]);
+        }
+    }
+
+    /// A person credit with no role is grouped as a NULL `roles` aggregate:
+    /// decoding it must yield an empty role list, not panic.
+    #[tokio::test]
+    async fn person_decodes_a_null_roles_aggregate_as_no_roles() {
+        let state = crate::test_support::test_state(1)
+            .await
+            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let connection = crate::db::checkout(&state).await.expect("test connection");
+        let row = connection
+            .query_one(
+                "SELECT NULL::text[] AS roles, 7::bigint AS comicvine_id,
+                        'No Role'::text AS name",
+                &[],
+            )
+            .await
+            .expect("roleless credit row");
+        let credit = person(&row);
+        assert_eq!(credit.external_id, 7);
+        assert_eq!(credit.display_name, "No Role");
+        assert!(credit.roles.is_empty());
+    }
 }
