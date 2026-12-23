@@ -14,7 +14,6 @@ import ComicIssueMappingAction from './ComicIssueMappingAction'
 import CompactIssueCardTrigger from './CompactIssueCardTrigger'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
 import { catalogSourceTitle, displayCblRepository, displayCblSourcePath } from '../utils/cblSourceDisplay'
-import DataSourceCredit, { comicVineSource } from './DataSourceCredit'
 import {
   cblEntryYear,
   cblSourceParticipation,
@@ -259,7 +258,6 @@ export function CblSourceDetailPanel({
         </div>
       )}
 
-      <DataSourceCredit className="mb-2" sources={[comicVineSource()]} />
       <CblSourceRelationships sourceId={listId} />
 
       <ol className="max-h-96 space-y-1 overflow-y-auto text-xs text-[var(--theme-text-muted)]">
