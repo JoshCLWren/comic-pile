@@ -36,7 +36,7 @@ impl RollPredrawClient for deadpool_postgres::Object {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<u64, ApiError> {
-        self.execute(sql, params).await.map_err(db::query_error)
+        self.predraw_execute(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query_opt(
@@ -44,7 +44,7 @@ impl RollPredrawClient for deadpool_postgres::Object {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Option<tokio_postgres::Row>, ApiError> {
-        self.query_opt(sql, params).await.map_err(db::query_error)
+        self.predraw_query_opt(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query(
@@ -52,7 +52,7 @@ impl RollPredrawClient for deadpool_postgres::Object {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
-        self.query(sql, params).await.map_err(db::query_error)
+        self.predraw_query(sql, params).await.map_err(db::query_error)
     }
 }
 
@@ -62,7 +62,7 @@ impl RollPredrawClient for tokio_postgres::Client {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<u64, ApiError> {
-        self.execute(sql, params).await.map_err(db::query_error)
+        self.predraw_execute(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query_opt(
@@ -70,7 +70,7 @@ impl RollPredrawClient for tokio_postgres::Client {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Option<tokio_postgres::Row>, ApiError> {
-        self.query_opt(sql, params).await.map_err(db::query_error)
+        self.predraw_query_opt(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query(
@@ -78,7 +78,7 @@ impl RollPredrawClient for tokio_postgres::Client {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
-        self.query(sql, params).await.map_err(db::query_error)
+        self.predraw_query(sql, params).await.map_err(db::query_error)
     }
 }
 
@@ -88,7 +88,7 @@ impl<'a> RollPredrawClient for tokio_postgres::Transaction<'a> {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<u64, ApiError> {
-        self.execute(sql, params).await.map_err(db::query_error)
+        self.predraw_execute(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query_opt(
@@ -96,7 +96,7 @@ impl<'a> RollPredrawClient for tokio_postgres::Transaction<'a> {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Option<tokio_postgres::Row>, ApiError> {
-        self.query_opt(sql, params).await.map_err(db::query_error)
+        self.predraw_query_opt(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query(
@@ -104,7 +104,7 @@ impl<'a> RollPredrawClient for tokio_postgres::Transaction<'a> {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
-        self.query(sql, params).await.map_err(db::query_error)
+        self.predraw_query(sql, params).await.map_err(db::query_error)
     }
 }
 
@@ -167,8 +167,8 @@ const SELECT_COLUMNS: &str =
 
 /// Insert or replace the pre-drawn row for one (reader, branch) pair.
 #[allow(clippy::too_many_arguments)]
-pub async fn upsert<C: GenericClient>(
-    client: &C,
+pub async fn upsert(
+    client: impl RollPredrawClient,
     user_id: i32,
     branch: &str,
     source_offer: Option<i64>,
@@ -179,7 +179,7 @@ pub async fn upsert<C: GenericClient>(
     sequence: &Value,
 ) -> Result<(), ApiError> {
     client
-        .execute(
+        .predraw_execute(
             "INSERT INTO public.roll_predraws \
                 (user_id, branch, source_offer, pool_version, die, thread_id, issue_id, sequence) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
@@ -205,7 +205,7 @@ pub async fn get<C: GenericClient>(
     branch: &str,
 ) -> Result<Option<RollPredraw>, ApiError> {
     let row = client
-        .query_opt(
+        .predraw_query_opt(
             &format!("SELECT {SELECT_COLUMNS} FROM public.roll_predraws WHERE user_id = $1 AND branch = $2"),
             &[&user_id, &branch],
         )
@@ -220,7 +220,7 @@ pub async fn list_for_user<C: GenericClient>(
     user_id: i32,
 ) -> Result<Vec<RollPredraw>, ApiError> {
     let rows = client
-        .query(
+        .predraw_query(
             &format!("SELECT {SELECT_COLUMNS} FROM public.roll_predraws WHERE user_id = $1"),
             &[&user_id],
         )
@@ -237,7 +237,7 @@ pub async fn arm<C: GenericClient>(
     branch: &str,
 ) -> Result<(), ApiError> {
     client
-        .execute(
+        .predraw_execute(
             "WITH deleted AS ( \
                 DELETE FROM public.roll_predraws \
                 WHERE user_id = $1 AND branch <> $2 \
@@ -260,7 +260,7 @@ pub async fn take_armed<C: GenericClient>(
     user_id: i32,
 ) -> Result<Option<RollPredraw>, ApiError> {
     let rows = client
-        .query(
+        .predraw_query(
             &format!(
                 "DELETE FROM public.roll_predraws \
                  WHERE user_id = $1 AND armed = true \
@@ -279,7 +279,7 @@ pub async fn take_armed<C: GenericClient>(
 /// Delete every pre-drawn row for one reader.
 pub async fn clear<C: GenericClient>(client: &C, user_id: i32) -> Result<(), ApiError> {
     client
-        .execute(
+        .predraw_execute(
             "DELETE FROM public.roll_predraws WHERE user_id = $1",
             &[&user_id],
         )
