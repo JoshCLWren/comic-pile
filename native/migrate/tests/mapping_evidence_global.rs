@@ -8,13 +8,10 @@
 
 #[path = "support/comicvine.rs"]
 mod comicvine;
-#[path = "support/mapping_evidence_global_fixtures.rs"]
-mod global_fixtures;
 #[path = "support/migration_files.rs"]
 mod migration_files;
 
 use comicvine::Scratch;
-use global_fixtures::fixtures;
 use migration_files::all_migrations;
 use refinery::Runner;
 use serde_json::{json, Value};
@@ -40,6 +37,86 @@ const SEED: &str = r#"
     SELECT 86420 + n, 76420 + ((n - 1) % 4) + 1, 976420 + n, 'confirmed', '{}'::json, NOW(), NOW()
     FROM generate_series(1, 10) AS n;
 "#;
+
+/// Every measured key family for this source: the shared evidence keys, the
+/// two #7642 keys (`proof`, `confirmed_issue_mapping_ids`), the one-off repair
+/// notes, JSON nulls, the mixed id types, and an empty document.
+fn fixtures() -> Vec<(Value, Value)> {
+    let full = json!({
+        "thread_id": 76420, "source": "comicvine", "volume_id": 4050,
+        "issue_label": "#1", "match_method": "volume_issue_number",
+        "rich_metadata_ingested": true, "source_path": "lists/a.cbl",
+        "source_position": 3, "comicvine_volume_id": 4050,
+        "comicvine_issue_id": 97601, "repository": "DieselTech/CBL",
+        "position": 7, "revision_sha": "abc123", "content_hash": "f00d"
+    });
+    let scored = json!({
+        "title_score": 0.875, "thread_title": "Global Evidence Thread",
+        "year_compatible": false, "verification": "owner_reviewed",
+        "prior_pointer": 12345
+    });
+    let source_row = json!({
+        "source_release_date": "2020-05-01", "source_row": 12,
+        "source_title": "Evidence #1", "locg_logical_id": "locg-9",
+        "series_external_id": "4050-7", "issue_number": "1",
+        "read_via_reprint": "Absolute Reprint Collection", "source_list_id": 31,
+        "reason": "declared order", "restores_declared_run": 76420
+    });
+    let notes = json!({
+        "source": "repair",
+        "repair": "moved after #6517 review",
+        "repair_6517_20261217": {"before": null, "after": "4000-1"}
+    });
+    let confirmed = json!({
+        "proof": "comicvine:4050-97601 confirmed by owner",
+        "confirmed_issue_mapping_ids": [86423, 86421, 86423],
+        "number": "7"
+    });
+    vec![
+        (full.clone(), full),
+        (scored.clone(), scored),
+        (source_row.clone(), source_row),
+        (notes.clone(), notes),
+        (confirmed.clone(), confirmed),
+        (
+            json!({"confirmed_issue_mapping_ids": ["86422"]}),
+            json!({"confirmed_issue_mapping_ids": [86422]}),
+        ),
+        (
+            json!({"confirmed_issue_mapping_ids": [86421, 999999]}),
+            json!({"confirmed_issue_mapping_ids": [86421, 999999]}),
+        ),
+        (
+            json!({"volume_id": "4050", "comicvine_issue_id": "97602"}),
+            json!({"volume_id": 4050, "comicvine_issue_id": 97602}),
+        ),
+        (
+            json!({"method": "title_year"}),
+            json!({"match_method": "title_year"}),
+        ),
+        (
+            json!({"method": "legacy", "match_method": "volume_issue_number"}),
+            json!({"method": "legacy", "match_method": "volume_issue_number"}),
+        ),
+        (
+            json!({"prior_pointer": null, "thread_id": null, "proof": null,
+                   "confirmed_issue_mapping_ids": null}),
+            json!({"prior_pointer": null, "thread_id": null, "proof": null,
+                   "confirmed_issue_mapping_ids": null}),
+        ),
+        (json!({"issue_number": 1}), json!({"issue_number": "1"})),
+        (json!({"thread_id": 999999}), json!({"thread_id": 999999})),
+        (json!({}), json!({})),
+        (
+            json!({"thread_id": 76420, "title_score": "0.5"}),
+            json!({"thread_id": 76420, "title_score": 0.5}),
+        ),
+        (
+            json!({"provider_volume_id": 4050}),
+            json!({"provider_volume_id": 4050}),
+        ),
+    ]
+}
 
 async fn migrate_before(client: &mut Client) {
     let before: Vec<refinery::Migration> = all_migrations()
