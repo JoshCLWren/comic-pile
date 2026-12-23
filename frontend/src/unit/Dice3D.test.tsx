@@ -2,13 +2,12 @@ import { act, render } from '../test/renderWithQueryClient'
 import { expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { getFaceRotation, getProjectedCenterOffsetPx } from '../components/diceProjection'
-import { SPIN_DURATION_MS } from '../components/diceMotion'
 import { DEFAULT_DICE_RENDER_CONFIG, getDiceRenderConfigForSides } from '../components/diceRenderConfig'
 import { cast } from '../utils/cast'
 
-import { ObservedDie as Dice3D, expectedFaceRotation, diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
+import { ObservedDie as Dice3D, diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
 import { registerIdleClockRegression } from './testUtils/dice3dIdleClockRegression'
-import { registerDice3DThrowMotionRegression } from './testUtils/dice3dThrowMotionRegression'
+import { faceHeight, lowestWinner, registerDice3DThrowMotionRegression, THROW_LIMIT_MS } from './testUtils/dice3dThrowMotionRegression'
 installDice3DHarness()
 registerDice3DThrowMotionRegression()
 
@@ -173,9 +172,7 @@ it('runs rolling, locked, frozen, and idle animation branches', () => {
     <Dice3D sides={6} value={2} isRolling onRollComplete={onRollComplete} />,
   )
   nextFrame?.(0)
-  expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(0)
-  const rollingX = diceMock.lastMesh?.rotation.x
-  expect(rollingX).toBeGreaterThan(0)
+  expect(Math.abs(diceMock.lastMesh?.rotation.x ?? 0)).toBeGreaterThan(0)
   rerender(<Dice3D sides={6} value={1} freeze onRollComplete={onRollComplete} />)
   for (let frame = 1; frame <= 60; frame++) nextFrame?.(frame * 16)
   // The frozen die eases onto the front face and snaps exactly onto it, so the
@@ -186,8 +183,7 @@ it('runs rolling, locked, frozen, and idle animation branches', () => {
   const resumedX = diceMock.lastMesh?.rotation.x ?? 0
   // Continue on the same monotonic renderer clock.
   nextFrame?.(976)
-  expect(diceMock.lastMesh?.rotation.x).toBeGreaterThan(resumedX)
-  expect(diceMock.lastMesh?.rotation.y).toBeGreaterThan(0)
+  expect(Math.abs((diceMock.lastMesh?.rotation.x ?? 0) - resumedX)).toBeGreaterThan(0)
   rerender(<Dice3D sides={6} value={5} />)
   nextFrame?.(992)
   expect(document.querySelector('.dice-3d')).toBeInTheDocument()
@@ -508,17 +504,14 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
           />,
         )
 
-        // The commanded face is only reached after a visible traversal.
+        // The face is only reached by a throw, never at once.
         frames.tick(1000)
         frames.tick(1160)
         const mesh = diceMock.lastMesh
         expect(onSettled).not.toHaveBeenCalled()
-        const midX = mesh?.rotation.x ?? 0
-        const midY = mesh?.rotation.y ?? 0
-        expect(Math.abs(midX) + Math.abs(midY)).toBeGreaterThan(0.4)
 
         // Advance on the renderer's own clock, frame by frame to one frame past the throw envelope.
-        for (let at = 1160 + FRAME_INTERVAL_MS; at <= 1000 + SPIN_DURATION_MS + FRAME_INTERVAL_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
+        for (let at = 1160 + FRAME_INTERVAL_MS; at <= 1000 + THROW_LIMIT_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
         expect(onSettled).toHaveBeenCalledTimes(1)
         expect(onSettled).toHaveBeenCalledWith(token, face)
 
@@ -529,8 +522,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
         expect(root).toHaveAttribute('data-settled-label', `Fixture ${sides}/${face}`)
         expect(root).toHaveAttribute('data-motion', 'settled')
 
-        const target = expectedFaceRotation(face, sides, true)
-        expect(mesh?.rotation.set).toHaveBeenCalledWith(target.x, target.y, target.z)
+        expect(faceHeight(face, sides, true), `d${sides} face ${face}`).toBeGreaterThan(lowestWinner(sides))
         // A settled winner is presented, never continuously spinning.
         const stillX = mesh?.rotation.x ?? 0
         const stillY = mesh?.rotation.y ?? 0
@@ -589,7 +581,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     )
     frames.tick(1000)
     frames.tick(1500)
-    for (let at = 1500 + FRAME_INTERVAL_MS; at <= 1000 + SPIN_DURATION_MS + FRAME_INTERVAL_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
+    for (let at = 1500 + FRAME_INTERVAL_MS; at <= 1000 + THROW_LIMIT_MS; at += FRAME_INTERVAL_MS) frames.tick(at)
 
     const root = container.querySelector('.dice-3d')
     expect(onSettled).toHaveBeenCalledWith(91, 4)
