@@ -11,12 +11,9 @@ use super::{
     OverlapRow, PrerequisiteRow, ReleaseContextRow, RollFilterIssueTagHitRow, RollTagFilterRow,
     SnapshotRows, ThreadRow, VolumeEvidenceRow,
 };
-use crate::{
-    auth::AuthenticatedUser, db, reading_constraints::ValidatedReadingInputs, ApiError, AppState,
-};
+use crate::ApiError;
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::OnceLock;
 
 mod sql;
 pub(crate) use sql::compact_snapshot_ctes;
@@ -46,52 +43,6 @@ pub(crate) struct CompactSnapshot {
     tag_hits: Vec<(String, i32, i32)>,
     snapshot_counts: crate::reading_snapshot_sql::SnapshotCounts,
     release_context: ReleaseContextRow,
-}
-
-/// Read the compact snapshot and validate it, containing any existing cycle to
-/// its own subgraph as [`super::load_option_inputs_contained`] does.
-pub(crate) async fn load_contained(
-    state: &AppState,
-    user: AuthenticatedUser,
-) -> Result<ValidatedReadingInputs, ApiError> {
-    let connection = db::checkout(state).await?;
-    let row = db::query_one_optional(state, connection, snapshot_sql(), &[&user.id()])
-        .await?
-        .ok_or_else(invalid)?;
-    decode_contained(&row)
-}
-
-/// [`load_contained`] on the caller's transaction, for a writer that already
-/// holds the reader's lock.
-pub(crate) async fn load_contained_in_transaction(
-    transaction: &tokio_postgres::Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<ValidatedReadingInputs, ApiError> {
-    let row = transaction
-        .query_opt(snapshot_sql(), &[&user.id()])
-        .await
-        .map_err(db::query_error)?
-        .ok_or_else(invalid)?;
-    decode_contained(&row)
-}
-
-fn snapshot_sql() -> &'static str {
-    static SQL: OnceLock<String> = OnceLock::new();
-    SQL.get_or_init(|| {
-        format!(
-            "WITH me AS (SELECT $1::int AS user_id),\n{}\nSELECT value::text FROM snapshot",
-            compact_snapshot_ctes()
-        )
-    })
-}
-
-fn decode_contained(row: &tokio_postgres::Row) -> Result<ValidatedReadingInputs, ApiError> {
-    let encoded = db::snapshot_cost::read_projection(row)?;
-    let snapshot = serde_json::from_str(&encoded).map_err(|error| {
-        tracing::error!(%error, "Invalid compact reading snapshot");
-        invalid()
-    })?;
-    super::validated_contained(assemble_compact(snapshot)?)
 }
 
 fn invalid() -> ApiError {
