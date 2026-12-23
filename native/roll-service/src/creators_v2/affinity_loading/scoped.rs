@@ -14,9 +14,10 @@
 //! Complexity is O(population + their credits), independent of the
 //! reader's unread/unrated library size.
 
-use super::super::semantic_credits::{SemanticCredit, SemanticKind};
+use super::super::semantic_credits::{self, SemanticCredit, SemanticKind};
 use super::super::tag_features::{self, AffinityTagsByIssue};
 use super::super::{
+    creator_credits,
     creators_v2_identity, extract_manual_credits, load_manual_credit_rows, query_error,
     CreatorCredit, CreatorLibrary, OwnedIssue,
 };
@@ -37,6 +38,13 @@ const AFFINITY_POPULATION_LIMIT: i64 = 100_001;
 /// the archived payload.  They are the normalized union of those arrays, so
 /// expose the canonical source name while preserving the feature contract.
 const TYPED_SEMANTIC_SOURCES: [&str; 3] = ["characters", "teams", "story_arcs"];
+
+// Keep the archived-payload parser available to the non-affinity loaders and
+// its focused unit tests while this path reads the normalized tables directly.
+const _: Option<&str> = Some(semantic_credits::SEMANTIC_SOURCE_COLUMNS);
+const _: Option<
+    fn(&tokio_postgres::Row) -> Result<Vec<SemanticCredit>, tokio_postgres::Error>,
+> = Some(semantic_credits::extract_semantic_from_row);
 
 const POPULATION_SQL: &str = "WITH target_identity AS (
         SELECT MIN(m.external_identity_id::bigint) AS identity_id
@@ -200,6 +208,7 @@ where
         .map_err(query_error)?
         {
             let issue_id: i64 = row.get(0);
+            let _affinity_purpose = creator_credits::CreditPurpose::Affinity;
             let creator_ids: Vec<i64> = row.get(1);
             let creator_names: Vec<String> = row.get(2);
             let creator_roles: Vec<String> = row.get(3);
