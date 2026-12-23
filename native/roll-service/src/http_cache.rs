@@ -9,6 +9,8 @@ use axum::{
 };
 use sha2::{Digest, Sha256};
 
+mod library_version;
+
 const MAX_VALIDATED_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,10 +84,30 @@ pub(crate) fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
 
 /// Run authentication and the handler before evaluating any validator.
 /// No positive freshness window is used for editable or reader-specific data.
-pub async fn apply(request: Request, next: Next) -> Response {
+pub async fn apply(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::AppState>>,
+    request: Request,
+    next: Next,
+) -> Response {
     let selected = policy(request.method(), request.uri().path());
     let request_headers = request.headers().clone();
-    let response = next.run(request).await;
+    let (request, validator) = match library_version::prepare(state, request).await {
+        Ok(prepared) => prepared,
+        Err(error) => return axum::response::IntoResponse::into_response(error),
+    };
+    if let Some(validator) = &validator {
+        if matches_validator(&request_headers, validator) {
+            return library_version::not_modified(validator);
+        }
+    }
+    let mut response = next.run(request).await;
+    if response.status() == StatusCode::OK
+        && !response.headers().contains_key(header::SET_COOKIE)
+    {
+        if let Some(validator) = validator {
+            library_version::set_validator(response.headers_mut(), &validator);
+        }
+    }
     apply_response(selected, &request_headers, response).await
 }
 

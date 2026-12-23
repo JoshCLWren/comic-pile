@@ -84,7 +84,7 @@ fn build_id() -> &'static str {
 }
 
 /// The weak validator for one eligible-ids representation.
-pub(super) fn etag(pool_version: i64, as_of: &str, snoozed: &HashSet<i32>) -> String {
+pub(crate) fn etag(pool_version: i64, as_of: &str, snoozed: &HashSet<i32>) -> String {
     let mut snoozed: Vec<i32> = snoozed.iter().copied().collect();
     snoozed.sort_unstable();
     let snoozed = snoozed
@@ -160,6 +160,22 @@ pub(super) async fn not_modified(
     if !request_headers.contains_key(header::IF_NONE_MATCH) {
         return Ok(None);
     }
+    let (pool_version, as_of) = current(state, claims).await?;
+    let etag = etag(pool_version, &as_of, snoozed);
+    if !crate::http_cache::matches_validator(request_headers, &etag) {
+        return Ok(None);
+    }
+    let mut response = StatusCode::NOT_MODIFIED.into_response();
+    set_validator(response.headers_mut(), &etag)?;
+    Ok(Some(response))
+}
+
+/// Authenticate and read the shared reader/catalog version and release day in
+/// one small statement, without loading the library (#7634).
+pub(crate) async fn current(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+) -> Result<(i64, String), ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
@@ -180,13 +196,7 @@ pub(super) async fn not_modified(
     let (Some(pool_version), Some(as_of)) = (payload.pool_version, payload.as_of) else {
         return Err(super::invalid_projection());
     };
-    let etag = etag(pool_version, &as_of, snoozed);
-    if !crate::http_cache::matches_validator(request_headers, &etag) {
-        return Ok(None);
-    }
-    let mut response = StatusCode::NOT_MODIFIED.into_response();
-    set_validator(response.headers_mut(), &etag)?;
-    Ok(Some(response))
+    Ok((pool_version, as_of))
 }
 
 #[cfg(test)]
