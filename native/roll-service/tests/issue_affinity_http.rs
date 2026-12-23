@@ -91,6 +91,14 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status:
 }
 
 async fn metadata_identity(conn: &Conn, issue_id: i32, external_id: &str, metadata: Value) -> i32 {
+    // The typed ComicVine normalizer accepts the numeric provider-id forms
+    // used in production. Keep readable synthetic labels at the call sites,
+    // but materialize them as valid ids so these HTTP fixtures exercise the
+    // same typed-table path as real identities.
+    let external_id = external_id
+        .parse::<i64>()
+        .map(|_| external_id.to_owned())
+        .unwrap_or_else(|_| (900_000_000_000_000_i64 + i64::from(issue_id)).to_string());
     let identity: i32 = conn
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
