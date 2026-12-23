@@ -40,20 +40,21 @@ use std::sync::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
-use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
 use self::queue_projection::PageFacts;
 pub(crate) use self::queue_projection::ReadingProjection;
+use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
 use self::thread_upcoming::ThreadUpcomingSummary;
 
+mod page_statement;
+pub(crate) mod revalidation;
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
-pub(crate) mod revalidation;
 
 pub use thread_list_pages::ThreadListResponse;
-/// Upcoming-release projection shared by the Queue filter and series rows.
-pub mod thread_upcoming;
 /// Evaluated reading order and page facts for the Queue (#7787).
 pub(crate) mod queue_projection;
+/// Upcoming-release projection shared by the Queue filter and series rows.
+pub mod thread_upcoming;
 
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
@@ -1141,23 +1142,6 @@ pub(crate) async fn query_page(
     status: &str,
     browse: QueueBrowseFilter,
 ) -> Result<(Option<AuthRow>, i32, i32, i32, Vec<ListName>, Vec<PageRow>), ApiError> {
-    // The completed and excluded collections pass no projection and an empty
-    // candidate list; their ordering never uses the blocked grouping.
-    let blocked = blocked_order_expr("$7");
-    let order = order_expression(sort, &blocked);
-    let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
-    // The upcoming thread ids are appended after the cursor bindings, so the
-    // existing cursor placeholders keep their positions.
-    let upcoming_param = format!("${}", 8 + cursor_bindings.len());
-    let sql = build_threads_sql(
-        status,
-        &order,
-        &cursor_sql,
-        &blocked,
-        browse,
-        &upcoming_param,
-    );
-
     let expected_epoch = claims.expected_epoch()?;
     let candidates: Vec<i32> = projection
         .map(|projection| {
@@ -1175,17 +1159,15 @@ pub(crate) async fn query_page(
         }
         _ => Vec::new(),
     };
-    let mut params = vec![
-        Param::Text(claims.username().to_string()),
-        Param::Text(claims.jti().to_string()),
-        Param::BigInt(expected_epoch),
-        Param::Text(search.to_string()),
-        Param::BigInt(page_size + 1),
-        Param::OptionalInt(preauthenticated),
-        Param::IntArray(candidates),
-    ];
-    params.extend(cursor_bindings);
-    params.push(Param::IntArray(upcoming_thread_ids));
+    let owner = page_statement::PageOwner {
+        claims,
+        expected_epoch,
+        preauthenticated,
+        candidates,
+        upcoming_thread_ids,
+    };
+    let (sql, params) =
+        page_statement::prepare(owner, search, sort, page_size, cursor, status, browse);
     let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         params.iter().map(Param::as_sql).collect();
 
