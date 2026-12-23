@@ -45,7 +45,7 @@ pub async fn setup_with_url(prefix: &str, url: String) -> Ctx {
         .unwrap(),
     ));
     let guard = test_support::reset_for_test(&state).await;
-    let username = format!("{prefix}-{}-{}", std::process::id(), unique_suffix());
+    let username = format!("{prefix}-{}", unique_suffix());
     let (token, csrf, user_id) = register_user(&state, &username).await;
     Ctx {
         state,

@@ -1664,7 +1664,6 @@ async fn upsert_once(
             "source PR and merge SHA already identify different release records",
         ));
     }
-    let provenance_text = payload.provenance_json.to_string();
     if let Some(row) = found.first() {
         let existing = full_from_row(row);
         if let Err(error) = apply_payload_assert(
@@ -1678,7 +1677,7 @@ async fn upsert_once(
         // _apply_payload skips None PR/SHA; every other field overwrites.
         // Merged-at/released-at are supplied as text cast to timestamptz.
         tx.execute(
-            "UPDATE releases SET source_repository = $1, source_pr_number = COALESCE($2, source_pr_number), source_merge_sha = COALESCE($3, source_merge_sha), merged_at = $4::text::timestamptz, released_at = $5::text::timestamptz, category = $6, title = $7, summary = $8, body = $9, visibility = $10, status = $11, sort_order = $12, provenance_json = $13::text::json, updated_at = NOW() WHERE id = $14",
+            "UPDATE releases SET source_repository = $1, source_pr_number = COALESCE($2, source_pr_number), source_merge_sha = COALESCE($3, source_merge_sha), merged_at = $4::text::timestamptz, released_at = $5::text::timestamptz, category = $6, title = $7, summary = $8, body = $9, visibility = $10, status = $11, sort_order = $12, updated_at = NOW() WHERE id = $13",
             &[
                 &payload.source_repository,
                 &payload.source_pr_number,
@@ -1692,7 +1691,6 @@ async fn upsert_once(
                 &payload.visibility,
                 &payload.status,
                 &payload.sort_order,
-                &provenance_text,
                 &existing.id,
             ],
         )
@@ -1708,7 +1706,7 @@ async fn upsert_once(
     // from the typed tables.
     let inserted_id = match tx
         .query_one(
-            "INSERT INTO releases (source_repository, source_pr_number, source_merge_sha, merged_at, released_at, category, title, summary, body, visibility, status, sort_order, provenance_json, created_at, updated_at) VALUES ($1,$2,$3,$4::text::timestamptz,$5::text::timestamptz,$6,$7,$8,$9,$10,$11,$12,$13::text::json,NOW(),NOW()) RETURNING id",
+            "INSERT INTO releases (source_repository, source_pr_number, source_merge_sha, merged_at, released_at, category, title, summary, body, visibility, status, sort_order, created_at, updated_at) VALUES ($1,$2,$3,$4::text::timestamptz,$5::text::timestamptz,$6,$7,$8,$9,$10,$11,$12,NOW(),NOW()) RETURNING id",
             &[
                 &payload.source_repository,
                 &payload.source_pr_number,
@@ -1722,7 +1720,6 @@ async fn upsert_once(
                 &payload.visibility,
                 &payload.status,
                 &payload.sort_order,
-                &provenance_text,
             ],
         )
         .await
@@ -1785,9 +1782,8 @@ pub async fn publish(
                 .start()
                 .await
                 .map_err(db::query_error)?;
-            let provenance_text = payload.provenance_json.to_string();
             tx.execute(
-                "UPDATE releases SET source_repository = $1, source_pr_number = COALESCE($2, source_pr_number), source_merge_sha = COALESCE($3, source_merge_sha), merged_at = $4::text::timestamptz, released_at = $5::text::timestamptz, category = $6, title = $7, summary = $8, body = $9, visibility = $10, status = $11, sort_order = $12, provenance_json = $13::text::json, updated_at = NOW() WHERE id = $14",
+                "UPDATE releases SET source_repository = $1, source_pr_number = COALESCE($2, source_pr_number), source_merge_sha = COALESCE($3, source_merge_sha), merged_at = $4::text::timestamptz, released_at = $5::text::timestamptz, category = $6, title = $7, summary = $8, body = $9, visibility = $10, status = $11, sort_order = $12, updated_at = NOW() WHERE id = $13",
                 &[
                     &payload.source_repository,
                     &payload.source_pr_number,
@@ -1801,7 +1797,6 @@ pub async fn publish(
                     &payload.visibility,
                     &payload.status,
                     &payload.sort_order,
-                    &provenance_text,
                     &existing.id,
                 ],
             )
