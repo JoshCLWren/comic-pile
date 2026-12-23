@@ -162,5 +162,3 @@ async fn migration_applies_on_existing_db() {
         .get(0);
     assert_eq!(n, 0);
 }
-PY
-echo created
