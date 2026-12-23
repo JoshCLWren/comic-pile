@@ -171,7 +171,7 @@ where
                          cie.kind::text AS kind,
                          cie.comicvine_id::bigint AS comicvine_id,
                          cie.role AS role,
-                         COALESCE(ce.name, format('Entity {}:{}:{}', cie.kind, cie.comicvine_id)) AS name
+                         COALESCE(ce.name, 'kind=' || cie.kind::text || ',id=' || cie.comicvine_id::text) AS name
                   FROM comicvine_issue_entities cie
                   LEFT JOIN comicvine_entities ce
                     ON ce.kind = cie.kind AND ce.comicvine_id = cie.comicvine_id
