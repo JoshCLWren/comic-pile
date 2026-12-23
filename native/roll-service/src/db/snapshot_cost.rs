@@ -152,10 +152,11 @@ impl Default for HourlyAggregator {
 impl HourlyAggregator {
     /// Add one completed request's measured bytes to the current window.
     pub fn record(&self, route: &str, bytes: u64, queries: u64) {
-        self.inner
+        let mut inner = self
+            .inner
             .lock()
-            .expect("hourly bucket lock poisoned")
-            .record(route, bytes, queries);
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        inner.record(route, bytes, queries);
     }
 
     /// Return the routes in descending byte order (tests only).
@@ -180,7 +181,7 @@ impl HourlyAggregator {
             let mut inner = self
                 .inner
                 .lock()
-                .expect("hourly bucket lock poisoned");
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if now.duration_since(inner.started) < HOURLY_WINDOW {
                 return false;
             }
@@ -193,7 +194,7 @@ impl HourlyAggregator {
                 .map(|(route, rb)| (route.clone(), *rb))
                 .collect();
             inner.routes.clear();
-            routes.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes));
+            routes.sort_by_key(|a| std::cmp::Reverse(a.1.bytes));
             let top: Vec<(String, u64, u64)> = routes
                 .into_iter()
                 .take(10)
