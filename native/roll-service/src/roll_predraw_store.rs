@@ -199,8 +199,8 @@ pub async fn upsert(
 }
 
 /// Read the pre-drawn row for one (reader, branch) pair, if any.
-pub async fn get<C: GenericClient>(
-    client: &C,
+pub async fn get(
+    client: impl RollPredrawClient,
     user_id: i32,
     branch: &str,
 ) -> Result<Option<RollPredraw>, ApiError> {
@@ -215,8 +215,8 @@ pub async fn get<C: GenericClient>(
 }
 
 /// Read every pre-drawn row for one reader.
-pub async fn list_for_user<C: GenericClient>(
-    client: &C,
+pub async fn list_for_user(
+    client: impl RollPredrawClient,
     user_id: i32,
 ) -> Result<Vec<RollPredraw>, ApiError> {
     let rows = client
@@ -231,8 +231,8 @@ pub async fn list_for_user<C: GenericClient>(
 
 /// Arm one branch: set armed=true for it and delete all sibling branches
 /// in a single statement.
-pub async fn arm<C: GenericClient>(
-    client: &C,
+pub async fn arm(
+    client: impl RollPredrawClient,
     user_id: i32,
     branch: &str,
 ) -> Result<(), ApiError> {
@@ -255,8 +255,8 @@ pub async fn arm<C: GenericClient>(
 }
 
 /// Consume the currently armed row, deleting it and returning it.
-pub async fn take_armed<C: GenericClient>(
-    client: &C,
+pub async fn take_armed(
+    client: impl RollPredrawClient,
     user_id: i32,
 ) -> Result<Option<RollPredraw>, ApiError> {
     let rows = client
@@ -277,7 +277,7 @@ pub async fn take_armed<C: GenericClient>(
 }
 
 /// Delete every pre-drawn row for one reader.
-pub async fn clear<C: GenericClient>(client: &C, user_id: i32) -> Result<(), ApiError> {
+pub async fn clear(client: impl RollPredrawClient, user_id: i32) -> Result<(), ApiError> {
     client
         .predraw_execute(
             "DELETE FROM public.roll_predraws WHERE user_id = $1",
