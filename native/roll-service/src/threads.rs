@@ -1725,6 +1725,52 @@ mod tests {
         assert_eq!(response["$ref"], "#/components/schemas/ThreadListResponse");
     }
 
+    /// #6756: the `GET /api/v2/threads` query contract keeps the sort,
+    /// order_by, collection and browse values constrained in the published
+    /// schema, so the frontend alias cannot widen them to `string`.
+    #[test]
+    fn threads_collection_query_params_publish_their_enum_values() {
+        let document =
+            serde_json::to_value(contract_routes().into_openapi()).expect("threads OpenAPI");
+        let operation = &document["paths"]["/api/v2/threads"]["get"];
+        let params = operation["parameters"].as_array().expect("query parameters");
+        let param = |name: &str| {
+            params
+                .iter()
+                .find(|param| param["name"] == name)
+                .unwrap_or_else(|| panic!("missing query parameter {name}"))
+        };
+        assert_eq!(
+            param("sort")["schema"]["$ref"],
+            json!("#/components/schemas/ThreadSortParam")
+        );
+        assert_eq!(
+            param("order_by")["schema"]["$ref"],
+            json!("#/components/schemas/ThreadSortParam")
+        );
+        assert_eq!(
+            param("collection")["schema"]["$ref"],
+            json!("#/components/schemas/ThreadCollectionParam")
+        );
+        assert_eq!(
+            param("browse")["schema"]["$ref"],
+            json!("#/components/schemas/ThreadBrowseParam")
+        );
+        let schemas = &document["components"]["schemas"];
+        assert_eq!(
+            schemas["ThreadSortParam"]["enum"],
+            json!(["position", "title", "created"])
+        );
+        assert_eq!(
+            schemas["ThreadCollectionParam"]["enum"],
+            json!(["active", "completed", "excluded", "stale"])
+        );
+        assert_eq!(
+            schemas["ThreadBrowseParam"]["enum"],
+            json!(["all", "unmapped", "missing_cover", "upcoming"])
+        );
+    }
+
     #[test]
     fn threads_openapi_documents_the_v2_standard_create() {
         let document =
