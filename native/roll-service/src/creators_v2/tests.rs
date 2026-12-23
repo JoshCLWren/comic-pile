@@ -1,6 +1,5 @@
 use super::*;
 use chrono::TimeZone;
-use serde_json::Value;
 
 pub(super) fn credit(external_id: i64, role: &str, name: &str) -> CreatorCredit {
     CreatorCredit {
@@ -200,8 +199,9 @@ fn detail_partitions_rated_read_and_upcoming_issues() {
         0,
     );
 
-    let ids =
-        |rows: &[CreatorIssueRow]| -> Vec<i64> { rows.iter().map(|row| row.issue_id).collect() };
+    let ids = |rows: &[CreatorIssueRow]| -> Vec<i64> {
+        rows.iter().map(|row| row.issue_id).collect()
+    };
     let rated = ids(&detail.rated_issues);
     let read_unrated = ids(&detail.read_unrated_issues);
     let upcoming = ids(&detail.upcoming_issues);

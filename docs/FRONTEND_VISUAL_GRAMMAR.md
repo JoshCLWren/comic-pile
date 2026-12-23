@@ -145,7 +145,7 @@ Use shape to indicate surface hierarchy, not feature ownership.
 - `rounded-2xl`: prominent panels or hero/selected-state cards.
 - Pill/capsule radii are for chips, badges, compact status controls, and intentionally pill-shaped actions, not generic cards.
 
-The legacy `glass-card` class has been retired and is no longer used. Ordinary cards and panels should use the semantic `.surface-panel` class with `--theme-bg-panel` and `--theme-border`. For a bounded surface that needs backdrop blur, use `.surface-glass`. It paints an opaque panel with a border and radius, so never put it on a full-window backdrop: it hides the page (#7798). Modal dialogs use `.surface-modal` for elevated dialog surfaces with stronger shadows.
+The legacy `glass-card` class has been retired and is no longer used. Ordinary cards and panels should use the semantic `.surface-panel` class with `--theme-bg-panel` and `--theme-border`. For surfaces that require backdrop blur such as overlays and modals, use `.surface-glass`. Modal dialogs use `.surface-modal` for elevated dialog surfaces with stronger shadows.
 
 Borders should normally use `--theme-border`. Stronger colored borders communicate state or domain meaning. Shadows/elevation should be sparse. Ordinary cards do not need unique shadows. Reserve strong shadows for overlays, active dice/effects, selected states, or another clear depth/state cue.
 
@@ -154,7 +154,7 @@ Borders should normally use `--theme-border`. Stronger colored borders communica
 Use semantic surface classes to ensure consistent styling across the application:
 
 - `.surface-panel`: Ordinary cards and panels with semantic background and border
-- `.surface-glass`: Bounded surfaces with backdrop blur. Not for dialog backdrops, which `Modal` draws as a translucent dim layer over a still-visible page
+- `.surface-glass`: Surfaces with backdrop blur for overlays and modals where transparency improves readability
 - `.surface-modal`: Elevated dialog surfaces with stronger shadows and opaque backgrounds
 - `.surface-floating`: Movable inspection panels with a subtly translucent, blurred surface that keeps the underlying page identifiable while text and controls stay legible
 
@@ -215,12 +215,6 @@ Badges and chips are compact state/category markers. Keep them short, content-si
 Pages live inside the shared application shell. Prefer consistent gutters and a bounded readable content region over per-page edge offsets. Headings and nearby actions should wrap/reflow as a unit instead of escaping the viewport.
 
 The fixed navigation and safe-area padding are shell responsibilities. Feature pages should not independently guess navigation heights.
-
-### Shared cover wall
-
-Every signed-in view renders exactly one decorative comic-cover wall from the shared application shell (`app-cover-wall`), at the lowest layer behind all page content. Pages never mount their own ambient cover wall: the shell owns it so it stays mounted across navigation and the reader's cover pool is requested once and cached for every route. The wall is pointer-inert and hidden from assistive technology, and it never sits above navigation, menus, dialogs or toasts.
-
-Page roots must stay transparent (or use a bounded translucent surface) so the wall remains visible; a full-page opaque background is a defect. The shared wall paints one even wash at about 25% cover strength with no radial fade, so the art reads the same at the centre and the edges. Text that sits directly on the wall (page titles, subtitles, empty states, toolbars) reuses the single `.cover-wall-backing` class instead of restating a page colour on every page; cards and panels are already opaque. Foreground text and controls keep WCAG AA contrast over the art, in Light and Dark, not by assuming the art is dark. Reduced motion stops the wall's rotation, and the shared pause control freezes it without unmounting. Covers are rendered as supplied by their provider; no server-side image processing is introduced for the wall.
 
 ### Modal/dialog surfaces
 

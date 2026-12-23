@@ -11,7 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ReaderStatsPage from '../pages/ReaderStatsPage'
 import api from '../services/api'
 import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
-import { AmbientWallProvider } from '../contexts/AmbientWallContext'
 import type { ReaderStats } from '../services/api-reader-stats'
 import {
   installNetworkLedger,
@@ -74,11 +73,7 @@ function renderPage() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        {/* The wall is shell-owned now; wrap the page like the real app does
-            so its pause control still has a wall to drive (#7799). */}
-        <AmbientWallProvider ownerId={user.id}>
-          <AuthContext.Provider value={auth}><ReaderStatsPage /></AuthContext.Provider>
-        </AmbientWallProvider>
+        <AuthContext.Provider value={auth}><ReaderStatsPage /></AuthContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>,
   )
