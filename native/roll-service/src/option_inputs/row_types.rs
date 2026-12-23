@@ -11,19 +11,36 @@ pub(crate) struct RollTagFilterRow {
 
 impl TryFrom<Vec<Value>> for RollTagFilterRow {
     type Error = String;
+    /// The wire row is `[include_mode, include_tag_ids, exclude_tag_ids]`.
+    /// Nothing is supplied for a reader with no filter row, so an entirely
+    /// absent array keeps the neutral default. A present row fails closed:
+    /// a malformed mode or tag id is a decode error, never a silent rewrite
+    /// of the reader's tag filtering.
     fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
         if v.is_empty() {
-            return Ok(Self { include_mode: default_any(), include_tag_ids: vec![], exclude_tag_ids: vec![] });
+            return Ok(Self::default());
         }
-        let include_mode = v.first().and_then(|x| x.as_str()).unwrap_or("any").to_string();
-        let include_tag_ids = v.get(1).and_then(|x| x.as_array())
-            .map(|a| a.iter().filter_map(|y| y.as_i64().map(|z| z as i32)).collect())
-            .unwrap_or_default();
-        let exclude_tag_ids = v.get(2).and_then(|x| x.as_array())
-            .map(|a| a.iter().filter_map(|y| y.as_i64().map(|z| z as i32)).collect())
-            .unwrap_or_default();
-        Ok(Self { include_mode, include_tag_ids, exclude_tag_ids })
+        if v.len() != 3 {
+            return Err(format!("RollTagFilterRow expected 3 values, got {}", v.len()));
+        }
+        Ok(Self {
+            include_mode: v[0].as_str().ok_or("include_mode")?.to_string(),
+            include_tag_ids: tag_ids(&v[1])?,
+            exclude_tag_ids: tag_ids(&v[2])?,
+        })
     }
+}
+
+fn tag_ids(value: &Value) -> Result<Vec<i32>, String> {
+    value
+        .as_array()
+        .ok_or("tag id list")?
+        .iter()
+        .map(|element| {
+            let id = element.as_i64().ok_or("tag id")?;
+            i32::try_from(id).map_err(|_| format!("tag id {id} is out of range"))
+        })
+        .collect()
 }
 
 pub(crate) fn default_any() -> String {
@@ -77,7 +94,7 @@ impl TryFrom<Vec<Value>> for IssueRow {
             thread_id: v[1].as_i64().ok_or("thread_id")? as i32,
             position: v[2].as_i64().ok_or("position")? as i32,
             status: v[3].as_str().ok_or("status")?.to_string(),
-            issue_number: v[4].as_str().unwrap_or("").to_string(),
+            issue_number: v[4].as_str().ok_or("issue_number")?.to_string(),
             on_sale_date: v[5].as_str().map(|s| s.to_string()),
             provider_on_sale_date: v[6].as_str().map(|s| s.to_string()),
         })
