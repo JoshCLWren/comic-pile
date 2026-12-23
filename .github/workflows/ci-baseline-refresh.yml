@@ -1,7 +1,7 @@
 # Weekly refresh of the checked-in CI shard duration baselines
 # (scripts/vitest_shard_durations.json, scripts/rust_test_durations.json).
 #
-# Each run takes the most recent successful main-push ci.yml run, downloads
+# Each run takes the most recent successful scheduled ci.yml run on main, downloads
 # its vitest and Rust shard job logs, and regenerates both baselines through
 # the assignment scripts' fail-closed --update-baseline modes (exact
 # test-set match, atomic write; see scripts/vitest_shard_assignment.mjs and
@@ -41,7 +41,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run_ref="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?event=push&branch=main&status=success&per_page=1" --jq '.workflow_runs[0] | "\(.id) \(.head_sha)"')"
+          run_ref="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?event=schedule&branch=main&status=success&per_page=1" --jq '.workflow_runs[0] | "\(.id) \(.head_sha)"')"
           run_id="${run_ref%% *}"
           run_sha="${run_ref##* }"
           [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "::error::no successful main ci.yml run found" >&2; exit 1; }

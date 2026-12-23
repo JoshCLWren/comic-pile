@@ -229,7 +229,10 @@ test.describe('Creator showcase wall (#7225)', () => {
     await expect(wall).not.toContainText('BPRD')
     await expect(wall).not.toContainText('Thanos')
     await page.waitForTimeout(1000)
-    expect(requests.ambient).toEqual([])
+    // #7799 mounts one shared ambient wall on every signed-in page, so the
+    // global wall makes its own cover-pool read; the creator showcase still
+    // must not issue extra ambient pool requests.
+    expect(requests.ambient).toHaveLength(1)
     expect(requests.metadata).toEqual([])
     expect(covers.filter((url) => /\/(900|901|950|951|952)\.svg$/.test(url))).toEqual([])
   })
@@ -294,7 +297,10 @@ test.describe('Creator showcase wall (#7225)', () => {
 
     await page.waitForTimeout(1500)
     expect(requests.showcase).toHaveLength(1)
-    expect(requests.ambient).toEqual([])
+    // #7799 mounts one shared ambient wall on every signed-in page, so the
+    // global wall makes its own cover-pool read; the creator showcase still
+    // must not issue extra ambient pool requests.
+    expect(requests.ambient).toHaveLength(1)
     expect(requests.metadata).toEqual([])
     expect(covers.every((url) => /\/covers\/(10[0-5]|20\d|21[0-4]|3\d\d)\.svg$/.test(url))).toBe(true)
   })
