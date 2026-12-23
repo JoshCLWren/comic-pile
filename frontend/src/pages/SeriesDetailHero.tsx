@@ -9,6 +9,7 @@ interface SeriesDetailHeroProps {
   threadId: number
   title: string
   coverImageUrl: string | null
+  comicVineIssueId?: string | number | null
   lastRating: number | null
   /** Read count from the shared progress evaluator, or null when unknown. */
   readCount: number | null
@@ -30,6 +31,7 @@ export default function SeriesDetailHero({
   threadId,
   title,
   coverImageUrl,
+  comicVineIssueId = null,
   lastRating,
   readCount,
   totalIssues,
@@ -126,7 +128,7 @@ export default function SeriesDetailHero({
               className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             />
           </div>
-          <DataSourceCredit className="mt-3" sources={[comicVineSource()]} />
+          <DataSourceCredit className="mt-3" sources={[comicVineSource(comicVineIssueId)]} />
         </div>
       </div>
     </header>

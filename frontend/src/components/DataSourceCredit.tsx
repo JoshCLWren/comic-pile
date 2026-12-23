@@ -23,7 +23,7 @@ export default function DataSourceCredit({ sources, className = '' }: DataSource
 
   return (
     <p
-      className={`text-[11px] text-[var(--theme-text-dim)] ${className}`.trim()}
+      className={`inline-block rounded-sm bg-[var(--theme-bg-page)] px-1 text-[11px] text-[var(--theme-text-dim)] ${className}`.trim()}
       data-testid="data-source-credit"
     >
       Data from{' '}

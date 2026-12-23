@@ -794,11 +794,8 @@ export default function RollPage() {
             />
           ) : null}
         </div>
-
-        <DataSourceCredit className="mt-4 px-1 pb-2" sources={[comicVineSource()]} />
-
+        <DataSourceCredit className="mt-4 pb-2" sources={[comicVineSource(poolRatingCard?.has_confirmed_identity ? poolRatingCard.comicvine_issue_id : null)]} />
         <div id="explosion-layer" className="explosion-wrap"></div>
-
         <RollModals
           showMigrationDialog={state.showMigrationDialog}
           threadToMigrate={state.threadToMigrate}
