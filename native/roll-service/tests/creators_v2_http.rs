@@ -132,10 +132,10 @@ async fn seed(conn: &Conn, user_id: i32) -> Seed {
     let a2 = issue(conn, thread_a, "2", 2, "read").await;
     let a3 = issue(conn, thread_a, "3", 3, "unread").await;
     let a4 = issue(conn, thread_a, "4", 4, "read").await;
-    credit_identity(conn, a1, "cv-a1", json!([writer(100, "Writer One")])).await;
-    credit_identity(conn, a2, "cv-a2", json!([writer(100, "Writer One")])).await;
-    credit_identity(conn, a3, "cv-a3", json!([writer(100, "Writer One")])).await;
-    credit_identity(conn, a4, "cv-a4", json!([cover(100, "Writer One")])).await;
+    credit_identity(conn, a1, "910001", json!([writer(100, "Writer One")])).await;
+    credit_identity(conn, a2, "910002", json!([writer(100, "Writer One")])).await;
+    credit_identity(conn, a3, "910003", json!([writer(100, "Writer One")])).await;
+    credit_identity(conn, a4, "910004", json!([cover(100, "Writer One")])).await;
     rate(conn, user_id, thread_a, a1, 4.5).await;
     rate(conn, user_id, thread_a, a4, 2.0).await;
     let thread_b = thread(
@@ -356,7 +356,7 @@ async fn two_reader_shared_identity_creator_projection_is_owner_isolated() {
         .query_one(
             "INSERT INTO external_identities \
              (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'issue', 'cv-shared-rehearsal', $1, NOW(), NOW()) RETURNING id",
+             VALUES ('comicvine', 'issue', '910030', $1, NOW(), NOW()) RETURNING id",
             &[&json!({"creator_credits": [writer(100, "Shared Writer")]})],
         )
         .await
@@ -382,7 +382,7 @@ async fn two_reader_shared_identity_creator_projection_is_owner_isolated() {
     credit_identity(
         &conn,
         b2,
-        "cv-distinct-rehearsal",
+        "910010",
         json!([writer(200, "Edition Writer")]),
     )
     .await;
@@ -456,8 +456,8 @@ async fn compare_coverage_numerators_never_exceed_denominators_with_duplicate_jo
     let thread_a = thread(&conn, user_id, "Duplicate Join A", None).await;
     // Rated, two identities x two credits, rated twice.
     let rated_dup = issue(&conn, thread_a, "1", 1, "read").await;
-    credit_identity(&conn, rated_dup, "cv-dup-r1a", credits.clone()).await;
-    credit_identity(&conn, rated_dup, "cv-dup-r1b", credits.clone()).await;
+    credit_identity(&conn, rated_dup, "910021", credits.clone()).await;
+    credit_identity(&conn, rated_dup, "910022", credits.clone()).await;
     rate(&conn, user_id, thread_a, rated_dup, 4.0).await;
     rate(&conn, user_id, thread_a, rated_dup, 5.0).await;
     // Rated, no creator metadata at all.
@@ -465,12 +465,12 @@ async fn compare_coverage_numerators_never_exceed_denominators_with_duplicate_jo
     rate(&conn, user_id, thread_a, rated_bare, 3.0).await;
     // Read and unrated, duplicate join.
     let read_dup = issue(&conn, thread_a, "3", 3, "read").await;
-    credit_identity(&conn, read_dup, "cv-dup-u1a", credits.clone()).await;
-    credit_identity(&conn, read_dup, "cv-dup-u1b", credits.clone()).await;
+    credit_identity(&conn, read_dup, "910023", credits.clone()).await;
+    credit_identity(&conn, read_dup, "910024", credits.clone()).await;
     // Unread, duplicate join, plus one unread issue without metadata.
     let unread_dup = issue(&conn, thread_a, "4", 4, "unread").await;
-    credit_identity(&conn, unread_dup, "cv-dup-u2a", credits.clone()).await;
-    credit_identity(&conn, unread_dup, "cv-dup-u2b", credits.clone()).await;
+    credit_identity(&conn, unread_dup, "910025", credits.clone()).await;
+    credit_identity(&conn, unread_dup, "910026", credits.clone()).await;
     issue(&conn, thread_a, "5", 5, "unread").await;
 
     // Reader B maps one unread issue to reader A's identity (shared catalog row).
@@ -480,7 +480,7 @@ async fn compare_coverage_numerators_never_exceed_denominators_with_duplicate_jo
         "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
          created_at, updated_at, evidence_json) \
          SELECT $1, e.id, 'confirmed', NOW(), NOW(), '{}'::json \
-         FROM external_identities e WHERE e.external_id = 'cv-dup-u2a'",
+         FROM external_identities e WHERE e.external_id = '910025'",
         &[&b_unread],
     )
     .await
