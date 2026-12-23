@@ -316,4 +316,27 @@ mod tests {
             assert_eq!(ids_and_roles(&credits), vec![(id, role.to_string())]);
         }
     }
+
+    /// A person credit with no role is grouped as a NULL `roles` aggregate:
+    /// decoding it must yield an empty role list, not panic.
+    #[tokio::test]
+    async fn person_decodes_a_null_roles_aggregate_as_no_roles() {
+        let state = crate::test_support::test_state(1)
+            .await
+            .expect("RUST_ROLL_TEST_DATABASE_URL is required");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let connection = crate::db::checkout(&state).await.expect("test connection");
+        let row = connection
+            .query_one(
+                "SELECT NULL::text[] AS roles, 7::bigint AS comicvine_id,
+                        'No Role'::text AS name",
+                &[],
+            )
+            .await
+            .expect("roleless credit row");
+        let credit = person(&row);
+        assert_eq!(credit.external_id, 7);
+        assert_eq!(credit.display_name, "No Role");
+        assert!(credit.roles.is_empty());
+    }
 }
