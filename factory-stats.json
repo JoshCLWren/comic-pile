@@ -11861,7 +11861,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-23T13:39:45+00:00",
+  "generated_at": "2026-12-23T14:10:56+00:00",
   "models": [
     {
       "health": {
@@ -48702,7 +48702,7 @@
   },
   "counts_generated_at": "2026-12-23T13:18:35.347261+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-23T13:39:47Z",
+    "generated_at": "2026-12-23T14:10:58Z",
     "sources": {
       "@credit_pool": [
         "deepseek"
@@ -48716,6 +48716,8 @@
         "subq-savant-1.4-free"
       ],
       "ai-horde": [
+        "koboldcpp/Gemma-4-E4B-it-Ultra-Uncensored-Heretic",
+        "koboldcpp/L3-8B-Stheno-v3.2",
         "koboldcpp/L3-8B-Lunaris-v1.i1-Q4_K_M"
       ],
       "anyapi": [
@@ -48761,21 +48763,29 @@
       "ovh": [
         "laguna-xs-2.1"
       ],
-      "plamo-api": [
-        "plamo-3.0-fin-beta"
-      ],
-      "plugsky": [
-        "plugsky-longctx"
-      ],
       "synap": [
         "qwen3-coder-30b"
       ]
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-23T13:39:48.672928+00:00",
+    "generated_at": "2026-12-23T14:10:59.729175+00:00",
     "schema_version": 1,
     "sources": {
+      "ai-horde": {
+        "koboldcpp/Gemma-4-E4B-it-Ultra-Uncensored-Heretic": {
+          "available_after": "2026-12-23T14:14:33+00:00",
+          "basis": "",
+          "outcome": "provider_failure",
+          "status": "cooling"
+        },
+        "koboldcpp/L3-8B-Stheno-v3.2": {
+          "available_after": "2026-12-23T14:14:33+00:00",
+          "basis": "",
+          "outcome": "provider_failure",
+          "status": "cooling"
+        }
+      },
       "anyapi": {
         "nvidia/nemotron-3-ultra-550b-a55b:free": {
           "available_after": "2026-12-24T00:00:00+00:00",
@@ -48903,7 +48913,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-23T13:39:48.796345+00:00",
+    "checked_at": "2026-12-23T14:10:59.904048+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -48912,7 +48922,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-23T13:39:50+00:00",
+    "checked_at": "2026-12-23T14:11:01+00:00",
     "code_version": 11,
     "last_upgrade": {
       "at": "2026-12-23T13:21:16+00:00",
@@ -49122,22 +49132,36 @@
     "stored_version": 11
   },
   "crashes": {
-    "generated_at": "2026-12-23T13:39:50Z",
+    "generated_at": "2026-12-23T14:11:01Z",
     "groups": [
       {
-        "count": 330,
+        "count": 323,
         "exception_type": "GitHubCallError",
         "fatal": false,
         "fingerprint": "be922c8d26f2",
-        "first_at": "2026-12-22T13:48:54Z",
+        "first_at": "2026-12-22T19:15:59Z",
         "function": "_run",
         "kind": "item",
-        "last_at": "2026-12-23T13:38:05Z",
-        "last_run_url": "https://github.com/JoshCLWren/comic-pile/actions/runs/51345653206",
+        "last_at": "2026-12-23T13:45:48Z",
+        "last_run_url": "https://github.com/JoshCLWren/comic-pile/actions/runs/51347192000",
         "line": 87,
-        "message": "gh: API rate limit exceeded for installation ID 182970380. If you reach out to GitHub Support for help, please include the request ID F012:A1CB0:2C581CE:80C0805:6B2BCEBD and timestamp 2026-12-23 13:38:05 UTC. For more on scraping GitHub and how it may affect your rights, please review our Terms of …",
+        "message": "gh: API rate limit exceeded for installation ID 182970380. If you reach out to GitHub Support for help, please include the request ID 4060:139CE9:1EE18E7:59E5938:6B2BD08C and timestamp 2026-12-23 13:45:48 UTC. For more on scraping GitHub and how it may affect your rights, please review our Terms of…",
         "script": "factory_self_heal.py",
         "times": [
+          "2026-12-23T13:45:48Z",
+          "2026-12-23T13:45:47Z",
+          "2026-12-23T13:45:47Z",
+          "2026-12-23T13:45:46Z",
+          "2026-12-23T13:45:14Z",
+          "2026-12-23T13:45:13Z",
+          "2026-12-23T13:45:12Z",
+          "2026-12-23T13:45:12Z",
+          "2026-12-23T13:40:41Z",
+          "2026-12-23T13:40:41Z",
+          "2026-12-23T13:40:40Z",
+          "2026-12-23T13:40:30Z",
+          "2026-12-23T13:40:29Z",
+          "2026-12-23T13:40:29Z",
           "2026-12-23T13:38:05Z",
           "2026-12-23T13:38:04Z",
           "2026-12-23T13:38:04Z",
@@ -49323,21 +49347,7 @@
           "2026-12-23T08:29:20Z",
           "2026-12-23T08:29:00Z",
           "2026-12-23T08:28:59Z",
-          "2026-12-23T08:28:58Z",
-          "2026-12-23T08:28:58Z",
-          "2026-12-23T08:27:38Z",
-          "2026-12-23T08:27:37Z",
-          "2026-12-23T08:27:36Z",
-          "2026-12-23T08:27:36Z",
-          "2026-12-23T07:43:12Z",
-          "2026-12-23T07:43:12Z",
-          "2026-12-23T07:43:11Z",
-          "2026-12-23T07:43:11Z",
-          "2026-12-23T07:42:22Z",
-          "2026-12-23T07:42:21Z",
-          "2026-12-23T07:42:20Z",
-          "2026-12-23T07:42:20Z",
-          "2026-12-23T07:40:57Z"
+          "2026-12-23T08:28:58Z"
         ],
         "workflow": "fixed-model-factory-dispatch.yml",
         "workflows": [
@@ -49468,7 +49478,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-23T13:39:49+00:00",
+    "generated_at": "2026-12-23T14:09:19+00:00",
     "items": [
       {
         "action": "implement",
@@ -49482,11 +49492,83 @@
       {
         "action": "review-findings",
         "lane": 3,
-        "priority": 3,
+        "priority": 4,
         "rank": 2,
         "stage": "factory:changes-requested",
-        "target": "pr:7934",
-        "title": "Roll snapshot: read store date and volume from comicvine_issues (removes ~900 ms per roll)"
+        "target": "pr:7885",
+        "title": "Reading snapshot: drop unused columns and send rows as arrays"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 3,
+        "stage": "new",
+        "target": "issue:7355",
+        "title": "P1 • Discover should hide lists I already have or created and lead with new orders"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 4,
+        "stage": "new",
+        "target": "issue:7405",
+        "title": "Make the daily release-sync cron observable: log the summary, fail on errors, record each run"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 5,
+        "stage": "new",
+        "target": "issue:7507",
+        "title": "Roll pre-draw 1/4: storage for pre-drawn next rolls (one row per branch)"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 6,
+        "stage": "new",
+        "target": "issue:7596",
+        "title": "checkpoint_target_issue_ids (JSON, two tables) -> join tables with real FKs"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 7,
+        "stage": "new",
+        "target": "issue:7623",
+        "title": "CI keeps the prod database awake 24/7: skip migrate plan when no migrations changed; release writer reads the DB on ever"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 8,
+        "stage": "new",
+        "target": "issue:7759",
+        "title": "Screen tests: fail only on wrong results, warn when slow"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 9,
+        "stage": "new",
+        "target": "issue:7788",
+        "title": "Library list and series page: load only the series being shown"
+      },
+      {
+        "action": "implement",
+        "lane": 3,
+        "priority": 3,
+        "rank": 10,
+        "stage": "new",
+        "target": "issue:7789",
+        "title": "Reading List reader: load only that list"
       }
     ]
   },
