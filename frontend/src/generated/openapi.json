@@ -19214,7 +19214,7 @@
         "type": "object"
       },
       "ThreadSortParam": {
-        "description": "Sort tokens accepted by the threads collection read.\n\nThe handler rejects every other `sort`/`order_by` value at runtime; the\nenum publishes the accepted set in the generated OpenAPI schema so the\nfrontend query contract stays constrained (#6756).",
+        "description": "Sort tokens accepted by the threads collection read.",
         "enum": [
           "position",
           "title",
