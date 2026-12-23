@@ -208,8 +208,7 @@ pub async fn get(
             &format!("SELECT {SELECT_COLUMNS} FROM public.roll_predraws WHERE user_id = $1 AND branch = $2"),
             &[&user_id, &branch],
         )
-        .await
-        .map_err(db::query_error)?;
+        .await?;
     row.map(|r| map_row(&r)).transpose()
 }
 
@@ -223,8 +222,7 @@ pub async fn list_for_user(
             &format!("SELECT {SELECT_COLUMNS} FROM public.roll_predraws WHERE user_id = $1"),
             &[&user_id],
         )
-        .await
-        .map_err(db::query_error)?;
+        .await?;
     rows.iter().map(map_row).collect()
 }
 
@@ -266,8 +264,7 @@ pub async fn take_armed(
             ),
             &[&user_id],
         )
-        .await
-        .map_err(db::query_error)?;
+        .await?;
     if rows.is_empty() {
         return Ok(None);
     }
