@@ -23,6 +23,7 @@ import { installReadingListTransport, jsonBody, type ReadingListTransport } from
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { DieStateResponse } from '../services/rollResourcesApi'
+
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 /** A commanded landing settles on the renderer spin clock (SPIN_DURATION_MS),
  * backed by the ROLL_SETTLE_TIMEOUT_MS fallback; bound both production clocks. */
@@ -69,7 +70,7 @@ function poolCard(thread: PoolThread): IssueCard {
     mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null,
   }
 }
-type QueueLocationState = { openAddSeries?: boolean; editThreadId?: number }
+type QueueLocationState = { openCreate?: boolean; editThreadId?: number }
 function renderRollPage(state?: QueueLocationState) {
   const result = render(
     <MemoryRouter initialEntries={state ? [{ pathname: '/roll', state }] : undefined}>
@@ -484,7 +485,6 @@ describe('RollPage parent handlers', () => {
     const snoozeItem = screen.getByRole('button', { name: /^snooze$/i })
     expect(snoozeItem).toBeDisabled()
     expect(snoozeItem).toHaveAttribute('title', SNOOZE_REQUIRES_PENDING_SERIES_REASON)
-    await user.click(screen.getAllByRole('button', { name: /close modal/i })[0])
     await user.click(screen.getByRole('button', { name: /close modal/i }))
     await user.click(await screen.findByRole('button', { name: /^current die d6$/i }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'd4' }))
@@ -960,7 +960,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     await waitRating()
     expect(await screen.findByText('Complete pending')).toBeInTheDocument()
-    expect(screen.getByTestId('roll-winner-announcement')).toHaveTextContent('Complete pending #4')
+    expect(screen.getByText(/#4|issue 4/i)).toBeInTheDocument()
     setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())

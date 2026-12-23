@@ -188,27 +188,29 @@ describe('QueueThreadCard', () => {
     expect(screen.getByText(/Automatic Roll waits for prerequisites/)).toBeVisible()
   })
 
-  it('opens thread details from the cover and title, but not the card surface', async () => {
+  it('opens thread details when the card surface is clicked', async () => {
     const user = userEvent.setup()
     const onCardClick = vi.fn()
     renderCard(createMockThread(), { onCardClick })
+
     await user.click(screen.getByTestId('queue-thread-item'))
-    expect(onCardClick).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'View Test Thread' }))
+
     expect(onCardClick).toHaveBeenCalledTimes(1)
-    await user.click(screen.getByRole('button', { name: 'Open Test Thread' }))
-    expect(onCardClick).toHaveBeenCalledTimes(2)
   })
-  it('opens thread details from the focused title with Enter or Space', async () => {
+
+  it('opens thread details from the focused card with Enter or Space', async () => {
     const user = userEvent.setup()
     const onCardClick = vi.fn()
     renderCard(createMockThread(), { onCardClick })
-    expect(screen.getByRole('button', { name: 'View Test Thread' })).toHaveAttribute('tabindex', '-1')
-    screen.getByRole('button', { name: 'Open Test Thread' }).focus()
+
+    const card = screen.getByRole('link', { name: 'Open Test Thread details' })
+    card.focus()
     await user.keyboard('{Enter}')
     await user.keyboard(' ')
+
     expect(onCardClick).toHaveBeenCalledTimes(2)
   })
+
     it('uses the shared action menu for dependency management without opening details', async () => {
       const user = userEvent.setup()
       const onDependencies = vi.fn()
@@ -442,11 +444,11 @@ describe('QueueThreadCard', () => {
     expect(screen.getByRole('button', { name: 'Read & Rate' })).toBeEnabled()
   })
 
-  it('shows the drag-over tint on a card that does not look clickable', () => {
+  it('composes hover with the drag-over tint instead of overriding it on the shared row', () => {
     renderCard(createMockThread(), { isDragOver: true })
 
     const card = screen.getByTestId('queue-thread-item')
-    expect(card.className).not.toMatch(/hover:|cursor-pointer/)
+    expect(card.className).toContain('hover:bg-[var(--theme-bg-hover)]')
     expect(card.className).not.toContain('bg-[var(--theme-comic-accent)]/10')
 
     const tint = screen.getByTestId('queue-thread-drag-over')

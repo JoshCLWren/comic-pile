@@ -1,4 +1,3 @@
-import { gateRollOffers } from './gatedRollOffers'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
 
@@ -7,7 +6,17 @@ for (const viewport of [
   { name: 'desktop', width: 1440, height: 900 },
 ]) {
   test(`#7520 old result cannot receive focus during reroll at ${viewport.width}px`, async ({ page }) => {
-    const [first, second] = await gateRollOffers(page, 2)
+    let offers = 0
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => { release = resolve })
+    await page.route('**/api/v2/roll/offer', async (route) => {
+      if (route.request().method() === 'POST') {
+        const second = ++offers === 2
+        await new Promise<void>((resolve) => setTimeout(resolve, 2000))
+        if (second) await pending
+      }
+      await route.fallback()
+    })
     await openRollPage(page, viewport, { value: 6 }, {
       offers: [
         { threadId: 1, issueId: 10, title: 'Daredevil', issueNumber: '174', result: 1, dieSize: 6 },
@@ -16,12 +25,10 @@ for (const viewport of [
     })
 
     await page.getByTestId('main-die-3d').click()
-    await first.requested
-    first.release()
     const result = page.getByTestId('roll-rate-stage')
     const reroll = result.getByTestId('reroll-offer')
     await expect(result.getByTestId('comic-header-title')).toContainText('Daredevil', { timeout: 15000 })
-    await reroll.evaluate(button => {
+    await reroll.evaluate((button) => {
       const panel = button.closest<HTMLElement>('[data-testid="roll-rate-stage"]')
       if (!panel) throw new Error('Expected the previous result panel')
       button.addEventListener('click', () => performance.mark('reroll-click'), { capture: true, once: true })
@@ -34,7 +41,6 @@ for (const viewport of [
     })
     try {
       await reroll.click()
-      await second.requested
       await expect(result).toHaveAttribute('inert', '')
       await expect(result).toBeHidden()
       await expect(page.getByRole('status').filter({ hasText: /^Rolling…$/ })).toBeAttached()
@@ -48,14 +54,11 @@ for (const viewport of [
       })
       expect(isolation.count).toBeGreaterThan(0)
       expect(isolation.gainedFocus).toBe(false)
-      expect(isolation.elapsed).toBeDefined()
-      if (isolation.elapsed !== undefined && isolation.elapsed > 150) {
-        test.info().annotations.push({ type: 'slow', description: `#7520 took ${isolation.elapsed} ms to isolate the old result (previous threshold: 150 ms)` })
-      }
+      expect(isolation.elapsed ?? Infinity).toBeLessThanOrEqual(150)
       await page.keyboard.press('Tab')
       expect(await result.evaluate((panel) => panel.contains(document.activeElement))).toBe(false)
     } finally {
-      second.release()
+      release()
     }
 
     await expect(result.getByTestId('comic-header-title')).toContainText('Void Rivals', { timeout: 15000 })

@@ -3,12 +3,6 @@
 
 use serde_json::Value;
 
-/// Restoring or resuming a series enters at the front of the queue (#7726).
-#[test]
-fn restored_series_enter_at_the_front_of_the_queue() {
-    assert_eq!(super::RESTORE_QUEUE_POSITION, 1);
-}
-
 fn statuses(operation: &Value) -> Vec<&str> {
     let mut keys: Vec<&str> = operation["responses"]
         .as_object()

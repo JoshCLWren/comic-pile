@@ -9826,7 +9826,7 @@
         "type": "object"
       },
       "ManualCreatorCredit": {
-        "description": "One manual creator credit as carried on a thread response.\n\nReaders rebuild this shape from `thread_manual_credits`, which the trigger\ndual-writes from `threads.manual_creator_credits` (#7586). The published\ncontract pins `name` and `roles` instead of an arbitrary value.",
+        "description": "One manual creator credit as carried on a thread response.\n\nThe stored column is free-form JSON; every writer normalizes it to this\nshape, so the published contract pins `name` and `roles` instead of an\narbitrary value (the Python schema claimed the same shape).",
         "properties": {
           "name": {
             "type": "string"
@@ -18684,14 +18684,6 @@
           "active_count": {
             "format": "int32",
             "type": "integer"
-          },
-          "excluded_count": {
-            "description": "Total removed (excluded) threads for the reader, independent of the bounded page.",
-            "format": "int32",
-            "type": [
-              "integer",
-              "null"
-            ]
           },
           "filtered_count": {
             "description": "Total active Queue rows matching the applied search, independent of the bounded page.",
