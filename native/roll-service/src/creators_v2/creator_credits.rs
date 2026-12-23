@@ -39,7 +39,12 @@ pub(super) const READER_CREDITS: &str = "WITH reader_identities AS MATERIALIZED 
 /// Whether a credit with no role counts stays a caller policy: analytics
 /// keeps it (as the retired `Analytics` parser did) and affinity drops it.
 pub(super) fn person(row: &tokio_postgres::Row) -> CreatorCredit {
-    let roles: Vec<String> = row.get("roles");
+    // `array_remove(array_agg(ce.role), NULL)` yields no elements when the
+    // credit has no role; decode defensively so a NULL aggregate can never
+    // panic this load.
+    let roles: Vec<String> = row
+        .get::<_, Option<Vec<String>>>("roles")
+        .unwrap_or_default();
     CreatorCredit {
         external_id: row.get("comicvine_id"),
         display_name: row.get("name"),

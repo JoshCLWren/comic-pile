@@ -200,6 +200,51 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     rate(conn, user_id, second, raw_only, 4.5).await;
 }
 
+/// A ComicVine person credit with no role stays one typed row with a NULL
+/// role after `comicvine_normalize`. Analytics keeps that credit: it counts
+/// as creator metadata and the creator still summarizes, with no roles.
+/// Decoding the grouped roles must not panic on the missing role.
+#[tokio::test]
+async fn reader_first_roleless_person_credit_is_kept_for_analytics() {
+    let (state, token, csrf, user_id, _guard) = setup_user("crv2-7579-roleless").await;
+    let conn = state.pool.get().await.unwrap();
+    let main = thread(&conn, user_id, "Roleless").await;
+    let roleless = issue(&conn, main, "1", 1).await;
+    identity(
+        &conn,
+        roleless,
+        &comicvine_id(user_id, 11),
+        json!({"creator_credits": [{"id": 304, "name": "No Role"}]}),
+        "confirmed",
+    )
+    .await;
+
+    let (status, list) = send(&state, "/api/v2/creators", &token, &csrf).await;
+    assert_eq!(status, StatusCode::OK, "{list:?}");
+    let coverage = &list["coverage"];
+    assert_eq!(coverage["read_unrated_issues_total"], 1, "{coverage:?}");
+    assert_eq!(
+        coverage["read_unrated_issues_with_creator_metadata"], 1,
+        "{coverage:?}"
+    );
+    // No headline role, so the creator is not listed, but the summary keeps
+    // the unrated issue attribution.
+    assert_eq!(list["total"], 0, "{list:?}");
+
+    let (status, summaries) = send(
+        &state,
+        "/api/v2/creators/summaries?keys=creator:304",
+        &token,
+        &csrf,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{summaries:?}");
+    let summary = &summaries["summaries"]["creator:304"];
+    assert_eq!(summary["normalized_roles"], json!([]), "{summaries:?}");
+    assert_eq!(summary["read_unrated_count"], 1, "{summaries:?}");
+    assert_eq!(summary["ratings_count"], 0, "{summaries:?}");
+}
+
 /// A second reader whose identities credit the same creators on many more
 /// issues. Its rows must not change the first reader's counts.
 async fn seed_other_reader(conn: &Conn, user_id: i32) {
