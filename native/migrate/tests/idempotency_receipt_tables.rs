@@ -7,8 +7,9 @@
 //! The malformed-JSON refusal cases live in `idempotency_receipt_refusals.rs`.
 //!
 //! Fixtures cover every key and type variant in the issue inventory plus the
-//! odd ones: NULL cbl payload, a whole custom_cbl_lists object, a legacy
-//! plan_id/source object, empty arrays, absent optional catalog keys, integer
+//! odd ones: SQL NULL and JSON null payloads, a whole custom_cbl_lists object,
+//! a legacy plan_id/source object and a scalar-only object, empty arrays,
+//! absent optional catalog keys, duplicate and out-of-order positions, integer
 //! JSON values and null issue/thread ids.
 //!
 //! Each test creates and drops its own scratch database on the local
@@ -69,7 +70,9 @@ async fn seed_base(client: &Client) {
               (764832, 764830, 'Fixture/Receipt2.cbl', 'Receipt 2', 1, 'hash-2', 'rev-receipts', TRUE, NOW(), NOW()),
               (764833, 764830, 'Fixture/Receipt3.cbl', 'Receipt 3', 1, 'hash-3', 'rev-receipts', TRUE, NOW(), NOW()),
               (764834, 764830, 'Fixture/Receipt4.cbl', 'Receipt 4', 1, 'hash-4', 'rev-receipts', TRUE, NOW(), NOW()),
-              (764835, 764830, 'Fixture/Receipt5.cbl', 'Receipt 5', 1, 'hash-5', 'rev-receipts', TRUE, NOW(), NOW());
+              (764835, 764830, 'Fixture/Receipt5.cbl', 'Receipt 5', 1, 'hash-5', 'rev-receipts', TRUE, NOW(), NOW()),
+              (764836, 764830, 'Fixture/Receipt6.cbl', 'Receipt 6', 1, 'hash-6', 'rev-receipts', TRUE, NOW(), NOW()),
+              (764837, 764830, 'Fixture/Receipt7.cbl', 'Receipt 7', 1, 'hash-7', 'rev-receipts', TRUE, NOW(), NOW());
             INSERT INTO public.custom_cbl_lists
               (id, user_id, name, description, mode, created_at, updated_at)
             VALUES (764840, 764800, 'Receipt List', NULL, 'loose', NOW(), NOW());
@@ -79,9 +82,11 @@ async fn seed_base(client: &Client) {
         .unwrap();
 }
 
-/// Catalog receipts: one with every key (two covers, one refused row, null
-/// thread id, saved and unresolved statuses), one old receipt with only the
-/// keys that predate refused_rows/cover_outcomes.
+/// Catalog receipts: one with every key (three covers, two refused rows, null
+/// issue/thread ids, saved/unchanged/unresolved statuses), one old receipt
+/// with only the keys that predate refused_rows/cover_outcomes, one with empty
+/// arrays, and a JSON null payload (the column is NOT NULL, so SQL NULL cannot
+/// occur).
 async fn seed_catalog_receipts(client: &Client) {
     let full = format!(
         r#"{{"idempotency_key": "key-full",
@@ -90,15 +95,21 @@ async fn seed_catalog_receipts(client: &Client) {
              "needs_review_issue_ids": [764810],
              "hydration_queued_issue_ids": [764811],
              {SERIES_MAPPING},
-             "refused_rows": [{{"row_id": "row-refused", "issue_id": 764810,
-                                "thread_id": 764801,
-                                "reason_code": "row_not_applicable",
-                                "correlation_id": "corr-1"}}],
+             "refused_rows": [
+               {{"row_id": "row-refused", "issue_id": 764810,
+                 "thread_id": 764801, "reason_code": "row_not_applicable",
+                 "correlation_id": "corr-1"}},
+               {{"row_id": "row-refused-no-ids", "issue_id": null,
+                 "thread_id": null, "reason_code": "row_not_applicable",
+                 "correlation_id": "corr-2"}}
+             ],
              "cover_outcomes": [
                {{"row_id": "row-a", "issue_id": 764810, "thread_id": 764801,
                  "status": "saved"}},
                {{"row_id": "row-b", "issue_id": 764811, "thread_id": null,
-                 "status": "unresolved", "reason_code": "provider_has_no_artwork"}}
+                 "status": "unresolved", "reason_code": "provider_has_no_artwork"}},
+               {{"row_id": "row-c", "issue_id": null, "thread_id": 764801,
+                 "status": "unchanged"}}
              ]}}"#,
         SERIES_MAPPING = SERIES_MAPPING
     );
@@ -106,6 +117,13 @@ async fn seed_catalog_receipts(client: &Client) {
         r#"{{"idempotency_key": "key-old",
              "confirmed_issue_ids": [764810],
              {SERIES_MAPPING}}}"#,
+        SERIES_MAPPING = SERIES_MAPPING
+    );
+    let empty = format!(
+        r#"{{"idempotency_key": "key-empty",
+             "confirmed_issue_ids": [], "already_confirmed_issue_ids": [],
+             "needs_review_issue_ids": [], "hydration_queued_issue_ids": [],
+             {SERIES_MAPPING}, "refused_rows": [], "cover_outcomes": []}}"#,
         SERIES_MAPPING = SERIES_MAPPING
     );
     client
@@ -117,20 +135,25 @@ async fn seed_catalog_receipts(client: &Client) {
                (764850, 764800, 'key-full', 'catalog_series_mapping_commit',
                 'fp-full', $1::text::json, NOW(), NOW()),
                (764851, 764800, 'key-old', 'catalog_series_mapping_commit',
-                'fp-old', $2::text::json, NOW(), NOW())",
-            &[&full, &old],
+                'fp-old', $2::text::json, NOW(), NOW()),
+               (764852, 764800, 'key-empty', 'catalog_series_mapping_commit',
+                'fp-empty', $3::text::json, NOW(), NOW()),
+               (764854, 764800, 'key-json-null', 'catalog_series_mapping_commit',
+                'fp-json-null', 'null'::json, NOW(), NOW())",
+            &[&full, &old, &empty],
         )
         .await
         .unwrap();
 }
 
-/// CBL receipts: full payload (unsorted position lists, overlap decisions,
-/// selections), NULL payload, a whole custom_cbl_lists object, a legacy
-/// plan_id/source object, and empty lists.
+/// CBL receipts: full payload (unsorted and duplicated position lists, overlap
+/// decisions, selections), SQL NULL and JSON null payloads, a whole
+/// custom_cbl_lists object, a legacy plan_id/source object, a scalar-only
+/// object, and empty lists.
 async fn seed_cbl_receipts(client: &Client) {
     let full = r#"{"custom_cbl_list_id": 764840, "list_version": 3,
         "name": "Receipt List",
-        "reused_positions": [5, 2],
+        "reused_positions": [5, 2, 5],
         "created_positions": [9, 1, 7],
         "excluded_positions": [4],
         "unresolved_positions": [],
@@ -148,6 +171,8 @@ async fn seed_cbl_receipts(client: &Client) {
         "name": "Receipt List", "reused_positions": [], "created_positions": [],
         "excluded_positions": [], "unresolved_positions": [],
         "selections": null, "overlap_decisions": []}"#;
+    let scalar_only = r#"{"custom_cbl_list_id": 764840, "list_version": 1,
+        "name": "Receipt List"}"#;
     client
         .execute(
             "INSERT INTO public.cbl_adoption_receipts
@@ -158,8 +183,10 @@ async fn seed_cbl_receipts(client: &Client) {
                (764861, 764800, 764832, NULL, 'fp-cbl-null', NOW(), NULL),
                (764862, 764800, 764833, NULL, 'fp-cbl-list', NOW(), $2::text::jsonb),
                (764863, 764800, 764834, NULL, 'fp-cbl-plan', NOW(), $3::text::jsonb),
-               (764864, 764800, 764835, 764840, 'fp-cbl-empty', NOW(), $4::text::jsonb)",
-            &[&full, &whole_list, &legacy_plan, &empty],
+               (764864, 764800, 764835, 764840, 'fp-cbl-empty', NOW(), $4::text::jsonb),
+               (764865, 764800, 764836, 764840, 'fp-cbl-json-null', NOW(), 'null'::jsonb),
+               (764866, 764800, 764837, 764840, 'fp-cbl-scalar', NOW(), $5::text::jsonb)",
+            &[&full, &whole_list, &legacy_plan, &empty, &scalar_only],
         )
         .await
         .unwrap();
@@ -330,18 +357,19 @@ async fn receipt_tables_backfill_round_trip_replay_and_cascade() {
     seed_cbl_receipts(&client).await;
     run_migrations(&mut client, &all).await;
 
-    // Catalog: two series mappings; full receipt has 5 issue rows, 2 covers and
-    // 1 refused row; the old receipt has 1 issue row. CBL: 6 position rows
-    // (2 reused + 3 created + 1 excluded) and 2 overlap decisions; NULL,
-    // whole-list, plan and empty payloads copy zero rows.
-    assert_eq!(count(&client, "catalog_commit_receipt_series").await, 2);
+    // Catalog: three series mappings (full, old, empty); full receipt has 5
+    // issue rows, 3 covers and 2 refused rows; the old receipt has 1 issue row.
+    // CBL: 7 position rows (3 reused including the duplicate + 3 created + 1
+    // excluded) and 2 overlap decisions; SQL NULL, JSON null, whole-list, plan,
+    // scalar-only and empty payloads copy zero rows.
+    assert_eq!(count(&client, "catalog_commit_receipt_series").await, 3);
     assert_eq!(count(&client, "catalog_commit_receipt_issues").await, 6);
-    assert_eq!(count(&client, "catalog_commit_receipt_covers").await, 2);
+    assert_eq!(count(&client, "catalog_commit_receipt_covers").await, 3);
     assert_eq!(
         count(&client, "catalog_commit_receipt_refused_rows").await,
-        1
+        2
     );
-    assert_eq!(count(&client, "cbl_adoption_receipt_positions").await, 6);
+    assert_eq!(count(&client, "cbl_adoption_receipt_positions").await, 7);
     assert_eq!(
         count(&client, "cbl_adoption_receipt_overlap_decisions").await,
         2
@@ -401,7 +429,7 @@ async fn receipt_tables_backfill_round_trip_replay_and_cascade() {
         .unwrap();
     run_migrations(&mut client, &all).await;
     assert_eq!(count(&client, "catalog_commit_receipt_issues").await, 6);
-    assert_eq!(count(&client, "cbl_adoption_receipt_positions").await, 6);
+    assert_eq!(count(&client, "cbl_adoption_receipt_positions").await, 7);
 
     // The FKs are real: deleting an issue removes every receipt row that
     // references it, and deleting a receipt removes its remaining children.
@@ -410,7 +438,11 @@ async fn receipt_tables_backfill_round_trip_replay_and_cascade() {
         .await
         .unwrap();
     assert_eq!(count(&client, "catalog_commit_receipt_issues").await, 3);
-    assert_eq!(count(&client, "catalog_commit_receipt_covers").await, 1);
+    assert_eq!(count(&client, "catalog_commit_receipt_covers").await, 2);
+    assert_eq!(
+        count(&client, "catalog_commit_receipt_refused_rows").await,
+        2
+    );
     client
         .execute(
             "DELETE FROM public.catalog_commit_receipts WHERE id = 764850",
@@ -418,7 +450,7 @@ async fn receipt_tables_backfill_round_trip_replay_and_cascade() {
         )
         .await
         .unwrap();
-    assert_eq!(count(&client, "catalog_commit_receipt_series").await, 1);
+    assert_eq!(count(&client, "catalog_commit_receipt_series").await, 2);
     assert_eq!(count(&client, "catalog_commit_receipt_issues").await, 1);
     assert_eq!(count(&client, "catalog_commit_receipt_covers").await, 0);
     assert_eq!(
@@ -426,7 +458,7 @@ async fn receipt_tables_backfill_round_trip_replay_and_cascade() {
         0
     );
     // The CBL receipt children belong to a different receipt and stay.
-    assert_eq!(count(&client, "cbl_adoption_receipt_positions").await, 6);
+    assert_eq!(count(&client, "cbl_adoption_receipt_positions").await, 7);
 
     drop(client);
     db.drop_database().await;
