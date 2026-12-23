@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use tokio_postgres::Transaction;
 
+mod read;
 mod status;
 pub(crate) mod write_guard;
 pub use status::ReadingGraphStatus;
@@ -736,35 +737,7 @@ pub async fn reading_graph(
     uri: axum::http::Uri,
     headers: axum::http::HeaderMap,
 ) -> Result<axum::response::Response, ApiError> {
-    crate::roll_resources::pool_version::library_response(&state, &claims, &headers, &uri, None, |user| load_graph(&state, user)).await
-}
-
-async fn load_graph(
-    state: &AppState,
-    user: AuthenticatedUser,
-) -> Result<Json<ReadingGraphResponse>, crate::ApiError> {
-    let diagnostics = option_inputs::load_frontier_diagnostics(state, user).await?;
-    if !diagnostics.inputs.unresolved.is_empty() {
-        return Ok(Json(invalid_response(&diagnostics.inputs)));
-    }
-    let validated = option_inputs::validated_contained(diagnostics.inputs)?;
-    let response = project(
-        validated.inputs(),
-        &validated,
-        Some(&diagnostics.legacy_evidence),
-    );
-    if response.status != ReadingGraphStatus::Ok {
-        tracing::warn!(
-            user_id = user.id(),
-            status = response.status.as_str(),
-            cycle_count = response.cycles.len(),
-            affected_lists = response.affected_lists.len(),
-            affected_threads = response.affected_threads.len(),
-            unresolved_reference_count = response.unresolved_reference_count,
-            "reading_graph reports recoverable problem"
-        );
-    }
-    Ok(Json(response))
+    crate::roll_resources::pool_version::library_response(&state, &claims, &headers, &uri, None, |user| read::load_graph(&state, user)).await
 }
 
 fn remove_from_inputs(

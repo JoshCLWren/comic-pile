@@ -320,7 +320,7 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     frontier_audit_fixture(&state).await;
     let before = dependency_count(&state).await;
 
-    let Json(response) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9101))
+    let Json(response) = read::load_graph(&state, AuthenticatedUser::for_test(9101))
         .await
         .expect("reading graph for reader A");
     assert_eq!(response.status, ReadingGraphStatus::Ok);
@@ -344,7 +344,7 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     // An independent reader's library is untouched: their own NULL-origin
     // edge is enforced for that reader. The source is read, so the frontier
     // is eligible (not protected by an unsatisfied constraint, not a gap).
-    let Json(other) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9102))
+    let Json(other) = read::load_graph(&state, AuthenticatedUser::for_test(9102))
         .await
         .expect("reading graph for reader B");
     assert_eq!(other.status, ReadingGraphStatus::Ok);
@@ -382,7 +382,7 @@ async fn authored_prerequisite_removes_frontier_finding_to_disposable_postgres()
         .expect("seed authored prerequisite");
     drop(connection);
 
-    let Json(response) = reading_graph(State(state.clone()), AuthenticatedUser::for_test(9101))
+    let Json(response) = read::load_graph(&state, AuthenticatedUser::for_test(9101))
         .await
         .expect("reading graph after authoring");
     let audit = response.frontier_audit.as_ref().expect("audit present");
