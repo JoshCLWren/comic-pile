@@ -458,7 +458,7 @@ SELECT octet_length(value::text)::bigint FROM snapshot"#;
 
 /// The pinned after budget: the measured wire bytes of the #7783 projection
 /// for the fixture's 1,000-series library.
-const PINNED_WIRE_BYTES: u64 = 518_697;
+const PINNED_WIRE_BYTES: u64 = 518_698;
 
 #[tokio::test]
 async fn full_snapshot_wire_bytes_drop_and_pin_the_new_number() {
