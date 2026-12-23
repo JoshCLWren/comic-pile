@@ -121,14 +121,14 @@ async fn purge_keeps_only_unexpired_delta_evidence() {
     client
         .batch_execute(
             "INSERT INTO public.snapshots
-                 (id, thread_states, created_at, expires_at, snapshot_kind, schema_version)
+                 (id, created_at, expires_at, snapshot_kind, schema_version)
              VALUES
-                 (758801, '{}'::json, NOW() - interval '100 days', NOW() - interval '1 day', 'session_start', 1),
-                 (758802, '{}'::json, NOW(), NOW() + interval '90 days', 'session_start', 1),
-                 (758803, '{}'::json, NOW() - interval '100 days', NOW() - interval '1 day', 'legacy_full', 1),
-                 (758804, '{}'::json, NOW(), NOW() + interval '90 days', 'legacy_full', 1),
-                 (758805, '{}'::json, NOW() - interval '100 days', NOW() - interval '1 day', 'delta', 2),
-                 (758806, '{}'::json, NOW(), NOW() + interval '90 days', 'delta', 2);",
+                 (758801, NOW() - interval '100 days', NOW() - interval '1 day', 'session_start', 1),
+                 (758802, NOW(), NOW() + interval '90 days', 'session_start', 1),
+                 (758803, NOW() - interval '100 days', NOW() - interval '1 day', 'legacy_full', 1),
+                 (758804, NOW(), NOW() + interval '90 days', 'legacy_full', 1),
+                 (758805, NOW() - interval '100 days', NOW() - interval '1 day', 'delta', 2),
+                 (758806, NOW(), NOW() + interval '90 days', 'delta', 2);",
         )
         .await
         .unwrap();
