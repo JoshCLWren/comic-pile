@@ -6,9 +6,7 @@ import { queryClient } from '../query/queryClient'
 import { protectedRollMutationApi } from '../services/protectedRollMutationApi'
 import type { RatePayload, RateResponsePayload } from '../types'
 import {
-  isAmbiguousNetworkFailure,
   isAuthenticationMutationFailure,
-  reconcileAmbiguousRollRating,
   recoverProtectedRollMutation,
   refetchRollScopedResources,
 } from './rollMutationReconciliation'
@@ -143,24 +141,9 @@ export function useRate(deps: RateDeps = {}) {
           }
         }
 
-        if (isAmbiguousNetworkFailure(error)) {
-          try {
-            const reconciliation = await reconcileAmbiguousRollRating(data.issue_id, client)
-            if (reconciliation.committed) {
-              if (shouldSnoozeAfterRating(data, undefined, await likedThresholdPromise)) {
-                addRollSnooze(data.thread_id)
-                await refetchRollScopedResources(client)
-              }
-              return { rate: undefined, refreshed: true }
-            }
-          } catch (reconciliationError: unknown) {
-            console.error(
-              'Failed to reconcile ambiguous rating result:',
-              reconciliationError,
-            )
-          }
-        }
-
+        // A filter, a hold or another reader action can remove the issue from
+        // eligibility without persisting this rating. Only a matching write
+        // receipt confirms it; the explicit retry reuses the unanswered key.
         setIsError(true)
         throw error
       }

@@ -34,7 +34,7 @@ function d10Normals(): THREE.Vector3[] {
 }
 
 const SOLIDS: Array<[number, THREE.Vector3[]]> = [
-  [4, faceNormals(new THREE.TetrahedronGeometry(1))],
+  [4, [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z))],
   [6, faceNormals(new THREE.BoxGeometry(1, 1, 1))],
   [8, faceNormals(new THREE.OctahedronGeometry(1))],
   [10, d10Normals()],
