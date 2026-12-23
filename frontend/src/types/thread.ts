@@ -85,22 +85,7 @@ export function getManualCreatorCreditList(
 }
 
 /** Documented query contract of `GET /api/v2/threads`, inferred from its handler (#6756). */
-export type ThreadQueryParams = NonNullable<operations['list_threads']['parameters']['query']> & {
-  /** Sort token for threads collection read. */
-  sort?: "position" | "title" | "created"
-  /** Collection selector for threads collection read. */
-  collection?:
-    | "active"
-    | "completed"
-    | "excluded"
-    | "stale"
-  /** Browse filter token for threads collection read. */
-  browse?:
-    | "all"
-    | "unmapped"
-    | "missing_cover"
-    | "upcoming"
-}
+export type ThreadQueryParams = NonNullable<operations['list_threads']['parameters']['query']>
 
 /** One manual creator credit as carried on a thread response. */
 export type ManualCreatorCredit = components['schemas']['ManualCreatorCredit']
