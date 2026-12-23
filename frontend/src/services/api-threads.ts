@@ -1,7 +1,7 @@
 import { defaultHttpClient, type HttpClient } from './httpClient'
 import { typedOperation } from './typedOperation'
 import { setThreadCurrentIssue } from './api-issues'
-import type { components, operations } from '../generated/openapi'
+import type { components } from '../generated/openapi'
 import type {
   BulkQueueExclusionRequest,
   CheckPotentialDuplicatesRequest,
@@ -35,9 +35,6 @@ export type ResumeReadingSeriesResponse = components['schemas']['ResumeReadingSe
  */
 type AbortOptions = { signal?: AbortSignal }
 
-/** Documented query contract of `GET /api/v2/threads`, inferred from its handler (#6756). */
-type ListThreadsQuery = NonNullable<operations['list_threads']['parameters']['query']>
-
 /**
  * Build the thread service bound to an HTTP client.
  *
@@ -67,7 +64,7 @@ export function createThreadsApi(client: HttpClient) {
       pageSize?: number,
       { signal }: AbortOptions = {},
     ): Promise<ThreadListResponse> => {
-      const query: ListThreadsQuery = { collection: 'completed' }
+      const query: ThreadQueryParams = { collection: 'completed' }
       if (search) query.search = search
       if (sort) query.sort = sort
       if (pageSize) query.page_size = pageSize
@@ -83,7 +80,7 @@ export function createThreadsApi(client: HttpClient) {
       pageToken?: string | null,
       pageSize?: number,
     ): Promise<ThreadListResponse> => {
-      const query: ListThreadsQuery = { collection: 'excluded' }
+      const query: ThreadQueryParams = { collection: 'excluded' }
       if (search) query.search = search
       if (sort) query.sort = sort
       if (pageSize) query.page_size = pageSize
