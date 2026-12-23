@@ -101,8 +101,7 @@ async fn documented_scopes_insert_and_round_trip() {
 
 /// The acceptance criterion: a tag with an unknown scope value fails with a
 /// constraint error, on INSERT and on UPDATE, and the rejected row never
-/// lands. 'adopter_participation' is the value the issue body proposed even
-/// though no code writes it; case and empty-string variants are unknown too.
+/// lands. Case and empty-string variants are unknown too.
 #[tokio::test]
 async fn unknown_scope_fails_with_a_constraint_error() {
     let db = Scratch::create().await;
@@ -115,7 +114,8 @@ async fn unknown_scope_fails_with_a_constraint_error() {
         )
         .await
         .unwrap();
-    for bad in ["adopter_participation", "shared", "GLOBAL", ""] {
+    // Unknown values that fit the varchar(10) column reach the CHECK.
+    for bad in ["shared", "GLOBAL", "", "pubic"] {
         let error = client
             .execute(
                 "INSERT INTO tags (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
@@ -158,6 +158,34 @@ async fn unknown_scope_fails_with_a_constraint_error() {
         .unwrap()
         .get(0);
     assert_eq!(count, 1, "no rejected row may land");
+    drop(client);
+    db.drop_database().await;
+}
+
+/// The issue body proposed `CHECK (scope IN ('adopter_participation',
+/// 'global'))`, but no code writes 'adopter_participation' to tags (it is a
+/// CBL snapshot JSON field), and at 21 characters it cannot fit the
+/// varchar(10) column at all: PostgreSQL rejects it with a string-length
+/// violation before the CHECK could ever see it. Pin that rejection so the
+/// issue's own example value stays impossible to store.
+#[tokio::test]
+async fn the_issue_proposed_value_cannot_fit_the_column() {
+    let db = Scratch::create().await;
+    let client = db.client().await;
+    let error = client
+        .execute(
+            "INSERT INTO tags (id, name, normalized_name, scope, owner_user_id, color, created_at, updated_at)
+             VALUES (791305, 'Bad', 'bad', 'adopter_participation', NULL, '#DC2626', NOW(), NOW())",
+            &[],
+        )
+        .await
+        .unwrap_err();
+    let db_error = error.as_db_error().expect("database error");
+    assert_eq!(
+        db_error.code(),
+        &tokio_postgres::error::SqlState::STRING_DATA_RIGHT_TRUNCATION,
+        "'adopter_participation' exceeds varchar(10) before any CHECK applies"
+    );
     drop(client);
     db.drop_database().await;
 }
