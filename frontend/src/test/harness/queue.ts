@@ -16,6 +16,17 @@ export async function gotoQueue(page: Page): Promise<void> {
   await waitForQueueReady(page)
 }
 
+/**
+ * Opens the typed Add Series form from the Queue.
+ *
+ * "Add series" opens the ComicVine search first; the typed form is the
+ * in-dialog fallback behind "Can't find it? Type it in" (#7837).
+ */
+export async function openTypedAddSeriesForm(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /add series/i }).first().click()
+  await page.getByTestId('add-series-type-in').click()
+}
+
 export async function waitForThreadInQueue(page: Page, title: string): Promise<void> {
   await expect(
     page.locator(SELECTORS.threadList.threadItem).filter({ hasText: title }),

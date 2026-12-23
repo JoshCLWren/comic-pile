@@ -36,7 +36,7 @@ export function ViewModeToggle({
     { value: 'discover', label: 'Discover' },
   ]
   return (
-    <div role="group" aria-label="Creators view mode" className="mt-3 inline-flex flex-wrap gap-2">
+    <div role="group" aria-label="Creators view mode" className="cover-wall-backing mt-3 inline-flex flex-wrap gap-2 p-1">
       {options.map((option) => {
         const isActive = option.value === mode
         return (
