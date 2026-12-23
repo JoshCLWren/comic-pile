@@ -46,10 +46,8 @@ impl Scratch {
             NEXT.fetch_add(1, Ordering::SeqCst)
         );
         migrated_template::create_migrated(&admin_url(), &name).await;
-        Scratch {
-            name,
-            url: with_database(&admin_url(), &name),
-        }
+        let url = with_database(&admin_url(), &name);
+        Scratch { name, url }
     }
 
     async fn client(&self) -> Client {
@@ -88,10 +86,7 @@ async fn documented_scopes_insert_and_round_trip() {
         )
         .await
         .unwrap();
-    let got: Vec<(String, Option<i32>)> = rows
-        .iter()
-        .map(|row| (row.get(0), row.get(1)))
-        .collect();
+    let got: Vec<(String, Option<i32>)> = rows.iter().map(|row| (row.get(0), row.get(1))).collect();
     assert_eq!(
         got,
         vec![
