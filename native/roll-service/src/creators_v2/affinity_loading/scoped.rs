@@ -41,10 +41,10 @@ const TYPED_SEMANTIC_SOURCES: [&str; 3] = ["characters", "teams", "story_arcs"];
 
 // Keep the archived-payload parser available to the non-affinity loaders and
 // its focused unit tests while this path reads the normalized tables directly.
-const _: Option<&str> = Some(semantic_credits::SEMANTIC_SOURCE_COLUMNS);
-const _: Option<
-    fn(&tokio_postgres::Row) -> Result<Vec<SemanticCredit>, tokio_postgres::Error>,
-> = Some(semantic_credits::extract_semantic_from_row);
+const _: &str = semantic_credits::SEMANTIC_SOURCE_COLUMNS;
+const _: () = {
+    let _ = semantic_credits::extract_semantic_from_row;
+};
 
 const POPULATION_SQL: &str = "WITH target_identity AS (
         SELECT MIN(m.external_identity_id::bigint) AS identity_id
@@ -137,7 +137,7 @@ where
     let mut metadata_issues: HashSet<i64> = HashSet::new();
     for row in connection
         .query(
-            &format!(
+            "SELECT i.id::bigint,
                 "SELECT i.id::bigint,
                     COALESCE((
                         SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
@@ -201,7 +201,7 @@ where
              WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
                    AND i.merged_into_issue_id IS NULL
                    AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))"
-            ),
+             ",
             &[&user_id, &issue_filter],
         )
         .await
@@ -219,7 +219,7 @@ where
                 .filter_map(|((external_id, display_name), role)| {
                     let roles: Vec<String> = role
                         .split(',')
-                        .filter_map(|part| super::super::normalize_manual_role(part))
+                        .filter_map(super::super::normalize_manual_role)
                         .collect();
                     (!roles.is_empty()).then_some(CreatorCredit {
                         external_id,
