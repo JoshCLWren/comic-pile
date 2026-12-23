@@ -23,7 +23,6 @@ use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
-    threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
 };
 use axum::{
@@ -47,7 +46,6 @@ use self::thread_upcoming::ThreadUpcomingSummary;
 
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
-pub(crate) mod revalidation;
 
 pub use thread_list_pages::ThreadListResponse;
 /// Upcoming-release projection shared by the Queue filter and series rows.
@@ -417,11 +415,11 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
     tag = "threads",
     params(
         ("search" = Option<String>, Query, description = "Case-insensitive title search"),
-        ("sort" = Option<ThreadSortParam>, Query, description = "position, title, or created"),
-        ("order_by" = Option<ThreadSortParam>, Query, description = "Alias of sort (legacy parameter name)"),
-        ("collection" = Option<ThreadCollectionParam>, Query, description = "active (default), completed, excluded, or stale"),
+        ("sort" = Option<String>, Query, description = "position, title, or created"),
+        ("order_by" = Option<String>, Query, description = "Alias of sort (legacy parameter name)"),
+        ("collection" = Option<String>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
-        ("browse" = Option<ThreadBrowseParam>, Query, description = "all, unmapped, missing_cover, or upcoming Queue browse filter"),
+        ("browse" = Option<String>, Query, description = "all, unmapped, missing_cover, or upcoming Queue browse filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
@@ -1298,10 +1296,7 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,
-        crate::thread_lifecycle::ThreadPatchPrecondition,
-        ThreadSortParam,
-        ThreadCollectionParam,
-        ThreadBrowseParam
+        crate::thread_lifecycle::ThreadPatchPrecondition
     )),
     modifiers(&ThreadsSecurityAddon)
 )]

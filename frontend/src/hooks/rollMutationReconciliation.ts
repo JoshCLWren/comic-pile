@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { refetchRollScopedResources as refetchRollScopedResourcesEffect } from '../query/rollCacheEffects'
 import { queryKeys } from '../query/queryKeys'
-import type { DieStateResponse, IssueCardsResponse } from '../services/rollResourcesApi'
+import type { DieStateResponse, EligibleIssueIdsResponse, IssueCardsResponse } from '../services/rollResourcesApi'
 import { addRollSnooze } from '../services/api-roll'
 import { isNonNullObject } from '../utils/runtimeChecks'
 import {
@@ -84,6 +84,37 @@ export async function reconcileAmbiguousRollMutation(
 ): Promise<AmbiguousRollMutationReconciliation> {
   await refetchRollScopedResources(queryClient)
   return { committed: isCommitted() }
+}
+
+function cachedEligibleIssueIdSets(queryClient: QueryClient, updatedSince = 0): Set<number>[] {
+  return queryClient
+    .getQueryCache()
+    .findAll({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+    .flatMap((query) => {
+      // SAFETY: every query under the eligible-issue-ids prefix caches an EligibleIssueIdsResponse.
+      const data = query.state.data as EligibleIssueIdsResponse | undefined
+      return data && query.state.dataUpdatedAt >= updatedSince ? [new Set(data.issue_ids)] : []
+    })
+}
+
+/**
+ * Recover a rating whose response was lost. A committed rating marks the exact
+ * issue read, and a read issue is never eligible, so the rating is proven
+ * committed when the issue was in a cached eligible pool before the write and
+ * is absent from every pool refetched during reconciliation. Anything else
+ * stays unresolved.
+ */
+export async function reconcileAmbiguousRollRating(
+  issueId: number,
+  queryClient: QueryClient,
+): Promise<AmbiguousRollMutationReconciliation> {
+  const wasEligible = cachedEligibleIssueIdSets(queryClient).some((ids) => ids.has(issueId))
+  const startedAt = Date.now()
+  return reconcileAmbiguousRollMutation(queryClient, () => {
+    if (!wasEligible) return false
+    const refetched = cachedEligibleIssueIdSets(queryClient, startedAt)
+    return refetched.length > 0 && refetched.every((ids) => !ids.has(issueId))
+  })
 }
 
 /**
