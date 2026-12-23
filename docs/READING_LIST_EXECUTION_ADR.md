@@ -179,7 +179,7 @@ confirmed external-identity mappings (falling back to an issue the adopter
 owns); entries that resolve to neither are recorded as durable
 reader-specific pending references in
 `global_cbl_definition_unresolved_references` with
-`evidence_json.scope = 'adopter_participation'`, never dropped and never
+`mapping_evidence.scope = 'adopter_participation'`, never dropped and never
 silently marked read. Adoption creates only the caller's participation: it
 never marks issues read or unread, changes ratings, resets a queue, or
 edits another reader's graph. Removing an adoption deletes only that

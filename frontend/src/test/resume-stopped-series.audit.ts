@@ -81,17 +81,19 @@ for (const viewport of VIEWPORTS) {
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
     await expectFirstInQueue(page, 'East of West')
-    // Nothing is removed yet, so the header count keeps the jump hidden.
-    await expect(page.getByTestId('queue-removed-jump')).toHaveCount(0)
+    // Nothing is removed yet, so the More menu keeps the Removed entry hidden.
+    await page.getByTestId('queue-more-actions').click()
+    await expect(page.getByRole('menuitem', { name: /Removed/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await expectInRollCandidates(page, 'East of West')
 
-    // 3. The Queue header Removed button loads and opens the removed list in one tap.
+    // 3. The Queue More menu's Removed entry loads and opens the removed list in one tap.
     await stopSeries(page, paper.id)
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
     await waitForQueueReady(page)
-    const removedJump = page.getByTestId('queue-removed-jump')
+    await page.getByTestId('queue-more-actions').click()
+    const removedJump = page.getByRole('menuitem', { name: 'Removed (1)' })
     await expect(removedJump).toBeVisible()
-    await expect(removedJump).toHaveText('Removed (1)')
     await removedJump.click()
     const restore = page.getByRole('button', { name: 'Restore Paper Girls to queue' })
     await expect(restore).toBeVisible()
