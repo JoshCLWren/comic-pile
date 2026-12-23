@@ -62,8 +62,7 @@ describe('a rolled die (#7522)', () => {
         rotateVector({ x: -other.x, y: -other.y, z: -other.z, w: other.w }, { x: 0, y: 0, z: 1 }),
       ).z)
       const mine = rotateVector(motion.sample(motion.stopsAt).rotation, normal).z
-      // A four-sided die has no top face: any face but the bottom one shows.
-      expect(mine, label).toBeGreaterThan(sides === 4 ? 0.2 : Math.max(...heights) - 0.01)
+      expect(mine, label).toBeGreaterThan(Math.max(...heights) - 0.01)
     }
   })
 
