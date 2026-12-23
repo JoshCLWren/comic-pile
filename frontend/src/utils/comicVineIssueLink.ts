@@ -1,5 +1,4 @@
-export const COMICVINE_HOME_URL = 'https://comicvine.gamespot.com'
-const COMICVINE_ISSUE_URL_PREFIX = `${COMICVINE_HOME_URL}/issue/`
+const COMICVINE_ISSUE_URL_PREFIX = 'https://comicvine.gamespot.com/issue/'
 
 /**
  * Normalize a confirmed ComicVine issue identifier to its canonical
