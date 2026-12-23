@@ -1,6 +1,7 @@
 import Breadcrumbs from '../components/Breadcrumbs'
 import { ComicIssueCover } from '../components/ComicIssueCard'
 import FollowReleasesAction from '../components/FollowReleasesAction'
+import ResumeReadingSeriesAction from '../components/ResumeReadingSeriesAction'
 import StopReadingSeriesAction from '../components/StopReadingSeriesAction'
 import { formatIssueCount } from '../utils/formatIssueCount'
 import DataSourceCredit, { comicVineSource } from '../components/DataSourceCredit'
@@ -8,6 +9,8 @@ import DataSourceCredit, { comicVineSource } from '../components/DataSourceCredi
 interface SeriesDetailHeroProps {
   threadId: number
   title: string
+  /** Thread lifecycle status; excluded series are stopped and show Resume. */
+  status: string
   coverImageUrl: string | null
   comicVineIssueId?: string | number | null
   lastRating: number | null
@@ -30,6 +33,7 @@ interface SeriesDetailHeroProps {
 export default function SeriesDetailHero({
   threadId,
   title,
+  status,
   coverImageUrl,
   comicVineIssueId = null,
   lastRating,
@@ -122,11 +126,19 @@ export default function SeriesDetailHero({
               threadId={threadId}
               className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] aria-pressed:border-[var(--theme-comic-accent)] aria-pressed:text-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
             />
-            <StopReadingSeriesAction
-              threadId={threadId}
-              seriesTitle={title}
-              className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-            />
+            {status === 'excluded' ? (
+              <ResumeReadingSeriesAction
+                threadId={threadId}
+                seriesTitle={title}
+                className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              />
+            ) : (
+              <StopReadingSeriesAction
+                threadId={threadId}
+                seriesTitle={title}
+                className="min-h-11 rounded-lg border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-muted)] transition-colors hover:bg-[var(--theme-bg-hover)] hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+              />
+            )}
           </div>
           <DataSourceCredit className="mt-3" sources={[comicVineSource(comicVineIssueId)]} />
         </div>

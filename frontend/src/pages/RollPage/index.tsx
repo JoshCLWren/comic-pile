@@ -106,7 +106,6 @@ export default function RollPage() {
   // Why the Rate workspace last closed; consumed by `useRollViewport` on the
   // actual close so a failed save that keeps Rate open cannot spend it.
   const ratingExitIntentRef = useRef<RatingExitIntent>('dismissed')
-
   const {
     data: scopedDieState,
     isPending: isDieStateLoading,
@@ -116,7 +115,6 @@ export default function RollPage() {
   // #4352: derive during render, no effect/no state. Scoped-only, defaulting
   // to d6 only before the reader's die has ever been read.
   const selectedDie = resolveRollSelectedDie(scopedDieState)
-
   // Browser-owned pending selection (#6493), partitioned by the signed-in
   // user's id. The store falls back to a pre-auth partition only until an id
   // is known, so a logout/account switch never surfaces another reader's
@@ -164,7 +162,6 @@ export default function RollPage() {
   // The Rate background upgrades to the provider's original only after it has
   // decoded; the already-loaded medium cover stays visible until then (#6638).
   const ratingFullArtUrl = coverUrlForDisplay(ratingArtUrl, 'full')
-
   // The committed pool is the single projection the board, gallery, header
   // count and pending-session hydration read (#6029). It never mixes a read
   // fetched before the latest committed write with a newer one.
@@ -190,7 +187,6 @@ export default function RollPage() {
   const retryPoolRefresh = useCallback(() => {
     void refetchRollPool()
   }, [refetchRollPool])
-
   // The committed rate response seeds this cache, so the idle strip renders
   // the saved rating and updated stats without a second GET (#2720).
   // Pool reason and last_read come from scoped resources.
@@ -354,7 +350,7 @@ export default function RollPage() {
     refetchRollPool,
     enterRatingView: enterRatingViewFromRoll,
     onSnoozeRefreshFailed: reportSnoozeRefreshFailed,
-    onSeriesSnoozed: (id) => showToast('Series snoozed until tomorrow.', 'info', {
+    onSeriesSnoozed: (id, comic) => showToast(`${comic} snoozed until tomorrow.`, 'info', {
       label: 'Undo', onClick: () => { void snooze.handleUnsnooze(id) },
     }),
     getFaceArt: () => committedDieRef.current.faceArt,
@@ -719,6 +715,9 @@ export default function RollPage() {
               isRatingView={state.isRatingView && !rerollStageOpen}
               selectedThreadId={state.selectedThreadId}
               candidatesTriggerRef={candidatesTriggerRef}
+              candidatesOpen={state.openLayers.includes('candidates')}
+              onOpenCandidates={() => state.openLayer('candidates')}
+              onCloseCandidates={() => state.closeLayer('candidates')}
               // Empty-pool explanation migration (#4719): server-computed reason is authoritative once settled.
               emptyPoolReason={poolReason}
               blockedRecovery={poolReason === 'all_blocked' ? <BlockedPoolRecovery {...blockedPoolRecovery} /> : null}
@@ -764,17 +763,15 @@ export default function RollPage() {
                       // Stop "Rolling…" now so the settled face is readable before reveal (#7388).
                       // Rejected settles (wrong token/face or superseded sequence) must not start pause/reveal.
                       if (!actions.acknowledgeResolvedSettle(token, face)) return
-                      const signal = {
-                        face,
-                        issueId: actions.spin?.issueId ?? null,
-                        threadId: actions.spin?.threadId ?? null,
-                      }
+                      const { issueId = null, threadId = null } = actions.spin ?? {}
+                      const signal = { face, issueId, threadId }
                       settleDie(signal)
                       transition.beginSettledPresentation(token, face, signal)
                     }}
                     reducedMotion={reducedMotion}
                     presentationFace={transition.reverseTargetFace}
                     announcement={actions.landingAnnouncement}
+                    onRetry={actions.retryLateRoll}
                     onRoll={(launch) => {
                       resetSettleSignal()
                       actions.handleRoll(launch)
@@ -826,6 +823,7 @@ export default function RollPage() {
           candidateCards={scopedIssueCards?.items ?? null}
           pendingThreadId={pendingSelection.selection?.threadId ?? null}
           onCloseActionSheet={() => state.setIsActionSheetOpen(false)}
+          onActionDone={() => state.closeLayer('sheet', { closeCandidates: true })}
           onAction={actions.handleAction}
           isSetCurrentIssueOpen={state.isSetCurrentIssueOpen}
           onCloseSetCurrentIssue={() => state.setIsSetCurrentIssueOpen(false)}

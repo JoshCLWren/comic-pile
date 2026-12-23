@@ -5,7 +5,7 @@ import LoadingSpinner from '../../components/LoadingSpinner'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import QueueBulkReadOperations from './QueueBulkReadOperations'
 import { useCreateThread, useReactivateThread, useUpdateThread } from '../../hooks/useThread'
-import { useExcludedThreads, useMoveToPosition, useQueueThreads } from '../../hooks/useQueue'
+import { useMoveToPosition, useQueueThreads } from '../../hooks/useQueue'
 import { useCompletedThreads } from '../../hooks/useCompletedThreads'
 import { readRollSnoozes } from '../../services/api-roll'
 import { useRollPendingSync } from './useRollPendingSync'
@@ -33,6 +33,7 @@ import { useQueueIssueSheet } from './useQueueIssueSheet'
 import QueueIssueSheet from './QueueIssueSheet'
 import { useQueueModals as useQueueModalsHook } from './useQueueModals'
 import { useQueueReposition } from './useQueueReposition'
+import { useRemovedShelf } from './useRemovedShelf'
 import LibrarySearchPanel from '../../components/LibrarySearchPanel'
 import DataSourceCredit, { comicVineSource } from '../../components/DataSourceCredit'
 
@@ -56,6 +57,7 @@ export default function QueuePage() {
     nextPageToken,
     loadMore,
     activeCount,
+    excludedCount,
     resultCountText,
   } = queueLoader
 
@@ -70,8 +72,14 @@ export default function QueuePage() {
   const queueSettled = threads !== null || isError
   const shelvesEnabled = queueSettled && (!nextPageToken || isSearching || isFiltering)
   const completed = useCompletedThreads(shelvesEnabled)
-  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
+  // The removed shelf stays unread on open (#7620) and loads on the first
+  // header tap, which opens the list and scrolls to it (#7726).
+  const { excludedThreads, removedRequested, removedExpanded, setRemovedExpanded, openRemoved } = useRemovedShelf()
   const { handleRestore, handleRestoreGroup, restoreError, isRestoring } = useQueueRestore()
+
+  const restoreRemoved = useCallback((id: number) => {
+    void handleRestore(id, excludedThreads.find((thread) => thread.id === id)?.title)
+  }, [excludedThreads, handleRestore])
 
   const { activeThreads, filteredThreads } = useQueueFilters(threads, sortBy, searchQuery)
   const authoritativeActiveCount = activeCount ?? activeThreads.length
@@ -80,7 +88,9 @@ export default function QueuePage() {
 
   // Completed/excluded rows carry maintenance counts and honor the issue filter,
   // sharing the page's shelf gate so a deferred read is never re-enabled (#6204/#7620).
-  const completedSearch = useQueueCompletedSearch(searchQuery, browseFilter, shelvesEnabled)
+  const completedSearch = useQueueCompletedSearch(
+    searchQuery, browseFilter, shelvesEnabled, removedRequested ? excludedThreads : undefined,
+  )
 
   const submitCreate = useCallback(
     (input: ThreadCreatePayload) =>
@@ -167,8 +177,7 @@ export default function QueuePage() {
           shuffleDisabled={shuffleDisabled}
           shufflePending={actions.isShufflePending}
           onShuffle={actions.requestShuffle}
-          onCreateThread={modals.showCreateModal}
-          onAddFromComicVine={modals.showAddSeriesComicVineModal}
+          onAddSeries={modals.showAddSeriesComicVineModal}
           onBulkMapSeries={bulkMapping.openBulkMap}
           bulkMapDisabled={bulkMapping.bulkMapDisabled}
           sortBy={sortBy}
@@ -177,15 +186,17 @@ export default function QueuePage() {
           onBrowseFilterChange={browse.setBrowseFilter}
           searchQuery={searchQuery}
           onSearchChange={browse.setSearchQuery}
+          removedCount={excludedCount ?? 0}
+          onOpenRemoved={openRemoved}
         />
         <LibrarySearchPanel initialScope="queue" />
         <QueueBulkReadOperations />
         {mobileAddEnabled && (
           <button
             type="button"
-            onClick={modals.showCreateModal}
+            onClick={modals.showAddSeriesComicVineModal}
             className="md:hidden fixed bottom-[calc(6rem_+_env(safe-area-inset-bottom))] right-4 h-14 w-14 rounded-full bg-[var(--theme-primary-action)] text-[var(--theme-primary-action-text)] font-black text-3xl shadow-[0_4px_20px_color-mix(in_srgb,var(--theme-primary-action)_40%,transparent)] z-50 flex items-center justify-center hover:bg-[var(--theme-primary-action-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
-            aria-label="Add Series"
+            aria-label="Add series"
           >
             +
           </button>
@@ -208,7 +219,6 @@ export default function QueuePage() {
           sentinelRef={sentinelRef}
           hasNextPage={!!nextPageToken}
           isLoading={queueListLoading}
-          onAddSeries={modals.showCreateModal}
           completedMatches={completedSearch.completedMatches}
           excludedMatches={completedSearch.excludedMatches}
           onOpenCompletedSeries={completedSearch.openCompletedSeries}
@@ -231,8 +241,10 @@ export default function QueuePage() {
           threads={excludedThreads}
           isRestoring={isRestoring}
           error={restoreError}
-          onRestore={handleRestore}
+          onRestore={restoreRemoved}
           onRestoreGroup={handleRestoreGroup}
+          expanded={removedExpanded}
+          onExpandedChange={setRemovedExpanded}
         />
 
         {isError && threads !== null && (
@@ -307,6 +319,7 @@ export default function QueuePage() {
           onDismissRollNudge={modals.dismissRollNudge}
           onRollNudgeNavigate={modals.rollNudgeNavigate}
           onCloseAddSeriesComicVine={modals.closeAddSeriesComicVineModal}
+          onTypeInSeries={modals.showCreateModal}
         />
 
         <QueueConfirmDialogs
