@@ -6,7 +6,6 @@
 #![forbid(unsafe_code)]
 
 use crate::{db, ApiError, AppState};
-use deadpool_postgres::Object;
 use serde_json::Value;
 use tokio_postgres::GenericClient;
 
@@ -164,12 +163,8 @@ pub async fn clear<C: GenericClient>(client: &C, user_id: i32) -> Result<(), Api
     Ok(())
 }
 
-// Convenience re-export for callers that hold an AppState.
+// Convenience for callers that hold an AppState.
 pub async fn clear_for_state(state: &AppState, user_id: i32) -> Result<(), ApiError> {
     let client = db::checkout(state).await?;
     clear(&client, user_id).await
 }
-
-// Keep Object import used.
-#[allow(dead_code)]
-fn _use_object(_: &Object) {}
