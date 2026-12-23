@@ -23,6 +23,7 @@ use crate::{
     auth::VerifiedAccessClaims,
     db, option_inputs, reading_eligibility,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
+    threads_query_params::{ThreadBrowseParam, ThreadCollectionParam, ThreadSortParam},
     ApiError, AppState,
 };
 use axum::{
@@ -205,47 +206,6 @@ pub struct ThreadDetailResponse {
     /// The owner marked this series' publishing run as finished (#6795).
     /// Only Roll's Finish Him! face reads it; `false` means unknown.
     pub publishing_run_complete: bool,
-}
-
-/// Sort tokens accepted by the threads collection read.
-///
-/// The handler rejects every other `sort`/`order_by` value at runtime; the
-/// enum publishes the accepted set in the generated OpenAPI schema so the
-/// frontend query contract stays constrained (#6756).
-#[derive(utoipa::ToSchema)]
-pub enum ThreadSortParam {
-    #[schema(rename = "position")]
-    Position,
-    #[schema(rename = "title")]
-    Title,
-    #[schema(rename = "created")]
-    Created,
-}
-
-/// Collection selector tokens for `GET /api/v2/threads`.
-#[derive(utoipa::ToSchema)]
-pub enum ThreadCollectionParam {
-    #[schema(rename = "active")]
-    Active,
-    #[schema(rename = "completed")]
-    Completed,
-    #[schema(rename = "excluded")]
-    Excluded,
-    #[schema(rename = "stale")]
-    Stale,
-}
-
-/// Queue browse filter tokens for `GET /api/v2/threads`.
-#[derive(utoipa::ToSchema)]
-pub enum ThreadBrowseParam {
-    #[schema(rename = "all")]
-    All,
-    #[schema(rename = "unmapped")]
-    Unmapped,
-    #[schema(rename = "missing_cover")]
-    MissingCover,
-    #[schema(rename = "upcoming")]
-    Upcoming,
 }
 
 /// Query parameters for `GET /api/v2/threads`.
@@ -1723,52 +1683,6 @@ mod tests {
         assert_eq!(operation["operationId"], "list_threads");
         let response = &operation["responses"]["200"]["content"]["application/json"]["schema"];
         assert_eq!(response["$ref"], "#/components/schemas/ThreadListResponse");
-    }
-
-    /// #6756: the `GET /api/v2/threads` query contract keeps the sort,
-    /// order_by, collection and browse values constrained in the published
-    /// schema, so the frontend alias cannot widen them to `string`.
-    #[test]
-    fn threads_collection_query_params_publish_their_enum_values() {
-        let document =
-            serde_json::to_value(crate::openapi::canonical_openapi()).expect("canonical OpenAPI");
-        let operation = &document["paths"]["/api/v2/threads"]["get"];
-        let params = operation["parameters"].as_array().expect("query parameters");
-        let param = |name: &str| {
-            params
-                .iter()
-                .find(|param| param["name"] == name)
-                .unwrap_or_else(|| panic!("missing query parameter {name}"))
-        };
-        assert_eq!(
-            param("sort")["schema"]["$ref"],
-            json!("#/components/schemas/ThreadSortParam")
-        );
-        assert_eq!(
-            param("order_by")["schema"]["$ref"],
-            json!("#/components/schemas/ThreadSortParam")
-        );
-        assert_eq!(
-            param("collection")["schema"]["$ref"],
-            json!("#/components/schemas/ThreadCollectionParam")
-        );
-        assert_eq!(
-            param("browse")["schema"]["$ref"],
-            json!("#/components/schemas/ThreadBrowseParam")
-        );
-        let schemas = &document["components"]["schemas"];
-        assert_eq!(
-            schemas["ThreadSortParam"]["enum"],
-            json!(["position", "title", "created"])
-        );
-        assert_eq!(
-            schemas["ThreadCollectionParam"]["enum"],
-            json!(["active", "completed", "excluded", "stale"])
-        );
-        assert_eq!(
-            schemas["ThreadBrowseParam"]["enum"],
-            json!(["all", "unmapped", "missing_cover", "upcoming"])
-        );
     }
 
     #[test]
