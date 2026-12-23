@@ -90,22 +90,29 @@ async fn scheduled_run_writes_one_row_and_status_reports_the_latest_run() {
     let connection = crate::db::checkout(&state).await.expect("row connection");
     let rows = connection
         .query(
-            "SELECT status, success, users_total, users_processed, failed_sources, failures::text \
+            "SELECT id, status, success, users_total, users_processed, failed_sources \
              FROM release_sync_runs ORDER BY id",
             &[],
         )
         .await
         .expect("run rows");
     assert_eq!(rows.len(), 1, "one cron invocation writes one row");
-    assert_eq!(rows[0].get::<_, String>(0), "completed");
-    assert!(!rows[0].get::<_, bool>(1));
-    assert_eq!(rows[0].get::<_, i32>(2), 1);
+    let run_id: i64 = rows[0].get(0);
+    assert_eq!(rows[0].get::<_, String>(1), "completed");
+    assert!(!rows[0].get::<_, bool>(2));
     assert_eq!(rows[0].get::<_, i32>(3), 1);
-    assert_eq!(rows[0].get::<_, i64>(4), 1);
-    let failures: Value =
-        serde_json::from_str(&rows[0].get::<_, String>(5)).expect("stored failures json");
-    assert_eq!(failures.as_array().expect("failures array").len(), 1);
-    assert_eq!(failures[0]["source_id"], RUN_SOURCE_ID);
+    assert_eq!(rows[0].get::<_, i32>(4), 1);
+    assert_eq!(rows[0].get::<_, i64>(5), 1);
+    let failure_rows = connection
+        .query(
+            "SELECT source_id FROM release_sync_run_failures \
+             WHERE run_id = $1 AND kind = 'source' ORDER BY ordinal",
+            &[&run_id],
+        )
+        .await
+        .expect("typed failure rows");
+    assert_eq!(failure_rows.len(), 1);
+    assert_eq!(failure_rows[0].get::<_, i32>(0), RUN_SOURCE_ID);
     drop(connection);
 
     let Json(status) = get_sync_status(
@@ -223,7 +230,7 @@ async fn already_running_invocation_is_recorded_and_stays_2xx() {
 }
 
 #[tokio::test]
-async fn persist_run_dual_writes_typed_failures_and_reads_them_back_in_order() {
+async fn persist_run_writes_typed_failures_and_reads_them_back_in_order() {
     let _guard = DB_LOCK.lock().await;
     let state = test_state().await;
     crate::test_support::reset(&state).await;
@@ -258,30 +265,10 @@ async fn persist_run_dual_writes_typed_failures_and_reads_them_back_in_order() {
 
     let connection = crate::db::checkout(&state).await.expect("row connection");
     let run = connection
-        .query_one(
-            "SELECT id, failures::text, user_failures::text FROM release_sync_runs",
-            &[],
-        )
+        .query_one("SELECT id FROM release_sync_runs", &[])
         .await
         .expect("run row");
     let run_id: i64 = run.get(0);
-    let legacy_failures: Value =
-        serde_json::from_str(&run.get::<_, String>(1)).expect("legacy failures json");
-    let legacy_user_failures: Value =
-        serde_json::from_str(&run.get::<_, String>(2)).expect("legacy user failures json");
-    assert_eq!(
-        legacy_failures.as_array().expect("failures array").len(),
-        2,
-        "the old JSON column is still written"
-    );
-    assert_eq!(
-        legacy_user_failures
-            .as_array()
-            .expect("user failures array")
-            .len(),
-        1,
-        "the old user JSON column is still written"
-    );
 
     let typed = connection
         .query(
