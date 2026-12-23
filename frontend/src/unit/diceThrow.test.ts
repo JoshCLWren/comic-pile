@@ -82,6 +82,22 @@ describe('a rolled die (#7522)', () => {
     }
   })
 
+  it('flips a coin over at least four times before it comes down', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const { motion } = throwDie(2, seed, 1 + (seed % 2))
+      let turned = 0
+      let last = motion.sample(motion.releasedAt)
+      for (let at = motion.releasedAt + 4; at < motion.stopsAt; at += 4) {
+        const next = motion.sample(at)
+        if (next.position.z < -TABLE_DEPTH + 1) break
+        turned += quaternionAngleBetween(last.rotation, next.rotation)
+        last = next
+      }
+      expect(turned / Math.PI, `seed ${seed}: turns from one side to the other`).toBeGreaterThan(4)
+      expect(motion.landedOnFace, `seed ${seed}`).toBe(true)
+    }
+  })
+
   it('is not touched in the air: between hits only gravity changes its speed', () => {
     const { motion } = throwDie(6, 21, 4)
     let checked = 0
@@ -137,7 +153,7 @@ describe('a rolled die (#7522)', () => {
     const { solid } = die(sides)
     const numbers = THROW_NUMBERS[sides]
     expect(numbers.length).toBeGreaterThan(30)
-    expect(numbers.filter((number) => !isShowThrow(number, solid))).toEqual([])
+    expect(numbers.filter((number) => !isShowThrow(number, solid, sides))).toEqual([])
   })
 
   it('differs from tap to tap', () => {

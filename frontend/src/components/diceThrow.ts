@@ -40,7 +40,7 @@ const AIMS_PER_FRAME = 5
 const CROOKED = 0.26
 /** Share of the roll after which the die must still have an edge to tip over. */
 const LATE = 0.62
-const MAX_ROLL_STEPS = Math.ceil(1.7 / ROLL_STEP_S)
+const MAX_ROLL_STEPS = Math.ceil(1.9 / ROLL_STEP_S)
 
 const HAND_DISTANCE = 7
 /** Straight above the table; the idle die is `HAND_DISTANCE` in front of the camera. */
@@ -172,9 +172,20 @@ function faceHeight(rotation: Quaternion, shown: Quaternion): number {
   return rotateVector(rotation, rotateVector(quaternionConjugate(shown), { x: 0, y: 0, z: 1 })).z
 }
 
+/** A coin is flipped, not rolled: up, and over and over before it comes down. */
+function tossOf(random: Random): RollBody {
+  return {
+    position: { ...HAND },
+    velocity: { x: 0, y: between(random, 2.5, 6), z: between(random, 27, 32) },
+    rotation: quaternionNormalize({ x: random() - 0.5, y: random() - 0.5, z: random() - 0.5, w: random() - 0.5 }),
+    spin: { x: -between(random, 48, 60), y: between(random, -2, 2), z: between(random, -2, 2) },
+  }
+}
+
 /** One way to let the die go; the same number always gives the same throw. */
-export function releaseOf(number: number): RollBody {
+export function releaseOf(number: number, sides: number): RollBody {
   const random = randomFrom(number)
+  if (sides === 2) return tossOf(random)
   const speed = between(random, 4, 12)
   const top = between(random, 9, 20)
   return {
@@ -194,9 +205,9 @@ function knownThrows(sides: number): readonly number[] {
 }
 
 /** Whether this throw of this die is one worth showing. */
-export function isShowThrow(number: number, solid: RollSolid): boolean {
-  const plan = roll(releaseOf(number), solid)
-  return plan !== null && isCleanRoll(plan) && tipsLate(plan)
+export function isShowThrow(number: number, solid: RollSolid, sides: number): boolean {
+  const plan = roll(releaseOf(number, sides), solid)
+  return plan !== null && isCleanRoll(plan, sides) && (sides === 2 || tipsLate(plan))
 }
 
 /**
@@ -212,10 +223,12 @@ export class ThrowPlans {
   readonly solid: RollSolid
   private readonly known: readonly number[]
   private readonly first: number
+  private readonly sides: number
 
   constructor(solid: RollSolid, sides: number, seed: number) {
     this.solid = solid
     this.first = seed >>> 0
+    this.sides = sides
     // Another order for every tap, so the rolls keep changing.
     const random = randomFrom(seed)
     this.known = knownThrows(sides).map((number) => ({ number, at: random() }))
@@ -223,15 +236,15 @@ export class ThrowPlans {
   }
 
   work(count: number): void {
-    const { known, first } = this
+    const { known, first, sides } = this
     for (let done = 0; done < count; done += 1) {
       const number = this.tries < known.length ? known[this.tries] : first + this.tries
       this.tries += 1
-      const plan = roll(releaseOf(number), this.solid)
+      const plan = roll(releaseOf(number, sides), this.solid)
       if (!plan) continue
       this.spare ??= plan
-      if (!isCleanRoll(plan)) continue
-      if (tipsLate(plan)) this.good.push(plan)
+      if (!isCleanRoll(plan, sides)) continue
+      if (sides === 2 || tipsLate(plan)) this.good.push(plan)
       else if (this.plain.length < 48) this.plain.push(plan)
     }
   }
@@ -383,7 +396,8 @@ export class DieThrow {
           const outside = frames.some((frame, at) => {
             if (at % 6 !== 0) return false
             const { x, y } = place(frame)
-            return !isInView({ x, y, z: frame.position.z }, AT_TABLE, table)
+            // A tossed coin may pass the top edge for a moment.
+            return !isInView({ x, y, z: frame.position.z }, AT_TABLE, table, faces.size === 2 ? 0.1 : 0.8)
           })
           if (outside) continue
           choices.push({
@@ -402,7 +416,7 @@ export class DieThrow {
     for (const { release } of choices.slice(0, 12)) {
       // The die that is really thrown is followed again; only what it does counts.
       const real = roll(release, solid)
-      if (!real || !isCleanRoll(real)) continue
+      if (!real || !isCleanRoll(real, faces.size)) continue
       const stopped = real.frames[real.frames.length - 1].rotation
       if (faceHeight(stopped, shown) >= lowest && quaternionAngleBetween(stopped, wanted) < lean + slack + 0.1) return real
     }
@@ -431,13 +445,14 @@ export class DieThrow {
  * Three clear bounces, each smaller than the last, onward across the table
  * without turning back, and a stop in good time.
  */
-function isCleanRoll({ hops, frames }: Roll): boolean {
+function isCleanRoll({ hops, frames }: Roll, sides: number): boolean {
   const seconds = (frames.length - 1) * ROLL_STEP_S
   const [from, to] = [frames[0].position, frames[frames.length - 1].position]
   const ground = Math.hypot(to.x - from.x, to.y - from.y)
   const good = hops.length >= 3 && hops[0] > 0.7 && hops[0] < 2 && hops[1] > 0.25 && hops[1] < hops[0] * 0.7 && hops[2] > 0.06
     && hops.every((hop, index) => index === 0 || hop < hops[index - 1] * 1.05)
-    && seconds > 0.85 && seconds < 1.45 && ground > 2 && ground < 3.3
+    // A coin spends longer in the air and lands closer.
+    && seconds > 0.85 && (sides === 2 ? seconds < 1.65 && ground > 1 : seconds < 1.45 && ground > 2) && ground < 3.3
   if (!good) return false
   const [x, y] = [(to.x - from.x) / ground, (to.y - from.y) / ground]
   let farthest = 0

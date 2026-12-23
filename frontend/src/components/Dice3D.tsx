@@ -312,9 +312,8 @@ export default function Dice3D({
     // Read the current descriptors through a ref: this effect is keyed on their
     // serialized content, so an equal-but-fresh array never rebuilds the mesh.
     const currentFaceArt = faceArtRef.current
-    const atlasInfo = currentFaceArt === null
-      ? createTextureAtlas(sides, resolvedConfig, hero)
-      : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt, hero);
+    const comicAtlas = currentFaceArt === null ? null : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt, hero);
+    const atlasInfo = comicAtlas ?? createTextureAtlas(sides, resolvedConfig, hero);
     const { geometry } = atlasInfo
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
@@ -330,7 +329,9 @@ export default function Dice3D({
     if (artLayer && currentFaceArt !== null) {
       artLayer.setWinningFace(sides === 2 ? (valueRef.current === 2 ? 2 : 1) : valueRef.current)
       void artLayer
-        .setFaces(faceFramesRef.current, resolveDiceFaceArt(currentFaceArt, sides), sides)
+        .setFaces(faceFramesRef.current, resolveDiceFaceArt(currentFaceArt, sides), sides, (face) => {
+          if (artGenerationRef.current === artGeneration) comicAtlas?.coverFace(face)
+        })
         .then(() => {
           if (artGenerationRef.current === artGeneration) setArtReady(true)
         })

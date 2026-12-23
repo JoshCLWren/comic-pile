@@ -43,11 +43,7 @@ export interface DiceArtCameraSource {
 interface ArtFace {
   frame: FaceFrame
   image: HTMLImageElement
-  seam: HTMLDivElement
   artBox: FaceBox
-  seamBox: FaceBox
-  lastSeamTransform: string
-  seamVisible: boolean
   lastTransform: string
   lastBrightness: string
   visible: boolean
@@ -100,6 +96,8 @@ export class DiceArtLayer {
     frames: ReadonlyMap<number, FaceFrame>,
     art: readonly ResolvedDiceFaceArt[],
     sides: number,
+    /** The cover of this face is on screen; the numeral beneath it can go. */
+    onCovered?: (face: number) => void,
   ): Promise<void> {
     this.clear()
     this.winnerOnly = sides >= WINNER_ONLY_MIN_SIDES
@@ -113,14 +111,6 @@ export class DiceArtLayer {
       const heroSrc = coverUrlForDisplay(entry.coverUrl, 'hero')
       if (heroSrc === null || !isSafeCoverUrl(heroSrc)) continue
       const artBox = getFaceBox(frame, SEAM_INSET, this.sheet)
-      const seamBox = getFaceBox(frame, 1, this.sheet)
-      const seam = document.createElement('div')
-      seam.dataset.dieSeam = String(entry.face)
-      seam.style.cssText = [
-        'position:absolute', 'left:0', 'top:0', `width:${seamBox.width}px`, `height:${seamBox.height}px`,
-        'transform-origin:0 0', 'pointer-events:none', 'visibility:hidden',
-        'background:var(--die-edge, #161c24)', `clip-path:${seamBox.clip}`,
-      ].join(';')
       const image = document.createElement('img')
       image.alt = ''
       image.draggable = false
@@ -141,6 +131,7 @@ export class DiceArtLayer {
       settled.push(new Promise<void>((resolve) => {
         image.addEventListener('load', () => {
           image.dataset.state = 'loaded'
+          onCovered?.(entry.face)
           // Record the exact loaded variant so the Rate handoff can reuse it.
           // A remount still follows the browser's normal HTTP cache behavior.
           rememberLoadedCoverImage(image.currentSrc || requestedSrc, image)
@@ -155,15 +146,13 @@ export class DiceArtLayer {
           // Both bounded variants failed; leave the numeral under this face.
           image.dataset.state = 'error'
           image.remove()
-          seam.remove()
           this.faces = this.faces.filter((face) => face.image !== image)
           resolve()
         })
       }))
       image.src = requestedSrc
-      this.root.append(seam, image)
-      this.faces.push({ frame, image, seam, artBox, seamBox, lastTransform: '', lastSeamTransform: '',
-        lastBrightness: '', visible: false, seamVisible: false })
+      this.root.append(image)
+      this.faces.push({ frame, image, artBox, lastTransform: '', lastBrightness: '', visible: false })
     }
     return Promise.all(settled).then(() => undefined)
   }
@@ -193,36 +182,25 @@ export class DiceArtLayer {
     for (const face of this.faces) {
       const shown = !this.winnerOnly || (!this.hidden && face.frame.face === this.winningFace)
       const facing = shown ? faceFacing(face.frame, modelView) : -1
-      // A front-facing sliver is still part of the physical die; keep its art and seam
+      // A front-facing sliver is still part of the physical die; keep its art
       // until the same geometric facing test that culls the mesh turns it away.
       const matrix = facing > 0
         ? planeMatrix(clipMatrix, face.frame, face.artBox, width, height, this.sheet) : null
-      const seamMatrix = matrix
-        ? planeMatrix(clipMatrix, face.frame, face.seamBox, width, height, this.sheet) : null
       const style = face.image.style
-      if (!matrix || !seamMatrix) {
+      if (!matrix) {
         if (face.visible) style.visibility = 'hidden'
-        if (face.seamVisible) face.seam.style.visibility = 'hidden'
         face.visible = false
-        face.seamVisible = false
         continue
       }
       if (matrix !== face.lastTransform) {
         style.transform = matrix
         face.lastTransform = matrix
       }
-      if (seamMatrix !== face.lastSeamTransform) {
-        face.seam.style.transform = seamMatrix
-        face.lastSeamTransform = seamMatrix
-      }
       const brightness = `brightness(${(0.55 + 0.45 * Math.min(1, facing)).toFixed(2)})`
       if (brightness !== face.lastBrightness) {
         style.filter = brightness
         face.lastBrightness = brightness
       }
-      const seamVisible = face.image.dataset.state === 'loaded'
-      if (seamVisible !== face.seamVisible) face.seam.style.visibility = seamVisible ? 'visible' : 'hidden'
-      face.seamVisible = seamVisible
       if (!face.visible) style.visibility = 'visible'
       face.visible = true
     }
