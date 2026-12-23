@@ -1,23 +1,30 @@
 import type { Page, Request as PlaywrightRequest } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { gateRollOffers } from './gatedRollOffers'
 import { openRollPage } from './rollStageFixtures'
 
 const POOL = '/api/v2/roll/eligible-issue-ids'
-const DELAY_MS = 2000
 const offers = [
   { threadId: 1, issueId: 10, title: 'Daredevil', issueNumber: '174', result: 1 },
   { threadId: 2, issueId: 20, title: 'Void Rivals', issueNumber: '3', result: 2 },
 ]
 
-/** Sample the visible result at request start and retain every action's marks. */
+declare global {
+  interface Window {
+    __poolReadSamples7492: Array<{ action: number; title: string }>
+  }
+}
+
+/** Keep the probe independent of the mocked browser performance clock. */
 async function instrumentPoolReads(page: Page): Promise<void> {
   await page.addInitScript((path) => {
+    const samples: Window['__poolReadSamples7492'] = []
+    window.__poolReadSamples7492 = samples
     let action = 0
     document.addEventListener('click', ({ target }) => {
       if (!(target instanceof Element) ||
         !target.closest('[data-testid="main-die-3d"], [data-testid="reroll-offer"]')) return
       action += 1
-      performance.mark(`pool-gesture:${action}`)
     }, { capture: true })
 
     const sample = (url: string, method: string) => {
@@ -27,7 +34,7 @@ async function instrumentPoolReads(page: Page): Promise<void> {
       )
       const visible = Array.from(headings).find((heading) => heading.getClientRects().length > 0 &&
         !heading.closest('[hidden], [inert]') && getComputedStyle(heading).visibility === 'visible')
-      performance.mark(`pool-read:${action}`, { detail: visible?.textContent ?? null })
+      samples.push({ action, title: visible?.textContent ?? '' })
     }
     const fetch = window.fetch.bind(window)
     window.fetch = (input, init) => {
@@ -69,8 +76,7 @@ function trackPoolReads(page: Page): Set<PlaywrightRequest> {
 
 async function poolReadsByAction(page: Page, action: number): Promise<string[]> {
   return page.evaluate((current) =>
-    performance.getEntriesByName(`pool-read:${current}`)
-      .map((entry) => entry instanceof PerformanceMark ? String(entry.detail ?? '') : ''),
+    window.__poolReadSamples7492.filter(sample => sample.action === current).map(sample => sample.title),
   action)
 }
 
@@ -81,21 +87,16 @@ function expectPoolReadBudget(observed: string[], title: string): void {
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test(`#7492 the roll and reroll reveal before any pool read at ${viewport.width}px`, async ({ page }) => {
+    await page.clock.install()
     await instrumentPoolReads(page)
     const pending = trackPoolReads(page)
-    let offerCount = 0
-    await page.route('**/api/v2/roll/offer', async (route) => {
-      if (route.request().method() === 'POST') {
-        offerCount += 1
-        await new Promise<void>((resolve) => setTimeout(resolve, DELAY_MS))
-      }
-      await route.fallback()
-    })
     await openRollPage(page, viewport, { value: 6 }, { offers })
+    // Register after the fixture so its wildcard route cannot answer the POST first.
+    const offerGates = await gateRollOffers(page, offers.length)
     const die = page.getByTestId('main-die-3d')
     await expect(die).toBeEnabled()
     // A real initial read proves the probe, without forcing a read after either offer.
-    expect(await poolReadsByAction(page, 0)).not.toHaveLength(0)
+    await expect.poll(() => poolReadsByAction(page, 0)).not.toHaveLength(0)
     await settlePoolReads(page, pending)
 
     let poolGate: Promise<void> = Promise.resolve()
@@ -109,17 +110,18 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       poolGate = new Promise<void>((resolve) => { release = resolve })
       try {
         await (index === 0 ? die : result.getByTestId('reroll-offer')).click()
+        await offerGates[index].requested
+        await page.clock.runFor(2000)
+        await expect(result).toBeHidden()
+        expect(await poolReadsByAction(page, index + 1)).toEqual([])
+        offerGates[index].release()
         const heading = result.getByTestId('comic-header-title').first()
         await expect(heading).toBeVisible({ timeout: 15000 })
         await expect(heading).toContainText(offer.title, { timeout: 15000 })
         // Still holding every eligibility response: the new result is usable without any of them.
         await expect(page.getByTestId('read-offer')).toBeEnabled()
-        expect(offerCount).toBe(index + 1)
-        const elapsed = await page.evaluate((action) =>
-          performance.measure(`pool-reveal:${action}`, `pool-gesture:${action}`).duration,
-        index + 1)
-        expect(elapsed).toBeGreaterThanOrEqual(DELAY_MS)
       } finally {
+        offerGates[index].release()
         release()
       }
       await settlePoolReads(page, pending)
