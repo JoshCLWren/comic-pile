@@ -63,8 +63,7 @@ interface UseQueueModalsResult {
   setEditForm: (next: QueueFormState) => void
   setReactivateThreadId: (next: string) => void
   setIssuesToAdd: (next: number) => void
-  /** Opens the typed form; a title carries over from the ComicVine search fallback. */
-  showCreateModal: (initialTitle?: string) => void
+  showCreateModal: () => void
   closeCreateModal: () => void
   showEditModal: (thread: ThreadListItem) => void
   closeEditModal: () => void
@@ -157,14 +156,15 @@ export function useQueueModals(params: QueueModalsParams, deps: UseQueueModalsDe
     navigate(location.pathname, { replace: true, state: {} })
   }, [location.pathname, navigate])
 
-  const showCreateModal = useCallback((initialTitle?: string) => {
-    const open = (title: string | undefined) => {
-      setCreateForm(title ? { ...DEFAULT_CREATE_STATE, title } : DEFAULT_CREATE_STATE)
+  const showCreateModal = useCallback(() => {
+    setCreateForm(DEFAULT_CREATE_STATE)
+    setCreateError(null)
+    setOpenModal('create')
+    setRestoreAction(() => {
+      setCreateForm(DEFAULT_CREATE_STATE)
       setCreateError(null)
       setOpenModal('create')
-    }
-    open(initialTitle)
-    setRestoreAction(() => open(initialTitle))
+    })
   }, [setRestoreAction])
 
   const closeCreateModal = useCallback(() => {
@@ -295,8 +295,8 @@ export function useQueueModals(params: QueueModalsParams, deps: UseQueueModalsDe
       clearQueueModalState()
       return
     }
-    if (location.state?.openAddSeries && openModal !== 'addSeriesComicVine') {
-      showAddSeriesComicVineModal()
+    if (location.state?.openCreate && openModal !== 'create') {
+      showCreateModal()
       clearQueueModalState()
     }
   }, [
@@ -304,7 +304,7 @@ export function useQueueModals(params: QueueModalsParams, deps: UseQueueModalsDe
     editingThread?.id,
     location.state,
     openModal,
-    showAddSeriesComicVineModal,
+    showCreateModal,
     showEditModal,
     threads,
   ])
