@@ -1731,7 +1731,7 @@ mod tests {
     #[test]
     fn threads_collection_query_params_publish_their_enum_values() {
         let document =
-            serde_json::to_value(contract_routes().into_openapi()).expect("threads OpenAPI");
+            serde_json::to_value(crate::openapi::canonical_openapi()).expect("canonical OpenAPI");
         let operation = &document["paths"]["/api/v2/threads"]["get"];
         let params = operation["parameters"].as_array().expect("query parameters");
         let param = |name: &str| {
