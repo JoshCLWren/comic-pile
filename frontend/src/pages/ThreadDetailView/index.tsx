@@ -314,7 +314,6 @@ export default function ThreadDetailView() {
         title={thread.title}
         status={thread.status}
         coverImageUrl={heroCoverImageUrl}
-        comicVineIssueId={cardsByIssue.get(nextBoundaryIssueId ?? -1)?.comicvine_issue_id ?? null}
         lastRating={thread.last_rating ?? null}
         readCount={progress.status === 'known' ? progress.readCount : null}
         totalIssues={progress.status === 'known' ? progress.totalIssues : null}

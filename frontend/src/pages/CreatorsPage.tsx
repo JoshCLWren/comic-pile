@@ -162,7 +162,8 @@ export default function CreatorsPage() {
 
               {ratingsPartial && (
                 <p className="mt-1 text-xs" style={{ color: 'var(--theme-text-muted)' }} role="note">
-                  This list is incomplete because some rated issues are still missing creator info. The real counts may be higher.
+                  Partial list: some rated issues are still missing creator metadata. Counts shown are lower
+                  bounds, not exhaustive totals.
                 </p>
               )}
 

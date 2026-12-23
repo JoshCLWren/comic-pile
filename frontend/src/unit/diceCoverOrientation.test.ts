@@ -19,8 +19,7 @@ describe.each([2, 4, 6, 8, 10, 12, 20] as const)('d%i exterior cover registratio
       const [a, b, c] = [0, 1, 2].map(j => indices?.getX(i + j) ?? i + j)
       const det = (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a))
         - (uv.getX(c) - uv.getX(a)) * (uv.getY(b) - uv.getY(a))
-      // The unpainted coin rim and the points of the bar sample one UV.
-      if ((sides === 2 || sides === 4) && det === 0) continue
+      if (sides === 2 && det === 0) continue // The unpainted coin rim samples one UV.
       const point = (index: number) => new Vector3().fromBufferAttribute(positions, index)
       const pa = point(a)
       const outward = point(b).sub(pa).cross(point(c).sub(pa)).dot(pa)
