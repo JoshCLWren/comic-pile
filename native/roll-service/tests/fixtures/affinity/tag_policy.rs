@@ -65,7 +65,7 @@ async fn tag_policy_dedupes_proven_identities_and_excludes_administrative() {
             json!({
                 "creator_credits": [credit(100, "Writer One", "writer")],
                 "characters": [{"id": 9001, "name": "Wolverine"}],
-                "character_credits": [{"id": 9001, "name": "Wolverine"}],
+                "character_credits": [{"id": 9001, "name": "Logan"}],
             }),
         )
         .await;
@@ -80,7 +80,7 @@ async fn tag_policy_dedupes_proven_identities_and_excludes_administrative() {
         json!({
             "creator_credits": [credit(100, "Writer One", "writer")],
             "characters": [{"id": 9001, "name": "Wolverine"}],
-            "raw_provider_payload": {"character_credits": [{"id": 9001, "name": "Wolverine"}]},
+            "raw_provider_payload": {"character_credits": [{"id": 9001, "name": "Logan"}]},
         }),
     )
     .await;
