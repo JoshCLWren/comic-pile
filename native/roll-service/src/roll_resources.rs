@@ -185,7 +185,7 @@ struct EligiblePayload {
     auth: Option<FoldedAuthRow>,
     /// Owner resolved by the folded auth; scopes the Deep Cut history read.
     user_id: Option<i32>,
-    snapshot: option_inputs::compact::CompactSnapshot,
+    snapshot: option_inputs::SnapshotRows,
     die_after: Option<i32>,
     /// The pool version and release date read with the same snapshot.
     pool_version: Option<i64>,
@@ -254,15 +254,17 @@ fn die_statement() -> &'static str {
 
 /// One statement: the folded authentication, the Reading List snapshot and the die.
 ///
-/// The compact snapshot (#7785) returns only what decides the pool. It feeds
-/// the same assembly and evaluator as the offer's full snapshot, and the
-/// equivalence tests in `option_inputs::compact` hold the two together.
+/// The snapshot CTEs and their projection are the same owner-scoped
+/// constraints the pre-authenticated loader uses; only the owner source
+/// differs, so the eligible identifiers can never diverge from the offer's
+/// eligibility for the same reader.
 fn eligible_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
         format!(
-            "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{LATEST_DIE_CTE}\n{ELIGIBLE}",
-            SNAPSHOT_CTES = option_inputs::compact::compact_snapshot_ctes(),
+            "WITH {FOLDED_AUTH_CTES},\n{SNAPSHOT_CTES},\n{SNAPSHOT_PROJECTION},\n{LATEST_DIE_CTE}\n{ELIGIBLE}",
+            SNAPSHOT_CTES = crate::reading_snapshot_sql::snapshot_ctes(),
+            SNAPSHOT_PROJECTION = crate::reading_snapshot_sql::snapshot_projection(),
             ELIGIBLE = ELIGIBLE_SELECT
                 .replace("{POOL_VERSION_SQL}", pool_version::POOL_VERSION_SQL)
                 .replace("{AS_OF_SQL}", pool_version::AS_OF_SQL),
@@ -511,7 +513,7 @@ pub async fn eligible_issue_ids(
         return Err(invalid_projection());
     };
     let etag = pool_version::etag(version, as_of, &snoozed);
-    let inputs = option_inputs::compact::assemble_compact(payload.snapshot)?;
+    let inputs = option_inputs::assemble_snapshot(payload.snapshot)?;
     let selection = select_pool(inputs, payload.die_after, &snoozed)?;
     // Deep Cut (#6790) and Finish Him! (#6795) rank the same bounded pool the
     // offer will rank: each is one owner-scoped statement over at most `die`
