@@ -156,15 +156,6 @@ pub(crate) fn extract_credits(
     raw_provider: Option<&str>,
     purpose: CreditPurpose,
 ) -> Vec<CreatorCredit> {
-    for source in [canonical, legacy, raw_provider] {
-        let mut parsed = extract_credit_source(source);
-        if matches!(purpose, CreditPurpose::Affinity) {
-            parsed.retain(|credit| !credit.roles.is_empty());
-        }
-        if !parsed.is_empty() {
-            return parsed;
-        }
-    }
     vec![]
 }
 
