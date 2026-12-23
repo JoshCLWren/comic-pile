@@ -582,21 +582,26 @@ async fn insert_rating_snapshot(
     if !blocked_changes.is_empty() {
         states.insert("_blocked_changes".into(), Value::Object(blocked_changes));
     }
-    // The only session-shaped field the undo service consumes from a rating
-    // delta is the restored die step; it is event-derived (captured by the
-    // caller), never read from a session row.
+    // The only session-shaped field undo consumes from a rating delta is the
+    // restored die step: event-derived by the caller, never a session row.
     let session_state = json!({"current_die": snapshot.pre_die});
     // #3230: undo evidence is keyed by the rating event and its owner, never
     // by a session. It expires 90 days after creation
-    // (U1797230178__event_keyed_undo_evidence); expiration is
-    // evaluated by readers, with no archive or background job.
+    // (U1797230178__event_keyed_undo_evidence); readers evaluate expiration.
+    let snapshot_id: i32 = tx
+        .query_one(
+            "INSERT INTO snapshots
+         (user_id,event_id,created_at,expires_at,description,snapshot_kind,schema_version)
+         VALUES ($1,$2,NOW(),NOW() + interval '90 days','After rating','delta',2) RETURNING id",
+            &[&user.id(), &snapshot.event_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0);
     tx.execute(
-        "INSERT INTO snapshots
-         (user_id,event_id,thread_states,session_state,created_at,expires_at,description,snapshot_kind,schema_version)
-         VALUES ($1,$2,$3::text::json,$4::text::json,NOW(),NOW() + interval '90 days','After rating','delta',2)",
+        "SELECT public.snapshot_state_copy($1, $2::text::json, $3::text::json)",
         &[
-            &user.id(),
-            &snapshot.event_id,
+            &snapshot_id,
             &Value::Object(states).to_string(),
             &session_state.to_string(),
         ],
@@ -865,7 +870,8 @@ pub(crate) async fn persist(
                 idempotency_key: &request.idempotency_key,
             };
             let (stepped, offered_by, dice_event_id) =
-                apply_roll_offer_effects(tx, user, &effects, placement_is_manual, &mut placement).await?;
+                apply_roll_offer_effects(tx, user, &effects, placement_is_manual, &mut placement)
+                    .await?;
             die_after = Some(stepped);
             source_roll_event_id = offered_by;
             rating_dice_event_id = Some(dice_event_id);
@@ -1554,8 +1560,8 @@ mod tests {
         // the dependent series.
         let blocked_snapshot = first
             .query_one(
-                "SELECT thread_states::text, session_state::text FROM snapshots
-                 WHERE user_id=1 ORDER BY id DESC LIMIT 1",
+                "SELECT public.snapshot_thread_states_json(id)::text, public.snapshot_session_state_json(id)::text
+                 FROM snapshots WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                 &[],
             )
             .await
@@ -1811,7 +1817,7 @@ mod tests {
         // consumes, so the Roll "Undo rating" action still restores this state.
         let snapshot = client
             .query_one(
-                "SELECT thread_states::text, session_state::text, description,
+                "SELECT public.snapshot_thread_states_json(id)::text, public.snapshot_session_state_json(id)::text, description,
                         snapshot_kind, schema_version, event_id
                  FROM snapshots WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                 &[],
@@ -1827,11 +1833,11 @@ mod tests {
         assert_eq!(states["10"]["issues_remaining"], 2);
         assert_eq!(states["10"]["next_unread_issue_id"], 101);
         assert_eq!(states["10"]["issue_changes"][0]["status"], "unread");
-        let session_state: Value = serde_json::from_str(&snapshot.get::<_, String>(1)).unwrap();
-        assert_eq!(session_state["current_die"], 8);
+        let session_doc: Value = serde_json::from_str(&snapshot.get::<_, String>(1)).unwrap();
+        assert_eq!(session_doc["current_die"], 8);
         // #3230: the delta captures no session pre-state; the restored die is
         // the only session-shaped field the undo service consumes.
-        assert_eq!(session_state.get("pending_issue_id"), None);
+        assert_eq!(session_doc.get("pending_issue_id"), None);
 
         // An identical retry replays the original receipt and never steps the
         // ladder or the queue twice.
@@ -1997,7 +2003,7 @@ mod tests {
         let states: Value = serde_json::from_str(
             &client
                 .query_one(
-                    "SELECT thread_states::text FROM snapshots
+                    "SELECT public.snapshot_thread_states_json(id)::text FROM snapshots
                      WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                     &[],
                 )

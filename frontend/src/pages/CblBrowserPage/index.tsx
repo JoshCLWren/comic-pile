@@ -292,7 +292,7 @@ export default function CblBrowserPage() {
 
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
-      {!discover && <><h1 id="cbl-browser-heading" className="text-2xl font-black">CBL Sources</h1><SharedDefinitions /></>}
+      {!discover && <><h1 id="cbl-browser-heading" className="cover-wall-backing w-fit text-2xl font-black">CBL Sources</h1><SharedDefinitions /></>}
       {discover && <h2 id="cbl-browser-heading" className="sr-only">Reading list discovery</h2>}
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">

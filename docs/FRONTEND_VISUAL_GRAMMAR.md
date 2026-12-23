@@ -216,6 +216,12 @@ Pages live inside the shared application shell. Prefer consistent gutters and a 
 
 The fixed navigation and safe-area padding are shell responsibilities. Feature pages should not independently guess navigation heights.
 
+### Shared cover wall
+
+Every signed-in view renders exactly one decorative comic-cover wall from the shared application shell (`app-cover-wall`), at the lowest layer behind all page content. Pages never mount their own ambient cover wall: the shell owns it so it stays mounted across navigation and the reader's cover pool is requested once and cached for every route. The wall is pointer-inert and hidden from assistive technology, and it never sits above navigation, menus, dialogs or toasts.
+
+Page roots must stay transparent (or use a bounded translucent surface) so the wall remains visible; a full-page opaque background is a defect. The shared wall paints one even wash at about 25% cover strength with no radial fade, so the art reads the same at the centre and the edges. Text that sits directly on the wall (page titles, subtitles, empty states, toolbars) reuses the single `.cover-wall-backing` class instead of restating a page colour on every page; cards and panels are already opaque. Foreground text and controls keep WCAG AA contrast over the art, in Light and Dark, not by assuming the art is dark. Reduced motion stops the wall's rotation, and the shared pause control freezes it without unmounting. Covers are rendered as supplied by their provider; no server-side image processing is introduced for the wall.
+
 ### Modal/dialog surfaces
 
 Use the shared `Modal` behavior for modal interactions unless a distinct interaction model is required. Its current behavior establishes the contract: portal layering, focus trapping/restoration, Escape/backdrop ownership for the topmost dialog, root scroll locking, mobile bottom-sheet presentation, desktop centered presentation, safe-area accommodation, and viewport-bounded scrolling.
