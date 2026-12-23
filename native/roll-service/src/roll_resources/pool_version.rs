@@ -92,10 +92,14 @@ pub(super) fn etag(pool_version: i64, as_of: &str, snoozed: &HashSet<i32>) -> St
         .map(i32::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let digest = Sha256::digest(format!(
+    weak_etag(format!(
         "roll-pool-v1|{pool_version}|{as_of}|{snoozed}|{}",
         build_id()
-    ));
+    ))
+}
+
+fn weak_etag(key: String) -> String {
+    let digest = Sha256::digest(key);
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     format!("W/\"{hex}\"")
 }
@@ -217,8 +221,7 @@ pub(crate) async fn library_response<T: serde::Serialize, F: Future<Output = Res
 ) -> Result<Response, ApiError> {
     let (id, version, as_of, boundary) = authenticated_version(state, claims, stale_days).await?;
     let target = uri.path_and_query().map_or(uri.path(), |value| value.as_str());
-    let digest = Sha256::digest(format!("library-v1|{}|{id}|{version}|{as_of}|{}|{target}", build_id(), boundary.as_deref().unwrap_or_default()));
-    let etag = format!("W/\"{digest:x}\"");
+    let etag = weak_etag(format!("library-v1|{}|{id}|{version}|{as_of}|{}|{target}", build_id(), boundary.as_deref().unwrap_or_default()));
     let mut response = if crate::http_cache::matches_validator(headers, &etag) {
         StatusCode::NOT_MODIFIED.into_response()
     } else {
