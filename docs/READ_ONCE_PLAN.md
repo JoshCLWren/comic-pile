@@ -62,8 +62,8 @@ Writes:
 | Thread issues | `thread_issues::display_position`, `migrate_to_issues_simple`, `select_manual_pick` | 1 |
 | Queue reposition | `queue::reposition` | 1 |
 | Dependencies | `dependencies::graph_preflight` | 1 |
-| Reading Lists | `custom_cbl::graph_preflight`, `validate_projection`, `write_guard::delete_list` (2 loads) | 1 to 2 |
-| Reading graph repair | `reading_graph` repair (4 loads) | 4 |
+| Reading Lists | `custom_cbl::graph_preflight`, `validate_projection`, `write_guard::delete_list` | 1 |
+| Reading graph repair | `reading_graph` repair | 1 |
 | Catalog and identity | `write_guard::before_issue_identity_change`, `validate_transition`, `shared_catalog::snapshot`, `catalog_commit::before_overlap_volume_change`, `issue_identity_cbl_reading_graph_preview::load` | 1 |
 | Imports | `comicvine_v2::import_series`, `issue_import::import_issue` | 1 |
 | Release sync | `release_sync::sync_released_issues_for_user_until` | 1 |
