@@ -754,6 +754,59 @@ mod tests {
     }
 
     #[test]
+    fn roll_tag_filter_row_decodes_the_fixed_order_wire_array() {
+        let row: RollTagFilterRow = serde_json::from_value(serde_json::json!([
+            "all",
+            [7, 9],
+            [11]
+        ]))
+        .expect("decode roll tag filter");
+        assert_eq!(row.include_mode, "all");
+        assert_eq!(row.include_tag_ids, vec![7, 9]);
+        assert_eq!(row.exclude_tag_ids, vec![11]);
+    }
+
+    #[test]
+    fn roll_tag_filter_row_fails_closed_on_a_malformed_shape() {
+        // A reader with no stored filter row supplies nothing at all.
+        let absent: Option<RollTagFilterRow> =
+            serde_json::from_value(serde_json::json!(null)).expect("absent filter row");
+        assert!(absent.is_none());
+        // A present row that does not match the fixed shape is a decode
+        // error, never a silent rewrite of the reader's tag filtering.
+        for malformed in [
+            serde_json::json!([123, [], []]),
+            serde_json::json!(["any", ["7"], []]),
+            serde_json::json!(["any", [], [{}]]),
+            serde_json::json!(["any", []]),
+            serde_json::json!(["any", [], [], null]),
+        ] {
+            assert!(
+                serde_json::from_value::<RollTagFilterRow>(malformed.clone()).is_err(),
+                "malformed roll tag filter row decoded: {malformed}"
+            );
+        }
+    }
+
+    #[test]
+    fn issue_row_requires_a_real_issue_number() {
+        let decoded: IssueRow = serde_json::from_value(serde_json::json!([
+            10, 1, 1, "unread", "1", null, null
+        ]))
+        .expect("decode issue row");
+        assert_eq!(decoded.issue_number, "1");
+        for malformed in [
+            serde_json::json!([10, 1, 1, "unread", null, null, null]),
+            serde_json::json!([10, 1, 1, "unread", 1, null, null]),
+        ] {
+            assert!(
+                serde_json::from_value::<IssueRow>(malformed.clone()).is_err(),
+                "issue row without a string issue_number decoded: {malformed}"
+            );
+        }
+    }
+
+    #[test]
     fn numeric_volume_identity_is_exact_and_unbounded() {
         assert_eq!(
             volume_key(" ComicVine ", " 4050-000123 "),

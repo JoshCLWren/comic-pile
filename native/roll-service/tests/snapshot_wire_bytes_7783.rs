@@ -12,6 +12,14 @@
 //! after number is pinned as the budget: any growth of this projection for
 //! this library fails here first.
 //!
+//! `PINNED_WIRE_BYTES` is a regression ceiling, not the plan target. C6's
+//! per-action goal in `docs/READ_ONCE_PLAN.md` (and `READ_ONCE_BYTE_BUDGET`
+//! in `snapshot_loads.rs`, 100_000 bytes) is still unmet on this reference
+//! fixture: the pinned projection measures roughly five times that budget.
+//! The later READ_ONCE children that ship subgraph/slices reads (C7-C12) own
+//! closing the remaining gap; this pin only guarantees nothing regresses
+//! while they land.
+//!
 //! When the projection changes, regenerate both literals from the matching
 //! source revision and re-pin the budget in the same change.
 
@@ -456,8 +464,9 @@ snapshot AS (
 )
 SELECT octet_length(value::text)::bigint FROM snapshot"#;
 
-/// The pinned after budget: the measured wire bytes of the #7783 projection
-/// for the fixture's 1,000-series library.
+/// The pinned after number: a regression ceiling for the #7783 projection on
+/// the fixture's 1,000-series library, not the 100 KB per-action plan target
+/// (C7-C12 close that gap).
 const PINNED_WIRE_BYTES: u64 = 518_698;
 
 #[tokio::test]

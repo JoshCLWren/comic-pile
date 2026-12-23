@@ -1,12 +1,24 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct RollTagFilterRow {
     pub include_mode: String,
     pub include_tag_ids: Vec<i32>,
     pub exclude_tag_ids: Vec<i32>,
+}
+
+/// Neutral default for a reader with no stored filter row: include nothing
+/// as `any`, which `roll_tag_filter_query::is_active` reports as inert.
+impl Default for RollTagFilterRow {
+    fn default() -> Self {
+        Self {
+            include_mode: default_any(),
+            include_tag_ids: vec![],
+            exclude_tag_ids: vec![],
+        }
+    }
 }
 
 impl TryFrom<Vec<Value>> for RollTagFilterRow {
