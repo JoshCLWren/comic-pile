@@ -150,8 +150,8 @@ pub async fn seed_personal_adoption(ctx: &Ctx, prefix: &str, issue_status: &str)
     let op_id: i32 = conn
         .query_one(
             "INSERT INTO reading_abandonment_operations \
-                 (user_id, list_id, mode, anchor_issue_id, status, scope_hash, queue_exclusion_group_id, created_at) \
-             VALUES ($1, $2, 'whole_list', NULL, 'committed', $3, $4, NOW()) RETURNING id",
+                 (user_id, list_id, mode, anchor_issue_id, status, scope_hash, queue_exclusion_group_id, preview, created_at) \
+             VALUES ($1, $2, 'whole_list', NULL, 'committed', $3, $4, '{}'::jsonb, NOW()) RETURNING id",
             &[&ctx.user_id, &list_id, &format!("{prefix}-old-scope"), &group_id],
         )
         .await

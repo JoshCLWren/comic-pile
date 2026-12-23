@@ -21,7 +21,7 @@ use axum::http::StatusCode;
 
 use crate::{
     auth::VerifiedAccessClaims,
-    db, option_inputs,
+    db, option_inputs, reading_eligibility,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
     ApiError, AppState,
 };
@@ -32,7 +32,7 @@ use axum::{
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
@@ -40,8 +40,6 @@ use std::sync::{
 use unicode_casefold::UnicodeCaseFold;
 
 use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
-use self::queue_projection::PageFacts;
-pub(crate) use self::queue_projection::ReadingProjection;
 use self::thread_upcoming::ThreadUpcomingSummary;
 
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
@@ -50,8 +48,6 @@ pub(crate) mod thread_list_pages;
 pub use thread_list_pages::ThreadListResponse;
 /// Upcoming-release projection shared by the Queue filter and series rows.
 pub mod thread_upcoming;
-/// Evaluated reading order and page facts for the Queue (#7787).
-pub(crate) mod queue_projection;
 
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
@@ -530,7 +526,7 @@ pub async fn list_threads(
             // Grouping, availability and frontier require the evaluated graph before
             // the page can be ordered or sliced.
             let user = crate::auth::authenticate_claims(&state, &claims).await?;
-            let validated = option_inputs::compact::load_contained(&state, user).await?;
+            let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
             let projection = ReadingProjection::build(&validated)?;
             let preauthenticated = Some(user.id());
 
@@ -547,6 +543,8 @@ pub async fn list_threads(
                 browse,
             )
             .await?;
+            let reasons = projection.reasons(&list_names);
+
             let mut rows = rows;
             let next_page_token = if rows.len() > page_size as usize {
                 rows.truncate(page_size as usize);
@@ -583,11 +581,9 @@ pub async fn list_threads(
                 None
             };
 
-            let page = rows.iter().map(|row| row.id).collect();
-            let facts = projection.page_facts(&state, user.id(), page).await?;
             let threads: Vec<ThreadListItem> = rows
                 .into_iter()
-                .map(|row| row.into_item(Some((&projection, &facts, &list_names))))
+                .map(|row| row.into_item(Some(&projection), Some(&reasons)))
                 .collect::<Result<Vec<_>, ApiError>>()?;
 
             Ok(Json(ThreadListResponse {
@@ -611,9 +607,8 @@ pub async fn get_thread_detail(
     // The detail must rank by the same blocked expression as the Queue list so
     // the two views give the same position for the same thread.
     let user = crate::auth::authenticate_claims(&state, &claims).await?;
-    let validated = option_inputs::compact::load_contained(&state, user).await?;
+    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
     let projection = ReadingProjection::build(&validated)?;
-    let frontier = projection.frontiers.get(&thread_id).copied().flatten();
     let mut candidates: Vec<i32> = projection.candidates.iter().copied().collect();
     candidates.sort_unstable();
     let position = display_position_expr("(SELECT user_id FROM auth)", "$4", "$5");
@@ -647,9 +642,7 @@ pub async fn get_thread_detail(
                      THEN (SELECT i.issue_number FROM issues i WHERE i.id = t.next_unread_issue_id)
                      ELSE (SELECT i.issue_number FROM issues i WHERE i.id = visible.next_id) END,
                 {position} AS computed_position,
-                t.publishing_run_complete,
-                (SELECT i.issue_number FROM issues i
-                 WHERE i.id = $6::int AND i.thread_id = t.id) AS frontier_number
+                t.publishing_run_complete
          FROM threads t
          JOIN auth ON auth.user_id = t.user_id
          LEFT JOIN LATERAL (
@@ -677,7 +670,6 @@ pub async fn get_thread_detail(
                 &claims.expected_epoch()?,
                 &thread_id,
                 &candidates,
-                &frontier,
             ],
         )
         .await
@@ -703,7 +695,11 @@ pub async fn get_thread_detail(
     let status: String = row.get(4);
     let (next_unread_issue_id, next_unread_issue_number) =
         if status == "active" && stored_position > 0 {
-            (frontier, row.get(18))
+            let id = projection.frontiers.get(&thread_id).copied().flatten();
+            (
+                id,
+                id.and_then(|id| projection.issue_numbers.get(&id).cloned()),
+            )
         } else {
             (row.get(13), row.get(15))
         };
@@ -800,7 +796,7 @@ pub(crate) async fn list_excluded_page(
         .into_iter()
         .map(|mut row| {
             row.queue_position = 0;
-            row.into_item(None)
+            row.into_item(None, None)
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
     attach_queue_exclusion_groups(state, claims, &mut threads).await?;
@@ -928,15 +924,19 @@ pub(crate) struct PageRow {
 impl PageRow {
     pub(crate) fn into_item(
         self,
-        order: Option<(&ReadingProjection, &PageFacts, &[ListName])>,
+        projection: Option<&ReadingProjection>,
+        reasons: Option<&HashMap<i32, Vec<String>>>,
     ) -> Result<ThreadListItem, ApiError> {
         let mut is_blocked = self.is_blocked;
         let mut blocking_reasons = Vec::new();
         let mut issues_remaining = self.issues_remaining;
         let mut next_unread_issue_number = self.next_issue_number;
-        if let Some((projection, facts, list_names)) = order {
+        if let Some(projection) = projection {
             is_blocked = !projection.candidates.contains(&self.id);
-            blocking_reasons = projection.reasons(self.id, facts, list_names);
+            blocking_reasons = reasons
+                .and_then(|reasons| reasons.get(&self.id))
+                .cloned()
+                .unwrap_or_default();
             if is_blocked && blocking_reasons.is_empty() {
                 blocking_reasons.push(
                     if projection
@@ -950,8 +950,13 @@ impl PageRow {
                     },
                 );
             }
-            issues_remaining = facts.unread_counts.get(&self.id).copied().unwrap_or(0);
-            next_unread_issue_number = projection.next_issue_number(self.id, facts);
+            issues_remaining = projection.unread_counts.get(&self.id).copied().unwrap_or(0);
+            next_unread_issue_number = projection
+                .frontiers
+                .get(&self.id)
+                .copied()
+                .flatten()
+                .and_then(|issue_id| projection.issue_numbers.get(&issue_id).cloned());
         }
         Ok(ThreadListItem {
             id: self.id,
@@ -987,7 +992,7 @@ impl PageRow {
             queue_exclusion_group: None,
             series_cover_image_url: self.series_cover_image_url,
             maintenance: self.maintenance,
-            upcoming: order.and_then(|(_, facts, _)| facts.upcoming.get(&self.id).cloned()),
+            upcoming: projection.and_then(|projection| projection.upcoming.get(&self.id).cloned()),
         })
     }
 }
@@ -1116,6 +1121,179 @@ fn series_metadata(
     })
 }
 
+/// One described blocker gate, detached from the evaluated snapshot.
+struct BlockerGate {
+    kind: String,
+    origin: String,
+    list_id: Option<i32>,
+    issue_ids: Vec<i32>,
+    release_date: Option<String>,
+}
+
+/// Evaluated reading-order projection for the active queue rows.
+pub(crate) struct ReadingProjection {
+    pub(crate) candidates: HashSet<i32>,
+    unread_counts: HashMap<i32, i32>,
+    frontiers: HashMap<i32, Option<i32>>,
+    issue_numbers: HashMap<i32, String>,
+    issue_threads: HashMap<i32, i32>,
+    thread_titles: HashMap<i32, String>,
+    gates: HashMap<i32, Vec<BlockerGate>>,
+    /// Future unread on-sale issues by thread, from the same snapshot and
+    /// documented Chicago as-of day as the canonical release gate (#6659).
+    pub(crate) upcoming: HashMap<i32, ThreadUpcomingSummary>,
+}
+
+impl ReadingProjection {
+    pub(crate) fn build(
+        validated: &crate::reading_constraints::ValidatedReadingInputs,
+    ) -> Result<Self, ApiError> {
+        let inputs = validated.inputs();
+        let evaluated = reading_eligibility::evaluate(validated)?;
+        let queued: HashSet<i32> = inputs
+            .core
+            .stored
+            .iter()
+            .filter(|row| row.queue_position > 0)
+            .map(|row| row.thread_id)
+            .collect();
+        let candidates: HashSet<i32> = evaluated
+            .iter()
+            .filter(|(thread_id, state)| state.eligible && queued.contains(thread_id))
+            .map(|(thread_id, _)| *thread_id)
+            .collect();
+        let mut unread_counts = HashMap::new();
+        let mut issue_numbers = HashMap::new();
+        let mut issue_threads = HashMap::new();
+        let mut thread_titles = HashMap::new();
+        for thread in &inputs.core.threads {
+            thread_titles.insert(thread.id, thread.title.clone());
+        }
+        for issue in &inputs.core.issues {
+            issue_numbers.insert(issue.id, issue.issue_number.clone());
+            issue_threads.insert(issue.id, issue.thread_id);
+            if issue.status != "read" && !inputs.excluded_issue_ids.contains(&issue.id) {
+                *unread_counts.entry(issue.thread_id).or_insert(0) += 1;
+            }
+        }
+        let mut frontiers = HashMap::new();
+        let mut gates = HashMap::new();
+        for (thread_id, state) in &evaluated {
+            frontiers.insert(*thread_id, state.next_issue_id);
+            gates.insert(
+                *thread_id,
+                crate::reading_blocker_projection::describe_blocker_gates(state.blockers.clone())
+                    .into_iter()
+                    .map(|gate| BlockerGate {
+                        kind: gate.blocker.kind,
+                        origin: gate.blocker.origin.unwrap_or_default(),
+                        list_id: gate.blocker.list_id,
+                        issue_ids: gate.described_issue_ids,
+                        release_date: gate.blocker.release_date,
+                    })
+                    .collect(),
+            );
+        }
+        let upcoming =
+            thread_upcoming::summarize(&inputs.core, &inputs.excluded_issue_ids, inputs.as_of_date);
+        Ok(Self {
+            candidates,
+            unread_counts,
+            frontiers,
+            issue_numbers,
+            issue_threads,
+            thread_titles,
+            gates,
+            upcoming,
+        })
+    }
+
+    pub(crate) fn reasons(&self, list_names: &[ListName]) -> HashMap<i32, Vec<String>> {
+        let list_names: HashMap<i32, &str> = list_names
+            .iter()
+            .map(|list| (list.id, list.name.as_str()))
+            .collect();
+        let mut reasons = HashMap::new();
+        for (thread_id, gates) in &self.gates {
+            let mut thread_reasons = Vec::new();
+            for gate in gates {
+                if gate.kind == "release_date" {
+                    thread_reasons.push(match gate.release_date.as_deref() {
+                        Some(date) => format!("Not released until {date}."),
+                        None => "Not released yet.".to_string(),
+                    });
+                    continue;
+                }
+                if gate.kind == "reading_cycle" {
+                    let names: Vec<String> = gate
+                        .issue_ids
+                        .iter()
+                        .filter_map(|issue_id| {
+                            Some(format!(
+                                "{} #{}",
+                                self.thread_titles.get(self.issue_threads.get(issue_id)?)?,
+                                self.issue_numbers.get(issue_id)?
+                            ))
+                        })
+                        .take(3)
+                        .collect();
+                    let detail = if names.is_empty() {
+                        "Reading constraint cycle".to_string()
+                    } else {
+                        format!("Reading constraint cycle involving {}", names.join(", "))
+                    };
+                    thread_reasons.push(format!("{detail}. Open Reading Graph to repair."));
+                    continue;
+                }
+                let origin = blocker_origin(gate, &list_names);
+                for issue_id in &gate.issue_ids {
+                    let label = match (
+                        self.issue_threads.get(issue_id),
+                        self.issue_numbers.get(issue_id),
+                    ) {
+                        (Some(thread_id), Some(number)) => format!(
+                            "{} #{}",
+                            self.thread_titles
+                                .get(thread_id)
+                                .map(String::as_str)
+                                .unwrap_or("Required series"),
+                            number
+                        ),
+                        _ => "required issue".to_string(),
+                    };
+                    thread_reasons.push(format!("{origin}: waiting on {label}"));
+                }
+            }
+            if self.frontiers.get(thread_id).copied().flatten().is_none() {
+                thread_reasons.push("No available unread issue".to_string());
+            }
+            reasons.insert(*thread_id, thread_reasons);
+        }
+        reasons
+    }
+}
+
+fn blocker_origin(gate: &BlockerGate, list_names: &HashMap<i32, &str>) -> String {
+    if gate.kind == "prerequisite" {
+        return if gate.origin == "reader" {
+            "Reader prerequisite".to_string()
+        } else {
+            "Converted prerequisite".to_string()
+        };
+    }
+    let kind = match gate.kind.as_str() {
+        "strict_order" => "Strict order",
+        "hold" => "Hold",
+        "after_previous" => "Wait for previous",
+        other => other,
+    };
+    let list = gate
+        .list_id
+        .and_then(|list_id| list_names.get(&list_id).copied())
+        .unwrap_or("Reading List");
+    format!("{kind} in {list}")
+}
+
 #[derive(Debug, Deserialize)]
 struct PagePayload {
     auth: Option<AuthRow>,
@@ -1167,9 +1345,11 @@ pub(crate) async fn query_page(
     // Only the upcoming browse filter selects on this set. Every other view
     // binds an empty array so the shared no-op predicate never narrows the
     // Queue (the complete summary still rides each row for its badge).
-    let upcoming_thread_ids: Vec<i32> = match (browse, projection, preauthenticated) {
-        (QueueBrowseFilter::Upcoming, Some(projection), Some(user_id)) => {
-            projection.upcoming_thread_ids(state, user_id).await?
+    let upcoming_thread_ids: Vec<i32> = match (browse, projection) {
+        (QueueBrowseFilter::Upcoming, Some(projection)) => {
+            let mut ids: Vec<i32> = projection.upcoming.keys().copied().collect();
+            ids.sort_unstable();
+            ids
         }
         _ => Vec::new(),
     };
