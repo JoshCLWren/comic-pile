@@ -4,8 +4,8 @@ import { getFaceRotation, type FaceRotation } from './diceProjection'
 import { getArtFaceRotation, type FaceFrame } from './diceArtProjection'
 
 /**
- * 'pending' means the throw used its budget, or reduced motion is on, and the
- * authoritative face has not arrived. The die is calm and shows no result (#7413).
+ * 'pending' means the answer is over PENDING_AFTER_MS late, or reduced motion is
+ * on, and no face has arrived. The die is calm and shows no result (#7522).
  */
 export type DiceMotionPhase = 'idle' | 'tumble' | 'pending' | 'spin' | 'target' | 'settled'
 
@@ -16,14 +16,6 @@ export interface ActiveSpin {
   from: FaceRotation
   identity: Pick<DiceSpinCommand, 'issueId' | 'threadId' | 'identityLabel'>
 }
-
-/**
- * Single normal throw envelope, in milliseconds, measured from launch (not
- * from the authoritative response). The tumble starts at launch; when the
- * face arrives, the landing uses the remaining budget from this same clock.
- * Timestamps come from the renderer's own clock, never from a selection timer.
- */
-export const SPIN_DURATION_MS = 500
 
 /**
  * Idle face tour (#6964/#7233). Continuous, clock-driven rigid rotation with

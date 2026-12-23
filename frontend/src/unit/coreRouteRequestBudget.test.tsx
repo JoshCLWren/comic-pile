@@ -481,8 +481,7 @@ describe('core route request budgets', () => {
         shuffleDisabled={false}
         shufflePending={false}
         onShuffle={() => undefined}
-        onCreateThread={() => undefined}
-        onAddFromComicVine={() => undefined}
+        onAddSeries={() => undefined}
         onBulkMapSeries={() => undefined}
         sortBy="position" onSortChange={() => undefined}
         browseFilter="all" onBrowseFilterChange={() => undefined}
