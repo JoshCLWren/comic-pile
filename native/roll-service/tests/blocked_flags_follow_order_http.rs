@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! #7811: the stored `threads.is_blocked` flag follows every Reading List
 //! change in the same request. Each step first sets every flag wrong, so a
-//! writer that forgets the refresh cannot pass.
+//! writer that forgets the refresh cannot pass. Each step also loads the
+//! library at most once (#7781, #7782).
 
 #[allow(dead_code)]
 mod global_cbl_common;
@@ -10,6 +11,7 @@ mod global_cbl_common;
 mod support;
 
 use axum::http::StatusCode;
+use comicpile_roll_service::db::snapshot_cost;
 use serde_json::{json, Value};
 use support::*;
 
@@ -54,9 +56,10 @@ async fn write_leaves(
         ),
     )
     .await;
-    let (status, response) =
-        send(&ctx.state, authed(method, uri, &ctx.token, &ctx.csrf, body)).await;
+    let request = authed(method, uri, &ctx.token, &ctx.csrf, body);
+    let ((status, response), cost) = snapshot_cost::measure(send(&ctx.state, request)).await;
     assert!(status.is_success(), "{method} {uri}: {status} {response}");
+    assert!(cost.queries <= 1, "{method} {uri}: {} loads", cost.queries);
     assert_eq!(
         texts(
             &ctx.state,
@@ -99,6 +102,39 @@ async fn creating_reordering_and_deleting_a_list_updates_the_flags() {
     }
     write_leaves(&ctx, "PUT", &uri, Some(reordered), &[FIRST]).await;
     write_leaves(&ctx, "DELETE", &uri, None, &[]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_a_list_with_a_missing_issue_loads_the_library_once() {
+    let ctx = seeded("flagsdangling").await;
+    let mut uris = Vec::new();
+    for issue_ids in [vec![FIRST, SECOND], vec![SECOND]] {
+        let created = write_leaves(
+            &ctx,
+            "POST",
+            "/api/v2/reading-lists",
+            Some(json!({"name": format!("Order {}", issue_ids.len()), "mode": "strict", "issue_ids": issue_ids})),
+            &[SECOND],
+        )
+        .await;
+        uris.push(format!("/api/v2/reading-lists/{}", created["id"]));
+    }
+    // Merging an issue away leaves the first list with an entry nobody owns.
+    exec(
+        &ctx.state,
+        &format!("UPDATE issues SET merged_into_issue_id = {SECOND} WHERE id = {FIRST}"),
+    )
+    .await;
+
+    // The broken entry is in the first list, so deleting the second is refused.
+    let (status, refused) = send(
+        &ctx.state,
+        authed("DELETE", &uris[1], &ctx.token, &ctx.csrf, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{refused}");
+    write_leaves(&ctx, "DELETE", &uris[0], None, &[]).await;
+    write_leaves(&ctx, "DELETE", &uris[1], None, &[]).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
