@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct RollTagFilterRow {
     pub include_mode: String,

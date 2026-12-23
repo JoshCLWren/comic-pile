@@ -154,6 +154,40 @@ fn frontier_diagnostics_statement() -> &'static str {
         )
     })
 }
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct RollFilterIssueTagHitRow {
+    pub issue_id: i32,
+    pub tag_id: i32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ReleaseContextRow {
+    pub as_of_date: Option<String>,
+    #[serde(default)]
+    pub timezone: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct SnapshotRows {
+    threads: Vec<ThreadRow>,
+    issues: Vec<IssueRow>,
+    lists: Vec<ListRow>,
+    entries: Vec<EntryRow>,
+    prerequisites: Vec<PrerequisiteRow>,
+    evidence: Vec<VolumeEvidenceRow>,
+    overlaps: Vec<OverlapRow>,
+    exclusions: Vec<ExclusionRow>,
+    issue_volumes: Vec<IssueVolumeRow>,
+    #[serde(default)]
+    roll_tag_filter: Option<RollTagFilterRow>,
+    #[serde(default)]
+    roll_filter_issue_tag_hits: Vec<RollFilterIssueTagHitRow>,
+    #[serde(default)]
+    snapshot_counts: Option<crate::reading_snapshot_sql::SnapshotCounts>,
+    #[serde(default)]
+    release_context: Option<ReleaseContextRow>,
+}
+
 mod row_types;
 pub(crate) use row_types::*;
 
