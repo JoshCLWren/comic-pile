@@ -17,7 +17,7 @@ export function createDiceTable(scene: THREE.Scene, renderer: THREE.WebGLRendere
   plane.position.z = -TABLE_DEPTH
   plane.receiveShadow = true
   const lamp = new THREE.DirectionalLight(0xffffff, 0.35)
-  // Always on: switching a shadow on compiles shaders in the middle of the throw.
+  // Always on: switching a light's shadow on compiles shaders in the middle of the throw.
   lamp.castShadow = true
   lamp.position.set(-5, 7, 16)
   lamp.target.position.set(0, 0, -TABLE_DEPTH)
@@ -25,18 +25,30 @@ export function createDiceTable(scene: THREE.Scene, renderer: THREE.WebGLRendere
   lamp.shadow.radius = 4
   lamp.shadow.bias = -0.002
   Object.assign(lamp.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 60 })
-  scene.add(plane, lamp, lamp.target)
-  if (renderer.shadowMap) renderer.shadowMap.enabled = true
+  const table = new THREE.Group()
+  table.add(plane, lamp, lamp.target)
+  scene.add(table)
+  const { shadowMap } = renderer
+  if (shadowMap) {
+    shadowMap.enabled = true
+    // Drawn once now, so the first throw does not wait for shaders, and then
+    // only while a die is thrown: an idle die costs no shadow work.
+    shadowMap.autoUpdate = false
+    shadowMap.needsUpdate = true
+  }
+  plane.onAfterRender = () => { if (material.opacity === 0) plane.visible = false }
   return {
     shade(dieZ, thrown) {
       const height = Math.max(0, Math.min(1, (dieZ + TABLE_DEPTH - 0.6) / TABLE_DEPTH))
       material.opacity = thrown * (0.72 - 0.5 * height)
+      plane.visible = thrown > 0
+      if (shadowMap) shadowMap.autoUpdate = thrown > 0
     },
     dispose() {
       geometry.dispose()
       material.dispose()
       lamp.dispose()
-      scene.remove(plane, lamp, lamp.target)
+      scene.remove(table)
     },
   }
 }

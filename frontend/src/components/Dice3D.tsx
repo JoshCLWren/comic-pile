@@ -98,6 +98,7 @@ export default function Dice3D({
   /** Canvas size, and where the die's own box sits in it. */
   const viewRef = useRef<DiceStageView>({ width: 200, height: 200, x: 0, y: 0, boxWidth: 200, boxHeight: 200 })
   const syncSizeRef = useRef<(() => void) | null>(null)
+  const stageWideRef = useRef(false)
   const pixelRatioRef = useRef(1)
   const isRollingRef = useRef<boolean>(isRolling)
   const onRollCompleteRef = useRef<(() => void) | null>(onRollComplete)
@@ -182,7 +183,7 @@ export default function Dice3D({
     const canvas = renderer.domElement;
     const applySize = () => {
       if (!container.clientWidth || !container.clientHeight) return;
-      const view = readDiceStage(container);
+      const view = readDiceStage(container, throwRef.current !== null || dieViewRef.current !== null || stageWideRef.current);
       // Re-resolve the pixel ratio on resize (zoom / display moves change it
       // alongside the CSS size) so the buffer and viewport stay pinned together.
       const size = resolveDiceCanvasSize(view.width, view.height, window.devicePixelRatio);
@@ -197,6 +198,12 @@ export default function Dice3D({
       artLayerRef.current?.syncBox(view.width, view.height, '');
       if (artLayerRef.current) Object.assign(artLayerRef.current.root.style, { left: canvas.style.left, top: canvas.style.top });
       if (dieViewRef.current) wallRef.current.show(container, camera, view, zRef.current);
+      // A resized canvas is blank until it is drawn: do that before the next paint.
+      const mesh = meshRef.current;
+      if (mesh) {
+        renderer.render(scene, camera);
+        artLayerRef.current?.update(mesh, camera, view.width, view.height);
+      }
       requestPaintRef.current?.()
     };
     syncSizeRef.current = applySize;
@@ -376,7 +383,9 @@ export default function Dice3D({
     hiddenRef.current = document.visibilityState === 'hidden'
 
     const beginThrow = (meshInstance: THREE.Mesh): ThrowState => {
+      stageWideRef.current = true
       syncSizeRef.current?.()
+      stageWideRef.current = false
       const { x, y, width, height, boxWidth, boxHeight } = viewRef.current
       const reach = zRef.current + TABLE_DEPTH
       const pixel = (Math.tan((fovRef.current * Math.PI) / 360) / (boxHeight / 2)) * reach
@@ -425,6 +434,7 @@ export default function Dice3D({
       if (cameraRef.current) placeCamera(cameraRef.current, ABOVE, zRef.current)
       wallRef.current.reset()
       tableRef.current?.shade(0, 0)
+      syncSizeRef.current?.()
     }
 
     const mesh = meshRef.current

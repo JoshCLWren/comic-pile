@@ -1,4 +1,7 @@
-/** The canvas covers the Roll stage; the die's own box still sets its framing (#7522). */
+/**
+ * The canvas covers the die's own box, and the whole Roll stage while a die is
+ * thrown (#7522). The box always sets the framing.
+ */
 export interface DiceStageView {
   width: number
   height: number
@@ -9,9 +12,10 @@ export interface DiceStageView {
   boxHeight: number
 }
 
-export function readDiceStage(box: HTMLElement): DiceStageView {
+export function readDiceStage(box: HTMLElement, thrown: boolean): DiceStageView {
   const [boxWidth, boxHeight] = [box.clientWidth, box.clientHeight]
   const own = { width: boxWidth, height: boxHeight, x: 0, y: 0, boxWidth, boxHeight }
+  if (!thrown) return own
   const stage = box.closest('.roll-stage')?.getBoundingClientRect()
   if (!stage || stage.width < boxWidth || stage.height < boxHeight) return own
   const { left, top } = box.getBoundingClientRect()

@@ -77,6 +77,12 @@ declare module 'three' {
     visible: boolean
     matrixWorld: { elements: number[] }
     updateMatrixWorld(force?: boolean): void
+    onAfterRender: () => void
+  }
+
+  export class Group extends Object3D {
+    constructor()
+    add(...objects: Object3D[]): this
   }
 
   export class Scene {
@@ -100,7 +106,7 @@ declare module 'three' {
   export class WebGLRenderer {
     constructor(options?: { antialias?: boolean; alpha?: boolean })
     domElement: HTMLCanvasElement
-    shadowMap?: { enabled: boolean }
+    shadowMap?: { enabled: boolean; autoUpdate: boolean; needsUpdate: boolean }
     setSize(width: number, height: number): void
     setPixelRatio(ratio: number): void
     setViewport(x: number, y: number, width: number, height: number): void
