@@ -11,13 +11,14 @@
 //! eligibility statement never runs.
 use super::RollEligibleIssueIdsResponse;
 use crate::{
-    auth::{validate_folded_auth, FoldedAuthRow, VerifiedAccessClaims, FOLDED_AUTH_CTES},
-    db, ApiError, AppState,
+    ApiError, AppState,
+    auth::{FOLDED_AUTH_CTES, FoldedAuthRow, VerifiedAccessClaims, validate_folded_auth},
+    db,
 };
 use axum::{
-    http::{header, HeaderMap, HeaderValue, StatusCode},
-    response::{IntoResponse, Response},
     Json,
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -131,6 +132,7 @@ struct VersionPayload {
     auth: Option<FoldedAuthRow>,
     pool_version: Option<i64>,
     as_of: Option<String>,
+    stale_boundary: Option<String>,
 }
 
 /// One statement: the folded authentication, the pool version and the date.
@@ -141,7 +143,12 @@ fn version_statement() -> &'static str {
             "WITH {FOLDED_AUTH_CTES}\nSELECT jsonb_build_object(\
              'auth', (SELECT jsonb_build_object('password_epoch', password_epoch, 'revoked', revoked) FROM auth),\
              'pool_version', CASE WHEN EXISTS (SELECT 1 FROM me) THEN {POOL_VERSION_SQL} END,\
-             'as_of', {AS_OF_SQL})::text"
+             'as_of', {AS_OF_SQL}, \
+             'stale_boundary', CASE WHEN $4::int IS NOT NULL THEN \
+                 COALESCE((SELECT max(t.last_activity_at)::text FROM threads t \
+                 WHERE t.user_id = (SELECT user_id FROM me) \
+                 AND t.last_activity_at < NOW() - make_interval(days => $4::int)), '') \
+                 END)::text"
         )
     })
 }
@@ -176,11 +183,24 @@ pub(crate) async fn current(
     state: &AppState,
     claims: &VerifiedAccessClaims,
 ) -> Result<(i64, String), ApiError> {
+    let (version, day, _) = library_current(state, claims, None).await?;
+    Ok((version, day))
+}
+
+/// Stale membership also changes when the rolling cutoff passes a stored
+/// activity timestamp. Its greatest crossed timestamp identifies that frontier
+/// without loading a list/graph. NULL activities are always stale; writes that
+/// alter activities already bump the shared version.
+pub(crate) async fn library_current(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    stale_days: Option<i32>,
+) -> Result<(i64, String, Option<String>), ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
-    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
-        [&username, &jti, &expected_epoch];
+    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 4] =
+        [&username, &jti, &expected_epoch, &stale_days];
     let connection = db::checkout(state).await?;
     #[cfg(test)]
     record_pool_version_statement();
@@ -196,7 +216,7 @@ pub(crate) async fn current(
     let (Some(pool_version), Some(as_of)) = (payload.pool_version, payload.as_of) else {
         return Err(super::invalid_projection());
     };
-    Ok((pool_version, as_of))
+    Ok((pool_version, as_of, payload.stale_boundary))
 }
 
 #[cfg(test)]

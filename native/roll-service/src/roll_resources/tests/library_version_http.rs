@@ -2,8 +2,8 @@
 use super::{Fixture, STORED_EPOCH};
 use crate::{db, threads::PAGE_STATEMENTS_ISSUED};
 use axum::{
-    body::{to_bytes, Body},
-    http::{header, HeaderValue, Request, StatusCode},
+    body::{Body, to_bytes},
+    http::{HeaderValue, Request, StatusCode, header},
     response::Response,
 };
 use deadpool_postgres::Object;
@@ -20,7 +20,11 @@ impl Fixture {
         if let Some(etag) = etag {
             request = request.header(header::IF_NONE_MATCH, etag);
         }
-        self.app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap()
+        self.app
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap()
     }
 
     async fn library_write(&self, sql: &str) {
@@ -35,24 +39,44 @@ async fn unchanged_library_304_skips_graph_and_list_queries() {
     let fixture = Fixture::start().await.expect("disposable Postgres fixture");
     let token = fixture.token("reader-one", "reader-one-jti", STORED_EPOCH);
     for uri in ROUTES {
-        let (first, materialized) = db::snapshot_cost::measure(fixture.library_get(uri, &token, None)).await;
+        let (first, materialized) =
+            db::snapshot_cost::measure(fixture.library_get(uri, &token, None)).await;
         assert_eq!(first.status(), StatusCode::OK, "{uri}");
-        assert!(materialized.queries > 0, "the cold {uri} really reads the graph");
+        assert!(
+            materialized.queries > 0,
+            "the cold {uri} really reads the graph"
+        );
         let etag = first.headers()[header::ETAG].clone();
         let pages = PAGE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
         let version_queries = super::super::pool_version::pool_version_statements_issued();
         let started = std::time::Instant::now();
-        let (response, cost) = db::snapshot_cost::measure(fixture.library_get(uri, &token, Some(&etag))).await;
+        let (response, cost) =
+            db::snapshot_cost::measure(fixture.library_get(uri, &token, Some(&etag))).await;
         eprintln!("#7634 {uri} conditional read: {:?}", started.elapsed());
         assert_eq!(response.status(), StatusCode::NOT_MODIFIED, "{uri}");
         assert_eq!(response.headers()[header::ETAG], etag);
-        assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-cache");
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, no-cache"
+        );
         assert_eq!(response.headers()[header::VARY], "Authorization, Cookie");
         assert_eq!(cost.queries, 0, "no graph query on {uri}");
         assert_eq!(cost.result_bytes, 0);
-        assert_eq!(PAGE_STATEMENTS_ISSUED.load(Ordering::Relaxed), pages, "no list query");
-        assert_eq!(super::super::pool_version::pool_version_statements_issued(), version_queries + 1);
-        assert!(to_bytes(response.into_body(), 4096).await.unwrap().is_empty());
+        assert_eq!(
+            PAGE_STATEMENTS_ISSUED.load(Ordering::Relaxed),
+            pages,
+            "no list query"
+        );
+        assert_eq!(
+            super::super::pool_version::pool_version_statements_issued(),
+            version_queries + 1
+        );
+        assert!(
+            to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap()
+                .is_empty()
+        );
 
         let revoked = fixture.token("reader-one", "revoked-jti", STORED_EPOCH);
         let rejected = fixture.library_get(uri, &revoked, Some(&etag)).await;
@@ -61,7 +85,11 @@ async fn unchanged_library_304_skips_graph_and_list_queries() {
         let other = fixture.token("reader-two", "reader-two-jti", STORED_EPOCH);
         let response = fixture.library_get(uri, &other, Some(&etag)).await;
         assert_eq!(response.status(), StatusCode::OK);
-        assert_ne!(response.headers()[header::ETAG], etag, "reader-scoped validator");
+        assert_ne!(
+            response.headers()[header::ETAG],
+            etag,
+            "reader-scoped validator"
+        );
     }
 }
 
@@ -70,16 +98,43 @@ async fn every_library_writer_invalidates_both_routes() {
     let fixture = Fixture::start().await.expect("disposable Postgres fixture");
     let token = fixture.token("reader-one", "reader-one-jti", STORED_EPOCH);
     let writers = [
-        ("rate", "INSERT INTO events (user_id, type, die_after, timestamp) VALUES (1, 'rate', 6, NOW())"),
+        (
+            "rate",
+            "INSERT INTO events (user_id, type, die_after, timestamp) VALUES (1, 'rate', 6, NOW())",
+        ),
         ("read", "UPDATE issues SET status = 'read' WHERE id = 600"),
-        ("snooze", "INSERT INTO events (user_id, type, die_after, timestamp) VALUES (1, 'snooze', 6, NOW())"),
-        ("reorder", "UPDATE threads SET queue_position = 9 WHERE id = 60"),
-        ("Reading List create", "INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at) VALUES (900, 1, 'Order', NOW(), NOW())"),
-        ("Reading List entry", "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at) VALUES (900, 100, 1, NOW())"),
-        ("Reading List edit", "UPDATE custom_cbl_lists SET name = 'Renamed' WHERE id = 900"),
-        ("import", "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, queue_position, status) VALUES (800, 1, 'Imported', 1, 1, 10, 'active'); INSERT INTO issues (id, thread_id, position, status, issue_number, created_at) VALUES (8000, 800, 1, 'unread', '1', NOW())"),
-        ("Reading List delete", "DELETE FROM custom_cbl_lists WHERE id = 900"),
-        ("shared catalog", "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', 'series', '7634-shared', '{}', NOW(), NOW())"),
+        (
+            "snooze",
+            "INSERT INTO events (user_id, type, die_after, timestamp) VALUES (1, 'snooze', 6, NOW())",
+        ),
+        (
+            "reorder",
+            "UPDATE threads SET queue_position = 9 WHERE id = 60",
+        ),
+        (
+            "Reading List create",
+            "INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at) VALUES (900, 1, 'Order', NOW(), NOW())",
+        ),
+        (
+            "Reading List entry",
+            "INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at) VALUES (900, 100, 1, NOW())",
+        ),
+        (
+            "Reading List edit",
+            "UPDATE custom_cbl_lists SET name = 'Renamed' WHERE id = 900",
+        ),
+        (
+            "import",
+            "INSERT INTO threads (id, user_id, title, issues_remaining, total_issues, queue_position, status) VALUES (800, 1, 'Imported', 1, 1, 10, 'active'); INSERT INTO issues (id, thread_id, position, status, issue_number, created_at) VALUES (8000, 800, 1, 'unread', '1', NOW())",
+        ),
+        (
+            "Reading List delete",
+            "DELETE FROM custom_cbl_lists WHERE id = 900",
+        ),
+        (
+            "shared catalog",
+            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES ('comicvine', 'series', '7634-shared', '{}', NOW(), NOW())",
+        ),
     ];
     for (writer, sql) in writers {
         let mut validators = Vec::new();
@@ -103,7 +158,14 @@ async fn library_validators_bind_filters_cursor_and_validate_before_304() {
     let token = fixture.token("reader-one", "reader-one-jti", STORED_EPOCH);
     let base = fixture.library_get(ROUTES[0], &token, None).await;
     let etag = base.headers()[header::ETAG].clone();
-    for query in ["search=Saga", "sort=title", "browse=unmapped", "page_size=1", "collection=completed", "collection=excluded"] {
+    for query in [
+        "search=Saga",
+        "sort=title",
+        "browse=unmapped",
+        "page_size=1",
+        "collection=completed",
+        "collection=excluded",
+    ] {
         let uri = format!("{}?{query}", ROUTES[0]);
         let response = fixture.library_get(&uri, &token, Some(&etag)).await;
         assert_eq!(response.status(), StatusCode::OK, "{query}");
@@ -112,7 +174,9 @@ async fn library_validators_bind_filters_cursor_and_validate_before_304() {
         let cached = fixture.library_get(&uri, &token, Some(&variant)).await;
         assert_eq!(cached.status(), StatusCode::NOT_MODIFIED, "{query}");
     }
-    let response = fixture.library_get("/api/v2/threads?page_size=1", &token, None).await;
+    let response = fixture
+        .library_get("/api/v2/threads?page_size=1", &token, None)
+        .await;
     let first_etag = response.headers()[header::ETAG].clone();
     let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
     let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
@@ -122,13 +186,39 @@ async fn library_validators_bind_filters_cursor_and_validate_before_304() {
     assert_eq!(response.status(), StatusCode::OK);
     let next_etag = response.headers()[header::ETAG].clone();
     assert_ne!(next_etag, first_etag);
-    assert_eq!(fixture.library_get(&next, &token, Some(&next_etag)).await.status(), StatusCode::NOT_MODIFIED);
-    for query in ["sort=bad", "page_token=bad", "page_size=0", "browse=bad", "collection_id=1"] {
-        let response = fixture.library_get(&format!("/api/v2/threads?{query}"), &token, Some(&HeaderValue::from_static("*"))).await;
+    assert_eq!(
+        fixture
+            .library_get(&next, &token, Some(&next_etag))
+            .await
+            .status(),
+        StatusCode::NOT_MODIFIED
+    );
+    for query in [
+        "sort=bad",
+        "page_token=bad",
+        "page_size=0",
+        "browse=bad",
+        "collection_id=1",
+    ] {
+        let response = fixture
+            .library_get(
+                &format!("/api/v2/threads?{query}"),
+                &token,
+                Some(&HeaderValue::from_static("*")),
+            )
+            .await;
         assert!(response.status().is_client_error(), "{query}");
         assert!(!response.headers().contains_key(header::ETAG));
     }
     // Other readers' writes must not invalidate an unchanged library.
-    fixture.library_write("UPDATE threads SET title = 'Other reader' WHERE id = 110").await;
-    assert_eq!(fixture.library_get(ROUTES[0], &token, Some(&etag)).await.status(), StatusCode::NOT_MODIFIED);
+    fixture
+        .library_write("UPDATE threads SET title = 'Other reader' WHERE id = 110")
+        .await;
+    assert_eq!(
+        fixture
+            .library_get(ROUTES[0], &token, Some(&etag))
+            .await
+            .status(),
+        StatusCode::NOT_MODIFIED
+    );
 }

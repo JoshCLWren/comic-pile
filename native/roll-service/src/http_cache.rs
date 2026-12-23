@@ -1,9 +1,9 @@
 //! Explicit HTTP cache policy for authenticated API representations.
 //! The default is fail-closed; only selected, read-only JSON responses opt in.
 use axum::{
-    body::{to_bytes, Body, HttpBody},
+    body::{Body, HttpBody, to_bytes},
     extract::Request,
-    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::Next,
     response::Response,
 };
@@ -30,13 +30,20 @@ fn policy(method: &Method, path: &str) -> Policy {
     let numeric = |id: &str| id.parse::<i32>().is_ok_and(|id| id > 0);
     let segments: Vec<_> = path.trim_start_matches('/').split('/').collect();
     match segments.as_slice() {
-        ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest"] => {
-            Policy::Revalidate
-        }
+        [
+            "api",
+            "v2",
+            "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest",
+        ] => Policy::Revalidate,
         // The showcase handler owns its reader-day freshness; this policy only
         // lets the shared weak ETag/304 boundary run over its JSON body.
         ["api", "v2", "creators", "showcase"] => Policy::Revalidate,
-        ["api", "v2", "threads" | "queue-entries" | "issues" | "reading-lists", id]
+        [
+            "api",
+            "v2",
+            "threads" | "queue-entries" | "issues" | "reading-lists",
+            id,
+        ]
         | ["api", "v2", "threads", id, "issues" | "creatorCredits"]
         | ["api", "v2", "issues", id, "comicvine" | "reader-context"]
         | ["api", "v2", "reading-lists", id, "reader"]
@@ -105,9 +112,7 @@ pub async fn apply(
         }
     }
     let mut response = next.run(request).await;
-    if response.status() == StatusCode::OK
-        && !response.headers().contains_key(header::SET_COOKIE)
-    {
+    if response.status() == StatusCode::OK && !response.headers().contains_key(header::SET_COOKIE) {
         if let Some(validator) = validator {
             library_version::set_validator(response.headers_mut(), &validator);
         }
@@ -223,7 +228,7 @@ async fn apply_response(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{response::IntoResponse, Json};
+    use axum::{Json, response::IntoResponse};
 
     fn json(value: i32) -> Response {
         Json(serde_json::json!({"value": value})).into_response()
@@ -257,12 +262,14 @@ mod tests {
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, max-age=120"),
         );
-        response.headers_mut().insert(
-            header::VARY,
-            HeaderValue::from_static("X-Reader-Timezone"),
-        );
+        response
+            .headers_mut()
+            .insert(header::VARY, HeaderValue::from_static("X-Reader-Timezone"));
         let first = apply_response(Policy::Revalidate, &headers, response).await;
-        assert_eq!(first.headers()[header::CACHE_CONTROL], "private, max-age=120");
+        assert_eq!(
+            first.headers()[header::CACHE_CONTROL],
+            "private, max-age=120"
+        );
         assert!(
             first.headers()[header::ETAG]
                 .to_str()
@@ -287,8 +294,7 @@ mod tests {
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, max-age=120"),
         );
-        let revalidated =
-            apply_response(Policy::Revalidate, &conditional, handler_response).await;
+        let revalidated = apply_response(Policy::Revalidate, &conditional, handler_response).await;
         assert_eq!(revalidated.status(), StatusCode::NOT_MODIFIED);
         assert_eq!(
             revalidated.headers()[header::CACHE_CONTROL],
@@ -346,10 +352,9 @@ mod tests {
         let headers = HeaderMap::new();
         let handler_owned = || {
             let mut response = json(1);
-            response.headers_mut().insert(
-                header::ETAG,
-                HeaderValue::from_static("W/\"pool-version\""),
-            );
+            response
+                .headers_mut()
+                .insert(header::ETAG, HeaderValue::from_static("W/\"pool-version\""));
             response.headers_mut().insert(
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("private, no-cache"),
