@@ -16,6 +16,8 @@ use tower::ServiceExt;
 
 const ELIGIBLE: &str = "/api/v2/roll/eligible-issue-ids";
 
+mod library_etag;
+
 impl Fixture {
     async fn conditional(&self, token: &str, etag: &HeaderValue) -> Response {
         let request = Request::builder()

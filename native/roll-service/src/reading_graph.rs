@@ -737,7 +737,15 @@ pub async fn reading_graph(
     uri: axum::http::Uri,
     headers: axum::http::HeaderMap,
 ) -> Result<axum::response::Response, ApiError> {
-    crate::roll_resources::pool_version::library_response(&state, &claims, &headers, &uri, None, |user| read::load_graph(&state, user)).await
+    crate::roll_resources::pool_version::library_response(
+        &state,
+        &claims,
+        &headers,
+        &uri,
+        None,
+        |user| read::load_graph(&state, user),
+    )
+    .await
 }
 
 fn remove_from_inputs(

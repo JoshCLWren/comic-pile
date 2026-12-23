@@ -21,7 +21,8 @@ use axum::http::StatusCode;
 
 use crate::{
     auth::VerifiedAccessClaims,
-    db, option_inputs, roll_resources::pool_version::library_response,
+    db, option_inputs,
+    roll_resources::pool_version::library_response,
     threads_maintenance::{build_threads_sql, QueueBrowseFilter, ThreadMaintenanceSummary},
     ApiError, AppState,
 };
@@ -39,19 +40,19 @@ use std::sync::{
 };
 use unicode_casefold::UnicodeCaseFold;
 
-use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
 use self::queue_projection::PageFacts;
 pub(crate) use self::queue_projection::ReadingProjection;
+use self::thread_list_pages::{decode_stale_cursor, list_completed_page, list_stale_page};
 use self::thread_upcoming::ThreadUpcomingSummary;
 
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
 
 pub use thread_list_pages::ThreadListResponse;
-/// Upcoming-release projection shared by the Queue filter and series rows.
-pub mod thread_upcoming;
 /// Evaluated reading order and page facts for the Queue (#7787).
 pub(crate) mod queue_projection;
+/// Upcoming-release projection shared by the Queue filter and series rows.
+pub mod thread_upcoming;
 
 /// Page-statement count for this module, so the focused parity test can prove
 /// the default collection read is one issued statement including authentication.
@@ -474,104 +475,129 @@ pub async fn list_threads(
     }
     let search = normalize_search(raw_search);
 
-    let token = query.page_token.as_deref().filter(|token| !token.is_empty());
+    let token = query
+        .page_token
+        .as_deref()
+        .filter(|token| !token.is_empty());
     if collection == "stale" {
         let days = crate::thread_lifecycle::validate_stale_days(
-            query.days.unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
+            query
+                .days
+                .unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
         )?;
-        let cursor = token.map(|token| decode_stale_cursor(token, sort, &search, days)).transpose()?;
+        let cursor = token
+            .map(|token| decode_stale_cursor(token, sort, &search, days))
+            .transpose()?;
         return library_response(&state, &claims, &headers, &uri, Some(days), |user| {
-            list_stale_page(&state, &claims, user, &search, sort, page_size, days, cursor.as_ref())
-        }).await;
+            list_stale_page(
+                &state,
+                &claims,
+                user,
+                &search,
+                sort,
+                page_size,
+                days,
+                cursor.as_ref(),
+            )
+        })
+        .await;
     }
     let browse = if collection == "active" {
         QueueBrowseFilter::parse(query.browse.as_deref())?
     } else {
         QueueBrowseFilter::All
     };
-    let cursor = token.map(|token| decode_cursor(token, sort, &search, browse)).transpose()?;
+    let cursor = token
+        .map(|token| decode_cursor(token, sort, &search, browse))
+        .transpose()?;
     match collection {
-        "completed" => library_response(&state, &claims, &headers, &uri, None, |_| {
-            list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref())
-        }).await,
-        "excluded" => library_response(&state, &claims, &headers, &uri, None, |_| {
-            list_excluded_page(&state, &claims, &search, sort, page_size, cursor.as_ref())
-        }).await,
+        "completed" => {
+            library_response(&state, &claims, &headers, &uri, None, |_| {
+                list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref())
+            })
+            .await
+        }
+        "excluded" => {
+            library_response(&state, &claims, &headers, &uri, None, |_| {
+                list_excluded_page(&state, &claims, &search, sort, page_size, cursor.as_ref())
+            })
+            .await
+        }
         _ => {
             let state = state.as_ref();
             let claims = &claims;
             library_response(state, claims, &headers, &uri, None, |user| async move {
+                // Grouping, availability and frontier require the evaluated graph before
+                // the page can be ordered or sliced.
+                let validated = option_inputs::compact::load_contained(state, user).await?;
+                let projection = ReadingProjection::build(&validated)?;
+                let preauthenticated = Some(user.id());
 
-            // Grouping, availability and frontier require the evaluated graph before
-            // the page can be ordered or sliced.
-            let validated = option_inputs::compact::load_contained(state, user).await?;
-            let projection = ReadingProjection::build(&validated)?;
-            let preauthenticated = Some(user.id());
-
-            let (_auth, active_count, filtered_count, removed, list_names, rows) = query_page(
-                state,
-                claims,
-                preauthenticated,
-                Some(&projection),
-                search.as_str(),
-                sort,
-                page_size,
-                cursor.as_ref(),
-                "active",
-                browse,
-            )
-            .await?;
-            let mut rows = rows;
-            let next_page_token = if rows.len() > page_size as usize {
-                rows.truncate(page_size as usize);
-                #[allow(clippy::expect_used)]
-                let last = rows.last().expect("non-empty page");
-                Some(encode_cursor(&QueueCursor {
-                    sort: sort.to_string(),
-                    search,
+                let (_auth, active_count, filtered_count, removed, list_names, rows) = query_page(
+                    state,
+                    claims,
+                    preauthenticated,
+                    Some(&projection),
+                    search.as_str(),
+                    sort,
+                    page_size,
+                    cursor.as_ref(),
+                    "active",
                     browse,
-                    values: match sort {
-                        "position" => vec![
-                            if !projection.candidates.contains(&last.id) {
-                                "1".into()
-                            } else {
-                                "0".into()
-                            },
-                            last.stored_position.to_string(),
-                            last.id.to_string(),
-                        ],
-                        "title" => vec![last.title.clone(), last.id.to_string()],
-                        // Python's cursor values use ``datetime.isoformat()`` while the
-                        // response schema serializes ``Z``; keep the opaque token
-                        // byte-compatible with the oracle that issued earlier cursors.
-                        _ => vec![
-                            last.created_at
-                                .strip_suffix('Z')
-                                .map(|value| format!("{value}+00:00"))
-                                .unwrap_or_else(|| last.created_at.clone()),
-                            last.id.to_string(),
-                        ],
-                    },
+                )
+                .await?;
+                let mut rows = rows;
+                let next_page_token = if rows.len() > page_size as usize {
+                    rows.truncate(page_size as usize);
+                    #[allow(clippy::expect_used)]
+                    let last = rows.last().expect("non-empty page");
+                    Some(encode_cursor(&QueueCursor {
+                        sort: sort.to_string(),
+                        search,
+                        browse,
+                        values: match sort {
+                            "position" => vec![
+                                if !projection.candidates.contains(&last.id) {
+                                    "1".into()
+                                } else {
+                                    "0".into()
+                                },
+                                last.stored_position.to_string(),
+                                last.id.to_string(),
+                            ],
+                            "title" => vec![last.title.clone(), last.id.to_string()],
+                            // Python's cursor values use ``datetime.isoformat()`` while the
+                            // response schema serializes ``Z``; keep the opaque token
+                            // byte-compatible with the oracle that issued earlier cursors.
+                            _ => vec![
+                                last.created_at
+                                    .strip_suffix('Z')
+                                    .map(|value| format!("{value}+00:00"))
+                                    .unwrap_or_else(|| last.created_at.clone()),
+                                last.id.to_string(),
+                            ],
+                        },
+                    }))
+                } else {
+                    None
+                };
+
+                let page = rows.iter().map(|row| row.id).collect();
+                let facts = projection.page_facts(state, user.id(), page).await?;
+                let threads: Vec<ThreadListItem> = rows
+                    .into_iter()
+                    .map(|row| row.into_item(Some((&projection, &facts, &list_names))))
+                    .collect::<Result<Vec<_>, ApiError>>()?;
+
+                Ok(Json(ThreadListResponse {
+                    threads,
+                    next_page_token,
+                    active_count,
+                    filtered_count: Some(filtered_count),
+                    excluded_count: Some(removed),
                 }))
-            } else {
-                None
-            };
-
-            let page = rows.iter().map(|row| row.id).collect();
-            let facts = projection.page_facts(state, user.id(), page).await?;
-            let threads: Vec<ThreadListItem> = rows
-                .into_iter()
-                .map(|row| row.into_item(Some((&projection, &facts, &list_names))))
-                .collect::<Result<Vec<_>, ApiError>>()?;
-
-            Ok(Json(ThreadListResponse {
-                threads,
-                next_page_token,
-                active_count,
-                filtered_count: Some(filtered_count),
-                excluded_count: Some(removed),
-            }))
-            }).await
+            })
+            .await
         }
     }
 }

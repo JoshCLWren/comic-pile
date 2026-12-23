@@ -203,7 +203,9 @@ async fn authenticated_version(
         super::invalid_projection()
     })?;
     validate_folded_auth(claims, payload.auth.as_ref())?;
-    let (Some(id), Some(version), Some(as_of)) = (payload.user_id, payload.pool_version, payload.as_of) else {
+    let (Some(id), Some(version), Some(as_of)) =
+        (payload.user_id, payload.pool_version, payload.as_of)
+    else {
         return Err(super::invalid_projection());
     };
     Ok((id, version, as_of, payload.stale_boundary))
@@ -211,7 +213,10 @@ async fn authenticated_version(
 
 /// Authenticate and revalidate before polling the list or graph loader. The raw
 /// path and query bind every filter and opaque cursor to its representation.
-pub(crate) async fn library_response<T: serde::Serialize, F: Future<Output = Result<Json<T>, ApiError>>>(
+pub(crate) async fn library_response<
+    T: serde::Serialize,
+    F: Future<Output = Result<Json<T>, ApiError>>,
+>(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     headers: &HeaderMap,
@@ -220,12 +225,20 @@ pub(crate) async fn library_response<T: serde::Serialize, F: Future<Output = Res
     load: impl FnOnce(crate::auth::AuthenticatedUser) -> F,
 ) -> Result<Response, ApiError> {
     let (id, version, as_of, boundary) = authenticated_version(state, claims, stale_days).await?;
-    let target = uri.path_and_query().map_or(uri.path(), |value| value.as_str());
-    let etag = weak_etag(format!("library-v1|{}|{id}|{version}|{as_of}|{}|{target}", build_id(), boundary.as_deref().unwrap_or_default()));
+    let target = uri
+        .path_and_query()
+        .map_or(uri.path(), |value| value.as_str());
+    let etag = weak_etag(format!(
+        "library-v1|{}|{id}|{version}|{as_of}|{}|{target}",
+        build_id(),
+        boundary.as_deref().unwrap_or_default()
+    ));
     let mut response = if crate::http_cache::matches_validator(headers, &etag) {
         StatusCode::NOT_MODIFIED.into_response()
     } else {
-        load(crate::auth::AuthenticatedUser::from_id(id)).await?.into_response()
+        load(crate::auth::AuthenticatedUser::from_id(id))
+            .await?
+            .into_response()
     };
     if matches!(response.status(), StatusCode::OK | StatusCode::NOT_MODIFIED) {
         set_validator(response.headers_mut(), &etag)?;
