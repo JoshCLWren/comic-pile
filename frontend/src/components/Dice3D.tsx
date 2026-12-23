@@ -1,7 +1,9 @@
+import { crossfadeReducedFace } from './diceReducedFaceFade'
+import './diceReducedFaceFade.css'
 import { advanceIdleHover } from './diceIdleHover'
 import { useRef, useEffect, useLayoutEffect, useState } from 'react'
 import * as THREE from 'three'
-import { clampHeroCameraDistance } from './diceGeometryPrimitives'
+import { HERO_CAMERA_DISTANCE } from './diceGeometryPrimitives'
 import { getDiceRenderConfigForSides, NIGHT_SHIFT_DIE_COLOR } from './diceRenderConfig'
 import { DiceFallbackSurface } from './DiceFallbackSurface'
 import { getWinningDiceFaceArt, resolveDiceFaceArt } from './diceFaceArt'
@@ -19,7 +21,7 @@ import {
 import type { Dice3DProps, DiceLaunchContext, DiceSide } from './diceTypes'
 import { isDiceSide } from './diceTypes'
 import { createTextureAtlas } from './diceAtlas'
-import { getProjectedCenterOffsetPx, getProjectedSolidOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
+import { getProjectedCenterOffsetPx, lerp, type FaceRotation, type ProjectedOffset } from './diceProjection'
 import {
   getIdleRotation,
   hashIdleSeed,
@@ -92,31 +94,6 @@ function restPositionOf(mesh: THREE.Mesh | null): RotationVector {
   return { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z }
 }
 
-/**
- * Keep the idle die's projected bounds centred in the renderer viewport.
- *
- * The settled presentation applies this optically by translating the canvas,
- * but the idle tour rotates the mesh about its rest origin, so on short phone
- * canvases the projected solid drifts toward the bottom edge and can clip
- * (#6045). Correct the projection through the camera instead: the mesh's rest
- * position and the throw's contact floor stay untouched.
- */
-function frameIdleInStage(
-  mesh: THREE.Mesh,
-  camera: THREE.PerspectiveCamera,
-  viewport: { w: number; h: number },
-): void {
-  const offset = getProjectedSolidOffsetPx(mesh, camera, viewport.w, viewport.h)
-  if (!Number.isFinite(offset.y)) return
-  const distance = Math.max(0.001, camera.position.z - mesh.position.z)
-  // SAFETY: three.js PerspectiveCamera always exposes fov; the local THREE
-  // declarations omit it, so this narrows to the real r170 surface.
-  const fov = (camera as THREE.PerspectiveCamera & { fov: number }).fov
-  const worldPerPixel = (2 * Math.tan((fov * Math.PI) / 360) * distance) / Math.max(1, viewport.h)
-  // Ease toward the centred projection; the measured bounds feed back next frame.
-  camera.position.y += offset.y * worldPerPixel * 0.25
-}
-
 export default function Dice3D({
   resources = browserDiceResources, sides = 6,
   value = 1,
@@ -127,7 +104,7 @@ export default function Dice3D({
   onRollComplete = null,
   renderConfig = null,
   faceArt = null,
-  cameraDistance = 4,
+  heroFov,
   spin = null,
   launch = null,
   onSettled = null,
@@ -160,8 +137,11 @@ export default function Dice3D({
   const onSettledRef = useRef<((token: number, face: number) => void) | null>(onSettled)
   const faceArtRef = useRef(faceArt)
   const valueRef = useRef(value)
-  const cameraDistanceRef = useRef(cameraDistance)
+  const fovRef = useRef(heroFov ?? 50)
+  const hero = heroFov !== undefined
+  const zRef = useRef(hero ? HERO_CAMERA_DISTANCE : 4)
   const phaseRef = useRef<DiceMotionPhase>('idle')
+  const requestPaintRef = useRef<(() => void) | null>(null)
   const lastFrameAtRef = useRef<number | null>(null)
   const showcaseOrderRef = useRef<number[]>([])
   const previewFaceRef = useRef<number | null>(null)
@@ -186,7 +166,8 @@ export default function Dice3D({
   onSettledRef.current = onSettled;
   faceArtRef.current = faceArt;
   valueRef.current = value;
-  cameraDistanceRef.current = cameraDistance;
+  fovRef.current = heroFov ?? 50;
+  zRef.current = heroFov === undefined ? 4 : HERO_CAMERA_DISTANCE;
   idlePausedRef.current = idlePaused;
   reducedMotionRef.current = reducedMotion ?? prefersReducedMotionFallback();
   launchRef.current = launch ?? spin?.launch ?? null;
@@ -207,8 +188,8 @@ export default function Dice3D({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = resources.camera(w / h);
-    camera.position.set(0, 0, clampHeroCameraDistance(cameraDistanceRef.current));
+    const camera = resources.camera(w / h, fovRef.current);
+    camera.position.set(0, 0, zRef.current);
     cameraRef.current = camera;
 
     let renderer: THREE.WebGLRenderer;
@@ -245,6 +226,7 @@ export default function Dice3D({
       camera.updateProjectionMatrix();
       applyDiceCanvasSize(renderer, size);
       artLayerRef.current?.syncBox(size.cssWidth, size.cssHeight, '');
+      requestPaintRef.current?.()
     };
 
     let resizeObserver: ResizeObserver | null = null;
@@ -312,11 +294,11 @@ export default function Dice3D({
   // mesh rebuild below preserves its pose so geometry and mapping commit together.
   useEffect(() => {
     const camera = cameraRef.current
-    if (!camera || reducedMotion || lockMotion) {
-      camera?.position.set(0, 0, clampHeroCameraDistance(cameraDistance))
-      camera?.updateProjectionMatrix()
+    if (camera && (reducedMotion || lockMotion)) {
+      camera.fov = fovRef.current
+      camera.updateProjectionMatrix()
     }
-  }, [cameraDistance, lockMotion, reducedMotion])
+  }, [heroFov, lockMotion, reducedMotion])
 
   useEffect(() => {
     if (!sceneRef.current) return;
@@ -343,8 +325,8 @@ export default function Dice3D({
     // serialized content, so an equal-but-fresh array never rebuilds the mesh.
     const currentFaceArt = faceArtRef.current
     const atlasInfo = currentFaceArt === null
-      ? createTextureAtlas(sides, resolvedConfig)
-      : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt);
+      ? createTextureAtlas(sides, resolvedConfig, hero)
+      : createComicTextureAtlas(sides, resolvedConfig, currentFaceArt, hero);
     const { geometry } = atlasInfo
     numberNormalsRef.current = buildNumberNormals(geometry, atlasInfo.cols, atlasInfo.rows)
     showcaseOrderRef.current = getShowcaseOrder(currentFaceArt, sides, numberNormalsRef.current)
@@ -391,7 +373,7 @@ export default function Dice3D({
     meshRef.current = mesh;
 
     previousSidesRef.current = sides;
-  }, [resources, sides, color, renderConfig, faceArtSignature]);
+  }, [resources, sides, color, renderConfig, faceArtSignature, hero]);
 
   useEffect(() => {
     if (!rendererRef.current) return;
@@ -415,8 +397,9 @@ export default function Dice3D({
 
     const boundsFor = (meshInstance: THREE.Mesh): ThrowSpatialBounds => computeThrowSpatialBounds(
       resolveGeometryRadius(meshInstance.geometry),
-      clampHeroCameraDistance(cameraDistanceRef.current),
+      zRef.current,
       viewportSizeRef.current.w / Math.max(1, viewportSizeRef.current.h),
+      cameraRef.current?.fov ?? fovRef.current,
     )
 
     const beginTumble = (meshInstance: THREE.Mesh): TumbleState => ({
@@ -480,6 +463,7 @@ export default function Dice3D({
         animationFrameId = requestAnimationFrame(animate)
         return
       }
+      animationFrameId = null
       const currentMesh = meshRef.current
       if (!currentMesh) {
         animationFrameId = requestAnimationFrame(animate);
@@ -502,8 +486,9 @@ export default function Dice3D({
       if (camera && (phaseRef.current !== 'idle' || isRollingRef.current || spin != null)) {
         camera.position.y = 0
       }
-      if (camera && !reduced && !lockMotion) {
-        camera.position.z = lerp(camera.position.z, clampHeroCameraDistance(cameraDistanceRef.current), 0.12)
+      if (camera && !reduced && !lockMotion && Math.abs(camera.fov - fovRef.current) > 0.0001) {
+        camera.fov = lerp(camera.fov, fovRef.current, 0.12)
+        camera.updateProjectionMatrix()
       }
 
       if (lockMotion) {
@@ -521,7 +506,12 @@ export default function Dice3D({
         const landing = landingRef.current
         const target = getSettledFaceRotation(landing.face, sides, numberNormalsRef.current, faceFramesRef.current)
         if (reduced) {
-          // Reduced motion snaps to the exact commanded face without a decorative spin.
+          // Capture the old pose in this frame: WebGL need not preserve its drawing buffer.
+          const renderer = rendererRef.current
+          if (renderer && sceneRef.current && camera) {
+            renderer.render(sceneRef.current, camera)
+            crossfadeReducedFace(renderer.domElement, artLayerRef.current?.root)
+          }
           currentMesh.rotation.set(target.x, target.y, target.z)
           currentMesh.position.set(landing.home.x, landing.home.y, landing.home.z)
           settledTokenRef.current = landing.token
@@ -619,7 +609,7 @@ export default function Dice3D({
               spatialBounds,
             )
             if (camera) {
-              fitThrowContactFloor(landing.spatialPlan, landing.plan, currentMesh.geometry, camera.position.z, spatialHome)
+              fitThrowContactFloor(landing.spatialPlan, landing.plan, currentMesh.geometry, camera.position.z, spatialHome, camera.fov)
             }
             landing.startedAt = timestamp
           }
@@ -647,7 +637,7 @@ export default function Dice3D({
             if (landing.spatialPlan) {
               const sampledOffset = sampleThrowSpatialLanding(landing.spatialPlan, elapsed)
               const offset = camera
-                ? keepThrowPoseInStage(sampledOffset, currentMesh.geometry, sampled, camera.position.z, landing.home)
+                ? keepThrowPoseInStage(sampledOffset, currentMesh.geometry, sampled, camera.position.z, landing.home, camera.fov)
                 : sampledOffset
               currentMesh.position.set(
                 landing.home.x + offset.x,
@@ -751,7 +741,9 @@ export default function Dice3D({
         const raw = getIdleRotation(motion.elapsed, sides, motion.base, motion.seed)
         const pose = unwrapEulerNear({ x: raw.x + hover.tiltX, y: raw.y + hover.tiltY, z: raw.z }, { x, y, z })
         currentMesh.rotation.set(pose.x, pose.y, pose.z)
-        if (camera) frameIdleInStage(currentMesh, camera, viewportSizeRef.current)
+        // Frame the physical pivot, not the rotating silhouette. A right-handed
+        // perspective camera looking down -Z shares the pivot's world Y.
+        if (camera) camera.position.y = restPositionRef.current.y
       }
       if (phaseRef.current !== 'idle') { idleMotionRef.current = null }
 
@@ -774,12 +766,12 @@ export default function Dice3D({
       )
 
       if (rendererRef.current && sceneRef.current && cameraRef.current) {
+        const isIdleRotating = phaseRef.current === 'idle' && !isStable
         rendererRef.current.render(sceneRef.current, cameraRef.current);
         // Winner-only art stays hidden while the die tumbles or spins to its winner.
         artLayerRef.current?.setHidden(
           phaseRef.current === 'tumble' || phaseRef.current === 'pending' || phaseRef.current === 'spin',
         );
-        const isIdleRotating = phaseRef.current === 'idle' && !isStable;
         if (rendererRef.current.domElement && meshRef.current && isStable && !isIdleRotating) {
           const { w, h } = viewportSizeRef.current;
           const { x, y } = getProjectedCenterOffsetPx(meshRef.current, cameraRef.current, w, h);
@@ -798,12 +790,16 @@ export default function Dice3D({
 
       // Hand off only after the final rendered pose and art are on screen.
       if (settleCallback) settleCallback()
-      animationFrameId = requestAnimationFrame(animate);
+      if (!reduced) animationFrameId = requestAnimationFrame(animate)
     };
 
-    animate();
+    requestPaintRef.current = () => {
+      if (animationFrameId === null) animationFrameId = requestAnimationFrame(animate)
+    }
+    requestPaintRef.current()
 
     return () => {
+      requestPaintRef.current = null
       if (animationFrameId !== null) {
         cancelAnimationFrame(animationFrameId);
       }
@@ -816,6 +812,8 @@ export default function Dice3D({
     // A new spin token or motion preference restarts the loop with fresh clocks.
   }, [freeze, lockMotion, isRolling, sides, spin, spinToken, launch, reducedMotion, idlePaused, idlePointer])
 
+  // A still canvas only needs another paint when its inputs actually change.
+  useEffect(() => { requestPaintRef.current?.() }, [artReady, faceArtSignature, value, renderConfig])
   // A legitimate atlas rebuild creates a fresh, unrotated mesh, so the winning
   // orientation is reapplied when the face-art content signature changes. An
   // active authoritative spin owns the target until it has settled.

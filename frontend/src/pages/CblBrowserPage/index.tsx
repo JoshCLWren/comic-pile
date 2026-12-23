@@ -13,7 +13,7 @@ import { CblSourceDetailPanel } from '../../components/CblSourceDetailPanel'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import { cblSourcesApi } from '../../services/api-cbl-sources'
 import { buildCblSeriesGroups } from '../../utils/cblAdoptionPlan'
-import { displayCblSourceTitle } from '../../utils/cblSourceDisplay'
+import { catalogSourceTitle } from '../../utils/cblSourceDisplay'
 import { isStaleBrowsePosition } from '../../utils/cblCatalogBrowse'
 import { adoptionErrorMessage as errorMessage } from '../../utils/cblAdoptionErrors'
 import { isObject, isString } from '../../utils/runtimeChecks'
@@ -76,7 +76,7 @@ export default function CblBrowserPage() {
    * folders and sources without requiring a search submission.
    */
   const browseQuery = useQuery({
-    queryKey: queryKeys.cblSources.browse(folder, submittedQuery, page),
+    queryKey: queryKeys.cblSources.browse(folder, submittedQuery, page, pageToken),
     queryFn: () =>
       cblSourcesApi.browse({ folder, query: submittedQuery, page, pageSize: PAGE_SIZE, pageToken }),
     placeholderData: keepPreviousData,
@@ -107,10 +107,13 @@ export default function CblBrowserPage() {
     deepLinkedListId !== null
       ? (browsePage?.items.find((item) => item.id === deepLinkedListId) ?? null)
       : null
-  const selectedSourceTitle = selectedSource
-    ? (displayCblSourceTitle(selectedSource.name, selectedSource.source_path) ??
-      FALLBACK_SOURCE_TITLE)
+  const selectedSourceParts = selectedSource
+    ? catalogSourceTitle(selectedSource.name, selectedSource.source_path)
     : null
+  const selectedSourceTitle = selectedSourceParts
+    ? (selectedSourceParts.title || FALLBACK_SOURCE_TITLE)
+    : null
+  const selectedSourceContext = selectedSourceParts?.context ?? ''
 
   const previewQuery = useQuery({
     queryKey: selectedSource
@@ -219,7 +222,7 @@ export default function CblBrowserPage() {
     discover,
     folder,
     submittedQuery,
-    page,
+    page, pageToken,
     includeMine,
     isCommitting,
     commitMutation,
@@ -289,7 +292,7 @@ export default function CblBrowserPage() {
 
   return (
     <section className="space-y-5" aria-labelledby="cbl-browser-heading">
-      {!discover && <><h1 id="cbl-browser-heading" className="text-2xl font-black">CBL Sources</h1><SharedDefinitions /></>}
+      {!discover && <><h1 id="cbl-browser-heading" className="cover-wall-backing w-fit text-2xl font-black">CBL Sources</h1><SharedDefinitions /></>}
       {discover && <h2 id="cbl-browser-heading" className="sr-only">Reading list discovery</h2>}
       <form onSubmit={search} className="flex flex-col gap-2 sm:flex-row">
         <label className="sr-only" htmlFor="cbl-browser-search">
@@ -341,6 +344,7 @@ export default function CblBrowserPage() {
           {selectedSource && selectedSourceTitle && (
             <CblSourcePreviewPanel
               sourceTitle={selectedSourceTitle}
+              sourceContext={selectedSourceContext}
               preview={preview}
               ownedListId={ownedLink?.listId ?? null}
               ownedListName={ownedListQuery.data?.name ?? null}

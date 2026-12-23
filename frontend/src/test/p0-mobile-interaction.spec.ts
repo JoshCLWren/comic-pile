@@ -12,6 +12,7 @@ import { test } from './fixtures'
 import {
   createThread,
   gotoQueue,
+  openTypedAddSeriesForm,
   waitForQueueReady,
   waitForRollPageReady,
 } from './helpers'
@@ -107,6 +108,7 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await expect(page.getByTestId('comic-header-title')).toContainText('Mobile Roll Thread', {
       timeout: 15000,
     })
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
@@ -144,6 +146,7 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await waitForRollPageReady(page)
 
     await page.locator('#main-die-3d').click()
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
 
     await page.locator('#rating-input').fill('3')
@@ -177,6 +180,7 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     ])
     expect(nextOffer.ok()).toBeTruthy()
     expect(await nextOffer.json()).toMatchObject({ thread_id: nextThread.id })
+    await page.getByRole('button', { name: 'Read it', exact: true }).click()
     await expect(page.locator('#rating-input')).toBeVisible({ timeout: 15000 })
   })
 
@@ -189,8 +193,7 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await mobileNav.getByRole('link', { name: /queue/i }).click()
     await waitForQueueReady(page)
 
-    const addBtn = page.getByRole('button', { name: /add series/i }).first()
-    await addBtn.click()
+    await openTypedAddSeriesForm(page)
 
     // The advisory duplicate check and the parsed-issue preview both land
     // asynchronously and change the dialog's height above the submit button.

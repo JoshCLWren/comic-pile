@@ -8,10 +8,13 @@
 
 #[path = "support/comicvine.rs"]
 mod comicvine;
+#[path = "support/mapping_evidence_global_fixtures.rs"]
+mod global_fixtures;
 #[path = "support/migration_files.rs"]
 mod migration_files;
 
 use comicvine::Scratch;
+use global_fixtures::fixtures;
 use migration_files::all_migrations;
 use refinery::Runner;
 use serde_json::{json, Value};
@@ -37,86 +40,6 @@ const SEED: &str = r#"
     SELECT 86420 + n, 76420 + ((n - 1) % 4) + 1, 976420 + n, 'confirmed', '{}'::json, NOW(), NOW()
     FROM generate_series(1, 10) AS n;
 "#;
-
-/// Every measured key family for this source: the shared evidence keys, the
-/// two #7642 keys (`proof`, `confirmed_issue_mapping_ids`), the one-off repair
-/// notes, JSON nulls, the mixed id types, and an empty document.
-fn fixtures() -> Vec<(Value, Value)> {
-    let full = json!({
-        "thread_id": 76420, "source": "comicvine", "volume_id": 4050,
-        "issue_label": "#1", "match_method": "volume_issue_number",
-        "rich_metadata_ingested": true, "source_path": "lists/a.cbl",
-        "source_position": 3, "comicvine_volume_id": 4050,
-        "comicvine_issue_id": 97601, "repository": "DieselTech/CBL",
-        "position": 7, "revision_sha": "abc123", "content_hash": "f00d"
-    });
-    let scored = json!({
-        "title_score": 0.875, "thread_title": "Global Evidence Thread",
-        "year_compatible": false, "verification": "owner_reviewed",
-        "prior_pointer": 12345
-    });
-    let source_row = json!({
-        "source_release_date": "2020-05-01", "source_row": 12,
-        "source_title": "Evidence #1", "locg_logical_id": "locg-9",
-        "series_external_id": "4050-7", "issue_number": "1",
-        "read_via_reprint": "Absolute Reprint Collection", "source_list_id": 31,
-        "reason": "declared order", "restores_declared_run": 76420
-    });
-    let notes = json!({
-        "source": "repair",
-        "repair": "moved after #6517 review",
-        "repair_6517_20261217": {"before": null, "after": "4000-1"}
-    });
-    let confirmed = json!({
-        "proof": "comicvine:4050-97601 confirmed by owner",
-        "confirmed_issue_mapping_ids": [86423, 86421, 86423],
-        "number": "7"
-    });
-    vec![
-        (full.clone(), full),
-        (scored.clone(), scored),
-        (source_row.clone(), source_row),
-        (notes.clone(), notes),
-        (confirmed.clone(), confirmed),
-        (
-            json!({"confirmed_issue_mapping_ids": ["86422"]}),
-            json!({"confirmed_issue_mapping_ids": [86422]}),
-        ),
-        (
-            json!({"confirmed_issue_mapping_ids": [86421, 999999]}),
-            json!({"confirmed_issue_mapping_ids": [86421, 999999]}),
-        ),
-        (
-            json!({"volume_id": "4050", "comicvine_issue_id": "97602"}),
-            json!({"volume_id": 4050, "comicvine_issue_id": 97602}),
-        ),
-        (
-            json!({"method": "title_year"}),
-            json!({"match_method": "title_year"}),
-        ),
-        (
-            json!({"method": "legacy", "match_method": "volume_issue_number"}),
-            json!({"method": "legacy", "match_method": "volume_issue_number"}),
-        ),
-        (
-            json!({"prior_pointer": null, "thread_id": null, "proof": null,
-                   "confirmed_issue_mapping_ids": null}),
-            json!({"prior_pointer": null, "thread_id": null, "proof": null,
-                   "confirmed_issue_mapping_ids": null}),
-        ),
-        (json!({"issue_number": 1}), json!({"issue_number": "1"})),
-        (json!({"thread_id": 999999}), json!({"thread_id": 999999})),
-        (json!({}), json!({})),
-        (
-            json!({"thread_id": 76420, "title_score": "0.5"}),
-            json!({"thread_id": 76420, "title_score": 0.5}),
-        ),
-        (
-            json!({"provider_volume_id": 4050}),
-            json!({"provider_volume_id": 4050}),
-        ),
-    ]
-}
 
 async fn migrate_before(client: &mut Client) {
     let before: Vec<refinery::Migration> = all_migrations()
@@ -258,6 +181,65 @@ async fn backfill_copies_global_evidence_and_the_read_path_rebuilds_it() {
         .await
         .unwrap();
     assert_eq!(global_counts(&client).await, (rows.len() as i64, 4, 0));
+    db.drop_database().await;
+}
+
+/// The production deploy failed on these three legacy provenance keys: they
+/// have no typed column, so the writer keeps them in `mapping_evidence_repairs`.
+/// The backfill must accept them (they are preserved, not lost) and the read
+/// path must return the original JSON unchanged, including values that are not
+/// ids at all.
+#[tokio::test]
+async fn legacy_provenance_keys_are_preserved_and_do_not_stop_the_backfill() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    migrate_before(&mut client).await;
+    client.batch_execute(SEED).await.unwrap();
+    let stored = [
+        json!({
+            "volume_id": "4050",
+            "confirmed_mapping": 86421,
+            "prior_global_mapping_id": 96420,
+            "prior_link": 86422
+        }),
+        json!({
+            "confirmed_mapping": "confirmed",
+            "prior_global_mapping_id": "96421",
+            "prior_link": {"identity": "identity:comicvine:issue:5000-2"}
+        }),
+    ];
+    let expected = [
+        json!({
+            "volume_id": 4050,
+            "confirmed_mapping": 86421,
+            "prior_global_mapping_id": 96420,
+            "prior_link": 86422
+        }),
+        stored[1].clone(),
+    ];
+    for (index, evidence) in stored.iter().enumerate() {
+        insert_global(&client, index as i32 + 1, evidence).await;
+    }
+
+    migrate_all(&mut client)
+        .await
+        .expect("legacy provenance keys must not stop the backfill");
+
+    let (copied, confirmations, repairs) = global_counts(&client).await;
+    assert_eq!(copied, stored.len() as i64);
+    assert_eq!(confirmations, 0);
+    assert_eq!(
+        repairs,
+        3 * stored.len() as i64,
+        "each legacy key is kept verbatim as an unparsed repair"
+    );
+    for (index, evidence) in expected.iter().enumerate() {
+        assert_eq!(
+            rebuilt(&client, 96420 + index as i32 + 1).await,
+            *evidence,
+            "read path must reproduce the original JSON exactly"
+        );
+    }
     db.drop_database().await;
 }
 

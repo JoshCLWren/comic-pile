@@ -16,22 +16,7 @@ import {
   tagEditorSearch,
 } from './sourceNavigation'
 import { describeTagName, TAG_GROUP_ORDER } from './tagGrouping'
-
-/**
- * Tag color dot. Sized to match the tag-color dots used elsewhere in the
- * reading surfaces (h-2.5 w-2.5) so the tag's identity color stays scannable
- * next to the bold name (issue #3393).
- */
-function ColorDot({ color, label }: { color: string; label: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      title={label}
-      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-      style={{ backgroundColor: color }}
-    />
-  )
-}
+import { ChipIdentity } from './TagChipIdentity'
 
 /**
  * Source list for inherited tags (issues #3032, #3428, #3431, #3557, #4332).
@@ -102,6 +87,8 @@ interface DirectChipProps {
   displayName?: string
   canEdit: boolean
   onRemove?: (tag: Tag) => void
+  /** Open the tag metadata view when the surface offers one. */
+  onTagClick?: (tag: Tag) => void
   /** Inheritance sources beyond the queried object itself, if any. */
   extraSources?: InheritanceSource[]
   /** Called when a source link is activated so a hosting dialog can close. */
@@ -118,7 +105,7 @@ interface DirectChipProps {
  * truncating the name. The remove affordance stays inside the pill because it
  * is the chip's own action, not descriptive state.
  */
-function DirectChip({ tag, displayName, canEdit, onRemove, extraSources, onSourceNavigate }: DirectChipProps) {
+function DirectChip({ tag, displayName, canEdit, onRemove, onTagClick, extraSources, onSourceNavigate }: DirectChipProps) {
   const [expanded, setExpanded] = useState(false)
   const hasExtraSources = !!extraSources && extraSources.length > 0
   const name = displayName ?? tag.name
@@ -130,8 +117,7 @@ function DirectChip({ tag, displayName, canEdit, onRemove, extraSources, onSourc
           title={name}
           className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2.5 py-1 text-sm font-bold text-[var(--theme-text-primary)]"
         >
-          <ColorDot color={tag.color} label={name} />
-          <span className="min-w-0 truncate">{name}</span>
+          <ChipIdentity tag={tag} name={name} onTagClick={onTagClick} />
           {canEdit && onRemove && (
             <button
               type="button"
@@ -175,6 +161,7 @@ interface InheritedChipProps {
   entry: EffectiveTag
   /** Reader-facing name; grouped lists strip a category prefix (#7540). */
   displayName?: string
+  onTagClick?: (tag: Tag) => void
   onSourceNavigate?: () => void
 }
 
@@ -192,7 +179,7 @@ interface InheritedChipProps {
  * visible without relying on color perception and without stealing width
  * from the name.
  */
-function InheritedChip({ entry, displayName, onSourceNavigate }: InheritedChipProps) {
+function InheritedChip({ entry, displayName, onTagClick, onSourceNavigate }: InheritedChipProps) {
   const [expanded, setExpanded] = useState(false)
   const { tag, sources } = entry
   const name = displayName ?? tag.name
@@ -204,8 +191,7 @@ function InheritedChip({ entry, displayName, onSourceNavigate }: InheritedChipPr
           title={name}
           className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-2.5 py-1 text-sm font-bold text-[var(--theme-text-primary)]"
         >
-          <ColorDot color={tag.color} label={name} />
-          <span className="min-w-0 truncate">{name}</span>
+          <ChipIdentity tag={tag} name={name} onTagClick={onTagClick} />
         </span>
         <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text-muted)]">
           Inherited
@@ -331,6 +317,11 @@ export interface TagChipsProps {
   /** Called when an inheritance-source link is activated. */
   onSourceNavigate?: () => void
   /**
+   * Called when a chip's tag identity is activated. Surfaces that offer a tag
+   * metadata view pass this; omit it and the chips stay display-only.
+   */
+  onTagClick?: (tag: Tag) => void
+  /**
    * Group namespaced tags under human headings (#7540). Character and team
    * tags lose their `character:`/`team:` prefix; other tags keep their stored
    * name under one catch-all heading.
@@ -363,6 +354,7 @@ export function TagChips({
   onRetry,
   label = 'Tags',
   onSourceNavigate,
+  onTagClick,
   groupTags = false,
   collapseAfter = 6,
 }: TagChipsProps) {
@@ -370,9 +362,24 @@ export function TagChips({
   // no cached data has not been shown to be tagless, and the viewer needs the
   // retry affordance rather than a misleading "No tags yet."
   if (isPending) {
+    // #7545: reserve the loaded chip row's geometry instead of a one-line
+    // "Loading tags…" label. A grouped list reserves one heading line
+    // (text-xs, h-4) plus one chip row (30px: text-sm line + py-1 + border)
+    // with the same space-y-1 gap TagGroup uses, so a single-group arrival
+    // does not move what follows.
     return (
       <section aria-label={label} className="min-w-0">
-        <p className="text-xs text-[var(--theme-text-muted)]">Loading tags…</p>
+        <div role="status" aria-live="polite" data-testid="tag-chips-skeleton" className="min-w-0">
+          <span className="sr-only">Loading tags…</span>
+          {groupTags && (
+            <span aria-hidden="true" className="block h-4 w-24 rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+          )}
+          <div aria-hidden="true" className={`flex flex-wrap gap-1.5 ${groupTags ? 'mt-1' : ''}`}>
+            <span className="block h-[30px] w-28 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+            <span className="block h-[30px] w-20 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+            <span className="block h-[30px] w-24 max-w-full rounded-full bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
+          </div>
+        </div>
       </section>
     )
   }
@@ -438,6 +445,7 @@ export function TagChips({
         displayName={displayName}
         canEdit={!!canEdit && (canRemoveTag ? canRemoveTag(item.tag) : true)}
         onRemove={onRemoveDirect}
+        onTagClick={onTagClick}
         extraSources={item.extraSources}
         onSourceNavigate={onSourceNavigate}
       />
@@ -446,6 +454,7 @@ export function TagChips({
         key={`inherited:${item.entry.tag.id}`}
         entry={item.entry}
         displayName={displayName}
+        onTagClick={onTagClick}
         onSourceNavigate={onSourceNavigate}
       />
     )

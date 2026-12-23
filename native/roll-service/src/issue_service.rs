@@ -364,68 +364,7 @@ pub(crate) async fn cards(
     })
 }
 
-/// Canonical blocked thread ids for one owner, read inside the caller's transaction.
-///
-/// This is the SQL form of `comic_pile.dependencies._get_blocked_thread_ids_uncached`:
-/// a thread is blocked when its current unread frontier issue
-/// (`threads.next_unread_issue_id`) has an unread prerequisite over a canonical
-/// `dependencies` edge. Historical CBL materialization rows (`cbl-order:%`
-/// notes) are inert and never block. Keep the predicate identical rather than
-/// introducing a second notion of "blocked".
-async fn canonical_blocked_thread_ids(
-    tx: &Transaction<'_>,
-    user_id: i32,
-) -> Result<Vec<i32>, ApiError> {
-    let rows = tx
-        .query(
-            "SELECT DISTINCT target_thread.id
-             FROM threads target_thread
-             JOIN issues next_unread_issue
-               ON next_unread_issue.id = target_thread.next_unread_issue_id
-             JOIN dependencies dependency
-               ON dependency.target_issue_id = next_unread_issue.id
-             JOIN issues source_issue
-               ON source_issue.id = dependency.source_issue_id
-             JOIN threads source_thread
-               ON source_thread.id = source_issue.thread_id
-             WHERE target_thread.user_id = $1
-               AND source_thread.user_id = $1
-               AND target_thread.next_unread_issue_id IS NOT NULL
-               AND source_issue.status <> 'read'
-               AND next_unread_issue.status <> 'read'
-               AND (dependency.note IS NULL OR dependency.note NOT LIKE 'cbl-order:%')",
-            &[&user_id],
-        )
-        .await
-        .map_err(db::query_error)?;
-    Ok(rows.iter().map(|row| row.get(0)).collect())
-}
-
-/// Refresh the persisted derived `threads.is_blocked` flag for one owner.
-///
-/// `is_blocked` is denormalized issue-read state, so every writer that changes
-/// read state must refresh it in the same transaction. The Roll offer writer and
-/// the legacy queue projection both filter on the stored column; a stale value
-/// lets a re-blocked thread enter the pool or hides a just-unblocked one.
-/// Mirrors `comic_pile.dependencies.refresh_user_blocked_status`.
-pub(crate) async fn refresh_blocked_threads(
-    tx: &Transaction<'_>,
-    user_id: i32,
-) -> Result<(), ApiError> {
-    let blocked = canonical_blocked_thread_ids(tx, user_id).await?;
-    // `id = ANY($2)` is false for an empty array, so this blocks exactly the
-    // canonical set and clears every other stale flag in one owner-scoped write.
-    tx.execute(
-        "UPDATE threads t
-         SET is_blocked = (t.id = ANY($2::int[]))
-         WHERE t.user_id = $1
-           AND t.is_blocked IS DISTINCT FROM (t.id = ANY($2::int[]))",
-        &[&user_id, &blocked],
-    )
-    .await
-    .map_err(db::query_error)?;
-    Ok(())
-}
+pub(crate) use crate::blocked_state::{refresh_blocked_from, refresh_blocked_threads};
 
 async fn progress(tx: &Transaction<'_>, thread_id: i32) -> Result<ThreadProgress, ApiError> {
     let row = tx
@@ -471,6 +410,7 @@ async fn apply_roll_offer_effects(
     user: AuthenticatedUser,
     effects: &RollOfferEffects<'_>,
     placement_is_manual: bool,
+    placement: &mut Option<option_inputs::OptionInputs>,
 ) -> Result<(i32, Option<i32>, i32), ApiError> {
     // Step the die first: this is the durable dice command, and its returned
     // `die_after` is the die the queue placement below must bound against.
@@ -513,7 +453,9 @@ async fn apply_roll_offer_effects(
         // roll pool, so the next roll does not immediately repeat it. A reader
         // who placed this series by hand keeps that placement (#3638).
         let excluded = effective_roll_exclusions(tx, user).await?;
-        let eligible = eligible_thread_ids(tx, user).await?;
+        let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
+        let eligible = eligible_thread_ids(&option_inputs::validated_contained(inputs.clone())?)?;
+        *placement = Some(inputs);
         if let Some(rank) = queue::safe_position_rank(
             tx,
             user.id(),
@@ -546,12 +488,10 @@ async fn effective_roll_exclusions(
 /// The Reading List eligible thread ids for one reader, resolved inside the caller's
 /// transaction so placement uses the same authority the next Roll offer draws
 /// from. Sorted so the SQL parameter array is deterministic.
-async fn eligible_thread_ids(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
+fn eligible_thread_ids(
+    validated: &crate::reading_constraints::ValidatedReadingInputs,
 ) -> Result<Vec<i32>, ApiError> {
-    let validated = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
-    let mut ids: Vec<i32> = queue::evaluated_eligible_ids(&validated)?
+    let mut ids: Vec<i32> = queue::evaluated_eligible_ids(validated)?
         .into_iter()
         .collect();
     ids.sort_unstable();
@@ -642,21 +582,26 @@ async fn insert_rating_snapshot(
     if !blocked_changes.is_empty() {
         states.insert("_blocked_changes".into(), Value::Object(blocked_changes));
     }
-    // The only session-shaped field the undo service consumes from a rating
-    // delta is the restored die step; it is event-derived (captured by the
-    // caller), never read from a session row.
+    // The only session-shaped field undo consumes from a rating delta is the
+    // restored die step: event-derived by the caller, never a session row.
     let session_state = json!({"current_die": snapshot.pre_die});
     // #3230: undo evidence is keyed by the rating event and its owner, never
     // by a session. It expires 90 days after creation
-    // (U1797230178__event_keyed_undo_evidence); expiration is
-    // evaluated by readers, with no archive or background job.
+    // (U1797230178__event_keyed_undo_evidence); readers evaluate expiration.
+    let snapshot_id: i32 = tx
+        .query_one(
+            "INSERT INTO snapshots
+         (user_id,event_id,created_at,expires_at,description,snapshot_kind,schema_version)
+         VALUES ($1,$2,NOW(),NOW() + interval '90 days','After rating','delta',2) RETURNING id",
+            &[&user.id(), &snapshot.event_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0);
     tx.execute(
-        "INSERT INTO snapshots
-         (user_id,event_id,thread_states,session_state,created_at,expires_at,description,snapshot_kind,schema_version)
-         VALUES ($1,$2,$3::text::json,$4::text::json,NOW(),NOW() + interval '90 days','After rating','delta',2)",
+        "SELECT public.snapshot_state_copy($1, $2::text::json, $3::text::json)",
         &[
-            &user.id(),
-            &snapshot.event_id,
+            &snapshot_id,
             &Value::Object(states).to_string(),
             &session_state.to_string(),
         ],
@@ -861,8 +806,7 @@ pub(crate) async fn persist(
     }
 
     // Track die_after and the durable companion ids for roll_offer source
-    let (mut die_after, mut source_roll_event_id, mut rating_dice_event_id) =
-        (None, None, None);
+    let (mut die_after, mut source_roll_event_id, mut rating_dice_event_id) = (None, None, None);
 
     if alias_changed {
         let new_alias = requested_alias.clone().unwrap_or(None);
@@ -893,7 +837,9 @@ pub(crate) async fn persist(
     // Completing a preserved Roll offer must run its die and queue effects
     // even when a previous independent direct Save read this exact issue with
     // the same rating. Idempotency receipt replay is handled above.
+    let mut placement_blockers = None;
     if status_changed || rating_changed || alias_changed || source == ROLL_OFFER_SOURCE {
+        let mut placement = None;
         let count_row = tx
             .query_one(
                 "SELECT count(*)::int,
@@ -924,7 +870,8 @@ pub(crate) async fn persist(
                 idempotency_key: &request.idempotency_key,
             };
             let (stepped, offered_by, dice_event_id) =
-                apply_roll_offer_effects(tx, user, &effects, placement_is_manual).await?;
+                apply_roll_offer_effects(tx, user, &effects, placement_is_manual, &mut placement)
+                    .await?;
             die_after = Some(stepped);
             source_roll_event_id = offered_by;
             rating_dice_event_id = Some(dice_event_id);
@@ -946,7 +893,7 @@ pub(crate) async fn persist(
             .map_err(db::query_error)?;
         }
 
-        tx.execute(
+        let updated = tx.query_one(
             "UPDATE threads SET
                  issues_remaining = CASE WHEN $2 THEN $3 ELSE issues_remaining END,
                  next_unread_issue_id = CASE WHEN $2 THEN $4 ELSE next_unread_issue_id END,
@@ -959,17 +906,19 @@ pub(crate) async fn persist(
                      THEN FALSE ELSE queue_position_is_manual END,
                  last_rating = COALESCE($5, last_rating),
                  last_activity_at = NOW()
-             WHERE id=$1",
+             WHERE id=$1 RETURNING status, next_unread_issue_id",
             &[&thread_id, &status_changed, &remaining, &next_id, &rating_for_thread],
         ).await.map_err(db::query_error)?;
+        placement_blockers = placement
+            .map(|inputs| crate::blocked_state::placement_blockers(inputs, thread_id, &updated))
+            .transpose()?;
     }
 
-    // A direct read/unread changes the prerequisite frontier for this and
-    // other owned threads, so refresh the persisted derived flag before the
-    // transaction commits. Rating-only corrections cannot change it, but the
-    // refresh is a no-op then; keeping it unconditional matches the Python
-    // oracle and cannot leave a stale flag behind.
-    refresh_blocked_threads(tx, user.id()).await?;
+    if let Some(validated) = placement_blockers {
+        refresh_blocked_from(tx, user.id(), &validated).await?;
+    } else {
+        refresh_blocked_threads(tx, user.id()).await?;
+    }
 
     // An already-read issue with a new rating must create correction history.
     // Every client action records its key, including an otherwise idempotent no-op.
@@ -1379,7 +1328,9 @@ mod tests {
                      (40, 1, 'Cbl control run', 'active', 1, NULL,
                       'in_progress', NULL, 3, false, NULL, false),
                      (50, 1, 'Finished run', 'completed', 0, NULL,
-                      'completed', NULL, 0, false, NULL, false);
+                      'completed', NULL, 0, false, NULL, false),
+                     (60, 1, 'Live source run', 'active', 3, NULL,
+                      'in_progress', NULL, 4, false, NULL, false);
                  INSERT INTO issues
                      (id, thread_id, issue_number, status, position, read_at, created_at)
                  VALUES
@@ -1389,16 +1340,19 @@ mod tests {
                      (201, 20, '1', 'unread', 1, NULL, now()),
                      (301, 30, '1', 'unread', 1, NULL, now()),
                      (401, 40, '1', 'unread', 1, NULL, now()),
-                     (501, 50, '1', 'read', 1, NOW(), now());
+                     (501, 50, '1', 'read', 1, NOW(), now()),
+                     (601, 60, '1', 'unread', 1, NULL, now());
                  UPDATE threads SET next_unread_issue_id = 101 WHERE id = 10;
                  UPDATE threads SET next_unread_issue_id = 201 WHERE id = 20;
                  UPDATE threads SET next_unread_issue_id = 301 WHERE id = 30;
                  UPDATE threads SET next_unread_issue_id = 401 WHERE id = 40;
+                 UPDATE threads SET next_unread_issue_id = 601 WHERE id = 60;
                  INSERT INTO dependencies
                      (id, created_at, source_issue_id, target_issue_id, note)
                  VALUES
                      (1, now(), 102, 301, NULL),
-                     (2, now(), 101, 401, 'cbl-order:legacy-materialization');
+                     (2, now(), 101, 401, 'cbl-order:legacy-materialization'),
+                     (3, now(), 601, 301, NULL);
                  INSERT INTO events
                      (user_id,type,selected_thread_id,die,result,issue_id,
                       issue_number,context,timestamp)
@@ -1529,13 +1483,59 @@ mod tests {
         tx.rollback().await.unwrap();
 
         // The persisted derived `threads.is_blocked` flag is what native Skip
-        // and the legacy queue filter on. A direct read must clear it for every
-        // dependent thread; a direct unread must set it again.
+        // and the legacy queue filter on. A source Thread removed from the
+        // queue (#7755) contributes nothing: reading issue 102 in excluded
+        // Thread 10 leaves thread 30 blocked only by the live prerequisite 601.
+        let tx = first.transaction().await.unwrap();
+        let removed_source_read = persist(
+            &tx,
+            user,
+            102,
+            &IssueReadRateRequest {
+                status: Some("read".into()),
+                rating: None,
+                issue_number_alias: None,
+                idempotency_key: "direct-issue-removed-source-01".into(),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert!(removed_source_read.read_event_created);
+        assert!(
+            first
+                .query_one("SELECT is_blocked FROM threads WHERE id=30", &[])
+                .await
+                .unwrap()
+                .get::<_, bool>(0),
+            "a removed source Thread must not clear another live prerequisite"
+        );
+        // Restore the removed source issue so the later next-unread
+        // assertions keep their original fixture shape.
+        let tx = first.transaction().await.unwrap();
+        persist(
+            &tx,
+            user,
+            102,
+            &IssueReadRateRequest {
+                status: Some("unread".into()),
+                rating: None,
+                issue_number_alias: None,
+                idempotency_key: "direct-issue-removed-source-restore-01".into(),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        // A direct read of the live prerequisite clears the dependent flag; a
+        // direct unread sets it again.
         let tx = first.transaction().await.unwrap();
         let unblocked = persist(
             &tx,
             user,
-            102,
+            601,
             &IssueReadRateRequest {
                 status: Some("read".into()),
                 rating: None,
@@ -1560,8 +1560,8 @@ mod tests {
         // the dependent series.
         let blocked_snapshot = first
             .query_one(
-                "SELECT thread_states::text, session_state::text FROM snapshots
-                 WHERE user_id=1 ORDER BY id DESC LIMIT 1",
+                "SELECT public.snapshot_thread_states_json(id)::text, public.snapshot_session_state_json(id)::text
+                 FROM snapshots WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                 &[],
             )
             .await
@@ -1579,7 +1579,7 @@ mod tests {
         let reblocked = persist(
             &tx,
             user,
-            102,
+            601,
             &IssueReadRateRequest {
                 status: Some("unread".into()),
                 rating: None,
@@ -1636,9 +1636,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(reactivated_queue.get::<_, String>(0), "active");
-        // max_queue_position(user 1) is 3 (threads 30 and 40); the reactivated
-        // series appends at 4 and nothing else moves.
-        assert_eq!(reactivated_queue.get::<_, i32>(1), 4);
+        // max_queue_position(user 1) is 4 (threads 30, 40 and 60); the
+        // reactivated series appends at 5 and nothing else moves.
+        assert_eq!(reactivated_queue.get::<_, i32>(1), 5);
         let positions: Vec<(i32, i32)> = first
             .query(
                 "SELECT id,queue_position FROM threads WHERE user_id=1 AND id IN (30,40) ORDER BY id",
@@ -1817,7 +1817,7 @@ mod tests {
         // consumes, so the Roll "Undo rating" action still restores this state.
         let snapshot = client
             .query_one(
-                "SELECT thread_states::text, session_state::text, description,
+                "SELECT public.snapshot_thread_states_json(id)::text, public.snapshot_session_state_json(id)::text, description,
                         snapshot_kind, schema_version, event_id
                  FROM snapshots WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                 &[],
@@ -1833,11 +1833,11 @@ mod tests {
         assert_eq!(states["10"]["issues_remaining"], 2);
         assert_eq!(states["10"]["next_unread_issue_id"], 101);
         assert_eq!(states["10"]["issue_changes"][0]["status"], "unread");
-        let session_state: Value = serde_json::from_str(&snapshot.get::<_, String>(1)).unwrap();
-        assert_eq!(session_state["current_die"], 8);
+        let session_doc: Value = serde_json::from_str(&snapshot.get::<_, String>(1)).unwrap();
+        assert_eq!(session_doc["current_die"], 8);
         // #3230: the delta captures no session pre-state; the restored die is
         // the only session-shaped field the undo service consumes.
-        assert_eq!(session_state.get("pending_issue_id"), None);
+        assert_eq!(session_doc.get("pending_issue_id"), None);
 
         // An identical retry replays the original receipt and never steps the
         // ladder or the queue twice.
@@ -2003,7 +2003,7 @@ mod tests {
         let states: Value = serde_json::from_str(
             &client
                 .query_one(
-                    "SELECT thread_states::text FROM snapshots
+                    "SELECT public.snapshot_thread_states_json(id)::text FROM snapshots
                      WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                     &[],
                 )

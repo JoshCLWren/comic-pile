@@ -9,6 +9,7 @@
 import { act, renderHook, waitFor } from '../test/renderWithQueryClient'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  beginReadingOffer,
   clearRollPendingSelection,
   clearRollPendingSelectionForIssue,
   clearRollPendingSelectionForThread,
@@ -70,6 +71,16 @@ describe('roll pending selection store (#6493)', () => {
     expect(localStorage.getItem(rollPendingSelectionStorageKey(USER_ID))).toContain('"threadId":7')
   })
 
+  it('keeps Read it on the exact offered issue across return, without consuming another offer', () => {
+    writeRollPendingSelectionFromOffer(USER_ID, offerResponse())
+    expect(readRollPendingSelection(USER_ID)?.reading).toBe(false)
+    expect(beginReadingOffer(USER_ID, 7, 700)).toBe(true)
+    expect(readRollPendingSelection(USER_ID)).toMatchObject({ issueId: 700, reading: true })
+    writeRollPendingSelectionFromOffer(USER_ID, offerResponse({ issue_id: 701 }))
+    expect(beginReadingOffer(USER_ID, 7, 700)).toBe(false)
+    expect(readRollPendingSelection(USER_ID)).toMatchObject({ issueId: 701, reading: false })
+  })
+
   it('restores the pending rating view on a fresh mount (reload)', async () => {
     writeRollPendingSelectionFromOffer(USER_ID, offerResponse())
 
@@ -80,6 +91,8 @@ describe('roll pending selection store (#6493)', () => {
     })
     await waitFor(() => expect(first.result.current.isRatingView).toBe(true))
     expect(first.result.current.activeRatingThread).toMatchObject({ id: 7, title: 'Saga', issue_id: 700 })
+    // A restored rating starts at the prediction floor, never empty (#7751).
+    expect(first.result.current.rating).toBe(3.5)
     first.unmount()
 
     // Remounting with the same storage is the reload path: same pending issue.
