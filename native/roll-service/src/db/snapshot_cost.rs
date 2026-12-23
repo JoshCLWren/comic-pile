@@ -187,7 +187,12 @@ impl HourlyAggregator {
             let total_bytes = inner.total_bytes;
             let total_queries = inner.total_queries;
             let window_ms = inner.started.elapsed().as_millis() as u64;
-            let mut routes: Vec<(String, RouteBytes)> = inner.routes.drain().collect();
+            let mut routes: Vec<(String, RouteBytes)> = inner
+                .routes
+                .iter()
+                .map(|(route, rb)| (route.clone(), *rb))
+                .collect();
+            inner.routes.clear();
             routes.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes));
             let top: Vec<(String, u64, u64)> = routes
                 .into_iter()
