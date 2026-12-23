@@ -59,8 +59,6 @@ let resizeCallback:
   | undefined
 
 beforeAll(() => {
-  // These queue regressions exercise the one-column fallback, not the DOM runner's default viewport.
-  vi.stubGlobal('matchMedia', undefined)
   // SAFETY: stub function satisfies ResizeObserver constructor contract for testing
   vi.stubGlobal(
     'ResizeObserver',

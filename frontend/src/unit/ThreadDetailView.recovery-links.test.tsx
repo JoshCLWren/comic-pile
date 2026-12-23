@@ -1,5 +1,4 @@
 import { render, screen, waitFor } from '../test/renderWithQueryClient'
-import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import ThreadDetailView from '../pages/ThreadDetailView'
@@ -14,7 +13,6 @@ type BoundaryBatch = Awaited<ReturnType<typeof readingBoundariesApi.batch>>
 let transport: ReadingListTransport
 let servedBoundary: BoundaryBatch
 let servedCard: Partial<IssueCard> | undefined
-let servedStatus: 'active' | 'excluded' = 'active'
 
 beforeEach(() => {
   // SAFETY: the boundary fixture supplies only the fields this view reads for the available state
@@ -30,22 +28,11 @@ beforeEach(() => {
     },
   } as BoundaryBatch
   servedCard = undefined
-  servedStatus = 'active'
   const handlers: HandlerMap = {
     'GET /api/v2/threads/1': () => ({
       data: {
-        id: 1, title: 'Saga', issues_remaining: 5,
-        queue_position: servedStatus === 'excluded' ? 0 : 1,
-        status: servedStatus, total_issues: null, notes: null,
-      },
-    }),
-    'POST /api/v2/queue-exclusions:resumeReadingSeries': () => ({
-      data: {
-        thread_id: 1,
-        removed_scopes: ['volume'],
-        volume_exclusion_retained: false,
-        restored_thread_ids: [1],
-        list_skips_preserved: true,
+        id: 1, title: 'Saga', issues_remaining: 5, queue_position: 1,
+        status: 'active', total_issues: null, notes: null,
       },
     }),
     'GET /api/v2/threads/1/issues': () =>
@@ -128,26 +115,6 @@ function blockedBoundary(
     },
   } as BoundaryBatch
 }
-
-it('shows Resume reading instead of Stop reading for a stopped series and resumes it (#7726)', async () => {
-  servedStatus = 'excluded'
-  const user = userEvent.setup()
-  renderPage()
-
-  expect(await screen.findByRole('button', { name: 'Resume reading Saga' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Stop reading Saga' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Resume reading Saga' }))
-
-  await waitFor(() =>
-    expect(transport.calls('POST /api/v2/queue-exclusions:resumeReadingSeries')).toHaveLength(1),
-  )
-  expect(
-    jsonBody<{ thread_id: number }>(transport.calls('POST /api/v2/queue-exclusions:resumeReadingSeries')[0]!),
-  ).toEqual({ thread_id: 1 })
-  expect(await screen.findByTestId('toast-notification')).toHaveTextContent(
-    'Resumed "Saga" at the top of the queue.',
-  )
-})
 
 describe('ThreadDetailView recovery links (#6158)', () => {
   it.each([

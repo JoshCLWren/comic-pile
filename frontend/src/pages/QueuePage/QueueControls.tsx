@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { XMarkIcon } from '@heroicons/react/24/outline'
-import OverflowMenu, { type OverflowMenuItem } from '../../components/OverflowMenu'
 import type { QueueBrowseFilter } from '../../types'
 import type { QueueSortBy } from './useQueueFilters'
 
@@ -20,8 +19,8 @@ interface QueueControlsProps {
   shuffleDisabled: boolean
   shufflePending: boolean
   onShuffle: () => void
-  /** Opens the one add flow: ComicVine search, with a typed-form fallback inside it. */
-  onAddSeries: () => void
+  onCreateThread: () => void
+  onAddFromComicVine: () => void
   onBulkMapSeries: () => void
   /**
    * True when no unmapped series are available for bulk mapping. The bulk
@@ -34,22 +33,13 @@ interface QueueControlsProps {
   onBrowseFilterChange: (next: QueueBrowseFilter) => void
   searchQuery: string
   onSearchChange: (next: string) => void
-  /** Removed series count from the active Queue response; the jump hides at 0 (#7726). */
-  removedCount?: number
-  /** Opens the removed shelf and loads its rows on the first tap (#7726). */
-  onOpenRemoved?: () => void
 }
 
 /**
- * Header, sort selector, search input and the two header actions for the
- * Queue page. Receives only presentational props and renders the well-known
- * selectors (`Add series`, the `More` menu, sort buttons, search box, etc.)
- * without owning any of the underlying query or mutation state.
- *
- * There is exactly one add control per viewport: the header `Add series`
- * button on md+ and the page's floating action button on phones. Both open the
- * same ComicVine-first flow; maintenance actions (matching, shuffle, removed)
- * live behind the quiet `More` menu instead of competing with it.
+ * Header, sort selector, search input, shuffle, and add-thread controls for
+ * the Queue page. Receives only presentational props and renders the
+ * well-known selectors (`Shuffle`, sort buttons, search box, etc.) without
+ * owning any of the underlying query or mutation state.
  *
  * Search input is locally owned and debounced so that every keystroke does
  * not trigger a parent re-render or a new queue query. The parent only
@@ -61,7 +51,8 @@ function QueueControlsInner({
   shuffleDisabled,
   shufflePending,
   onShuffle,
-  onAddSeries,
+  onCreateThread,
+  onAddFromComicVine,
   onBulkMapSeries,
   bulkMapDisabled = false,
   sortBy,
@@ -70,8 +61,6 @@ function QueueControlsInner({
   onBrowseFilterChange,
   searchQuery,
   onSearchChange,
-  removedCount = 0,
-  onOpenRemoved,
 }: QueueControlsProps) {
   const [localValue, setLocalValue] = useState(searchQuery)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -96,37 +85,8 @@ function QueueControlsInner({
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [])
-
-  const moreItems: OverflowMenuItem[] = [
-    {
-      key: 'match-series',
-      label: 'Match series to ComicVine',
-      ariaLabel: 'Match series to ComicVine',
-      description: 'Link queued series to their ComicVine volumes',
-      onSelect: onBulkMapSeries,
-      disabled: bulkMapDisabled,
-    },
-    {
-      key: 'shuffle',
-      label: 'Shuffle',
-      ariaLabel: 'Shuffle',
-      description: 'Randomize the queue order',
-      onSelect: onShuffle,
-      disabled: shuffleDisabled || shufflePending,
-    },
-  ]
-  if (onOpenRemoved && removedCount > 0) {
-    moreItems.push({
-      key: 'removed',
-      label: `Removed (${removedCount})`,
-      ariaLabel: `Removed (${removedCount})`,
-      description: 'Open series removed from the queue',
-      onSelect: onOpenRemoved,
-    })
-  }
-
   return (
-    <header className="cover-wall-backing space-y-3 md:space-y-4 px-2">
+    <header className="space-y-3 md:space-y-4 px-2">
       <div className="flex flex-wrap justify-between items-start gap-2 md:gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-black leading-tight text-[var(--theme-text-primary)] mb-1">
@@ -139,22 +99,52 @@ function QueueControlsInner({
         <div className="flex flex-wrap items-center justify-end gap-1.5 md:gap-2 shrink-0">
           <button
             type="button"
-            onClick={onAddSeries}
-            className="hidden md:flex h-12 px-5 rounded-xl bg-[var(--theme-primary-action)] font-black text-[var(--theme-primary-action-text)] whitespace-nowrap hover:bg-[var(--theme-primary-action-hover)] items-center gap-2"
-            data-testid="queue-add-series-desktop"
+            onClick={onShuffle}
+            disabled={shuffleDisabled || shufflePending}
+            className="action-quiet h-9 md:h-12 px-3 md:px-5 rounded-xl text-sm font-bold whitespace-nowrap"
+          >
+            Shuffle
+          </button>
+          <button
+            type="button"
+            onClick={onAddFromComicVine}
+            className="action-quiet hidden md:flex h-12 px-5 rounded-xl font-semibold whitespace-nowrap items-center gap-2"
+            data-testid="queue-add-comicvine-desktop"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
-            Add series
+            Add from ComicVine
           </button>
-          <OverflowMenu
-            label="More"
-            items={moreItems}
-            triggerTestId="queue-more-actions"
-            triggerContent={<span>More</span>}
-            triggerClassName="action-quiet h-9 md:h-12 px-3 md:px-5 rounded-xl text-sm font-bold whitespace-nowrap"
-          />
+          <button
+            type="button"
+            onClick={onBulkMapSeries}
+            disabled={bulkMapDisabled}
+            className="action-quiet hidden md:flex h-12 px-5 rounded-xl font-semibold whitespace-nowrap items-center gap-2"
+            data-testid="queue-bulk-map-desktop"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            Map Series
+          </button>
+          <button
+            type="button"
+            onClick={onBulkMapSeries}
+            disabled={bulkMapDisabled}
+            className="action-quiet md:hidden h-9 px-3 rounded-lg text-sm font-bold whitespace-nowrap"
+            data-testid="queue-bulk-map-mobile"
+          >
+            Map Series
+          </button>
+          <button
+            type="button"
+            onClick={onCreateThread}
+            className="hidden md:flex h-12 px-5 rounded-xl bg-[var(--theme-primary-action)] font-black text-[var(--theme-primary-action-text)] whitespace-nowrap hover:bg-[var(--theme-primary-action-hover)] items-center"
+            data-testid="queue-add-thread-desktop"
+          >
+            Add Series
+          </button>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
