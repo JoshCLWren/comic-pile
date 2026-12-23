@@ -1,6 +1,6 @@
 /* Thread, rating and series form types (#7424). */
 
-import type { components, operations } from '../generated/openapi'
+import type { components } from '../generated/openapi'
 
 /**
  * Represents a comic thread/series
@@ -84,39 +84,57 @@ export function getManualCreatorCreditList(
   return thread.manual_creator_credits ?? []
 }
 
-/** Documented query contract of `GET /api/v2/threads`, inferred from its handler (#6756). */
-export type ThreadQueryParams = NonNullable<operations['list_threads']['parameters']['query']> & {
-  /** Sort token for threads collection read. */
-  sort?: "position" | "title" | "created"
-  /** Collection selector for threads collection read. */
-  collection?:
-    | "active"
-    | "completed"
-    | "excluded"
-    | "stale"
-  /** Browse filter token for threads collection read. */
-  browse?:
-    | "all"
-    | "unmapped"
-    | "missing_cover"
-    | "upcoming"
+export interface ThreadQueryParams {
+  search?: string;
+  sort?: 'position' | 'title' | 'created';
+  /** Alias of `sort` (legacy parameter name). */
+  order_by?: 'position' | 'title' | 'created';
+  /** Filtered collection read. Defaults to active queue when omitted. */
+  collection?: 'active' | 'completed' | 'excluded' | 'stale';
+  /** Stale horizon in days (collection=stale only). */
+  days?: number;
+  browse?: 'all' | 'unmapped' | 'missing_cover' | 'upcoming';
+  page_size?: number;
+  page_token?: string;
 }
 
-/** One manual creator credit as carried on a thread response. */
-export type ManualCreatorCredit = components['schemas']['ManualCreatorCredit']
+export interface ManualCreatorCredit {
+  name: string;
+  roles: string[];
+}
 
-/** Body of `POST /api/v2/threads`. */
-export type ThreadCreatePayload = components['schemas']['ThreadCreateRequest']
+export interface ThreadCreatePayload {
+  title: string;
+  issues_remaining: number;
+  total_issues?: number;
+  notes?: string | null;
+  manual_creator_credits?: ManualCreatorCredit[];
+}
+
+export interface ThreadUpdatePayload {
+  title?: string;
+  notes?: string | null;
+  manual_creator_credits?: ManualCreatorCredit[];
+}
 
 /** AIP-134 partial update body for `PATCH /api/v2/threads/{thread_id}`. */
-export type ThreadPatchPayload = components['schemas']['ThreadPatchRequest']
-
-/** Response of `POST /api/v2/threads:checkDuplicates`. */
-export type CheckPotentialDuplicatesResponse = components['schemas']['CheckDuplicatesResponse']
-
-/** One existing series the Add Series or Edit/Rename forms may be duplicating. */
-export type PotentialDuplicateMatch =
-  CheckPotentialDuplicatesResponse['matches'][number]
+export interface ThreadPatchPayload {
+  title?: string;
+  issues_remaining?: number | null;
+  notes?: string | null;
+  manual_creator_credits?: ManualCreatorCredit[] | null;
+  is_test?: boolean;
+  /** The owner's assertion that the series' publishing run has ended (#6795). */
+  publishing_run_complete?: boolean;
+  /** Explicit field mask. Derived from supplied keys when omitted. */
+  update_mask?: string[];
+  /** Stale-client precondition; 409 with current values on mismatch. */
+  expected?: {
+    title?: string;
+    notes?: string | null;
+    manual_creator_credits?: ManualCreatorCredit[];
+  };
+}
 
 /**
  * How strongly a possible existing volume resembles the candidate series.
@@ -124,10 +142,31 @@ export type PotentialDuplicateMatch =
  * `same_comicvine_volume` is canonical provider identity; `similar_title` is an
  * uncertain suggestion that never implies identity.
  */
-export type PotentialDuplicateMatchType = PotentialDuplicateMatch['match_type']
+export type PotentialDuplicateMatchType = 'same_comicvine_volume' | 'similar_title';
 
-/** Body of `POST /api/v2/threads:checkDuplicates`. */
-export type CheckPotentialDuplicatesRequest = components['schemas']['CheckDuplicatesRequest']
+/** One existing series the Add Series or Edit/Rename forms may be duplicating. */
+export interface PotentialDuplicateMatch {
+  thread_id: number;
+  title: string;
+  status: string;
+  issues_remaining: number;
+  total_issues: number | null;
+  /** ComicVine volume the existing series is confirmed as, when known. */
+  comicvine_volume_id: number | null;
+  /** Confirmed ComicVine publication start year, when known. */
+  start_year: number | null;
+  match_type: PotentialDuplicateMatchType;
+}
+
+export interface CheckPotentialDuplicatesRequest {
+  title: string;
+  comicvine_volume_id?: number;
+  exclude_thread_id?: number;
+}
+
+export interface CheckPotentialDuplicatesResponse {
+  matches: PotentialDuplicateMatch[];
+}
 
 export interface MoveToPositionPayload {
   id: number;
@@ -154,11 +193,7 @@ export interface RatePayload {
   source: 'direct' | 'roll_offer';
 }
 
-/**
- * Body plus path id for `POST /api/v2/threads/{thread_id}:reactivate`.
- *
- * The wire body is the handler's `ReactivateThreadRequest`; `thread_id` is the
- * resource path segment the caller still has to supply.
- */
-export type ReactivateThreadPayload =
-  components['schemas']['ReactivateThreadRequest'] & { thread_id: number }
+export interface ReactivateThreadPayload {
+  thread_id: number;
+  issues_to_add: number;
+}
