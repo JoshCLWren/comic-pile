@@ -129,6 +129,8 @@ pub(super) fn ok_response(
 #[derive(Debug, Deserialize)]
 struct VersionPayload {
     auth: Option<FoldedAuthRow>,
+    user_id: Option<i32>,
+    stale_boundary: Option<String>,
     pool_version: Option<i64>,
     as_of: Option<String>,
 }
@@ -140,6 +142,11 @@ fn version_statement() -> &'static str {
         format!(
             "WITH {FOLDED_AUTH_CTES}\nSELECT jsonb_build_object(\
              'auth', (SELECT jsonb_build_object('password_epoch', password_epoch, 'revoked', revoked) FROM auth),\
+             'user_id', (SELECT user_id FROM me),\
+             'stale_boundary', CASE WHEN $4::int IS NOT NULL THEN (\
+                SELECT max(last_activity_at)::text FROM threads \
+                WHERE user_id = (SELECT user_id FROM me) \
+                AND last_activity_at < NOW() - make_interval(days => $4::int)) END,\
              'pool_version', CASE WHEN EXISTS (SELECT 1 FROM me) THEN {POOL_VERSION_SQL} END,\
              'as_of', {AS_OF_SQL})::text"
         )
@@ -160,11 +167,26 @@ pub(super) async fn not_modified(
     if !request_headers.contains_key(header::IF_NONE_MATCH) {
         return Ok(None);
     }
+    let (_, version, as_of, _) = authenticated_version(state, claims, None).await?;
+    let etag = etag(version, &as_of, snoozed);
+    if !crate::http_cache::matches_validator(request_headers, &etag) {
+        return Ok(None);
+    }
+    let mut response = StatusCode::NOT_MODIFIED.into_response();
+    set_validator(response.headers_mut(), &etag)?;
+    Ok(Some(response))
+}
+
+async fn authenticated_version(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    stale_days: Option<i32>,
+) -> Result<(i32, i64, String, Option<String>), ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
-    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 3] =
-        [&username, &jti, &expected_epoch];
+    let bindings: [&(dyn tokio_postgres::types::ToSql + Sync); 4] =
+        [&username, &jti, &expected_epoch, &stale_days];
     let connection = db::checkout(state).await?;
     #[cfg(test)]
     record_pool_version_statement();
@@ -177,16 +199,35 @@ pub(super) async fn not_modified(
         super::invalid_projection()
     })?;
     validate_folded_auth(claims, payload.auth.as_ref())?;
-    let (Some(pool_version), Some(as_of)) = (payload.pool_version, payload.as_of) else {
+    let (Some(id), Some(version), Some(as_of)) = (payload.user_id, payload.pool_version, payload.as_of) else {
         return Err(super::invalid_projection());
     };
-    let etag = etag(pool_version, &as_of, snoozed);
-    if !crate::http_cache::matches_validator(request_headers, &etag) {
-        return Ok(None);
+    Ok((id, version, as_of, payload.stale_boundary))
+}
+
+/// Authenticate and revalidate before polling the list or graph loader. The raw
+/// path and query bind every filter and opaque cursor to its representation.
+pub(crate) async fn library_response<T: serde::Serialize, F: Future<Output = Result<Json<T>, ApiError>>>(
+    state: &AppState,
+    claims: &VerifiedAccessClaims,
+    headers: &HeaderMap,
+    uri: &axum::http::Uri,
+    stale_days: Option<i32>,
+    load: impl FnOnce(crate::auth::AuthenticatedUser) -> F,
+) -> Result<Response, ApiError> {
+    let (id, version, as_of, boundary) = authenticated_version(state, claims, stale_days).await?;
+    let target = uri.path_and_query().map_or(uri.path(), |value| value.as_str());
+    let digest = Sha256::digest(format!("library-v1|{}|{id}|{version}|{as_of}|{}|{target}", build_id(), boundary.as_deref().unwrap_or_default()));
+    let etag = format!("W/\"{digest:x}\"");
+    let mut response = if crate::http_cache::matches_validator(headers, &etag) {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        load(crate::auth::AuthenticatedUser::from_id(id)).await?.into_response()
+    };
+    if matches!(response.status(), StatusCode::OK | StatusCode::NOT_MODIFIED) {
+        set_validator(response.headers_mut(), &etag)?;
     }
-    let mut response = StatusCode::NOT_MODIFIED.into_response();
-    set_validator(response.headers_mut(), &etag)?;
-    Ok(Some(response))
+    Ok(response)
 }
 
 #[cfg(test)]
