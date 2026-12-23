@@ -291,3 +291,25 @@ export function getRollDisplayFace(face: number | null, sides: number): number {
   if (!isPositiveInteger(face)) return 1
   return Math.min(face, getDiceFaceCount(sides))
 }
+
+/** The eligible read follows the reveal. Never display the already passed comic on that intermediate die. */
+export function withoutSnoozedSeries(
+  faces: readonly DiceFaceArt[] | null, snoozedId: number | null | undefined,
+): readonly DiceFaceArt[] | null {
+  if (snoozedId == null || faces == null) return faces
+  return faces.filter(face => face.threadId !== snoozedId &&
+    !(face.action && 'target' in face.action && face.action.target?.threadId === snoozedId))
+}
+
+/** Freeze the identity before the new offer replaces both the die and the pending pick. */
+export function passedComicLabel(
+  faces: readonly DiceFaceArt[] | null,
+  passedId: number | undefined,
+  previous: { id: number; title: string; issue_number?: string | null } | null,
+): string {
+  if (passedId == null) return 'Series'
+  const face = faces?.find(entry => !entry.action && entry.threadId === passedId)
+  if (face?.identityLabel) return face.identityLabel
+  if (previous?.id !== passedId) return 'Series'
+  return previous.title + (previous.issue_number != null ? ` #${previous.issue_number}` : '')
+}
