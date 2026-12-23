@@ -146,6 +146,7 @@ where
         )
         .await
         .map_err(query_error)?;
+    eprintln!("DEBUG identity_rows len={} issue_filter={:?}", identity_rows.len(), issue_filter);
     let mut issue_identity: HashMap<i64, i64> = HashMap::new();
     let mut identity_ids: Vec<i64> = Vec::new();
     for row in &identity_rows {
