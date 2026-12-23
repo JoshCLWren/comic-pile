@@ -7,7 +7,7 @@ import { cast } from '../utils/cast'
 
 import { ObservedDie as Dice3D, diceMock, installDice3DHarness } from './testUtils/dice3dHarness'
 import { registerIdleClockRegression } from './testUtils/dice3dIdleClockRegression'
-import { faceHeight, LOWEST_WINNER, registerDice3DThrowMotionRegression, THROW_LIMIT_MS } from './testUtils/dice3dThrowMotionRegression'
+import { faceHeight, lowestWinner, registerDice3DThrowMotionRegression, THROW_LIMIT_MS } from './testUtils/dice3dThrowMotionRegression'
 installDice3DHarness()
 registerDice3DThrowMotionRegression()
 
@@ -522,7 +522,7 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
         expect(root).toHaveAttribute('data-settled-label', `Fixture ${sides}/${face}`)
         expect(root).toHaveAttribute('data-motion', 'settled')
 
-        expect(faceHeight(face, sides, true), `d${sides} face ${face}`).toBeGreaterThan(LOWEST_WINNER)
+        expect(faceHeight(face, sides, true), `d${sides} face ${face}`).toBeGreaterThan(lowestWinner(sides))
         // A settled winner is presented, never continuously spinning.
         const stillX = mesh?.rotation.x ?? 0
         const stillY = mesh?.rotation.y ?? 0

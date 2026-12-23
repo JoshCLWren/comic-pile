@@ -24,7 +24,6 @@ import { useSnooze } from '../../hooks/useSnooze'
 import { useMoveToBack, useMoveToFront, useShuffleQueue, useActiveSeriesCount } from '../../hooks/useQueue'
 import { useRate } from '../../hooks'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
-import DataSourceCredit, { comicVineSource } from '../../components/DataSourceCredit'
 import { isDiceSide } from '../../components/diceTypes'
 import type { DiceFaceArt } from '../../components/diceTypes'
 import { readRollSnoozes } from '../../services/api-roll'
@@ -790,8 +789,9 @@ export default function RollPage() {
             />
           ) : null}
         </div>
-        <DataSourceCredit className="mt-4 pb-2" sources={[comicVineSource(poolRatingCard?.has_confirmed_identity ? poolRatingCard.comicvine_issue_id : null)]} />
+
         <div id="explosion-layer" className="explosion-wrap"></div>
+
         <RollModals
           showMigrationDialog={state.showMigrationDialog}
           threadToMigrate={state.threadToMigrate}
