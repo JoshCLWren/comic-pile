@@ -161,10 +161,10 @@ issue_volume_rows AS (
         (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
         -- #7578: read volume_comicvine_id from comicvine_issues via the
         -- external_identity_id from the mapping (confirmed-only).
-        (SELECT ci.volume_comicvine_id::text
+        ((SELECT ci.volume_comicvine_id::text
          FROM comicvine_issues ci
          WHERE ci.external_identity_id = ei.id
-         LIMIT 1)
+         LIMIT 1))
     ) evidence(external_id)
     WHERE evidence.external_id IS NOT NULL
     UNION
