@@ -6,7 +6,7 @@ use serde_json::Value;
 pub(crate) struct RollTagFilterRow {
     pub include_mode: String,
     pub include_tag_ids: Vec<i32>,
-    pub exclude_tag_ids: Vec<i32],
+    pub exclude_tag_ids: Vec<i32>,
 }
 
 impl Default for RollTagFilterRow {
