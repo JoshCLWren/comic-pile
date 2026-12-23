@@ -54,9 +54,10 @@ async fn map_identity(conn: &Conn, issue_id: i32, identity_id: i32) {
 
 #[allow(clippy::too_many_arguments)]
 async fn rate(conn: &Conn, user_id: i32, thread_id: i32, issue_id: i32, at: &str, rating: f64) {
+    let at: chrono::DateTime<chrono::Utc> = at.parse().expect("valid fixture timestamp");
     conn.execute(
         "INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) \
-         VALUES ('rate', $1::timestamptz, $2, $3, $4, $5)",
+         VALUES ('rate', $1, $2, $3, $4, $5)",
         &[&at, &thread_id, &issue_id, &rating, &user_id],
     )
     .await
