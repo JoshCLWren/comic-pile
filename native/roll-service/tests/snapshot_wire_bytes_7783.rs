@@ -474,9 +474,7 @@ async fn full_snapshot_wire_bytes_drop_and_pin_the_new_number() {
         .await
         .unwrap()
         .get(0);
-    eprintln!(
-        "#7783 1,000-series library: before={before} bytes, after={after} bytes"
-    );
+    eprintln!("#7783 1,000-series library: before={before} bytes, after={after} bytes");
     assert!(
         after < before,
         "the wire change must reduce bytes: before={before}, after={after}"
