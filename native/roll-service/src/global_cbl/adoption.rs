@@ -70,8 +70,9 @@ async fn load_participation_in_tx(
     let entries = load_entries(tx, list_id).await?;
     let pending_row = tx
         .query_one(
-            "SELECT count(*)::int FROM global_cbl_definition_unresolved_references \
-             WHERE custom_cbl_list_id = $1 AND evidence_json->>'scope' = 'adopter_participation'",
+            "SELECT count(*)::int FROM global_cbl_definition_unresolved_references ur \
+             JOIN mapping_evidence me ON me.unresolved_reference_id = ur.id \
+             WHERE ur.custom_cbl_list_id = $1 AND me.scope = 'adopter_participation'",
             &[&list_id],
         )
         .await
