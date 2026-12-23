@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 /// credits without parsing any provider JSON. `ce` is exposed for a caller
 /// that filters on the creator id.
 pub(crate) const CV_PERSON_CREDITS: &str = r#"JOIN comicvine_issue_entities ce
-        ON ce.issue_external_identity_id = r.external_identity_id
+        ON ce.issue_external_identity_id = m.external_identity_id
        AND ce.kind = 'person'"#;
 
 /// Elect the semantic identity before joining credits: an elected issue
@@ -28,7 +28,7 @@ pub(super) const READER_CREDITS: &str = "WITH reader_identities AS MATERIALIZED 
     SELECT r.issue_id, ce.kind::text, ce.comicvine_id, entity.name,
            array_remove(array_agg(ce.role), NULL) AS roles
     FROM reader_identities r
-    JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = r.external_identity_id
+    JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = m.external_identity_id
     JOIN comicvine_entities entity USING (kind, comicvine_id)
     WHERE ce.kind = 'person' OR ($3 AND r.elected AND ce.kind IN ('character','team','story_arc'))
     GROUP BY r.issue_id, ce.kind, ce.comicvine_id, entity.name
