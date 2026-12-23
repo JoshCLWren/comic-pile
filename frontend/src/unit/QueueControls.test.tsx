@@ -10,8 +10,7 @@ const baseProps = {
   shuffleDisabled: false,
   shufflePending: false,
   onShuffle: vi.fn(),
-  onCreateThread: vi.fn(),
-  onAddFromComicVine: vi.fn(),
+  onAddSeries: vi.fn(),
   onBulkMapSeries: vi.fn(),
   // SAFETY: test fixture uses the valid default sort option
   sortBy: 'position' as QueueSortBy,
@@ -34,8 +33,7 @@ const flushDebounce = async () => {
 describe('QueueControls', () => {
   beforeEach(() => {
     baseProps.onShuffle.mockClear()
-    baseProps.onCreateThread.mockClear()
-    baseProps.onAddFromComicVine.mockClear()
+    baseProps.onAddSeries.mockClear()
     baseProps.onBulkMapSeries.mockClear()
     baseProps.onSortChange.mockClear()
     baseProps.onBrowseFilterChange.mockClear()
@@ -186,11 +184,11 @@ describe('QueueControls', () => {
     expect(screen.getByRole('button', { name: 'Recently added' })).toBeInTheDocument()
   })
 
-  it('marks the active sort without competing with shuffle/add', () => {
+  it('marks the active sort without competing with the add/more controls', () => {
     render(<QueueControls {...baseProps} sortBy="created" />)
 
-    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeInTheDocument()
-    expect(screen.getByTestId('queue-add-thread-desktop')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument()
+    expect(screen.getByTestId('queue-add-series-desktop')).toBeInTheDocument()
     const active = screen.getByRole('button', { name: 'Recently added' })
     expect(active).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Position' })).toHaveAttribute('aria-pressed', 'false')
@@ -202,22 +200,24 @@ describe('QueueControls', () => {
   it('carries the same quiet secondary signal as the Roll shuffle control (#3261, #6043)', () => {
     render(<QueueControls {...baseProps} />)
 
-    // Shuffle is a secondary, non-destructive action: it must read as the same
-    // quiet utility on Queue and Roll, never as a danger control.
-    const shuffle = screen.getByRole('button', { name: 'Shuffle' })
-    expect(shuffle.className).toContain('action-quiet')
-    expect(shuffle.className).not.toContain('var(--theme-danger)')
+    // The maintenance menu is a secondary, non-destructive action: it must
+    // read as the same quiet utility on Queue and Roll, never as a danger
+    // control.
+    const more = screen.getByRole('button', { name: 'More' })
+    expect(more.className).toContain('action-quiet')
+    expect(more.className).not.toContain('var(--theme-danger)')
   })
 
-  it('invokes shuffle, create, and sort callbacks', async () => {
+  it('invokes add, shuffle and sort callbacks', async () => {
     const user = userEvent.setup()
     render(<QueueControls {...baseProps} />)
 
-    await user.click(screen.getByRole('button', { name: 'Shuffle' }))
-    expect(baseProps.onShuffle).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByTestId('queue-add-series-desktop'))
+    expect(baseProps.onAddSeries).toHaveBeenCalledTimes(1)
 
-    await user.click(screen.getByTestId('queue-add-thread-desktop'))
-    expect(baseProps.onCreateThread).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    await user.click(screen.getByRole('menuitem', { name: /shuffle/i }))
+    expect(baseProps.onShuffle).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole('button', { name: 'Title' }))
     expect(baseProps.onSortChange).toHaveBeenCalledWith('alphabetical')
@@ -225,10 +225,10 @@ describe('QueueControls', () => {
     expect(baseProps.onSortChange).toHaveBeenCalledWith('created')
   })
 
-  it('centers Add Series button text vertically with items-center utility', () => {
+  it('centers Add series button text vertically with items-center utility', () => {
     render(<QueueControls {...baseProps} />)
-    
-    const addButton = screen.getByTestId('queue-add-thread-desktop')
+
+    const addButton = screen.getByTestId('queue-add-series-desktop')
     expect(addButton).toHaveClass('items-center')
   })
 
@@ -291,23 +291,56 @@ describe('QueueControls', () => {
     expect(baseProps.onBrowseFilterChange).toHaveBeenLastCalledWith('upcoming')
   })
 
-  it('shows the Removed count in the Queue header and opens it in one tap (#7726)', async () => {
+  it('shows the Removed count in the More menu and opens it in one pick (#7726)', async () => {
     const user = userEvent.setup()
     const onOpenRemoved = vi.fn()
     render(<QueueControls {...baseProps} removedCount={2} onOpenRemoved={onOpenRemoved} />)
 
-    await user.click(screen.getByRole('button', { name: 'Removed (2)' }))
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    await user.click(screen.getByRole('menuitem', { name: /Removed \(2\)/ }))
 
     expect(onOpenRemoved).toHaveBeenCalledTimes(1)
   })
 
-  it('hides the Removed jump at 0 or when the Queue cannot open it', () => {
+  it('hides the Removed entry at 0 or when the Queue cannot open it', async () => {
+    const user = userEvent.setup()
     const { rerender } = render(
       <QueueControls {...baseProps} removedCount={0} onOpenRemoved={vi.fn()} />,
     )
-    expect(screen.queryByRole('button', { name: /Removed/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.queryByRole('menuitem', { name: /Removed/ })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
 
     rerender(<QueueControls {...baseProps} removedCount={1} />)
-    expect(screen.queryByRole('button', { name: /Removed/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.queryByRole('menuitem', { name: /Removed/ })).not.toBeInTheDocument()
+  })
+
+  it('reaches every maintenance action from the keyboard', async () => {
+    const user = userEvent.setup()
+    const onOpenRemoved = vi.fn()
+    render(
+      <QueueControls
+        {...baseProps}
+        removedCount={1}
+        onOpenRemoved={onOpenRemoved}
+      />,
+    )
+
+    const more = screen.getByRole('button', { name: 'More' })
+    more.focus()
+    await user.keyboard('{ArrowDown}')
+    const items = screen.getAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringContaining('Match series to ComicVine'),
+      expect.stringContaining('Shuffle'),
+      expect.stringContaining('Removed (1)'),
+    ])
+    expect(items[0]).toHaveFocus()
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(items[2]).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(onOpenRemoved).toHaveBeenCalledTimes(1)
+    expect(more).toHaveFocus()
   })
 })
