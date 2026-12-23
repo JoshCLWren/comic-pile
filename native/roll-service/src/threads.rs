@@ -481,18 +481,24 @@ pub async fn list_threads(
         query.days.map_or_else(String::new, |days| days.to_string()),
         query.page_token.as_deref().unwrap_or("")
     );
-    if let Some(response) = crate::roll_resources::pool_version::not_modified_for_user(
+    let etag = crate::roll_resources::pool_version::representation_validator(
         &state,
         user.id(),
-        &request_headers,
         &representation,
     )
-    .await?
-    {
-        return Ok(response);
+    .await?;
+    if crate::http_cache::matches_validator(&request_headers, &etag) {
+        return Ok(crate::roll_resources::pool_version::not_modified_for_user(
+            &state,
+            user.id(),
+            &request_headers,
+            &representation,
+        )
+        .await?
+        .expect("matching validator must produce 304"));
     }
 
-    match collection {
+    let mut response = match collection {
         "completed" => {
             let cursor = query
                 .page_token
@@ -622,7 +628,9 @@ pub async fn list_threads(
             })
             .into_response())
         }
-    }
+    }?;
+    crate::roll_resources::pool_version::apply_validator(&mut response, &etag)?;
+    Ok(response)
 }
 
 /// Read one owned thread using the exact ThreadDetail wire contract.

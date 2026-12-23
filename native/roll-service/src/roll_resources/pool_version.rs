@@ -82,6 +82,20 @@ pub(crate) fn representation_etag(pool_version: i64, representation: &str) -> St
     format!("W/\"{hex}\"")
 }
 
+pub(crate) async fn representation_validator(
+    state: &AppState,
+    user_id: i32,
+    representation: &str,
+) -> Result<String, ApiError> {
+    let connection = db::checkout(state).await?;
+    let pool_version = roll_pool_version(&connection, user_id).await?;
+    Ok(representation_etag(pool_version, representation))
+}
+
+pub(crate) fn apply_validator(response: &mut Response, etag: &str) -> Result<(), ApiError> {
+    set_validator(response.headers_mut(), etag)
+}
+
 /// Revalidate an authenticated reader representation before its expensive
 /// snapshot/query work begins.
 pub(crate) async fn not_modified_for_user(
@@ -93,9 +107,7 @@ pub(crate) async fn not_modified_for_user(
     if !request_headers.contains_key(header::IF_NONE_MATCH) {
         return Ok(None);
     }
-    let connection = db::checkout(state).await?;
-    let pool_version = roll_pool_version(&connection, user_id).await?;
-    let etag = representation_etag(pool_version, representation);
+    let etag = representation_validator(state, user_id, representation).await?;
     if !crate::http_cache::matches_validator(request_headers, &etag) {
         return Ok(None);
     }

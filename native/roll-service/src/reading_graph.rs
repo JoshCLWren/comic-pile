@@ -740,15 +740,21 @@ pub async fn reading_graph(
     user: AuthenticatedUser,
     request_headers: HeaderMap,
 ) -> Result<Response, crate::ApiError> {
-    if let Some(response) = crate::roll_resources::pool_version::not_modified_for_user(
+    let etag = crate::roll_resources::pool_version::representation_validator(
         &state,
         user.id(),
-        &request_headers,
         "reading-graph",
     )
-    .await?
-    {
-        return Ok(response);
+    .await?;
+    if crate::http_cache::matches_validator(&request_headers, &etag) {
+        return Ok(crate::roll_resources::pool_version::not_modified_for_user(
+            &state,
+            user.id(),
+            &request_headers,
+            "reading-graph",
+        )
+        .await?
+        .expect("matching validator must produce 304"));
     }
     let diagnostics = option_inputs::load_frontier_diagnostics(&state, user).await?;
     if !diagnostics.inputs.unresolved.is_empty() {
@@ -771,7 +777,9 @@ pub async fn reading_graph(
             "reading_graph reports recoverable problem"
         );
     }
-    Ok(Json(response).into_response())
+    let mut response = Json(response).into_response();
+    crate::roll_resources::pool_version::apply_validator(&mut response, &etag)?;
+    Ok(response)
 }
 
 fn remove_from_inputs(
