@@ -23,13 +23,14 @@ import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import type { EligibleIssueIdsResponse } from '../services/rollResourcesApi'
 import { readRollPendingSelection } from '../state/rollPendingSelection'
+import { SPIN_DURATION_MS } from '../components/diceMotion'
 import { ROLL_SETTLE_TIMEOUT_MS } from '../pages/RollPage/useRollActions'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 
-/** A commanded landing settles on the renderer's own clock,
+/** A commanded landing settles on the renderer spin clock (SPIN_DURATION_MS),
  * backed by the ROLL_SETTLE_TIMEOUT_MS fallback; bound both production clocks. */
-const SETTLE_SEQUENCE_TIMEOUT_MS = ROLL_SETTLE_TIMEOUT_MS + 1_000
+const SETTLE_SEQUENCE_TIMEOUT_MS = SPIN_DURATION_MS + ROLL_SETTLE_TIMEOUT_MS
 
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 const title = (id: number) => `Series ${id}`
