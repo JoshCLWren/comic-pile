@@ -59,8 +59,10 @@ export function getProjectedCenterOffsetPx(
       maxY = Math.max(maxY, projected.y);
     }
 
-    const centerNdcX = (minX + maxX) * 0.5;
-    const centerNdcY = (minY + maxY) * 0.5;
+    // The camera axis is the middle of the die's box, not always of the canvas.
+    const axis = new THREE.Vector3(camera.position.x, camera.position.y, 0).project(camera);
+    const centerNdcX = (minX + maxX) * 0.5 - axis.x;
+    const centerNdcY = (minY + maxY) * 0.5 - axis.y;
 
     const offsetX = -centerNdcX * (width * 0.5);
     const offsetY = centerNdcY * (height * 0.5);
