@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PENDING_AFTER_MS } from '../../components/diceThrow'
-import type { DiceLaunchContext } from '../../components/diceTypes'
+import { SPIN_DURATION_MS } from '../../components/diceMotion'
 
-/** True once a roll has waited so long for its face that the die calms down (#7522). */
-export function useRollAwaitingFace(waiting: boolean, launch: DiceLaunchContext | null): boolean {
-  // One identity per throw, so an earlier wait or a retry never marks a new one late.
-  const activation = useMemo(() => (waiting ? { launch } : null), [waiting, launch])
+/**
+ * True while a roll waits for its authoritative face after the 500 ms throw
+ * budget, or at once with reduced motion. The die then coasts to rest, and the
+ * Roll page says that it waits instead of "Rolling…" (#7413).
+ */
+export function useRollAwaitingFace(isRolling: boolean, hasFace: boolean, reducedMotion: boolean): boolean {
+  const waiting = isRolling && !hasFace
+  // One identity per wait, so a timer from an earlier wait never marks a new one late.
+  const activation = useMemo(() => (waiting ? {} : null), [waiting])
   const [lateFor, setLateFor] = useState<object | null>(null)
   useEffect(() => {
-    if (!activation) return
-    const timer = setTimeout(() => setLateFor(activation), PENDING_AFTER_MS)
+    if (!activation || reducedMotion) return
+    const timer = setTimeout(() => setLateFor(activation), SPIN_DURATION_MS)
     return () => clearTimeout(timer)
-  }, [activation])
-  return activation != null && lateFor === activation
+  }, [activation, reducedMotion])
+  return activation != null && (reducedMotion || lateFor === activation)
 }

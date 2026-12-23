@@ -23,7 +23,6 @@ import {
 import { NIGHT_SHIFT_DIE_COLOR } from '../../../components/diceRenderConfig'
 import { resolveHeroFov } from '../rollStageLayout'
 import { useRollAwaitingFace } from '../useRollAwaitingFace'
-import { rollSecondaryActionClass } from '../actionClasses'
 
 /**
  * Split the exact issue number off the display title so the truncating title
@@ -60,8 +59,6 @@ interface RollDiceButtonProps {  /** Production die size (2/4/6/8/10/12/20). */
    */
   announcement?: RollLandingAnnouncement | null
   onRoll: (launch: DiceLaunchContext) => void
-  /** Ask again for an answer that is very late (#7522). */
-  onRetry?: () => void
 }
 
 /** Normalize a client point into [-1, 1] local coordinates around the button center. */
@@ -102,7 +99,6 @@ export function RollDiceButton({
   announcement = null,
   DieRenderer = LazyDice3D,
   onRoll,
-  onRetry,
 }: RollDiceButtonProps) {
   const [previewFace, setPreviewFace] = useState<number | null>(null)
   const idlePointer = useRef<{ x: number; y: number } | null>(null)
@@ -138,7 +134,7 @@ export function RollDiceButton({
   const label = isCoin ? 'Flip the coin' : `Roll the d${displaySides}`
   const tooltip = isCoin ? 'Click to flip' : 'Click to roll'
   const hint = isCoin ? 'Tap the coin to flip' : 'Tap the die to roll'
-  const awaitingFace = useRollAwaitingFace(isRolling && spin == null, launch)
+  const awaitingFace = useRollAwaitingFace(isRolling, spin != null, reducedMotion)
   // `presentationFace` is a presentation-only reverse-transition override
   // (orient the die to the return target after Rate). It must reach the
   // renderer even when the roll has been discarded, but the caption must not
@@ -287,14 +283,9 @@ export function RollDiceButton({
             )}
           </>
         )}
-        {(isRolling || !hasRolled) && (
-          <span className="roll-dice-hint" data-awaiting-face={awaitingFace ? 'true' : undefined}>
-            {awaitingFace ? 'Still finding your comic…' : isRolling ? 'Rolling…' : hint}
-          </span>
-        )}
-        {awaitingFace && onRetry && (
-          <button type="button" className={rollSecondaryActionClass} onClick={onRetry}>Try again</button>
-        )}
+        <span className="roll-dice-hint" data-awaiting-face={awaitingFace ? 'true' : undefined}>
+          {awaitingFace ? 'Waiting for the result…' : isRolling ? 'Rolling…' : hint}
+        </span>
       </div>
     </div>
   )

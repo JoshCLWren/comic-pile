@@ -1,4 +1,3 @@
-import { isUnseenPick } from './useUnseenLanding'
 import { useEffect } from 'react'
 import type { RollPendingSelection } from '../../state/rollPendingSelection'
 import type { RollPoolThread } from '../../types/roll'
@@ -63,8 +62,6 @@ export function useRollPendingSession({ state, pendingSelection, rollPool }: Use
   useEffect(() => {
     if (suppressPendingAutoOpenRef.current) return
     if (!pendingSelection) return
-    // The die shows this pick first; then it opens (#7932).
-    if (isUnseenPick(pendingSelection) && !isRatingView) return
 
     const pendingId = pendingSelection.threadId
     const isCurrentPendingSelection = Number(selectedThreadId) === pendingId

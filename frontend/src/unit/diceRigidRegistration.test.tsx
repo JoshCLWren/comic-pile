@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import Dice3D from './testUtils/headlessDie'
 import { DiceArtLayer } from '../components/diceArtLayer'
 import type { FaceFrame } from '../components/diceArtProjection'
+import { SPIN_DURATION_MS } from '../components/diceMotion'
 import { cast } from '../utils/cast'
 
 // Real Three geometry, rotations and matrices; only the GPU is substituted in
@@ -48,7 +49,8 @@ describe('rigid die artwork registration (#6046)', () => {
         coverUrl: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E',
       }], 6)
       const image = layer.root.querySelector('img')
-      if (!image) throw new Error('Missing covered face')
+      const seam = layer.root.querySelector<HTMLElement>('[data-die-seam="1"]')
+      if (!image || !seam) throw new Error('Missing covered face')
       image.dispatchEvent(new Event('load'))
       await ready
 
@@ -66,6 +68,7 @@ describe('rigid die artwork registration (#6046)', () => {
             physicallyFacing: CAMERA_Z * Math.cos(yaw) > RADIUS,
             width: artworkWidth(yaw),
             artVisible: image.style.visibility === 'visible',
+            seamVisible: seam.style.visibility === 'visible',
           }
         })
 
@@ -74,10 +77,10 @@ describe('rigid die artwork registration (#6046)', () => {
         // legitimate perspective or subpixel rasterization.
         expect(observations[1].width).toBeGreaterThan(10)
         expect(observations[2].width).toBeGreaterThan(10)
-        expect(observations.map(({ degrees, physicallyFacing, artVisible }) =>
-          ({ degrees, physicallyFacing, artVisible }))).toEqual(
+        expect(observations.map(({ degrees, physicallyFacing, artVisible, seamVisible }) =>
+          ({ degrees, physicallyFacing, artVisible, seamVisible }))).toEqual(
           observations.map(({ degrees, physicallyFacing }) =>
-            ({ degrees, physicallyFacing, artVisible: physicallyFacing })),
+            ({ degrees, physicallyFacing, artVisible: physicallyFacing, seamVisible: physicallyFacing })),
         )
       } finally {
         mesh.geometry.dispose()
@@ -88,7 +91,7 @@ describe('rigid die artwork registration (#6046)', () => {
     }
   })
 
-  it.each([2, 4, 6, 8, 10, 12, 20] as const)('d%i: each cover switches at physical grazing incidence', async (sides) => {
+  it.each([2, 4, 6, 8, 10, 12, 20] as const)('d%i: each cover and seam switches at physical grazing incidence', async (sides) => {
     // Capture the actual atlas/mesh frames, not a square stand-in for each shape.
     // SAFETY: the atlas painter only uses these 2D context operations.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
@@ -115,7 +118,8 @@ describe('rigid die artwork registration (#6046)', () => {
       await ready
       for (const [face, facet] of frames) {
         const image = layer.root.querySelector<HTMLElement>(`img[data-die-face="${face}"]`)
-        if (!image) throw new Error(`Missing covered face ${face}`)
+        const seam = layer.root.querySelector<HTMLElement>(`[data-die-seam="${face}"]`)
+        if (!image || !seam) throw new Error(`Missing covered face ${face}`)
         const normal = new THREE.Vector3(...facet.normal).normalize()
         const depth = normal.dot(new THREE.Vector3(...facet.center))
         // A ray to the camera is tangent when cameraZ * cos(tilt) = signed plane depth.
@@ -127,8 +131,8 @@ describe('rigid die artwork registration (#6046)', () => {
           mesh.rotation.set(pitch + tangent + delta, yaw, 0)
           layer.update(mesh, camera, VIEWPORT, VIEWPORT)
           const expected = delta < 0 ? 'visible' : 'hidden'
-          expect(image.style.visibility, `face ${face} at tangent + ${delta}`)
-            .toBe(expected)
+          expect([image.style.visibility, seam.style.visibility], `face ${face} at tangent + ${delta}`)
+            .toEqual([expected, expected])
         }
       }
     } finally {
@@ -202,7 +206,7 @@ describe('rigid die artwork registration (#6046)', () => {
       tick(1000)
       const fractions = [0.15, 0.25, 0.35, 0.65, 0.75, 0.85]
       const orientations = fractions.map((fraction) => {
-        tick(1000 + fraction * 1_000)
+        tick(1000 + fraction * SPIN_DURATION_MS)
         const value = container.querySelector('.dice-3d')?.getAttribute('data-die-rotation')
         if (!value) throw new Error('Missing sampled rotation')
         const [x, y, z] = value.split(',').map(Number)
@@ -211,7 +215,7 @@ describe('rigid die artwork registration (#6046)', () => {
         return [d * b * c + a * e * f, a * e * c - d * b * f,
           a * b * f + d * e * c, a * b * c - d * e * f]
       })
-      for (let at = 2_016; at <= 5_000; at += 16) tick(at)
+      tick(1000 + SPIN_DURATION_MS + 1)
       expect(onSettled).toHaveBeenCalledExactlyOnceWith(1, 1)
       const separation = orientations.slice(0, 3).map((a, index) => {
         const b = orientations[orientations.length - 1 - index]

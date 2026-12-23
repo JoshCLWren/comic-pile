@@ -14,7 +14,6 @@ import {
   clearRollPendingSelectionForIssue,
   clearRollPendingSelectionForThread,
   clearRollPendingSelectionsOnSignIn,
-  markRollPendingSelectionSeen,
   readRollPendingSelection,
   rollPendingSelectionStorageKey,
   useRollPendingSelection,
@@ -82,17 +81,8 @@ describe('roll pending selection store (#6493)', () => {
     expect(readRollPendingSelection(USER_ID)).toMatchObject({ issueId: 701, reading: false })
   })
 
-  it('restores the pending rating view on a fresh mount (reload) once its landing was seen', async () => {
+  it('restores the pending rating view on a fresh mount (reload)', async () => {
     writeRollPendingSelectionFromOffer(USER_ID, offerResponse())
-    const unseen = renderHook(() => {
-      const state = useRollPageState()
-      useRollPendingSession({ state, pendingSelection: useRollPendingSelection(USER_ID), rollPool: [] })
-      return state
-    })
-    // The die shows it first (#7932).
-    expect(unseen.result.current.isRatingView).toBe(false)
-    unseen.unmount()
-    markRollPendingSelectionSeen(USER_ID)
 
     const first = renderHook(() => {
       const state = useRollPageState()

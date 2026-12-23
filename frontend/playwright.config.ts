@@ -18,6 +18,7 @@ export default defineConfig({
     '**/issue-6792-special-face-symbols.spec.ts',
     '**/issue-7129-firefox-webgl-viewport.spec.ts',
     '**/issue-7364-throw-spatial.spec.ts',
+    '**/issue-7414-throw-bounce.spec.ts',
   ],
   fullyParallel: true,
   forbidOnly: isCI,

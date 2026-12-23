@@ -94,8 +94,7 @@ for (const sides of [2, 4, 20]) {
     expect(idle?.distance).toBe(7)
     expect(idle?.fov).toBeLessThan(30)
     for (const sample of samples.filter(s => s.phase !== 'target')) {
-      // The camera only leaves its place for a throw (#7522); the lens never changes.
-      if (sample.phase === 'idle') expect(sample.distance).toBe(idle?.distance)
+      expect(sample.distance).toBe(idle?.distance)
       expect(sample.fov).toBeCloseTo(idle?.fov ?? 0, 3)
     }
   })

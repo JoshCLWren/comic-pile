@@ -52,64 +52,6 @@
   background: var(--theme-bg-panel);
 }
 
-.roll-dice-caption {
-  position: absolute;
-  inset: auto 0 0;
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  text-align: center;
-  pointer-events: none;
-}
-
-/* The caption lets taps through to the die; its own controls must not. */
-.roll-dice-caption button {
-  pointer-events: auto;
-}
-
-.roll-dice-caption-meta {
-  color: var(--theme-comic-accent);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-
-.roll-dice-caption-title {
-  display: flex;
-  gap: 0.35em;
-  max-width: 100%;
-  min-width: 0;
-  justify-content: center;
-  font-size: clamp(16px, 2vw, 26px);
-  line-height: 1.15;
-  font-weight: 800;
-  color: var(--theme-text-primary);
-}
-
-.roll-dice-caption-title-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.roll-dice-caption-issue {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* The landed comic's name stands on its own panel, clear of the covers. */
-.roll-dice-caption:not([data-preview]):has(.roll-dice-caption-title) {
-  inset-inline: auto;
-  left: 50%;
-  max-width: 100%;
-  padding: 6px 14px 8px;
-  border-radius: 12px;
-  background: var(--theme-bg-page);
-  transform: translateX(-50%);
-}
-
 /* Idle face names are pool previews, subordinate to the Roll action. */
 .roll-dice-caption[data-preview] .roll-dice-caption-meta,
 .roll-dice-caption[data-preview] .roll-dice-caption-title {

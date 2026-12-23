@@ -66,6 +66,17 @@ pub(crate) fn reject_new_cycles(
     Ok(())
 }
 
+/// Reject new cycles, then store the blocked flags the saved order leads to.
+pub(crate) async fn accept_transition(
+    tx: &Transaction<'_>,
+    user: AuthenticatedUser,
+    before: &ValidatedReadingInputs,
+    after: &ValidatedReadingInputs,
+) -> Result<(), ApiError> {
+    reject_new_cycles(before, after)?;
+    crate::issue_service::refresh_blocked_from(tx, user.id(), after).await
+}
+
 /// The owner's list, entries and overlaps are one snapshot object. Cascading
 /// list deletion removes those and non-executing provenance/link records;
 /// it does not change Issues, dependencies, exclusions or any other list.
@@ -78,35 +89,16 @@ pub(crate) async fn delete_list(
     if !before.lists.iter().any(|list| list.list_id == list_id) {
         return Ok(0);
     }
-    let mut projected = before.clone();
-    projected.lists.retain(|list| list.list_id != list_id);
-    if !projected.unresolved.is_empty() {
-        // Deleting the list also deletes its dangling entries. A missing
-        // reference anywhere else still fails validation below.
-        let entry_ids: Vec<i32> = tx
-            .query(
-                "SELECT id FROM custom_cbl_entries WHERE list_id = $1",
-                &[&list_id],
-            )
-            .await
-            .map_err(crate::db::query_error)?
-            .iter()
-            .map(|row| row.get(0))
-            .collect();
-        projected.unresolved.retain(|reference| {
-            reference.kind != "list_entry" || !entry_ids.contains(&reference.object_id)
-        });
-    }
-    let after = option_inputs::validated_contained(projected)?;
-    if after.graph_problem().is_some() {
-        if !before.unresolved.is_empty() {
-            // The order before this delete cannot be evaluated, so nothing
-            // proves that the remaining cycle is an old one.
-            return Err(ApiError::Conflict(
-                "Could not verify that removing this order would leave the reading graph safe. Nothing was changed.".into(),
-            ));
+    let needs_persisted_snapshot = !before.unresolved.is_empty();
+    let mut remaining = None;
+    if !needs_persisted_snapshot {
+        let mut projected = before.clone();
+        projected.lists.retain(|list| list.list_id != list_id);
+        let after = option_inputs::validated_contained(projected)?;
+        if after.graph_problem().is_some() {
+            reject_new_cycles(&option_inputs::validated_contained(before.clone())?, &after)?;
         }
-        reject_new_cycles(&option_inputs::validated_contained(before)?, &after)?;
+        remaining = Some(after);
     }
     let count = tx
         .execute(
@@ -115,8 +107,19 @@ pub(crate) async fn delete_list(
         )
         .await
         .map_err(crate::db::query_error)?;
-    if count != 0 {
-        crate::issue_service::refresh_blocked_from(tx, user.id(), &after).await?;
+    if needs_persisted_snapshot && count != 0 {
+        // Only an actual reload can tell which unresolved row belonged to the
+        // deleted list. A safe repair of a dangling entry can still succeed.
+        let after = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
+        if after.graph_problem().is_some() {
+            return Err(ApiError::Conflict(
+                "Could not verify that removing this order would leave the reading graph safe. Nothing was changed.".into(),
+            ));
+        }
+        remaining = Some(after);
+    }
+    if let Some(remaining) = remaining.filter(|_| count != 0) {
+        crate::issue_service::refresh_blocked_from(tx, user.id(), &remaining).await?;
     }
     Ok(count)
 }

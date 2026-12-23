@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RollPage from '../pages/RollPage'
+import { SPIN_DURATION_MS } from '../components/diceMotion'
 import { ROLL_SETTLE_TIMEOUT_MS } from '../pages/RollPage/useRollActions'
 import { ToastProvider } from '../contexts/ToastProvider'
 import { BugReportRestoreProvider } from '../contexts/BugReportRestoreContext'
@@ -23,9 +24,9 @@ import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { IssueCard } from '../services/issueCardsApi'
 import type { DieStateResponse } from '../services/rollResourcesApi'
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
-/** A commanded landing settles on the renderer's own clock,
+/** A commanded landing settles on the renderer spin clock (SPIN_DURATION_MS),
  * backed by the ROLL_SETTLE_TIMEOUT_MS fallback; bound both production clocks. */
-const SETTLE_SEQUENCE_TIMEOUT_MS = ROLL_SETTLE_TIMEOUT_MS + 1_000
+const SETTLE_SEQUENCE_TIMEOUT_MS = SPIN_DURATION_MS + ROLL_SETTLE_TIMEOUT_MS
 interface PoolThread { id: number; title: string; issueId: number; issueNumber?: string }
 
 let transport: ReadingListTransport

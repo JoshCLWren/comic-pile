@@ -60,15 +60,16 @@ describe('d12 exterior artwork registration (#6046)', () => {
         expect(v.clone().applyEuler(rotation).dot(up)).toBeGreaterThan(0.99999)
 
         const image = layer.root.querySelector<HTMLElement>(`img[data-die-face="${face}"]`)
-        if (!image) throw new Error(`Missing artwork for face ${face}`)
+        const seam = layer.root.querySelector<HTMLElement>(`[data-die-seam="${face}"]`)
+        if (!image || !seam) throw new Error(`Missing artwork for face ${face}`)
         const faceCamera = new THREE.Quaternion().setFromUnitVectors(outward, front)
         const tangent = Math.acos(center.length() / camera.position.z)
         for (const angle of [0, tangent - 0.01, tangent + 0.01, Math.PI]) {
           mesh.quaternion.setFromAxisAngle(up, angle).multiply(faceCamera)
           layer.update(mesh, camera, 640, 640)
           const expected = angle < tangent ? 'visible' : 'hidden'
-          expect(image.style.visibility, `face ${face} at ${angle}`)
-            .toBe(expected)
+          expect([image.style.visibility, seam.style.visibility], `face ${face} at ${angle}`)
+            .toEqual([expected, expected])
         }
       }
     } finally {

@@ -24,8 +24,9 @@ import {
   useRollPendingSelectionController,
   writeRollPendingSelection,
 } from '../state/rollPendingSelection'
+import { SPIN_DURATION_MS } from '../components/diceMotion'
 
-const SETTLE_TIMEOUT = ROLL_SETTLE_TIMEOUT_MS + 1_000 + 2_000
+const SETTLE_TIMEOUT = SPIN_DURATION_MS + ROLL_SETTLE_TIMEOUT_MS + 2_000
 const LADDER = [2, 4, 6, 8, 10, 12, 20]
 
 const THREADS = [
