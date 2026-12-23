@@ -7,7 +7,6 @@
     "owning_issue": null,
     "consumers": [
       "frontend/src/services/api-dependencies.ts",
-      "frontend/src/services/api-dependency-groups.ts",
       "frontend/src/services/api-issues.ts",
       "frontend/src/services/api-migration.ts",
       "frontend/src/services/api-reading-orders.ts",
@@ -43,19 +42,6 @@
     },
     {
       "bucket": "operations",
-      "method": "DELETE",
-      "path": "/api/v2/threads/{thread_id}",
-      "dest": "/api/native_api.rs",
-      "src": "^/api/v2/threads/[0-9]+$",
-      "runtime": "native-rust",
-      "status": "target",
-      "owning_issue": 5703,
-      "consumers": [
-        "frontend/src/services/api-threads.ts"
-      ]
-    },
-    {
-      "bucket": "operations",
       "method": "POST",
       "path": "/api/v2/threads/{thread_id}:reactivate",
       "dest": "/api/native_api.rs",
@@ -63,7 +49,9 @@
       "runtime": "native-rust",
       "status": "target",
       "owning_issue": 5932,
-      "consumers": []
+      "consumers": [
+        "frontend/src/services/api-threads.ts"
+      ]
     },
     {
       "bucket": "unversioned_operations",

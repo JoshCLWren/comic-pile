@@ -408,6 +408,21 @@ const IN_THREAD_ORDER_SQL: &str = "SELECT t.title, si.id, si.issue_number, si.po
      ORDER BY si.position, ti.position, d.id";
 
 /// Serve `GET /api/v1/threads/{thread_id}/dependency-order-check`.
+#[utoipa::path(
+    get,
+    path = "/api/v1/threads/{thread_id}/dependency-order-check",
+    tag = "dependencies",
+    operation_id = "thread_ordering_dependency_order_check",
+    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
+    responses(
+        (status = 200, description = "Dependency edges that disagree with issue positions", body = ThreadDependencyOrderCheckResponse),
+        (status = 401, description = "Not authenticated"),
+        (status = 404, description = "Thread not found"),
+        (status = 422, description = "Request validation failed"),
+        (status = 503, description = "Database temporarily unavailable")
+    ),
+    security(("HTTPBearer" = []))
+)]
 pub async fn check_thread_dependency_order(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
@@ -984,25 +999,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 // OpenAPI documentation
 // ---------------------------------------------------------------------------
 
-/// Documentation-only operation for the dependency order check.
-#[utoipa::path(
-    get,
-    path = "/api/v1/threads/{thread_id}/dependency-order-check",
-    tag = "dependencies",
-    operation_id = "thread_ordering_dependency_order_check",
-    params(("thread_id" = i32, Path, description = "Owned Thread identifier")),
-    responses(
-        (status = 200, description = "Dependency edges that disagree with issue positions", body = ThreadDependencyOrderCheckResponse),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Thread not found"),
-        (status = 422, description = "Request validation failed"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-#[allow(dead_code)]
-pub fn dependency_order_check_documentation() {}
-
 // ---------------------------------------------------------------------------
 // OpenAPI document
 // ---------------------------------------------------------------------------
@@ -1016,7 +1012,7 @@ pub fn dependency_order_check_documentation() {}
         description = "Generated contract for the native thread ordering and dependency-inspection handlers that retain their original method and path."
     ),
     paths(
-        dependency_order_check_documentation
+        check_thread_dependency_order
     ),
     components(schemas(
         DependencyOrderRequirement,

@@ -7,7 +7,6 @@
     "owning_issue": null,
     "consumers": [
       "frontend/src/services/api-dependencies.ts",
-      "frontend/src/services/api-dependency-groups.ts",
       "frontend/src/services/api-issues.ts",
       "frontend/src/services/api-migration.ts",
       "frontend/src/services/api-reading-orders.ts",
@@ -23,9 +22,7 @@
       "src": "^/api/v2/threads/[^/]+/reading-order-group-memberships$",
       "runtime": "native-rust",
       "status": "target",
-      "consumers": [
-        "frontend/src/services/api-dependency-groups.ts"
-      ],
+      "consumers": [],
       "owning_issue": 4841
     },
     {

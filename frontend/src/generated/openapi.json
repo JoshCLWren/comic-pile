@@ -20950,7 +20950,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Documentation-only operation for the dependency order check.",
+        "summary": "Serve `GET /api/v1/threads/{thread_id}/dependency-order-check`.",
         "tags": [
           "dependencies"
         ]
