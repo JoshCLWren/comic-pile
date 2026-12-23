@@ -12,7 +12,6 @@ import { test } from './fixtures'
 import {
   createThread,
   gotoQueue,
-  openTypedAddSeriesForm,
   waitForQueueReady,
   waitForRollPageReady,
 } from './helpers'
@@ -193,7 +192,8 @@ test.describe('MOBILE-001: Primary mobile interaction path', () => {
     await mobileNav.getByRole('link', { name: /queue/i }).click()
     await waitForQueueReady(page)
 
-    await openTypedAddSeriesForm(page)
+    const addBtn = page.getByRole('button', { name: /add series/i }).first()
+    await addBtn.click()
 
     // The advisory duplicate check and the parsed-issue preview both land
     // asynchronously and change the dialog's height above the submit button.
