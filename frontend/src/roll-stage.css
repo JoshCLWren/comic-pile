@@ -102,18 +102,7 @@
   transform: none;
 }
 
-/* A thrown die passes over the caption, never under it; a retry stays on top. */
-.roll-die-hero .roll-dice-button[aria-busy='true'] {
-  position: relative;
-  z-index: 1;
-}
-
-.roll-dice-caption:has(button) {
-  z-index: 2;
-}
-
-/* Fade only a die that cannot be rolled, never one that is rolling or has landed. */
-.roll-die-hero .roll-dice-button:disabled:not([aria-busy='true'], .dice-state-rolled) {
+.roll-die-hero .roll-dice-button:disabled {
   opacity: 0.85;
 }
 
@@ -125,6 +114,48 @@
      `dice-state-*` box-shadow painted a rectangular halo around the square
      button (#6045 owner regression). */
   filter: drop-shadow(0 2px 4px rgb(0 0 0 / 42%));
+}
+
+.roll-dice-caption {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.roll-dice-caption-meta {
+  color: var(--theme-comic-accent);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.roll-dice-caption-title {
+  display: flex;
+  gap: 0.35em;
+  max-width: 100%;
+  min-width: 0;
+  justify-content: center;
+  font-size: clamp(16px, 2vw, 26px);
+  line-height: 1.15;
+  font-weight: 800;
+  color: var(--theme-text-primary);
+}
+
+.roll-dice-caption-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roll-dice-caption-issue {
+  flex: none;
+  white-space: nowrap;
 }
 
 .roll-die-hero .dice-art-layer img {
@@ -171,9 +202,6 @@
 
 .roll-dice-button:disabled {
   cursor: wait;
-}
-
-.roll-dice-button:disabled:not([aria-busy='true'], .dice-state-rolled) {
   opacity: 0.65;
 }
 

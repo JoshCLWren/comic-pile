@@ -13,7 +13,6 @@ import { cast } from '../utils/cast'
 import { readRollSnoozes, writeRollSnoozes } from '../services/api-roll'
 import { writeRollPendingSelection } from '../state/rollPendingSelection'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import { openCreateDialog } from './testUtils/queueAddFlow'
 import type { HandlerMap } from '../test/network-budget/requestLedger'
 import type { ThreadCreatePayload, ThreadListItem } from '../types'
 import type { ReadingBoundaryExplanation } from '../services/api-reading-boundaries'
@@ -41,7 +40,7 @@ let servedCreatedIssues: Array<{ id: number; issue_number?: string }>
 function threadRow(overrides: Partial<ThreadListItem> = {}): ThreadListItem {
   return { id: 1, title: 'Saga', status: 'active', queue_position: 1, issues_remaining: 3, total_issues: null, is_blocked: false, blocking_reasons: [], created_at: '2024-01-01T00:00:00Z', last_activity_at: null, manual_creator_credits: [], tags: [], ...overrides }
 }
-type QueueLocationState = { openAddSeries?: boolean; editThreadId?: number }
+type QueueLocationState = { openCreate?: boolean; editThreadId?: number }
 function renderQueue(state?: QueueLocationState) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const page = (
@@ -243,7 +242,7 @@ describe('QueuePage callback coverage', () => {
     const user = userEvent.setup({ delay: null })
     servedCreateId = 9
     renderQueue()
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     setField('Title', 'New'); setField('Issues', '1-2')
     await user.click(screen.getByRole('button', { name: /create series/i }))
     await waitFor(() => expect(threadCreates()).toHaveLength(1))
@@ -268,7 +267,7 @@ describe('QueuePage callback coverage', () => {
     renderQueue()
     expect(await screen.findByText('Saga')).toBeInTheDocument()
     blockedListFails = false; createIssuesFails = true
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     setField('Title', 'Complex'); setField('Issues', 'Annual 1, 3-4')
     await user.click(screen.getByRole('button', { name: /create series/i }))
     await waitFor(() => expect(screen.getByText(/Thread created successfully, but failed to create individual issues: issue create failed/i)).toBeInTheDocument())
@@ -320,11 +319,9 @@ describe('QueuePage callback coverage', () => {
     expect(screen.queryByTestId('migration-dialog')).not.toBeInTheDocument()
   })
 
-  it('opens the add flow requested through router location state', async () => {
-    renderQueue({ openAddSeries: true })
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { name: /add series from comicvine/i })).toBeInTheDocument(),
-    )
+  it('opens a modal requested through router location state', async () => {
+    renderQueue({ openCreate: true })
+    await waitFor(() => expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument())
   })
 
   it('uses the virtualized queue renderer for large queues', async () => {
@@ -343,7 +340,7 @@ describe('QueuePage callback coverage', () => {
     const user = userEvent.setup({ delay: null })
     servedCreatedIssues = [{ id: 21, issue_number: 'Annual 1' }]
     renderQueue()
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     setField('Title', 'Annuals'); setField('Issues', 'Annual 1, 3-4')
     setField(/Issues already read/i, '1')
     await waitFor(() => expect(screen.getByText(/Will create/)).toBeInTheDocument())
@@ -351,7 +348,7 @@ describe('QueuePage callback coverage', () => {
     await user.click(screen.getByRole('button', { name: /create series/i }))
     await waitFor(() => expect(transport.calls('POST /api/v2/issue-read-markers')).toHaveLength(1))
     expect(jsonBody<{ issue_ids?: number[] }>(transport.calls('POST /api/v2/issue-read-markers')[0]!).issue_ids).toEqual([21])
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     setField('Title', 'Invalid'); setField('Issues', 'x'.repeat(101))
     await waitFor(() => expect(screen.getByText(/issue identifier too long/i)).toBeInTheDocument())
   })
@@ -359,7 +356,7 @@ describe('QueuePage callback coverage', () => {
   it('surfaces the staging error instead of promising literal issue creation (#3262/#4161)', async () => {
     const user = userEvent.setup({ delay: null })
     renderQueue()
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     setField('Title', 'Garbage'); setField('Issues', 'xyz')
     await waitFor(() => expect(screen.getByText(/is not a valid issue number/)).toBeInTheDocument())
     expect(screen.queryByText(/Will create/)).not.toBeInTheDocument()
@@ -370,7 +367,7 @@ describe('QueuePage callback coverage', () => {
   it('previews valid numbered labels such as "2b" without warnings and keeps submit enabled (#4161)', async () => {
     const user = userEvent.setup({ delay: null })
     renderQueue()
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     setField('Title', 'Numbered labels'); setField('Issues', '1-3, 2b')
     await waitFor(() => expect(screen.getByText('Will create 4 issues')).toBeInTheDocument())
     expect(screen.queryByTestId('issue-parse-warnings')).not.toBeInTheDocument()
@@ -382,7 +379,7 @@ describe('QueuePage callback coverage', () => {
   it('disables create submit while the issue range is invalid', async () => {
     const user = userEvent.setup({ delay: null })
     renderQueue()
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     setField('Title', 'Broken Range'); setField('Issues', '8-2')
     const createButton = screen.getByRole('button', { name: /create series/i })
     await waitFor(() => expect(createButton).toBeDisabled())
@@ -395,7 +392,7 @@ describe('QueuePage callback coverage', () => {
   it('shows the create failure inside the open Add Series dialog', async () => {
     const user = userEvent.setup({ delay: null })
     renderQueue()
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     setField('Title', 'Broken Range'); setField('Issues', '8-2')
     const createButton = screen.getByRole('button', { name: /create series/i })
     await waitFor(() => expect(createButton).toBeDisabled())
@@ -447,7 +444,7 @@ describe('QueuePage callback coverage', () => {
   it('exercises controlled form fields and modal close callbacks', async () => {
     const user = userEvent.setup({ delay: null })
     renderQueue()
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     await user.clear(screen.getByLabelText('Issues already read (optional)'))
     await user.type(screen.getByLabelText('Issues already read (optional)'), '2')
     await user.type(screen.getByLabelText('Notes'), 'remember this')
@@ -489,6 +486,10 @@ describe('QueuePage callback coverage', () => {
     const user = userEvent.setup({ delay: null })
     renderQueue()
     expect(await screen.findByText('Nothing to roll yet')).toBeInTheDocument()
+    expect(screen.getByTestId('queue-empty-add-series')).toBeInTheDocument()
+    await user.click(screen.getByTestId('queue-empty-add-series'))
+    expect(screen.getByRole('heading', { name: /add series/i })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /close modal/i }))
     reactivateFails = true
     await user.click((await screen.findAllByRole('button', { name: /^add back to queue$/i }))[0]!)
     await user.selectOptions(screen.getAllByRole('combobox').at(-1)!, '2')
@@ -515,8 +516,7 @@ describe('QueuePage callback coverage', () => {
     shuffleFails = true
     servedActive = [threadRow(), threadRow({ id: 3, title: 'Spawn', queue_position: 2 })]
     renderQueue()
-    await user.click(await screen.findByRole('button', { name: 'More' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Shuffle' }))
+    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
     expect(screen.getByRole('heading', { name: /shuffle queue/i })).toBeInTheDocument()
     expect(transport.calls('POST /api/v2/queue-orders')).toEqual([])
     await user.click(screen.getByTestId('confirm-shuffle-queue'))
@@ -558,7 +558,7 @@ describe('QueuePage callback coverage', () => {
     const user = userEvent.setup({ delay: null })
     createHeld = true
     renderQueue()
-    await openCreateDialog(user)
+    await user.click((await screen.findAllByRole('button', { name: /add series/i }))[0]!)
     setField('Title', 'Held'); setField('Issues', '1')
     await user.click(screen.getByRole('button', { name: /create series/i }))
     expect(await screen.findByRole('button', { name: 'Adding...' })).toBeDisabled()
