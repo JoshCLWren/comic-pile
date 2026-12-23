@@ -30,7 +30,7 @@ pub(crate) fn default_any() -> String {
     "any".to_string()
 }
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct ThreadRow {
     pub id: i32,
@@ -56,7 +56,7 @@ impl TryFrom<Vec<Value>> for ThreadRow {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct IssueRow {
     pub id: i32,
@@ -84,7 +84,7 @@ impl TryFrom<Vec<Value>> for IssueRow {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct ListRow {
     pub id: i32,
@@ -104,7 +104,7 @@ impl TryFrom<Vec<Value>> for ListRow {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct EntryRow {
     pub id: i32,
@@ -128,7 +128,7 @@ impl TryFrom<Vec<Value>> for EntryRow {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct PrerequisiteRow {
     pub id: i32,
@@ -154,7 +154,7 @@ impl TryFrom<Vec<Value>> for PrerequisiteRow {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct VolumeEvidenceRow {
     pub thread_id: i32,
@@ -176,7 +176,7 @@ impl TryFrom<Vec<Value>> for VolumeEvidenceRow {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct OverlapRow {
     pub list_id: i32,
@@ -200,7 +200,7 @@ impl TryFrom<Vec<Value>> for OverlapRow {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct ExclusionRow {
     pub issue_id: Option<i32>,
@@ -223,7 +223,7 @@ impl TryFrom<Vec<Value>> for ExclusionRow {
 }
 
 
-#[derive(Debug)]
+#[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
 pub(crate) struct IssueVolumeRow {
     pub issue_id: i32,
