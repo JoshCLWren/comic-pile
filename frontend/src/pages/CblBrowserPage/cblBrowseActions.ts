@@ -6,6 +6,7 @@ import type { useCblBrowserState } from './useCblBrowserState'
 interface BrowseActionsInput {
   state: ReturnType<typeof useCblBrowserState>
   discover: boolean
+  sharedOrders?: boolean
   folder: string
   submittedQuery: string
   page: number
@@ -25,7 +26,7 @@ interface BrowseActionsInput {
  * @returns The handlers the page passes to its search form and results.
  */
 export function cblBrowseActions({
-  state, discover, folder, submittedQuery, page, pageToken, includeMine, isCommitting, commitMutation,
+  state, discover, sharedOrders, folder, submittedQuery, page, pageToken, includeMine, isCommitting, commitMutation,
   selectedSourceId, refetchPreview, setSearchParams,
 }: BrowseActionsInput) {
   const {
@@ -45,6 +46,7 @@ export function cblBrowseActions({
   }) => {
     const params = new URLSearchParams()
     if (discover) params.set('view', 'discover')
+    if (sharedOrders && !next.list) params.set('orders', 'shared')
     if (next.folder) params.set('folder', next.folder)
     if (next.query) params.set('q', next.query)
     if (discover && next.include) params.set('include', 'mine')
