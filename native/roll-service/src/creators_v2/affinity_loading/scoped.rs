@@ -162,17 +162,20 @@ where
     identity_ids.sort_unstable();
     identity_ids.dedup();
     if !identity_ids.is_empty() {
+        // #7503: Use LEFT JOIN to preserve entity rows even when the
+        // comicvine_entities catalog entry is missing (e.g., partial backfill).
+        // A COALESCE provides a deterministic fallback display name.
         let entity_rows = connection
             .query(
                 "SELECT cie.issue_external_identity_id::bigint AS identity_id,
-                        cie.kind::text AS kind,
-                        cie.comicvine_id::bigint AS comicvine_id,
-                        cie.role AS role,
-                        ce.name AS name
-                 FROM comicvine_issue_entities cie
-                 JOIN comicvine_entities ce
-                   ON ce.kind = cie.kind AND ce.comicvine_id = cie.comicvine_id
-                 WHERE cie.issue_external_identity_id = ANY($1::bigint[])",
+                         cie.kind::text AS kind,
+                         cie.comicvine_id::bigint AS comicvine_id,
+                         cie.role AS role,
+                         COALESCE(ce.name, format('Entity {}:{}:{}', cie.kind, cie.comicvine_id)) AS name
+                  FROM comicvine_issue_entities cie
+                  LEFT JOIN comicvine_entities ce
+                    ON ce.kind = cie.kind AND ce.comicvine_id = cie.comicvine_id
+                  WHERE cie.issue_external_identity_id = ANY($1::bigint[])",
                 &[&identity_ids],
             )
             .await
