@@ -36,7 +36,7 @@ impl RollPredrawClient for deadpool_postgres::Object {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<u64, ApiError> {
-        self.predraw_execute(sql, params).await.map_err(db::query_error)
+        self.execute(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query_opt(
@@ -44,7 +44,7 @@ impl RollPredrawClient for deadpool_postgres::Object {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Option<tokio_postgres::Row>, ApiError> {
-        self.predraw_query_opt(sql, params).await.map_err(db::query_error)
+        self.query_opt(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query(
@@ -52,7 +52,7 @@ impl RollPredrawClient for deadpool_postgres::Object {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
-        self.predraw_query(sql, params).await.map_err(db::query_error)
+        self.query(sql, params).await.map_err(db::query_error)
     }
 }
 
@@ -62,7 +62,7 @@ impl RollPredrawClient for tokio_postgres::Client {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<u64, ApiError> {
-        self.predraw_execute(sql, params).await.map_err(db::query_error)
+        self.execute(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query_opt(
@@ -70,7 +70,7 @@ impl RollPredrawClient for tokio_postgres::Client {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Option<tokio_postgres::Row>, ApiError> {
-        self.predraw_query_opt(sql, params).await.map_err(db::query_error)
+        self.query_opt(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query(
@@ -78,7 +78,7 @@ impl RollPredrawClient for tokio_postgres::Client {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
-        self.predraw_query(sql, params).await.map_err(db::query_error)
+        self.query(sql, params).await.map_err(db::query_error)
     }
 }
 
@@ -88,7 +88,7 @@ impl<'a> RollPredrawClient for tokio_postgres::Transaction<'a> {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<u64, ApiError> {
-        self.predraw_execute(sql, params).await.map_err(db::query_error)
+        self.execute(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query_opt(
@@ -96,7 +96,7 @@ impl<'a> RollPredrawClient for tokio_postgres::Transaction<'a> {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Option<tokio_postgres::Row>, ApiError> {
-        self.predraw_query_opt(sql, params).await.map_err(db::query_error)
+        self.query_opt(sql, params).await.map_err(db::query_error)
     }
 
     async fn predraw_query(
@@ -104,7 +104,7 @@ impl<'a> RollPredrawClient for tokio_postgres::Transaction<'a> {
         sql: &str,
         params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
     ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
-        self.predraw_query(sql, params).await.map_err(db::query_error)
+        self.query(sql, params).await.map_err(db::query_error)
     }
 }
 
