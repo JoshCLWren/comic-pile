@@ -355,7 +355,8 @@ export function buildFaceFramesForDie(
     sides >= 30 ? 0.5 : 0.9,
   )
   for (const [face, frame] of frames) {
-    const oriented = orientFaceArtFrame(frame)
+    // A four-sided die rests with a point up, so its art stands on the broad edge.
+    const oriented = sides === 4 ? frame : orientFaceArtFrame(frame)
     if (oriented !== frame) frames.set(face, { ...frame, ...oriented, turned: true })
   }
   return frames
