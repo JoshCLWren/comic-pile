@@ -46,6 +46,7 @@ use self::thread_upcoming::ThreadUpcomingSummary;
 
 /// Filtered collection page readers (`collection=completed|excluded|stale`).
 pub(crate) mod thread_list_pages;
+pub(crate) mod revalidation;
 
 pub use thread_list_pages::ThreadListResponse;
 /// Upcoming-release projection shared by the Queue filter and series rows.
