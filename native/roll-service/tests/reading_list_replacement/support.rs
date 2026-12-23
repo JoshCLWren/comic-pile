@@ -202,20 +202,3 @@ pub async fn get(fixture: &Fixture, uri: &str) -> (StatusCode, Value) {
     )
     .await
 }
-
-/// Store a wrong blocked flag on every series (#7811).
-pub async fn block_everything(state: &Arc<AppState>) {
-    let conn = state.pool.get().await.unwrap();
-    conn.execute("UPDATE threads SET is_blocked = true", &[])
-        .await
-        .unwrap();
-}
-
-/// Whether the wrong flags from `block_everything` are all still there.
-pub async fn everything_blocked(state: &Arc<AppState>) -> bool {
-    let conn = state.pool.get().await.unwrap();
-    conn.query_one("SELECT bool_and(is_blocked) FROM threads", &[])
-        .await
-        .unwrap()
-        .get(0)
-}

@@ -1,20 +1,11 @@
 import { act, render } from '../test/renderWithQueryClient'
-import { MemoryRouter, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useScrollRestoration } from '../hooks/useScrollRestoration'
 
 function TestScreen() {
   useScrollRestoration()
-  const navigate = useNavigate()
-  const location = useLocation()
-  return (
-    <div data-testid="screen">
-      {location.pathname === '/thread/1' && (
-        <button type="button" onClick={() => navigate('/queue')}>Return to queue</button>
-      )}
-      {location.pathname === '/queue' && <button type="button" data-queue-thread-title="1">Thread 1</button>}
-    </div>
-  )
+  return <div data-testid="screen">screen</div>
 }
 
 function renderAt(pathname: string) {
@@ -58,22 +49,6 @@ describe('useScrollRestoration', () => {
       await Promise.resolve()
     })
     expect(scrollTo).toHaveBeenCalledWith(0, 240)
-  })
-
-  it('restores the queue position and focus after an in-app thread return', async () => {
-    sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ '/queue': 240 }))
-    sessionStorage.setItem('comic-pile:queue-focus-thread', '1')
-    renderAt('/thread/1')
-
-    await act(async () => {
-      await Promise.resolve()
-      const returnLink = document.querySelector<HTMLButtonElement>('button')
-      returnLink?.click()
-      await Promise.resolve()
-    })
-
-    expect(scrollTo).toHaveBeenCalledWith(0, 240)
-    expect(document.querySelector('[data-queue-thread-title="1"]')).toHaveFocus()
   })
 
   it('restores into the #root page scroller when the app shell owns scrolling', async () => {

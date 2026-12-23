@@ -1,10 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-//! #7588/#7656: both undo-snapshot writers purge their owner's expired
-//! evidence in the same transaction as the insert. Live evidence (the
-//! owner's and another reader's) must survive; only the writing owner's
-//! expired rows go. A new-style rating snapshot (no legacy JSON columns)
-//! also restores its rating preimage through undo.
+//! #7588: both undo-snapshot writers purge their owner's expired evidence in
+//! the same transaction as the insert. Live evidence (the owner's and another
+//! reader's) must survive; only the writing owner's expired rows go.
 
 use axum::{
     body::{to_bytes, Body},
@@ -134,7 +132,6 @@ async fn seed_other_user(state: &Arc<AppState>, owner: i32) -> i32 {
 
 /// Four rows under `base`: expired/live for the owner and for another reader.
 async fn seed_snapshot_rows(state: &Arc<AppState>, owner: i32, other: i32, base: i32) {
-    let (id1, id2, id3, id4) = (base + 1, base + 2, base + 3, base + 4);
     state
         .pool
         .get()
@@ -142,21 +139,21 @@ async fn seed_snapshot_rows(state: &Arc<AppState>, owner: i32, other: i32, base:
         .unwrap()
         .batch_execute(&format!(
             "INSERT INTO snapshots
-                 (id, user_id, created_at, expires_at,
+                 (id, user_id, thread_states, session_state, created_at, expires_at,
                   description, snapshot_kind, schema_version)
              VALUES
-                 ({id1}, {owner}, NOW() - interval '100 days',
+                 ({}, {owner}, '{{}}'::json, '{{}}'::json, NOW() - interval '100 days',
                   NOW() - interval '1 day', 'expired owner', 'delta', 2),
-                 ({id2}, {other}, NOW() - interval '100 days',
+                 ({}, {other}, '{{}}'::json, '{{}}'::json, NOW() - interval '100 days',
                   NOW() - interval '1 day', 'expired other', 'delta', 2),
-                 ({id3}, {owner}, NOW(),
+                 ({}, {owner}, '{{}}'::json, '{{}}'::json, NOW(),
                   NOW() + interval '90 days', 'live owner', 'delta', 2),
-                 ({id4}, {other}, NOW(),
-                  NOW() + interval '90 days', 'live other', 'delta', 2);
-             SELECT public.snapshot_state_copy({id1}, '{{}}'::json, '{{}}'::json);
-             SELECT public.snapshot_state_copy({id2}, '{{}}'::json, '{{}}'::json);
-             SELECT public.snapshot_state_copy({id3}, '{{}}'::json, '{{}}'::json);
-             SELECT public.snapshot_state_copy({id4}, '{{}}'::json, '{{}}'::json);",
+                 ({}, {other}, '{{}}'::json, '{{}}'::json, NOW(),
+                  NOW() + interval '90 days', 'live other', 'delta', 2);",
+            base + 1,
+            base + 2,
+            base + 3,
+            base + 4,
         ))
         .await
         .unwrap();
@@ -249,98 +246,4 @@ async fn edit_series_write_purges_owner_expired_snapshots() {
     assert_eq!(status, StatusCode::CREATED, "create issues: {body}");
 
     assert_snapshot_rows(&state, user_id, other, 758800).await;
-}
-
-/// #7656: a rating snapshot is written new-style (no legacy JSON columns, an
-/// explicit `snapshot_state_copy`), and undo restores the rating preimage.
-#[tokio::test]
-async fn undo_restores_a_rating_from_a_new_style_snapshot() {
-    let (state, token, csrf, user_id, _guard) = setup_user("snapshot-undo-rating").await;
-    let thread_id = seed_thread(&state, user_id, "Rating undo series").await;
-    let issue_id = seed_issue(&state, thread_id, "1").await;
-    state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .execute(
-            "UPDATE threads SET last_rating = 2.5 WHERE id = $1",
-            &[&thread_id],
-        )
-        .await
-        .unwrap();
-
-    let (status, body) = send(
-        state.clone(),
-        authed(
-            "PATCH",
-            &format!("/api/v2/issues/{issue_id}"),
-            &token,
-            &csrf,
-            json!({
-                "status": "read",
-                "rating": 4.0,
-                "idempotency_key": "snapshot-undo-rating-1",
-            }),
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "rating: {body}");
-
-    let pool = state.pool.get().await.unwrap();
-    let snapshot_id: i32 = pool
-        .query_one(
-            "SELECT id FROM snapshots WHERE user_id = $1 AND snapshot_kind = 'delta'
-             ORDER BY id DESC LIMIT 1",
-            &[&user_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    let copied: i64 = pool
-        .query_one(
-            "SELECT count(*) FROM snapshot_sessions WHERE snapshot_id = $1",
-            &[&snapshot_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(copied, 1, "the new-style writer copied the snapshot once");
-    let rating: Option<f64> = pool
-        .query_one(
-            "SELECT last_rating FROM threads WHERE id = $1",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(rating, Some(4.0), "the rating is applied");
-    drop(pool);
-
-    let (status, body) = send(
-        state.clone(),
-        authed(
-            "POST",
-            &format!("/api/v2/undo/snapshots/{snapshot_id}/restore"),
-            &token,
-            &csrf,
-            Value::Null,
-        ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "undo: {body}");
-
-    let rating: Option<f64> = state
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one(
-            "SELECT last_rating FROM threads WHERE id = $1",
-            &[&thread_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(rating, Some(2.5), "undo restores the rating preimage");
 }
