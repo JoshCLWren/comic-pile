@@ -116,21 +116,14 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
-/** Opens the Queue More menu and returns its Shuffle entry. */
-async function openShuffle(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: 'More' }))
-  return screen.findByRole('menuitem', { name: 'Shuffle' })
-}
-
 describe('Queue shuffle availability', () => {
   it('disables shuffle when fewer than two active threads are available', async () => {
-    const user = userEvent.setup()
     servedThreads = [queueThread(1, 'Saga', 1)]
     servedCounts = { active: 1, filtered: 1 }
 
     renderQueue()
 
-    expect(await openShuffle(user)).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Shuffle' })).toBeDisabled())
   })
 
   it('keeps shuffle disabled while a shuffle mutation is pending', async () => {
@@ -139,27 +132,25 @@ describe('Queue shuffle availability', () => {
     const user = userEvent.setup()
 
     renderQueue()
-    await user.click(await openShuffle(user))
+    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
     await user.click(await screen.findByTestId('confirm-shuffle-queue'))
 
-    expect(await openShuffle(user)).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Shuffle' })).toBeDisabled())
   })
 
   it('enables shuffle when at least two active threads are available and no shuffle is pending', async () => {
-    const user = userEvent.setup()
     renderQueue()
 
-    expect(await openShuffle(user)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(await screen.findByRole('button', { name: 'Shuffle' })).toBeEnabled()
   })
 
   it('enables shuffle from the authoritative count even when only one thread is loaded', async () => {
-    const user = userEvent.setup()
     servedThreads = [queueThread(1, 'Saga', 1)]
     servedCounts = { active: 120, filtered: 1 }
 
     renderQueue()
 
-    expect(await openShuffle(user)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(await screen.findByRole('button', { name: 'Shuffle' })).toBeEnabled()
   })
 })
 
@@ -179,7 +170,7 @@ describe('Queue shuffle confirmation', () => {
 
     expect(screen.queryByRole('heading', { name: 'Shuffle Queue' })).not.toBeInTheDocument()
 
-    await user.click(await openShuffle(user))
+    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
 
     expect(await screen.findByRole('heading', { name: 'Shuffle Queue' })).toBeInTheDocument()
     expect(screen.getByTestId('shuffle-queue-dialog')).toHaveTextContent(/reorders all 2 series/i)
@@ -190,7 +181,7 @@ describe('Queue shuffle confirmation', () => {
     const user = userEvent.setup()
     renderShuffleableQueue()
 
-    await user.click(await openShuffle(user))
+    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() =>
@@ -203,7 +194,7 @@ describe('Queue shuffle confirmation', () => {
     const user = userEvent.setup()
     renderShuffleableQueue()
 
-    await user.click(await openShuffle(user))
+    await user.click(await screen.findByRole('button', { name: 'Shuffle' }))
     await user.click(await screen.findByTestId('confirm-shuffle-queue'))
 
     await waitFor(() => expect(shuffleCalls()).toHaveLength(1))
