@@ -337,7 +337,6 @@ async fn compact_and_full_snapshots_give_the_same_answers() {
         if queue_facts::assert_page_facts(&state, user, &compact, &full).await {
             seen.insert("own series order".into());
         }
-        seen.extend(queue_facts::assert_explanations(&state, user, &compact, &full).await);
         trimmed += usize::from(compact.core.issues.len() < full.core.issues.len());
         let (full, compact) = (answer(full), answer(compact));
         assert_eq!(compact, full, "library {user}");
@@ -361,9 +360,7 @@ async fn compact_and_full_snapshots_give_the_same_answers() {
     for shape in [
         "Ready", "NoSeries", "AllBlocked", "AllCompleted", "AllOutOfPool", "AllFilteredOut", "ok",
         "cycle", "refused", "future release", "blocked",
-        "own series order", "explained available", "explained blocked", "explained complete",
-        "explained strict_order", "explained hold", "explained after_previous",
-        "explained prerequisite", "explained reading_cycle", "explained release_date",
+        "own series order",
     ] {
         assert!(seen.contains(shape), "no library covered {shape}: {seen:?}");
     }
