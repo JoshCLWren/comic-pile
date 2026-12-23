@@ -9,6 +9,7 @@ use crate::{
 };
 use deadpool_postgres::Object;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     sync::OnceLock,
@@ -155,9 +156,28 @@ fn frontier_diagnostics_statement() -> &'static str {
     })
 }
 #[derive(Debug, Clone, Deserialize)]
+#[serde(try_from = "Vec<Value>")]
 pub(crate) struct RollFilterIssueTagHitRow {
     pub issue_id: i32,
     pub tag_id: i32,
+}
+
+impl TryFrom<Vec<Value>> for RollFilterIssueTagHitRow {
+    type Error = String;
+    /// The wire row is `[issue_id, tag_id]`; keep it aligned with the
+    /// `jsonb_build_array(h.issue_id, h.tag_id)` projection.
+    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
+        if v.len() != 2 {
+            return Err(format!(
+                "RollFilterIssueTagHitRow expected 2 values, got {}",
+                v.len()
+            ));
+        }
+        Ok(Self {
+            issue_id: v[0].as_i64().ok_or("issue_id")? as i32,
+            tag_id: v[1].as_i64().ok_or("tag_id")? as i32,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -802,6 +822,25 @@ mod tests {
             assert!(
                 serde_json::from_value::<IssueRow>(malformed.clone()).is_err(),
                 "issue row without a string issue_number decoded: {malformed}"
+            );
+        }
+    }
+
+    #[test]
+    fn roll_filter_issue_tag_hit_decodes_the_fixed_order_wire_array() {
+        let row: RollFilterIssueTagHitRow =
+            serde_json::from_value(serde_json::json!([42, 7])).expect("decode tag hit");
+        assert_eq!(row.issue_id, 42);
+        assert_eq!(row.tag_id, 7);
+        for malformed in [
+            serde_json::json!([42]),
+            serde_json::json!([42, 7, 9]),
+            serde_json::json!([null, 7]),
+            serde_json::json!([42, "7"]),
+        ] {
+            assert!(
+                serde_json::from_value::<RollFilterIssueTagHitRow>(malformed.clone()).is_err(),
+                "malformed tag hit decoded: {malformed}"
             );
         }
     }
