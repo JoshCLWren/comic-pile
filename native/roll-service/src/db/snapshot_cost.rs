@@ -162,13 +162,13 @@ impl HourlyAggregator {
     /// Return the routes in descending byte order (tests only).
     #[cfg(test)]
     pub fn top_routes(&self, n: usize) -> Vec<(String, u64)> {
-        let inner = self.inner.lock().expect("hourly bucket lock poisoned");
+        let inner = self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut routes: Vec<(String, u64)> = inner
             .routes
             .iter()
             .map(|(route, rb)| (route.clone(), rb.bytes))
             .collect();
-        routes.sort_by(|a, b| b.1.cmp(&a.1));
+        routes.sort_by_key(|a| std::cmp::Reverse(a.1));
         routes.into_iter().take(n).collect()
     }
 
@@ -220,7 +220,7 @@ impl HourlyAggregator {
     pub fn snapshot(&self) -> BTreeMap<String, RouteBytes> {
         self.inner
             .lock()
-            .expect("hourly bucket lock poisoned")
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
             .routes
             .clone()
     }
