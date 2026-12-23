@@ -1,61 +1,10 @@
 import * as THREE from 'three'
 import { addTriangle, normalize, type Vector2Tuple, type Vector3Tuple } from './diceGeometryPrimitives'
+import { createD4Geometry, d4MirrorFrames } from './d4Geometry'
 import { createD10Geometry } from './d10Geometry'
 import { createD12Geometry } from './d12Geometry'
 import { createD30Geometry, createD50Geometry, createD100Geometry, getUVForNumber, getNumberFromUv, type DiceAtlasLayout } from './diceUv'
 import { buildFaceFrames, orientFaceArtFrame, type MeshFace } from './diceArtProjection'
-
-function createD4Geometry(atlasInfo: DiceAtlasLayout): THREE.BufferGeometry {
-  const { cols, rows, uvInset, triangleUvRadius } = atlasInfo;
-  const verts: number[] = []
-  const uvs: number[] = []
-  const inds: number[] = []
-
-  const scale = 1 / Math.sqrt(3);
-  const v: Vector3Tuple[] = [
-    [scale, scale, scale],
-    [scale, -scale, -scale],
-    [-scale, scale, -scale],
-    [-scale, -scale, scale]
-  ];
-
-  const faces = [
-    // Counterclockwise from the exterior, in the same order as the UV triangle.
-    [0, 1, 2, 1],
-    [0, 3, 1, 2],
-    [0, 2, 3, 3],
-    [1, 3, 2, 4]
-  ];
-
-  for (let i = 0; i < faces.length; i++) {
-    const f = faces[i];
-    const uv = getUVForNumber(f[3], cols, rows, uvInset);
-    const cx = (uv.u0 + uv.u1) / 2;
-    const cy = (uv.v0 + uv.v1) / 2;
-    const rx = (uv.u1 - uv.u0) * triangleUvRadius;
-    const ry = (uv.v1 - uv.v0) * triangleUvRadius;
-
-    addTriangle(
-      verts,
-      uvs,
-      inds,
-      v[f[0]],
-      v[f[1]],
-      v[f[2]],
-      [cx, cy + ry],
-      [cx - rx, cy - ry],
-      [cx + rx, cy - ry]
-    );
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
-  geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(inds), 1));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 
 /**
  * A real two-sided coin: circular faces, raised shoulders and a thick rim.
@@ -365,5 +314,5 @@ export function buildFaceFramesForDie(
 export function buildDieSurface(sides: number, layout: DiceAtlasLayout, hero = false) {
   const geometry = hero && sides === 6 ? createD6Geometry(layout, true) : buildGeometry(sides, layout)
   const frames = buildFaceFramesForDie(geometry, layout.cols, layout.rows, sides)
-  return { geometry, frames }
+  return { geometry, frames, mirrors: sides === 4 ? d4MirrorFrames() : undefined }
 }
