@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
+import { act, render, screen, waitFor } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { BrowserRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -148,9 +148,6 @@ beforeEach(() => {
     'GET /api/v2/threads/1/issueDependencies': () => ({ data: { issues: [] } }),
     'PATCH /api/v2/threads/1': () => ({ data: { ...MIGRATED_THREAD } }),
     'PATCH /api/v2/threads/7': () => ({ data: { ...UNMIGRATED_THREAD } }),
-    // The edit dialog debounces a duplicate-title check; answer it so a loaded
-    // machine can never turn that debounce into an unhandled request.
-    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
     'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
     'POST /api/v2/threads:explainEligibility': (request) => {
       const body = jsonBody<{ thread_ids: number[] }>(request)
@@ -193,11 +190,11 @@ describe('Edit Series loading gate (#3443)', () => {
     const issuesRequest = deferred<IssueListResponse>()
     issuesMode = { kind: 'deferred', gate: issuesRequest }
 
-    const user = userEvent.setup({ delay: null })
+    const user = userEvent.setup()
     renderQueue()
 
     // Repro shape: search immediately after a fresh /queue load, then edit.
-    fireEvent.change(await screen.findByPlaceholderText('Search...'), { target: { value: 'Saga' } })
+    await user.type(await screen.findByPlaceholderText('Search...'), 'Saga')
     await waitFor(() =>
       expect(
         transport.ledger.requests().some(
@@ -238,7 +235,7 @@ describe('Edit Series loading gate (#3443)', () => {
   it('enables Save immediately for an unmigrated thread so it can never deadlock', async () => {
     servedThreads = [UNMIGRATED_THREAD]
 
-    const user = userEvent.setup({ delay: null })
+    const user = userEvent.setup()
     renderQueue()
     await openEditSeries(user)
 
@@ -264,7 +261,7 @@ describe('Edit Series loading gate (#3443)', () => {
       },
     }
 
-    const user = userEvent.setup({ delay: null })
+    const user = userEvent.setup()
     renderQueue()
     await openEditSeries(user)
 
@@ -321,7 +318,7 @@ describe('Edit Series loading gate (#3443)', () => {
       },
     }
 
-    const user = userEvent.setup({ delay: null })
+    const user = userEvent.setup()
     renderQueue()
     await openEditSeries(user)
 
@@ -346,7 +343,7 @@ describe('Edit Series loading gate (#3443)', () => {
   it('shows an explicit empty state when a migrated thread has no issues', async () => {
     issuesMode = { kind: 'full', full: { issues: [], total_count: 0, page_size: 100, next_page_token: null } }
 
-    const user = userEvent.setup({ delay: null })
+    const user = userEvent.setup()
     renderQueue()
     await openEditSeries(user)
 

@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! #6029 / #6026: Roll -> Roll Again -> manual die changes through the mounted
 //! router, against the canonical disposable PostgreSQL schema.
+
 use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
@@ -13,9 +14,8 @@ use std::sync::{
 };
 use tower::ServiceExt;
 
-#[path = "roll_reroll_flow_http/snooze_undo.rs"]
-mod snooze_undo;
 static NEXT_KEY: AtomicUsize = AtomicUsize::new(1);
+
 struct Reader {
     state: Arc<AppState>,
     user_id: i32,
