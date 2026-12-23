@@ -287,10 +287,11 @@ pub async fn put_tag_filters(
 ) -> Result<Json<RollTagFiltersResponse>, ApiError> {
     let selection = validate_request(&request)?;
     let snoozed = crate::roll_resources::parse_snoozed(query.snoozed.as_deref())?;
-    let conn = db::checkout(&state).await?;
+    let mut conn = db::checkout(&state).await?;
     let user_id = user.id();
     require_visible_tags(&conn, user_id, &selection).await?;
-    conn.execute(
+    let tx = conn.transaction().await.map_err(db::query_error)?;
+    tx.execute(
         "INSERT INTO roll_tag_filters
              (user_id, include_mode, include_tag_ids, exclude_tag_ids, updated_at)
          VALUES ($1, $2, $3, $4, now())
@@ -308,6 +309,10 @@ pub async fn put_tag_filters(
     )
     .await
     .map_err(db::query_error)?;
+    // The trigger increments the version while the user's filter row is
+    // locked. Do not attach another concurrent write's projection to ours.
+    let committed_version = crate::roll_resources::pool_version::roll_pool_version(&tx, user_id).await?;
+    tx.commit().await.map_err(db::query_error)?;
     let mut response = response_for(&conn, user_id, selection).await?;
     drop(conn);
     use crate::roll_resources::mutation_projection::{die_projection, eligible_projection};
@@ -317,12 +322,13 @@ pub async fn put_tag_filters(
         die_projection(&state, &claims),
         eligible_projection(&state, &claims, &snoozed),
     ) {
-        Ok((die, (pool, _))) => {
+        Ok((die, (pool, _))) if pool.pool_version == committed_version && die.die == pool.die => {
             response.pool_version = Some(pool.pool_version);
             response.die_state = Some(die);
             response.eligible_issue_ids = Some(pool);
             response.snoozed_thread_ids = Some(snoozed.into_iter().collect());
         }
+        Ok(_) => {},
         Err(error) => tracing::warn!(?error, "Roll tag-filter save committed but projection unavailable"),
     }
     Ok(Json(response))
