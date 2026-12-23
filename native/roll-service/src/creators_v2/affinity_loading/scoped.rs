@@ -18,8 +18,8 @@ use super::super::semantic_credits::{self, SemanticCredit, SEMANTIC_SOURCE_COLUM
 use super::super::tag_features::{self, AffinityTagsByIssue};
 use super::super::{
     creator_credits::{self, CREDIT_SOURCE_COLUMNS},
-    creators_v2_identity, extract_manual_credits, load_manual_credit_rows, query_error,
-    CreatorCredit, CreatorLibrary, OwnedIssue,
+    creators_v2_identity, extract_manual_credits, query_error, CreatorCredit, CreatorLibrary,
+    OwnedIssue,
 };
 use crate::ApiError;
 use axum::http::StatusCode;
@@ -114,11 +114,22 @@ where
         .collect::<BTreeSet<i64>>()
         .into_iter()
         .collect();
-    let thread_manual = if thread_ids.is_empty() {
-        HashMap::new()
-    } else {
-        load_manual_credit_rows(connection, user_id, Some(&thread_ids)).await?
-    };
+    let mut thread_manual: HashMap<i64, String> = HashMap::new();
+    if !thread_ids.is_empty() {
+        for row in connection
+            .query(
+                "SELECT id::bigint, manual_creator_credits::text FROM threads
+                 WHERE user_id = $1 AND id = ANY($2::bigint[])",
+                &[&user_id, &thread_ids],
+            )
+            .await
+            .map_err(query_error)?
+        {
+            if let Some(text) = row.try_get::<_, Option<String>>(1).map_err(query_error)? {
+                thread_manual.insert(row.get(0), text);
+            }
+        }
+    }
 
     let mut credits: HashMap<i64, Vec<CreatorCredit>> = HashMap::new();
     let mut semantic: HashMap<i64, Vec<SemanticCredit>> = HashMap::new();
@@ -170,8 +181,8 @@ where
         if credits.contains_key(&issue.id) {
             continue;
         }
-        if let Some(rows) = thread_manual.get(&issue.thread_id) {
-            let found = extract_manual_credits(rows);
+        if let Some(manual) = thread_manual.get(&issue.thread_id) {
+            let found = extract_manual_credits(Some(manual));
             if !found.is_empty() {
                 metadata_issues.insert(issue.id);
                 credits.insert(issue.id, found);

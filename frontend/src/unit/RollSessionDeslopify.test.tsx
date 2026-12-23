@@ -36,7 +36,6 @@ function mountModal(overrides: Partial<ModalProps> = {}) {
             pendingThreadId={71}
             snoozedThreads={[]}
             onClose={vi.fn()}
-            onActionDone={vi.fn()}
             onAction={vi.fn()}
             {...overrides}
           />
