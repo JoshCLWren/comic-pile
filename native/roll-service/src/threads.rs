@@ -488,14 +488,9 @@ pub async fn list_threads(
     )
     .await?;
     if crate::http_cache::matches_validator(&request_headers, &etag) {
-        return Ok(crate::roll_resources::pool_version::not_modified_for_user(
-            &state,
-            user.id(),
-            &request_headers,
-            &representation,
-        )
-        .await?
-        .expect("matching validator must produce 304"));
+        return Ok(
+            crate::roll_resources::pool_version::not_modified_for_user(&etag).await?,
+        );
     }
 
     let mut response = match collection {

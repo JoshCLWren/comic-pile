@@ -99,21 +99,11 @@ pub(crate) fn apply_validator(response: &mut Response, etag: &str) -> Result<(),
 /// Revalidate an authenticated reader representation before its expensive
 /// snapshot/query work begins.
 pub(crate) async fn not_modified_for_user(
-    state: &AppState,
-    user_id: i32,
-    request_headers: &HeaderMap,
-    representation: &str,
-) -> Result<Option<Response>, ApiError> {
-    if !request_headers.contains_key(header::IF_NONE_MATCH) {
-        return Ok(None);
-    }
-    let etag = representation_validator(state, user_id, representation).await?;
-    if !crate::http_cache::matches_validator(request_headers, &etag) {
-        return Ok(None);
-    }
+    etag: &str,
+) -> Result<Response, ApiError> {
     let mut response = StatusCode::NOT_MODIFIED.into_response();
     set_validator(response.headers_mut(), &etag)?;
-    Ok(Some(response))
+    Ok(response)
 }
 
 /// The deploy the response came from. A new deploy can change the answer for

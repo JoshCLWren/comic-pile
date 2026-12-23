@@ -747,14 +747,9 @@ pub async fn reading_graph(
     )
     .await?;
     if crate::http_cache::matches_validator(&request_headers, &etag) {
-        return Ok(crate::roll_resources::pool_version::not_modified_for_user(
-            &state,
-            user.id(),
-            &request_headers,
-            "reading-graph",
-        )
-        .await?
-        .expect("matching validator must produce 304"));
+        return Ok(
+            crate::roll_resources::pool_version::not_modified_for_user(&etag).await?,
+        );
     }
     let diagnostics = option_inputs::load_frontier_diagnostics(&state, user).await?;
     if !diagnostics.inputs.unresolved.is_empty() {
