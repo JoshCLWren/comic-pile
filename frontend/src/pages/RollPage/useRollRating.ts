@@ -1,6 +1,7 @@
 import { useLikedThreshold } from '../../hooks/useLikedThreshold'
 import { useCallback, useRef, useState } from 'react'
 import { useConnectedThreads, useReadingOrdersForThread } from '../../hooks/useReaderContext'
+import { ratingSaveError } from './ratingSaveError'
 import { getApiErrorDetail } from '../../utils/apiError'
 import type { RatePayload, Thread } from '../../types'
 import type { RollPoolThread } from '../../types/roll'
@@ -264,7 +265,7 @@ export function useRollRating({
           setErrorMessage('')
         })
         .catch((error: unknown) => {
-          setErrorMessage(getApiErrorDetail(error))
+          setErrorMessage(ratingSaveError(error))
         })
     },
     [
@@ -387,7 +388,7 @@ export function useRollRating({
       setErrorMessage('')
     } catch (error: unknown) {
       submitGuardRef.current = false
-      setErrorMessage(getApiErrorDetail(error))
+      setErrorMessage(ratingSaveError(error))
     }
   }
 
