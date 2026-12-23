@@ -247,7 +247,6 @@ test.describe('CBL replacement review', () => {
       mode: 'strict',
       issue_ids: [firstIssueId],
       entry_intents: { [firstIssueId]: { gate: 'none', skipped: false } },
-      checkpoint_issue_ids: [],
     }
     const previewChange = await page.request.put(`/api/v2/reading-lists/${listId}`, {
       headers, data: changeRequest,

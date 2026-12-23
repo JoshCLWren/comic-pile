@@ -24,16 +24,14 @@ type MockEntry = {
   series_name: string
   issue_number: string
   status: 'unread' | 'read'
-  is_checkpoint: boolean
   gate: 'none' | 'after_previous' | 'hold'
   skipped: boolean
-  checkpoint_target_issue_ids: number[]
 }
 
 function entry(overrides: Partial<MockEntry> & Pick<MockEntry, 'id' | 'position' | 'issue_id' | 'thread_id' | 'series_name' | 'issue_number'>): MockEntry {
   return {
-    status: 'unread', is_checkpoint: false, gate: 'none', skipped: false,
-    checkpoint_target_issue_ids: [], ...overrides,
+    status: 'unread', gate: 'none', skipped: false,
+    ...overrides,
   }
 }
 

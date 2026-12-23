@@ -61,8 +61,8 @@ async fn deleting_owner_thread_and_list_keeps_shared_definition() {
         INSERT INTO public.custom_cbl_lists (id, user_id, name, description, created_at, updated_at, mode)
         VALUES (880200, 880001, 'Deletable', 'd', NOW(), NOW(), 'loose');
         INSERT INTO public.custom_cbl_entries
-          (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
-        VALUES (8804000, 880200, 8801000, 1, NOW(), false, '[]'::json, 'none', false);
+          (id, list_id, issue_id, "position", created_at, gate, skipped)
+        VALUES (8804000, 880200, 8801000, 1, NOW(), 'none', false);
         "#,
     )
     .await

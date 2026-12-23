@@ -237,8 +237,8 @@ pub async fn seed_sync_fixture(state: &AppState, user_id: i32, issue_two: bool) 
                 (id, user_id, name, description, mode, created_at, updated_at) \
               VALUES ({SYNC_LIST}, {user_id}, 'Release Sync List', NULL, 'strict', NOW(), NOW()); \
               INSERT INTO custom_cbl_entries \
-                (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped) \
-              VALUES ({SYNC_LIST}, {SYNC_ISSUE_1}, 7, NOW(), FALSE, 'none', FALSE); \
+                (list_id, issue_id, position, created_at, gate, skipped) \
+              VALUES ({SYNC_LIST}, {SYNC_ISSUE_1}, 7, NOW(), 'none', FALSE); \
               INSERT INTO thread_release_follows \
                 (id, append_list_id, thread_id, external_identity_id, \
                  enabled, created_at, updated_at) \
@@ -267,9 +267,9 @@ pub async fn seed_historical_cycle(state: &AppState, user_id: i32) {
                 (id, user_id, name, description, mode, created_at, updated_at) \
               VALUES ({HIST_LIST}, {user_id}, 'Historical Cycle', NULL, 'strict', NOW(), NOW()); \
               INSERT INTO custom_cbl_entries \
-                (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped) \
-              VALUES ({HIST_LIST}, {HIST_ISSUE_A}, 0, NOW(), FALSE, 'none', FALSE), \
-                     ({HIST_LIST}, {HIST_ISSUE_B}, 1, NOW(), FALSE, 'none', FALSE); \
+                (list_id, issue_id, position, created_at, gate, skipped) \
+              VALUES ({HIST_LIST}, {HIST_ISSUE_A}, 0, NOW(), 'none', FALSE), \
+                     ({HIST_LIST}, {HIST_ISSUE_B}, 1, NOW(), 'none', FALSE); \
               INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) \
               VALUES ({HIST_ISSUE_B}, {HIST_ISSUE_A}, 'reader', NOW());"
         ),

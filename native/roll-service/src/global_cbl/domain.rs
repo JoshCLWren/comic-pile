@@ -22,8 +22,6 @@ pub(crate) const AUTHORED_FIELDS: &[&str] = &[
     "entries.position",
     "entries.external_issue_identity_id",
     "entries.issue_id",
-    "entries.is_checkpoint",
-    "entries.checkpoint_target_issue_ids",
     "entries.gate",
     "source_links",
 ];
@@ -33,8 +31,6 @@ pub(crate) const PERSONAL_FIELDS: &[&str] = &[
     "mode",
     "entries.position",
     "entries.issue_id",
-    "entries.is_checkpoint",
-    "entries.checkpoint_target_issue_ids",
     "entries.gate",
     "entries.skipped",
     "overlap_decisions",
@@ -47,8 +43,6 @@ pub(crate) const PERSONAL_FIELDS: &[&str] = &[
 
 /// Bound on authored entries accepted in one definition edit.
 pub(crate) const MAX_DEFINITION_ENTRIES: usize = 10_000;
-/// Bound on checkpoint targets per authored entry.
-pub(crate) const MAX_CHECKPOINT_TARGETS: usize = 10_000;
 const EDITABLE_GATES: [&str; 3] = ["none", "hold", "after_previous"];
 
 /// One ordered canonical comic reference inside a shared definition.
@@ -59,8 +53,6 @@ pub(crate) struct DefinitionEntryRecord {
     pub issue_id: Option<i32>,
     pub my_issue_id: Option<i32>,
     pub external_issue_identity_id: Option<i32>,
-    pub is_checkpoint: bool,
-    pub checkpoint_target_issue_ids: Vec<i32>,
     pub gate: String,
 }
 
@@ -137,8 +129,6 @@ pub(crate) struct DefinitionSnapshot {
 pub(crate) struct AuthoredEntryWrite {
     pub external_issue_identity_id: Option<i32>,
     pub issue_id: Option<i32>,
-    pub is_checkpoint: bool,
-    pub checkpoint_target_issue_ids: Vec<i32>,
     pub gate: String,
 }
 
@@ -243,8 +233,8 @@ WITH my_issues AS MATERIALIZED (
     WHERE m.status = 'confirmed'
     GROUP BY m.external_identity_id HAVING COUNT(DISTINCT i.id) = 1
 )
-SELECT e.id, e."position", e.issue_id, e.external_issue_identity_id, e.is_checkpoint,
-       e.checkpoint_target_issue_ids::text, e.gate, COALESCE(mapped.issue_id, direct.id)
+SELECT e.id, e."position", e.issue_id, e.external_issue_identity_id,
+       e.gate, COALESCE(mapped.issue_id, direct.id)
 FROM global_cbl_definition_entries e
 LEFT JOIN my_identities mapped ON mapped.external_identity_id = e.external_issue_identity_id
 LEFT JOIN my_issues direct ON e.external_issue_identity_id IS NULL AND direct.id = e.issue_id
@@ -258,11 +248,8 @@ fn entries_from_rows(rows: &[Row]) -> Vec<DefinitionEntryRecord> {
             position: row.get(1),
             issue_id: row.get(2),
             external_issue_identity_id: row.get(3),
-            is_checkpoint: row.get(4),
-            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(&row.get::<_, String>(5))
-                .unwrap_or_default(),
-            gate: row.get(6),
-            my_issue_id: row.get(7),
+            gate: row.get(4),
+            my_issue_id: row.get(5),
         })
         .collect()
 }
@@ -446,16 +433,6 @@ pub(crate) fn validate_entry_writes(entries: &[AuthoredEntryWrite]) -> Result<()
                 "entry gate must be one of {}",
                 EDITABLE_GATES.join(", ")
             )));
-        }
-        if entry.checkpoint_target_issue_ids.len() > MAX_CHECKPOINT_TARGETS {
-            return Err(ApiError::BadRequest(format!(
-                "checkpoint_target_issue_ids must contain at most {MAX_CHECKPOINT_TARGETS} items"
-            )));
-        }
-        if entry.checkpoint_target_issue_ids.iter().any(|t| *t <= 0) {
-            return Err(ApiError::BadRequest(
-                "checkpoint_target_issue_ids must be positive issue ids".to_string(),
-            ));
         }
         if let Some(external) = entry.external_issue_identity_id {
             if external <= 0 || !seen_external.insert(external) {

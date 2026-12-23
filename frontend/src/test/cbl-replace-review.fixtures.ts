@@ -82,7 +82,6 @@ export async function createReadingList(
       entry_intents: Object.fromEntries(
         issueIds.map((issueId) => [issueId, { gate: 'none', skipped: false }]),
       ),
-      checkpoint_issue_ids: [],
     },
   })
   expect(response.ok(), await response.text()).toBeTruthy()

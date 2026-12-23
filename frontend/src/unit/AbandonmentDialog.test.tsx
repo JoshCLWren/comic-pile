@@ -9,11 +9,11 @@ import { customCBLApi } from '../services/api-custom-cbl'
 
 const entries = [
   // SAFETY: Type assertion is safe for test data
-  { id: 11, position: 1, issue_id: 101, thread_id: 1, series_name: 'Ultimate X-Men', issue_number: '13', status: 'unread', skipped: false, gate: 'none' as const, checkpoint_target_issue_ids: [] as number[] },
+  { id: 11, position: 1, issue_id: 101, thread_id: 1, series_name: 'Ultimate X-Men', issue_number: '13', status: 'unread', skipped: false, gate: 'none' as const },
   // SAFETY: Type assertion is safe for test data
-  { id: 12, position: 2, issue_id: 102, thread_id: 2, series_name: 'Ultimate Spider-Man', issue_number: '21', status: 'unread', skipped: false, gate: 'none' as const, checkpoint_target_issue_ids: [] as number[] },
+  { id: 12, position: 2, issue_id: 102, thread_id: 2, series_name: 'Ultimate Spider-Man', issue_number: '21', status: 'unread', skipped: false, gate: 'none' as const },
   // SAFETY: Type assertion is safe for test data
-  { id: 13, position: 3, issue_id: 103, thread_id: 3, series_name: 'Ultimates', issue_number: '18', status: 'read', skipped: false, gate: 'none' as const, checkpoint_target_issue_ids: [] as number[] },
+  { id: 13, position: 3, issue_id: 103, thread_id: 3, series_name: 'Ultimates', issue_number: '18', status: 'read', skipped: false, gate: 'none' as const },
 ]
 
 function renderDialog(overrides: Partial<Parameters<typeof AbandonmentDialog>[0]> = {}) {

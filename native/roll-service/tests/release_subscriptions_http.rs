@@ -85,9 +85,9 @@ async fn setup() -> (
                ({OTHER_LIST}, {OTHER_USER}, 'Other reader list', 'loose', NOW(), NOW());
 
         INSERT INTO custom_cbl_entries
-          (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped)
-        VALUES ({LIST_ID}, {ISSUE_ID}, 0, NOW(), false, 'none', false),
-               ({OTHER_LIST}, {ISSUE_ID}, 0, NOW(), false, 'none', false);
+          (list_id, issue_id, position, created_at, gate, skipped)
+        VALUES ({LIST_ID}, {ISSUE_ID}, 0, NOW(), 'none', false),
+               ({OTHER_LIST}, {ISSUE_ID}, 0, NOW(), 'none', false);
         "#
     ))
     .await
