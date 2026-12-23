@@ -217,7 +217,7 @@ export default function CreatorTeamChemistrySection({
       </ul>
       {partialMetadata && (
         <p className="mt-2 text-xs" style={{ color: 'var(--theme-text-muted)' }} role="note">
-          These results are incomplete because some rated issues are still missing confirmed creator info. The real counts may be higher.
+          Partial results: some rated issues are still missing confirmed creator metadata. Counts shown are lower bounds, not exhaustive totals.
         </p>
       )}
       <p className="mt-2 text-xs" style={{ color: 'var(--theme-text-muted)' }}>
