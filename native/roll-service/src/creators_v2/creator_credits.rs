@@ -1,23 +1,7 @@
-//! Shared read-path parsing for ComicVine creator credits.
-//!
-//! Stored issue metadata has two shapes in production: the normalized
-//! `creator_credits` array emitted by the provider/catalog paths, and the
-//! provider-shaped `person_credits` array (top-level on legacy rows or under
-//! `raw_provider_payload`). Some rows carry an empty canonical array beside
-//! populated provider-shaped arrays, so every read path resolves the first
-//! usable source in canonical-precedence order: `creator_credits`, then
-//! top-level `person_credits`, then `raw_provider_payload.person_credits`.
-//!
-//! Roles are normalized through the same role helper as manual credits
-//! (trim/lowercase whitespace, `cover artist` → `cover`, `penciller` →
-//! `penciler`), comma-separated role strings and role arrays are both split,
-//! and duplicate `(id, roles)` pairs are dropped. Malformed entries are
-//! skipped rather than fabricated; no source name is turned into a provider
-//! id. This module only parses metadata already stored in the database.
+//! Typed ComicVine credits shared by creator analytics and affinity.
 
 use super::{normalize_manual_role, CreatorCredit};
-use serde_json::Value;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 /// Join from a reader-scoped relation `r` with an `external_identity_id`
 /// column to the typed ComicVine creator credits (#7579).
@@ -28,6 +12,44 @@ use std::collections::{BTreeSet, HashSet};
 pub(crate) const CV_PERSON_CREDITS: &str = r#"JOIN comicvine_issue_entities ce
         ON ce.issue_external_identity_id = r.external_identity_id
        AND ce.kind = 'person'"#;
+
+/// Elect the semantic identity before joining credits: an elected issue
+/// without credits must not inherit a secondary mapping's characters.
+pub(super) const READER_CREDITS: &str = "WITH reader_identities AS MATERIALIZED (
+    SELECT i.id::bigint AS issue_id, m.external_identity_id,
+           e.id = MIN(e.id) FILTER (WHERE e.entity_type = 'issue')
+               OVER (PARTITION BY i.id) AS elected
+    FROM threads t JOIN issues i ON i.thread_id = t.id
+    JOIN issue_external_identity_mappings m ON m.issue_id = i.id
+    JOIN external_identities e ON e.id = m.external_identity_id
+    WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+      AND m.status = 'confirmed' AND e.provider = 'comicvine'
+      AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[])))
+    SELECT r.issue_id, ce.kind::text, ce.comicvine_id, entity.name,
+           array_remove(array_agg(ce.role), NULL) AS roles
+    FROM reader_identities r
+    JOIN comicvine_issue_entities ce ON ce.issue_external_identity_id = r.external_identity_id
+    JOIN comicvine_entities entity USING (kind, comicvine_id)
+    WHERE ce.kind = 'person' OR ($3 AND r.elected AND ce.kind IN ('character','team','story_arc'))
+    GROUP BY r.issue_id, ce.kind, ce.comicvine_id, entity.name
+    ORDER BY r.issue_id, ce.kind, ce.comicvine_id";
+
+pub(super) fn person(row: &tokio_postgres::Row) -> CreatorCredit {
+    let roles: Vec<String> = row.get("roles");
+    CreatorCredit {
+        external_id: row.get("comicvine_id"),
+        display_name: row.get("name"),
+        roles: roles.iter().filter_map(|role| normalize_manual_role(role))
+            .collect::<BTreeSet<_>>().into_iter().collect(),
+    }
+}
+
+// Reference parser for the pre-normalization credit contract.
+#[cfg(test)]
+mod legacy {
+use super::*;
+use serde_json::Value;
+use std::collections::HashSet;
 
 fn coerce_creator_id(value: &Value) -> Option<i64> {
     if let Some(i) = value.as_i64() {
@@ -137,32 +159,12 @@ pub(crate) fn extract_credits(
     vec![]
 }
 
-/// Read the three creator-credit sources projected by [`CREDIT_SOURCE_COLUMNS`]
-/// from a database row.
-pub(crate) fn extract_credits_from_row(
-    row: &tokio_postgres::Row,
-    purpose: CreditPurpose,
-) -> Result<Vec<CreatorCredit>, tokio_postgres::Error> {
-    let canonical: Option<String> = row.try_get(1)?;
-    let legacy: Option<String> = row.try_get(2)?;
-    let raw_provider: Option<String> = row.try_get(3)?;
-    Ok(extract_credits(
-        canonical.as_deref(),
-        legacy.as_deref(),
-        raw_provider.as_deref(),
-        purpose,
-    ))
 }
-
-/// SQL projection for the three creator-credit sources read in order (row
-/// columns 1..=3) by [`extract_credits_from_row`].
-pub(crate) const CREDIT_SOURCE_COLUMNS: &str = "e.metadata_json->>'creator_credits', \
-    e.metadata_json->>'person_credits', \
-    e.metadata_json#>>'{raw_provider_payload,person_credits}'";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::legacy::*;
 
     fn ids_and_roles(credits: &[CreatorCredit]) -> Vec<(i64, String)> {
         credits

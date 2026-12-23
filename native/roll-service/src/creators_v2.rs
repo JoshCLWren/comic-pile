@@ -73,7 +73,7 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
         .routes(utoipa_axum::routes!(affinity_handler::get_issue_affinity))
 }
 
-use creator_credits::{CREDIT_SOURCE_COLUMNS, CV_PERSON_CREDITS};
+use creator_credits::CV_PERSON_CREDITS;
 
 use crate::{
     auth::VerifiedAccessClaims,
