@@ -334,6 +334,15 @@ export function renderPage(
             </>
           }
         />
+        <Route
+          path="/reading-lists"
+          element={
+            <>
+              <CblBrowserPage />
+              <LocationProbe />
+            </>
+          }
+        />
         <Route path="/reading-lists/:id" element={<LocationProbe />} />
       </Routes>
     </MemoryRouter>

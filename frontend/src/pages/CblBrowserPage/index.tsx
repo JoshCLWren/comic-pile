@@ -317,7 +317,6 @@ export default function CblBrowserPage() {
         </button>
       </form>
       {discover && <IncludeMineToggle checked={includeMine} disabled={isCommitting} onChange={toggleIncludeMine} />}
-      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} onIncludeMine={() => toggleIncludeMine(true)} embedded />}
 
       {deepLinkedListId !== null ? (
         <div className="space-y-4">
@@ -447,6 +446,14 @@ export default function CblBrowserPage() {
           }
         />
       )}
+
+      {/*
+       * Standalone shared orders are a secondary path: the catalog folders and
+       * source lists come first, so a reader never has to hide a shared panel
+       * to reach them (#7355 / A1-A2). The panel keeps its own bounded cursor
+       * and stays collapsed until requested.
+       */}
+      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} onIncludeMine={() => toggleIncludeMine(true)} embedded />}
 
       {graph && (
         <ReadingGraphOverlapDialog
