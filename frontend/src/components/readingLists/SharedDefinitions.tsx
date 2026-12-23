@@ -82,13 +82,16 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
     adopt.reset()
     setPreviewItem(item)
   }
+  // Embedded Discover already owns the page heading, so the shared panel is a
+  // subsection there instead of a second catalog-level h2 (#7355 / A2).
+  const Heading = embedded ? 'h3' : 'h2'
   return <>
     <section
       aria-label="Shared Reading Lists"
       className={embedded ? 'space-y-2' : 'surface-panel space-y-2 rounded-xl p-3'}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={embedded ? 'text-base font-bold' : 'font-bold'}>Shared Reading Lists</h2>
+        <Heading className={embedded ? 'text-base font-bold' : 'font-bold'}>Shared Reading Lists</Heading>
         <button className={action} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           {open ? 'Hide shared lists' : 'Show shared lists'}
         </button>
