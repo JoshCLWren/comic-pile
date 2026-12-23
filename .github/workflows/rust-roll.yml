@@ -147,9 +147,8 @@ jobs:
           sys.path.insert(0, "scripts")
           from rust_test_shards import parse_list_output
 
-          names = sorted(
-              {name for _, name in parse_list_output(open(sys.argv[1], encoding="utf-8").read())}
-          )
+          with open(sys.argv[1], encoding="utf-8") as source:
+              names = sorted({name for _, name in parse_list_output(source.read())})
           with open(sys.argv[2], "w", encoding="utf-8") as out:
               out.writelines(f"{name}\n" for name in names)
           print(f"Discovered {len(names)} unique test names for sharding.")
