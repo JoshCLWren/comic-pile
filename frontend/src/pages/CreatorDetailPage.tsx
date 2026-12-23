@@ -6,6 +6,7 @@ import { parseCreatorKey } from '../utils/creatorKey'
 import Breadcrumbs from '../components/Breadcrumbs'
 import { ComicIssueCover } from '../components/ComicIssueCard'
 import { indexIssueCards, useIssueCards } from '../hooks/useIssueCards'
+import DataSourceCredit, { comicVineSource } from '../components/DataSourceCredit'
 import type { IssueCard } from '../services/issueCardsApi'
 import CreatorDetailMetrics from './creators/CreatorDetailMetrics'
 import CreatorDetailCollections from './creators/CreatorDetailCollections'
@@ -248,6 +249,7 @@ export default function CreatorDetailPage() {
         hasMore={hasMore}
         loadMore={() => void loadMore()}
       />
+      <DataSourceCredit className="mt-6 pb-2" sources={[comicVineSource()]} />
     </div>
   )
 }
