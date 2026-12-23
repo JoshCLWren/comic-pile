@@ -32,11 +32,10 @@ pub(crate) fn inert_legacy_note(note: Option<&str>) -> bool {
 /// into the statement literal), and the core transaction loader formats this
 /// const in, so both eligibility loaders resolve the same provider date; the
 /// persisted tests assert the two loaders agree.
-pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT COALESCE(
-           NULLIF(ei.metadata_json::jsonb ->> 'store_date', ''),
-           NULLIF(ei.metadata_json::jsonb -> 'raw_provider_payload' ->> 'store_date', ''))
+pub(crate) const CONFIRMED_PROVIDER_STORE_DATE_SQL: &str = r#"(SELECT ci.store_date::text
          FROM issue_external_identity_mappings iem
          JOIN external_identities ei ON ei.id = iem.external_identity_id
+         JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
          WHERE iem.issue_id = i.id AND iem.status = 'confirmed'
            AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
          ORDER BY iem.confidence DESC NULLS LAST, ei.id
@@ -151,7 +150,7 @@ exclusion_rows AS (
 issue_volume_rows AS (
     -- One confirmed-mapping scan yields both the series identity and the
     -- metadata volume evidence, and UNION keeps set semantics with the fallbacks.
-    #7578: join comicvine_issues for volume_comicvine_id instead of parsing
+    -- #7578: join comicvine_issues for volume_comicvine_id instead of parsing
     -- metadata_json->>'volume_id' / metadata_json->'volume'->>'id' LATERAL.
     SELECT i.id AS issue_id, ei.provider, evidence.external_id
     FROM owned_issues i
