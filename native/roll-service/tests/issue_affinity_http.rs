@@ -9,7 +9,10 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::{atomic::{AtomicI64, Ordering}, Arc};
+use std::sync::{
+    atomic::{AtomicI64, Ordering},
+    Arc,
+};
 use tower::ServiceExt;
 
 #[path = "fixtures/affinity/effective_tags.rs"]
@@ -93,15 +96,11 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status:
 }
 
 async fn metadata_identity(conn: &Conn, issue_id: i32, external_id: &str, metadata: Value) -> i32 {
-    // The typed ComicVine normalizer accepts the numeric provider-id forms
-    // used in production. Keep readable synthetic labels at the call sites,
-    // but materialize them as valid ids so these HTTP fixtures exercise the
-    // same typed-table path as real identities.
+    // Keep readable labels at call sites while exercising typed identities.
     let external_id = external_id
         .parse::<i64>()
         .map(|_| external_id.to_owned())
         .unwrap_or_else(|_| {
-            let _ = issue_id;
             NEXT_SYNTHETIC_COMICVINE_ID
                 .fetch_add(1, Ordering::Relaxed)
                 .to_string()
