@@ -1,9 +1,9 @@
-utc: 2026-12-23T09:03:47Z
-uptime: 1684.49s load: 0.01 0.02 0.03
-processes: 190
+utc: 2026-12-23T09:04:03Z
+uptime: 1700.84s load: 0.00 0.01 0.03
+processes: 188
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15700         973       10926          52        4183       14727
+Mem:           15700         977       10922          52        4183       14723
 Swap:           3071           0        3071
 --- disk
 Filesystem            Size  Used Avail Use% Mounted on
@@ -12,7 +12,7 @@ Filesystem            Size  Used Avail Use% Mounted on
 --- top rss (KiB, name only)
 226920 Runner.Worker
 122336 Runner.Listener
-116204 provjobd9724733
+117196 provjobd9724733
 86400 dockerd
 55328 php-fpm8.5
 47560 containerd
@@ -21,12 +21,11 @@ Filesystem            Size  Used Avail Use% Mounted on
 21388 php-fpm8.5
 21388 php-fpm8.5
 18980 hosted-compute-
-18344 git-remote-http
-17804 systemd-journal
+17820 systemd-journal
 16060 systemd
 14864 udisksd
+14108 systemd-resolve
 --- top cpu (name only)
- 8.3 git-remote-http
  0.5 Runner.Worker
  0.3 provjobd9724733
  0.2 hosted-compute-
@@ -34,5 +33,6 @@ Filesystem            Size  Used Avail Use% Mounted on
  0.0 Runner.Listener
  0.0 systemd
  0.0 containerd
+ 0.0 pr/ttyS0
 --- kernel oom/kill
 --- shutdown/session signals
