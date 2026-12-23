@@ -353,8 +353,8 @@ async fn issue_volume_evidence_matches_pre_change_union_in_both_directions() {
     }
     assert!(a.keys().all(|id| (9201..=9212).contains(id)));
     assert!(b.keys().all(|id| (9401..=9402).contains(id)));
-    assert_eq!(a.get(&9209), Some(&comicvine(&["4050-8001"])));
-    assert_eq!(a.get(&9210), Some(&comicvine(&["4050-8003"])));
+    assert_eq!(a.get(&9209), Some(&comicvine(&["8001"])));
+    assert_eq!(a.get(&9210), Some(&comicvine(&["8003"])));
 
     tx.rollback().await.expect("rollback parity transaction");
 }
