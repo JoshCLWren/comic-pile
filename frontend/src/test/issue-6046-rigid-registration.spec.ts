@@ -257,7 +257,7 @@ test('capture native-clock tumble for compositor investigation', async ({ page }
  * positions in the DOM artwork. Unlike reading data-die-rotation before/after
  * a screenshot, this observes the actual presented pose of BOTH layers.
  *
- * Transparent diagnostic artwork exposes the GPU fiducials. This
+ * Transparent diagnostic artwork and seams expose the GPU fiducials. This
  * isolates registration of the two compositors; it is not a fidelity test of
  * the normal opaque artwork or the production Roll ancestor drop-shadow.
  */
@@ -293,6 +293,9 @@ test('native-clock GPU rings and DOM cover dots remain registered in the same ra
 
   const root = await installGridCovers(page)
   await root.locator('.dice-art-layer').evaluate(async (layer, points) => {
+    for (const seam of layer.querySelectorAll<HTMLElement>('[data-die-seam]')) {
+      seam.style.background = 'transparent'
+    }
     for (const image of layer.querySelectorAll('img')) {
       const dots = image.dataset.dieFace === '1' ? points.map((point) =>
         '<circle cx="' + point.x + '" cy="' + point.y + '" r="11" fill="' + point.dom + '"/>',
