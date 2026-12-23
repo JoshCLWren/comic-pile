@@ -256,6 +256,22 @@ fn response_from_row(
     }
 }
 
+#[allow(dead_code)]
+async fn graph_preflight(
+    tx: &Transaction<'_>,
+    user: &AuthenticatedUser,
+) -> Result<option_inputs::OptionInputs, ApiError> {
+    let inputs = option_inputs::load_inputs_in_transaction(tx, *user).await?;
+    let names = inputs
+        .lists
+        .iter()
+        .map(|list| (list.list_id, list.name.clone()))
+        .collect();
+    ValidatedReadingInputs::new(inputs.clone(), &names)
+        .map_err(|error| custom_cbl_cycle_conflict(error, &inputs))?;
+    Ok(inputs)
+}
+
 /// Mirror Python `validate_authored_list` strict partial-coverage warnings.
 ///
 /// A strict list still represents every placed Thread, so unread, unexcluded,
@@ -868,8 +884,6 @@ async fn resolve_volume_identity_ids(
     Ok(result)
 }
 
-/// Check the overlap decisions about to be saved, and store the blocked flags
-/// they lead to. The caller saves the same decisions in this transaction.
 async fn validate_projection(
     tx: &Transaction<'_>,
     user: &AuthenticatedUser,
@@ -895,9 +909,9 @@ async fn validate_projection(
         }
     }
 
-    let validated = ValidatedReadingInputs::new(inputs.clone(), &names)
+    ValidatedReadingInputs::new(inputs.clone(), &names)
         .map_err(|error| custom_cbl_cycle_conflict(error, &inputs))?;
-    crate::issue_service::refresh_blocked_from(tx, user.id(), &validated).await
+    Ok(())
 }
 
 fn guard_version(current: &str, expected: Option<&str>) -> Result<(), ApiError> {
@@ -1572,7 +1586,6 @@ pub async fn delete_overlap_decision(
     let all_decisions = load_overlap_decisions(&tx, user.id()).await?;
     let mut projected: std::collections::HashMap<i32, Vec<(String, String)>> =
         std::collections::HashMap::new();
-    projected.entry(list_id).or_default();
     for d in &all_decisions {
         if d.id != decision_id {
             projected
@@ -1593,15 +1606,15 @@ pub async fn delete_overlap_decision(
     .map_err(db::query_error)?;
 
     // Advance version token
-    let now = chrono::Utc::now();
+    let new_token = chrono::Utc::now().to_rfc3339();
     let updated_row = tx
         .query_opt(
             "UPDATE custom_cbl_lists
-             SET overlap_decisions_updated_at = $3,
+             SET overlap_decisions_updated_at = $3::timestamptz,
                  updated_at = updated_at
              WHERE id = $1 AND user_id = $2
              RETURNING overlap_decisions_updated_at::text",
-            &[&list_id, &user.id(), &now],
+            &[&list_id, &user.id(), &new_token],
         )
         .await
         .map_err(db::query_error)?
