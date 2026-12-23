@@ -15,7 +15,12 @@ use crate::{
     auth::AuthenticatedUser, db, option_inputs, option_inputs::OptionInputs,
     reading_constraints::ValidationError, ApiError, AppState,
 };
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -733,10 +738,21 @@ fn invalid_response(inputs: &OptionInputs) -> ReadingGraphResponse {
 pub async fn reading_graph(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
-) -> Result<Json<ReadingGraphResponse>, crate::ApiError> {
+    request_headers: HeaderMap,
+) -> Result<Response, crate::ApiError> {
+    if let Some(response) = crate::roll_resources::pool_version::not_modified_for_user(
+        &state,
+        user.id(),
+        &request_headers,
+        "reading-graph",
+    )
+    .await?
+    {
+        return Ok(response);
+    }
     let diagnostics = option_inputs::load_frontier_diagnostics(&state, user).await?;
     if !diagnostics.inputs.unresolved.is_empty() {
-        return Ok(Json(invalid_response(&diagnostics.inputs)));
+        return Ok(Json(invalid_response(&diagnostics.inputs)).into_response());
     }
     let validated = option_inputs::validated_contained(diagnostics.inputs)?;
     let response = project(
@@ -755,7 +771,7 @@ pub async fn reading_graph(
             "reading_graph reports recoverable problem"
         );
     }
-    Ok(Json(response))
+    Ok(Json(response).into_response())
 }
 
 fn remove_from_inputs(

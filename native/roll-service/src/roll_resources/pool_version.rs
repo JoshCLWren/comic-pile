@@ -71,6 +71,39 @@ pub async fn roll_pool_version(
     row.try_get(0).map_err(db::query_error)
 }
 
+/// Build a weak validator for a reader-owned representation whose contents are
+/// invalidated by the same pool writers as Roll.
+pub(crate) fn representation_etag(pool_version: i64, representation: &str) -> String {
+    let digest = Sha256::digest(format!(
+        "reader-representation-v1|{representation}|{pool_version}|{}",
+        build_id()
+    ));
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("W/\"{hex}\"")
+}
+
+/// Revalidate an authenticated reader representation before its expensive
+/// snapshot/query work begins.
+pub(crate) async fn not_modified_for_user(
+    state: &AppState,
+    user_id: i32,
+    request_headers: &HeaderMap,
+    representation: &str,
+) -> Result<Option<Response>, ApiError> {
+    if !request_headers.contains_key(header::IF_NONE_MATCH) {
+        return Ok(None);
+    }
+    let connection = db::checkout(state).await?;
+    let pool_version = roll_pool_version(&connection, user_id).await?;
+    let etag = representation_etag(pool_version, representation);
+    if !crate::http_cache::matches_validator(request_headers, &etag) {
+        return Ok(None);
+    }
+    let mut response = StatusCode::NOT_MODIFIED.into_response();
+    set_validator(response.headers_mut(), &etag)?;
+    Ok(Some(response))
+}
+
 /// The deploy the response came from. A new deploy can change the answer for
 /// the same data, so it is part of the validator.
 fn build_id() -> &'static str {
@@ -92,12 +125,7 @@ pub(super) fn etag(pool_version: i64, as_of: &str, snoozed: &HashSet<i32>) -> St
         .map(i32::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let digest = Sha256::digest(format!(
-        "roll-pool-v1|{pool_version}|{as_of}|{snoozed}|{}",
-        build_id()
-    ));
-    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("W/\"{hex}\"")
+    representation_etag(pool_version, &format!("roll-pool|{as_of}|{snoozed}"))
 }
 
 /// Mark a response as privately revalidated with the given validator.

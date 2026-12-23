@@ -17,7 +17,7 @@
 //! `POST /api/v2/threads` is the paired AIP-133 standard Create (#5702); its
 //! handler lives in `thread_lifecycle` and shares the write path.
 
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 
 use crate::{
     auth::VerifiedAccessClaims,
@@ -27,6 +27,7 @@ use crate::{
 };
 use axum::{
     extract::{Query, State},
+    response::{IntoResponse, Response},
     Json,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -434,8 +435,9 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
 pub async fn list_threads(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
+    request_headers: HeaderMap,
     Query(query): Query<ThreadListQuery>,
-) -> Result<Json<ThreadListResponse>, ApiError> {
+) -> Result<Response, ApiError> {
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
     }
@@ -472,6 +474,24 @@ pub async fn list_threads(
     }
     let search = normalize_search(raw_search);
 
+    let user = crate::auth::authenticate_claims(&state, &claims).await?;
+    let representation = format!(
+        "threads|collection={collection}|sort={sort}|search={search}|browse={}|days={}|page_size={page_size}|page_token={}",
+        query.browse.as_deref().unwrap_or(""),
+        query.days.map_or_else(String::new, |days| days.to_string()),
+        query.page_token.as_deref().unwrap_or("")
+    );
+    if let Some(response) = crate::roll_resources::pool_version::not_modified_for_user(
+        &state,
+        user.id(),
+        &request_headers,
+        &representation,
+    )
+    .await?
+    {
+        return Ok(response);
+    }
+
     match collection {
         "completed" => {
             let cursor = query
@@ -480,7 +500,9 @@ pub async fn list_threads(
                 .filter(|token| !token.is_empty())
                 .map(|token| decode_cursor(token, sort, &search, QueueBrowseFilter::All))
                 .transpose()?;
-            list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref()).await
+            list_completed_page(&state, &claims, &search, sort, page_size, cursor.as_ref())
+                .await
+                .map(IntoResponse::into_response)
         }
         "excluded" => {
             list_excluded_page(
@@ -492,6 +514,7 @@ pub async fn list_threads(
                 query.page_token.as_deref(),
             )
             .await
+            .map(IntoResponse::into_response)
         }
         "stale" => {
             // Bound the horizon before narrowing it to the `int4` bind
@@ -517,6 +540,7 @@ pub async fn list_threads(
                 cursor.as_ref(),
             )
             .await
+            .map(IntoResponse::into_response)
         }
         _ => {
             let browse = QueueBrowseFilter::parse(query.browse.as_deref())?;
@@ -529,7 +553,6 @@ pub async fn list_threads(
 
             // Grouping, availability and frontier require the evaluated graph before
             // the page can be ordered or sliced.
-            let user = crate::auth::authenticate_claims(&state, &claims).await?;
             let validated = option_inputs::compact::load_contained(&state, user).await?;
             let projection = ReadingProjection::build(&validated)?;
             let preauthenticated = Some(user.id());
@@ -596,7 +619,8 @@ pub async fn list_threads(
                 active_count,
                 filtered_count: Some(filtered_count),
                 excluded_count: Some(removed),
-            }))
+            })
+            .into_response())
         }
     }
 }
