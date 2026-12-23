@@ -156,8 +156,8 @@ describe('CreatorTeamChemistrySection', () => {
     })
     renderSection({ data })
 
-    expect(screen.getByText(/Partial results: some rated issues are still missing/i)).toHaveTextContent(
-      /lower bounds/i,
+    expect(screen.getByText(/These results are incomplete because some rated issues are still missing/i)).toHaveTextContent(
+      /the real counts may be higher/i,
     )
   })
 })
