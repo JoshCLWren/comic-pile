@@ -21,14 +21,20 @@
 WITH archive AS (
     SELECT a.id AS external_identity_id,
            public.comicvine_safe_int(a.metadata_json #>> '{id}') AS comicvine_id,
-           public.comicvine_safe_int(COALESCE(
-               a.metadata_json ->> 'volume_id',
-               a.metadata_json #>> '{volume,id}',
-               a.metadata_json #> '{raw_provider_payload,volume,id}'
-           )) AS volume_comicvine_id,
-           COALESCE(NULLIF(btrim(a.metadata_json ->> 'issue_number'), ''),
-                    NULLIF(btrim(a.metadata_json #> '{raw_provider_payload,issue_number}'), ''))
-               AS issue_number
+           public.comicvine_safe_int(
+               CASE
+                   WHEN btrim(a.metadata_json ->> 'volume_id') <> ''
+                       THEN a.metadata_json ->> 'volume_id'
+                   WHEN btrim((a.metadata_json #> '{volume,id}')::text) <> ''
+                       THEN (a.metadata_json #> '{volume,id}')::text
+                   ELSE (a.metadata_json #> '{raw_provider_payload,volume,id}')::text
+               END
+           ) AS volume_comicvine_id,
+           CASE
+               WHEN NULLIF(btrim(a.metadata_json ->> 'issue_number'), '') IS NOT NULL
+                   THEN btrim(a.metadata_json ->> 'issue_number')
+               ELSE (a.metadata_json #> '{raw_provider_payload,issue_number}')::text
+           END AS issue_number
     FROM external_identities a
     WHERE a.provider = 'comicvine'
       AND a.entity_type = 'issue'
