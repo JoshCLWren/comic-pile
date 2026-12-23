@@ -170,8 +170,16 @@ async fn library_validators_bind_filters_cursor_and_validate_before_304() {
         assert_eq!(response.status(), StatusCode::OK, "{query}");
         let variant = response.headers()[header::ETAG].clone();
         assert_ne!(variant, etag, "{query}");
-        let cached = fixture.library_get(&uri, &token, Some(&variant)).await;
+        let pages = PAGE_STATEMENTS_ISSUED.load(Ordering::Relaxed);
+        let (cached, cost) =
+            db::snapshot_cost::measure(fixture.library_get(&uri, &token, Some(&variant))).await;
         assert_eq!(cached.status(), StatusCode::NOT_MODIFIED, "{query}");
+        assert_eq!(cost.queries, 0, "{query}: no graph query");
+        assert_eq!(
+            PAGE_STATEMENTS_ISSUED.load(Ordering::Relaxed),
+            pages,
+            "{query}: no list query"
+        );
     }
     let response = fixture
         .library_get("/api/v2/threads?page_size=1", &token, None)
@@ -254,5 +262,31 @@ async fn stale_frontier_changes_without_a_library_write() {
     assert_eq!(payloads[0]["pool_version"], payloads[1]["pool_version"]);
     assert_eq!(payloads[0]["stale_boundary"], "");
     assert_ne!(payloads[0]["stale_boundary"], payloads[1]["stale_boundary"]);
+    connection
+        .batch_execute("SET enable_seqscan = off")
+        .await
+        .unwrap();
+    let plan = connection
+        .query(
+            &format!(
+                "EXPLAIN {}",
+                super::super::pool_version::version_statement()
+            ),
+            &[
+                &"reader-one",
+                &"reader-one-jti",
+                &STORED_EPOCH,
+                &Some(30_i32),
+            ],
+        )
+        .await
+        .unwrap();
+    for row in plan {
+        let step: String = row.get(0);
+        assert!(
+            !step.contains("Seq Scan on threads"),
+            "stale frontier needs an index path: {step}"
+        );
+    }
     drop(Object::take(connection));
 }
