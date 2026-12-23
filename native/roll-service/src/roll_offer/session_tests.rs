@@ -9,7 +9,7 @@ use tower::ServiceExt;
 /// Seed a disposable database through the canonical pooled checkout (the
 /// reading_session/unsnooze test pattern), dropping the connection before
 /// any handler runs so the size-2 test pool cannot starve it.
-pub(super) async fn seeded_state(
+async fn seeded_state(
     seed: &str,
 ) -> (
     std::sync::Arc<crate::AppState>,
@@ -31,7 +31,7 @@ pub(super) async fn seeded_state(
     (state, guard)
 }
 
-pub(super) fn token(username: &str, jti: &str) -> String {
+fn token(username: &str, jti: &str) -> String {
     jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &json!({ "sub": username, "type": "access", "jti": jti }),
@@ -41,7 +41,7 @@ pub(super) fn token(username: &str, jti: &str) -> String {
     .unwrap()
 }
 
-pub(super) async fn post_offer(
+async fn post_offer(
     app: &axum::Router,
     token: &str,
     body: serde_json::Value,
@@ -68,7 +68,7 @@ pub(super) async fn post_offer(
     (status, serde_json::from_slice(&bytes).unwrap_or_default())
 }
 
-pub(super) fn reader_seed(username: &str) -> String {
+fn reader_seed(username: &str) -> String {
     format!(
         r#"INSERT INTO users (id, username) VALUES (1, '{username}');
          INSERT INTO threads

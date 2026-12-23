@@ -60,14 +60,7 @@ async fn typed_tables_apply_on_the_previous_schema_and_hold_their_constraints() 
     client.batch_execute("RESET ALL").await.unwrap();
     client.batch_execute(SEED).await.unwrap();
 
-    // Stop at this migration: the #7577 backfill after it fills these
-    // tables, and this test writes its own typed rows below.
-    let through: Vec<refinery::Migration> = all
-        .iter()
-        .filter(|migration| migration.version() <= TYPED_TABLES)
-        .cloned()
-        .collect();
-    let mut runner = Runner::new(&through);
+    let mut runner = Runner::new(&all);
     runner.set_migration_table_name("public.refinery_schema_history");
     let report = runner.run_async(&mut client).await.unwrap();
     client.batch_execute("RESET ALL").await.unwrap();

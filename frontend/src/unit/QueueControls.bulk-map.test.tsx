@@ -10,7 +10,8 @@ const baseProps = {
   shuffleDisabled: false,
   shufflePending: false,
   onShuffle: vi.fn(),
-  onAddSeries: vi.fn(),
+  onCreateThread: vi.fn(),
+  onAddFromComicVine: vi.fn(),
   onBulkMapSeries: vi.fn(),
   // SAFETY: test fixture uses the valid default sort option
   sortBy: 'position' as QueueSortBy,
@@ -21,44 +22,46 @@ const baseProps = {
   onSearchChange: vi.fn(),
 }
 
-async function openMore(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'More' }))
-}
-
 describe('QueueControls bulk mapping entry point', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('renders the ComicVine match action in the More menu', async () => {
-    const user = userEvent.setup()
+  it('renders both the desktop and mobile bulk map actions', () => {
     render(<QueueControls {...baseProps} />)
 
-    expect(screen.queryByRole('menuitem', { name: /match series/i })).not.toBeInTheDocument()
-    await openMore(user)
-
-    expect(screen.getByRole('menuitem', { name: /match series to comicvine/i })).toBeInTheDocument()
+    expect(screen.getByTestId('queue-bulk-map-desktop')).toBeInTheDocument()
+    expect(screen.getByTestId('queue-bulk-map-mobile')).toBeInTheDocument()
   })
 
-  it('calls onBulkMapSeries from the More menu', async () => {
+  it('calls onBulkMapSeries from the desktop action', async () => {
     const user = userEvent.setup()
     render(<QueueControls {...baseProps} />)
 
-    await openMore(user)
-    await user.click(screen.getByRole('menuitem', { name: /match series to comicvine/i }))
+    await user.click(screen.getByTestId('queue-bulk-map-desktop'))
 
     expect(baseProps.onBulkMapSeries).toHaveBeenCalledTimes(1)
   })
 
-  it('disables the match action when no series need mapping', async () => {
+  it('calls onBulkMapSeries from the mobile action', async () => {
+    const user = userEvent.setup()
+    render(<QueueControls {...baseProps} />)
+
+    await user.click(screen.getByTestId('queue-bulk-map-mobile'))
+
+    expect(baseProps.onBulkMapSeries).toHaveBeenCalledTimes(1)
+  })
+
+  it('disables both actions when no series need mapping', async () => {
     const user = userEvent.setup()
     render(<QueueControls {...baseProps} bulkMapDisabled />)
 
-    await openMore(user)
-    const match = screen.getByRole('menuitem', { name: /match series to comicvine/i })
-    expect(match).toHaveAttribute('aria-disabled', 'true')
+    const desktop = screen.getByTestId('queue-bulk-map-desktop')
+    const mobile = screen.getByTestId('queue-bulk-map-mobile')
+    expect(desktop).toBeDisabled()
+    expect(mobile).toBeDisabled()
 
-    await user.click(match)
+    await user.click(desktop)
     expect(baseProps.onBulkMapSeries).not.toHaveBeenCalled()
   })
 })

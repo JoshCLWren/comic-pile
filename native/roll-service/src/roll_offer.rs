@@ -23,12 +23,10 @@ use tokio_postgres::IsolationLevel;
 use uuid::Uuid;
 
 pub(crate) mod result_view;
-mod names;
 mod timing;
 mod write;
-use names::{graph_problem_summary, issue_number};
 use timing::{timed, Phase};
-use write::{existing_offer, persist_offer, OfferSequence, OfferWrite};
+use write::{existing_offer, persist_offer, reconcile_pool, OfferSequence, OfferWrite};
 
 /// Leave room for the derived snooze key inside the writer's 128-byte limit.
 const MAX_OFFER_KEY: usize = 100;
@@ -257,7 +255,7 @@ fn require_expected_pending(expected: Option<i32>, actual: Option<i32>) -> Resul
     Ok(())
 }
 
-/// Draw one offer from the eligible pool on an injectable RNG.
+/// Draw one offer from the reconciled pool on an injectable RNG.
 ///
 /// Kept pure so a scripted RNG can prove an automatic Roll Again repeats on
 /// the frozen plan without any write, snooze, die step or extra request.
@@ -308,42 +306,12 @@ pub async fn offer(
     // `events` inside the locked transaction.
     let total_started = Instant::now();
     let mut phases = timing::Phases::default();
-    let mut pending = timed!(
-        phases,
-        Phase::WriteCheckout,
-        crate::dice_api::Pending::new(db::checkout(&state).await?)
-    );
-    let tx = timed!(
-        phases,
-        Phase::Begin,
-        pending
-            .connection()
-            .build_transaction()
-            .isolation_level(IsolationLevel::ReadCommitted)
-            .start()
-            .await
-            .map_err(db::query_error)?
-    );
-    // The write transaction's first statement is the per-reader advisory lock.
-    timed!(
-        phases,
-        Phase::Lock,
-        tx.query_one(
-            "SELECT pg_advisory_xact_lock($1::bigint)",
-            &[&(user.id() as i64)],
-        )
-        .await
-        .map_err(db::query_error)?
-    );
-
-    // One snapshot, read after taking the Roll lock and on the same connection,
-    // so no other Roll can change this offer between the read and the write
-    // below (#7814). Queue and list edits take a different lock, so an edit
-    // committed after this read shows up in the next Roll.
+    // Compute the read-only reading-order snapshot before taking the write
+    // connection so this request never nests two pool checkouts.
     let validated = timed!(
         phases,
         Phase::Inputs,
-        option_inputs::compact::load_contained_in_transaction(&tx, user).await?
+        option_inputs::load_option_inputs_contained(&state, user).await?
     );
     // The canonical position shown for a pending Roll comes from the same
     // evaluated ordering the Queue list and Thread Detail use.
@@ -363,13 +331,43 @@ pub async fn offer(
             ApiError::Internal("Invalid reading constraints".to_string())
         })?
     );
-    if candidates.is_empty() && validated.graph_problem().is_some() {
-        let summary = graph_problem_summary(&tx, user).await?;
-        tx.rollback().await.map_err(db::query_error)?;
-        return Err(ApiError::Conflict(format!(
-            "No healthy series remain while a reading constraint cycle exists. {summary} Open Reading Graph to repair."
-        )));
+    if candidates.is_empty() {
+        if let Some(problem) = validated.graph_problem() {
+            return Err(ApiError::Conflict(format!(
+                    "No healthy series remain while a reading constraint cycle exists. {} Open Reading Graph to repair.",
+                    problem.summary()
+                )));
+        }
     }
+
+    let mut pending = timed!(
+        phases,
+        Phase::WriteCheckout,
+        crate::dice_api::Pending::new(db::checkout(&state).await?)
+    );
+    let tx = timed!(
+        phases,
+        Phase::Begin,
+        pending
+            .connection()
+            .build_transaction()
+            .isolation_level(IsolationLevel::ReadCommitted)
+            .start()
+            .await
+            .map_err(db::query_error)?
+    );
+    // The write transaction's first statement is the per-reader advisory lock;
+    // the read-only snapshot above uses its own connection.
+    timed!(
+        phases,
+        Phase::Lock,
+        tx.query_one(
+            "SELECT pg_advisory_xact_lock($1::bigint)",
+            &[&(user.id() as i64)],
+        )
+        .await
+        .map_err(db::query_error)?
+    );
 
     if let Some(stored) = timed!(
         phases,
@@ -460,7 +458,11 @@ pub async fn offer(
         &eligible_threads,
     ));
 
-    let pool = offer_frontiers(&candidates, &excluded, die);
+    let pool = timed!(
+        phases,
+        Phase::Reconcile,
+        reconcile_pool(&tx, user, offer_frontiers(&candidates, &excluded, die)).await?
+    );
     if pool.is_empty() {
         tx.rollback().await.map_err(db::query_error)?;
         return Err(empty_pool(!candidates.is_empty()));
@@ -482,7 +484,13 @@ pub async fn offer(
     // `result` keeps its existing meaning: the one-based direct comic face.
     let result = sequence.direct_face as i32;
 
-    let issue_number = issue_number(&tx, selected.issue_id).await?;
+    let issue_number = validated
+        .inputs()
+        .core
+        .issues
+        .iter()
+        .find(|issue| issue.id == selected.issue_id)
+        .map(|issue| issue.issue_number.clone());
     let roll_event_id = timed!(
         phases,
         Phase::Persist,
@@ -616,6 +624,11 @@ pub async fn unsnooze(
     // check, the die and the restored pending selection all come from
     // `events`/`dice_state`; no session is resolved, created or written.
 
+    // Compute the read-only reading-order snapshot before taking the write
+    // connection so this request never nests two pool checkouts.
+    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+    let eligible_ids = crate::threads::eligible_candidate_ids(&validated)?;
+
     let mut pending = crate::dice_api::Pending::new(db::checkout(&state).await?);
     let tx = pending
         .connection()
@@ -632,10 +645,6 @@ pub async fn unsnooze(
     )
     .await
     .map_err(db::query_error)?;
-
-    // One snapshot, on the connection that already holds the lock (#7814).
-    let validated = option_inputs::compact::load_contained_in_transaction(&tx, user).await?;
-    let eligible_ids = crate::threads::eligible_candidate_ids(&validated)?;
 
     // Temporary snoozes are browser-owned (the cookie); the server keeps no
     // snooze list. Removing the cookie entry is the client's job. The pending
@@ -767,8 +776,6 @@ mod special_faces;
 
 #[cfg(test)]
 mod face_tests;
-#[cfg(test)]
-mod read_once_tests;
 #[cfg(test)]
 mod session_tests;
 #[cfg(test)]

@@ -19,17 +19,6 @@ mod receipt_scratch;
 use receipt_migrations::{real_migrations, refinery_migrations, run_migrations, target_version};
 use receipt_scratch::Scratch;
 
-const CATALOG_SEED: &str = "INSERT INTO public.catalog_commit_receipts
-   (id, user_id, idempotency_key, endpoint, request_fingerprint,
-    response_json, created_at, updated_at)
- VALUES (764850, 764800, 'bad', 'catalog_series_mapping_commit', 'fp',
-         $1::text::json, NOW(), NOW())";
-
-const CBL_SEED: &str = "INSERT INTO public.cbl_adoption_receipts
-   (id, user_id, cbl_source_list_id, request_fingerprint, created_at,
-    response_json)
- VALUES (764860, 764800, 764831, 'fp', NOW(), $1::text::jsonb)";
-
 /// Malformed seeds run before the target migration; each must refuse it.
 async fn seed_malformed_base(client: &Client) {
     client
@@ -122,31 +111,13 @@ async fn assert_malformed_raises(label: &str, seed_sql: &str, payload: &str, exp
 async fn catalog_issue_id_outside_the_pinned_shape_aborts_the_migration() {
     assert_malformed_raises(
         "bad issue id",
-        CATALOG_SEED,
+        "INSERT INTO public.catalog_commit_receipts
+           (id, user_id, idempotency_key, endpoint, request_fingerprint,
+            response_json, created_at, updated_at)
+         VALUES (764850, 764800, 'bad', 'catalog_series_mapping_commit', 'fp',
+                 $1::text::json, NOW(), NOW())",
         r#"{"confirmed_issue_ids": ["not-an-id"]}"#,
         "1 catalog issue id elements are not integers",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn catalog_non_object_payload_aborts_the_migration() {
-    assert_malformed_raises(
-        "non-object catalog payload",
-        CATALOG_SEED,
-        "[1, 2]",
-        "1 catalog_commit_receipts rows hold a non-object response_json",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn catalog_issue_id_list_not_array_aborts_the_migration() {
-    assert_malformed_raises(
-        "non-array issue list",
-        CATALOG_SEED,
-        r#"{"confirmed_issue_ids": "not-a-list"}"#,
-        "1 catalog issue id lists are not arrays",
     )
     .await;
 }
@@ -155,7 +126,11 @@ async fn catalog_issue_id_list_not_array_aborts_the_migration() {
 async fn catalog_series_mapping_without_identity_aborts_the_migration() {
     assert_malformed_raises(
         "orphan series",
-        CATALOG_SEED,
+        "INSERT INTO public.catalog_commit_receipts
+           (id, user_id, idempotency_key, endpoint, request_fingerprint,
+            response_json, created_at, updated_at)
+         VALUES (764850, 764800, 'bad', 'catalog_series_mapping_commit', 'fp',
+                 $1::text::json, NOW(), NOW())",
         r#"{"series_mapping": {"provider": "comicvine",
              "external_id": "missing-series", "status": "confirmed",
              "evidence_source": "user_series_confirmation"}}"#,
@@ -165,36 +140,15 @@ async fn catalog_series_mapping_without_identity_aborts_the_migration() {
 }
 
 #[tokio::test]
-async fn catalog_series_mapping_shape_aborts_the_migration() {
+async fn cbl_overlap_decision_outside_the_pinned_shape_aborts_the_migration() {
     assert_malformed_raises(
-        "bad series shape",
-        CATALOG_SEED,
-        r#"{"series_mapping": {"provider": "comicvine",
-             "external_id": "4050-7648", "status": "confirmed"}}"#,
-        "1 catalog series_mapping objects do not match the pinned shape",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn catalog_cover_outcomes_not_array_aborts_the_migration() {
-    assert_malformed_raises(
-        "non-array covers",
-        CATALOG_SEED,
-        r#"{"cover_outcomes": {}}"#,
-        "1 catalog cover_outcomes are not arrays",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn catalog_cover_outcome_status_outside_the_check_set_aborts_the_migration() {
-    assert_malformed_raises(
-        "bad cover status",
-        CATALOG_SEED,
-        r#"{"cover_outcomes": [{"row_id": "row-x", "issue_id": 764810,
-             "thread_id": null, "status": "failed"}]}"#,
-        "1 catalog cover_outcomes elements do not match the pinned shape",
+        "bad overlap",
+        "INSERT INTO public.cbl_adoption_receipts
+           (id, user_id, cbl_source_list_id, request_fingerprint, created_at,
+            response_json)
+         VALUES (764860, 764800, 764831, 'fp', NOW(), $1::text::jsonb)",
+        r#"{"overlap_decisions": [{"overlap_id": "ov-1"}]}"#,
+        "1 cbl overlap_decisions elements do not match the pinned",
     )
     .await;
 }
@@ -206,100 +160,14 @@ async fn catalog_cover_outcome_status_outside_the_check_set_aborts_the_migration
 async fn catalog_cover_reason_code_outside_the_pinned_shape_aborts_the_migration() {
     assert_malformed_raises(
         "bad cover reason",
-        CATALOG_SEED,
+        "INSERT INTO public.catalog_commit_receipts
+           (id, user_id, idempotency_key, endpoint, request_fingerprint,
+            response_json, created_at, updated_at)
+         VALUES (764850, 764800, 'bad', 'catalog_series_mapping_commit', 'fp',
+                 $1::text::json, NOW(), NOW())",
         r#"{"cover_outcomes": [{"row_id": "row-x", "issue_id": 764810,
              "thread_id": null, "status": "saved", "reason_code": 12}]}"#,
         "1 catalog cover_outcomes elements do not match the pinned shape",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn catalog_refused_rows_not_array_aborts_the_migration() {
-    assert_malformed_raises(
-        "non-array refused rows",
-        CATALOG_SEED,
-        r#"{"refused_rows": "not-a-list"}"#,
-        "1 catalog refused_rows are not arrays",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn catalog_refused_row_shape_aborts_the_migration() {
-    assert_malformed_raises(
-        "bad refused row",
-        CATALOG_SEED,
-        r#"{"refused_rows": [{"row_id": "row-x",
-             "reason_code": "row_not_applicable"}]}"#,
-        "1 catalog refused_rows elements do not match the pinned shape",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cbl_non_object_payload_aborts_the_migration() {
-    assert_malformed_raises(
-        "non-object cbl payload",
-        CBL_SEED,
-        "[1, 2]",
-        "1 cbl_adoption_receipts rows hold a non-object response_json",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cbl_scalar_shape_aborts_the_migration() {
-    assert_malformed_raises(
-        "bad cbl scalar",
-        CBL_SEED,
-        r#"{"custom_cbl_list_id": "not-an-id", "list_version": 1,
-             "name": "Receipt List"}"#,
-        "1 cbl response scalars do not match the pinned shape",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cbl_position_list_not_array_aborts_the_migration() {
-    assert_malformed_raises(
-        "non-array cbl positions",
-        CBL_SEED,
-        r#"{"created_positions": "not-a-list"}"#,
-        "1 cbl position lists are not arrays",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cbl_position_element_not_integer_aborts_the_migration() {
-    assert_malformed_raises(
-        "fractional cbl position",
-        CBL_SEED,
-        r#"{"created_positions": [1.5]}"#,
-        "1 cbl position elements are not integers",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cbl_overlap_decisions_not_array_aborts_the_migration() {
-    assert_malformed_raises(
-        "non-array overlap decisions",
-        CBL_SEED,
-        r#"{"overlap_decisions": "not-a-list"}"#,
-        "1 cbl overlap_decisions are not arrays",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cbl_overlap_decision_outside_the_pinned_shape_aborts_the_migration() {
-    assert_malformed_raises(
-        "bad overlap",
-        CBL_SEED,
-        r#"{"overlap_decisions": [{"overlap_id": "ov-1"}]}"#,
-        "1 cbl overlap_decisions elements do not match the pinned",
     )
     .await;
 }

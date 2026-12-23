@@ -60,12 +60,6 @@ async fn load_validated(
     // Only the datasets that feed the blocked answer: no roll tags, release
     // gates, or per-issue provider-date lookup on every read-state write.
     let inputs = load_blocking_inputs_in_transaction(tx, user).await?;
-    validate_blocking_inputs(inputs)
-}
-
-fn validate_blocking_inputs(
-    inputs: option_inputs::OptionInputs,
-) -> Result<ValidatedReadingInputs, ApiError> {
     let names: BTreeMap<i32, String> = inputs
         .lists
         .iter()
@@ -277,31 +271,13 @@ pub(crate) async fn load_blocking_inputs_in_transaction(
         .query_one(blocking_statement(), &[&user.id()])
         .await
         .map_err(db::query_error)?;
-    let encoded = db::snapshot_cost::read_projection(&row)?;
+    let encoded: String = row.try_get(0).map_err(db::query_error)?;
     let snapshot: option_inputs::SnapshotRows =
         serde_json::from_str(&encoded).map_err(|error| {
             tracing::error!(%error, "Invalid blocking snapshot response");
             ApiError::Internal("Invalid reading snapshot".to_string())
         })?;
     option_inputs::assemble_snapshot(snapshot)
-}
-
-/// Placement loaded the graph after the issue write, but before its thread's
-/// tracking update. Project the exact fields returned by that UPDATE before
-/// applying the same strict-then-contained blocking validation as a fresh read.
-/// Queue positions can also move; neither validation nor blockers use them.
-pub(crate) fn placement_blockers(
-    mut inputs: option_inputs::OptionInputs,
-    thread_id: i32,
-    updated: &tokio_postgres::Row,
-) -> Result<ValidatedReadingInputs, ApiError> {
-    if let Some(thread) = inputs.core.threads.iter_mut().find(|t| t.id == thread_id) {
-        thread.status = updated.try_get(0).map_err(db::query_error)?;
-    }
-    if let Some(stored) = inputs.core.stored.iter_mut().find(|t| t.thread_id == thread_id) {
-        stored.next_issue_id = updated.try_get(1).map_err(db::query_error)?;
-    }
-    validate_blocking_inputs(inputs)
 }
 
 /// Write the evaluator's blocked answer to the persisted derived

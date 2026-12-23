@@ -39,25 +39,17 @@ pub(super) fn reader_timezone(headers: &HeaderMap) -> Result<String, ApiError> {
 pub(super) async fn local_day_clock(
     state: &AppState,
     timezone: &str,
-    user_id: i32,
-) -> Result<(String, i64, i64), ApiError> {
+) -> Result<(String, i64), ApiError> {
     let connection = checkout(state).await?;
-    let day = async {
-        connection
-            .query_one(
-                "SELECT to_char(((now() AT TIME ZONE $1)::date)::timestamp, 'YYYY-MM-DD'),
+    let row = connection
+        .query_one(
+            "SELECT to_char(((now() AT TIME ZONE $1)::date)::timestamp, 'YYYY-MM-DD'),
                     LEAST(90000, GREATEST(0, extract(epoch FROM
                         (((now() AT TIME ZONE $1)::date + 1)::timestamp AT TIME ZONE $1)
                         - now())))::bigint",
-                &[&timezone],
-            )
-            .await
-            .map_err(query_error)
-    };
-    // Pipeline both bounded lookups on this connection. The version covers
-    // the reader's threads, issues, mappings and rating events, plus shared
-    // catalog identities that supply credits and cover art.
-    let version = crate::roll_resources::pool_version::roll_pool_version(&connection, user_id);
-    let (row, version) = tokio::try_join!(day, version)?;
-    Ok((row.get(0), row.get(1), version))
+            &[&timezone],
+        )
+        .await
+        .map_err(query_error)?;
+    Ok((row.get(0), row.get(1)))
 }

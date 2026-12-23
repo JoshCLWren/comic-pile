@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   report:
-    if: ${{ github.event_name == 'workflow_run' && contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event) && github.event.workflow_run.head_branch == 'main' }}
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' }}
     runs-on: ubuntu-latest
     steps:
       - name: Report completed main CI
@@ -75,11 +75,10 @@ jobs:
           workdir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/main-health-gate.XXXXXX")"
           trap 'rm -rf "$workdir"' EXIT
           repo="${GITHUB_REPOSITORY}"
-          # Merges run only quick checks, so judge main by its newest full run.
-          gh api "repos/${repo}/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100" \
-            | jq '{workflow_runs: [first(.workflow_runs[] | select(.event != "push"))]}' \
+          main_sha="$(gh api "repos/${repo}/commits/main" --jq '.sha')"
+          gh api --paginate --slurp \
+            "repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${main_sha}&event=push&per_page=100" \
             > "$workdir/runs.json"
-          main_sha="$(jq -r '.workflow_runs[0].head_sha // "main"' "$workdir/runs.json")"
           gh api --paginate --slurp \
             "repos/${repo}/pulls?state=open&per_page=100" \
             > "$workdir/pulls.json"
@@ -229,7 +228,7 @@ jobs:
           breakage_text = ", ".join(f"#{number}" for number in breakage_prs) or "none"
           breakage_label = "open main-breakage labelled PR(s)"
 
-          # Sustained red is measured from when the newest full CI run completed
+          # Sustained red is measured from when the current head's CI completed
           # (updated_at), falling back to created_at only when that time is absent.
           red_since = parse_ts(newest.get("updated_at")) or parse_ts(newest.get("created_at"))
           if red_since is None:
@@ -245,7 +244,7 @@ jobs:
               write_summary(
                   [
                       "## Main Health Gate sustained-red check",
-                      f"- Main `{main_sha}`: red for {red_duration} since full CI completed at {red_since_text}; no open non-draft merge-candidate `factory:ready` PR targeting `main` waiting.",
+                      f"- Main `{main_sha}`: red for {red_duration} since current head CI completed at {red_since_text}; no open non-draft merge-candidate `factory:ready` PR targeting `main` waiting.",
                       f"- {breakage_label}: {breakage_text}",
                       f"- Failing run: {run_url}",
                   ]
@@ -256,7 +255,7 @@ jobs:
               write_summary(
                   [
                       "## Main Health Gate sustained-red check",
-                      f"- Main `{main_sha}`: red for {red_duration} since full CI completed at {red_since_text} (< {threshold_text} threshold); ready PR(s): {ready_text}. No alert yet.",
+                      f"- Main `{main_sha}`: red for {red_duration} since current head CI completed at {red_since_text} (< {threshold_text} threshold); ready PR(s): {ready_text}. No alert yet.",
                       f"- {breakage_label}: {breakage_text}",
                       f"- Failing run: {run_url}",
                   ]
@@ -265,7 +264,7 @@ jobs:
 
           message = (
               f"main {main_sha} has been red for {red_duration} "
-              f"since full CI completed at {red_since_text} "
+              f"since current head CI completed at {red_since_text} "
               f"(>= {threshold_text} threshold); "
               f"ready PR(s) waiting: {ready_text}; "
               f"{breakage_label}: {breakage_text}; "
@@ -275,7 +274,7 @@ jobs:
               [
                   "## Main Health Gate sustained-red check",
                   f"- **Sustained red main with ready fix waiting**",
-                  f"- Main `{main_sha}`: red for {red_duration} since full CI completed at {red_since_text} (>= {threshold_text} threshold).",
+                  f"- Main `{main_sha}`: red for {red_duration} since current head CI completed at {red_since_text} (>= {threshold_text} threshold).",
                   f"- Ready PR(s) waiting: {ready_text}",
                   f"- {breakage_label}: {breakage_text}",
                   f"- Failing run: {run_url}",

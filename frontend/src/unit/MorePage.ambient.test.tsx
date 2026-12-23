@@ -23,9 +23,7 @@ it.each(['empty', 'failed', 'filled'])('keeps More usable with %s ambient data',
   })
   await app.settle()
   const menu = within(screen.getByRole('main'))
-  // One wall belongs to the shared shell, not to an individual page.
-  const wall = screen.getByTestId('ambient-cover-canvas')
-  expect(wall.closest('main')).toBeNull()
+  const wall = menu.getByTestId('ambient-cover-canvas')
   expect(wall).toHaveAttribute('aria-hidden', 'true')
   expect(wall).toHaveAttribute('data-state', state === 'filled' ? 'ready' : 'empty')
   expect(menu.queryByTestId('creator-showcase-strip')).toBeNull()
@@ -37,11 +35,9 @@ it.each(['empty', 'failed', 'filled'])('keeps More usable with %s ambient data',
     const pause = menu.getByRole('button', { name: 'Pause background art' })
     fireEvent.click(pause)
     expect(pause).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('ambient-cover-canvas')).toBe(wall)
+    expect(menu.getByTestId('ambient-cover-canvas')).toBe(wall)
   }
   expect(menu.queryByRole('link', { name: /^Public demo/ })).not.toBeInTheDocument()
   await app.perform('open-glossary', () => menu.getByRole('link', { name: /^Glossary & help/ }).click())
   expect(app.currentPath()).toBe('/glossary')
-  // A route change reuses the same wall and its cached cover list.
-  expect(screen.getByTestId('ambient-cover-canvas')).toBe(wall)
 })

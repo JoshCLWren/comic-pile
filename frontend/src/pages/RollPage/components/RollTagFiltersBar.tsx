@@ -133,7 +133,7 @@ export function RollTagFiltersBar() {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         aria-label={chips.length > 0 ? `Filters, ${chips.length} active` : 'Filters'}
-        className="action-quiet cover-wall-backing inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold"
+        className="action-quiet inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold"
       >
         <FunnelIcon className="h-4 w-4" aria-hidden="true" />
         Filters

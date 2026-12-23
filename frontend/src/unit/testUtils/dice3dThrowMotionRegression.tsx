@@ -1,161 +1,368 @@
 import { act, render } from '../../test/renderWithQueryClient'
 import { describe, expect, it, vi } from 'vitest'
 import { DiceArtLayer } from '../../components/diceArtLayer'
-import { TABLE_DEPTH } from '../../components/diceThrow'
-import { rotateVector } from '../../components/diceRollPhysics'
-import { quaternionAngleBetween, quaternionConjugate, quaternionFromEuler } from '../../components/diceThrowMotion'
-import type { DiceLaunchContext, DiceSide } from '../../components/diceTypes'
+import { SPIN_DURATION_MS } from '../../components/diceMotion'
+import {
+  MIN_THROW_LANDING_MS,
+  quaternionAngleBetween,
+  quaternionFromEuler,
+} from '../../components/diceThrowMotion'
+import type { DiceLaunchContext } from '../../components/diceTypes'
 import { ObservedDie as Dice3D, expectedFaceRotation, diceMock } from './dice3dHarness'
-
-/** Longest throw after its answer, plus one frame. */
-export const THROW_LIMIT_MS = 3_408
-const FRAME_MS = 16
-
-/** How far a face points up from the table: 1 when the die lies with it on top. */
-export function faceHeight(face: number, sides: DiceSide, art = false): number {
-  const rotation = diceMock.lastMesh?.rotation
-  if (!rotation) throw new Error('Missing mesh rotation')
-  const shown = quaternionFromEuler(expectedFaceRotation(face, sides, art))
-  const normal = rotateVector(quaternionConjugate(shown), { x: 0, y: 0, z: 1 })
-  return rotateVector(quaternionFromEuler({ x: rotation.x, y: rotation.y, z: rotation.z }), normal).z
-}
-
-/** A four-sided die shows its face on the side; the others lie with it on top. */
-export const lowestWinner = (sides: DiceSide) => sides === 4 ? 0.2 : 0.98
+import { registerDice3DThrowSpatialRegression } from './dice3dThrowSpatialRegression'
 
 /**
- * The die component playing a throw (#7234, #7364, #7522). The physics itself
- * is covered by diceThrow.test.ts. Registered from Dice3D.test.tsx so the throw
- * uses the same observable die resources as the component suite.
+ * Pointer-seeded continuous throw regression (#7234). Registered from
+ * Dice3D.test.tsx so the throw suites use the same observable die resources
+ * as the component suite.
  */
 export function registerDice3DThrowMotionRegression() {
+  registerDice3DThrowSpatialRegression()
+
   function frameDriver() {
     let nextFrame: FrameRequestCallback | undefined
     vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {
       nextFrame = callback
       return 1
     }))
-    const tick = (timestamp: number) => act(() => { nextFrame?.(timestamp) })
     return {
-      tick,
-      run: (from: number, to: number) => { for (let at = from; at <= to; at += FRAME_MS) tick(at) },
+      tick: (timestamp: number) => act(() => { nextFrame?.(timestamp) }),
     }
   }
 
-  function mesh() {
-    if (!diceMock.lastMesh) throw new Error('Missing mesh')
-    return diceMock.lastMesh
+  function poseQuaternion() {
+    const rotation = diceMock.lastMesh?.rotation
+    if (!rotation) throw new Error('Missing mesh rotation')
+    return quaternionFromEuler({ x: rotation.x, y: rotation.y, z: rotation.z })
   }
-  const pose = () => { const { x, y, z } = mesh().rotation; return { x, y, z } }
-  const position = () => { const { x, y, z } = mesh().position; return { x, y, z } }
-  const orientation = () => quaternionFromEuler(pose())
-  const HOME = { x: 0, y: 0, z: 0 }
+
+  function pose() {
+    const rotation = diceMock.lastMesh?.rotation
+    if (!rotation) throw new Error('Missing mesh rotation')
+    return { x: rotation.x, y: rotation.y, z: rotation.z }
+  }
 
   const launchA: DiceLaunchContext = { x: 0.2, y: -0.4, seed: 0x12345678 }
   const launchB: DiceLaunchContext = { x: -0.7, y: 0.6, seed: 0x87654321 }
 
-  function start(sides: DiceSide, launch: DiceLaunchContext) {
-    const frames = frameDriver()
-    const onSettled = vi.fn()
-    const element = (face?: number) => (
-      <Dice3D sides={sides} value={1} isRolling launch={launch} onSettled={onSettled}
-        spin={face ? { token: 100 + face, face } : null} />
-    )
-    const view = render(element())
-    return { ...frames, ...view, onSettled, answer: (face: number) => view.rerender(element(face)) }
-  }
-
-  describe('playing a throw (#7522)', () => {
-    it('starts on the next frame and drops the die to the table', () => {
-      const die = start(6, launchA)
-      die.answer(3)
-      const before = orientation()
-      die.tick(1000)
-      expect(quaternionAngleBetween(before, orientation())).toBeGreaterThan(0)
-      let lowest = 0
-      for (let at = 1016; at <= 1000 + THROW_LIMIT_MS; at += FRAME_MS) {
-        die.tick(at)
-        lowest = Math.min(lowest, position().z)
+  describe('pointer-seeded continuous throw (#7234)', () => {
+    it('reproduces the same path for the same launch seed', () => {
+      const capture = (launch: DiceLaunchContext) => {
+        const frames = frameDriver()
+        const { unmount } = render(
+          <Dice3D sides={6} value={1} isRolling launch={launch} />,
+        )
+        const samples: Array<{ x: number; y: number; z: number }> = []
+        for (const at of [1000, 1016, 1050, 1120, 1300]) {
+          frames.tick(at)
+          samples.push(pose())
+        }
+        unmount()
+        return samples
       }
-      expect(lowest).toBeLessThan(-TABLE_DEPTH * 0.75)
-      die.unmount()
+      expect(capture(launchA)).toEqual(capture(launchA))
     })
 
-    it('goes on from the exact pose when the answer arrives', () => {
-      for (const sides of [2, 4, 6, 8, 10, 12, 20] as const) {
-        const die = start(sides, launchB)
-        die.run(1000, 1304)
-        const [turned, placed] = [orientation(), position()]
-        die.answer(sides)
-        die.tick(1304)
-        expect(quaternionAngleBetween(turned, orientation())).toBeLessThan(1e-5)
-        expect(Math.hypot(position().x - placed.x, position().y - placed.y, position().z - placed.z)).toBeLessThan(1e-5)
-        die.run(1320, 1304 + THROW_LIMIT_MS)
-        expect(die.onSettled).toHaveBeenCalledExactlyOnceWith(100 + sides, sides)
-        expect(position().z).toBeLessThan(-TABLE_DEPTH + 1.05)
-        expect(faceHeight(sides, sides)).toBeGreaterThan(lowestWinner(sides))
-        die.unmount()
+    it('varies intermediate poses for different pointer/entropy seeds with the same winner', () => {
+      const capture = (launch: DiceLaunchContext) => {
+        const frames = frameDriver()
+        const onSettled = vi.fn()
+        const { container, rerender, unmount } = render(
+          <Dice3D sides={6} value={1} isRolling launch={launch} onSettled={onSettled} />,
+        )
+        frames.tick(1000)
+        frames.tick(1016)
+        frames.tick(1050)
+        rerender(
+          <Dice3D
+            sides={6}
+            value={1}
+            isRolling
+            launch={launch}
+            onSettled={onSettled}
+            spin={{ token: 5, face: 3 }}
+          />,
+        )
+        frames.tick(1050)
+        frames.tick(1200)
+        const mid = poseQuaternion()
+        for (let at = 1216; at <= 1050 + SPIN_DURATION_MS + 16; at += 16) frames.tick(at)
+        expect(onSettled).toHaveBeenCalledExactlyOnceWith(5, 3)
+        const target = expectedFaceRotation(3, 6)
+        expect(pose()).toEqual(target)
+        expect(container.querySelector('.dice-3d')).toHaveAttribute('data-settled-face', '3')
+        unmount()
+        return mid
       }
+      const a = capture(launchA)
+      const b = capture(launchB)
+      expect(quaternionAngleBetween(a, b)).toBeGreaterThan(0.05)
     })
 
-    it('stops with the winning face up for every face of every supported solid', () => {
+    it('keeps pose and angular velocity continuous when the response arrives after a delay', () => {
+      const frames = frameDriver()
+      const onSettled = vi.fn()
+      const { rerender, unmount } = render(
+        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={onSettled} />,
+      )
+      frames.tick(1000)
+      frames.tick(1016)
+      frames.tick(1050)
+      frames.tick(1200)
+      const before = poseQuaternion()
+      rerender(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={onSettled}
+          spin={{ token: 9, face: 5 }}
+        />,
+      )
+      frames.tick(1200)
+      expect(quaternionAngleBetween(before, poseQuaternion())).toBeLessThan(1e-6)
+
+      const steps: number[] = []
+      let previous = poseQuaternion()
+      let settledAt: number | null = null
+      for (let at = 1216; at <= 1200 + SPIN_DURATION_MS + 16; at += 16) {
+        frames.tick(at)
+        const current = poseQuaternion()
+        steps.push(quaternionAngleBetween(previous, current))
+        previous = current
+        if (onSettled.mock.calls.length > 0) {
+          settledAt = at
+          break
+        }
+      }
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(9, 5)
+      expect(settledAt).not.toBeNull()
+      // Launch began one frame before the first tick (984); the prompt landing
+      // must finish within the 500 ms envelope plus one rendered frame.
+      expect(settledAt ?? 0).toBeLessThanOrEqual(984 + SPIN_DURATION_MS + 16)
+      expect(steps[0]).toBeGreaterThan(0)
+      expect(Math.max(...steps)).toBeLessThan(0.65)
+      expect(steps.at(-1) ?? 0).toBeLessThan(steps[0])
+      unmount()
+    })
+
+    it('starts immediately on activation and handles a response before the first tumble frame', () => {
+      const frames = frameDriver()
+      const onSettled = vi.fn()
+      const { unmount } = render(
+        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={onSettled} />,
+      )
+      const initial = poseQuaternion()
+      frames.tick(1000)
+      expect(quaternionAngleBetween(initial, poseQuaternion())).toBeGreaterThan(0)
+      unmount()
+
+      const fastFrames = frameDriver()
+      const fast = render(
+        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={onSettled} />,
+      )
+      const start = poseQuaternion()
+      fast.rerender(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={onSettled}
+          spin={{ token: 11, face: 4 }}
+        />,
+      )
+      fastFrames.tick(1000)
+      expect(quaternionAngleBetween(start, poseQuaternion())).toBeLessThan(1e-6)
+      fastFrames.tick(1016)
+      expect(quaternionAngleBetween(start, poseQuaternion())).toBeGreaterThan(0)
+      for (let at = 1032; at <= 1000 + SPIN_DURATION_MS + 16; at += 16) fastFrames.tick(at)
+      expect(onSettled).toHaveBeenCalledWith(11, 4)
+      fast.unmount()
+    })
+
+    it('settles exactly upright on every face of every supported solid', () => {
       for (const sides of [2, 4, 6, 8, 10, 12, 20] as const) {
         for (let face = 1; face <= sides; face++) {
-          const die = start(sides, launchA)
-          die.answer(face)
-          die.run(1000, 1000 + THROW_LIMIT_MS)
-          expect(die.onSettled).toHaveBeenCalledExactlyOnceWith(100 + face, face)
-          expect(die.container.querySelector('.dice-3d')).toHaveAttribute('data-settled-face', String(face))
-          expect(faceHeight(face, sides), `d${sides} face ${face}`).toBeGreaterThan(lowestWinner(sides))
-          die.unmount()
+          const frames = frameDriver()
+          const onSettled = vi.fn()
+          const { unmount } = render(
+            <Dice3D
+              sides={sides}
+              value={1}
+              isRolling
+              launch={launchA}
+              onSettled={onSettled}
+              spin={{ token: face, face }}
+            />,
+          )
+          frames.tick(1000)
+          for (let at = 1016; at <= 1000 + SPIN_DURATION_MS + 16; at += 16) frames.tick(at)
+          expect(onSettled).toHaveBeenCalledExactlyOnceWith(face, face)
+          expect(pose()).toEqual(expectedFaceRotation(face, sides))
+          unmount()
         }
       }
     })
 
-    it('shows the final pose and art before it reports the landing', () => {
-      const frames = frameDriver()
-      const updateSpy = vi.spyOn(DiceArtLayer.prototype, 'update')
-      const onSettled = vi.fn(() => {
-        expect(faceHeight(4, 6)).toBeGreaterThan(0.98)
-        expect(updateSpy.mock.calls.at(-1)?.[0]).toBe(diceMock.lastMesh)
-      })
-      const { container, unmount } = render(
-        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={onSettled} spin={{ token: 41, face: 4 }} />,
+    it('settles prompt responses at the 500 ms launch deadline within one frame', () => {
+      const target = expectedFaceRotation(4, 6)
+
+      // Response available before the first render.
+      const beforeFrames = frameDriver()
+      const beforeSettled = vi.fn()
+      const before = render(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={beforeSettled}
+          spin={{ token: 21, face: 4 }}
+        />,
       )
-      frames.run(1000, 1000 + THROW_LIMIT_MS)
-      expect(onSettled).toHaveBeenCalledExactlyOnceWith(41, 4)
-      expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'settled')
+      beforeFrames.tick(1000)
+      beforeFrames.tick(1480)
+      expect(beforeSettled).not.toHaveBeenCalled()
+      beforeFrames.tick(1496)
+      expect(beforeSettled).not.toHaveBeenCalled()
+      beforeFrames.tick(1512)
+      expect(beforeSettled).toHaveBeenCalledExactlyOnceWith(21, 4)
+      expect(pose()).toEqual(target)
+      before.unmount()
+
+      // Response promptly during motion, 100 ms after launch.
+      const promptFrames = frameDriver()
+      const promptSettled = vi.fn()
+      const prompt = render(
+        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={promptSettled} />,
+      )
+      promptFrames.tick(1000)
+      prompt.rerender(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={promptSettled}
+          spin={{ token: 22, face: 4 }}
+        />,
+      )
+      promptFrames.tick(1100)
+      expect(promptSettled).not.toHaveBeenCalled()
+      for (let at = 1116; at <= 1484; at += 16) promptFrames.tick(at)
+      expect(promptSettled).toHaveBeenCalledExactlyOnceWith(22, 4)
+      expect(pose()).toEqual(target)
+      prompt.unmount()
+
+      // Response partway through, 250 ms after launch.
+      const partFrames = frameDriver()
+      const partSettled = vi.fn()
+      const part = render(
+        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={partSettled} />,
+      )
+      partFrames.tick(1000)
+      part.rerender(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={partSettled}
+          spin={{ token: 23, face: 4 }}
+        />,
+      )
+      partFrames.tick(1250)
+      expect(partSettled).not.toHaveBeenCalled()
+      partFrames.tick(1474)
+      expect(partSettled).not.toHaveBeenCalled()
+      partFrames.tick(1490)
+      expect(partSettled).toHaveBeenCalledExactlyOnceWith(23, 4)
+      expect(pose()).toEqual(target)
+      part.unmount()
+    })
+
+    it('converges smoothly for a response after the 500 ms deadline without snapping or restarting', () => {
+      const frames = frameDriver()
+      const onSettled = vi.fn()
+      const responseAt = 1600
+      const { rerender, unmount } = render(
+        <Dice3D sides={6} value={1} isRolling launch={launchA} onSettled={onSettled} />,
+      )
+      for (let at = 1000; at <= 1600; at += 16) frames.tick(at)
+      frames.tick(responseAt)
+      const preResponse = poseQuaternion()
+      rerender(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={onSettled}
+          spin={{ token: 31, face: 5 }}
+        />,
+      )
+      frames.tick(responseAt)
+      expect(quaternionAngleBetween(preResponse, poseQuaternion())).toBeLessThan(1e-6)
+      expect(onSettled).not.toHaveBeenCalled()
+
+      const steps: number[] = []
+      let previous = poseQuaternion()
+      let settledAt: number | null = null
+      for (let at = responseAt + 16; at <= responseAt + SPIN_DURATION_MS + 16; at += 16) {
+        frames.tick(at)
+        const current = poseQuaternion()
+        steps.push(quaternionAngleBetween(previous, current))
+        previous = current
+        if (onSettled.mock.calls.length > 0) {
+          settledAt = at
+          break
+        }
+      }
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(31, 5)
+      expect(settledAt).not.toBeNull()
+      const landingMs = (settledAt ?? 0) - responseAt
+      expect(landingMs).toBeGreaterThanOrEqual(MIN_THROW_LANDING_MS)
+      expect(landingMs).toBeLessThan(SPIN_DURATION_MS)
+      expect(steps.length).toBeGreaterThan(4)
+      expect(steps[0]).toBeGreaterThan(0)
+      expect(Math.max(...steps)).toBeLessThan(0.65)
+      expect(steps.at(-1) ?? 0).toBeLessThan(steps[0])
+      expect(pose()).toEqual(expectedFaceRotation(5, 6))
       unmount()
     })
 
-    it('puts the die back after a cancel and under reduced motion, and can be thrown twice', () => {
+    it('updates the final rendered pose and art before the settle callback', () => {
       const frames = frameDriver()
-      const cancelled = render(<Dice3D sides={6} value={1} isRolling launch={launchA} />)
-      frames.run(1000, 1600)
-      expect(position().z).toBeLessThan(-1)
-      cancelled.rerender(<Dice3D sides={6} value={1} isRolling={false} launch={launchA} />)
-      frames.tick(1616)
-      expect(position()).toEqual(HOME)
-      cancelled.unmount()
-
-      const stillFrames = frameDriver()
-      const still = render(
-        <Dice3D sides={6} value={1} isRolling launch={launchA} reducedMotion spin={{ token: 71, face: 3 }} />,
+      const updateSpy = vi.spyOn(DiceArtLayer.prototype, 'update')
+      const target = expectedFaceRotation(4, 6)
+      let checkedInsideCallback = false
+      const onSettled = vi.fn(() => {
+        const mesh = diceMock.lastMesh
+        expect(mesh?.rotation.x).toBe(target.x)
+        expect(mesh?.rotation.y).toBe(target.y)
+        expect(mesh?.rotation.z).toBe(target.z)
+        expect(updateSpy).toHaveBeenCalled()
+        expect(updateSpy.mock.calls.at(-1)?.[0]).toBe(mesh)
+        checkedInsideCallback = true
+      })
+      const { container, unmount } = render(
+        <Dice3D
+          sides={6}
+          value={1}
+          isRolling
+          launch={launchA}
+          onSettled={onSettled}
+          spin={{ token: 41, face: 4 }}
+        />,
       )
-      stillFrames.tick(1000)
-      expect(position()).toEqual(HOME)
-      expect(pose()).toEqual(expectedFaceRotation(3, 6))
-      still.unmount()
-
-      const die = start(6, launchA)
-      die.answer(4)
-      die.run(1000, 1000 + THROW_LIMIT_MS)
-      die.answer(2)
-      die.run(5000, 5000 + THROW_LIMIT_MS)
-      expect(die.onSettled).toHaveBeenLastCalledWith(102, 2)
-      expect(faceHeight(2, 6)).toBeGreaterThan(0.98)
-      expect(position().z).toBeLessThan(-TABLE_DEPTH + 1.05)
-      die.unmount()
+      frames.tick(1000)
+      for (let at = 1016; at <= 1000 + SPIN_DURATION_MS + 16; at += 16) frames.tick(at)
+      expect(onSettled).toHaveBeenCalledExactlyOnceWith(41, 4)
+      expect(checkedInsideCallback).toBe(true)
+      expect(container.querySelector('.dice-3d')).toHaveAttribute('data-motion', 'settled')
+      unmount()
     })
   })
 }

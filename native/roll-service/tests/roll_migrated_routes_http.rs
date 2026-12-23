@@ -99,13 +99,10 @@ async fn seed_session_drilldown_fixture(state: &Arc<AppState>, owner_id: i32, fo
              VALUES (9751, {owner_id}, 'roll', NOW(), 9711, 9711, 6, 4, NULL, NULL),
                     (9752, {owner_id}, 'rate', NOW() + interval '1 second', 9711, NULL, 6, NULL, 8, 4.0),
                     (9753, {foreign_id}, 'rate', NOW(), NULL, NULL, 6, NULL, 8, 4.0);
-             INSERT INTO snapshots (id, user_id, event_id, created_at, expires_at, description, snapshot_kind, schema_version)
-             VALUES (9721, {owner_id}, NULL, NOW(), NOW(), 'Session start', 'session_start', NULL),
-                    (9722, {owner_id}, 9752, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9723, {foreign_id}, 9753, NOW(), NOW() + interval '90 days', 'Foreign snapshot', 'delta', 2);
-             SELECT public.snapshot_state_copy(9721, '{{}}'::json, '{{}}'::json);
-             SELECT public.snapshot_state_copy(9722, '{{\"_version\": 2}}'::json, '{{}}'::json);
-             SELECT public.snapshot_state_copy(9723, '{{\"_version\": 2}}'::json, '{{}}'::json);"
+             INSERT INTO snapshots (id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
+             VALUES (9721, {owner_id}, NULL, '{{}}'::json, '{{}}'::json, NOW(), NOW(), 'Session start', 'session_start', NULL),
+                    (9722, {owner_id}, 9752, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
+                    (9723, {foreign_id}, 9753, \'{{\"_version\": 2}}\'::json, '{{}}'::json, NOW(), NOW() + interval '90 days', 'Foreign snapshot', 'delta', 2);"
         ))
         .await
         .unwrap();
@@ -214,13 +211,10 @@ async fn undo_restore_http_rejects_unbound_delta_identity_and_replay_payloads() 
              INSERT INTO events (id, user_id, type, timestamp, thread_id, issue_id, issue_number, rating, die, die_after)
              VALUES (9751, {owner}, 'rate', NOW(), 9711, 9741, '1', 4.0, 6, 8),
                     (9753, {foreign}, 'rate', NOW(), NULL, NULL, NULL, 4.0, 6, 8);
-             INSERT INTO snapshots (id, user_id, event_id, created_at, expires_at, description, snapshot_kind, schema_version)
-             VALUES (9724, {owner}, 9751, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9725, {owner}, NULL, NOW() + interval '2 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2),
-                    (9727, {owner}, 9753, NOW() + interval '4 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2);
-             SELECT public.snapshot_state_copy(9724, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_states\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json);
-             SELECT public.snapshot_state_copy(9725, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json);
-             SELECT public.snapshot_state_copy(9727, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json);"
+             INSERT INTO snapshots (id, user_id, event_id, thread_states, session_state, created_at, expires_at, description, snapshot_kind, schema_version)
+             VALUES (9724, {owner}, 9751, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_states\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '1 minute', NOW() + interval '90 days', 'After rating', 'delta', 2),
+                    (9725, {owner}, NULL, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '2 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2),
+                    (9727, {owner}, 9753, '{{\"_version\": 2, \"9711\": {{\"uses_issue_tracking\": true, \"issue_changes\": [{{\"id\": 9741, \"number\": \"1\", \"status\": \"unread\", \"position\": 1}}]}}}}'::json, '{{}}'::json, NOW() + interval '4 minutes', NOW() + interval '90 days', 'After rating', 'delta', 2);"
         ))
         .await
         .unwrap();

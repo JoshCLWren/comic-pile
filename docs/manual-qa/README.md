@@ -18,7 +18,6 @@ The separate [E2E behavior inventory](../e2e-behavior-inventory/_meta.yaml) trac
 
 | Document | What to exercise |
 | --- | --- |
-| [App shell](app-shell.md) | Shared cover wall, lowest-layer stacking, pause and reduced motion |
 | [Roll](roll.md) | Die ladder d2-d20, ratings, undo, immediate repeat prevention, uniform selection, reroll snoozes, pending roll |
 | [Queue](queue.md) | Durable order, blocked state, snooze, eligibility, mapping health |
 | [Queue ComicVine mapping](queue-mapping.md) | Volume search, safe mapping, full and partial unmapped repair |

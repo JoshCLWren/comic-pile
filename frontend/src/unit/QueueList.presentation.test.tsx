@@ -181,11 +181,19 @@ describe('QueueList search states', () => {
 })
 
 describe('QueueList empty and error states', () => {
-  it('renders copy only when the queue is empty; the header owns the add control', () => {
+  it('offers the create flow when the queue is empty', () => {
+    const onAddSeries = vi.fn()
+    renderList({ activeThreads: [], filteredThreads: [], onAddSeries })
+
+    fireEvent.click(screen.getByTestId('queue-empty-add-series'))
+    expect(onAddSeries).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders copy only when the empty queue has no create handler', () => {
     renderList({ activeThreads: [], filteredThreads: [] })
 
     expect(screen.getByTestId('queue-empty')).toBeVisible()
-    expect(screen.queryByRole('button', { name: /add series/i })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('queue-empty-add-series')).not.toBeInTheDocument()
   })
 
   it('surfaces a reorder error above the list', () => {

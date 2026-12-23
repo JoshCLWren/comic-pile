@@ -148,9 +148,6 @@ beforeEach(() => {
     'GET /api/v2/threads/1/issueDependencies': () => ({ data: { issues: [] } }),
     'PATCH /api/v2/threads/1': () => ({ data: { ...MIGRATED_THREAD } }),
     'PATCH /api/v2/threads/7': () => ({ data: { ...UNMIGRATED_THREAD } }),
-    // The edit dialog debounces a duplicate-title check; answer it so a loaded
-    // machine can never turn that debounce into an unhandled request.
-    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
     'GET /api/v2/dependencies/blocked': () => ({ data: [] }),
     'POST /api/v2/threads:explainEligibility': (request) => {
       const body = jsonBody<{ thread_ids: number[] }>(request)
@@ -177,6 +174,9 @@ beforeEach(() => {
     },
     'POST /api/v2/issues/cards': () => ({ data: { items: [] } }),
     'GET /api/v2/reading-graph': () => ({ data: { status: 'ok', cycles: [] } }),
+    // The advisory duplicate lookup is debounced, so under load it can land
+    // before teardown. It is read-only; answer it instead of leaking a request.
+    'POST /api/v2/threads:checkDuplicates': () => ({ data: { matches: [] } }),
   }
   transport = installReadingListTransport(handlers)
 })

@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! Regression for the typed abandonment preview (#7652, #7662): one commit
-//! writes exactly the typed rows for the computed scope, the typed rows must
-//! rebuild the scope document exactly, and an idempotent replay must not
-//! duplicate them.
+//! Dual-write regression for the typed abandonment preview (#7652): one commit
+//! must write the JSON column and the typed rows from the same scope, the
+//! typed rows must rebuild the stored document exactly, and an idempotent
+//! replay must not duplicate them.
 
 mod reading_abandonment_support;
 
@@ -28,9 +28,9 @@ async fn request(
     .await
 }
 
-/// Rebuild the scope document from the typed tables only. `mode`,
-/// `anchor_issue_id` and `scope_hash` come from the operation row; every other
-/// field is the persisted typed rows.
+/// Rebuild the stored preview document from the typed tables only. `mode`,
+/// `anchor_issue_id` and `scope_hash` come from the operation row because the
+/// migration validates that the JSON duplicates them exactly.
 const TYPED_PREVIEW_SQL: &str = r#"
 SELECT jsonb_build_object(
     'mode', o.mode,
@@ -115,45 +115,8 @@ JOIN public.reading_abandonment_previews AS p ON p.operation_id = o.id
 WHERE o.id = $1
 "#;
 
-/// The scope document in the shape the typed tables persist, built from the
-/// preview response. API-only summary fields are omitted; `discard_generation`
-/// is not exposed by the preview response and is null for this non-discard
-/// scope.
-fn scope_document(preview: &Value) -> Value {
-    let series = preview["series"]
-        .as_array()
-        .expect("preview series")
-        .iter()
-        .map(|series| {
-            json!({
-                "thread_id": series["thread_id"],
-                "series_title": series["series_title"],
-                "scope": series["scope"],
-                "issue_ids": series["issue_ids"],
-                "excluded_issue_ids": series["excluded_issue_ids"],
-                "protected_issue_ids": series["protected_issue_ids"],
-                "off_list_issue_count": series["off_list_issue_count"],
-                "list_entry_ids": series["list_entry_ids"],
-                "shared_commitments": series["shared_commitments"],
-                "protected": series["protected"],
-            })
-        })
-        .collect::<Vec<_>>();
-    json!({
-        "mode": preview["mode"],
-        "anchor_issue_id": preview["anchor_issue_id"],
-        "scope_hash": preview["scope_hash"],
-        "series": series,
-        "affected_lists": preview["affected_personal_lists"],
-        "shared_commitments": preview["shared_commitments"],
-        "reachable_issue_ids": preview["reachable_issue_ids"],
-        "discards_unstarted_adoption": preview["discards_unstarted_adoption"],
-        "discard_generation": Value::Null,
-    })
-}
-
 #[tokio::test(flavor = "multi_thread")]
-async fn commit_writes_typed_preview_rows_and_a_replay_does_not_duplicate_them() {
+async fn commit_dual_writes_the_preview_and_a_replay_does_not_duplicate_it() {
     let ctx = setup("abandon-preview-typed").await;
     let series = insert_thread(&ctx, ctx.user_id, "Typed series", "active", 1).await;
     let other_series = insert_thread(&ctx, ctx.user_id, "Other series", "active", 2).await;
@@ -190,15 +153,22 @@ async fn commit_writes_typed_preview_rows_and_a_replay_does_not_duplicate_them()
     let operation_id = committed["id"].as_i64().unwrap() as i32;
 
     let conn = ctx.state.pool.get().await.unwrap();
+    let stored: Value = conn
+        .query_one(
+            "SELECT preview::jsonb FROM reading_abandonment_operations WHERE id = $1",
+            &[&operation_id],
+        )
+        .await
+        .unwrap()
+        .get(0);
     let rebuilt: Value = conn
         .query_one(TYPED_PREVIEW_SQL, &[&operation_id])
         .await
         .unwrap()
         .get(0);
     assert_eq!(
-        rebuilt,
-        scope_document(&preview),
-        "the typed rows must reproduce the preview document exactly"
+        rebuilt, stored,
+        "the typed rows must reproduce the JSON preview exactly"
     );
     drop(conn);
 

@@ -98,7 +98,7 @@ def test_main_health_reporting_does_not_create_tickets() -> None:
 
 
 def test_pr_and_main_ci_cancel_superseded_heads_per_ref() -> None:
-    """PR CI is per-PR (cancel stale same-PR run); main runs are per-event, per-ref (no cancel).
+    """PR CI is per-PR (cancel stale same-PR run); push/dispatch is per-ref (no cancel).
 
     Replaces the broken five-bucket run_number scheme that cross-replaced pending
     PR runs and left PRs without a terminal required CI Summary.
@@ -110,8 +110,7 @@ def test_pr_and_main_ci_cancel_superseded_heads_per_ref() -> None:
     assert "github.event.pull_request.number" in group
     assert "github.ref" in group
     assert "format('{0}-pr-{1}', github.workflow, github.event.pull_request.number)" in group
-    # A long scheduled full run must not hold up the quick run of a newer push.
-    assert "github.workflow, github.event_name, github.ref)" in group
+    assert "format('{0}-ref-{1}', github.workflow, github.ref)" in group
     assert "pr-bucket-" not in group
     assert "run_number" not in group
 

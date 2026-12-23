@@ -176,7 +176,8 @@ export default function QueuePage() {
           shuffleDisabled={shuffleDisabled}
           shufflePending={actions.isShufflePending}
           onShuffle={actions.requestShuffle}
-          onAddSeries={modals.showAddSeriesComicVineModal}
+          onCreateThread={modals.showCreateModal}
+          onAddFromComicVine={modals.showAddSeriesComicVineModal}
           onBulkMapSeries={bulkMapping.openBulkMap}
           bulkMapDisabled={bulkMapping.bulkMapDisabled}
           sortBy={sortBy}
@@ -193,9 +194,9 @@ export default function QueuePage() {
         {mobileAddEnabled && (
           <button
             type="button"
-            onClick={modals.showAddSeriesComicVineModal}
+            onClick={modals.showCreateModal}
             className="md:hidden fixed bottom-[calc(6rem_+_env(safe-area-inset-bottom))] right-4 h-14 w-14 rounded-full bg-[var(--theme-primary-action)] text-[var(--theme-primary-action-text)] font-black text-3xl shadow-[0_4px_20px_color-mix(in_srgb,var(--theme-primary-action)_40%,transparent)] z-50 flex items-center justify-center hover:bg-[var(--theme-primary-action-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--theme-bg-page)]"
-            aria-label="Add series"
+            aria-label="Add Series"
           >
             +
           </button>
@@ -218,6 +219,7 @@ export default function QueuePage() {
           sentinelRef={sentinelRef}
           hasNextPage={!!nextPageToken}
           isLoading={queueListLoading}
+          onAddSeries={modals.showCreateModal}
           completedMatches={completedSearch.completedMatches}
           excludedMatches={completedSearch.excludedMatches}
           onOpenCompletedSeries={completedSearch.openCompletedSeries}
@@ -318,7 +320,6 @@ export default function QueuePage() {
           onDismissRollNudge={modals.dismissRollNudge}
           onRollNudgeNavigate={modals.rollNudgeNavigate}
           onCloseAddSeriesComicVine={modals.closeAddSeriesComicVineModal}
-          onTypeInSeries={modals.showCreateModal}
         />
 
         <QueueConfirmDialogs

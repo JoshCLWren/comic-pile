@@ -119,10 +119,6 @@ async fn discovery_lists_and_reads_definitions_with_revision_and_adoption_state(
     assert_eq!(detail["unresolved_references"].as_array().unwrap().len(), 1);
     assert_eq!(detail["unresolved_references"][0]["issue_number"], "4");
     assert_eq!(
-        detail["unresolved_references"][0]["evidence"]["source"], "cbl_source_entry",
-        "unresolved evidence comes from the typed mapping_evidence read path"
-    );
-    assert_eq!(
         detail["my_unresolved_references"].as_array().unwrap().len(),
         0
     );

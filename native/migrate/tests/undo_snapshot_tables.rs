@@ -4,15 +4,13 @@
 //!
 //! The undo reader now reads `snapshot_thread_states_json` and
 //! `snapshot_session_state_json` instead of the stored JSON. These tests
-//! hold the rebuilt documents to the documents the writers made as
-//! `serde_json::Value`, the exact type the undo code parses into. `Value`
-//! equality tells an integer from a float, so a changed number kind fails here.
+//! hold the rebuilt documents to the stored ones as `serde_json::Value`,
+//! the exact type the undo code parses into. `Value` equality tells an
+//! integer from a float, so a changed number kind fails here.
 //!
 //! - The insert and update trigger copies every snapshot shape that the
 //!   writers make, plus the odd shapes, and the rebuild returns the same
 //!   value.
-//! - A new-style insert (no JSON columns) copies nothing in the trigger and
-//!   once from the writer's `snapshot_state_copy`.
 //! - The backfill copies snapshots that exist before the migration.
 //! - The backfill stops when a value does not fit the typed tables.
 
@@ -138,15 +136,11 @@ fn parse(text: Option<String>) -> Option<Value> {
 }
 
 /// The rebuilt documents equal the stored ones as `serde_json::Value`.
-async fn assert_round_trip(
-    client: &Client,
-    id: i32,
-    expected_thread_states: &str,
-    expected_session_state: Option<&str>,
-) {
+async fn assert_round_trip(client: &Client, id: i32) {
     let row = client
         .query_one(
-            "SELECT public.snapshot_thread_states_json(id)::text,
+            "SELECT thread_states::text, session_state::text,
+                    public.snapshot_thread_states_json(id)::text,
                     public.snapshot_session_state_json(id)::text
              FROM public.snapshots WHERE id = $1",
             &[&id],
@@ -154,13 +148,13 @@ async fn assert_round_trip(
         .await
         .unwrap();
     assert_eq!(
+        parse(row.get(2)),
         parse(row.get(0)),
-        parse(Some(expected_thread_states.to_string())),
         "thread_states rebuild for snapshot {id}"
     );
     assert_eq!(
+        parse(row.get(3)),
         parse(row.get(1)),
-        parse(expected_session_state.map(str::to_string)),
         "session_state rebuild for snapshot {id}"
     );
 }
@@ -191,23 +185,8 @@ async fn the_trigger_copies_every_shape_and_the_rebuild_returns_it() {
     insert_shapes(&client, &WRITER_SHAPES).await;
     insert_shapes(&client, &ODD_SHAPES).await;
 
-    // An old-style insert (both JSON columns present) is copied exactly once
-    // by the trigger.
     for (id, _, _) in WRITER_SHAPES.iter().chain(ODD_SHAPES.iter()) {
-        assert_eq!(
-            count(
-                &client,
-                "SELECT count(*) FROM public.snapshot_sessions WHERE snapshot_id = $1",
-                *id,
-            )
-            .await,
-            1,
-            "snapshot {id} has exactly one typed copy"
-        );
-    }
-
-    for (id, thread_states, session_state) in WRITER_SHAPES.iter().chain(ODD_SHAPES.iter()) {
-        assert_round_trip(&client, *id, thread_states, *session_state).await;
+        assert_round_trip(&client, *id).await;
     }
 
     // Writer shapes land in typed rows, with no extras except JSON nulls.
@@ -284,7 +263,7 @@ async fn the_trigger_copies_every_shape_and_the_rebuild_returns_it() {
         )
         .await
         .unwrap();
-    assert_round_trip(&client, 7963931, WRITER_SHAPES[2].1, None).await;
+    assert_round_trip(&client, 7963931).await;
     client
         .execute("DELETE FROM public.snapshots WHERE id = $1", &[&7963931])
         .await
@@ -303,59 +282,6 @@ async fn the_trigger_copies_every_shape_and_the_rebuild_returns_it() {
         .await;
         assert_eq!(left, 0, "{table} rows must cascade with the snapshot");
     }
-
-    db.drop_database().await;
-}
-
-/// #7656: a new-style insert stores no JSON document, the guarded trigger
-/// copies nothing, and the writer's own `snapshot_state_copy` fills the typed
-/// tables exactly once.
-#[tokio::test]
-async fn a_new_style_insert_copies_once_from_the_writer() {
-    let db = Scratch::create_migrated().await;
-    let client = db.client().await;
-    client.batch_execute("SET TimeZone = 'UTC'").await.unwrap();
-    seed_world(&client).await;
-    let (id, thread_states, session_state) = WRITER_SHAPES[0];
-
-    client
-        .execute(
-            "INSERT INTO public.snapshots
-               (id, user_id, created_at, expires_at, snapshot_kind, schema_version)
-             VALUES ($1, $2, NOW(), NOW() + interval '1 day', 'delta', 2)",
-            &[&id, &USER],
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        count(
-            &client,
-            "SELECT count(*) FROM public.snapshot_sessions WHERE snapshot_id = $1",
-            id,
-        )
-        .await,
-        0,
-        "the trigger skips an insert with no JSON document"
-    );
-
-    client
-        .execute(
-            "SELECT public.snapshot_state_copy($1, $2::text::json, $3::text::json)",
-            &[&id, &thread_states, &session_state],
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        count(
-            &client,
-            "SELECT count(*) FROM public.snapshot_sessions WHERE snapshot_id = $1",
-            id,
-        )
-        .await,
-        1,
-        "the writer copies exactly once"
-    );
-    assert_round_trip(&client, id, thread_states, session_state).await;
 
     db.drop_database().await;
 }
@@ -420,8 +346,8 @@ async fn the_backfill_copies_snapshots_that_exist_before_the_migration() {
         .unwrap()
         .get(0);
     assert_eq!(copied, WRITER_SHAPES.len() as i64);
-    for (id, thread_states, session_state) in WRITER_SHAPES {
-        assert_round_trip(&client, id, thread_states, session_state).await;
+    for (id, _, _) in WRITER_SHAPES {
+        assert_round_trip(&client, id).await;
     }
     db.drop_database().await;
 }

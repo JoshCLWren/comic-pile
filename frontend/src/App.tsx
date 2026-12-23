@@ -42,7 +42,6 @@ import type { DiagnosticData } from './hooks/useDiagnostics'
 import { ToastProvider } from './contexts/ToastProvider'
 import { BugReportRestoreProvider } from './contexts/BugReportRestoreContext'
 import { NavCollapseProvider } from './contexts/NavCollapseContext'
-import { AmbientWallProvider } from './contexts/AmbientWallContext'
 import { AuthContext, AuthContextValue, AuthContextLegacyValue, useAuth } from './contexts/AuthContext'
 import './index.css'
 
@@ -519,6 +518,7 @@ function ParamRedirect({ to }: { to: string }) {
   return <Navigate to={target} replace />
 }
 
+
 function RootRoute({ onBugReportSubmit, route, children }: { onBugReportSubmit: BugReportSubmit; route: ComponentRouteDeclaration; children: ReactNode }) {
   const { authState } = useAuth()
   const GuestPage = route.guestKey ? routedComponent(route.guestKey) : null
@@ -648,7 +648,7 @@ function AppRoutes({ rollPage }: { rollPage?: ReactNode } = {}) {
   const isAuthenticated = authState.status === 'authenticated'
 
   return (
-    <AmbientWallProvider ownerId={authState.user?.id ?? 0}><Suspense fallback={<div className="text-center text-[var(--theme-text-dim)]">Loading page...</div>}>
+    <Suspense fallback={<div className="text-center text-[var(--theme-text-dim)]">Loading page...</div>}>
       <Seo />
       <RouteChunkPrefetcher enabled={isAuthenticated} />
       <Routes>
@@ -660,7 +660,7 @@ function AppRoutes({ rollPage }: { rollPage?: ReactNode } = {}) {
           />
         ))}
       </Routes>
-    </Suspense></AmbientWallProvider>
+    </Suspense>
   )
 }
 

@@ -131,7 +131,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="cover-wall-backing space-y-1">
+      <header className="space-y-1">
         <h1 className="text-2xl font-black text-[var(--theme-text-primary)]">Settings</h1>
         <p className="text-sm text-[var(--theme-text-muted)]">
           Manage your account and review the preferences Comic Pile currently supports.

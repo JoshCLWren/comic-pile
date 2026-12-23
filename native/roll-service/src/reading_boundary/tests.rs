@@ -1,4 +1,5 @@
 use super::*;
+use crate::reading_constraints::ThreadEligibility;
 use axum::http::StatusCode;
 
 #[test]
@@ -74,6 +75,30 @@ fn prerequisite_origin_label_mapping() {
 
 #[test]
 fn release_date_blocker_projects_publication_origin_exact_day_and_keeps_other_reasons() {
+    fn empty_labels() -> BoundaryShadowLabels {
+        BoundaryShadowLabels {
+            threads: HashMap::new(),
+            issues: HashMap::new(),
+            lists: HashMap::new(),
+            prerequisites: HashMap::new(),
+            prerequisite_ids_by_thread: HashMap::new(),
+        }
+    }
+    fn empty_snapshot() -> ReadingEligibilitySnapshot {
+        ReadingEligibilitySnapshot {
+            user_id: 1,
+            threads: HashMap::new(),
+            queued_thread_ids: HashSet::new(),
+            excluded_issue_ids: HashSet::new(),
+            unread_counts: HashMap::new(),
+            issue_numbers: HashMap::new(),
+            issue_labels: HashMap::new(),
+            issue_thread_ids: HashMap::new(),
+            list_labels: HashMap::new(),
+            thread_labels: HashMap::new(),
+            active_prerequisite_ids: HashSet::new(),
+        }
+    }
     fn gate(
         blocker: crate::reading_constraints::Blocker,
         described: Vec<i32>,
@@ -84,10 +109,12 @@ fn release_date_blocker_projects_publication_origin_exact_day_and_keeps_other_re
         }
     }
 
-    let labels = BoundaryLabels::default();
+    let snapshot = empty_snapshot();
+    let labels = empty_labels();
 
     // Typed release blocker: publication origin, exact day in the reason.
     let release = project_blocker(
+        &snapshot,
         &labels,
         &gate(
             crate::reading_constraints::Blocker {
@@ -112,6 +139,7 @@ fn release_date_blocker_projects_publication_origin_exact_day_and_keeps_other_re
 
     // A release gate without a stored day still degrades to a readable reason.
     let unknown = project_blocker(
+        &snapshot,
         &labels,
         &gate(
             crate::reading_constraints::Blocker {
@@ -132,6 +160,7 @@ fn release_date_blocker_projects_publication_origin_exact_day_and_keeps_other_re
 
     // Other blocker explanations are untouched by the new kind.
     let prerequisite = project_blocker(
+        &snapshot,
         &labels,
         &gate(
             crate::reading_constraints::Blocker {
@@ -159,6 +188,7 @@ fn release_date_blocker_projects_publication_origin_exact_day_and_keeps_other_re
     assert!(prerequisite.release_date.is_none());
 
     let cycle = project_blocker(
+        &snapshot,
         &labels,
         &gate(
             crate::reading_constraints::Blocker {

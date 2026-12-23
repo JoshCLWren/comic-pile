@@ -51,9 +51,9 @@ const INSERT_RUN_SQL: &str = "INSERT INTO release_sync_runs (\
      total_sources, enabled_sources, checked_sources, successful_sources, failed_sources, \
      issues_checked, created_issues, reused_issues, future_skips, unknown_date_skips, \
      conflicts, issue_failures, excluded_sources, skipped_sources, excluded_issues, \
-     deferred_sources) \
+     deferred_sources, failures, user_failures) \
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, \
-     $17, $18, $19, $20, $21, $22, $23, $24, $25, $26) \
+     $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28) \
      RETURNING id";
 
 const LATEST_RUN_SQL: &str = "SELECT id, started_at, finished_at, status, success, \
@@ -90,6 +90,10 @@ pub(super) async fn persist_run(
     finished_at: DateTime<Utc>,
     report: &ScheduledSyncReport,
 ) -> Result<(), ApiError> {
+    let failures = serde_json::to_value(&report.failures)
+        .map_err(|error| ApiError::Internal(format!("encode release sync failures: {error}")))?;
+    let user_failures = serde_json::to_value(&report.user_failures)
+        .map_err(|error| ApiError::Internal(format!("encode user failures: {error}")))?;
     let success = report.success();
     let mut connection = db::checkout(state).await?;
     let transaction = connection.transaction().await.map_err(db::query_error)?;
@@ -123,6 +127,8 @@ pub(super) async fn persist_run(
                 &report.skipped_sources,
                 &report.excluded_issues,
                 &report.deferred_sources,
+                &failures,
+                &user_failures,
             ],
         )
         .await
@@ -134,7 +140,7 @@ pub(super) async fn persist_run(
     Ok(())
 }
 
-/// Write one typed source-failure row per JSON element, in array order.
+/// Dual-write one typed source-failure row per JSON element, in array order.
 async fn insert_source_failures(
     transaction: &Transaction<'_>,
     run_id: i64,
@@ -170,7 +176,7 @@ async fn insert_source_failures(
     Ok(())
 }
 
-/// Write one typed owner-failure row per JSON element, in array order.
+/// Dual-write one typed owner-failure row per JSON element, in array order.
 async fn insert_user_failures(
     transaction: &Transaction<'_>,
     run_id: i64,

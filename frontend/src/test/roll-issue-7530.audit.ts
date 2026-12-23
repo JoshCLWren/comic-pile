@@ -81,7 +81,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     expect(registration.determinant).toBeGreaterThan(0)
     expect(registration.offUpright).toBeLessThanOrEqual(5)
     expect(registration.elapsed).toBeGreaterThanOrEqual(2000)
-
     await expect(mesh).toHaveAttribute('data-settled-face', '7')
     const file = `settled-d20-${viewport.width}.png`
     const path = info.outputPath(file)

@@ -396,9 +396,8 @@ async fn unresolved_entries_are_reader_scoped_and_never_gate_another_adopter() {
     assert_eq!(definition_after, definition_before);
     let c_pending: i64 = conn
         .query_one(
-            "SELECT count(*) FROM global_cbl_definition_unresolved_references ur \
-             JOIN mapping_evidence me ON me.unresolved_reference_id = ur.id \
-             WHERE ur.custom_cbl_list_id = $1 AND me.scope = 'adopter_participation'",
+            "SELECT count(*) FROM global_cbl_definition_unresolved_references \
+             WHERE custom_cbl_list_id = $1 AND evidence_json->>'scope' = 'adopter_participation'",
             &[&c_list],
         )
         .await

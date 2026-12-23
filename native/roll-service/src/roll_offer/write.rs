@@ -131,6 +131,42 @@ pub(crate) const OFFER_EVENT_INSERT: &str = "INSERT INTO events
  VALUES ('roll',$1,$2,$3,$4,$5,$6,'rust_uniform',$7::text::json,NOW())
  RETURNING id";
 
+/// Keep only faces still eligible under a fresh Reading List evaluation.
+///
+/// The first Reading List snapshot is taken before the per-reader write lock,
+/// so a concurrent writer can change the queue, a prerequisite or reading
+/// order, or blocked state between that snapshot and the lock while a thread
+/// stays `active`. Status alone cannot see those changes, so this re-runs the
+/// canonical evaluator over one owner-scoped snapshot statement inside the
+/// locked transaction and keeps only exact `(thread, issue)` pairs it still
+/// fronts. That is the whole eligibility invariant, not a second SQL copy of
+/// part of it.
+pub(crate) async fn reconcile_pool(
+    tx: &tokio_postgres::Transaction<'_>,
+    user: AuthenticatedUser,
+    pool: Vec<crate::reading_constraints::EligibleFrontier>,
+) -> Result<Vec<crate::reading_constraints::EligibleFrontier>, ApiError> {
+    if pool.is_empty() {
+        return Ok(pool);
+    }
+    let validated = crate::option_inputs::load_validated_contained_in_transaction(tx, user).await?;
+    let fresh = validated.eligible_frontiers().map_err(|e| {
+        tracing::debug!(
+            error_kind = crate::error_kind(&e),
+            "preserved underlying error before mapping"
+        );
+        ApiError::Internal("Invalid reading constraints".to_string())
+    })?;
+    let still_eligible: std::collections::HashSet<(i32, i32)> = fresh
+        .into_iter()
+        .map(|frontier| (frontier.thread_id, frontier.issue_id))
+        .collect();
+    Ok(pool
+        .into_iter()
+        .filter(|frontier| still_eligible.contains(&(frontier.thread_id, frontier.issue_id)))
+        .collect())
+}
+
 pub(crate) struct OfferWrite<'a> {
     pub thread_id: i32,
     pub issue_id: i32,
@@ -225,5 +261,105 @@ mod tests {
         assert_eq!(sequence.landings, vec![2]);
         assert_eq!(sequence.resolving_face, 5);
         assert_eq!(sequence.direct_face, 5);
+    }
+
+    fn frontier(thread_id: i32) -> crate::reading_constraints::EligibleFrontier {
+        crate::reading_constraints::EligibleFrontier {
+            thread_id,
+            issue_id: thread_id * 100,
+            queue_position: thread_id,
+        }
+    }
+
+    async fn seeded(
+        url: &str,
+        statements: &str,
+    ) -> (tokio_postgres::Client, tokio::sync::MutexGuard<'static, ()>) {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL required");
+        let guard = crate::test_support::reset_for_test(&state).await;
+        let (client, connection) = tokio_postgres::connect(url, tokio_postgres::NoTls)
+            .await
+            .expect("disposable Postgres");
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
+            .batch_execute(statements)
+            .await
+            .expect("seed canonical schema");
+        (client, guard)
+    }
+
+    #[tokio::test]
+    async fn reconcile_pool_drops_threads_that_left_the_owner_queue() {
+        let _admin = crate::test_support::required_test_admin_url();
+        let url = crate::test_support::database_url().await;
+        let (mut client, _db) = seeded(
+            &url,
+            r#"INSERT INTO users (id, username) VALUES (1, 'reader-1');
+                 INSERT INTO threads
+                     (id, user_id, title, issues_remaining, status, queue_position)
+                 VALUES (10, 1, 'First', 1, 'active', 1),
+                        (11, 1, 'Second', 1, 'active', 2);
+                 INSERT INTO issues
+                     (id, thread_id, issue_number, status, created_at, position)
+                 VALUES (1000, 10, '1', 'unread', now(), 1),
+                        (1100, 11, '1', 'unread', now(), 1);
+                 UPDATE threads SET next_unread_issue_id=1000 WHERE id=10;
+                 UPDATE threads SET next_unread_issue_id=1100 WHERE id=11;"#,
+        )
+        .await;
+        let user = AuthenticatedUser::for_test(1);
+        let tx = client.transaction().await.unwrap();
+        let pool = vec![frontier(10), frontier(11)];
+        let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
+        assert_eq!(
+            kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),
+            vec![10, 11]
+        );
+        // A prerequisite recorded after the caller's snapshot blocks the
+        // second series while its thread stays active: status alone would
+        // keep offering it, the fresh evaluator must not.
+        tx.execute(
+            "INSERT INTO dependencies (created_at, source_issue_id, target_issue_id, note, origin)
+             VALUES (NOW(), 1000, 1100, '', 'reader')",
+            &[],
+        )
+        .await
+        .unwrap();
+        let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
+        assert_eq!(
+            kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),
+            vec![10],
+            "a newly blocked frontier is reconciled while still active"
+        );
+        tx.execute(
+            "DELETE FROM dependencies WHERE source_issue_id=1000 AND target_issue_id=1100",
+            &[],
+        )
+        .await
+        .unwrap();
+        let kept = reconcile_pool(&tx, user, pool.clone()).await.unwrap();
+        assert_eq!(
+            kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),
+            vec![10, 11]
+        );
+        tx.execute("UPDATE threads SET status='completed' WHERE id=11", &[])
+            .await
+            .unwrap();
+        let kept = reconcile_pool(&tx, user, pool).await.unwrap();
+        assert_eq!(
+            kept.iter().map(|face| face.thread_id).collect::<Vec<_>>(),
+            vec![10],
+            "stale composition is reconciled"
+        );
+        let other = AuthenticatedUser::for_test(2);
+        assert!(reconcile_pool(&tx, other, vec![frontier(10)])
+            .await
+            .unwrap()
+            .is_empty());
+        let _ = tx.rollback().await;
     }
 }

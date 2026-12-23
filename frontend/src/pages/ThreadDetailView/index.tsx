@@ -278,7 +278,7 @@ export default function ThreadDetailView() {
 
     return (
       <div className="space-y-6 md:space-y-8 pb-20">
-        <header className="cover-wall-backing px-2">
+        <header className="px-2">
           <h1 className="mb-1 text-2xl font-black tracking-tighter text-[var(--theme-text-primary)] md:text-4xl">
             Thread Details
           </h1>

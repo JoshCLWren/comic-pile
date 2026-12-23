@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PauseIcon, PlayIcon } from '@heroicons/react/24/outline'
-import { useAmbientWall } from '../contexts/AmbientWallContext'
+import ConnectedAmbientCoverCanvas from '../components/ConnectedAmbientCoverCanvas'
+import { useAuth } from '../contexts/AuthContext'
 import { useReaderStats } from '../hooks/useReaderStats'
 import type { ReaderStats } from '../services/api-reader-stats'
 
@@ -171,17 +172,24 @@ function StatBreakdowns({ stats }: { stats: ReaderStats }) {
 }
 
 export default function ReaderStatsPage() {
-  const { available, paused, togglePaused } = useAmbientWall()
+  const { user } = useAuth()
+  const [paused, setPaused] = useState(false)
 
   return (
     <div className="relative isolate min-h-[calc(100dvh-8rem)] md:min-h-[calc(100dvh-3rem)]">
-      <StatsContent available={available} paused={paused} onPause={togglePaused} />
+      {/* Measure a viewport, not a year of calendar rows. The wall follows
+          the root scroller but cannot paint over the navigation rail. */}
+      <div aria-hidden="true" className="pointer-events-none absolute -inset-x-3 -top-4 -bottom-28 -z-10 md:-inset-x-4 md:-inset-y-6">
+        <div className="sticky top-0 h-dvh">
+          {user && <ConnectedAmbientCoverCanvas ownerId={user.id} paused={paused} />}
+        </div>
+      </div>
+      <StatsContent paused={paused} onPause={() => setPaused(value => !value)} />
     </div>
   )
 }
 
-function StatsContent({ available, paused, onPause }: {
-  available: boolean
+function StatsContent({ paused, onPause }: {
   paused: boolean
   onPause: () => void
 }) {
@@ -189,19 +197,17 @@ function StatsContent({ available, paused, onPause }: {
   const { data, isPending, isError, error, refetch, isFetching } = useReaderStats(days)
   return (
     <div className="space-y-6 md:space-y-8 pb-20">
-      <header className="cover-wall-backing flex flex-wrap items-end justify-between gap-3 px-2">
+      <header className="flex flex-wrap items-end justify-between gap-3 px-2 rounded-lg bg-[var(--theme-bg-page)]/85">
         <div className="relative pr-12">
-          {available && (
-            <button
-              type="button"
-              aria-label="Pause background art"
-              aria-pressed={paused}
-              onClick={onPause}
-              className="absolute right-0 top-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
-            >
-              {paused ? <PlayIcon aria-hidden="true" className="size-5" /> : <PauseIcon aria-hidden="true" className="size-5" />}
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label="Pause background art"
+            aria-pressed={paused}
+            onClick={onPause}
+            className="absolute right-0 top-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--theme-text-primary)] hover:bg-[var(--theme-bg-hover)] focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
+          >
+            {paused ? <PlayIcon aria-hidden="true" className="size-5" /> : <PauseIcon aria-hidden="true" className="size-5" />}
+          </button>
           <h1 className="text-2xl md:text-4xl font-black text-[var(--theme-text-primary)]">
             Reading Stats
           </h1>
@@ -235,7 +241,7 @@ function StatsContent({ available, paused, onPause }: {
       </header>
 
       {isPending ? (
-        <p role="status" className="cover-wall-backing text-sm font-bold text-[var(--theme-text-muted)]">
+        <p role="status" className="bg-[var(--theme-bg-page)] text-sm font-bold text-[var(--theme-text-muted)]">
           Loading your reading stats…
         </p>
       ) : null}

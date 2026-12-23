@@ -51,38 +51,3 @@ async fn replacement_rejects_explicit_cycle_without_rewriting_personal_order() {
         .get(0);
     assert_eq!(receipts, 0);
 }
-
-/// #7811: both writes start with every series wrongly marked blocked.
-#[tokio::test]
-async fn replacing_and_undoing_refresh_the_blocked_flags() {
-    let fixture = setup().await;
-    let uri = format!("/api/v2/reading-lists/{TARGET_LIST_ID}/replacements");
-    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
-    block_everything(&fixture.state).await;
-    let (status, body) = post(
-        &fixture,
-        &uri,
-        json!({
-            "source_list_id": SOURCE_LIST_ID,
-            "content_hash": HASH,
-            "revision_sha": REVISION,
-            "expected_updated_at": token,
-            "issue_ids": [ISSUE_A, ISSUE_B, ISSUE_MANUAL],
-            "idempotency_key": "flags-flow",
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(!everything_blocked(&fixture.state).await, "replace");
-
-    let token = updated_at(&fixture.state, TARGET_LIST_ID).await;
-    block_everything(&fixture.state).await;
-    let (status, undone) = post(
-        &fixture,
-        &format!("{uri}:undo"),
-        json!({"expected_updated_at": token, "snapshot_id": body["snapshot_id"]}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{undone}");
-    assert!(!everything_blocked(&fixture.state).await, "undo");
-}

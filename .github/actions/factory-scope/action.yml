@@ -10,11 +10,9 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Validate factory scope classifier and action
+    - name: Validate factory-only path classifier
       shell: bash
-      run: |
-        python3 -m unittest discover -s scripts -p test_factory_ci_scope.py
-        python3 -m unittest discover -s scripts -p test_ci_scope_action.py
+      run: python3 -m unittest discover -s scripts -p test_factory_ci_scope.py
     - name: Classify complete changed-file set
       id: paths
       shell: bash
@@ -33,13 +31,6 @@ runs:
           fi
           echo "CI path scope: $1"
         }
-        # A pull request already tested what a push to main merges. The push
-        # keeps only the quick checks; the scheduled run does the full suite.
-        if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-          emit_scope docs_only
-          echo 'Quick checks only: the scheduled run on main is the full suite'
-          exit 0
-        fi
         if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
            [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
           emit_scope full
@@ -47,20 +38,7 @@ runs:
           exit 0
         fi
         git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
-        # A pull request owns only its own changes. BASE_SHA is the tip of the
-        # base branch at event time, so diffing straight from it counts files
-        # that landed there after the branch started: a website-only pull
-        # request behind main ran the whole suite. Compare from the merge base
-        # instead.
-        diff_base="$BASE_SHA"
-        if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-          if ! diff_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"; then
-            emit_scope full
-            echo 'Full CI: no merge base between pull request base and head'
-            exit 0
-          fi
-        fi
-        git diff --no-renames --name-only -z "$diff_base" "$HEAD_SHA" > "$changed"
+        git diff --no-renames --name-only -z "$BASE_SHA" "$HEAD_SHA" > "$changed"
         # Classification policy MUST come from the trusted base, not the PR.
         # Otherwise a PR could modify this script to report itself as fast.
         trusted="$RUNNER_TEMP/trusted-factory-ci-scope.py"

@@ -35,8 +35,6 @@ export const ROLL_PENDING_SELECTION_CHANGED_EVENT = 'comicpile:roll-pending-sele
 export interface RollPendingSelection {
   /** Undefined on legacy selections, which already opened the rating screen. */
   reading?: boolean
-  /** False until the die was shown landing on this pick (#7932). */
-  seen?: boolean
   userId: string
   threadId: number
   issueId: number | null
@@ -58,7 +56,6 @@ export interface RollPendingSelection {
 
 export interface RollPendingSelectionInput {
   reading?: boolean
-  seen?: boolean
   threadId: number
   issueId?: number | null
   title: string
@@ -101,8 +98,6 @@ interface RollPendingSelectionController {
   clearForIssue: (issueId: number) => boolean
   /** Clear only when the snoozed series is the pending series. */
   clearForThread: (threadId: number) => boolean
-  /** The die was shown landing on this pick. */
-  markSeen: () => void
   /** Fresh read from storage (post-await callers must not trust a stale snapshot). */
   read: () => RollPendingSelection | null
 }
@@ -214,7 +209,6 @@ function parseSelection(raw: string | null, userKey: string): RollPendingSelecti
   return {
     userId: userKey,
     reading: record.reading !== false,
-    seen: record.seen !== false,
     threadId,
     issueId,
     title,
@@ -286,7 +280,6 @@ export function writeRollPendingSelection(
     userId: userKey,
     threadId: input.threadId,
     reading: input.reading ?? true,
-    seen: input.seen ?? true,
     issueId: input.issueId ?? null,
     title: input.title,
     result: input.result ?? null,
@@ -317,12 +310,6 @@ export function beginReadingOffer(userId: RollPendingUserId, threadId: number, i
   return true
 }
 
-/** The reader has seen the die land on the pending pick. */
-export function markRollPendingSelectionSeen(userId: RollPendingUserId): void {
-  const current = readRollPendingSelection(userId)
-  if (current?.seen === false) writeRollPendingSelection(userId, { ...current, seen: true })
-}
-
 /** Seed the selection from a successful `POST /v2/roll/offer` response. */
 export function writeRollPendingSelectionFromOffer(
   userId: RollPendingUserId,
@@ -331,7 +318,6 @@ export function writeRollPendingSelectionFromOffer(
   return writeRollPendingSelection(userId, {
     threadId: response.thread_id,
     reading: false,
-    seen: false,
     issueId: response.issue_id ?? null,
     title: response.title,
     // A die face is one-based; 0 is the unsnooze response's "no roll result"
@@ -470,9 +456,8 @@ export function useRollPendingSelectionController(userId: RollPendingUserId): Ro
     (threadId: number) => clearRollPendingSelectionForThread(userId, threadId),
     [userId],
   )
-  const markSeen = useCallback(() => markRollPendingSelectionSeen(userId), [userId])
   const read = useCallback(() => readRollPendingSelection(userId), [userId])
-  return { userId: userKey, selection, seedFromOffer, clear, clearForIssue, clearForThread, markSeen, read }
+  return { userId: userKey, selection, seedFromOffer, clear, clearForIssue, clearForThread, read }
 }
 
 export type { RollPendingSelectionController }

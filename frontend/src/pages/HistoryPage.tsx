@@ -79,7 +79,7 @@ export default function HistoryPage() {
   // Controls stay mounted across loading, failure and empty states so a reader
   // can change or clear a filter without waiting for the current request.
   const pageHeader = (
-    <header className="cover-wall-backing flex flex-wrap items-end justify-between gap-3 px-2">
+    <header className="flex flex-wrap items-end justify-between gap-3 px-2">
       <div>
         <h1 className="text-2xl md:text-4xl font-black text-[var(--theme-text-primary)]">History</h1>
         <p className="mt-2 text-base font-semibold text-[var(--theme-text-dim)]">Your reading activity</p>
@@ -200,7 +200,7 @@ export default function HistoryPage() {
         {statusAnnouncement(
           hasFilters ? 'No results for the selected filters' : 'Activity history is empty',
         )}
-        <div className="cover-wall-backing text-center text-[var(--theme-text-dim)]" role="status">
+        <div className="text-center text-[var(--theme-text-dim)]" role="status">
           {hasFilters ? 'No activity matches these filters' : 'No activity yet'}
         </div>
       </div>
