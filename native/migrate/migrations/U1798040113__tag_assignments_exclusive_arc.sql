@@ -63,6 +63,16 @@ BEGIN
         END IF;
     END IF;
 
+    -- Historical wire kinds (for example ContinuityPlan, removal only in
+    -- the tag routes) have no arc target. They stay legacy-only instead
+    -- of failing the legacy write; a row that moves to such a kind drops
+    -- its arc row. Canonical kinds still fail atomically when the target
+    -- row does not exist, through the arc foreign keys below.
+    IF NEW.target_type NOT IN ('Issue', 'Thread', 'ReadingList') THEN
+        DELETE FROM public.tag_assignments_arc WHERE id = NEW.id;
+        RETURN NULL;
+    END IF;
+
     INSERT INTO public.tag_assignments_arc (id, tag_id, created_at, issue_id, thread_id, custom_cbl_list_id)
     VALUES (NEW.id, NEW.tag_id, NEW.created_at,
             CASE NEW.target_type WHEN 'Issue' THEN NEW.target_id END,

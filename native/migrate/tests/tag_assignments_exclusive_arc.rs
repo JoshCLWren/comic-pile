@@ -78,6 +78,20 @@ BEGIN
     DELETE FROM public.tag_assignments WHERE id=105;
     IF EXISTS (SELECT 1 FROM public.tag_assignments_arc WHERE id=105)
     THEN RAISE EXCEPTION 'delete mirroring failed'; END IF;
+
+    -- Historical kinds stay legacy-only: the write succeeds, no arc row
+    -- appears, moving to a canonical kind mirrors, and moving back
+    -- removes the arc row again.
+    INSERT INTO public.tag_assignments VALUES (107,1,'ContinuityPlan',10,now());
+    IF EXISTS (SELECT 1 FROM public.tag_assignments_arc WHERE id=107)
+    THEN RAISE EXCEPTION 'historical kind gained an arc row'; END IF;
+    UPDATE public.tag_assignments SET target_type='Issue',target_id=11 WHERE id=107;
+    IF NOT EXISTS (SELECT 1 FROM public.tag_assignments_arc WHERE id=107 AND issue_id=11)
+    THEN RAISE EXCEPTION 'historical row moving to Issue was not mirrored'; END IF;
+    UPDATE public.tag_assignments SET target_type='ContinuityPlan',target_id=10 WHERE id=107;
+    IF EXISTS (SELECT 1 FROM public.tag_assignments_arc WHERE id=107)
+    THEN RAISE EXCEPTION 'row moving to a historical kind kept its arc row'; END IF;
+    DELETE FROM public.tag_assignments WHERE id=107;
     DELETE FROM public.threads WHERE id=10;
     DELETE FROM public.custom_cbl_lists WHERE id=10;
     IF ARRAY(SELECT id FROM public.tag_assignments_arc ORDER BY id) <> ARRAY[101]
