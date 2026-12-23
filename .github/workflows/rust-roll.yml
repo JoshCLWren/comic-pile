@@ -125,7 +125,9 @@ jobs:
       - name: Build the nextest test archive
         run: |
           set -euo pipefail
-          cargo nextest archive --workspace --locked --all-targets --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
+          # Repeated linked code across the test binaries exceeds zstd's normal window.
+          # Long-distance matching shrinks the archive that all six runners download.
+          cargo nextest archive --workspace --locked --all-targets --zstd-long --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
       - name: Report the archive payload
         # The payload is the shard-side cost: record it in the job log so a
         # before/after machine-time comparison can attribute the change.

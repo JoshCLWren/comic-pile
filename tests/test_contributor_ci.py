@@ -415,6 +415,11 @@ def test_rust_test_shards_run_the_shared_archive() -> None:
     assert "if" not in build_job
     build_commands = _run_commands(build_job)
     assert "cargo nextest archive --workspace --locked --all-targets" in build_commands
+    archive_step = next(
+        step for step in _steps(build_job) if step.get("name") == "Build the nextest test archive"
+    )
+    archive_command = str(archive_step["run"])
+    assert re.search(r"^\s*cargo nextest archive [^\n]* --zstd-long(?:\s|$)", archive_command, re.M)
     assert "DISCOVERED_TEST_NAMES" in build_commands
     assert '"$assigned_count" != "$DISCOVERED_TEST_NAMES"' in build_commands
     # A literal diff, not only count equality: the assigned list must equal
