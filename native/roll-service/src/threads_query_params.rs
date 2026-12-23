@@ -66,10 +66,8 @@ mod tests {
                 .iter()
                 .find(|param| param["name"] == name)
                 .unwrap_or_else(|| panic!("missing query parameter {name}"));
-            assert_eq!(
-                param["schema"]["$ref"],
-                json!("#/components/schemas/{schema}")
-            );
+            let expected = format!("#/components/schemas/{schema}");
+            assert_eq!(param["schema"]["$ref"], json!(expected));
         }
         let schemas = &document["components"]["schemas"];
         assert_eq!(
