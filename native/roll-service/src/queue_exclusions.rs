@@ -17,6 +17,9 @@ use std::sync::Arc;
 /// Maximum thread IDs accepted in one bulk queue exclusion/restore request.
 const MAX_BULK_THREAD_IDS: usize = 1000;
 
+/// Queue position where restored or resumed series enter (#7726).
+pub(crate) const RESTORE_QUEUE_POSITION: i32 = 1;
+
 mod restore;
 mod types;
 use restore::restore_ids;
@@ -205,36 +208,33 @@ pub(crate) async fn restore_locked_excluded_ids(
         .await
         .map_err(db::query_error)?;
 
-    // Restore: active threads (remaining > 0) go to the back of the queue in a
-    // stable order; fully-read threads return to the completed shelf.
-    let max_pos: i32 = transaction
-        .query_one(
-            "SELECT COALESCE(MAX(queue_position), 0)::int FROM threads \
-             WHERE user_id = $1 AND status = 'active'",
-            &[&user_id],
+    // Restore: active-bound rows enter at the front in id order and shift
+    // existing active rows down; fully-read rows return to the completed shelf.
+    // `ord` ranks only active-bound rows so a lower-id completed candidate
+    // never pushes an active restored row past position 1 (#7726).
+    transaction
+        .execute(
+            "WITH restoring AS (SELECT count(*)::int AS active_count FROM threads \
+                 WHERE user_id = $1 AND id = ANY($3::int[]) AND status = 'excluded' \
+                   AND issues_remaining > 0) \
+             UPDATE threads t SET queue_position = t.queue_position + $2 + r.active_count - 1 \
+             FROM restoring r WHERE t.user_id = $1 AND t.status = 'active' AND r.active_count > 0",
+            &[&user_id, &RESTORE_QUEUE_POSITION, &excluded_ids],
         )
         .await
-        .map_err(db::query_error)?
-        .get(0);
+        .map_err(db::query_error)?;
 
     let restored_rows = transaction
         .query(
-            "WITH candidates AS ( \
-                 SELECT t.id, \
-                        CASE WHEN t.issues_remaining > 0 THEN 'active' ELSE 'completed' END AS new_status, \
-                        row_number() OVER (ORDER BY t.id)::int AS ord \
-                 FROM threads t \
-                 WHERE t.user_id = $1 AND t.id = ANY($2::int[]) AND t.status = 'excluded' \
-             ) \
-             UPDATE threads t SET \
-                 status = c.new_status, \
-                 queue_position = CASE WHEN c.new_status = 'active' THEN $3 + c.ord ELSE 0 END, \
-                 queue_position_is_manual = false, \
-                 queue_exclusion_group_id = NULL \
-             FROM candidates c \
-             WHERE t.id = c.id \
-             RETURNING t.id, t.status",
-            &[&user_id, &excluded_ids, &max_pos],
+            "WITH candidates AS (SELECT t.id, \
+                 CASE WHEN t.issues_remaining > 0 THEN 'active' ELSE 'completed' END AS new_status, \
+                 row_number() OVER (PARTITION BY t.issues_remaining > 0 ORDER BY t.id)::int AS ord \
+                 FROM threads t WHERE t.user_id = $1 AND t.id = ANY($3::int[]) AND t.status = 'excluded') \
+             UPDATE threads t SET status = c.new_status, \
+                 queue_position = CASE WHEN c.new_status = 'active' THEN $2 + c.ord - 1 ELSE 0 END, \
+                 queue_position_is_manual = false, queue_exclusion_group_id = NULL \
+             FROM candidates c WHERE t.id = c.id RETURNING t.id, t.status",
+            &[&user_id, &RESTORE_QUEUE_POSITION, &excluded_ids],
         )
         .await
         .map_err(db::query_error)?;
@@ -516,6 +516,12 @@ pub async fn restore_group(
         }));
     }
 
+    restore::delete_stop_reading_exclusions_for_restored_threads(
+        &transaction,
+        user.id(),
+        &thread_ids,
+    )
+    .await?;
     let restored_thread_ids =
         restore_locked_excluded_ids(&transaction, user.id(), &thread_ids).await?;
     issue_service::refresh_blocked_threads(&transaction, user.id()).await?;
