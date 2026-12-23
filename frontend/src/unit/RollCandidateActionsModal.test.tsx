@@ -72,6 +72,7 @@ function modal(
       pendingThreadId={null}
       snoozedThreads={[]}
       onClose={vi.fn()}
+      onActionDone={vi.fn()}
       onAction={vi.fn()}
       {...overrides}
     />
@@ -233,13 +234,13 @@ describe('Roll candidate actions surface (#6032)', () => {
   it('closes the sheet and offers Undo after Stop reading succeeds', async () => {
     stopReadingSeries.mockResolvedValue(cast({ affected_thread_ids: [71], abandoned_issue_ids: [88] }))
     resumeReadingSeries.mockResolvedValue(cast({ restored_thread_ids: [71] }))
-    const onClose = vi.fn()
-    setup(modal(knownThread, { onClose }))
+    const onActionDone = vi.fn()
+    setup(modal(knownThread, { onActionDone }))
 
     await userEvent.click(screen.getByRole('button', { name: 'Stop reading Saga' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Stop reading “Saga”' }))
 
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onActionDone).toHaveBeenCalledTimes(1))
     expect(stopReadingSeries).toHaveBeenCalledExactlyOnceWith({ thread_id: 71 })
     expect(await screen.findByText('Stopped Saga.')).toBeInTheDocument()
 
@@ -256,8 +257,8 @@ describe('Roll candidate actions surface (#6032)', () => {
       replayed: false,
     })
     patchIssue.mockResolvedValue(receipt)
-    const onClose = vi.fn()
-    setup(modal(knownThread, { onClose }))
+    const onActionDone = vi.fn()
+    setup(modal(knownThread, { onActionDone }))
 
     await userEvent.click(screen.getByRole('button', { name: 'Rate / Mark read' }))
     const editor = screen.getByTestId('comic-issue-rating-editor')
@@ -265,7 +266,7 @@ describe('Roll candidate actions surface (#6032)', () => {
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4' } })
     await userEvent.click(screen.getByRole('button', { name: 'Mark read & save' }))
 
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onActionDone).toHaveBeenCalledTimes(1))
     expect(patchIssue).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Marked Saga #12 read.')).toBeInTheDocument()
 
@@ -289,6 +290,7 @@ describe('Roll candidate actions surface (#6032)', () => {
             pendingThreadId={71}
             snoozedThreads={[]}
             onClose={vi.fn()}
+            onActionDone={vi.fn()}
             onAction={vi.fn()}
           />
         </ToastProvider>
