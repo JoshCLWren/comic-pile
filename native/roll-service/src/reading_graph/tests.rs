@@ -327,28 +327,27 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     )
     .await
     .expect("reading graph for reader A");
-    let response: ReadingGraphResponse = serde_json::from_slice(
+    let response: serde_json::Value = serde_json::from_slice(
         &axum::body::to_bytes(response.into_body(), 1_000_000)
             .await
             .expect("reading graph body"),
     )
     .expect("reading graph JSON");
-    assert_eq!(response.status, ReadingGraphStatus::Ok);
-    let audit = response.frontier_audit.as_ref().expect("audit present");
-    assert_eq!(audit.frontiers_examined, 2);
+    assert_eq!(response["status"], "ok");
+    let audit = &response["frontier_audit"];
+    assert!(!audit.is_null(), "audit present");
+    assert_eq!(audit["frontiers_examined"], 2);
     // dep 9901 is origin NULL (unknown historical): it stays enforced
     // without fabricated reader origin, so it protects UXM #361.
-    assert_eq!(audit.frontiers_protected, 1);
-    assert_eq!(audit.unprotected_frontiers, 0);
-    assert!(audit.findings.is_empty());
-    assert_eq!(audit.actionable_reader_prerequisites, 1);
+    assert_eq!(audit["frontiers_protected"], 1);
+    assert_eq!(audit["unprotected_frontiers"], 0);
+    assert!(audit["findings"].as_array().is_some_and(Vec::is_empty));
+    assert_eq!(audit["actionable_reader_prerequisites"], 1);
     // dep 9902 is converted: still inert audit evidence.
-    assert_eq!(audit.inert_evidence_rows, 1);
+    assert_eq!(audit["inert_evidence_rows"], 1);
     assert_eq!(
-        audit
-            .inert_evidence_counts
-            .get("converted_classification_c"),
-        Some(&1)
+        audit["inert_evidence_counts"]["converted_classification_c"],
+        1
     );
 
     // An independent reader's library is untouched: their own NULL-origin
@@ -361,20 +360,21 @@ async fn reading_graph_treats_unknown_historical_prerequisite_as_enforced_to_dis
     )
     .await
     .expect("reading graph for reader B");
-    let other: ReadingGraphResponse = serde_json::from_slice(
+    let other: serde_json::Value = serde_json::from_slice(
         &axum::body::to_bytes(other.into_body(), 1_000_000)
             .await
             .expect("reading graph body"),
     )
     .expect("reading graph JSON");
-    assert_eq!(other.status, ReadingGraphStatus::Ok);
-    let other_audit = other.frontier_audit.as_ref().expect("audit present");
-    assert_eq!(other_audit.frontiers_examined, 1);
-    assert_eq!(other_audit.frontiers_protected, 0);
-    assert_eq!(other_audit.unprotected_frontiers, 0);
-    assert_eq!(other_audit.actionable_reader_prerequisites, 1);
-    assert_eq!(other_audit.inert_evidence_rows, 0);
-    assert!(other_audit.findings.is_empty());
+    assert_eq!(other["status"], "ok");
+    let other_audit = &other["frontier_audit"];
+    assert!(!other_audit.is_null(), "audit present");
+    assert_eq!(other_audit["frontiers_examined"], 1);
+    assert_eq!(other_audit["frontiers_protected"], 0);
+    assert_eq!(other_audit["unprotected_frontiers"], 0);
+    assert_eq!(other_audit["actionable_reader_prerequisites"], 1);
+    assert_eq!(other_audit["inert_evidence_rows"], 0);
+    assert!(other_audit["findings"].as_array().is_some_and(Vec::is_empty));
 
     // Read-only: the handler must not mutate a single row.
     assert_eq!(dependency_count(&state).await, before);
@@ -409,19 +409,19 @@ async fn authored_prerequisite_removes_frontier_finding_to_disposable_postgres()
     )
     .await
     .expect("reading graph after authoring");
-    let response: ReadingGraphResponse = serde_json::from_slice(
+    let response: serde_json::Value = serde_json::from_slice(
         &axum::body::to_bytes(response.into_body(), 1_000_000)
             .await
             .expect("reading graph body"),
     )
     .expect("reading graph JSON");
-    let audit = response.frontier_audit.as_ref().expect("audit present");
+    let audit = &response["frontier_audit"];
     assert!(
-        audit.findings.is_empty(),
+        audit["findings"].as_array().is_some_and(Vec::is_empty),
         "the explicitly authored prerequisite protects the frontier"
     );
-    assert_eq!(audit.actionable_reader_prerequisites, 1);
-    assert_eq!(audit.frontiers_protected, 1);
+    assert_eq!(audit["actionable_reader_prerequisites"], 1);
+    assert_eq!(audit["frontiers_protected"], 1);
 
     // The exact Reading List authority blocks #361 and leaves X-Men #80
     // eligible.
