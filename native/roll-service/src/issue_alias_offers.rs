@@ -100,13 +100,14 @@ pub(crate) async fn detect_alias_offers(
                  WHERE t.id=$1 AND t.user_id=$2
                  UNION
                  SELECT ei.provider,
-                        COALESCE(ei.metadata_json->>'volume_id', ei.metadata_json->'volume'->>'id', '')
+                        cv.volume_comicvine_id::text
                  FROM issues i
                  JOIN threads t ON t.id=i.thread_id AND t.user_id=$2
                  JOIN issue_external_identity_mappings m
                    ON m.issue_id=i.id AND m.status='confirmed'
                  JOIN external_identities ei
                    ON ei.id=m.external_identity_id AND ei.entity_type='issue'
+                 JOIN comicvine_issues cv ON cv.external_identity_id=ei.id
                  WHERE i.thread_id=$1
                  UNION
                  SELECT ei.provider, ei.external_id
@@ -140,11 +141,12 @@ pub(crate) async fn detect_alias_offers(
                     COALESCE((
                         SELECT jsonb_agg(jsonb_build_array(
                             ei.provider,
-                            COALESCE(ei.metadata_json->>'volume_id', ei.metadata_json->'volume'->>'id', '')
+                            cv.volume_comicvine_id::text
                         ))
                         FROM issue_external_identity_mappings m
                         JOIN external_identities ei
                           ON ei.id=m.external_identity_id AND ei.entity_type='issue'
+                        JOIN comicvine_issues cv ON cv.external_identity_id=ei.id
                         WHERE m.issue_id=i.id AND m.status='confirmed'
                     ), '[]'::jsonb) AS mapping_volumes,
                     COALESCE((
