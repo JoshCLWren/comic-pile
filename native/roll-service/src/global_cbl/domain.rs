@@ -158,9 +158,8 @@ SELECT d.id, d.definition_key, d.name, d.description, d.mode,
        my.id, COALESCE(my.custom_cbl_list_id, authored.id),
        (SELECT count(*)::int FROM custom_cbl_entries ce WHERE ce.list_id = COALESCE(my.custom_cbl_list_id, authored.id)),
        (SELECT count(*)::int FROM global_cbl_definition_unresolved_references ur
-         JOIN mapping_evidence me ON me.unresolved_reference_id = ur.id
          WHERE ur.custom_cbl_list_id = COALESCE(my.custom_cbl_list_id, authored.id)
-           AND me.scope = 'adopter_participation'),
+           AND ur.evidence_json->>'scope' = 'adopter_participation'),
        sl.source_path, s.repository
 FROM global_cbl_definitions d
 LEFT JOIN LATERAL (
@@ -222,12 +221,11 @@ fn unresolved_from_row(row: &Row) -> UnresolvedReferenceRecord {
 }
 
 const UNRESOLVED_SELECT: &str = r#"
-SELECT ur.id, ur.definition_id, ur.custom_cbl_list_id, ur."position",
-       ur.external_issue_identity_id, ur.external_series_identity_id,
-       ur.series_name, ur.issue_number, ur.volume_year, ur.publication_year,
-       COALESCE(mapping_evidence_as_json(me.id), '{}'::jsonb)::text
-FROM global_cbl_definition_unresolved_references ur
-LEFT JOIN mapping_evidence me ON me.unresolved_reference_id = ur.id
+SELECT id, definition_id, custom_cbl_list_id, "position",
+       external_issue_identity_id, external_series_identity_id,
+       series_name, issue_number, volume_year, publication_year,
+       evidence_json::text
+FROM global_cbl_definition_unresolved_references
 "#;
 
 const ENTRY_SELECT: &str = r#"
@@ -386,9 +384,9 @@ pub(crate) async fn load_detail(
     let shared_rows = conn
         .query(
             &format!(
-                "{UNRESOLVED_SELECT} WHERE ur.definition_id = $1 \
-                 AND me.scope IS DISTINCT FROM 'adopter_participation' \
-                 ORDER BY ur.\"position\", ur.id"
+                "{UNRESOLVED_SELECT} WHERE definition_id = $1 \
+                 AND evidence_json->>'scope' IS DISTINCT FROM 'adopter_participation' \
+                 ORDER BY \"position\", id"
             ),
             &[&definition_id],
         )
@@ -400,9 +398,9 @@ pub(crate) async fn load_detail(
             let rows = conn
                 .query(
                     &format!(
-                        "{UNRESOLVED_SELECT} WHERE ur.definition_id = $1 AND ur.custom_cbl_list_id = $2 \
-                         AND me.scope = 'adopter_participation' \
-                         ORDER BY ur.\"position\", ur.id"
+                        "{UNRESOLVED_SELECT} WHERE definition_id = $1 AND custom_cbl_list_id = $2 \
+                         AND evidence_json->>'scope' = 'adopter_participation' \
+                         ORDER BY \"position\", id"
                     ),
                     &[&definition_id, &list_id],
                 )
