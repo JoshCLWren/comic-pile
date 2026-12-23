@@ -84,6 +84,12 @@ export function DecisionCard({
   const predictionIssueId = activeRatingThread?.issue_id ?? activeRatingThread?.next_issue_id ?? null
   const threadTitle = activeRatingThread?.title ?? null
   const issueNumber = activeRatingThread?.next_issue_number ?? activeRatingThread?.issue_number ?? null
+  // The offer can name a different issue from the queue's next unread frontier.
+  const ratedNumber = activeRatingThread?.issue_number ?? activeRatingThread?.next_issue_number
+  const ratedComic = threadTitle && ratedNumber != null
+    ? `${threadTitle} #${String(ratedNumber).replace(/^#/, '')}` : threadTitle ?? 'this comic'
+  const dieChange = predictedDie === currentDie ? 'Your next die stays the same size.'
+    : predictedDie < currentDie ? 'Your next die gets smaller.' : 'Your next die gets bigger.'
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
   const stopReading = useStopReadingDialog()
 
@@ -215,7 +221,11 @@ export function DecisionCard({
       <p id="queue-effect" className="text-[11px] font-bold leading-relaxed text-[var(--theme-text-muted)]">
         {rating === null
           ? 'Pick a rating first.'
-          : embeddedReader ? 'Ready to save.' : manual ? 'Keeps your queue position and any pending roll unchanged.' : queueConsequence(rating, likedThreshold)}
+          : embeddedReader ? 'Ready to save.' : manual ? 'Keeps your queue position and any pending roll unchanged.' : <>
+            Rate {ratedComic} to finish.{' '}
+            <span>{isLastIssue ? 'Finishes this series and removes it from the queue.' : queueConsequence(rating, likedThreshold)}</span>{' '}
+            {dieChange}
+          </>}
       </p>
 
       {isLastIssue && (
