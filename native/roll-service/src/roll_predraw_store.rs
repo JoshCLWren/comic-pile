@@ -193,8 +193,7 @@ pub async fn upsert(
                 armed = false",
             &[&user_id, &branch, &source_offer, &pool_version, &die, &thread_id, &issue_id, &sequence],
         )
-        .await
-        .map_err(db::query_error)?;
+        .await?;
     Ok(())
 }
 
@@ -249,8 +248,7 @@ pub async fn arm(
              SELECT 1",
             &[&user_id, &branch],
         )
-        .await
-        .map_err(db::query_error)?;
+        .await?;
     Ok(())
 }
 
@@ -283,8 +281,7 @@ pub async fn clear(client: impl RollPredrawClient, user_id: i32) -> Result<(), A
             "DELETE FROM public.roll_predraws WHERE user_id = $1",
             &[&user_id],
         )
-        .await
-        .map_err(db::query_error)?;
+        .await?;
     Ok(())
 }
 
