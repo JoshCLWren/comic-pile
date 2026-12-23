@@ -163,16 +163,7 @@ pub(super) enum LibraryScope {
     Creators(Vec<i64>),
 }
 
-/// SQL predicate (over a jsonb element `c`) mirroring `extract_credits`
-/// validity: an object with a string name that is non-blank after trimming and
-/// an id that coerces to an integer (JSON integer or all-digit string).
-pub(super) const CV_CREDIT_VALID: &str = r#"jsonb_typeof(c) = 'object'
-    AND jsonb_typeof(c->'name') = 'string'
-    AND btrim(c->>'name', E' \t\r\n') <> ''
-    AND ((jsonb_typeof(c->'id') = 'number' AND c->>'id' ~ '^-?[0-9]{1,18}$')
-         OR (jsonb_typeof(c->'id') = 'string' AND c->>'id' ~ '^[0-9]{1,18}$'))"#;
-
-/// Thread ids that may carry credits for `creator_ids`: threads with a
+/// Library-wide coverage totals used as scoped-request denominators. Rating,
 /// confirmed ComicVine credit for one of them (filtered in SQL) plus threads
 /// whose manual credits resolve to one of them.
 pub(super) async fn candidate_threads(
@@ -180,7 +171,7 @@ pub(super) async fn candidate_threads(
     user_id: i32,
     creator_ids: &[i64],
 ) -> Result<Vec<i64>, ApiError> {
-    let wanted: Vec<String> = creator_ids.iter().map(|id| id.to_string()).collect();
+    let wanted: Vec<i64> = creator_ids.to_vec();
     let sql = format!(
         "WITH reader_identities AS MATERIALIZED (
              SELECT DISTINCT i.thread_id::bigint AS thread_id, m.external_identity_id
@@ -191,11 +182,8 @@ pub(super) async fn candidate_threads(
                    AND i.merged_into_issue_id IS NULL)
          SELECT DISTINCT r.thread_id
          FROM reader_identities r
-         {CV_METADATA_FOR_IDENTITY}
-         WHERE EXISTS (
-             SELECT 1 FROM jsonb_array_elements({CV_CREDIT_ARRAYS}) c
-             WHERE {CV_CREDIT_VALID}
-                   AND COALESCE(NULLIF(ltrim(c->>'id', '0'), ''), '0') = ANY($2::text[]))"
+         {CV_PERSON_CREDITS}
+         WHERE ce.comicvine_id = ANY($2::bigint[])"
     );
     let mut threads: BTreeSet<i64> = connection
         .query(sql.as_str(), &[&user_id, &wanted])

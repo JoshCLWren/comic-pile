@@ -19,31 +19,15 @@ use super::{normalize_manual_role, CreatorCredit};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashSet};
 
-/// SQL that parses one ComicVine identity's metadata once, as `meta.ej`
-/// (#7579). It runs per row of a reader-scoped `r` relation with an
-/// `external_identity_id` column, so credits are read only for the reader's
-/// own identities. `OFFSET 0` keeps the planner from inlining the subquery,
-/// which would re-run the `json` to `jsonb` cast for every reference below.
-pub(crate) const CV_METADATA_FOR_IDENTITY: &str = r#"CROSS JOIN LATERAL (
-            SELECT e.metadata_json::jsonb AS ej FROM external_identities e
-            WHERE e.id = r.external_identity_id AND e.provider = 'comicvine'
-            OFFSET 0) meta"#;
-
-/// SQL jsonb expression that expands every supported creator-credit source
-/// of `meta.ej` (see [`CV_METADATA_FOR_IDENTITY`]).
-/// Used only for SQL-side candidate/coverage predicates; the Rust parser above
-/// still applies canonical precedence and role normalization to the chosen
-/// source. Concatenating all arrays keeps the predicate from missing a legacy
-/// row while never affecting which source the parser reads.
-pub(crate) const CV_CREDIT_ARRAYS: &str = r#"(CASE
-        WHEN jsonb_typeof(meta.ej->'creator_credits') = 'array'
-            THEN meta.ej->'creator_credits' ELSE '[]'::jsonb END
-     || CASE
-        WHEN jsonb_typeof(meta.ej->'person_credits') = 'array'
-            THEN meta.ej->'person_credits' ELSE '[]'::jsonb END
-     || CASE
-        WHEN jsonb_typeof(meta.ej->'raw_provider_payload'->'person_credits') = 'array'
-            THEN meta.ej->'raw_provider_payload'->'person_credits' ELSE '[]'::jsonb END)"#;
+/// Join from a reader-scoped relation `r` with an `external_identity_id`
+/// column to the typed ComicVine creator credits (#7579).
+/// `comicvine_issue_entities` holds one row per creator role, filled at
+/// import by #7577, so the SQL-side candidate/coverage predicates match
+/// credits without parsing any provider JSON. `ce` is exposed for a caller
+/// that filters on the creator id.
+pub(crate) const CV_PERSON_CREDITS: &str = r#"JOIN comicvine_issue_entities ce
+        ON ce.issue_external_identity_id = r.external_identity_id
+       AND ce.kind = 'person'"#;
 
 fn coerce_creator_id(value: &Value) -> Option<i64> {
     if let Some(i) = value.as_i64() {

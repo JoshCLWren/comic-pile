@@ -18,8 +18,8 @@
 //! changed.
 
 use super::{
-    creator_credits::{CV_CREDIT_ARRAYS, CV_METADATA_FOR_IDENTITY},
-    query_error, CreatorCredit, CreatorSummaryCoverage, OwnedIssue, CV_CREDIT_VALID,
+    creator_credits::CV_PERSON_CREDITS, query_error, CreatorCredit, CreatorSummaryCoverage,
+    OwnedIssue,
 };
 use crate::ApiError;
 use chrono::{DateTime, Utc};
@@ -252,8 +252,8 @@ pub(crate) async fn load_coverage(
               FROM events ev JOIN groups g ON g.id = ev.issue_id
               WHERE ev.type = 'rate' AND ev.rating IS NOT NULL
                     AND ev.context->>'undone_by_snapshot_id' IS NULL),
-          -- #7579: the reader's own confirmed identities first, so credit
-          -- parsing never touches another reader's mappings.
+          -- #7579: the reader's own confirmed identities first, then their
+          -- typed ComicVine creator credits. No provider JSON is parsed.
           reader_identities AS MATERIALIZED (
               SELECT DISTINCT g.grp, m.external_identity_id
               FROM groups g
@@ -262,10 +262,7 @@ pub(crate) async fn load_coverage(
           cv_groups AS (
               SELECT DISTINCT r.grp
               FROM reader_identities r
-              {CV_METADATA_FOR_IDENTITY}
-              WHERE EXISTS (
-                  SELECT 1 FROM jsonb_array_elements({CV_CREDIT_ARRAYS}) c
-                  WHERE {CV_CREDIT_VALID})),
+              {CV_PERSON_CREDITS}),
           manual_groups AS (
               SELECT DISTINCT g.grp FROM groups g
               JOIN public.thread_manual_credits mc ON mc.thread_id = g.thread_id),
