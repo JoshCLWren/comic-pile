@@ -237,7 +237,7 @@ snapshot AS (
         'release_context', (SELECT to_jsonb(r) FROM release_context r)
     ) AS value
 )
-SELECT octet_length(value::text) FROM snapshot"#;
+SELECT octet_length(value::text)::bigint FROM snapshot"#;
 
 /// The full-snapshot statement #7783 ships: no unused catalog columns, rows
 /// as fixed-order value arrays, caps substituted.
@@ -454,7 +454,7 @@ snapshot AS (
         'release_context', (SELECT to_jsonb(r) FROM release_context r)
     ) AS value
 )
-SELECT octet_length(value::text) FROM snapshot"#;
+SELECT octet_length(value::text)::bigint FROM snapshot"#;
 
 /// The pinned after budget: the measured wire bytes of the #7783 projection
 /// for the fixture's 1,000-series library.
