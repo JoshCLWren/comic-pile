@@ -8,7 +8,12 @@
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import { gotoQueue, waitForQueueReady, dismissRollNudgeIfPresent } from './helpers'
+import {
+  gotoQueue,
+  waitForQueueReady,
+  dismissRollNudgeIfPresent,
+  openTypedAddSeriesForm,
+} from './helpers'
 
 test.describe('Issue #3466: Create Series double-click prevention', () => {
   test('double-clicking Create Series creates only one series', async ({ authenticatedPage }) => {
@@ -17,7 +22,7 @@ test.describe('Issue #3466: Create Series double-click prevention', () => {
     await waitForQueueReady(page)
 
     const uniqueTitle = `DoubleClick Test ${Date.now()}`
-    await page.getByRole('button', { name: /add series/i }).first().click()
+    await openTypedAddSeriesForm(page)
     await page.locator('#create-thread-title').fill(uniqueTitle)
     await expect(page.locator('#create-thread-format')).toHaveCount(0)
     await page.locator('#create-thread-issues').fill('1-3')
@@ -26,13 +31,13 @@ test.describe('Issue #3466: Create Series double-click prevention', () => {
     // Double click rapidly
     await createButton.dblclick()
 
-    // Wait for creation to settle
-    await expect(page.getByText(uniqueTitle)).toBeVisible({ timeout: 15000 })
+    // Wait for creation to settle. Scope to the queue row: the dialog's
+    // duplicate advisory also renders the typed title.
+    const createdRow = page.getByTestId('queue-thread-item').filter({ hasText: uniqueTitle })
+    await expect(createdRow).toBeVisible({ timeout: 15000 })
 
     // Assert exactly one instance appears in the queue
-    const matches = page.getByText(uniqueTitle)
-    const count = await matches.count()
-    expect(count).toBe(1)
+    await expect(createdRow).toHaveCount(1)
 
     await dismissRollNudgeIfPresent(page)
   })

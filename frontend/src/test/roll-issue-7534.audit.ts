@@ -45,7 +45,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         fallback: { issues: [] }, seed: 1, next_page_token: null,
       },
     })
-    const canvas = page.getByTestId('ambient-cover-canvas')
+    // Roll now also carries the shell's shared ambient wall (#7799); this
+    // audit measures the creator exhibit inside the stage.
+    const canvas = page.getByTestId('creator-showcase-wall').getByTestId('ambient-cover-canvas')
     await expect(canvas).toHaveAttribute('data-art-ready', 'true')
     const scrim = canvas.getByTestId('ambient-cover-scrim')
     await expect(scrim).toHaveCSS('backdrop-filter', /blur\([1-9]/)
