@@ -410,6 +410,7 @@ async fn apply_roll_offer_effects(
     user: AuthenticatedUser,
     effects: &RollOfferEffects<'_>,
     placement_is_manual: bool,
+    placement: &mut Option<option_inputs::OptionInputs>,
 ) -> Result<(i32, Option<i32>, i32), ApiError> {
     // Step the die first: this is the durable dice command, and its returned
     // `die_after` is the die the queue placement below must bound against.
@@ -452,7 +453,9 @@ async fn apply_roll_offer_effects(
         // roll pool, so the next roll does not immediately repeat it. A reader
         // who placed this series by hand keeps that placement (#3638).
         let excluded = effective_roll_exclusions(tx, user).await?;
-        let eligible = eligible_thread_ids(tx, user).await?;
+        let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
+        let eligible = eligible_thread_ids(&option_inputs::validated_contained(inputs.clone())?)?;
+        *placement = Some(inputs);
         if let Some(rank) = queue::safe_position_rank(
             tx,
             user.id(),
@@ -485,12 +488,10 @@ async fn effective_roll_exclusions(
 /// The Reading List eligible thread ids for one reader, resolved inside the caller's
 /// transaction so placement uses the same authority the next Roll offer draws
 /// from. Sorted so the SQL parameter array is deterministic.
-async fn eligible_thread_ids(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
+fn eligible_thread_ids(
+    validated: &crate::reading_constraints::ValidatedReadingInputs,
 ) -> Result<Vec<i32>, ApiError> {
-    let validated = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
-    let mut ids: Vec<i32> = queue::evaluated_eligible_ids(&validated)?
+    let mut ids: Vec<i32> = queue::evaluated_eligible_ids(validated)?
         .into_iter()
         .collect();
     ids.sort_unstable();
@@ -581,21 +582,26 @@ async fn insert_rating_snapshot(
     if !blocked_changes.is_empty() {
         states.insert("_blocked_changes".into(), Value::Object(blocked_changes));
     }
-    // The only session-shaped field the undo service consumes from a rating
-    // delta is the restored die step; it is event-derived (captured by the
-    // caller), never read from a session row.
+    // The only session-shaped field undo consumes from a rating delta is the
+    // restored die step: event-derived by the caller, never a session row.
     let session_state = json!({"current_die": snapshot.pre_die});
     // #3230: undo evidence is keyed by the rating event and its owner, never
     // by a session. It expires 90 days after creation
-    // (U1797230178__event_keyed_undo_evidence); expiration is
-    // evaluated by readers, with no archive or background job.
+    // (U1797230178__event_keyed_undo_evidence); readers evaluate expiration.
+    let snapshot_id: i32 = tx
+        .query_one(
+            "INSERT INTO snapshots
+         (user_id,event_id,created_at,expires_at,description,snapshot_kind,schema_version)
+         VALUES ($1,$2,NOW(),NOW() + interval '90 days','After rating','delta',2) RETURNING id",
+            &[&user.id(), &snapshot.event_id],
+        )
+        .await
+        .map_err(db::query_error)?
+        .get(0);
     tx.execute(
-        "INSERT INTO snapshots
-         (user_id,event_id,thread_states,session_state,created_at,expires_at,description,snapshot_kind,schema_version)
-         VALUES ($1,$2,$3::text::json,$4::text::json,NOW(),NOW() + interval '90 days','After rating','delta',2)",
+        "SELECT public.snapshot_state_copy($1, $2::text::json, $3::text::json)",
         &[
-            &user.id(),
-            &snapshot.event_id,
+            &snapshot_id,
             &Value::Object(states).to_string(),
             &session_state.to_string(),
         ],
@@ -831,7 +837,9 @@ pub(crate) async fn persist(
     // Completing a preserved Roll offer must run its die and queue effects
     // even when a previous independent direct Save read this exact issue with
     // the same rating. Idempotency receipt replay is handled above.
+    let mut placement_blockers = None;
     if status_changed || rating_changed || alias_changed || source == ROLL_OFFER_SOURCE {
+        let mut placement = None;
         let count_row = tx
             .query_one(
                 "SELECT count(*)::int,
@@ -862,7 +870,8 @@ pub(crate) async fn persist(
                 idempotency_key: &request.idempotency_key,
             };
             let (stepped, offered_by, dice_event_id) =
-                apply_roll_offer_effects(tx, user, &effects, placement_is_manual).await?;
+                apply_roll_offer_effects(tx, user, &effects, placement_is_manual, &mut placement)
+                    .await?;
             die_after = Some(stepped);
             source_roll_event_id = offered_by;
             rating_dice_event_id = Some(dice_event_id);
@@ -884,7 +893,7 @@ pub(crate) async fn persist(
             .map_err(db::query_error)?;
         }
 
-        tx.execute(
+        let updated = tx.query_one(
             "UPDATE threads SET
                  issues_remaining = CASE WHEN $2 THEN $3 ELSE issues_remaining END,
                  next_unread_issue_id = CASE WHEN $2 THEN $4 ELSE next_unread_issue_id END,
@@ -897,17 +906,19 @@ pub(crate) async fn persist(
                      THEN FALSE ELSE queue_position_is_manual END,
                  last_rating = COALESCE($5, last_rating),
                  last_activity_at = NOW()
-             WHERE id=$1",
+             WHERE id=$1 RETURNING status, next_unread_issue_id",
             &[&thread_id, &status_changed, &remaining, &next_id, &rating_for_thread],
         ).await.map_err(db::query_error)?;
+        placement_blockers = placement
+            .map(|inputs| crate::blocked_state::placement_blockers(inputs, thread_id, &updated))
+            .transpose()?;
     }
 
-    // A direct read/unread changes the prerequisite frontier for this and
-    // other owned threads, so refresh the persisted derived flag before the
-    // transaction commits. Rating-only corrections cannot change it, but the
-    // refresh is a no-op then; keeping it unconditional matches the Python
-    // oracle and cannot leave a stale flag behind.
-    refresh_blocked_threads(tx, user.id()).await?;
+    if let Some(validated) = placement_blockers {
+        refresh_blocked_from(tx, user.id(), &validated).await?;
+    } else {
+        refresh_blocked_threads(tx, user.id()).await?;
+    }
 
     // An already-read issue with a new rating must create correction history.
     // Every client action records its key, including an otherwise idempotent no-op.
@@ -1549,8 +1560,8 @@ mod tests {
         // the dependent series.
         let blocked_snapshot = first
             .query_one(
-                "SELECT thread_states::text, session_state::text FROM snapshots
-                 WHERE user_id=1 ORDER BY id DESC LIMIT 1",
+                "SELECT public.snapshot_thread_states_json(id)::text, public.snapshot_session_state_json(id)::text
+                 FROM snapshots WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                 &[],
             )
             .await
@@ -1806,7 +1817,7 @@ mod tests {
         // consumes, so the Roll "Undo rating" action still restores this state.
         let snapshot = client
             .query_one(
-                "SELECT thread_states::text, session_state::text, description,
+                "SELECT public.snapshot_thread_states_json(id)::text, public.snapshot_session_state_json(id)::text, description,
                         snapshot_kind, schema_version, event_id
                  FROM snapshots WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                 &[],
@@ -1822,11 +1833,11 @@ mod tests {
         assert_eq!(states["10"]["issues_remaining"], 2);
         assert_eq!(states["10"]["next_unread_issue_id"], 101);
         assert_eq!(states["10"]["issue_changes"][0]["status"], "unread");
-        let session_state: Value = serde_json::from_str(&snapshot.get::<_, String>(1)).unwrap();
-        assert_eq!(session_state["current_die"], 8);
+        let session_doc: Value = serde_json::from_str(&snapshot.get::<_, String>(1)).unwrap();
+        assert_eq!(session_doc["current_die"], 8);
         // #3230: the delta captures no session pre-state; the restored die is
         // the only session-shaped field the undo service consumes.
-        assert_eq!(session_state.get("pending_issue_id"), None);
+        assert_eq!(session_doc.get("pending_issue_id"), None);
 
         // An identical retry replays the original receipt and never steps the
         // ladder or the queue twice.
@@ -1992,7 +2003,7 @@ mod tests {
         let states: Value = serde_json::from_str(
             &client
                 .query_one(
-                    "SELECT thread_states::text FROM snapshots
+                    "SELECT public.snapshot_thread_states_json(id)::text FROM snapshots
                      WHERE user_id=1 ORDER BY id DESC LIMIT 1",
                     &[],
                 )
