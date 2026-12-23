@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import ConfirmDialog from './ConfirmDialog'
 import { threadsApi } from '../services/api-threads'
-import { invalidateAfterQueueMembershipChange } from '../query/cacheEffects'
+import { invalidateAfterQueueMutation } from '../query/cacheEffects'
 import { getApiErrorDetail } from '../utils/apiError'
 
 interface StopReadingDialogProps {
@@ -40,7 +40,7 @@ export default function StopReadingDialog({
       threadsApi.stopReadingSeries({ thread_id: threadId }),
     onSuccess: async (response) => {
       setError(null)
-      await invalidateAfterQueueMembershipChange(queryClient, threadId)
+      await invalidateAfterQueueMutation(queryClient)
       onStopped?.({
         affectedThreadIds: response.affected_thread_ids ?? [],
         abandonedIssueIds: response.abandoned_issue_ids ?? [],

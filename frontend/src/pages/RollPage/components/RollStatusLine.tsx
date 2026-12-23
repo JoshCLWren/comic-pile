@@ -52,7 +52,7 @@ export function RollStatusLine({
   return (
     <div
       data-testid="roll-status-line"
-      className="cover-wall-backing mb-2 flex w-fit min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-1"
+      className="mb-2 flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1"
     >
       <div className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--theme-comic-accent)]" />

@@ -8,12 +8,7 @@
  */
 import { expect } from '@playwright/test'
 import { test } from './fixtures'
-import {
-  gotoQueue,
-  waitForQueueReady,
-  dismissRollNudgeIfPresent,
-  openTypedAddSeriesForm,
-} from './helpers'
+import { gotoQueue, waitForQueueReady, dismissRollNudgeIfPresent } from './helpers'
 
 test.describe('THREAD-001: Thread management', () => {
   test('user can create a new thread from the queue page', async ({
@@ -23,7 +18,7 @@ test.describe('THREAD-001: Thread management', () => {
     await gotoQueue(page)
     await waitForQueueReady(page)
 
-    await openTypedAddSeriesForm(page)
+    await page.getByRole('button', { name: /add series/i }).first().click()
     await page.locator('#create-thread-title').fill('My New Thread')
 
     await expect(page.locator('#create-thread-format')).toHaveCount(0)
@@ -41,7 +36,7 @@ test.describe('THREAD-001: Thread management', () => {
     await gotoQueue(page)
     await waitForQueueReady(page)
 
-    await openTypedAddSeriesForm(page)
+    await page.getByRole('button', { name: /add series/i }).first().click()
     await page.locator('#create-thread-title').fill('Edit Target Thread')
     await page.locator('#create-thread-issues').fill('1-3')
     await page.getByRole('button', { name: /create series/i }).click()
@@ -72,7 +67,7 @@ test.describe('THREAD-001: Thread management', () => {
     await gotoQueue(page)
     await waitForQueueReady(page)
 
-    await openTypedAddSeriesForm(page)
+    await page.getByRole('button', { name: /add series/i }).first().click()
     await page.locator('#create-thread-title').fill('Keep History Thread')
     await page.locator('#create-thread-issues').fill('1-2')
     await page.getByRole('button', { name: /create series/i }).click()
@@ -97,7 +92,7 @@ test.describe('THREAD-001: Thread management', () => {
     await gotoQueue(page)
     await waitForQueueReady(page)
 
-    await openTypedAddSeriesForm(page)
+    await page.getByRole('button', { name: /add series/i }).first().click()
     await page.locator('#create-thread-title').fill('First Thread')
     await page.locator('#create-thread-issues').fill('1-3')
     await page.getByRole('button', { name: /create series/i }).click()
@@ -106,7 +101,7 @@ test.describe('THREAD-001: Thread management', () => {
     ).toBeVisible({ timeout: 10000 })
     await dismissRollNudgeIfPresent(page)
 
-    await openTypedAddSeriesForm(page)
+    await page.getByRole('button', { name: /add series/i }).first().click()
     await page.locator('#create-thread-title').fill('Second Thread')
     await page.locator('#create-thread-issues').fill('1-3')
     await page.getByRole('button', { name: /create series/i }).click()
@@ -125,7 +120,7 @@ test.describe('THREAD-001: Thread management', () => {
     await gotoQueue(page)
     await waitForQueueReady(page)
 
-    await openTypedAddSeriesForm(page)
+    await page.getByRole('button', { name: /add series/i }).first().click()
     await page.locator('#create-thread-title').fill('Detail View Thread')
     await page.locator('#create-thread-issues').fill('1-5')
     await page.getByRole('button', { name: /create series/i }).click()
