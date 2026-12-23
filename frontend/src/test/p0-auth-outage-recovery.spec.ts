@@ -75,6 +75,9 @@ test.describe('Auth Outage Recovery', () => {
     mockApi.get('/api/v2/tags').as('tags').replyAlways(200, { tags: [] })
     mockApi.post('/api/v2/issues/cards').as('issueCards').replyAlways(200, { cards: [] })
     mockApi.get('/api/v2/users/me/preferences').as('preferences').replyAlways(200, { theme: 'classic', user_id: 1 })
+    // #7799 mounts one shared cover wall on every signed-in page, so the shell
+    // now reads the ambient cover pool on authenticated routes too.
+    mockApi.get('/api/v2/ambientCovers').as('ambientCovers').replyAlways(200, { items: [], next_page_token: null })
     mockApi.get('/api/v2/reading-mode').as('readingMode').replyAlways(200, {
       bandwidth: null,
       intent: null,
