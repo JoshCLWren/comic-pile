@@ -9,9 +9,17 @@ const offers = [
   { threadId: 2, issueId: 20, title: 'Void Rivals', issueNumber: '3', result: 2 },
 ]
 
-/** Sample the visible result at request start and retain every action's marks. */
+declare global {
+  interface Window {
+    __poolReadSamples7492: Array<{ action: number; title: string }>
+  }
+}
+
+/** Keep the probe independent of the mocked browser performance clock. */
 async function instrumentPoolReads(page: Page): Promise<void> {
   await page.addInitScript((path) => {
+    const samples: Window['__poolReadSamples7492'] = []
+    window.__poolReadSamples7492 = samples
     let action = 0
     document.addEventListener('click', ({ target }) => {
       if (!(target instanceof Element) ||
@@ -26,7 +34,7 @@ async function instrumentPoolReads(page: Page): Promise<void> {
       )
       const visible = Array.from(headings).find((heading) => heading.getClientRects().length > 0 &&
         !heading.closest('[hidden], [inert]') && getComputedStyle(heading).visibility === 'visible')
-      performance.mark(`pool-read:${action}`, { detail: visible?.textContent ?? null })
+      samples.push({ action, title: visible?.textContent ?? '' })
     }
     const fetch = window.fetch.bind(window)
     window.fetch = (input, init) => {
@@ -68,8 +76,7 @@ function trackPoolReads(page: Page): Set<PlaywrightRequest> {
 
 async function poolReadsByAction(page: Page, action: number): Promise<string[]> {
   return page.evaluate((current) =>
-    performance.getEntriesByName(`pool-read:${current}`)
-      .map((entry) => entry instanceof PerformanceMark ? String(entry.detail ?? '') : ''),
+    window.__poolReadSamples7492.filter(sample => sample.action === current).map(sample => sample.title),
   action)
 }
 
@@ -80,6 +87,7 @@ function expectPoolReadBudget(observed: string[], title: string): void {
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test(`#7492 the roll and reroll reveal before any pool read at ${viewport.width}px`, async ({ page }) => {
+    await page.clock.install()
     await instrumentPoolReads(page)
     const pending = trackPoolReads(page)
     await openRollPage(page, viewport, { value: 6 }, { offers })
@@ -103,6 +111,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       try {
         await (index === 0 ? die : result.getByTestId('reroll-offer')).click()
         await offerGates[index].requested
+        await page.clock.runFor(2000)
         await expect(result).toBeHidden()
         expect(await poolReadsByAction(page, index + 1)).toEqual([])
         offerGates[index].release()
