@@ -396,19 +396,10 @@ async fn snapshot_cleanup_never_prunes_reader_events() {
     let conn = ctx.state.pool.get().await.unwrap();
     let seeded = seed_series(&conn, ctx.user_id, "Snapshot Cleanup").await;
     let event_id = seeded.rating_event_ids[0];
-    let snapshot_id: i32 = conn
-        .query_one(
-            "INSERT INTO snapshots (user_id, event_id, created_at, expires_at, snapshot_kind, schema_version) \
-             VALUES ($1, $2, NOW(), NOW() + interval '90 days', 'delta', 2)
-             RETURNING id",
-            &[&ctx.user_id, &event_id],
-        )
-        .await
-        .unwrap()
-        .get(0);
     conn.execute(
-        "SELECT public.snapshot_state_copy($1, '{}'::json, '{}'::json)",
-        &[&snapshot_id],
+        "INSERT INTO snapshots (user_id, event_id, thread_states, session_state, created_at, expires_at, snapshot_kind, schema_version) \
+         VALUES ($1, $2, '{}'::json, '{}'::json, NOW(), NOW() + interval '90 days', 'delta', 2)",
+        &[&ctx.user_id, &event_id],
     )
     .await
     .unwrap();
