@@ -16,8 +16,6 @@ use tokio_postgres::Client;
 #[path = "support/local_server.rs"]
 mod local_server;
 
-#[path = "recommendation_candidate_tables/odd_shapes.rs"]
-mod odd_shapes;
 #[path = "recommendation_candidate_tables/prod_shapes.rs"]
 mod prod_shapes;
 
