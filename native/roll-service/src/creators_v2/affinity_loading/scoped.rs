@@ -138,7 +138,6 @@ where
     for row in connection
         .query(
             "SELECT i.id::bigint,
-                "SELECT i.id::bigint,
                     COALESCE((
                         SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
                         FROM comicvine_issue_entities ie
@@ -200,8 +199,7 @@ where
              JOIN external_identities e ON e.id = m.external_identity_id
              WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
                    AND i.merged_into_issue_id IS NULL
-                   AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))"
-             ",
+                    AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))",
             &[&user_id, &issue_filter],
         )
         .await
