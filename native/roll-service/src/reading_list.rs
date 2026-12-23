@@ -1013,33 +1013,29 @@ pub async fn read_reading_list(
     let entries = load_entries_conn(&conn, list_id).await?;
     drop(conn);
 
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
+    let validated = option_inputs::compact::load_contained(&state, user).await?;
     let evaluated = reading_eligibility::evaluate(&validated)?;
     let inputs = validated.inputs();
-    let titles: BTreeMap<i32, String> = inputs
-        .core
-        .threads
-        .iter()
-        .map(|thread| (thread.id, thread.title.clone()))
-        .collect();
-    let numbers: BTreeMap<i32, String> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|issue| (issue.id, issue.issue_number.clone()))
-        .collect();
     let thread_of: BTreeMap<i32, i32> = inputs
         .core
         .issues
         .iter()
         .map(|issue| (issue.id, issue.thread_id))
         .collect();
-    let list_names: BTreeMap<i32, String> = inputs
-        .lists
-        .iter()
-        .map(|list| (list.list_id, list.name.clone()))
-        .collect();
     let excluded = &inputs.excluded_issue_ids;
+    let (labels, list_names) = load_blocker_names(
+        &state,
+        user.id(),
+        entries
+            .iter()
+            .filter(|entry| entry.status != "read" && !excluded.contains(&entry.issue_id))
+            .filter_map(|entry| {
+                evaluated
+                    .get(&entry.thread_id)
+                    .filter(|state| state.next_issue_id == Some(entry.issue_id))
+            }),
+    )
+    .await?;
 
     let mut projected = vec![];
     for entry in entries {
@@ -1090,12 +1086,10 @@ pub async fn read_reading_list(
                         }
                     };
                     for issue_id in gate.described_issue_ids {
-                        let series = thread_of
+                        let (series, number) = labels
                             .get(&issue_id)
-                            .and_then(|id| titles.get(id))
                             .cloned()
-                            .unwrap_or_else(|| "Required series".to_string());
-                        let number = numbers.get(&issue_id).cloned().unwrap_or_default();
+                            .unwrap_or_else(|| ("Required series".to_string(), String::new()));
                         let label = format!("{origin}: waiting on {series} #{number}");
                         reasons.push(label.clone());
                         dependencies.push(ReadingListDependency {
@@ -1143,6 +1137,55 @@ pub async fn read_reading_list(
         mode: row.get(3),
         entries: projected,
     }))
+}
+
+/// Series title and issue number by issue id, and list name by list id.
+type BlockerNames = (BTreeMap<i32, (String, String)>, BTreeMap<i32, String>);
+
+/// The compact snapshot carries no names, so read only the ones the blocker
+/// text of these series mentions.
+async fn load_blocker_names<'a>(
+    state: &AppState,
+    user_id: i32,
+    frontiers: impl Iterator<Item = &'a crate::reading_constraints::ThreadEligibility>,
+) -> Result<BlockerNames, ApiError> {
+    let mut issue_ids = BTreeSet::new();
+    let mut list_ids = BTreeSet::new();
+    for frontier in frontiers {
+        for gate in reading_blocker_projection::describe_blocker_gates(frontier.blockers.clone()) {
+            issue_ids.extend(gate.described_issue_ids);
+            list_ids.extend(gate.blocker.list_id);
+        }
+    }
+    if issue_ids.is_empty() && list_ids.is_empty() {
+        return Ok(Default::default());
+    }
+    let issue_ids: Vec<i32> = issue_ids.into_iter().collect();
+    let list_ids: Vec<i32> = list_ids.into_iter().collect();
+    let conn = db::checkout(state).await?;
+    let labels = conn
+        .query(
+            "SELECT i.id, t.title, i.issue_number
+             FROM issues i JOIN threads t ON t.id = i.thread_id
+             WHERE i.id = ANY($1) AND t.user_id = $2",
+            &[&issue_ids, &user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    let lists = conn
+        .query(
+            "SELECT id, name FROM custom_cbl_lists WHERE id = ANY($1) AND user_id = $2",
+            &[&list_ids, &user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok((
+        labels
+            .iter()
+            .map(|row| (row.get(0), (row.get(1), row.get(2))))
+            .collect(),
+        lists.iter().map(|row| (row.get(0), row.get(1))).collect(),
+    ))
 }
 
 async fn load_entries_conn(
