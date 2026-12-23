@@ -119,7 +119,7 @@ describe('Queue search-key transition loading treatment', () => {
     // page: controls survive the pending search transition with an inline
     // loading treatment instead of the destructive full-screen path.
     expect(document.querySelector('.h-screen')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Queue' })).toBeInTheDocument()
     expect(screen.getByTestId('queue-search-loading')).toBeInTheDocument()
     expect(screen.queryByText('Saga')).not.toBeInTheDocument()

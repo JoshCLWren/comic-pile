@@ -18,8 +18,6 @@ export interface PoseSample {
   settledFace: string | null
   rotation: number[]
   position: number[]
-  /** Tilt, distance and table point of the camera; straight above when absent. */
-  view: number[]
   stage: Rect
   canvas: Rect
   artVisible: Array<{ face: number; rect: Rect }>
@@ -67,42 +65,26 @@ function rotate(p: number[], rotation: number[]): number[] {
   return [qx, a * py - b * qz, b * py + a * qz]
 }
 
-const TABLE_DEPTH = 8
-const ABOVE = [0, 15, 0, 0]
-
-/** A world point in the camera's own axes: right, up and distance ahead. */
-function fromCamera([x, y, z]: number[], [tilt, distance, atX, atY]: number[]): number[] {
-  const away = distance - ABOVE[1] + CAMERA_Z + TABLE_DEPTH
-  const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)]
-  const [right, py, pz] = [x - atX, y - atY + away * sin, z + TABLE_DEPTH - away * cos]
-  return [right, py * cos + pz * sin, py * sin - pz * cos]
-}
-
-function referencePoint(marker: { x: number; y: number }, pose: { rotation: number[]; position: number[]; view: number[]; rect: Rect }): ScreenPoint {
+function referencePoint(marker: { x: number; y: number }, pose: { rotation: number[]; position: number[]; rect: Rect }): ScreenPoint {
   // 400x600 portrait, CSS object-fit: cover, object-position: center top.
   const scale = Math.max(D6_FACE_1.width / 400, D6_FACE_1.height / 600)
   const u = D6_FACE_1.left + D6_FACE_1.width / 2 + (marker.x - 200) * scale
   const v = D6_FACE_1.top - marker.y * scale
   const local = D6_FACE_1.center.map((c, i) => c + INSET * (D6_FACE_1.u[i] * u + D6_FACE_1.v[i] * v))
   const [rx, ry, rz] = rotate(local, pose.rotation)
-  const [x, y, ahead] = fromCamera([rx + pose.position[0], ry + pose.position[1], rz + pose.position[2]], pose.view)
+  const [x, y, z] = [rx + pose.position[0], ry + pose.position[1], rz + pose.position[2]]
   const focal = pose.rect.height / (2 * Math.tan(25 * Math.PI / 180))
   return {
-    x: pose.rect.x + pose.rect.width / 2 + focal * x / ahead,
-    y: pose.rect.y + pose.rect.height / 2 - focal * y / ahead,
+    x: pose.rect.x + pose.rect.width / 2 + focal * x / (CAMERA_Z - z),
+    y: pose.rect.y + pose.rect.height / 2 - focal * y / (CAMERA_Z - z),
   }
 }
 
 /** True when the d6 face-1 landmark grid is front-facing enough to probe. */
-export function faceOneProbeable(rotation: number[], position: number[], view: number[]): boolean {
-  const normal = rotate(D6_FACE_1.normal, rotation)
-  const center = rotate(D6_FACE_1.center, rotation).map((value, i) => value + position[i])
-  const eye = fromCamera(center, view)
-  const tip = fromCamera(center.map((value, i) => value + normal[i]), view)
-  const toward = [tip[0] - eye[0], tip[1] - eye[1], eye[2] - tip[2]]
-  const reach = Math.hypot(...eye)
-  // Close enough to face on, and near enough to measure the dots.
-  return (toward[0] * -eye[0] + toward[1] * -eye[1] + toward[2] * eye[2]) / reach > 0.5
+export function faceOneProbeable(rotation: number[]): boolean {
+  const rotatedNormal = rotate(D6_FACE_1.normal, rotation)
+  const faceDepth = D6_FACE_1.normal.reduce((sum, n, i) => sum + n * D6_FACE_1.center[i], 0)
+  return CAMERA_Z * rotatedNormal[2] - faceDepth >= 1.1
 }
 
 export function samplePose(page: Page, at: number): Promise<PoseSample> {
@@ -114,7 +96,6 @@ export function samplePose(page: Page, at: number): Promise<PoseSample> {
     const rotation = parse(node.getAttribute('data-die-rotation'))
     const position = parse(node.getAttribute('data-die-position'))
     if (rotation.length !== 3 || position.length !== 3) throw new Error('Missing physical pose')
-    const view = (node.getAttribute('data-die-view') ?? '0,15,0,0').split(',').map(Number)
     const stage = node.closest('[data-testid="dice-playground-canvas"]')
     const canvas = node.querySelector('canvas')
     if (!(stage instanceof HTMLElement) || !canvas) throw new Error('Missing stage or canvas')
@@ -131,7 +112,6 @@ export function samplePose(page: Page, at: number): Promise<PoseSample> {
       settledFace: node.getAttribute('data-settled-face'),
       rotation,
       position,
-      view,
       stage: stage.getBoundingClientRect().toJSON(),
       canvas: canvas.getBoundingClientRect().toJSON(),
       artVisible,
@@ -169,7 +149,7 @@ export async function probeRegistration(
   page: Page,
   root: Locator,
   at: number,
-  pose: { rotation: number[]; position: number[]; view: number[]; rect: Rect },
+  pose: { rotation: number[]; position: number[]; rect: Rect },
 ) {
   const expected = MARKERS.map((marker) => referencePoint(marker, pose))
   const composite = await page.screenshot({ scale: 'css' })
@@ -377,7 +357,7 @@ export async function runThrow(
   await clickByTestId(page, 'throw-die')
   const samples: PoseSample[] = []
   let settledIndex = -1
-  for (let step = 1; step <= 220; step += 1) {
+  for (let step = 1; step <= 44; step += 1) {
     await page.clock.runFor(FRAME_MS)
     const sample = await samplePose(page, step * FRAME_MS)
     samples.push(sample)

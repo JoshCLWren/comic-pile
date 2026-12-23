@@ -38,7 +38,7 @@ export function RollLoading({ isRetrying, onRetry }: RollLoadingProps) {
   }
   return (
     <div className="text-center py-10 text-sm text-[var(--theme-text-muted)]">
-      <span className="cover-wall-backing inline-block px-3 py-1">Loading...</span>
+      Loading...
     </div>
   )
 }
