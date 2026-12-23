@@ -6,11 +6,9 @@ use serde_json::Value;
 pub(crate) struct RollTagFilterRow {
     pub include_mode: String,
     pub include_tag_ids: Vec<i32>,
-    pub exclude_tag_ids: Vec<i32>,
+    pub exclude_tag_ids: Vec<i32],
 }
 
-/// Neutral default for a reader with no stored filter row: include nothing
-/// as `any`, which `roll_tag_filter_query::is_active` reports as inert.
 impl Default for RollTagFilterRow {
     fn default() -> Self {
         Self {
@@ -23,11 +21,6 @@ impl Default for RollTagFilterRow {
 
 impl TryFrom<Vec<Value>> for RollTagFilterRow {
     type Error = String;
-    /// The wire row is `[include_mode, include_tag_ids, exclude_tag_ids]`.
-    /// Nothing is supplied for a reader with no filter row, so an entirely
-    /// absent array keeps the neutral default. A present row fails closed:
-    /// a malformed mode or tag id is a decode error, never a silent rewrite
-    /// of the reader's tag filtering.
     fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
         if v.is_empty() {
             return Ok(Self::default());
@@ -70,18 +63,9 @@ pub(crate) struct ThreadRow {
     pub queue_position: i32,
 }
 
-impl TryFrom<Vec<Value>> for ThreadRow {
-    type Error = String;
-    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
-        if v.len() != 6 { return Err(format!("ThreadRow expected 6 values, got {}", v.len())); }
-        Ok(Self {
-            id: v[0].as_i64().ok_or("id")? as i32,
-            status: v[1].as_str().ok_or("status")?.to_string(),
-            title: v[2].as_str().ok_or("title")?.to_string(),
-            next_unread_issue_id: v[3].as_i64().map(|x| x as i32),
-            is_blocked: v[4].as_bool().ok_or("is_blocked")?,
-            queue_position: v[5].as_i64().ok_or("queue_position")? as i32,
-        })
+impl ThreadRow {
+    fn jsonb_args(&self) -> (i32, String, String, Option<i32>, bool, i32) {
+        (self.id, self.status.clone(), self.title.clone(), self.next_unread_issue_id, self.is_blocked, self.queue_position)
     }
 }
 
@@ -97,19 +81,9 @@ pub(crate) struct IssueRow {
     pub provider_on_sale_date: Option<String>,
 }
 
-impl TryFrom<Vec<Value>> for IssueRow {
-    type Error = String;
-    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
-        if v.len() != 7 { return Err(format!("IssueRow expected 7 values, got {}", v.len())); }
-        Ok(Self {
-            id: v[0].as_i64().ok_or("id")? as i32,
-            thread_id: v[1].as_i64().ok_or("thread_id")? as i32,
-            position: v[2].as_i64().ok_or("position")? as i32,
-            status: v[3].as_str().ok_or("status")?.to_string(),
-            issue_number: v[4].as_str().ok_or("issue_number")?.to_string(),
-            on_sale_date: v[5].as_str().map(|s| s.to_string()),
-            provider_on_sale_date: v[6].as_str().map(|s| s.to_string()),
-        })
+impl IssueRow {
+    fn jsonb_args(&self) -> (i32, i32, i32, String, String, Option<String>, Option<String>) {
+        (self.id, self.thread_id, self.position, self.status, self.issue_number, self.on_sale_date.clone(), self.provider_on_sale_date.clone())
     }
 }
 
@@ -121,15 +95,9 @@ pub(crate) struct ListRow {
     pub name: String,
 }
 
-impl TryFrom<Vec<Value>> for ListRow {
-    type Error = String;
-    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
-        if v.len() != 3 { return Err(format!("ListRow expected 3 values, got {}", v.len())); }
-        Ok(Self {
-            id: v[0].as_i64().ok_or("id")? as i32,
-            mode: v[1].as_str().ok_or("mode")?.to_string(),
-            name: v[2].as_str().ok_or("name")?.to_string(),
-        })
+impl ListRow {
+    fn jsonb_args(&self) -> (i32, String, String) {
+        (self.id, self.mode, self.name)
     }
 }
 
@@ -143,17 +111,9 @@ pub(crate) struct EntryRow {
     pub skipped: bool,
 }
 
-impl TryFrom<Vec<Value>> for EntryRow {
-    type Error = String;
-    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
-        if v.len() != 5 { return Err(format!("EntryRow expected 5 values, got {}", v.len())); }
-        Ok(Self {
-            id: v[0].as_i64().ok_or("id")? as i32,
-            list_id: v[1].as_i64().ok_or("list_id")? as i32,
-            issue_id: v[2].as_i64().ok_or("issue_id")? as i32,
-            gate: v[3].as_str().ok_or("gate")?.to_string(),
-            skipped: v[4].as_bool().ok_or("skipped")?,
-        })
+impl EntryRow {
+    fn jsonb_args(&self) -> (i32, i32, i32, String, bool) {
+        (self.id, self.list_id, self.issue_id, self.gate, self.skipped)
     }
 }
 
@@ -168,18 +128,9 @@ pub(crate) struct PrerequisiteRow {
     pub provenance: Option<String>,
 }
 
-impl TryFrom<Vec<Value>> for PrerequisiteRow {
-    type Error = String;
-    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
-        if v.len() != 6 { return Err(format!("PrerequisiteRow expected 6 values, got {}", v.len())); }
-        Ok(Self {
-            id: v[0].as_i64().ok_or("id")? as i32,
-            source_issue_id: v[1].as_i64().ok_or("source")? as i32,
-            target_issue_id: v[2].as_i64().ok_or("target")? as i32,
-            origin: v[3].as_str().map(|s| s.to_string()),
-            classification: v[4].as_str().map(|s| s.to_string()),
-            provenance: v[5].as_str().map(|s| s.to_string()),
-        })
+impl PrerequisiteRow {
+    fn jsonb_args(&self) -> (i32, i32, i32, Option<String>, Option<String>, Option<String>) {
+        (self.id, self.source_issue_id, self.target_issue_id, self.origin, self.classification, self.provenance)
     }
 }
 
@@ -192,16 +143,9 @@ pub(crate) struct VolumeEvidenceRow {
     pub entity_type: String,
 }
 
-impl TryFrom<Vec<Value>> for VolumeEvidenceRow {
-    type Error = String;
-    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
-        if v.len() != 4 { return Err(format!("VolumeEvidenceRow expected 4 values, got {}", v.len())); }
-        Ok(Self {
-            thread_id: v[0].as_i64().ok_or("thread_id")? as i32,
-            provider: v[1].as_str().ok_or("provider")?.to_string(),
-            external_id: v[2].as_str().ok_or("external_id")?.to_string(),
-            entity_type: v[3].as_str().ok_or("entity_type")?.to_string(),
-        })
+impl VolumeEvidenceRow {
+    fn jsonb_args(&self) -> (i32, String, String, String) {
+        (self.thread_id, self.provider, self.external_id, self.entity_type)
     }
 }
 
@@ -215,17 +159,9 @@ pub(crate) struct OverlapRow {
     pub waiting_external_id: String,
 }
 
-impl TryFrom<Vec<Value>> for OverlapRow {
-    type Error = String;
-    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
-        if v.len() != 5 { return Err(format!("OverlapRow expected 5 values, got {}", v.len())); }
-        Ok(Self {
-            list_id: v[0].as_i64().ok_or("list_id")? as i32,
-            continuing_provider: v[1].as_str().ok_or("cp")?.to_string(),
-            continuing_external_id: v[2].as_str().ok_or("ce")?.to_string(),
-            waiting_provider: v[3].as_str().ok_or("wp")?.to_string(),
-            waiting_external_id: v[4].as_str().ok_or("we")?.to_string(),
-        })
+impl OverlapRow {
+    fn jsonb_args(&self) -> (i32, String, String, String, String) {
+        (self.list_id, self.continuing_provider, self.continuing_external_id, self.waiting_provider, self.waiting_external_id)
     }
 }
 
@@ -238,19 +174,11 @@ pub(crate) struct ExclusionRow {
     pub external_volume_id: Option<String>,
 }
 
-impl TryFrom<Vec<Value>> for ExclusionRow {
-    type Error = String;
-    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
-        if v.len() != 4 { return Err(format!("ExclusionRow expected 4 values, got {}", v.len())); }
-        Ok(Self {
-            issue_id: v[0].as_i64().map(|x| x as i32),
-            thread_id: v[1].as_i64().map(|x| x as i32),
-            provider: v[2].as_str().map(|s| s.to_string()),
-            external_volume_id: v[3].as_str().map(|s| s.to_string()),
-        })
+impl ExclusionRow {
+    fn jsonb_args(&self) -> (Option<i32>, Option<i32>, Option<String>, Option<String>) {
+        (self.issue_id, self.thread_id, self.provider, self.external_volume_id)
     }
 }
-
 
 #[derive(Debug, Deserialize)]
 #[serde(try_from = "Vec<Value>")]
@@ -260,14 +188,34 @@ pub(crate) struct IssueVolumeRow {
     pub external_id: String,
 }
 
-impl TryFrom<Vec<Value>> for IssueVolumeRow {
-    type Error = String;
-    fn try_from(v: Vec<Value>) -> Result<Self, Self::Error> {
-        if v.len() != 3 { return Err(format!("IssueVolumeRow expected 3 values, got {}", v.len())); }
-        Ok(Self {
-            issue_id: v[0].as_i64().ok_or("issue_id")? as i32,
-            provider: v[1].as_str().ok_or("provider")?.to_string(),
-            external_id: v[2].as_str().ok_or("external_id")?.to_string(),
-        })
+impl IssueVolumeRow {
+    fn jsonb_args(&self) -> (i32, String, String) {
+        (self.issue_id, self.provider, self.external_id)
     }
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(try_from = "Vec<Value>")]
+pub(crate) struct TagHitRow {
+    pub target_type: String,
+    pub target_id: i32,
+    pub tag_id: i32,
+}
+
+impl TagHitRow {
+    fn jsonb_args(&self) -> (String, i32, i32) {
+        (self.target_type, self.target_id, self.tag_id)
+    }
+}
+
+// Shared column-order constants
+pub const THREAD_ROW_ORDER: &[&str] = &["id", "status", "title", "next_unread_issue_id", "is_blocked", "queue_position"];
+pub const ISSUE_ROW_ORDER: &[&str] = &["id", "thread_id", "position", "status", "issue_number", "on_sale_date", "provider_on_sale_date"];
+pub const LIST_ROW_ORDER: &[&str] = &["id", "mode", "name"];
+pub const ENTRY_ROW_ORDER: &[&str] = &["id", "list_id", "issue_id", "gate", "skipped"];
+pub const PREREQUISITE_ROW_ORDER: &[&str] = &["id", "source_issue_id", "target_issue_id", "origin", "classification", "provenance"];
+pub const VOLUME_EVIDENCE_ROW_ORDER: &[&str] = &["thread_id", "provider", "external_id", "entity_type"];
+pub const OVERLAP_ROW_ORDER: &[&str] = &["list_id", "continuing_provider", "continuing_external_id", "waiting_provider", "waiting_external_id"];
+pub const EXCLUSION_ROW_ORDER: &[&str] = &["issue_id", "thread_id", "provider", "external_volume_id"];
+pub const ISSUE_VOLUME_ROW_ORDER: &[&str] = &["issue_id", "provider", "external_id"];
+pub const TAG_HIT_ROW_ORDER: &[&str] = &["target_type", "target_id", "tag_id"];
