@@ -82,6 +82,7 @@ interface QueueModalsProps {
   onDismissRollNudge: () => void
   onRollNudgeNavigate: () => void
   onCloseAddSeriesComicVine?: () => void
+  onTypeInSeries?: (query: string) => void
 }
 
 /**
@@ -139,7 +140,7 @@ export function QueueModals({
   showRollNudge,
   onDismissRollNudge,
   onRollNudgeNavigate,
-  onCloseAddSeriesComicVine,
+  onCloseAddSeriesComicVine, onTypeInSeries,
 }: QueueModalsProps) {
   // Ref for the Edit dialog's deferred issue list: flush queued issue
   // mutations when Save is clicked; closing without saving discards them.
@@ -766,9 +767,8 @@ export function QueueModals({
         <AddSeriesFromComicVineDialog
           isOpen={true}
           onClose={onCloseAddSeriesComicVine ?? (() => {})}
-          onAdded={() => {
-            // The dialog's onAdded callback handles cache invalidation internally
-          }}
+          onAdded={() => undefined /* cache invalidation lives in the dialog */}
+          onTypeIn={onTypeInSeries}
         />
       )}
     </>

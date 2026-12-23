@@ -64,6 +64,7 @@ beforeEach(() => {
 
 afterEach(() => {
   api.defaults.adapter = originalAdapter
+  vi.unstubAllGlobals()
 })
 
 describe('useCreatorMetricDrilldown', () => {
@@ -104,7 +105,8 @@ describe('useCreatorMetricDrilldown', () => {
 })
 
 describe('useDrilldownPresentation', () => {
-  it('falls back to the modal presentation without a media query match', () => {
+  it('falls back to the modal presentation when matchMedia is unavailable', () => {
+    vi.stubGlobal('matchMedia', undefined)
     const { result } = renderHook(() => useDrilldownPresentation(), {
       wrapper: createWrapper(),
     })
