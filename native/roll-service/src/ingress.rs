@@ -63,6 +63,8 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         .filter(|value| !value.is_empty())
         .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
     let (response, snapshot) = crate::db::snapshot_cost::measure(next.run(request)).await;
+    crate::db::snapshot_cost::record_route_bytes(&route, snapshot.result_bytes, snapshot.queries);
+    crate::db::snapshot_cost::emit_hourly_if_due(std::time::Instant::now());
     tracing::info!(
         %request_id,
         %method,
