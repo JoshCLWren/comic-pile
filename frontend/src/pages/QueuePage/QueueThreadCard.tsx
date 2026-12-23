@@ -25,7 +25,6 @@ import type { ReadingListReference } from '../../utils/readingListReferences'
 import { useResponsive } from '../../utils/responsive'
 import { seriesMetadataParts } from './queueSeriesMetadata'
 import UpcomingReleaseSummary from './UpcomingReleaseSummary'
-import { QUEUE_FOCUS_STORAGE_KEY } from '../../hooks/useScrollRestoration'
 
 interface QueueThreadCardProps {
   thread: ThreadListItem
@@ -115,12 +114,26 @@ export default function QueueThreadCard({
       ? canonicalBlockerLabels
       : blockingDependencies.map((dependency) => dependency.label)
 
-  const openThread = () => {
-    try {
-      sessionStorage.setItem(QUEUE_FOCUS_STORAGE_KEY, String(thread.id))
-    } catch {
-      // Focus restoration is best-effort when storage is unavailable.
+  // Interactive controls inside a Queue card must not open Thread Detail.
+  const isInteractiveTarget = (target: EventTarget | null, card: HTMLDivElement) => {
+    const interactive = target instanceof Element
+      ? target.closest('button, a, input, select, textarea, summary, [role="button"], [role="link"]')
+      : null
+    return interactive !== null && interactive !== card
+  }
+
+  const handleCardClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (isInteractiveTarget(event.target, event.currentTarget)) {
+      return
     }
+    onCardClick()
+  }
+
+  const handleCardKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) {
+      return
+    }
+    event.preventDefault()
     onCardClick()
   }
 
@@ -181,7 +194,12 @@ export default function QueueThreadCard({
       data-testid="queue-thread-item"
       data-scroll-anchor={`thread-${thread.id}`}
       data-issue-card-open={issueCardOpen ? '' : undefined}
-      className="queue-thread-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)]"
+      className="queue-thread-card group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] hover:border-[var(--theme-comic-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] focus-visible:ring-inset"
+      role="link"
+      tabIndex={0}
+      aria-label={`Open ${thread.title} details`}
+      onClick={handleCardClick}
+      onKeyDown={handleCardKeyDown}
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
@@ -194,25 +212,16 @@ export default function QueueThreadCard({
       )}
       {/* Cover is the primary surface; metadata and controls stay compact below it. */}
       <div className="queue-series-art relative">
-        <button
-          type="button"
-          className="block w-full focus-visible:outline-none"
-          onClick={openThread}
-          // Pointer shortcut: the title button below is the one keyboard stop.
-          tabIndex={-1}
-          aria-label={`View ${thread.title}`}
-        >
-          <ComicIssueCover
-            coverImageUrl={thread.series_cover_image_url ?? null}
-            threadTitle={thread.title}
-            issueNumber={thread.next_unread_issue_number ? String(thread.next_unread_issue_number) : ''}
-            variant="standard"
-            frameClassName="w-full rounded-none border-0"
-            frameStyle={{ aspectRatio: '2 / 3' }}
-            testId="queue-thread-series-cover"
-            placeholderTestId="queue-thread-series-cover-placeholder"
-          />
-        </button>
+        <ComicIssueCover
+          coverImageUrl={thread.series_cover_image_url ?? null}
+          threadTitle={thread.title}
+          issueNumber={thread.next_unread_issue_number ? String(thread.next_unread_issue_number) : ''}
+          variant="standard"
+          frameClassName="w-full rounded-none border-0"
+          frameStyle={{ aspectRatio: '2 / 3' }}
+          testId="queue-thread-series-cover"
+          placeholderTestId="queue-thread-series-cover-placeholder"
+        />
         <div className="queue-art-badges pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
           <div className="flex items-center gap-1.5">
             <span
@@ -257,10 +266,9 @@ export default function QueueThreadCard({
             <button
               type="button"
               className="min-w-24 flex-1 text-left"
-              onClick={openThread}
+              onClick={onCardClick}
               aria-label={`Open ${thread.title}`}
               title={thread.title}
-              data-queue-thread-title={thread.id}
             >
               <MarqueeTitle title={thread.title} />
             </button>

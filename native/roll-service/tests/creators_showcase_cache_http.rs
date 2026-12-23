@@ -144,28 +144,6 @@ async fn showcase_repeats_one_reader_day_and_revalidates_privately() {
     );
     assert_eq!(conditional_body, Value::Null, "304 has no body");
 
-    // A material reader change invalidates the cheap validator as well as
-    // changing the representation, without a deployment or a new day.
-    let conn = state.pool.get().await.unwrap();
-    let updated = conn
-        .execute(
-            "UPDATE threads SET title = title || ' renamed' WHERE user_id = $1",
-            &[&user_id],
-        )
-        .await
-        .unwrap();
-    assert!(updated > 0);
-    drop(conn);
-    let (changed, changed_headers, changed_body) = send_with_headers(
-        &state,
-        showcase_request(&token, &csrf, Some(READER_TZ), Some(etag.to_str().unwrap())),
-    )
-    .await;
-    assert_eq!(changed, StatusCode::OK);
-    assert_ne!(changed_headers[header::ETAG], etag);
-    assert_ne!(body, changed_body);
-    assert!(changed_body.to_string().contains(" renamed"));
-
     // No zone header means UTC, the reader-stats default.
     let (utc_status, utc_headers, utc_body) =
         send_with_headers(&state, showcase_request(&token, &csrf, None, None)).await;

@@ -269,17 +269,12 @@ afterEach(() => {
   expect(unhandled).toEqual([])
 })
 
-async function openBulkMap(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: 'More' }))
-  await user.click(await screen.findByRole('menuitem', { name: /match series to comicvine/i }))
-}
-
 describe('QueuePage bulk mapping wiring', () => {
   it('offers only series that still need mapping to the bulk dialog', async () => {
     const user = userEvent.setup()
     renderQueue()
 
-    await openBulkMap(user)
+    await user.click(await screen.findByTestId('queue-bulk-map-desktop'))
 
     // The captured batch is exactly the unmapped series: Batman, then
     // Superman — Wonder Woman (fully mapped) never enters the run.
@@ -303,19 +298,16 @@ describe('QueuePage bulk mapping wiring', () => {
     const user = userEvent.setup()
     renderQueue()
 
-    await openBulkMap(user)
+    await user.click(await screen.findByTestId('queue-bulk-map-desktop'))
 
     expect(await screen.findByTestId('queue-map-series-dialog')).toBeInTheDocument()
   })
 
   it('disables the bulk action when every series is mapped', async () => {
-    const user = userEvent.setup()
     servedActive = [threadRow(1, 'Batman', 'fully_mapped')]
     renderQueue()
 
-    await user.click(await screen.findByRole('button', { name: 'More' }))
-    expect(await screen.findByRole('menuitem', { name: /match series to comicvine/i }))
-      .toHaveAttribute('aria-disabled', 'true')
+    expect(await screen.findByTestId('queue-bulk-map-desktop')).toBeDisabled()
     expect(screen.queryByTestId('queue-map-series-dialog')).not.toBeInTheDocument()
     expect(screen.queryByTestId('queue-bulk-map-series-preparing')).not.toBeInTheDocument()
   })
@@ -323,14 +315,11 @@ describe('QueuePage bulk mapping wiring', () => {
   it('keeps the bulk action reachable while unread queue pages remain', async () => {
     // Issue #3922: the reader must be able to start a run even when no loaded
     // row needs mapping, because an unread page can still hold unmapped series.
-    const user = userEvent.setup()
     servedActive = [threadRow(1, 'Batman', 'fully_mapped')]
     servedNextPageToken = 'page-2'
     renderQueue()
 
-    await user.click(await screen.findByRole('button', { name: 'More' }))
-    expect(await screen.findByRole('menuitem', { name: /match series to comicvine/i }))
-      .not.toHaveAttribute('aria-disabled', 'true')
+    expect(await screen.findByTestId('queue-bulk-map-desktop')).not.toBeDisabled()
   })
 
   it('reads the remaining queue pages before the batch is captured', async () => {
@@ -341,7 +330,7 @@ describe('QueuePage bulk mapping wiring', () => {
     nextPageResponses.push(gate.promise)
 
     renderQueue()
-    await openBulkMap(user)
+    await user.click(await screen.findByTestId('queue-bulk-map-desktop'))
 
     // The batch is not captured from the first page alone: the preparing
     // dialog reports the scope found so far while the drain reads page two.
@@ -376,7 +365,7 @@ describe('QueuePage bulk mapping wiring', () => {
     servedNextPageToken = 'page-2'
     renderQueue()
 
-    await openBulkMap(user)
+    await user.click(await screen.findByTestId('queue-bulk-map-desktop'))
 
     // Page two drains, the batch captures, and the mapping dialog opens on
     // Batman with Superman next in the run.
@@ -409,7 +398,7 @@ describe('QueuePage bulk mapping wiring', () => {
     nextPageResponses.push(gate.promise)
     renderQueue()
 
-    await openBulkMap(user)
+    await user.click(await screen.findByTestId('queue-bulk-map-desktop'))
     await screen.findByTestId('queue-bulk-map-series-preparing')
     await waitFor(() => expect(nextPageCalls()).toHaveLength(1))
 
@@ -418,7 +407,7 @@ describe('QueuePage bulk mapping wiring', () => {
     await user.click(within(screen.getByRole('dialog', { name: 'Map Series' })).getByLabelText('Close modal'))
     await waitFor(() => expect(screen.queryByTestId('queue-bulk-map-series-preparing')).not.toBeInTheDocument())
 
-    await openBulkMap(user)
+    await user.click(await screen.findByTestId('queue-bulk-map-desktop'))
     expect(await screen.findByTestId('queue-bulk-map-series-preparing')).toBeInTheDocument()
 
     gate.resolve({
@@ -440,7 +429,7 @@ describe('QueuePage bulk mapping wiring', () => {
     nextPageResponses.push({ status: 500, data: { detail: 'next page unavailable' } })
     renderQueue()
 
-    await openBulkMap(user)
+    await user.click(await screen.findByTestId('queue-bulk-map-desktop'))
 
     // A failed page stops the drain instead of retrying forever, and the
     // captured batch carries the incomplete warning into the mapping dialog.
