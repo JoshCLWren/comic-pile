@@ -131,7 +131,7 @@ async fn seed_fixture(ctx: &Ctx) -> i32 {
                                   status, manual_creator_credits, is_test, is_blocked,
                                   queue_position_is_manual, created_at)
              VALUES ($1, 'Superman', 1, 1, 'active',
-                     '[{\"name\":\"Clark Kent\",\"roles\":[\"writer\"]}]'::json,
+                     '[{\"name\":\"Clark Kent\",\"role\":\"writer\"}]'::json,
                      false, false, false, NOW()) RETURNING id",
             &[&ctx.user_id],
         )
@@ -213,7 +213,7 @@ fn assert_superman_label(row: &Value) {
     assert_eq!(metadata["publisher"], json!("DC Comics"), "{row:?}");
     assert_eq!(
         row["manual_creator_credits"],
-        json!([{"name": "Clark Kent", "roles": ["writer"]}]),
+        json!([{"name": "Clark Kent", "role": "writer"}]),
         "{row:?}"
     );
 }

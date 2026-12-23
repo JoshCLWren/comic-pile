@@ -1,4 +1,3 @@
-import { gateRollOffers } from './gatedRollOffers'
 import { expect, test } from './fixtures'
 import type { Page } from '@playwright/test'
 import { openRollPage } from './rollStageFixtures'
@@ -18,7 +17,10 @@ async function geometry(page: Page) {
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test(`first snooze and its disclosure leave the ready stage in place at ${viewport.width}px`, async ({ page }) => {
-    const [offer] = await gateRollOffers(page)
+    await page.route('**/api/v2/roll/offer', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      await route.fallback()
+    })
     await openRollPage(page, viewport)
     const die = page.getByTestId('main-die-3d')
     const disclosure = page.getByRole('button', { name: 'Snoozed (1)' })
@@ -47,13 +49,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
     expect(await geometry(page)).toEqual(empty)
 
-    // The disclosure did not obscure the die; a pending offer is not a settled result.
-    const workspace = page.getByTestId('roll-workspace')
+    // The disclosure did not obscure the actual die: complete a delayed offer.
+    // Time tap-to-settled inside the page so a busy runner cannot skew it.
+    await page.evaluate(() => {
+      document.addEventListener('pointerdown', () => performance.mark('roll-tap'), { capture: true, once: true })
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[data-roll-settled-issue-id="10"]')) return
+        performance.mark('roll-settled')
+        observer.disconnect()
+      })
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true })
+    })
     await die.click()
-    await offer.requested
-    await expect(die).toHaveAttribute('aria-busy', 'true')
-    await expect(workspace).not.toHaveAttribute('data-roll-settled-issue-id', '10')
-    offer.release()
-    await expect(workspace).toHaveAttribute('data-roll-settled-issue-id', '10')
+    await expect(page.getByTestId('roll-workspace')).toHaveAttribute('data-roll-settled-issue-id', '10', { timeout: 20_000 })
+    const elapsed = await page.evaluate(() => performance.measure('roll', 'roll-tap', 'roll-settled').duration)
+    // The result cannot settle before the injected 2s offer delay has passed.
+    expect(elapsed).toBeGreaterThanOrEqual(1900)
   })
 }

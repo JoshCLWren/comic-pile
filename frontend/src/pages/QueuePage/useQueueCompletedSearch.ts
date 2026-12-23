@@ -35,16 +35,13 @@ export function useQueueCompletedSearch(
   searchQuery: string,
   browseFilter: QueueBrowseFilter = 'all',
   shelvesEnabled = true,
-  /** Removed rows already read by the Queue page header (#7726). */
-  excludedThreadsOverride?: ThreadListItem[],
 ): QueueCompletedSearchResult {
   const { showToast } = useToast()
   const navigate = useNavigate()
   const isSearching = searchQuery.trim() !== ''
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const completed = useCompletedThreads(shelvesEnabled)
-  const excludedQuery = useExcludedThreads(shelvesEnabled && excludedThreadsOverride === undefined)
-  const excludedThreads = excludedThreadsOverride ?? excludedQuery.threads
+  const { threads: excludedThreads } = useExcludedThreads(shelvesEnabled)
   const isFiltering = browseFilter !== 'all'
 
   const matchesBrowse = useCallback(
