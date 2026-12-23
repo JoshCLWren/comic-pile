@@ -140,16 +140,19 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
         measurements[`${label}-${viewport.name}`] = foundation
 
         if (label === 'queue') {
-          const shuffle = page.getByRole('button', { name: 'Shuffle', exact: true })
-          const style = await computed(page, shuffle)
-          expect(style.background, 'secondary shuffle must be unfilled').toBe('rgba(0, 0, 0, 0)')
-          expect(style.color, 'secondary shuffle text uses the muted role').toBe('rgb(178, 189, 203)')
-          expect(style.border, 'secondary shuffle border uses the semantic border role').toBe(
+          const more = page.getByTestId('queue-more-actions')
+          const style = await computed(page, more)
+          expect(style.background, 'secondary More control must be unfilled').toBe('rgba(0, 0, 0, 0)')
+          expect(style.color, 'secondary More text uses the muted role').toBe('rgb(178, 189, 203)')
+          expect(style.border, 'secondary More border uses the semantic border role').toBe(
             'rgb(54, 62, 76)',
           )
           const ratio = contrast(style.color, foundation.body)
-          expect(ratio, 'secondary shuffle text contrast on the page').toBeGreaterThanOrEqual(4.5)
-          measurements[`${label}-${viewport.name}-shuffle`] = { ...style, contrastOnPage: ratio }
+          expect(ratio, 'secondary More text contrast on the page').toBeGreaterThanOrEqual(4.5)
+          measurements[`${label}-${viewport.name}-more`] = { ...style, contrastOnPage: ratio }
+          await more.click()
+          await expect(page.getByRole('menuitem', { name: 'Shuffle', exact: true })).toBeVisible()
+          await page.keyboard.press('Escape')
         }
 
         await page.screenshot({
@@ -268,7 +271,8 @@ test.describe('Night Shift A2 quiet chrome (#6043)', () => {
     await pinDarkAppearance(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/queue', { waitUntil: 'domcontentloaded' })
-    await page.getByRole('button', { name: 'Shuffle', exact: true }).click()
+    await page.getByTestId('queue-more-actions').click()
+    await page.getByRole('menuitem', { name: 'Shuffle', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Shuffle Queue' })
     await expect(dialog).toBeVisible()
     await settle(page)
