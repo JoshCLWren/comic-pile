@@ -294,10 +294,11 @@ describe('#4276 Roll and Queue request budget', () => {
 
     // Active rows keep server cursor order and carry their counts and covers.
     const activeCards = screen.getAllByTestId('queue-thread-item')
-    expect(activeCards.map((cardElement) => cardElement.getAttribute('aria-label'))).toEqual([
-      'Open Saga details',
-      'Open Paper Girls details',
-    ])
+    expect(
+      activeCards.map((cardElement) =>
+        within(cardElement).getByRole('button', { name: /^Open (Saga|Paper Girls)$/ }).getAttribute('aria-label'),
+      ),
+    ).toEqual(['Open Saga', 'Open Paper Girls'])
     expect(screen.getByText('2 of 2 series')).toBeInTheDocument()
     const [sagaCard, paperCard] = activeCards
     expect(within(sagaCard).getByText('#1')).toBeInTheDocument()
