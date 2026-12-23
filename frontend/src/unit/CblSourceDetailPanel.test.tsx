@@ -1,11 +1,10 @@
-import { render, screen, waitFor, within } from '../test/renderWithQueryClient'
+import { fireEvent, render, screen, waitFor, within } from '../test/renderWithQueryClient'
 import userEvent from '@testing-library/user-event'
 import { cleanup } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CblSourceDetailPanel } from '../components/CblSourceDetailPanel'
-import { CBL_SOURCE_PAGE_SIZE as PAGE_SIZE } from '../utils/cblSourcePaging'
 import { ToastProvider } from '../contexts/ToastProvider'
 import type {
   CBLAdoptionPreview,
@@ -14,7 +13,6 @@ import type {
   CBLSourceListDetail,
 } from '../services/api-cbl-sources'
 import { installReadingListTransport, jsonBody, type ReadingListTransport } from './testUtils/readingListTransport'
-import { pageAt, TOTAL_POSITIONS } from './testUtils/cblSourceFixtures'
 import type { HandlerMap, LedgerResponse } from '../test/network-budget/requestLedger'
 
 type DetailResponder = (offset: number, limit: number) => LedgerResponse | Promise<LedgerResponse>
@@ -28,24 +26,51 @@ let relationshipsResponder: SimpleResponder
 let cardsResponder: CardsResponder
 let importResponder: SimpleResponder
 
+function detailCalls() { return transport.calls('GET /api/v2/cblSources/7') }
 function cardCalls() { return transport.calls('POST /api/v2/issues/cards') }
 function importCalls() { return transport.calls('POST /api/v2/comicvine/issues:import') }
 function cardsWereRequestedWith(issueIds: number[]) {
   return cardCalls().some((c) => JSON.stringify(jsonBody<{ issue_ids: number[] }>(c).issue_ids) === JSON.stringify(issueIds))
 }
 
+const PAGE_SIZE = 200
+const TOTAL_POSITIONS = 2210
+
+function entryAt(position: number): CBLSourceEntryDetail {
+  return {
+    position,
+    series_name: 'Ultimate Spider-Man',
+    issue_number: String(position),
+    volume_year: 2000,
+    publication_year: 2000,
+    comicvine_issue_id: `4000-${position}`,
+    comicvine_volume_id: '4000-vol-1',
+  }
+}
+
+function pageAt(afterPosition: number): CBLSourceListDetail {
+  // `offset` is an inclusive position lower bound: 0 starts at the first row.
+  const start = afterPosition === 0 ? 1 : afterPosition
+  const count = Math.max(0, Math.min(PAGE_SIZE, TOTAL_POSITIONS - start + 1))
+  return {
+    id: 7,
+    name: 'Ultimate Reading Order',
+    source_path: 'Marvel/Ultimate.cbl',
+    source_repository: 'JoshCLWren/CBL-ReadingLists',
+    source_ref: 'JoshCLWren/CBL-ReadingLists:Marvel/Ultimate.cbl',
+    declared_issue_count: TOTAL_POSITIONS,
+    content_hash: 'hash-1',
+    revision_sha: 'abcdef1234567890',
+    entries_total: TOTAL_POSITIONS,
+    entries_offset: afterPosition,
+    entries_limit: PAGE_SIZE,
+    entries: Array.from({ length: count }, (_, index) => entryAt(start + index)),
+  }
+}
+
 /** One page of exact occurrences addressed by their own numeric Comic Vine ids. */
 function pageWithEntries(entries: CBLSourceEntryDetail[]): CBLSourceListDetail {
   return { ...pageAt(0), entries_total: entries.length, entries }
-}
-
-/**
- * A short first page that keeps the real totals. Tests about identity,
- * provenance, routing or retry need two rows, not two hundred: every extra row
- * mounts a row-action subtree for no additional assertion.
- */
-function shortPage(): CBLSourceListDetail {
-  return { ...pageAt(0), entries: pageAt(0).entries.slice(0, 2) }
 }
 
 /** Two exact occurrences: position 1 resolves to an owned Issue, position 2 does not. */
@@ -163,7 +188,7 @@ function renderPanel(state?: unknown) {
 }
 
 beforeEach(() => {
-  detailResponder = (offset) => ({ data: { ...shortPage(), entries_offset: offset } })
+  detailResponder = (offset) => ({ data: pageAt(offset) })
   // Ownership evidence is read-only; without it every row stays a reference.
   previewResponder = () => ({ data: previewFor([]) })
   relationshipsResponder = () => ({
@@ -211,9 +236,48 @@ afterEach(() => {
 })
 
 describe('CblSourceDetailPanel', () => {
+  it('pages beyond 2,000 positions with bounded 200-position requests', async () => {
+    renderPanel()
+    await screen.findByTestId('cbl-source-detail')
+
+    expect(detailCalls()).toHaveLength(1)
+    expect(detailCalls()[0]!.query.offset?.[0]).toBe('0')
+    expect(detailCalls()[0]!.query.limit?.[0]).toBe('200')
+    expect(screen.getByRole('button', { name: /Show more positions/ })).toHaveTextContent(
+      `200 of ${TOTAL_POSITIONS}`,
+    )
+
+    // Eleven pages of at most 200 positions each crosses the 2,000-position
+    // boundary without ever asking the API for an unbounded page.
+    // Query the pager button by structure and compare its text directly:
+    // role/text queries rescan every rendered row on each DOM mutation, which
+    // dominates the runtime of this list-growth loop under CPU contention.
+    const pager = () => {
+      const button = screen.getByTestId('cbl-source-detail').querySelector(':scope > button')
+      if (!button) throw new Error('Show more positions button is not rendered')
+      return button
+    }
+    for (let step = 1; step <= 10; step += 1) {
+      fireEvent.click(pager())
+      // Wait for the rendered result of this page, not just the request: the
+      // button is disabled while the next page is in flight, so clicking again
+      // before it re-renders would be a no-op.
+      const loaded = Math.min((step + 1) * PAGE_SIZE, TOTAL_POSITIONS)
+      await waitFor(() => expect(pager().textContent).toContain(`${loaded} of ${TOTAL_POSITIONS}`))
+      expect(detailCalls().at(-1)?.query.offset?.[0]).toBe(String(step * PAGE_SIZE + 1))
+    }
+
+    expect(detailCalls()).toHaveLength(11)
+    expect(
+      detailCalls().every((c) => c.query.limit?.[0] === '200'),
+    ).toBe(true)
+    expect(screen.getByRole('button', { name: /Show more positions/ })).toHaveTextContent(
+      `2200 of ${TOTAL_POSITIONS}`,
+    )
+  })
   it('keeps the raw path and revision inside collapsed Source details (#4171)', async () => {
     const user = userEvent.setup()
-    detailResponder = () => ({ data: shortPage() })
+    detailResponder = () => ({ data: pageAt(0) })
     renderPanel()
 
     const detail = await screen.findByTestId('cbl-source-detail')
@@ -238,7 +302,7 @@ describe('CblSourceDetailPanel', () => {
     expect(disclosure).toHaveAttribute('open')
   })
   it('returns to the surface recorded in router state', async () => {
-    detailResponder = () => ({ data: shortPage() })
+    detailResponder = () => ({ data: pageAt(0) })
     renderPanel({ from: '/thread/3', label: 'Series' })
 
     const back = await screen.findByRole('link', { name: 'Back to Series' })
@@ -292,7 +356,7 @@ describe('CblSourceDetailPanel', () => {
     expect(detail).not.toHaveTextContent('Show more positions')
   })
   it('falls back to CBL sources when router state is absent', async () => {
-    detailResponder = () => ({ data: shortPage() })
+    detailResponder = () => ({ data: pageAt(0) })
     renderPanel()
 
     const back = await screen.findByRole('link', { name: 'Back to CBL sources' })
