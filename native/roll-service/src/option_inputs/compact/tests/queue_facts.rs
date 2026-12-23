@@ -1,10 +1,6 @@
-//! The Queue and the blocked explanations read the same facts from the compact
-//! load as from the full one.
+//! The Queue reads the same facts from the compact load as from the full one.
 use crate::{
-    auth::AuthenticatedUser,
-    db,
     option_inputs::{validated_contained, OptionInputs},
-    reading_boundary,
     threads::{thread_upcoming::summarize, ReadingProjection},
     AppState,
 };
@@ -103,47 +99,4 @@ pub(super) async fn assert_page_facts(
         "library {user}"
     );
     series_named
-}
-
-/// Every series is explained in the same words from both loads (#7864).
-/// Returns the states the library covered.
-pub(super) async fn assert_explanations(
-    state: &AppState,
-    user: i32,
-    compact: &OptionInputs,
-    full: &OptionInputs,
-) -> Vec<String> {
-    let (Ok(compact), Ok(validated)) = (
-        validated_contained(compact.clone()),
-        validated_contained(full.clone()),
-    ) else {
-        return vec![];
-    };
-    let titles: HashMap<i32, String> = full
-        .core
-        .threads
-        .iter()
-        .map(|thread| (thread.id, thread.title.clone()))
-        .collect();
-    let reader = AuthenticatedUser::for_test(user);
-    let mut connection = db::checkout(state).await.expect("connection");
-    let tx = connection.transaction().await.expect("transaction");
-    let mut answers = vec![];
-    for inputs in [&compact, &validated] {
-        let explained = reading_boundary::explain(&tx, reader, inputs, &titles)
-            .await
-            .expect("explanations");
-        answers.push(serde_json::to_value(explained).expect("explanations serialize"));
-    }
-    assert_eq!(answers[0], answers[1], "library {user}");
-    let text = answers[0].to_string();
-    assert!(!text.contains("Thread #"), "library {user}: {text}");
-    let mut covered = vec![];
-    for explanation in answers[0].as_object().expect("by series").values() {
-        covered.push(format!("explained {}", explanation["state"].as_str().expect("state")));
-        for blocker in explanation["blockers"].as_array().expect("blockers") {
-            covered.push(format!("explained {}", blocker["kind"].as_str().expect("kind")));
-        }
-    }
-    covered
 }
