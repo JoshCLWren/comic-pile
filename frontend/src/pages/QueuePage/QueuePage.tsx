@@ -341,7 +341,6 @@ export default function QueuePage() {
             returnFocusRef={issueSheet.returnFocusRef}
           />
         )}
-
         <DataSourceCredit className="mt-6 px-1" sources={[comicVineSource()]} />
       </div>
     </PositionMenuProvider>
