@@ -111,6 +111,12 @@ jobs:
           python-version: '3.14'
           enable-cache: true
 
+      # Production Postgres has no JIT. Compiling a long query can take 10 s (#7861).
+      - name: Match production by turning JIT off
+        run: >-
+          docker exec "${{ job.services.postgres.id }}"
+          psql -U postgres -c "ALTER DATABASE comic_pile_e2e_regression SET jit = off"
+
       - name: Enable repository pnpm version
         run: corepack enable
 
