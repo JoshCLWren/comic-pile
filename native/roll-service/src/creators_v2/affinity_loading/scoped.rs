@@ -138,65 +138,44 @@ where
     for row in connection
         .query(
             "SELECT i.id::bigint,
-                    COALESCE((
-                        SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
-                        FROM comicvine_issue_entities ie
-                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'person'
-                    ), ARRAY[]::bigint[]) AS creator_ids,
-                    COALESCE((
-                        SELECT array_agg(ce.name ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
-                        FROM comicvine_issue_entities ie
-                        JOIN comicvine_entities ce
-                          ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
-                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'person'
-                    ), ARRAY[]::text[]) AS creator_names,
-                    COALESCE((
-                        SELECT array_agg(COALESCE(ie.role, '') ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
-                        FROM comicvine_issue_entities ie
-                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'person'
-                    ), ARRAY[]::text[]) AS creator_roles,
-                    COALESCE((
-                        SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id)
-                        FROM comicvine_issue_entities ie
-                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'character'
-                    ), ARRAY[]::bigint[]) AS character_ids,
-                    COALESCE((
-                        SELECT array_agg(ce.name ORDER BY ie.comicvine_id)
-                        FROM comicvine_issue_entities ie
-                        JOIN comicvine_entities ce
-                          ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
-                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'character'
-                    ), ARRAY[]::text[]) AS character_names,
-                    COALESCE((
-                        SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id)
-                        FROM comicvine_issue_entities ie
-                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'team'
-                    ), ARRAY[]::bigint[]) AS team_ids,
-                    COALESCE((
-                        SELECT array_agg(ce.name ORDER BY ie.comicvine_id)
-                        FROM comicvine_issue_entities ie
-                        JOIN comicvine_entities ce
-                          ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
-                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'team'
-                    ), ARRAY[]::text[]) AS team_names,
-                    COALESCE((
-                        SELECT array_agg(ie.comicvine_id ORDER BY ie.comicvine_id)
-                        FROM comicvine_issue_entities ie
-                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'story_arc'
-                    ), ARRAY[]::bigint[]) AS story_arc_ids,
-                    COALESCE((
-                        SELECT array_agg(ce.name ORDER BY ie.comicvine_id)
-                        FROM comicvine_issue_entities ie
-                        JOIN comicvine_entities ce
-                          ON ce.kind = ie.kind AND ce.comicvine_id = ie.comicvine_id
-                        WHERE ie.issue_external_identity_id = e.id AND ie.kind = 'story_arc'
-                    ), ARRAY[]::text[]) AS story_arc_names,
+                    refs.creator_ids,
+                    refs.creator_names,
+                    refs.creator_roles,
+                    refs.character_ids,
+                    refs.character_names,
+                    refs.team_ids,
+                    refs.team_names,
+                    refs.story_arc_ids,
+                    refs.story_arc_names,
                     e.id = MIN(e.id) FILTER (WHERE e.entity_type = 'issue')
                         OVER (PARTITION BY i.id) AS elected_semantic_identity
              FROM issues i
              JOIN threads t ON t.id = i.thread_id
              JOIN issue_external_identity_mappings m ON m.issue_id = i.id
              JOIN external_identities e ON e.id = m.external_identity_id
+             CROSS JOIN LATERAL (
+                 SELECT COALESCE(array_agg(ie.comicvine_id ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                             FILTER (WHERE ie.kind = 'person'), ARRAY[]::bigint[]) AS creator_ids,
+                        COALESCE(array_agg(ce.name ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                             FILTER (WHERE ie.kind = 'person'), ARRAY[]::text[]) AS creator_names,
+                        COALESCE(array_agg(COALESCE(ie.role, '') ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                             FILTER (WHERE ie.kind = 'person'), ARRAY[]::text[]) AS creator_roles,
+                        COALESCE(array_agg(ie.comicvine_id ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                             FILTER (WHERE ie.kind = 'character'), ARRAY[]::bigint[]) AS character_ids,
+                        COALESCE(array_agg(ce.name ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                             FILTER (WHERE ie.kind = 'character'), ARRAY[]::text[]) AS character_names,
+                        COALESCE(array_agg(ie.comicvine_id ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                             FILTER (WHERE ie.kind = 'team'), ARRAY[]::bigint[]) AS team_ids,
+                        COALESCE(array_agg(ce.name ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                             FILTER (WHERE ie.kind = 'team'), ARRAY[]::text[]) AS team_names,
+                        COALESCE(array_agg(ie.comicvine_id ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                             FILTER (WHERE ie.kind = 'story_arc'), ARRAY[]::bigint[]) AS story_arc_ids,
+                        COALESCE(array_agg(ce.name ORDER BY ie.comicvine_id, ie.role NULLS FIRST)
+                             FILTER (WHERE ie.kind = 'story_arc'), ARRAY[]::text[]) AS story_arc_names
+                 FROM comicvine_issue_entities ie
+                 JOIN comicvine_entities ce USING (kind, comicvine_id)
+                 WHERE ie.issue_external_identity_id = e.id
+             ) refs
              WHERE t.user_id = $1 AND m.status = 'confirmed' AND e.provider = 'comicvine'
                    AND i.merged_into_issue_id IS NULL
                     AND ($2::bigint[] IS NULL OR i.id = ANY($2::bigint[]))",
