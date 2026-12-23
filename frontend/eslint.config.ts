@@ -25,7 +25,6 @@ const LEGACY_LAYOUT_CLASS_ASSERTION_FILES = [
   'src/unit/RatingView.action-panel.test.tsx',
   'src/unit/RatingView.context-presence.test.tsx',
   'src/unit/RatingView.desktop-layout.test.tsx',
-  'src/unit/RatingView.layout-contract.test.tsx',
   'src/unit/RatingView.reading-boundaries.test.tsx',
   'src/unit/ReadingContextPillar.test.tsx',
   'src/unit/RollComponents.coverage.test.tsx',
