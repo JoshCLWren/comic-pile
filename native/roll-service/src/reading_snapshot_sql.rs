@@ -24,7 +24,10 @@ pub(crate) fn inert_legacy_note(note: Option<&str>) -> bool {
 /// Raw `store_date` of the issue (aliased `i`) from its highest-confidence
 /// confirmed ComicVine exact-issue mapping (#6660), mirroring the identity
 /// precedence of `comicvine_issue`'s mapped CTE (`confidence DESC NULLS LAST,
-/// ei.id`). The value is returned unvalidated: the Rust loaders resolve the
+/// ei.id`). The value is read from the typed `comicvine_issues.store_date`
+/// column (#7578), so no hot-path query parses `external_identities.
+/// metadata_json`; that archive column keeps every write and is not queried
+/// here. The value is returned unvalidated: the Rust loaders resolve the
 /// effective date with `issue_on_sale_date::effective_on_sale_date`, so only
 /// a valid provider `store_date` day ever gates and missing/malformed values
 /// stay legacy-unknown. `cover_date` is deliberately never read. The snapshot
@@ -148,23 +151,24 @@ exclusion_rows AS (
     LIMIT {exclusions_probe}
 ),
 issue_volume_rows AS (
-    -- One confirmed-mapping scan yields both the series identity and the
-    -- metadata volume evidence, and UNION keeps set semantics with the fallbacks.
-    -- #7578: join comicvine_issues for volume_comicvine_id instead of parsing
-    -- metadata_json->>'volume_id' / metadata_json->'volume'->>'id' LATERAL.
+    -- One confirmed-mapping scan yields the series identity, and #7578
+    -- reads the volume from the typed `comicvine_issues` row instead of
+    -- parsing `metadata_json->>'volume_id'` / `->'volume'->>'id'`; the
+    -- archive stays untouched by this query. UNION keeps set semantics with
+    -- the fallbacks.
     SELECT i.id AS issue_id, ei.provider, evidence.external_id
     FROM owned_issues i
     JOIN issue_external_identity_mappings ieim
       ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
     JOIN external_identities ei ON ei.id = ieim.external_identity_id
+    LEFT JOIN comicvine_issues ci ON ci.external_identity_id = ei.id
     CROSS JOIN LATERAL (VALUES
         (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
-        -- #7578: read volume_comicvine_id from comicvine_issues via the
-        -- external_identity_id from the mapping (confirmed-only).
-        ((SELECT ci.volume_comicvine_id::text
-         FROM comicvine_issues ci
-         WHERE ci.external_identity_id = ei.id
-         LIMIT 1))
+        -- #7578: the typed volume id; NULL when the identity has no typed
+        -- issue row, which is the same "no evidence" answer as an empty
+        -- metadata_json field. The row is keyed by external identity, so the
+        -- join is at most one row per mapping.
+        (ci.volume_comicvine_id::text)
     ) evidence(external_id)
     WHERE evidence.external_id IS NOT NULL
     UNION

@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! #7577 DB-backed checks for `U1797860157__comicvine_normalize_and_backfill`:
+//! #7577/#7578 DB-backed checks for `U1797860157__comicvine_normalize_and_backfill`
+//! and `U1798042000__replay_comicvine_issues_archive`:
 //! the backfill fills the ComicVine typed tables from every stored JSON
 //! shape, a second run changes nothing, the write trigger keeps the typed
 //! rows in step with `metadata_json`, and a row that cannot map is skipped
@@ -400,6 +401,130 @@ async fn a_row_that_cannot_map_is_skipped_and_the_older_identity_keeps_its_id() 
         .as_deref(),
         Some(r#"{"name": "Newer"}"#),
         "the skipped identity keeps its JSON"
+    );
+    db.drop_database().await;
+}
+
+/// #7578: `U1798042000__replay_comicvine_issues_archive` fills the typed
+/// `comicvine_issues` row for an archive issue whose typed row is missing,
+/// using the same literal volume and issue-number precedence the normalize
+/// function uses, and leaves an existing typed row untouched.
+#[tokio::test]
+async fn the_archive_replay_fills_a_missing_typed_row_and_leaves_an_existing_one() {
+    let db = Scratch::create().await;
+    let mut client = db.client().await;
+    // Apply everything up to and including the normalize backfill, then the
+    // replay, on a database whose typed row the backfill never wrote.
+    let all = all_migrations();
+    let through: Vec<refinery::Migration> = all
+        .iter()
+        .filter(|migration| migration.version() <= 1798042000)
+        .cloned()
+        .collect();
+    let mut runner = refinery::Runner::new(&through);
+    runner.set_migration_table_name("public.refinery_schema_history");
+    runner.run_async(&mut client).await.unwrap();
+    client.batch_execute("RESET ALL").await.unwrap();
+
+    client
+        .batch_execute(
+            r#"
+            INSERT INTO external_identities
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+            VALUES
+                -- Missing typed row: top-level volume_id wins over volume.id.
+                (97578001, 'comicvine', 'issue', '4050-97578001',
+                 '{"id": 97578001, "volume_id": 5001, "volume": {"id": 9999},
+                   "issue_number": "7", "store_date": "2020-01-08"}'::json,
+                 NOW(), NOW()),
+                -- Missing typed row: no top-level volume_id, so volume.id wins,
+                -- and only the raw provider payload carries an issue number.
+                (97578002, 'comicvine', 'issue', '97578002',
+                 '{"volume": {"id": 5003},
+                   "raw_provider_payload": {"issue_number": "8"}}'::json,
+                 NOW(), NOW()),
+                -- An issue whose archive id is not a ComicVine id: skipped.
+                (97578003, 'comicvine', 'issue', 'cv-not-a-number', '{}'::json,
+                 NOW(), NOW()),
+                -- A non-ComicVine provider: never copied.
+                (97578004, 'metron', 'issue', 'm-97578004', '{}'::json,
+                 NOW(), NOW())"#,
+        )
+        .await
+        .unwrap();
+
+    let applied = migrate_to(&mut client, None).await;
+    assert!(
+        applied.contains(&1798042000),
+        "the archive replay applies after the normalize backfill"
+    );
+
+    assert_eq!(
+        issue(&client, 97578001).await.as_deref(),
+        Some("97578001 | 5001 | 7 | 2020-01-08"),
+        "the replay fills volume_id precedence and issue_number"
+    );
+    assert_eq!(
+        issue(&client, 97578002).await.as_deref(),
+        Some("97578002 | 5003 | 8"),
+        "the replay falls back to volume.id and the raw issue_number"
+    );
+    assert_eq!(
+        issue(&client, 97578003).await,
+        None,
+        "a non-numeric ComicVine id never becomes a typed row"
+    );
+    assert_eq!(
+        issue(&client, 97578004).await,
+        None,
+        "another provider is never copied"
+    );
+
+    // A typed row that exists is not rewritten: a different volume in the
+    // archive must not overwrite it.
+    client
+        .batch_execute(
+            r#"
+            INSERT INTO comicvine_issues
+                (external_identity_id, comicvine_id, volume_comicvine_id, issue_number)
+            VALUES (97578005, 97578005, 5009, '9')
+            ON CONFLICT (comicvine_id) DO NOTHING;
+            INSERT INTO external_identities
+                (id, provider, entity_type, external_id, metadata_json, created_at, updated_at)
+            VALUES (97578005, 'comicvine', 'issue', '4050-97578005',
+                    '{"id": 97578005, "volume_id": 5001, "issue_number": "1"}'::json,
+                    NOW(), NOW())"#,
+        )
+        .await
+        .unwrap();
+    let applied = migrate_to(&mut client, None).await;
+    assert_eq!(
+        applied.iter().filter(|version| **version == 1798042000).count(),
+        0,
+        "a replay that is already applied does not re-run"
+    );
+    assert_eq!(
+        text(
+            &client,
+            "SELECT volume_comicvine_id || '/' || issue_number
+             FROM comicvine_issues WHERE external_identity_id = 97578005"
+        )
+        .await
+        .as_deref(),
+        Some("5009/9"),
+        "an existing typed row is never overwritten by the replay"
+    );
+
+    // The archive itself is unchanged by the replay.
+    assert_eq!(
+        text(
+            &client,
+            "SELECT metadata_json::text FROM external_identities WHERE id = 97578001"
+        )
+        .await
+        .as_deref(),
+        Some(r#"{"id": 97578001, "volume_id": 5001, "volume": {"id": 9999}, "issue_number": "7", "store_date": "2020-01-08"}"#),
+        "the archive keeps its original JSON"
     );
     db.drop_database().await;
 }
