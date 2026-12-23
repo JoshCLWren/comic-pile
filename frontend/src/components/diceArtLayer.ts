@@ -3,13 +3,24 @@ import type { ResolvedDiceFaceArt } from './diceFaceArt'
 export { buildFaceFramesForDie } from './diceGeometry'
 import { faceFacing, getFaceBox, multiplyMatrices, planeMatrix, type FaceBox, type FaceFrame } from './diceArtProjection'
 
+/** Largest sheet a cover is laid out on: a settled d6 on the 900px hero stage. */
+const MAX_SHEET = 1024
+/** Below this Firefox, which rasterizes before it projects, shows soft art (#7087). */
+const MIN_SHEET = 160
+
 /**
- * Firefox can rasterize clipped art before applying matrix3d. A 128px basis
- * softened even large covers on the 224px-wide d10 winner (#7087). The
- * 900px hero stage also projects a settled d6 face wider than 512px.
- * Keep the box and planeMatrix denominator paired so geometry is unchanged.
+ * Side of the sheet one cover is laid out on, a little larger than its face is
+ * ever shown. Each sheet is a layer in graphics memory: twenty 1024px sheets
+ * took over 500 MB on a phone, which then closed the page (#7932). An
+ * unmeasured stage keeps the largest sheet.
  */
-const BOX_SIZE = 1024
+export function artSheetSize(stageHeight: number, sides: number): number {
+  if (!(stageHeight > 0)) return MAX_SHEET
+  // Widest a face gets, as a share of the stage, with room to spare.
+  const share = sides <= 6 ? 1.2 : sides <= 10 ? 0.8 : 0.65
+  return Math.round(Math.max(MIN_SHEET, Math.min(MAX_SHEET, stageHeight * share)))
+}
+
 /** Shrink the clip outline so a thin seam of the die body frames the art. */
 const SEAM_INSET = 0.93
 /**
@@ -54,8 +65,11 @@ export class DiceArtLayer {
   private winnerOnly = false
   private winningFace = 1
   private hidden = false
+  private sheet = MAX_SHEET
+  private readonly container: HTMLElement
 
   constructor(container: HTMLElement) {
+    this.container = container
     this.root = document.createElement('div')
     this.root.className = 'dice-art-layer'
     this.root.setAttribute('data-testid', 'dice-art-layer')
@@ -89,6 +103,8 @@ export class DiceArtLayer {
   ): Promise<void> {
     this.clear()
     this.winnerOnly = sides >= WINNER_ONLY_MIN_SIDES
+    // One size for a whole set: the box and the projection must agree.
+    this.sheet = artSheetSize(this.container.clientHeight, sides)
     const settled: Promise<void>[] = []
 
     for (const entry of art) {
@@ -96,8 +112,8 @@ export class DiceArtLayer {
       if (entry.state !== 'art' || !entry.coverUrl || !frame) continue
       const heroSrc = coverUrlForDisplay(entry.coverUrl, 'hero')
       if (heroSrc === null || !isSafeCoverUrl(heroSrc)) continue
-      const artBox = getFaceBox(frame, SEAM_INSET, BOX_SIZE)
-      const seamBox = getFaceBox(frame, 1, BOX_SIZE)
+      const artBox = getFaceBox(frame, SEAM_INSET, this.sheet)
+      const seamBox = getFaceBox(frame, 1, this.sheet)
       const seam = document.createElement('div')
       seam.dataset.dieSeam = String(entry.face)
       seam.style.cssText = [
@@ -180,9 +196,9 @@ export class DiceArtLayer {
       // A front-facing sliver is still part of the physical die; keep its art and seam
       // until the same geometric facing test that culls the mesh turns it away.
       const matrix = facing > 0
-        ? planeMatrix(clipMatrix, face.frame, face.artBox, width, height, BOX_SIZE) : null
+        ? planeMatrix(clipMatrix, face.frame, face.artBox, width, height, this.sheet) : null
       const seamMatrix = matrix
-        ? planeMatrix(clipMatrix, face.frame, face.seamBox, width, height, BOX_SIZE) : null
+        ? planeMatrix(clipMatrix, face.frame, face.seamBox, width, height, this.sheet) : null
       const style = face.image.style
       if (!matrix || !seamMatrix) {
         if (face.visible) style.visibility = 'hidden'

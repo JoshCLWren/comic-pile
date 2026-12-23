@@ -1,17 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiError'
 import { isAmbiguousNetworkFailure } from '../../hooks/ambiguousNetworkFailure'
 import { useRollThreadActions } from './useRollThreadActions'
 import { ratingThreadFromPendingSelection } from './useRollPendingSession'
 import { recoverCommittedReroll, recoverPendingRollOffer } from './rollOfferRecovery'
 import type { UseRollActionsParams } from './rollActionTypes'
+import { useUnseenLanding } from './useUnseenLanding'
 import type { DiceFaceArt, DiceLaunchContext, DiceSpinCommand } from '../../components/diceTypes'
 import { createDiceLaunchContext } from '../../components/diceThrowMotion'
-import {
-  diceSpecialFaceLabel,
-  diceSpecialFaceTargetLabel,
-} from '../../components/diceSpecialFaces'
+import { diceSpecialFaceLabel, diceSpecialFaceTargetLabel } from '../../components/diceSpecialFaces'
 import {
   getRollSettleIdentity, passedComicLabel,
   resolveCommittedRerollLanding,
@@ -418,6 +415,22 @@ export function useRollActions({
     }
   }
 
+  /** Throw the die onto an offer that is already known. */
+  function landKnownOffer(response: PendingRollSequence['response']): boolean {
+    const snapshot = snapshotRollFaces(getFaceArt(), getDieSides())
+    const sequence = resolveRollLandingSequence(snapshot, response)
+    if (!sequence?.steps.length) return false
+    rollGuardRef.current = suppressPendingAutoOpenRef.current = true
+    launchRef.current = createDiceLaunchContext(0, 0)
+    setLaunch(launchRef.current)
+    setIsRolling(true)
+    const known = { token: 0, steps: sequence.steps, stepIndex: 0, response, snapshot, passedComic: '' }
+    sequenceRef.current = known
+    commandStep(known, 0)
+    return true
+  }
+
+  useUnseenLanding({ pendingSelection, busyRef: suppressPendingAutoOpenRef, isRatingView, sides: getDieSides, land: landKnownOffer })
   function handleRoll(launchContext?: DiceLaunchContext) {
     if (isRolling || rollGuardRef.current) return
     rollGuardRef.current = true
