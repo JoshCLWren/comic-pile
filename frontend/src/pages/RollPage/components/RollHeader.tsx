@@ -114,7 +114,7 @@ export function RollHeader({
     <div className="min-w-0">
       {/* Semantic heading stays for every reader; the label is visually quiet
           on phones so the die owns the viewport (#6027/#6045). */}
-      <h1 className="sr-only text-xl font-black tracking-tighter text-glow md:not-sr-only md:text-2xl">
+      <h1 className="cover-wall-backing w-fit px-1 sr-only text-xl font-black tracking-tighter text-glow md:not-sr-only md:text-2xl">
         Roll
       </h1>
     </div>
@@ -192,36 +192,40 @@ export function RollHeader({
             {/* One More Roll actions menu at every width (#6939): the three idle
                 secondary actions each open their existing dialog, so opening
                 the menu or cancelling a dialog never mutates anything. */}
-            <OverflowMenu
-              label="More Roll actions"
-              triggerTestId="roll-header-overflow"
-              items={[
-                {
-                  key: 'reset-dice',
-                  label: 'Reset Dice',
-                  ariaLabel: 'Reset Dice',
-                  disabled: setDiePending,
-                  onSelect: onOpenDieModal,
-                },
-                {
-                  key: 'pick-manually',
-                  label: 'Pick manually',
-                  ariaLabel: 'Pick manually',
-                  description: 'Choose a specific series to read directly.',
-                  onSelect: onOpenOverride,
-                },
-                ...(onShuffle
-                  ? [{
-                      key: 'shuffle-queue',
-                      label: 'Shuffle queue',
-                      ariaLabel: 'Shuffle queue',
-                      description: 'Randomizes your complete active queue.',
-                      disabled: shufflePending || pool.length < 2,
-                      onSelect: onShuffle,
-                    }]
-                  : []),
-              ]}
-            />
+            {/* The trigger glyph is drawn on the wall, so it keeps a shared
+                backing; the menu surface itself is an opaque overlay. */}
+            <span className="cover-wall-backing inline-flex rounded-lg">
+              <OverflowMenu
+                label="More Roll actions"
+                triggerTestId="roll-header-overflow"
+                items={[
+                  {
+                    key: 'reset-dice',
+                    label: 'Reset Dice',
+                    ariaLabel: 'Reset Dice',
+                    disabled: setDiePending,
+                    onSelect: onOpenDieModal,
+                  },
+                  {
+                    key: 'pick-manually',
+                    label: 'Pick manually',
+                    ariaLabel: 'Pick manually',
+                    description: 'Choose a specific series to read directly.',
+                    onSelect: onOpenOverride,
+                  },
+                  ...(onShuffle
+                    ? [{
+                        key: 'shuffle-queue',
+                        label: 'Shuffle queue',
+                        ariaLabel: 'Shuffle queue',
+                        description: 'Randomizes your complete active queue.',
+                        disabled: shufflePending || pool.length < 2,
+                        onSelect: onShuffle,
+                      }]
+                    : []),
+                ]}
+              />
+            </span>
           </div>
         </div>
       )}
