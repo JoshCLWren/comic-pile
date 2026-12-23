@@ -7,7 +7,132 @@
 
 use crate::{db, ApiError, AppState};
 use serde_json::Value;
-use tokio_postgres::GenericClient;
+
+/// Abstracts the small set of database operations this store needs so it works
+/// with both a checked-out pool connection and a transaction.
+pub trait RollPredrawClient {
+    async fn predraw_execute(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<u64, ApiError>;
+
+    async fn predraw_query_opt(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Option<tokio_postgres::Row>, ApiError>;
+
+    async fn predraw_query(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Vec<tokio_postgres::Row>, ApiError>;
+}
+
+impl RollPredrawClient for deadpool_postgres::Object {
+    async fn predraw_execute(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<u64, ApiError> {
+        self.execute(sql, params).await.map_err(db::query_error)
+    }
+
+    async fn predraw_query_opt(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Option<tokio_postgres::Row>, ApiError> {
+        self.query_opt(sql, params).await.map_err(db::query_error)
+    }
+
+    async fn predraw_query(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
+        self.query(sql, params).await.map_err(db::query_error)
+    }
+}
+
+impl RollPredrawClient for tokio_postgres::Client {
+    async fn predraw_execute(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<u64, ApiError> {
+        self.execute(sql, params).await.map_err(db::query_error)
+    }
+
+    async fn predraw_query_opt(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Option<tokio_postgres::Row>, ApiError> {
+        self.query_opt(sql, params).await.map_err(db::query_error)
+    }
+
+    async fn predraw_query(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
+        self.query(sql, params).await.map_err(db::query_error)
+    }
+}
+
+impl<'a> RollPredrawClient for tokio_postgres::Transaction<'a> {
+    async fn predraw_execute(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<u64, ApiError> {
+        self.execute(sql, params).await.map_err(db::query_error)
+    }
+
+    async fn predraw_query_opt(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Option<tokio_postgres::Row>, ApiError> {
+        self.query_opt(sql, params).await.map_err(db::query_error)
+    }
+
+    async fn predraw_query(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
+        self.query(sql, params).await.map_err(db::query_error)
+    }
+}
+
+impl<T: RollPredrawClient + ?Sized> RollPredrawClient for &T {
+    async fn predraw_execute(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<u64, ApiError> {
+        (*self).predraw_execute(sql, params).await
+    }
+
+    async fn predraw_query_opt(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Option<tokio_postgres::Row>, ApiError> {
+        (*self).predraw_query_opt(sql, params).await
+    }
+
+    async fn predraw_query(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::types::ToSql + Sync)],
+    ) -> Result<Vec<tokio_postgres::Row>, ApiError> {
+        (*self).predraw_query(sql, params).await
+    }
+}
 
 /// One stored pre-drawn next roll for a single (reader, branch) pair.
 #[derive(Debug, Clone, PartialEq)]
