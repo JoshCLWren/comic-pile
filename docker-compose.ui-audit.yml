@@ -1,6 +1,8 @@
 services:
   postgres-test:
     image: postgres:16-alpine
+    # Production Postgres has no JIT. Compiling a long query can take 10 s (#7861).
+    command: ["postgres", "-c", "jit=off"]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
