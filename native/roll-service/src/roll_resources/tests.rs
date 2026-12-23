@@ -14,6 +14,7 @@ mod etag_revalidation;
 
 /// #7501: the cheap pool version answers 304 and every writer rotates it.
 mod pool_version_http;
+mod library_version_http;
 
 /// Owner-scoping and cross-reader isolation for the two Roll resources.
 mod reader_scope_tests;

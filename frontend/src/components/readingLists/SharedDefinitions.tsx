@@ -20,9 +20,8 @@ const primaryLink = 'inline-flex min-h-11 shrink-0 items-center justify-center r
  *
  * The catalog read is reader-initiated: browsing a page must not issue the
  * shared-definitions request on cold load (#4503 route request budgets). An
- * embedded Discover panel starts collapsed (#7355 / A2) and opens on request;
- * elsewhere a discovery query opens it and `embedded` only chooses the wrapper
- * chrome.
+ * embedded Discover view is mounted only when the reader chooses Shared
+ * orders. The legacy standalone CBL Sources panel remains reader-initiated.
  */
 export function SharedDefinitions({ discoveryQuery, position, sources = [], includeMine = false, embedded = false, onIncludeMine }: {
   discoveryQuery?: string
@@ -33,7 +32,8 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
   /** Reveal the caller's followed and authored orders from an empty result. */
   onIncludeMine?: () => void
 }) {
-  const [open, setOpen] = useState(!embedded && discoveryQuery !== undefined)
+  const [panelOpen, setOpen] = useState(!embedded && discoveryQuery !== undefined)
+  const open = embedded || panelOpen
   const [previewItem, setPreviewItem] = useState<DefinitionSummary | null>(null)
   const [addedLists, setAddedLists] = useState<Record<number, number>>({})
   const catalog = useCatalog(open, discoveryQuery, includeMine)
@@ -89,11 +89,11 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className={embedded ? 'text-base font-bold' : 'font-bold'}>Shared Reading Lists</h2>
-        <button className={action} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        {!embedded && <button className={action} type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           {open ? 'Hide shared lists' : 'Show shared lists'}
-        </button>
+        </button>}
       </div>
-      <p className="text-sm text-[var(--theme-text-muted)]">Preview a shared order before adding it to your Reading Lists. Manage or remove a list from its own page.</p>
+      {!embedded && <p className="text-sm text-[var(--theme-text-muted)]">Preview a shared order before adding it to your Reading Lists. Manage or remove a list from its own page.</p>}
       {open && catalog.isPending && <p role="status" className="text-sm text-[var(--theme-text-muted)]">Loading shared lists…</p>}
       {open && catalog.isError && <button className={action} onClick={() => void catalog.refetch()}>Retry shared lists</button>}
       {open && catalog.isSuccess && !items.length && (
