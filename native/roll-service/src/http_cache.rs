@@ -93,7 +93,11 @@ pub async fn apply(
     let request_headers = request.headers().clone();
     let (request, validator) = match library_version::prepare(state, request).await {
         Ok(prepared) => prepared,
-        Err(error) => return axum::response::IntoResponse::into_response(error),
+        Err(error) => {
+            let mut response = axum::response::IntoResponse::into_response(error);
+            no_store(response.headers_mut());
+            return response;
+        }
     };
     if let Some(validator) = &validator {
         if matches_validator(&request_headers, validator) {

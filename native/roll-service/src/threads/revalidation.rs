@@ -2,8 +2,8 @@
 //! reader. Keep cursor validation alongside the collection's own decoders.
 use super::*;
 
-pub(crate) fn validate(raw_query: Option<&str>) -> Result<bool, ApiError> {
-    let query: ThreadListQuery = serde_urlencoded::from_str(raw_query.unwrap_or(""))
+pub(crate) fn validate(uri: &axum::http::Uri) -> Result<bool, ApiError> {
+    let Query(query) = Query::<ThreadListQuery>::try_from_uri(uri)
         .map_err(|_| unprocessable("Invalid query parameters"))?;
     if query.collection_id.is_some() {
         return Err(unprocessable("collection_id is retired"));
@@ -30,11 +30,6 @@ pub(crate) fn validate(raw_query: Option<&str>) -> Result<bool, ApiError> {
                 query.days.unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
             )?;
             if let Some(cursor) = cursor { decode_stale_cursor(cursor, sort, &search, days)?; }
-            return Ok(false);
-        }
-        "excluded" => {
-            // The exclusion helper owns its own cursor format. Until its
-            // decoder is shared, retain full validation and body revalidation.
             return Ok(false);
         }
         _ => {

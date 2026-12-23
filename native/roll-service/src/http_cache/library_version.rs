@@ -20,7 +20,7 @@ pub(super) async fn prepare(
     }
     match request.uri().path() {
         "/api/v2/threads" => {
-            if !crate::threads::revalidation::validate(request.uri().query())? {
+            if !crate::threads::revalidation::validate(request.uri())? {
                 // Stale collection membership changes at a rolling time cutoff,
                 // not just on writes or release-day transitions. Preserve the
                 // body validator rather than incorrectly caching that cutoff.
