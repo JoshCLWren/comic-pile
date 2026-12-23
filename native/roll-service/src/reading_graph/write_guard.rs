@@ -66,17 +66,6 @@ pub(crate) fn reject_new_cycles(
     Ok(())
 }
 
-/// Reject new cycles, then store the blocked flags the saved order leads to.
-pub(crate) async fn accept_transition(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-    before: &ValidatedReadingInputs,
-    after: &ValidatedReadingInputs,
-) -> Result<(), ApiError> {
-    reject_new_cycles(before, after)?;
-    crate::issue_service::refresh_blocked_from(tx, user.id(), after).await
-}
-
 /// The owner's list, entries and overlaps are one snapshot object. Cascading
 /// list deletion removes those and non-executing provenance/link records;
 /// it does not change Issues, dependencies, exclusions or any other list.
@@ -90,7 +79,6 @@ pub(crate) async fn delete_list(
         return Ok(0);
     }
     let needs_persisted_snapshot = !before.unresolved.is_empty();
-    let mut remaining = None;
     if !needs_persisted_snapshot {
         let mut projected = before.clone();
         projected.lists.retain(|list| list.list_id != list_id);
@@ -98,7 +86,6 @@ pub(crate) async fn delete_list(
         if after.graph_problem().is_some() {
             reject_new_cycles(&option_inputs::validated_contained(before.clone())?, &after)?;
         }
-        remaining = Some(after);
     }
     let count = tx
         .execute(
@@ -116,10 +103,6 @@ pub(crate) async fn delete_list(
                 "Could not verify that removing this order would leave the reading graph safe. Nothing was changed.".into(),
             ));
         }
-        remaining = Some(after);
-    }
-    if let Some(remaining) = remaining.filter(|_| count != 0) {
-        crate::issue_service::refresh_blocked_from(tx, user.id(), &remaining).await?;
     }
     Ok(count)
 }
@@ -149,7 +132,6 @@ pub(crate) async fn before_issue_identity_change(
 
 /// Check the owner's actual uncommitted projection after a mapping/import.
 /// Existing unrelated cycles may remain; an unknown change must fail closed.
-/// The accepted projection also refreshes the stored blocked flags.
 pub(crate) async fn validate_transition(
     tx: &Transaction<'_>,
     user: AuthenticatedUser,
@@ -157,8 +139,8 @@ pub(crate) async fn validate_transition(
 ) -> Result<(), ApiError> {
     let Some(before) = before else { return Ok(()) };
     let after = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
-    if after.graph_problem().is_some() {
-        reject_new_cycles(&option_inputs::validated_contained(before)?, &after)?;
+    if after.graph_problem().is_none() {
+        return Ok(());
     }
-    crate::issue_service::refresh_blocked_from(tx, user.id(), &after).await
+    reject_new_cycles(&option_inputs::validated_contained(before)?, &after)
 }
