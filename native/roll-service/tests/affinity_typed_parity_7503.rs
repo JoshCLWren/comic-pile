@@ -100,12 +100,18 @@ async fn typed_entity_path_matches_legacy_metadata_prediction_on_a_fixed_fixture
     conn.execute(
         "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, \
          total_issues) \
-         VALUES (9401, 9201, 'Typed Series', 0, 1, 'active', 6), \
-                (9402, 9202, 'Legacy Series', 0, 1, 'active', 6)",
+         VALUES (9401, 9201, 'Typed Series', 0, 1, 'active', 5), \
+                (9404, 9201, 'Typed Series Dup', 0, 2, 'active', 1), \
+                (9402, 9202, 'Legacy Series', 0, 3, 'active', 5), \
+                (9405, 9202, 'Legacy Series Dup', 0, 4, 'active', 1)",
         &[],
     )
     .await
     .expect("seed threads");
+    // The target's suppressed duplicate copy lives in its own "Dup" series,
+    // mirroring the existing loader fixture (issue numbers are unique per
+    // thread; the shared ComicVine identity, not the thread, makes them one
+    // logical issue).
     conn.execute(
         "INSERT INTO issues (id, thread_id, issue_number, status, created_at, position) VALUES \
             (9028, 9401, '1', 'read', NOW(), 1), \
@@ -113,13 +119,13 @@ async fn typed_entity_path_matches_legacy_metadata_prediction_on_a_fixed_fixture
             (9030, 9401, '3', 'read', NOW(), 3), \
             (9031, 9401, '4', 'read', NOW(), 4), \
             (9032, 9401, '5', 'unread', NOW(), 5), \
-            (9033, 9401, '5', 'unread', NOW(), 6), \
+            (9033, 9404, '1', 'unread', NOW(), 1), \
             (9128, 9402, '1', 'read', NOW(), 1), \
             (9129, 9402, '2', 'read', NOW(), 2), \
             (9130, 9402, '3', 'read', NOW(), 3), \
             (9131, 9402, '4', 'read', NOW(), 4), \
             (9132, 9402, '5', 'unread', NOW(), 5), \
-            (9133, 9402, '5', 'unread', NOW(), 6)",
+            (9133, 9405, '1', 'unread', NOW(), 1)",
         &[],
     )
     .await
