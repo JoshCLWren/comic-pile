@@ -231,7 +231,7 @@ behaviors:
   # Spatial Roll throw on the real renderer (#7364).
   - id: ROLL-028
     area: roll
-    behavior: "The authoritative 500 ms Roll throw moves the physical die laterally, vertically and in depth on the real renderer: projected geometry and cover artwork track the same transformed mesh throughout the throw, stay within the stage bounds without shifting the stage or canvas, settle on the exact commanded comic or special-symbol face at the original resting size, and resize, denomination rebuild and repeated throws leave no residual offset"
+    behavior: "The Roll throw drops the physical die onto the leaning comic wall on the real renderer: projected geometry and cover artwork track the same transformed mesh through the tilting camera, stay within the stage bounds, and the die is left where it stops with the exact commanded comic or special-symbol face showing; resize, denomination rebuild and repeated throws still end on their face"
     priority: P1
     status: covered
     specs: ["issue-7364-throw-spatial.spec.ts"]
@@ -240,11 +240,11 @@ behaviors:
   # Readable strike and rebound on the real renderer (#7414).
   - id: ROLL-029
     area: roll
-    behavior: "The Roll throw reads as a physical bounce on the real renderer: the rendered die leaves its rest point, strikes below it with a visible contact shadow, lifts clear of the strike, then settles at rest on the commanded face, in that order on a 16 ms frame clock, for d2, d6 and d20"
+    behavior: "The Roll throw reads as a real rolled die: it falls to the table, comes back up off it with its shadow on the wall, and stays where it stops with the commanded face showing"
     priority: P1
     status: covered
-    specs: ["issue-7414-throw-bounce.spec.ts"]
-    mobile: "At the 390x844 phone stage size the pixel silhouette shows the strike and the rebound, stays inside the stage on every frame and returns to its resting position."
+    specs: ["issue-7364-throw-spatial.spec.ts"]
+    mobile: "At the 390x844 phone stage size the die shows the same fall and bounce, stays inside the stage and is left where it stops."
 
   # Make the existing reroll action disclose its snooze before it runs (#7493).
   - id: ROLL-035

@@ -123,7 +123,8 @@ Additionally, the surviving id-list columns are
 `roll_tag_filters.exclude_tag_ids` (#7595, #7596, #7597), plus the undo-ledger
 payload `issue_duplicate_reconciliations.duplicate_issue_ids` (open decision).
 `threads.blocked_by_issue_ids` / `blocked_by_thread_ids` named in the epic are
-not present in the live DDL; they were already retired.
+still present in production as unused leftovers from the Python app; migration
+`U1797968542__drop_unused_thread_blocked_columns.sql` (#7594) drops them.
 
 **Enforcement.** #7592: every `*_id`/`*_ids` column (integer, bigint, array,
 JSON) fails without an FK constraint, an `external-id` comment, or a
@@ -377,8 +378,8 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 
 | # | Column | Type | Verdict | Evidence / owner |
 | --- | --- | --- | --- | --- |
-| 1 | `catalog_commit_receipts.response_json` | json | Payload | Normalized into `catalog_commit_receipt_*` (#7648); dual-written until the drop issue |
-| 2 | `cbl_adoption_receipts.response_json` | jsonb | Payload | Normalized into `cbl_adoption_receipt_*` (#7648); dual-written until the drop issue |
+| 1 | `catalog_commit_receipts.response_json` | json | Payload | Normalized into `catalog_commit_receipt_series`, `catalog_commit_receipt_issues`, `catalog_commit_receipt_covers` and `catalog_commit_receipt_refused_rows` (#7648, #7674); reads come from the typed rows and JSON stays as the dual-written rollback copy until drop issue #7661 |
+| 2 | `cbl_adoption_receipts.response_json` | jsonb | Payload | Normalized into `cbl_adoption_receipt_positions` and `cbl_adoption_receipt_overlap_decisions` (#7648, #7674); replay rebuilds from those rows plus the live list and JSON stays as the dual-written rollback copy until drop issue #7661 |
 | 3 | `custom_cbl_entries.checkpoint_target_issue_ids` | json | **Violation** | Issue-id list unnested in SQL (`V13:50`); parsed to gate entries (`reading_list_replacement.rs:214`) - #7596 |
 | 4 | `custom_cbl_replacement_snapshots.after_state_json` | jsonb | Payload | Write-once snapshot |
 | 5 | `custom_cbl_replacement_snapshots.before_state_json` | jsonb | Payload | Write-once snapshot |
@@ -404,7 +405,7 @@ Exemptions are pending; #7592 marks every row `legacy:` until fixed or approved.
 | 25 | `issue_external_identity_mappings.evidence_json` | json | Payload | Written as evidence (`release_sync.rs:407`), no key predicate |
 | 26 | `reader_history_records.row_data` | jsonb | Payload | Archive copy of a row, read whole by the history view |
 | 27 | `reading_abandonment_operations.preview` | json | Payload | Normalized into `reading_abandonment_preview_*` (#7652); dual-written until #7662 |
-| 28 | `recommendation_contexts.candidate_factors` | json | Payload | No relational reader found |
+| 28 | `recommendation_contexts.candidate_factors` | json | Payload | Normalized into `recommendation_candidates` / `recommendation_candidate_factors` (#7646, #7670); no current Rust reader or writer; JSON rollback copy stays until drop issue #7660 |
 | 29 | `release_sync_runs.failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 30 | `release_sync_runs.user_failures` | jsonb | Payload | Run report; normalized into `release_sync_run_failures` (#7655), dual-written until #7662 |
 | 31 | `releases.provenance_json` | json | Payload | Validated in Rust as a release-note object (`releases.rs:601-686`); dual-written beside the typed `release_provenance` tables (#7645) until the drop issue (#7656-7662) |
