@@ -68,7 +68,7 @@ export function hasAmbientWallSpace(width: number, height: number): boolean {
  * calibrated separately because its thickness and edge-on tour differ.
  */
 const HERO_FOV: Record<ProductionDie, number> = {
-  2: 18.8, 4: 16.8, 6: 17.9, 8: 19.3, 10: 19.2, 12: 20, 20: 19.3,
+  2: 18.8, 4: 21.5, 6: 17.9, 8: 19.3, 10: 19.2, 12: 20, 20: 19.3,
 }
 
 export function resolveHeroFov(value: number): number {
