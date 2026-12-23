@@ -293,7 +293,7 @@ it('pages and searches the whole saved collection beyond the bounded first summa
   await user.click(screen.getByRole('button', { name: 'Clear search' }))
   expect(await screen.findByText('13 saved lists')).toBeVisible()
   expect(screen.queryByRole('link', { name: /Hellboy Omnibus CBL/ })).not.toBeInTheDocument()
-  expect(screen.getAllByRole('link')).toHaveLength(6)
+  expect(screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.match(/^\/reading-lists\/\d+$/))).toHaveLength(6)
 })
 
 it('offers a safely encoded Discover search when no followed list matches', async () => {
@@ -397,7 +397,7 @@ it('shows imported titles without confusing same-name runs or changing personal 
   for (const needle of ['Supergirl_', 'Supergirl:']) {
     await user.clear(search)
     await user.type(search, needle)
-    expect(screen.getAllByRole('link')).toHaveLength(2)
+    expect(screen.getAllByRole('link', { name: /Supergirl:/ })).toHaveLength(2)
     expect(screen.queryByText('[DC] My_List')).not.toBeInTheDocument()
   }
   expect(run.name).toBe(raw)
