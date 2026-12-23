@@ -142,6 +142,16 @@ export function createComicTextureAtlas(
     paintFaceText(ctx, frame, String(i), tileSize * fontScale, renderConfig, canvas.width, canvas.height)
   }
 
+  /**
+   * Leave only the dark border material under a loaded cover. It frames the
+   * art on the die itself, so no face needs a border layer of its own (#7932).
+   */
+  function coverFace(faceNumber: number): void {
+    ctx!.fillStyle = seamColor
+    ctx!.fillRect(((faceNumber - 1) % cols) * tileSize, Math.floor((faceNumber - 1) / cols) * tileSize, tileSize, tileSize)
+    texture.needsUpdate = true
+  }
+
   // Avoid mipmap/tile bleeding artifacts on tiny dice faces (mobile rating view).
   texture.generateMipmaps = false;
   texture.minFilter = THREE.LinearFilter;
@@ -152,6 +162,7 @@ export function createComicTextureAtlas(
   return {
     ...surface,
     texture,
+    coverFace,
     cols,
     rows,
     uvInset,
