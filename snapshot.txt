@@ -1,9 +1,9 @@
-utc: 2026-12-23T10:06:57Z
-uptime: 597.67s load: 0.26 0.44 0.31
+utc: 2026-12-23T10:07:14Z
+uptime: 614.35s load: 0.20 0.41 0.30
 processes: 174
 --- memory (MiB)
                total        used        free      shared  buff/cache   available
-Mem:           15983         984       11109          52        4279       14998
+Mem:           15983         980       11114          52        4279       15002
 Swap:           3071           0        3071
 --- disk
 Filesystem      Size  Used Avail Use% Mounted on
@@ -11,12 +11,12 @@ Filesystem      Size  Used Avail Use% Mounted on
 /dev/root       145G   61G   84G  42% /
 --- top rss (KiB, name only)
 165984 Runner.Worker
-117868 provjobd3864319
-112236 Runner.Listener
+116876 provjobd3864319
+112304 Runner.Listener
 82128 dockerd
 56472 php-fpm8.5
-46060 containerd
-44192 ExtHandler
+46092 containerd
+44256 ExtHandler
 36772 Daemon
 29848 networkd-dispat
 21484 php-fpm8.5
@@ -26,9 +26,9 @@ Filesystem      Size  Used Avail Use% Mounted on
 17200 systemd
 15000 udisksd
 --- top cpu (name only)
- 2.7 provjobd3864319
- 2.4 Runner.Worker
- 1.8 hv_kvp_daemon
+ 2.6 provjobd3864319
+ 2.3 Runner.Worker
+ 1.7 hv_kvp_daemon
  0.8 hosted-compute-
  0.5 systemd
  0.3 Runner.Listener
@@ -36,5 +36,4 @@ Filesystem      Size  Used Avail Use% Mounted on
  0.2 pr/ttyS0
 --- kernel oom/kill
 --- shutdown/session signals
-2026-12-23T09:57:12+00:00 runnervmee2he hosted-compute-agent[2054]: {"level":"INFO","ts":1798019832.9443157,"logger":"hosted-compute-agent","msg":"Reading metadata to detect shutdown tag..."}
 2026-12-23T09:57:13+00:00 runnervmee2he python3[1435]: 2026-12-23T09:57:13.078570Z INFO MonitorHandler ExtHandler KernelSoftLockup: Boot ID changed (saved=e8931977-d5ed-4329-9ca2-a56cb39e1597, current=d7819d8e-d48a-4adf-85b4-7d107dfcfefb). Resetting timestamp watermark due to reboot.
