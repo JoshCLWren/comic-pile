@@ -193,31 +193,27 @@ fn manual_creator_id(name: &str) -> i64 {
     MANUAL_CREATOR_ID_BASE + acc as i64
 }
 
-fn extract_manual_creator_credits(manual_credits: &Value) -> Vec<CreatorCredit> {
-    let arr = match manual_credits.as_array() {
-        Some(a) => a,
-        None => return vec![],
-    };
+/// Rebuild creator credits from one thread's position-ordered
+/// `thread_manual_credits` rows. Consecutive rows with the same name form one
+/// credit; a `NULL` role is a credit with no role.
+fn extract_manual_creator_credits(rows: &[(String, Option<String>)]) -> Vec<CreatorCredit> {
     let mut credits = Vec::new();
     let mut seen: HashSet<(i64, Vec<String>)> = HashSet::new();
-    for item in arr {
-        let obj = match item.as_object() {
-            Some(o) => o,
-            None => continue,
-        };
-        let name = match obj.get("name").and_then(|v| v.as_str()) {
-            Some(n) if !n.trim().is_empty() => n,
-            _ => continue,
-        };
+    let mut index = 0;
+    while index < rows.len() {
+        let raw_name = rows[index].0.as_str();
+        let mut roles_raw: Vec<String> = Vec::new();
+        while index < rows.len() && rows[index].0 == raw_name {
+            if let Some(role) = &rows[index].1 {
+                roles_raw.push(role.clone());
+            }
+            index += 1;
+        }
+        let name = raw_name.trim();
+        if name.is_empty() {
+            continue;
+        }
         let normalized_name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-        let roles_raw: Vec<String> = match obj.get("roles") {
-            Some(Value::Array(a)) => a
-                .iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                .collect(),
-            Some(Value::String(s)) => s.split(',').map(|s| s.to_string()).collect(),
-            _ => vec![],
-        };
         let mut role_set: BTreeSet<String> = BTreeSet::new();
         for r in roles_raw {
             if let Some(nr) = normalize_manual_role(&r) {
@@ -374,26 +370,26 @@ async fn load_full_inputs(state: &AppState, user_id: i32) -> Result<SummaryInput
         issue_thread_ids.insert(id, thread_id);
         thread_ids.insert(thread_id);
     }
-    // 2. thread titles and manual credits
-    let mut thread_manual: HashMap<i32, Value> = HashMap::new();
+    // 2. manual creator credits from the typed table (dual-written from
+    //    threads.manual_creator_credits)
+    let mut thread_manual: HashMap<i32, Vec<(String, Option<String>)>> = HashMap::new();
     if !thread_ids.is_empty() {
         let rows = conn
             .query(
-                "SELECT id, title, manual_creator_credits::text FROM threads WHERE user_id = $1",
+                "SELECT mc.thread_id, mc.name, mc.role
+                 FROM public.thread_manual_credits mc
+                 JOIN public.threads t ON t.id = mc.thread_id
+                 WHERE t.user_id = $1
+                 ORDER BY mc.thread_id, mc.\"position\"",
                 &[&user_id],
             )
             .await
             .map_err(query_error)?;
         for row in &rows {
-            let tid: i32 = row.get(0);
-            let mc: Option<String> = row.try_get(2).map_err(query_error)?;
-            if let Some(text) = mc {
-                if let Ok(v) = serde_json::from_str::<Value>(&text) {
-                    if !v.is_null() {
-                        thread_manual.insert(tid, v);
-                    }
-                }
-            }
+            thread_manual
+                .entry(row.get(0))
+                .or_default()
+                .push((row.get(1), row.get(2)));
         }
     }
     // 3. confirmed ComicVine creator credits (projected)
