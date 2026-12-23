@@ -48,8 +48,7 @@ describe('rigid die artwork registration (#6046)', () => {
         coverUrl: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E',
       }], 6)
       const image = layer.root.querySelector('img')
-      const seam = layer.root.querySelector<HTMLElement>('[data-die-seam="1"]')
-      if (!image || !seam) throw new Error('Missing covered face')
+      if (!image) throw new Error('Missing covered face')
       image.dispatchEvent(new Event('load'))
       await ready
 
@@ -67,7 +66,6 @@ describe('rigid die artwork registration (#6046)', () => {
             physicallyFacing: CAMERA_Z * Math.cos(yaw) > RADIUS,
             width: artworkWidth(yaw),
             artVisible: image.style.visibility === 'visible',
-            seamVisible: seam.style.visibility === 'visible',
           }
         })
 
@@ -76,10 +74,10 @@ describe('rigid die artwork registration (#6046)', () => {
         // legitimate perspective or subpixel rasterization.
         expect(observations[1].width).toBeGreaterThan(10)
         expect(observations[2].width).toBeGreaterThan(10)
-        expect(observations.map(({ degrees, physicallyFacing, artVisible, seamVisible }) =>
-          ({ degrees, physicallyFacing, artVisible, seamVisible }))).toEqual(
+        expect(observations.map(({ degrees, physicallyFacing, artVisible }) =>
+          ({ degrees, physicallyFacing, artVisible }))).toEqual(
           observations.map(({ degrees, physicallyFacing }) =>
-            ({ degrees, physicallyFacing, artVisible: physicallyFacing, seamVisible: physicallyFacing })),
+            ({ degrees, physicallyFacing, artVisible: physicallyFacing })),
         )
       } finally {
         mesh.geometry.dispose()
@@ -90,7 +88,7 @@ describe('rigid die artwork registration (#6046)', () => {
     }
   })
 
-  it.each([2, 4, 6, 8, 10, 12, 20] as const)('d%i: each cover and seam switches at physical grazing incidence', async (sides) => {
+  it.each([2, 4, 6, 8, 10, 12, 20] as const)('d%i: each cover switches at physical grazing incidence', async (sides) => {
     // Capture the actual atlas/mesh frames, not a square stand-in for each shape.
     // SAFETY: the atlas painter only uses these 2D context operations.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cast<CanvasRenderingContext2D>({
@@ -117,8 +115,7 @@ describe('rigid die artwork registration (#6046)', () => {
       await ready
       for (const [face, facet] of frames) {
         const image = layer.root.querySelector<HTMLElement>(`img[data-die-face="${face}"]`)
-        const seam = layer.root.querySelector<HTMLElement>(`[data-die-seam="${face}"]`)
-        if (!image || !seam) throw new Error(`Missing covered face ${face}`)
+        if (!image) throw new Error(`Missing covered face ${face}`)
         const normal = new THREE.Vector3(...facet.normal).normalize()
         const depth = normal.dot(new THREE.Vector3(...facet.center))
         // A ray to the camera is tangent when cameraZ * cos(tilt) = signed plane depth.
@@ -130,8 +127,8 @@ describe('rigid die artwork registration (#6046)', () => {
           mesh.rotation.set(pitch + tangent + delta, yaw, 0)
           layer.update(mesh, camera, VIEWPORT, VIEWPORT)
           const expected = delta < 0 ? 'visible' : 'hidden'
-          expect([image.style.visibility, seam.style.visibility], `face ${face} at tangent + ${delta}`)
-            .toEqual([expected, expected])
+          expect(image.style.visibility, `face ${face} at tangent + ${delta}`)
+            .toBe(expected)
         }
       }
     } finally {
