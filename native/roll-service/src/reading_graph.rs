@@ -966,10 +966,8 @@ pub async fn repair(
                 "Constraint not found".to_string(),
             ));
         }
-        // The reader lock taken before the snapshot keeps every other graph
-        // writer out, and `after` drops exactly the rows just deleted, so it
-        // is the stored graph. Loading it again would only repeat the read.
-        crate::issue_service::refresh_blocked_from(&tx, user.id(), &after).await?;
+        let stored = option_inputs::load_validated_contained_in_transaction(&tx, user).await?;
+        write_guard::accept_transition(&tx, user, &validated, &stored).await?;
         record_repair_receipt(&tx, user.id(), &action).await?;
         tx.commit().await.map_err(db::query_error)?;
         tracing::info!(
@@ -981,6 +979,10 @@ pub async fn repair(
     }
 
     if request.confirm {
+        // Re-read after commit so the response is the persisted graph, not the
+        // pre-transaction snapshot with an in-memory deletion applied.
+        let fresh = option_inputs::load_option_diagnostics(&state, user).await?;
+        let after = option_inputs::validated_contained(fresh)?;
         let status_after = ReadingGraphStatus::of(after.inputs(), Some(&after)).as_str();
         tracing::info!(
             user_id = user.id(),
