@@ -35,7 +35,8 @@ use crate::{
 };
 use axum::{
     extract::{rejection::QueryRejection, Query, State},
-    http::{header, HeaderMap, HeaderValue},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
     Json,
 };
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,7 @@ use std::{
 };
 use utoipa::{IntoParams, ToSchema};
 
+mod cache;
 mod covers;
 mod day;
 mod fallback;
@@ -333,17 +335,25 @@ pub async fn get_showcase(
     claims: crate::auth::VerifiedAccessClaims,
     headers: HeaderMap,
     query: Result<Query<CreatorShowcaseQuery>, QueryRejection>,
-) -> Result<(HeaderMap, Json<CreatorShowcaseResponse>), ApiError> {
+) -> Result<Response, ApiError> {
     let Query(query) = query.map_err(|_| super::validation_failed())?;
     let user_id = super::resolve_user_id(&state, &claims).await?;
     let timezone = reader_timezone(&headers)?;
-    let (local_date, seconds_to_midnight) = local_day_clock(&state, &timezone).await?;
+    let (local_date, seconds_to_midnight, version) =
+        local_day_clock(&state, &timezone, user_id).await?;
     // Without an explicit seed or token the exhibition is the reader's day,
     // not a fresh random order: same user + local date repeats the sequence
     // across requests and reloads (#7517).
     let cursor = order::resolve(query.seed, query.page_token.as_deref(), || {
         order::daily_seed(user_id, &local_date)
     })?;
+    let etag = cache::validator(user_id, &timezone, &local_date, cursor, version);
+    let response_headers = cache::headers(&etag, seconds_to_midnight)?;
+    if crate::http_cache::matches_validator(&headers, &etag) {
+        return Ok((StatusCode::NOT_MODIFIED, response_headers).into_response());
+    }
+    #[cfg(test)]
+    cache::FULL_LOADS.with(|count| count.set(count.get() + 1));
     let library = super::load_library(&state, user_id, super::LibraryScope::Full, false).await?;
     let mut pools = build_pools(&library);
     order::order_pool_issues(&mut pools, &library.ratings, cursor.seed);
@@ -450,14 +460,6 @@ pub async fn get_showcase(
             offset: next_offset,
         })
     });
-    // Private browser freshness through the reader's next local midnight;
-    // the shared ETag/304 boundary in `http_cache` revalidates after that.
-    // The response varies by credentials and by the reader's day zone.
-    let cache_control = HeaderValue::from_str(&format!("private, max-age={seconds_to_midnight}"))
-        .map_err(|_| ApiError::Internal("invalid cache-control value".to_string()))?;
-    let mut response_headers = HeaderMap::new();
-    response_headers.insert(header::CACHE_CONTROL, cache_control);
-    response_headers.insert(header::VARY, HeaderValue::from_static("X-Reader-Timezone"));
     Ok((
         response_headers,
         Json(CreatorShowcaseResponse {
@@ -468,7 +470,8 @@ pub async fn get_showcase(
             seed: cursor.seed,
             next_page_token,
         }),
-    ))
+    )
+        .into_response())
 }
 
 // ---------------------------------------------------------------------------
