@@ -69,7 +69,7 @@ function poolCard(thread: PoolThread): IssueCard {
     mapping_state: 'unmapped', has_confirmed_identity: false, cover_image_url: null,
   }
 }
-type QueueLocationState = { openCreate?: boolean; editThreadId?: number }
+type QueueLocationState = { openAddSeries?: boolean; editThreadId?: number }
 function renderRollPage(state?: QueueLocationState) {
   const result = render(
     <MemoryRouter initialEntries={state ? [{ pathname: '/roll', state }] : undefined}>
@@ -960,7 +960,7 @@ describe('RollPage parent handlers', () => {
     renderRollPage()
     await waitRating()
     expect(await screen.findByText('Complete pending')).toBeInTheDocument()
-    expect(screen.getByText(/#4|issue 4/i)).toBeInTheDocument()
+    expect(screen.getByTestId('roll-winner-announcement')).toHaveTextContent('Complete pending #4')
     setRating('4')
     await userEvent.setup().click(screen.getByTestId('save-and-continue'))
     await waitFor(() => expect(screen.queryByTestId('save-and-continue')).not.toBeInTheDocument())
