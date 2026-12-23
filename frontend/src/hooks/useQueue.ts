@@ -191,6 +191,7 @@ export function useQueueThreads(
   const newestPage = query.pages[query.pages.length - 1]
   const activeCount = newestPage?.active_count ?? null
   const filteredCount = newestPage?.filtered_count ?? null
+  const excludedCount = newestPage?.excluded_count ?? null
   // Placeholder pages belong to the previous search/sort key, so never expose
   // their counts as the answer for the currently applied key.
   const isPlaceholderData = query.isPlaceholderData
@@ -237,6 +238,7 @@ export function useQueueThreads(
     loadMore,
     activeCount,
     filteredCount,
+    excludedCount,
     isPlaceholderData,
     isFetchNextPageError: query.isFetchNextPageError,
     resultCountText,
