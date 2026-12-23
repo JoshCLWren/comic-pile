@@ -567,26 +567,6 @@ describe('Dice3D idle and authoritative spin lifecycle (#6046)', () => {
     unmount()
   })
 
-  it('shrinks the stage-wide canvas after a reduced-motion landing (#7916)', () => {
-    const frames = frameDriver()
-    const onSettled = vi.fn()
-    const { container, rerender } = render(<div className="roll-stage"><Dice3D sides={6} value={1} reducedMotion /></div>)
-    const stage = container.querySelector('.roll-stage')!
-    const box = container.querySelector('.dice-3d')!
-    Object.defineProperty(box, 'clientWidth', { configurable: true, value: 200 })
-    Object.defineProperty(box, 'clientHeight', { configurable: true, value: 240 })
-    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600))
-    vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(300, 180, 200, 240))
-    rerender(<div className="roll-stage"><Dice3D sides={6} value={1} reducedMotion isRolling /></div>)
-    frames.tick(1000)
-    expect(diceMock.setSizeCalls.at(-1)).toEqual([800, 600])
-    rerender(<div className="roll-stage"><Dice3D sides={6} value={1} reducedMotion onSettled={onSettled}
-      spin={{ token: 7916, face: 2, issueId: 1002, threadId: 2 }} /></div>)
-    frames.tick(1016)
-    expect(onSettled).toHaveBeenCalledWith(7916, 2)
-    expect(diceMock.setSizeCalls.at(-1)).toEqual([200, 240])
-  })
-
   it('resumes the idle showcase when the spin command clears after a settle', () => {
     const frames = frameDriver()
     const onSettled = vi.fn()

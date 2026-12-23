@@ -9,8 +9,6 @@ use axum::{
 };
 use sha2::{Digest, Sha256};
 
-mod library_version;
-
 const MAX_VALIDATED_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,38 +80,7 @@ pub(crate) fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
-/// Run version checks inside the request deadline/cancellation boundary, while
-/// the outer cache layer still owns error and fallback body-cache policies.
-pub(crate) async fn library_revalidation(
-    axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::AppState>>,
-    request: Request,
-    next: Next,
-) -> Response {
-    let request_headers = request.headers().clone();
-    let (request, validator) = match library_version::prepare(state, request).await {
-        Ok(prepared) => prepared,
-        Err(error) => {
-            let mut response = axum::response::IntoResponse::into_response(error);
-            no_store(response.headers_mut());
-            return response;
-        }
-    };
-    if let Some(validator) = &validator {
-        if matches_validator(&request_headers, validator) {
-            return library_version::not_modified(validator);
-        }
-    }
-    let mut response = next.run(request).await;
-    if response.status() == StatusCode::OK && !response.headers().contains_key(header::SET_COOKIE) {
-        if let Some(validator) = validator {
-            library_version::set_validator(response.headers_mut(), &validator);
-        }
-    }
-    response
-}
-
-/// Authenticate before evaluating any validator. Selected library reads can
-/// skip materialization using the shared version; other reads hash the body.
+/// Run authentication and the handler before evaluating any validator.
 /// No positive freshness window is used for editable or reader-specific data.
 pub async fn apply(request: Request, next: Next) -> Response {
     let selected = policy(request.method(), request.uri().path());
@@ -264,18 +231,18 @@ mod tests {
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, max-age=120"),
         );
-        response
-            .headers_mut()
-            .insert(header::VARY, HeaderValue::from_static("X-Reader-Timezone"));
-        let first = apply_response(Policy::Revalidate, &headers, response).await;
-        assert_eq!(
-            first.headers()[header::CACHE_CONTROL],
-            "private, max-age=120"
+        response.headers_mut().insert(
+            header::VARY,
+            HeaderValue::from_static("X-Reader-Timezone"),
         );
-        assert!(first.headers()[header::ETAG]
-            .to_str()
-            .unwrap_or_default()
-            .starts_with("W/\""));
+        let first = apply_response(Policy::Revalidate, &headers, response).await;
+        assert_eq!(first.headers()[header::CACHE_CONTROL], "private, max-age=120");
+        assert!(
+            first.headers()[header::ETAG]
+                .to_str()
+                .unwrap_or_default()
+                .starts_with("W/\"")
+        );
         let vary: Vec<&str> = first
             .headers()
             .get_all(header::VARY)
@@ -294,7 +261,8 @@ mod tests {
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, max-age=120"),
         );
-        let revalidated = apply_response(Policy::Revalidate, &conditional, handler_response).await;
+        let revalidated =
+            apply_response(Policy::Revalidate, &conditional, handler_response).await;
         assert_eq!(revalidated.status(), StatusCode::NOT_MODIFIED);
         assert_eq!(
             revalidated.headers()[header::CACHE_CONTROL],
@@ -352,9 +320,10 @@ mod tests {
         let headers = HeaderMap::new();
         let handler_owned = || {
             let mut response = json(1);
-            response
-                .headers_mut()
-                .insert(header::ETAG, HeaderValue::from_static("W/\"pool-version\""));
+            response.headers_mut().insert(
+                header::ETAG,
+                HeaderValue::from_static("W/\"pool-version\""),
+            );
             response.headers_mut().insert(
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("private, no-cache"),
