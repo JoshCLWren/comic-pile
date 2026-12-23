@@ -4,8 +4,8 @@
 //! The constraint is owner-scoped and accepts only tags visible to the reader
 //! (global or the reader's own private tags).
 
-use crate::{auth::AuthenticatedUser, db, tags::Tag, ApiError, AppState};
-use axum::{extract::State, Json};
+use crate::{auth::{AuthenticatedUser, VerifiedAccessClaims}, db, tags::Tag, ApiError, AppState};
+use axum::{extract::{Query, State}, Json};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -41,7 +41,7 @@ impl FilterSelection {
 }
 
 /// One persisted Roll tag-filter setting.
-#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct RollTagFiltersResponse {
     /// `any` when one matching include tag is enough, `all` when every include
     /// tag must be effective on the candidate.
@@ -53,6 +53,14 @@ pub struct RollTagFiltersResponse {
     pub exclude_tags: Vec<Tag>,
     /// False for the neutral state, when no Roll face is constrained.
     pub active: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub die_state: Option<crate::roll_resources::RollDieStateResponse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eligible_issue_ids: Option<crate::roll_resources::RollEligibleIssueIdsResponse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pool_version: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snoozed_thread_ids: Option<Vec<i32>>,
 }
 
 /// Full replacement of the reader's persistent Roll tag constraints.
@@ -218,6 +226,10 @@ async fn response_for(
         include_mode: selection.include_mode,
         include_tags,
         exclude_tags,
+        die_state: None,
+        eligible_issue_ids: None,
+        pool_version: None,
+        snoozed_thread_ids: None,
     })
 }
 
@@ -254,6 +266,7 @@ pub async fn get_tag_filters(
     operation_id = "put_tag_filters",
     description = "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
     request_body = UpdateRollTagFiltersRequest,
+    params(crate::roll_resources::EligibleIssueIdsQuery),
     responses(
         (status = 200, description = "Saved persistent Roll tag constraint", body = RollTagFiltersResponse),
         (status = 400, description = "Body is not valid JSON (plain text)"),
@@ -268,9 +281,12 @@ pub async fn get_tag_filters(
 pub async fn put_tag_filters(
     State(state): State<Arc<AppState>>,
     user: AuthenticatedUser,
+    claims: VerifiedAccessClaims,
+    Query(query): Query<crate::roll_resources::EligibleIssueIdsQuery>,
     Json(request): Json<UpdateRollTagFiltersRequest>,
 ) -> Result<Json<RollTagFiltersResponse>, ApiError> {
     let selection = validate_request(&request)?;
+    let snoozed = crate::roll_resources::parse_snoozed(query.snoozed.as_deref())?;
     let conn = db::checkout(&state).await?;
     let user_id = user.id();
     require_visible_tags(&conn, user_id, &selection).await?;
@@ -292,7 +308,24 @@ pub async fn put_tag_filters(
     )
     .await
     .map_err(db::query_error)?;
-    Ok(Json(response_for(&conn, user_id, selection).await?))
+    let mut response = response_for(&conn, user_id, selection).await?;
+    drop(conn);
+    use crate::roll_resources::mutation_projection::{die_projection, eligible_projection};
+    // The write has committed. A failed projection must not report the save
+    // as failed; older clients and partial responses use the existing GETs.
+    match tokio::try_join!(
+        die_projection(&state, &claims),
+        eligible_projection(&state, &claims, &snoozed),
+    ) {
+        Ok((die, (pool, _))) => {
+            response.pool_version = Some(pool.pool_version);
+            response.die_state = Some(die);
+            response.eligible_issue_ids = Some(pool);
+            response.snoozed_thread_ids = Some(snoozed.into_iter().collect());
+        }
+        Err(error) => tracing::warn!(?error, "Roll tag-filter save committed but projection unavailable"),
+    }
+    Ok(Json(response))
 }
 
 /// The documented operations in this module, registered from their handlers
