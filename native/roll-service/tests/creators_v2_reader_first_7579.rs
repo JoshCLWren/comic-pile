@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Parity regressions for the reader-first creator reads (#7579). The scoped
 //! summaries path reads the reader's own confirmed identities and their typed
-//! ComicVine credits; the full-library path still parses the archived JSON, so
-//! comparing them keeps the JSON version as the parity oracle. These tests seed
-//! every supported credit-key shape, string ids and comma-joined roles for two
-//! readers, and check that the scoped path and the full-library path agree and
-//! that the other reader changes nothing. Requires
-//! `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
+//! ComicVine credits; the full-library path runs the same typed query without
+//! the reader-first candidate scope. These tests seed every supported
+//! credit-key shape, string ids and comma-joined roles for two readers, check
+//! that the scoped path and the full-library path agree, and assert the counts
+//! the retired JSON parser produced, so the JSON version stays the oracle.
+//! Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 use axum::{
     body::{to_bytes, Body},
@@ -242,8 +242,9 @@ async fn reader_first_coverage_matches_full_library_for_every_credit_shape() {
     .await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
 
-    // Scoped (reader-first typed SQL) and full-library (archived JSON) coverage
-    // agree: the JSON version stays the parity oracle for the typed reads.
+    // Scoped (reader-first typed SQL) and full-library (unscoped typed SQL)
+    // coverage agree, and the explicit counts below are the retired JSON
+    // parser's expected output, which keeps it the parity oracle.
     assert_eq!(summaries["coverage"], list["coverage"]);
     let coverage = &list["coverage"];
     // Rated: canonical, person, invalid, candidate, raw_only. Only the three
