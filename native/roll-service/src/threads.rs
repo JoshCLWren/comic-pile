@@ -1517,7 +1517,10 @@ fn cursor_clause(sort: &str, cursor: Option<&QueueCursor>) -> (String, Vec<Param
         crate::thread_lifecycle::ThreadCreateRequest,
         crate::thread_lifecycle::ThreadResponse,
         crate::thread_lifecycle::ThreadPatchRequest,
-        crate::thread_lifecycle::ThreadPatchPrecondition
+        crate::thread_lifecycle::ThreadPatchPrecondition,
+        ThreadSortParam,
+        ThreadCollectionParam,
+        ThreadBrowseParam
     )),
     modifiers(&ThreadsSecurityAddon)
 )]
