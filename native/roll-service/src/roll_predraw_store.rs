@@ -1,0 +1,175 @@
+//! Storage for pre-drawn next rolls: one row per reader branch (#7507).
+//!
+//! Schema and repository only. No behavior change: callers decide when to
+//! upsert, arm or take a pre-drawn row.
+
+#![forbid(unsafe_code)]
+
+use crate::{db, ApiError, AppState};
+use deadpool_postgres::Object;
+use serde_json::Value;
+use tokio_postgres::GenericClient;
+
+/// One stored pre-drawn next roll for a single (reader, branch) pair.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RollPredraw {
+    pub user_id: i32,
+    pub branch: String,
+    pub source_offer: Option<i64>,
+    pub pool_version: i64,
+    pub die: i32,
+    pub thread_id: i32,
+    pub issue_id: Option<i32>,
+    pub sequence: Value,
+    pub armed: bool,
+}
+
+fn map_row(row: &tokio_postgres::Row) -> Result<RollPredraw, ApiError> {
+    Ok(RollPredraw {
+        user_id: row.try_get(0).map_err(db::query_error)?,
+        branch: row.try_get(1).map_err(db::query_error)?,
+        source_offer: row.try_get(2).map_err(db::query_error)?,
+        pool_version: row.try_get(3).map_err(db::query_error)?,
+        die: row.try_get(4).map_err(db::query_error)?,
+        thread_id: row.try_get(5).map_err(db::query_error)?,
+        issue_id: row.try_get(6).map_err(db::query_error)?,
+        sequence: row.try_get(7).map_err(db::query_error)?,
+        armed: row.try_get(8).map_err(db::query_error)?,
+    })
+}
+
+const SELECT_COLUMNS: &str =
+    "user_id, branch, source_offer, pool_version, die, thread_id, issue_id, sequence, armed";
+
+/// Insert or replace the pre-drawn row for one (reader, branch) pair.
+#[allow(clippy::too_many_arguments)]
+pub async fn upsert<C: GenericClient>(
+    client: &C,
+    user_id: i32,
+    branch: &str,
+    source_offer: Option<i64>,
+    pool_version: i64,
+    die: i32,
+    thread_id: i32,
+    issue_id: Option<i32>,
+    sequence: &Value,
+) -> Result<(), ApiError> {
+    client
+        .execute(
+            "INSERT INTO public.roll_predraws \
+                (user_id, branch, source_offer, pool_version, die, thread_id, issue_id, sequence) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+             ON CONFLICT (user_id, branch) DO UPDATE SET \
+                source_offer = EXCLUDED.source_offer, \
+                pool_version = EXCLUDED.pool_version, \
+                die = EXCLUDED.die, \
+                thread_id = EXCLUDED.thread_id, \
+                issue_id = EXCLUDED.issue_id, \
+                sequence = EXCLUDED.sequence, \
+                armed = false",
+            &[&user_id, &branch, &source_offer, &pool_version, &die, &thread_id, &issue_id, &sequence],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(())
+}
+
+/// Read the pre-drawn row for one (reader, branch) pair, if any.
+pub async fn get<C: GenericClient>(
+    client: &C,
+    user_id: i32,
+    branch: &str,
+) -> Result<Option<RollPredraw>, ApiError> {
+    let row = client
+        .query_opt(
+            &format!("SELECT {SELECT_COLUMNS} FROM public.roll_predraws WHERE user_id = $1 AND branch = $2"),
+            &[&user_id, &branch],
+        )
+        .await
+        .map_err(db::query_error)?;
+    row.map(|r| map_row(&r)).transpose()
+}
+
+/// Read every pre-drawn row for one reader.
+pub async fn list_for_user<C: GenericClient>(
+    client: &C,
+    user_id: i32,
+) -> Result<Vec<RollPredraw>, ApiError> {
+    let rows = client
+        .query(
+            &format!("SELECT {SELECT_COLUMNS} FROM public.roll_predraws WHERE user_id = $1"),
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    rows.iter().map(map_row).collect()
+}
+
+/// Arm one branch: set armed=true for it and delete all sibling branches
+/// in a single statement.
+pub async fn arm<C: GenericClient>(
+    client: &C,
+    user_id: i32,
+    branch: &str,
+) -> Result<(), ApiError> {
+    client
+        .execute(
+            "WITH deleted AS ( \
+                DELETE FROM public.roll_predraws \
+                WHERE user_id = $1 AND branch <> $2 \
+             ), updated AS ( \
+                UPDATE public.roll_predraws \
+                SET armed = true \
+                WHERE user_id = $1 AND branch = $2 \
+             ) \
+             SELECT 1",
+            &[&user_id, &branch],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(())
+}
+
+/// Consume the currently armed row, deleting it and returning it.
+pub async fn take_armed<C: GenericClient>(
+    client: &C,
+    user_id: i32,
+) -> Result<Option<RollPredraw>, ApiError> {
+    let rows = client
+        .query(
+            &format!(
+                "DELETE FROM public.roll_predraws \
+                 WHERE user_id = $1 AND armed = true \
+                 RETURNING {SELECT_COLUMNS}"
+            ),
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    map_row(&rows[0]).map(Some)
+}
+
+/// Delete every pre-drawn row for one reader.
+pub async fn clear<C: GenericClient>(client: &C, user_id: i32) -> Result<(), ApiError> {
+    client
+        .execute(
+            "DELETE FROM public.roll_predraws WHERE user_id = $1",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    Ok(())
+}
+
+// Convenience re-export for callers that hold an AppState.
+pub async fn clear_for_state(state: &AppState, user_id: i32) -> Result<(), ApiError> {
+    let client = db::checkout(state).await?;
+    clear(&client, user_id).await
+}
+
+// Keep Object import used.
+#[allow(dead_code)]
+fn _use_object(_: &Object) {}
