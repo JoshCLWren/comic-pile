@@ -159,11 +159,8 @@ fn frontier_diagnostics_statement() -> &'static str {
 #[derive(Debug, Clone, Default)]
 
 pub(crate) struct RollTagFilterRow {
-    #[serde(default = "default_any")]
     pub include_mode: String,
-    #[serde(default)]
     pub include_tag_ids: Vec<i32>,
-    #[serde(default)]
     pub exclude_tag_ids: Vec<i32>,
 }
 impl TryFrom<Vec<Value>> for RollTagFilterRow {
