@@ -89,7 +89,8 @@ pub(crate) fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
-/// Run authentication and the handler before evaluating any validator.
+/// Authenticate before evaluating any validator. Selected library reads can
+/// skip materialization using the shared version; other reads hash the body.
 /// No positive freshness window is used for editable or reader-specific data.
 pub async fn apply(
     axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::AppState>>,

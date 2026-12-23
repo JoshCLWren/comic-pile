@@ -165,6 +165,7 @@ async fn library_validators_bind_filters_cursor_and_validate_before_304() {
         "page_size=1",
         "collection=completed",
         "collection=excluded",
+        "collection=stale&days=30",
     ] {
         let uri = format!("{}?{query}", ROUTES[0]);
         let response = fixture.library_get(&uri, &token, Some(&etag)).await;

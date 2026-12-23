@@ -136,7 +136,7 @@ struct VersionPayload {
 }
 
 /// One statement: the folded authentication, the pool version and the date.
-fn version_statement() -> &'static str {
+pub(super) fn version_statement() -> &'static str {
     static SQL: OnceLock<String> = OnceLock::new();
     SQL.get_or_init(|| {
         format!(

@@ -19,7 +19,12 @@ pub(super) async fn prepare(
         return Ok((request, None));
     }
     let stale_days = match request.uri().path() {
-        "/api/v2/threads" => crate::threads::revalidation::validate(request.uri())?,
+        "/api/v2/threads" => match crate::threads::revalidation::validate(request.uri()) {
+            Ok(days) => days,
+            // Let the normal extractors/handler preserve their exact error
+            // contract (including malformed query deserialization).
+            Err(_) => return Ok((request, None)),
+        },
         "/api/v2/reading-graph" => None,
         _ => return Ok((request, None)),
     };
