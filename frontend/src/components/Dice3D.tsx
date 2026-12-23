@@ -331,7 +331,7 @@ export default function Dice3D({
       void artLayer
         .setFaces(faceFramesRef.current, resolveDiceFaceArt(currentFaceArt, sides), sides, (face) => {
           if (artGenerationRef.current === artGeneration) comicAtlas?.coverFace(face)
-        }, atlasInfo.mirrors)
+        })
         .then(() => {
           if (artGenerationRef.current === artGeneration) setArtReady(true)
         })
