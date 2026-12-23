@@ -1,9 +1,9 @@
 //! Explicit HTTP cache policy for authenticated API representations.
 //! The default is fail-closed; only selected, read-only JSON responses opt in.
 use axum::{
-    body::{Body, HttpBody, to_bytes},
+    body::{to_bytes, Body, HttpBody},
     extract::Request,
-    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     middleware::Next,
     response::Response,
 };
@@ -30,20 +30,13 @@ fn policy(method: &Method, path: &str) -> Policy {
     let numeric = |id: &str| id.parse::<i32>().is_ok_and(|id| id > 0);
     let segments: Vec<_> = path.trim_start_matches('/').split('/').collect();
     match segments.as_slice() {
-        [
-            "api",
-            "v2",
-            "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest",
-        ] => Policy::Revalidate,
+        ["api", "v2", "threads" | "reading-lists" | "reading-graph" | "creators" | "readerManifest"] => {
+            Policy::Revalidate
+        }
         // The showcase handler owns its reader-day freshness; this policy only
         // lets the shared weak ETag/304 boundary run over its JSON body.
         ["api", "v2", "creators", "showcase"] => Policy::Revalidate,
-        [
-            "api",
-            "v2",
-            "threads" | "queue-entries" | "issues" | "reading-lists",
-            id,
-        ]
+        ["api", "v2", "threads" | "queue-entries" | "issues" | "reading-lists", id]
         | ["api", "v2", "threads", id, "issues" | "creatorCredits"]
         | ["api", "v2", "issues", id, "comicvine" | "reader-context"]
         | ["api", "v2", "reading-lists", id, "reader"]
@@ -229,7 +222,7 @@ async fn apply_response(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{Json, response::IntoResponse};
+    use axum::{response::IntoResponse, Json};
 
     fn json(value: i32) -> Response {
         Json(serde_json::json!({"value": value})).into_response()
@@ -271,12 +264,10 @@ mod tests {
             first.headers()[header::CACHE_CONTROL],
             "private, max-age=120"
         );
-        assert!(
-            first.headers()[header::ETAG]
-                .to_str()
-                .unwrap_or_default()
-                .starts_with("W/\"")
-        );
+        assert!(first.headers()[header::ETAG]
+            .to_str()
+            .unwrap_or_default()
+            .starts_with("W/\""));
         let vary: Vec<&str> = first
             .headers()
             .get_all(header::VARY)

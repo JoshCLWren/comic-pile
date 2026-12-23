@@ -40,28 +40,61 @@ pub(crate) fn validate(uri: &axum::http::Uri) -> Result<Option<i32>, ApiError> {
         .page_token
         .as_deref()
         .filter(|token| !token.is_empty());
-    match collection {
-        "stale" => {
-            let days = crate::thread_lifecycle::validate_stale_days(
-                query
-                    .days
-                    .unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
-            )?;
-            if let Some(cursor) = cursor {
-                decode_stale_cursor(cursor, sort, &search, days)?;
-            }
-            return Ok(Some(days));
+    if collection == "stale" {
+        let days = crate::thread_lifecycle::validate_stale_days(
+            query
+                .days
+                .unwrap_or(crate::thread_lifecycle::DEFAULT_STALE_DAYS),
+        )?;
+        if let Some(cursor) = cursor {
+            decode_stale_cursor(cursor, sort, &search, days)?;
         }
-        _ => {
-            let browse = if collection == "active" {
-                QueueBrowseFilter::parse(query.browse.as_deref())?
-            } else {
-                QueueBrowseFilter::All
-            };
-            if let Some(cursor) = cursor {
-                decode_cursor(cursor, sort, &search, browse)?;
-            }
-        }
+        return Ok(Some(days));
+    }
+    let browse = if collection == "active" {
+        QueueBrowseFilter::parse(query.browse.as_deref())?
+    } else {
+        QueueBrowseFilter::All
+    };
+    if let Some(cursor) = cursor {
+        decode_cursor(cursor, sort, &search, browse)?;
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conditional_reads_validate_every_collection_and_cursor_contract() {
+        for query in [
+            "",
+            "sort=title&search=Saga",
+            "collection=completed",
+            "collection=excluded",
+        ] {
+            let uri = format!("/api/v2/threads?{query}").parse().unwrap();
+            assert_eq!(validate(&uri).unwrap(), None, "{query}");
+        }
+        let uri = "/api/v2/threads?collection=stale&days=7".parse().unwrap();
+        assert_eq!(validate(&uri).unwrap(), Some(7));
+        for query in [
+            "collection=bad",
+            "sort=bad",
+            "page_size=0",
+            "page_size=abc",
+            "search=",
+            "browse=bad",
+            "page_token=bad",
+            "collection=completed&page_token=bad",
+            "collection=excluded&page_token=bad",
+            "collection=stale&days=0",
+            "collection=stale&page_token=bad",
+            "collection_id=1",
+        ] {
+            let uri = format!("/api/v2/threads?{query}").parse().unwrap();
+            assert!(validate(&uri).is_err(), "{query}");
+        }
+    }
 }

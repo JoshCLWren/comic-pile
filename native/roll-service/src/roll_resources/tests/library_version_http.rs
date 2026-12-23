@@ -2,8 +2,8 @@
 use super::{Fixture, STORED_EPOCH};
 use crate::{db, threads::PAGE_STATEMENTS_ISSUED};
 use axum::{
-    body::{Body, to_bytes},
-    http::{HeaderValue, Request, StatusCode, header},
+    body::{to_bytes, Body},
+    http::{header, HeaderValue, Request, StatusCode},
     response::Response,
 };
 use deadpool_postgres::Object;
@@ -71,12 +71,10 @@ async fn unchanged_library_304_skips_graph_and_list_queries() {
             super::super::pool_version::pool_version_statements_issued(),
             version_queries + 1
         );
-        assert!(
-            to_bytes(response.into_body(), 4096)
-                .await
-                .unwrap()
-                .is_empty()
-        );
+        assert!(to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap()
+            .is_empty());
 
         let revoked = fixture.token("reader-one", "revoked-jti", STORED_EPOCH);
         let rejected = fixture.library_get(uri, &revoked, Some(&etag)).await;
@@ -222,4 +220,39 @@ async fn library_validators_bind_filters_cursor_and_validate_before_304() {
             .status(),
         StatusCode::NOT_MODIFIED
     );
+}
+
+#[tokio::test]
+async fn stale_frontier_changes_without_a_library_write() {
+    let fixture = Fixture::start().await.expect("disposable Postgres fixture");
+    fixture
+        .library_write(
+            "UPDATE threads SET last_activity_at = '2026-12-01 12:00:00+00' WHERE user_id = 1",
+        )
+        .await;
+    let connection = db::checkout(&fixture.state).await.unwrap();
+    let mut payloads = Vec::new();
+    for instant in ["2026-12-31 11:59:59+00", "2026-12-31 12:00:01+00"] {
+        // Move only the query's clock, never sleep or write between snapshots.
+        let sql = super::super::pool_version::version_statement()
+            .replace("NOW()", &format!("TIMESTAMPTZ '{instant}'"));
+        let row = connection
+            .query_one(
+                &sql,
+                &[
+                    &"reader-one",
+                    &"reader-one-jti",
+                    &STORED_EPOCH,
+                    &Some(30_i32),
+                ],
+            )
+            .await
+            .unwrap();
+        let encoded: String = row.get(0);
+        payloads.push(serde_json::from_str::<serde_json::Value>(&encoded).unwrap());
+    }
+    assert_eq!(payloads[0]["pool_version"], payloads[1]["pool_version"]);
+    assert_eq!(payloads[0]["stale_boundary"], "");
+    assert_ne!(payloads[0]["stale_boundary"], payloads[1]["stale_boundary"]);
+    drop(Object::take(connection));
 }

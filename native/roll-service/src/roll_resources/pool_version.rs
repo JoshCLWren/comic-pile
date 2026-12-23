@@ -11,14 +11,13 @@
 //! eligibility statement never runs.
 use super::RollEligibleIssueIdsResponse;
 use crate::{
-    ApiError, AppState,
-    auth::{FOLDED_AUTH_CTES, FoldedAuthRow, VerifiedAccessClaims, validate_folded_auth},
-    db,
+    auth::{validate_folded_auth, FoldedAuthRow, VerifiedAccessClaims, FOLDED_AUTH_CTES},
+    db, ApiError, AppState,
 };
 use axum::{
-    Json,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
+    Json,
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -130,6 +129,7 @@ pub(super) fn ok_response(
 #[derive(Debug, Deserialize)]
 struct VersionPayload {
     auth: Option<FoldedAuthRow>,
+    user_id: Option<i32>,
     pool_version: Option<i64>,
     as_of: Option<String>,
     stale_boundary: Option<String>,
@@ -142,6 +142,7 @@ pub(super) fn version_statement() -> &'static str {
         format!(
             "WITH {FOLDED_AUTH_CTES}\nSELECT jsonb_build_object(\
              'auth', (SELECT jsonb_build_object('password_epoch', password_epoch, 'revoked', revoked) FROM auth),\
+             'user_id', (SELECT user_id FROM me),\
              'pool_version', CASE WHEN EXISTS (SELECT 1 FROM me) THEN {POOL_VERSION_SQL} END,\
              'as_of', {AS_OF_SQL}, \
              'stale_boundary', CASE WHEN $4::int IS NOT NULL THEN \
@@ -183,7 +184,7 @@ pub(crate) async fn current(
     state: &AppState,
     claims: &VerifiedAccessClaims,
 ) -> Result<(i64, String), ApiError> {
-    let (version, day, _) = library_current(state, claims, None).await?;
+    let (_, version, day, _) = library_current(state, claims, None).await?;
     Ok((version, day))
 }
 
@@ -195,7 +196,7 @@ pub(crate) async fn library_current(
     state: &AppState,
     claims: &VerifiedAccessClaims,
     stale_days: Option<i32>,
-) -> Result<(i64, String, Option<String>), ApiError> {
+) -> Result<(i32, i64, String, Option<String>), ApiError> {
     let expected_epoch = claims.expected_epoch()?;
     let username = claims.username().to_string();
     let jti = claims.jti().to_string();
@@ -213,10 +214,12 @@ pub(crate) async fn library_current(
         super::invalid_projection()
     })?;
     validate_folded_auth(claims, payload.auth.as_ref())?;
-    let (Some(pool_version), Some(as_of)) = (payload.pool_version, payload.as_of) else {
+    let (Some(user_id), Some(pool_version), Some(as_of)) =
+        (payload.user_id, payload.pool_version, payload.as_of)
+    else {
         return Err(super::invalid_projection());
     };
-    Ok((pool_version, as_of, payload.stale_boundary))
+    Ok((user_id, pool_version, as_of, payload.stale_boundary))
 }
 
 #[cfg(test)]

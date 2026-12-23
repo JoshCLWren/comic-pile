@@ -2,10 +2,10 @@
 //!
 //! Read the version BEFORE the representation. A concurrent writer may cause a
 //! conservative extra 200, but can never label an old body with a newer version.
-use crate::{ApiError, AppState, auth::VerifiedAccessClaims, roll_resources::pool_version};
+use crate::{auth::VerifiedAccessClaims, roll_resources::pool_version, ApiError, AppState};
 use axum::{
     extract::{FromRequestParts, Request},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
 };
 use sha2::{Digest, Sha256};
@@ -30,13 +30,14 @@ pub(super) async fn prepare(
     };
     let (mut parts, body) = request.into_parts();
     let claims = VerifiedAccessClaims::from_request_parts(&mut parts, &state).await?;
-    let (version, day, stale_boundary) =
+    let (user_id, version, day, stale_boundary) =
         pool_version::library_current(&state, &claims, stale_days).await?;
     // The shared validator also binds the deploy and the Chicago release day.
     let pool = pool_version::etag(version, &day, &HashSet::new());
     let key = serde_json::to_vec(&(
         "library-v1",
         claims.username(),
+        user_id,
         parts.uri.path(),
         parts.uri.query().unwrap_or(""),
         pool,
