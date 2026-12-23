@@ -417,6 +417,16 @@ def test_rust_test_shards_run_the_shared_archive() -> None:
     assert "cargo nextest archive --workspace --locked --all-targets" in build_commands
     assert "DISCOVERED_TEST_NAMES" in build_commands
     assert '"$assigned_count" != "$DISCOVERED_TEST_NAMES"' in build_commands
+    # The archive is shipped to every shard: keep its payload to the test
+    # binaries' code and symbols instead of debug info, and do not re-deflate
+    # an already zstd-compressed archive on upload.
+    build_env = build_job.get("env") or {}
+    assert build_env.get("CARGO_PROFILE_DEV_DEBUG") == "0"
+    assert build_env.get("CARGO_PROFILE_TEST_DEBUG") == "0"
+    upload = next(
+        step for step in _steps(build_job) if "upload-artifact" in str(step.get("uses", ""))
+    )
+    assert upload["with"]["compression-level"] == 0
 
     shard_job = jobs["rust-test"]
     assert shard_job["needs"] == ["rust-build-test-archive"]

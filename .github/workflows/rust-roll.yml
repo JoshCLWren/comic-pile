@@ -53,10 +53,19 @@ jobs:
   rust-build-test-archive:
     name: Build Rust test archive
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # One cold compile plus the archive write. The shards themselves never
+    # compile, so this bound is the only place a slow build can land.
+    timeout-minutes: 35
     env:
       ENVIRONMENT: test
       SECRET_KEY: native-roll-test-secret
+      # This archive is downloaded and extracted by all six shards. Debug
+      # info dominates its payload (13.4 GB with the default dev/test
+      # profile) and costs more to ship six times than the single compile it
+      # saves. Drop debug info in the archive build only; symbols stay, so
+      # backtraces still resolve function names.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -117,6 +126,12 @@ jobs:
         run: |
           set -euo pipefail
           cargo nextest archive --workspace --locked --all-targets --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
+      - name: Report the archive payload
+        # The payload is the shard-side cost: record it in the job log so a
+        # before/after machine-time comparison can attribute the change.
+        run: |
+          set -euo pipefail
+          du -h "$RUNNER_TEMP/nextest-archive.tar.zst"
       - name: List tests for shard assignment
         # The archive is already built; this list uses the same selectors so the
         # discovered set is identical to the tests the archive contains. Count
@@ -158,6 +173,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: rust-nextest-archive
+          # The archive is already zstd-compressed; re-deflating 13 GB on upload
+          # costs time without shrinking the payload.
+          compression-level: 0
           path: |
             ${{ runner.temp }}/nextest-archive.tar.zst
             ${{ runner.temp }}/nextest-list.json
