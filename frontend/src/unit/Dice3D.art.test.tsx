@@ -94,7 +94,7 @@ function fullArt(sides: number): DiceFaceArt[] {
 }
 
 function artImages(container: HTMLElement): HTMLImageElement[] {
-  return Array.from(container.querySelectorAll<HTMLImageElement>('.dice-art-layer img'))
+  return Array.from(container.querySelectorAll<HTMLImageElement>('.dice-art-layer img[data-die-face]'))
 }
 
 function visibleImages(container: HTMLElement): HTMLImageElement[] {
@@ -293,7 +293,31 @@ describe('DOM-projected die cover art', () => {
     // Graphics memory of the cover sheets on a 390px phone at 3x, 4 bytes a pixel.
     for (const sides of [2, 4, 6, 8, 10, 12, 20]) {
       const side = artSheetSize(340, sides) * 3
-      expect((sides * side * side * 4) / 1024 / 1024, `d${sides} MB`).toBeLessThan(50)
+      const layers = sides === 4 ? 12 : sides // each side of the bar has two points
+      expect((layers * side * side * 4) / 1024 / 1024, `d${sides} MB`).toBeLessThan(50)
+    }
+  })
+
+  it('carries each cover of the four-sided bar onto its two points, mirrored at the edge (#7930)', () => {
+    const { container } = render(<Dice3D sides={4} value={1} lockMotion faceArt={fullArt(4)} />)
+    stepFrames(2)
+    for (const face of [1, 2, 3, 4]) {
+      const cover = container.querySelector<HTMLImageElement>(`img[data-die-face="${face}"]`)
+      const ends = [...container.querySelectorAll<HTMLImageElement>(`img[data-die-mirror="${face}"]`)]
+      expect(ends.map((image) => image.src)).toEqual([cover?.src, cover?.src])
+      expect(ends.map((image) => image.style.objectPosition)).toEqual(['center top', 'center bottom'])
+    }
+    // The edge a point shares with its side shows the same place on the cover.
+    const points = (image: HTMLImageElement | null, y: number) => {
+      if (!image) throw new Error('Missing cover')
+      const [width, height] = [image.style.width, image.style.height].map(Number.parseFloat)
+      return applyMatrix3d(image.style.transform, width / 2, y * height)
+    }
+    const side = container.querySelector<HTMLImageElement>('img[data-die-face="1"]')
+    const [top, bottom] = [...container.querySelectorAll<HTMLImageElement>('img[data-die-mirror="1"]')]
+    for (const [point, edge] of [[top, 0], [bottom, 1]] as const) {
+      const [near, far, shared] = [points(point, edge), points(point, 1 - edge), points(side, edge)]
+      expect(Math.abs(near[1] - shared[1])).toBeLessThan(Math.abs(far[1] - shared[1]) / 4)
     }
   })
 
@@ -325,7 +349,7 @@ describe('DOM-projected die cover art', () => {
     expect(screen.getByTestId('dice-art-loading')).toBeInTheDocument()
 
     act(() => {
-      artImages(container).forEach((image) => {
+      container.querySelectorAll('.dice-art-layer img').forEach((image) => {
         image.dispatchEvent(new Event('error'))
         image.dispatchEvent(new Event('error'))
       })
@@ -335,15 +359,15 @@ describe('DOM-projected die cover art', () => {
   })
 
   it('reports art ready once every cover image has loaded or failed', async () => {
-    const { container } = render(<Dice3D sides={4} value={1} lockMotion faceArt={fullArt(4)} />)
+    const { container } = render(<Dice3D sides={8} value={1} lockMotion faceArt={fullArt(8)} />)
     const root = container.querySelector('.dice-3d')
     expect(root).toHaveAttribute('data-art-ready', 'false')
 
     const images = artImages(container)
     act(() => {
-      images.slice(0, 3).forEach((image) => image.dispatchEvent(new Event('load')))
-      images[3].dispatchEvent(new Event('error'))
-      images[3].dispatchEvent(new Event('error'))
+      images.slice(0, 7).forEach((image) => image.dispatchEvent(new Event('load')))
+      images[7].dispatchEvent(new Event('error'))
+      images[7].dispatchEvent(new Event('error'))
     })
     await act(async () => { await Promise.resolve() })
     expect(root).toHaveAttribute('data-art-ready', 'true')
