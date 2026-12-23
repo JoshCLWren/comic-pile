@@ -206,6 +206,14 @@ const SAFE_COVER_SQL_PREDICATE: &str = "(\
         AND candidate !~ '[[:space:][:cntrl:]]' \
         AND left(candidate, 1) <> chr(92)))";
 
+/// SQL text projection for one normalized cover column (for example
+/// `comicvine_issues.cover_image_url`). Pass a trusted SQL column, never a
+/// request value. Invalid URLs and empty strings represent missing artwork.
+pub(crate) fn typed_cover_sql(column: &str) -> String {
+    let safe = SAFE_COVER_SQL_PREDICATE.replace("candidate", column);
+    format!("CASE WHEN {safe} THEN NULLIF({column}, '') END")
+}
+
 /// The SQL form of [`cover_from_metadata`] for one `metadata_json` expression.
 /// It uses no bind parameters, so callers may embed it in their own queries
 /// without renumbering placeholders.
@@ -240,8 +248,9 @@ pub(crate) fn cover_sql(metadata: &str) -> String {
     format!(
         "(SELECT candidate FROM unnest(ARRAY[{}]) \
          WITH ORDINALITY AS u(candidate, ord) \
-         WHERE {SAFE_COVER_SQL_PREDICATE} ORDER BY ord LIMIT 1)",
-        parts.join(", ")
+         WHERE {} IS NOT NULL ORDER BY ord LIMIT 1)",
+        parts.join(", "),
+        typed_cover_sql("candidate"),
     )
 }
 
