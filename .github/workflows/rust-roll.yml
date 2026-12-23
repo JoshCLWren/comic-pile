@@ -141,9 +141,20 @@ jobs:
         run: |
           set -euo pipefail
           cargo nextest list --workspace --locked --all-targets --message-format json > "$RUNNER_TEMP/nextest-list.json"
-          discovered_names="$(python3 -c "import sys; sys.path.insert(0, 'scripts'); from rust_test_shards import parse_list_output; print(len({name for _, name in parse_list_output(open(sys.argv[1], encoding='utf-8').read())}))" "$RUNNER_TEMP/nextest-list.json")"
-          echo "Discovered ${discovered_names} unique test names for sharding (identical selector to previous per-shard runs)."
-          echo "DISCOVERED_TEST_NAMES=${discovered_names}" >> "$GITHUB_ENV"
+          python3 - "$RUNNER_TEMP/nextest-list.json" "$RUNNER_TEMP/discovered-tests.sorted.txt" <<'PY'
+          import sys
+
+          sys.path.insert(0, "scripts")
+          from rust_test_shards import parse_list_output
+
+          names = sorted(
+              {name for _, name in parse_list_output(open(sys.argv[1], encoding="utf-8").read())}
+          )
+          with open(sys.argv[2], "w", encoding="utf-8") as out:
+              out.writelines(f"{name}\n" for name in names)
+          print(f"Discovered {len(names)} unique test names for sharding.")
+          PY
+          echo "DISCOVERED_TEST_NAMES=$(wc -l < "$RUNNER_TEMP/discovered-tests.sorted.txt")" >> "$GITHUB_ENV"
       - name: Show shard assignment (evidence for identical test set)
         run: |
           set -euo pipefail
@@ -169,6 +180,13 @@ jobs:
             echo "::error::Duplicate test assignment detected across shards."
             exit 1
           fi
+          # Literal list comparison: the assigned names must be exactly the
+          # discovered names the old per-shard workflow would have run.
+          if ! diff -u "$RUNNER_TEMP/discovered-tests.sorted.txt" "$RUNNER_TEMP/all-shard-tests.sorted.txt"; then
+            echo "::error::Shard assignment differs from the discovered test list."
+            exit 1
+          fi
+          echo "Assigned list is identical to the discovered list."
       - name: Upload test archive and list
         uses: actions/upload-artifact@v7
         with:
@@ -179,6 +197,7 @@ jobs:
           path: |
             ${{ runner.temp }}/nextest-archive.tar.zst
             ${{ runner.temp }}/nextest-list.json
+            ${{ runner.temp }}/discovered-tests.sorted.txt
             ${{ runner.temp }}/all-shard-tests.sorted.txt
           retention-days: 1
 

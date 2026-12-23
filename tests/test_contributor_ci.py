@@ -417,6 +417,12 @@ def test_rust_test_shards_run_the_shared_archive() -> None:
     assert "cargo nextest archive --workspace --locked --all-targets" in build_commands
     assert "DISCOVERED_TEST_NAMES" in build_commands
     assert '"$assigned_count" != "$DISCOVERED_TEST_NAMES"' in build_commands
+    # A literal diff, not only count equality: the assigned list must equal
+    # the discovered list the old per-shard workflow ran.
+    assert (
+        'diff -u "$RUNNER_TEMP/discovered-tests.sorted.txt" '
+        '"$RUNNER_TEMP/all-shard-tests.sorted.txt"' in build_commands
+    )
     # The archive is shipped to every shard: keep its payload to the test
     # binaries' code and symbols instead of debug info, and do not re-deflate
     # an already zstd-compressed archive on upload.
@@ -427,6 +433,7 @@ def test_rust_test_shards_run_the_shared_archive() -> None:
         step for step in _steps(build_job) if "upload-artifact" in str(step.get("uses", ""))
     )
     assert upload["with"]["compression-level"] == 0
+    assert "${{ runner.temp }}/discovered-tests.sorted.txt" in upload["with"]["path"]
 
     shard_job = jobs["rust-test"]
     assert shard_job["needs"] == ["rust-build-test-archive"]
