@@ -329,13 +329,14 @@ pub fn router(state: Arc<AppState>) -> Router {
         .method_not_allowed_fallback(|| async {
             ApiError::MethodNotAllowed("Method Not Allowed".to_string())
         })
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            http_cache::library_revalidation,
+        ))
         .layer(middleware::from_fn_with_state(state.clone(), bound_request))
         .layer(axum::middleware::from_fn(csrf_middleware))
         .layer(axum::middleware::from_fn(catch_panic))
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            http_cache::apply,
-        ))
+        .layer(axum::middleware::from_fn(http_cache::apply))
         .layer(axum::middleware::from_fn(runtime_identity))
         .with_state(state)
 }

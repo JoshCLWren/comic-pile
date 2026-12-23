@@ -82,15 +82,13 @@ pub(crate) fn matches_validator(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
-/// Authenticate before evaluating any validator. Selected library reads can
-/// skip materialization using the shared version; other reads hash the body.
-/// No positive freshness window is used for editable or reader-specific data.
-pub async fn apply(
+/// Run version checks inside the request deadline/cancellation boundary, while
+/// the outer cache layer still owns error and fallback body-cache policies.
+pub(crate) async fn library_revalidation(
     axum::extract::State(state): axum::extract::State<std::sync::Arc<crate::AppState>>,
     request: Request,
     next: Next,
 ) -> Response {
-    let selected = policy(request.method(), request.uri().path());
     let request_headers = request.headers().clone();
     let (request, validator) = match library_version::prepare(state, request).await {
         Ok(prepared) => prepared,
@@ -111,6 +109,16 @@ pub async fn apply(
             library_version::set_validator(response.headers_mut(), &validator);
         }
     }
+    response
+}
+
+/// Authenticate before evaluating any validator. Selected library reads can
+/// skip materialization using the shared version; other reads hash the body.
+/// No positive freshness window is used for editable or reader-specific data.
+pub async fn apply(request: Request, next: Next) -> Response {
+    let selected = policy(request.method(), request.uri().path());
+    let request_headers = request.headers().clone();
+    let response = next.run(request).await;
     apply_response(selected, &request_headers, response).await
 }
 
