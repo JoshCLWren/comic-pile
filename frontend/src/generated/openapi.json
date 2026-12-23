@@ -18135,6 +18135,26 @@
         ],
         "type": "object"
       },
+      "ThreadBrowseParam": {
+        "description": "Queue browse filter tokens for `GET /api/v2/threads`.",
+        "enum": [
+          "all",
+          "unmapped",
+          "missing_cover",
+          "upcoming"
+        ],
+        "type": "string"
+      },
+      "ThreadCollectionParam": {
+        "description": "Collection selector tokens for `GET /api/v2/threads`.",
+        "enum": [
+          "active",
+          "completed",
+          "excluded",
+          "stale"
+        ],
+        "type": "string"
+      },
       "ThreadConnectedResponse": {
         "description": "Python `ThreadConnectedResponse`.",
         "properties": {
@@ -19192,6 +19212,15 @@
         ],
         "title": "ThreadResponse",
         "type": "object"
+      },
+      "ThreadSortParam": {
+        "description": "Sort tokens accepted by the threads collection read.\n\nThe handler rejects every other `sort`/`order_by` value at runtime; the\nenum publishes the accepted set in the generated OpenAPI schema so the\nfrontend query contract stays constrained (#6756).",
+        "enum": [
+          "position",
+          "title",
+          "created"
+        ],
+        "type": "string"
       },
       "ThreadSummary": {
         "description": "One narrow thread summary: id, title and representative cover only.",
@@ -31541,7 +31570,7 @@
             "name": "sort",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/ThreadSortParam"
             }
           },
           {
@@ -31550,7 +31579,7 @@
             "name": "order_by",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/ThreadSortParam"
             }
           },
           {
@@ -31559,7 +31588,7 @@
             "name": "collection",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/ThreadCollectionParam"
             }
           },
           {
@@ -31578,7 +31607,7 @@
             "name": "browse",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/ThreadBrowseParam"
             }
           },
           {
