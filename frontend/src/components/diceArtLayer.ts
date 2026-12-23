@@ -1,4 +1,3 @@
-import type { MirrorFrame } from './d4Geometry'
 import { coverUrlForDisplay, coverUrlForHeroFallback, isSafeCoverUrl, rememberLoadedCoverImage } from '../utils/coverImageSource'
 import type { ResolvedDiceFaceArt } from './diceFaceArt'
 export { buildFaceFramesForDie } from './diceGeometry'
@@ -18,7 +17,7 @@ const MIN_SHEET = 160
 export function artSheetSize(stageHeight: number, sides: number): number {
   if (!(stageHeight > 0)) return MAX_SHEET
   // Widest a face gets, as a share of the stage, with room to spare.
-  const share = sides === 4 ? 0.7 : sides <= 6 ? 1.2 : sides <= 10 ? 0.8 : 0.65
+  const share = sides <= 6 ? 1.2 : sides <= 10 ? 0.8 : 0.65
   return Math.round(Math.max(MIN_SHEET, Math.min(MAX_SHEET, stageHeight * share)))
 }
 
@@ -99,8 +98,6 @@ export class DiceArtLayer {
     sides: number,
     /** The cover of this face is on screen; the numeral beneath it can go. */
     onCovered?: (face: number) => void,
-    /** Other surfaces that carry a face's cover on, mirrored at the edge. */
-    mirrors?: ReadonlyMap<number, readonly MirrorFrame[]>,
   ): Promise<void> {
     this.clear()
     this.winnerOnly = sides >= WINNER_ONLY_MIN_SIDES
@@ -108,11 +105,8 @@ export class DiceArtLayer {
     this.sheet = artSheetSize(this.container.clientHeight, sides)
     const settled: Promise<void>[] = []
 
-    const surfaces = art.flatMap((entry) => [
-      { entry, frame: frames.get(entry.face), from: null },
-      ...(mirrors?.get(entry.face) ?? []).map((frame) => ({ entry, frame, from: frame.from })),
-    ])
-    for (const { entry, frame, from } of surfaces) {
+    for (const entry of art) {
+      const frame = frames.get(entry.face)
       if (entry.state !== 'art' || !entry.coverUrl || !frame) continue
       const heroSrc = coverUrlForDisplay(entry.coverUrl, 'hero')
       if (heroSrc === null || !isSafeCoverUrl(heroSrc)) continue
@@ -125,13 +119,11 @@ export class DiceArtLayer {
       // Only the initial primary face should compete for high-priority
       // bandwidth. Other faces still need ordinary preloading for rotation.
       if (entry.face === this.winningFace) image.fetchPriority = 'high'
-      // The face itself is the one the result opens from.
-      if (from === null) image.dataset.dieFace = String(entry.face)
-      else image.dataset.dieMirror = String(entry.face)
+      image.dataset.dieFace = String(entry.face)
       image.dataset.state = 'loading'
       image.style.cssText = [
         'position:absolute', 'left:0', 'top:0', `width:${artBox.width}px`, `height:${artBox.height}px`,
-        'object-fit:cover', `object-position:center ${from ?? 'top'}`, 'max-width:none', 'transform-origin:0 0', 'pointer-events:none', 'user-select:none',
+        'object-fit:cover', 'object-position:center top', 'max-width:none', 'transform-origin:0 0', 'pointer-events:none', 'user-select:none',
         'visibility:hidden', `clip-path:${artBox.clip}`,
       ].join(';')
       let requestedSrc = heroSrc
@@ -139,7 +131,7 @@ export class DiceArtLayer {
       settled.push(new Promise<void>((resolve) => {
         image.addEventListener('load', () => {
           image.dataset.state = 'loaded'
-          if (from === null) onCovered?.(entry.face)
+          onCovered?.(entry.face)
           // Record the exact loaded variant so the Rate handoff can reuse it.
           // A remount still follows the browser's normal HTTP cache behavior.
           rememberLoadedCoverImage(image.currentSrc || requestedSrc, image)
