@@ -9,7 +9,7 @@ use axum::{
 };
 use comicpile_roll_service::{config::Config, router, test_support, AppState};
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::sync::{atomic::{AtomicI64, Ordering}, Arc};
 use tower::ServiceExt;
 
 #[path = "fixtures/affinity/effective_tags.rs"]
@@ -31,6 +31,8 @@ fn unique_suffix() -> u128 {
         .unwrap()
         .as_nanos()
 }
+
+static NEXT_SYNTHETIC_COMICVINE_ID: AtomicI64 = AtomicI64::new(900_000_000_000_000);
 
 async fn setup_user(
     prefix: &str,
@@ -98,7 +100,12 @@ async fn metadata_identity(conn: &Conn, issue_id: i32, external_id: &str, metada
     let external_id = external_id
         .parse::<i64>()
         .map(|_| external_id.to_owned())
-        .unwrap_or_else(|_| (900_000_000_000_000_i64 + i64::from(issue_id)).to_string());
+        .unwrap_or_else(|_| {
+            let _ = issue_id;
+            NEXT_SYNTHETIC_COMICVINE_ID
+                .fetch_add(1, Ordering::Relaxed)
+                .to_string()
+        });
     let identity: i32 = conn
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
