@@ -17,10 +17,6 @@
 //! #7503: replaces the full-library JSON-parsing path with indexed
 //! typed-table joins for creator/semantic credits, reducing per-request
 //! work from MB to KB.
-//!
-//! #7503: replaces the full-library JSON-parsing path with indexed
-//! typed-table joins for creator/semantic credits, reducing per-request
-//! work from MB to KB.
 
 use super::super::semantic_credits::{self, SemanticCredit, SEMANTIC_SOURCE_COLUMNS};
 use super::super::tag_features::{self, AffinityTagsByIssue};
