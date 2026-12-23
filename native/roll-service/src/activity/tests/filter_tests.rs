@@ -153,7 +153,7 @@ async fn activity_reader_uses_index_paths() {
     .expect("unfiltered Activity page must have index paths");
 
     let after = Some(
-        DateTime::parse_from_rfc3339("2026-11-08T16:00:00Z")
+        DateTime::parse_from_rfc3339("2026-11-08T16:01:54.388Z")
             .unwrap()
             .with_timezone(&Utc),
     );
