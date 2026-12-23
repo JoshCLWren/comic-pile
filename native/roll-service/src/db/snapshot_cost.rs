@@ -149,6 +149,15 @@ impl Default for HourlyAggregator {
     }
 }
 
+#[cfg(test)]
+impl HourlyAggregator {
+    fn new_at(started: Instant) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(HourlyBucket::new_at(started))),
+        }
+    }
+}
+
 impl HourlyAggregator {
     /// Add one completed request's measured bytes to the current window.
     pub fn record(&self, route: &str, bytes: u64, queries: u64) {
