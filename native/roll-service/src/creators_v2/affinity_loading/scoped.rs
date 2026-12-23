@@ -208,7 +208,7 @@ where
                 .zip(creator_names)
                 .zip(creator_roles)
                 .filter_map(|((external_id, display_name), role)| {
-                    let roles = role
+                    let roles: Vec<String> = role
                         .split(',')
                         .filter_map(|part| super::super::normalize_manual_role(part))
                         .collect();
