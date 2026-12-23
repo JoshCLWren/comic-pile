@@ -83,7 +83,9 @@ for (const width of [1760, 820, 390]) {
 
     const actions = page.getByTestId('roll-candidate-actions-modal')
     await expect(actions).toBeVisible()
-    await expect(page.getByRole('dialog')).toHaveCount(1)
+    // The picker stays mounted beneath the sheet (#7713), so the two layers
+    // are both on the page; assert each by its own test id.
+    await expect(page.getByTestId('roll-candidates-dialog')).toBeVisible()
     await expect(page.getByTestId('direct-read-issue-panel')).toHaveCount(0)
     await expect(actions.getByTestId('roll-candidate-exact-identity')).toContainText(
       `issue id ${exactIssueId}`,
@@ -105,6 +107,10 @@ for (const width of [1760, 820, 390]) {
     }
 
     await actions.getByRole('button', { name: 'Close modal' }).click()
+    await expect(actions).toHaveCount(0)
+    // Closing the sheet leaves the picker underneath open (#7713); close it too
+    // so the test still ends with no dialog on the page.
+    await page.getByTestId('roll-candidates-dialog').getByRole('button', { name: 'Close modal' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     expect(mutations).toEqual([])
   })
