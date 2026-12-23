@@ -27,6 +27,8 @@ mod tag_policy;
 #[path = "fixtures/affinity/wolverine_65.rs"]
 mod wolverine_65;
 
+pub(crate) use identity_support::metadata_identity;
+
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
