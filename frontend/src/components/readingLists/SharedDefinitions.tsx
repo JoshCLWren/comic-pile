@@ -33,7 +33,7 @@ export function SharedDefinitions({ discoveryQuery, position, sources = [], incl
   /** Reveal the caller's followed and authored orders from an empty result. */
   onIncludeMine?: () => void
 }) {
-  const [open, setOpen] = useState(false)
+const [open, setOpen] = useState(!embedded)
   const [previewItem, setPreviewItem] = useState<DefinitionSummary | null>(null)
   const [addedLists, setAddedLists] = useState<Record<number, number>>({})
   const catalog = useCatalog(open, discoveryQuery, includeMine)
