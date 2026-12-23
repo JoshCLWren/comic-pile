@@ -371,8 +371,14 @@ async fn issue_volume_evidence_keeps_canonical_eligibility_candidates() {
             serde_json::from_str(&encoded).expect("decode new snapshot");
         let mut value: serde_json::Value =
             serde_json::from_str(&encoded).expect("decode snapshot json");
-        value["issue_volumes"] =
-            serde_json::to_value(&old_rows).expect("encode pre-change volumes");
+        // The pre-change rows ride the current array wire format (#7783):
+        // the parity claim is about the evidence values, not the encoding.
+        value["issue_volumes"] = serde_json::Value::Array(
+            old_rows
+                .iter()
+                .map(|row| serde_json::json!([row.issue_id, row.provider, row.external_id]))
+                .collect(),
+        );
         let old_snapshot: SnapshotRows =
             serde_json::from_value(value).expect("decode old snapshot");
 

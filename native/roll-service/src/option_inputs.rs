@@ -776,50 +776,39 @@ mod tests {
     }
     #[test]
     fn cte_snapshot_preserves_reading_order_exclusions_and_provenance() {
+        // #7783 ships rows as value arrays in the fixed order `row_types.rs`
+        // decodes, so this fixture uses the same wire shape as the SQL.
         let snapshot: SnapshotRows = serde_json::from_value(serde_json::json!({
             "threads": [
-                {"id": 1, "status": "active", "title": "Alpha",
-                 "next_unread_issue_id": 10, "is_blocked": true, "queue_position": 1},
-                {"id": 2, "status": "active", "title": "Beta",
-                 "next_unread_issue_id": 20, "is_blocked": false, "queue_position": 2}
+                [1, "active", "Alpha", 10, true, 1],
+                [2, "active", "Beta", 20, false, 2]
             ],
             "issues": [
-                {"id": 10, "thread_id": 1, "position": 1, "status": "unread",
-                 "issue_number": "1"},
-                {"id": 20, "thread_id": 2, "position": 1, "status": "unread",
-                 "issue_number": "1"}
+                [10, 1, 1, "unread", "1", null, null],
+                [20, 2, 1, "unread", "1", null, null]
             ],
-            "lists": [{"id": 50, "mode": "strict", "name": "First"}, {"id": 51, "mode": "loose", "name": "Second"}],
+            "lists": [[50, "strict", "First"], [51, "loose", "Second"]],
             "entries": [
-                {"id": 100, "list_id": 50, "issue_id": 10,
-                 "gate": "after_previous", "skipped": false},
-                {"id": 101, "list_id": 50, "issue_id": 20,
-                 "gate": "hold", "skipped": false},
-                {"id": 102, "list_id": 51, "issue_id": 20,
-                 "gate": "after_previous", "skipped": true}
+                [100, 50, 10, "after_previous", false],
+                [101, 50, 20, "hold", false],
+                [102, 51, 20, "after_previous", true]
             ],
             "prerequisites": [
-                {"id": 90, "source_issue_id": 10, "target_issue_id": 20,
-                 "origin": "reader", "classification": "manual", "provenance": "reader"}
+                [90, 10, 20, "reader", "manual", "reader"]
             ],
             "evidence": [
-                {"thread_id": 1, "provider": "ComicVine",
-                 "external_id": "4050-0007", "entity_type": "series"},
-                {"thread_id": 2, "provider": "comicvine",
-                 "external_id": "0008", "entity_type": "series"}
+                [1, "ComicVine", "4050-0007", "series"],
+                [2, "comicvine", "0008", "series"]
             ],
             "overlaps": [
-                {"list_id": 50, "continuing_provider": "comicvine",
-                 "continuing_external_id": "7", "waiting_provider": "comicvine",
-                 "waiting_external_id": "8"}
+                [50, "comicvine", "7", "comicvine", "8"]
             ],
             "exclusions": [
-                {"issue_id": null, "thread_id": null,
-                 "provider": "comicvine", "external_volume_id": "0007"}
+                [null, null, "comicvine", "0007"]
             ],
             "issue_volumes": [
-                {"issue_id": 10, "provider": "comicvine", "external_id": "7"},
-                {"issue_id": 20, "provider": "comicvine", "external_id": "8"}
+                [10, "comicvine", "7"],
+                [20, "comicvine", "8"]
             ]
         }))
         .unwrap();
@@ -851,19 +840,17 @@ mod tests {
         // snapshot join yields no owned issue for it, so assembly must retain a
         // typed unresolved marker that fails execution closed instead of
         // silently dropping the entry.
+        // Same fixed-order row arrays as the #7783 wire format.
         let snapshot: SnapshotRows = serde_json::from_value(serde_json::json!({
             "threads": [
-                {"id": 1, "status": "active", "title": "Alpha",
-                 "next_unread_issue_id": 10, "is_blocked": false, "queue_position": 1}
+                [1, "active", "Alpha", 10, false, 1]
             ],
             "issues": [
-                {"id": 10, "thread_id": 1, "position": 1, "status": "unread",
-                 "issue_number": "1"}
+                [10, 1, 1, "unread", "1", null, null]
             ],
-            "lists": [{"id": 50, "mode": "strict", "name": "Strict"}],
+            "lists": [[50, "strict", "Strict"]],
             "entries": [
-                {"id": 100, "list_id": 50, "issue_id": 999,
-                 "gate": "after_previous", "skipped": false}
+                [100, 50, 999, "after_previous", false]
             ],
             "prerequisites": [], "evidence": [], "overlaps": [],
             "exclusions": [], "issue_volumes": []
