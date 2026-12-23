@@ -762,17 +762,15 @@ export default function RollPage() {
                       // Stop "Rolling…" now so the settled face is readable before reveal (#7388).
                       // Rejected settles (wrong token/face or superseded sequence) must not start pause/reveal.
                       if (!actions.acknowledgeResolvedSettle(token, face)) return
-                      const signal = {
-                        face,
-                        issueId: actions.spin?.issueId ?? null,
-                        threadId: actions.spin?.threadId ?? null,
-                      }
+                      const { issueId = null, threadId = null } = actions.spin ?? {}
+                      const signal = { face, issueId, threadId }
                       settleDie(signal)
                       transition.beginSettledPresentation(token, face, signal)
                     }}
                     reducedMotion={reducedMotion}
                     presentationFace={transition.reverseTargetFace}
                     announcement={actions.landingAnnouncement}
+                    onRetry={actions.retryLateRoll}
                     onRoll={(launch) => {
                       resetSettleSignal()
                       actions.handleRoll(launch)
