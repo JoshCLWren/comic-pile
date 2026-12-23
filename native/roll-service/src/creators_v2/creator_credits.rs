@@ -34,6 +34,10 @@ pub(super) const READER_CREDITS: &str = "WITH reader_identities AS MATERIALIZED 
     GROUP BY r.issue_id, ce.kind, ce.comicvine_id, entity.name
     ORDER BY r.issue_id, ce.kind, ce.comicvine_id";
 
+/// Rows come from `comicvine_normalize`, which keeps only numeric ComicVine
+/// ids and non-blank names; roles are normalized and deduplicated here.
+/// Whether a credit with no role counts stays a caller policy: analytics
+/// keeps it (as the retired `Analytics` parser did) and affinity drops it.
 pub(super) fn person(row: &tokio_postgres::Row) -> CreatorCredit {
     let roles: Vec<String> = row.get("roles");
     CreatorCredit {
