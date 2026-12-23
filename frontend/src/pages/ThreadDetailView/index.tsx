@@ -313,7 +313,7 @@ export default function ThreadDetailView() {
         threadId={thread.id}
         title={thread.title}
         coverImageUrl={heroCoverImageUrl}
-        comicVineIssueId={cardsByIssue[nextBoundaryIssueId ?? -1]?.comicvine_issue_id ?? null}
+        comicVineIssueId={cardsByIssue.get(nextBoundaryIssueId ?? -1)?.comicvine_issue_id ?? null}
         lastRating={thread.last_rating ?? null}
         readCount={progress.status === 'known' ? progress.readCount : null}
         totalIssues={progress.status === 'known' ? progress.totalIssues : null}
