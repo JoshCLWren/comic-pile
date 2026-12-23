@@ -20,8 +20,8 @@ export function faceHeight(face: number, sides: DiceSide, art = false): number {
   return rotateVector(quaternionFromEuler({ x: rotation.x, y: rotation.y, z: rotation.z }), normal).z
 }
 
-/** A four-sided die shows its face on the side; the others lie with it on top. */
-export const lowestWinner = (sides: DiceSide) => sides === 4 ? 0.2 : 0.98
+/** Every die lies with its winner on top. */
+export const LOWEST_WINNER = 0.98
 
 /**
  * The die component playing a throw (#7234, #7364, #7522). The physics itself
@@ -93,7 +93,7 @@ export function registerDice3DThrowMotionRegression() {
         die.run(1320, 1304 + THROW_LIMIT_MS)
         expect(die.onSettled).toHaveBeenCalledExactlyOnceWith(100 + sides, sides)
         expect(position().z).toBeLessThan(-TABLE_DEPTH + 1.05)
-        expect(faceHeight(sides, sides)).toBeGreaterThan(lowestWinner(sides))
+        expect(faceHeight(sides, sides)).toBeGreaterThan(LOWEST_WINNER)
         die.unmount()
       }
     })
@@ -106,7 +106,7 @@ export function registerDice3DThrowMotionRegression() {
           die.run(1000, 1000 + THROW_LIMIT_MS)
           expect(die.onSettled).toHaveBeenCalledExactlyOnceWith(100 + face, face)
           expect(die.container.querySelector('.dice-3d')).toHaveAttribute('data-settled-face', String(face))
-          expect(faceHeight(face, sides), `d${sides} face ${face}`).toBeGreaterThan(lowestWinner(sides))
+          expect(faceHeight(face, sides), `d${sides} face ${face}`).toBeGreaterThan(LOWEST_WINNER)
           die.unmount()
         }
       }
