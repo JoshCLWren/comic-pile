@@ -3,10 +3,11 @@ use comicpile_roll_service::test_support;
 
 #[tokio::test]
 async fn dbdebug() {
-    println!("PROCDB={}", test_support::process_database_name());
-    let state = test_support::test_state(4).await.expect("state");
-    println!("state ok");
-    let res = test_support::reset_for_test(&state).await;
-    println!("reset ok");
-    drop(res);
+    let url = test_support::process_admin_url();
+    println!("PROCURL={}", url);
+    let (client, conn) = tokio_postgres::connect(&url, tokio_postgres::NoTls).await.expect("connect");
+    let row = client.simple_query("SELECT 1").await.expect("simple");
+    println!("simple ok: {:?}", row);
+    drop(client);
+    let _ = conn.await;
 }
