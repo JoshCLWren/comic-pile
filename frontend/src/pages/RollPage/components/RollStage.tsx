@@ -24,6 +24,14 @@ interface RollStageProps {
    * supplies it from the session user; zero keeps the canvas unpainted.
    */
   ownerId?: number
+  /**
+   * Controlled Candidates drawer state. When supplied the page owns the drawer
+   * and coordinates it with the sheet and reader layers (#7713); otherwise
+   * RollStage manages the drawer itself (standalone use in tests).
+   */
+  candidatesOpen?: boolean
+  onOpenCandidates?: () => void
+  onCloseCandidates?: () => void
 }
 
 function candidateLabel(thread: RollPoolThread, face: number, card: IssueCard | undefined): string {
@@ -57,11 +65,17 @@ export function RollStage({
   ownerId = 0,
   onThreadClick,
   candidatesTriggerRef,
+  candidatesOpen: controlledCandidatesOpen,
+  onOpenCandidates,
+  onCloseCandidates,
 }: RollStageProps) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(0)
   const [stageBox, setStageBox] = useState({ width: 0, height: 0 })
-  const [candidatesOpen, setCandidatesOpen] = useState(false)
+  // Standalone drawer state, used when the page does not control the drawer.
+  const [internalCandidatesOpen, setInternalCandidatesOpen] = useState(false)
+  const candidatesOpen =
+    controlledCandidatesOpen ?? internalCandidatesOpen
 
   const measure = useCallback(() => {
     // The rating workspace hides the pool with display: none. A zero
@@ -136,7 +150,10 @@ export function RollStage({
           data-testid="roll-candidates-trigger"
           aria-label={`Candidates (${pool.length})`}
           aria-haspopup="dialog"
-          onClick={() => setCandidatesOpen(true)}
+          onClick={() => {
+            if (controlledCandidatesOpen === undefined) setInternalCandidatesOpen(true)
+            onOpenCandidates?.()
+          }}
           disabled={isRolling || pool.length === 0}
           className="min-h-11 rounded px-3 text-sm font-medium text-[var(--theme-text-muted)] underline underline-offset-4 transition-colors hover:text-[var(--theme-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)] disabled:opacity-50"
         >
@@ -147,7 +164,10 @@ export function RollStage({
         isOpen={candidatesOpen}
         title="Roll candidates"
         data-testid="roll-candidates-dialog"
-        onClose={() => setCandidatesOpen(false)}
+        onClose={() => {
+          if (controlledCandidatesOpen === undefined) setInternalCandidatesOpen(false)
+          onCloseCandidates?.()
+        }}
         size="large"
       >
         <p className="mb-3 text-xs text-[var(--theme-text-muted)]">
@@ -167,7 +187,7 @@ export function RollStage({
                   aria-haspopup="dialog"
                   aria-pressed={selectedThreadId != null && Number(selectedThreadId) === thread.id}
                   onClick={() => {
-                    setCandidatesOpen(false)
+                    // Keep the drawer open: the sheet stacks on top of it (#7713).
                     onThreadClick(thread)
                   }}
                   className="flex w-full min-h-11 items-center gap-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-bg-panel)] px-3 py-2 text-left transition-colors hover:border-[var(--theme-comic-accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-focus-ring)]"
