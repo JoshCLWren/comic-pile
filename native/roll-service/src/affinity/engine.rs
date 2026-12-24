@@ -7,9 +7,13 @@ use super::Pooling;
 use super::{
     AffinityConfig, AffinityFeature, AffinityPrediction, AffinityStatus, FeatureContribution,
     FeatureFamily, FeatureKey, IssueReadStatus, NamespaceCoefficient, RatedIssue, SelectedModel,
-    TagTiming, DEFAULT_ESTIMATE,
+    DEFAULT_ESTIMATE,
 };
+use std::sync::Arc;
 use std::collections::{BTreeMap, BTreeSet};
+
+mod projection;
+pub(super) use projection::{project_family, project_timing};
 
 #[derive(Debug, Clone)]
 pub(super) struct PreparedRow {
@@ -19,7 +23,9 @@ pub(super) struct PreparedRow {
     pub(super) batch_id: Option<String>,
     pub(super) series_id: Option<String>,
     pub(super) read_status: IssueReadStatus,
-    pub(super) features: BTreeMap<FeatureKey, AffinityFeature>,
+    /// Shared feature values: projections copy rows per family and fold,
+    /// so values are reference-counted instead of deep-copied (#7503).
+    pub(super) features: BTreeMap<FeatureKey, Arc<AffinityFeature>>,
 }
 
 /// Deduplicate features inside one issue (identity repeats vote once) and
@@ -89,7 +95,10 @@ pub(super) fn prepare(
             batch_id: row.batch_id.clone(),
             series_id: row.series_id.clone(),
             read_status: row.read_status,
-            features: dedupe_features(&row.features),
+            features: dedupe_features(&row.features)
+                .into_iter()
+                .map(|(key, feature)| (key, Arc::new(feature)))
+                .collect(),
         });
     }
     candidates.sort_by(|a, b| {
@@ -126,42 +135,6 @@ pub(super) fn chronological(rows: &[PreparedRow]) -> Vec<PreparedRow> {
             .then(a.issue_id.cmp(&b.issue_id))
     });
     rows
-}
-
-/// The same rows with only the features a compared family admits. Folds are
-/// computed before this projection, so every family sees identical rows.
-pub(super) fn project_family(rows: &[PreparedRow], family: FeatureFamily) -> Vec<PreparedRow> {
-    rows.iter()
-        .map(|row| {
-            let mut projected = row.clone();
-            projected
-                .features
-                .retain(|_, feature| feature.origin.admits(family));
-            projected
-        })
-        .collect()
-}
-
-/// Drop tag-supported features assigned after the row's rating. Provider
-/// metadata carries no assignment time and stays (stable backfill, labelled
-/// by `TagTiming`), and a proven tag merged into a provider identity is
-/// already available through that identity.
-pub(super) fn project_timing(rows: &[PreparedRow], timing: TagTiming) -> Vec<PreparedRow> {
-    match timing {
-        TagTiming::Retrospective => rows.to_vec(),
-        TagTiming::AsOfRating => rows
-            .iter()
-            .map(|row| {
-                let mut projected = row.clone();
-                projected.features.retain(|_, feature| {
-                    feature
-                        .assigned_at
-                        .is_none_or(|assigned_at| assigned_at <= row.rated_at)
-                });
-                projected
-            })
-            .collect(),
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -211,15 +184,28 @@ pub(super) fn pooled_map(
     fit: &Fit,
     namespaces: &[String],
 ) -> BTreeMap<String, f64> {
+    // Features are keyed by (namespace, id), so each namespace is one
+    // contiguous run in canonical order: one pass visits exactly the keys,
+    // in exactly the order, that a per-namespace filter would (#7503).
     let mut out = BTreeMap::new();
-    for ns in namespaces {
-        if let Some(v) =
-            fit.pooling
-                .pool(row.features.keys().filter(|k| &k.0 == ns), fit, |_, _| {})
-        {
-            out.insert(ns.clone(), v);
+    let mut keys: Vec<&FeatureKey> = Vec::new();
+    let flush = |keys: &mut Vec<&FeatureKey>, out: &mut BTreeMap<String, f64>| {
+        if let Some(first) = keys.first() {
+            if let Some(ns) = namespaces.iter().find(|ns| **ns == first.0) {
+                if let Some(v) = fit.pooling.pool(keys.iter().copied(), fit, |_, _| {}) {
+                    out.insert(ns.clone(), v);
+                }
+            }
         }
+        keys.clear();
+    };
+    for key in row.features.keys() {
+        if keys.first().is_some_and(|first| first.0 != key.0) {
+            flush(&mut keys, &mut out);
+        }
+        keys.push(key);
     }
+    flush(&mut keys, &mut out);
     out
 }
 
@@ -339,7 +325,7 @@ pub fn predict_affinity(
     let pooling = routed
         .map(|entry| entry.pooling)
         .unwrap_or(backtest.pooling);
-    let rows = project_family(&rows, family);
+    let rows = project_family(&rows, family).into_owned();
     let mut target: BTreeMap<FeatureKey, AffinityFeature> = all_target
         .iter()
         .filter(|(_, feature)| feature.origin.admits(family))
