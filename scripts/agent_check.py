@@ -93,6 +93,7 @@ def groups_for(changed: list[str]) -> list[Group]:
             (
                 ("python3", "scripts/check_file_size.py"),
                 ("python3", "scripts/check_agent_context.py"),
+                ("python3", "scripts/check_test_determinism.py"),
             ),
         )
     ]
