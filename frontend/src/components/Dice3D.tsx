@@ -182,11 +182,7 @@ export default function Dice3D({
     // has the stage to cross (#7522).
     const canvas = renderer.domElement;
     const applySize = () => {
-      if (!container.clientWidth || !container.clientHeight) {
-        // The stage left the screen with the die on it; the shell's wall did not (#8014).
-        wallRef.current.reset();
-        return;
-      }
+      if (!container.clientWidth || !container.clientHeight) return;
       const view = readDiceStage(container, throwRef.current !== null || dieViewRef.current !== null || stageWideRef.current);
       // Re-resolve the pixel ratio on resize (zoom / display moves change it
       // alongside the CSS size) so the buffer and viewport stay pinned together.
