@@ -54,7 +54,7 @@ impl QueueBrowseFilter {
         match self {
             Self::All | Self::Upcoming => "FALSE".to_string(),
             Self::Unmapped => "NOT confirmed.has_confirmed_identity".to_string(),
-            Self::MissingCover => "ic.cover_url IS NULL".to_string(),
+            Self::MissingCover => "confirmed.cover_url IS NULL".to_string(),
         }
     }
 
@@ -74,7 +74,7 @@ impl QueueBrowseFilter {
                  WHERE i.thread_id = t.id \
                    AND i.merged_into_issue_id IS NULL \
                    AND {predicate})",
-            super::cover::confirmed_issue_lateral("i")
+            super::sql::confirmed_issue_lateral("i")
         )
     }
 }

@@ -120,21 +120,13 @@ fn bounded_ids(ids: &[i32], field: &str) -> Result<Vec<i32>, ApiError> {
 }
 
 async fn load_selection(
-    conn: &impl deadpool_postgres::GenericClient,
+    conn: &deadpool_postgres::Object,
     user_id: i32,
 ) -> Result<FilterSelection, ApiError> {
     let row = conn
         .query_opt(
-            // #7895: tag ids come from the join table, in canonical
-            // ascending order. The legacy arrays stay written for rollback.
-            "SELECT f.include_mode,
-                    ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
-                          WHERE t.user_id = f.user_id AND t.mode = 'include'
-                          ORDER BY t.tag_id),
-                    ARRAY(SELECT t.tag_id FROM roll_tag_filter_tags t
-                          WHERE t.user_id = f.user_id AND t.mode = 'exclude'
-                          ORDER BY t.tag_id)
-             FROM roll_tag_filters f WHERE f.user_id = $1",
+            "SELECT include_mode, include_tag_ids, exclude_tag_ids
+             FROM roll_tag_filters WHERE user_id = $1",
             &[&user_id],
         )
         .await
@@ -320,10 +312,8 @@ pub async fn put_tag_filters(
     // The trigger increments the version while the user's filter row is
     // locked. Do not attach another concurrent write's projection to ours.
     let committed_version = crate::roll_resources::pool_version::roll_pool_version(&tx, user_id).await?;
-    // #7895: answer with what the join table now holds, as GET does.
-    let stored = load_selection(&tx, user_id).await?;
     tx.commit().await.map_err(db::query_error)?;
-    let mut response = response_for(&conn, user_id, stored).await?;
+    let mut response = response_for(&conn, user_id, selection).await?;
     drop(conn);
     use crate::roll_resources::mutation_projection::{die_projection, eligible_projection};
     // The write has committed. A failed projection must not report the save
@@ -350,9 +340,6 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(get_tag_filters, put_tag_filters))
 }
-
-#[cfg(test)]
-mod join_read_tests;
 
 #[cfg(test)]
 mod tests {
