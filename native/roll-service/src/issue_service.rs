@@ -157,13 +157,18 @@ pub struct IssueReadRateResponse {
     /// Reader's Roll pool version after this write, when the write committed alone (#7512).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pool_version: Option<i64>,
-    /// The issue this write read, in Roll last-read shape. Present when the issue is read (#7512).
+    /// The issue this write read, in Roll last-read shape. Present only when this
+    /// save created a read event, so a rating correction cannot replace a newer record (#7512).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_read: Option<RollLastRead>,
 }
 
-/// Fill the last-read projection from the updated issue card.
+/// Fill the last-read projection only when this save read the issue.
 pub(crate) fn attach_last_read(response: &mut IssueReadRateResponse) {
+    if !response.read_event_created {
+        response.last_read = None;
+        return;
+    }
     response.last_read = response.issue.read_at.as_ref().map(|read_at| RollLastRead {
         issue_id: response.issue.issue_id,
         issue_number: response.issue.issue_number.clone(),

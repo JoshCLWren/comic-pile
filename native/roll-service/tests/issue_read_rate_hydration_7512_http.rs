@@ -237,3 +237,45 @@ async fn mark_read_response_carries_resources_equal_to_fresh_gets() {
     assert!(response["last_read"].is_object(), "last_read is carried");
     fixture.assert_hydrated(&response).await;
 }
+
+#[tokio::test]
+async fn rerating_an_already_read_issue_omits_last_read() {
+    let fixture = Fixture::new("rerate-7512").await;
+    let path = format!("/api/v2/issues/{}", fixture.issue_id);
+    let read = json!({
+        "status": "read",
+        "source": "direct",
+        "idempotency_key": "hydration-7512-rerate-read-0001"
+    });
+    let (read_status, read_response) = send(
+        &fixture.state,
+        authed("PATCH", &path, &fixture.token, &fixture.csrf, Some(read)),
+    )
+    .await;
+    assert_eq!(read_status, StatusCode::OK, "{read_response}");
+    assert!(
+        read_response["last_read"].is_object(),
+        "the read save carries last_read"
+    );
+
+    let rerate = json!({
+        "rating": 2.0,
+        "source": "direct",
+        "idempotency_key": "hydration-7512-rerate-old-0001"
+    });
+    let (status, response) = send(
+        &fixture.state,
+        authed("PATCH", &path, &fixture.token, &fixture.csrf, Some(rerate)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response["read_event_created"], false);
+    assert_eq!(response["rating_event_created"], true);
+    assert_eq!(response["final_rating"], 2.0);
+    assert!(
+        response.get("last_read").is_none(),
+        "a rating correction that did not read the issue must not replace last_read"
+    );
+    let (_, cards) = fixture.fresh_views().await;
+    assert_eq!(response["issue"], cards["items"][0]);
+}

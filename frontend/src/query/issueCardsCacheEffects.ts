@@ -1,11 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { Thread } from '../types'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
-import type { EligibleIssueIdsResponse } from '../services/rollResourcesApi'
 import { adaptNativeV2Rate } from '../services/adaptNativeV2Rate'
 import { queryKeys } from './queryKeys'
 import { invalidateAfterReaderProgress } from './readingProgressCacheEffects'
-import { hydrateRollDieState } from './rollCacheEffects'
+import { hydrateRollDieState, hydrateRollLastRead, isRollPoolCurrent } from './rollCacheEffects'
 
 /**
  * Issue-card cache effects (#6897/#7422). Kept beside queryKeys.ts /
@@ -55,21 +54,25 @@ function replaceRollCachedCard(client: QueryClient, updated: IssueCard): void {
  * are cancelled first so they cannot overwrite the committed card.
  */
 export async function hydrateIssueCards(client: QueryClient, updated: IssueCard): Promise<void> {
+  const cancelledWithoutData: (readonly unknown[])[] = []
   await client.cancelQueries({
     predicate: (query) => {
       const [scope, kind, ids] = query.queryKey
       if (!Array.isArray(ids)) return false
-      if (scope === queryKeys.issueCards.all[0] && kind === 'list') {
-        return ids.includes(updated.issue_id)
-      }
-      if (scope === queryKeys.roll.all[0] && kind === 'issue-cards') {
-        return ids.includes(updated.issue_id)
-      }
-      return false
+      const matches = (scope === queryKeys.issueCards.all[0] && kind === 'list')
+        || (scope === queryKeys.roll.all[0] && kind === 'issue-cards')
+      if (!matches || !ids.includes(updated.issue_id)) return false
+      if (query.state.data === undefined) cancelledWithoutData.push(query.queryKey)
+      return true
     },
   })
   replaceCachedCard(client, updated)
   replaceRollCachedCard(client, updated)
+  // A cancelled first load has no cached list to replace. Restart it so the
+  // list cannot stay pending after its invalidation was skipped (#7512).
+  await Promise.all(cancelledWithoutData.map((queryKey) =>
+    client.invalidateQueries({ queryKey, exact: true }),
+  ))
 }
 
 /**
@@ -91,18 +94,12 @@ export async function applyIssueCardMutation(
 ): Promise<void> {
   const adapted = adaptNativeV2Rate(response)
   const dieState = response.die_state ?? null
-  const lastRead = response.last_read ? adapted : null
   await hydrateIssueCards(client, response.issue)
   if (dieState) await hydrateRollDieState(client, dieState)
-  if (lastRead) {
-    await client.cancelQueries({ queryKey: queryKeys.roll.lastRead(), exact: true })
-    client.setQueryData(queryKeys.roll.lastRead(), adapted)
-  }
-  const cachedPool = client.getQueryData<EligibleIssueIdsResponse>(
-    queryKeys.roll.eligibleIssueIdsAll(),
-  )
-  const poolIsCurrent = response.pool_version != null
-    && cachedPool?.pool_version === response.pool_version
+  const lastReadHydrated = response.last_read
+    ? await hydrateRollLastRead(client, adapted)
+    : false
+  const poolIsCurrent = isRollPoolCurrent(client, response.pool_version)
   const progress = response.thread
   const mergeProgress = (cached: Thread | undefined): Thread | undefined => {
     if (!cached) return undefined
@@ -130,7 +127,7 @@ export async function applyIssueCardMutation(
       hydrated: {
         issueCards: true,
         dieState: dieState != null,
-        lastRead: lastRead != null,
+        lastRead: lastReadHydrated,
         eligibleIssueIds: poolIsCurrent,
       },
     }),

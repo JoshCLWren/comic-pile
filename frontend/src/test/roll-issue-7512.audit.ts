@@ -1,7 +1,8 @@
 /**
  * #7512 browser audit: rating save on the Roll page writes the response into
- * the cache and keeps the screen usable without follow-up GETs for die-state,
- * eligible ids or issue cards.
+ * the cache and keeps the screen usable without follow-up GETs for die-state
+ * or issue cards. The pool version rises in a real save, so the one pool GET
+ * that follows is allowed and expected.
  *
  * Runs at phone and desktop widths on deterministic fixtures. The offer is
  * held for 2 s through `page.route`, element sizes and clickability are read
@@ -9,10 +10,12 @@
  */
 import { setTimeout as delay } from 'node:timers/promises'
 import { expect, test } from './fixtures'
-import { openRollPage } from './rollStageFixtures'
+import { installFixtures } from './rollStageFixtures'
 
 const OFFER_DELAY_MS = 2000
 const DIE = 6
+const RATED_DIE = 8
+const OLD_POOL_VERSION = 76
 const POOL_VERSION = 77
 const ISSUE_ID = 10
 const THREAD_ID = 1
@@ -24,9 +27,9 @@ const VIEWPORTS = [
 ] as const
 
 const RATE_RESPONSE = {
-  die_after: null,
+  die_after: RATED_DIE,
   die_state: {
-    die: DIE,
+    die: RATED_DIE,
     default_die: 6,
     ladder: [2, 4, 6, 8, 10, 12, 20],
     last_roll: null,
@@ -79,20 +82,24 @@ for (const viewport of VIEWPORTS) {
   test.describe(`#7512 rating cache hydration at ${viewport.name}`, () => {
     test.use({ hasTouch: phone, reducedMotion: phone ? 'reduce' : 'no-preference' })
 
-    test('rates a slow offer and hydrates the cache without follow-up GETs', async ({ page }) => {
-      await openRollPage(page, viewport, { value: DIE }, { eligibleCount: 2 })
+    test('rates a slow offer and hydrates the cache except for the changed pool', async ({ page }) => {
+      await installFixtures(page, { value: DIE }, { eligibleCount: 2 })
+      await page.setViewportSize(viewport)
 
-      // The pool fixture must carry the same version the rating response names
-      // so the cached pool is provably current after the write.
+      // A real save starts from an older pool version. The first read serves
+      // it; the rating response and the one follow-up read serve the new one.
+      let eligibleReads = 0
       await page.route('**/api/v2/roll/eligible-issue-ids**', async route => {
+        eligibleReads += 1
+        const current = eligibleReads === 1
         await route.fulfill({
           json: {
-            die: DIE,
+            die: current ? DIE : RATED_DIE,
             thread_ids: [1, 2],
             issue_ids: [ISSUE_ID, 20],
             pool_reason: 'ready',
             graph_status: 'ok',
-            pool_version: POOL_VERSION,
+            pool_version: current ? OLD_POOL_VERSION : POOL_VERSION,
           },
         })
       })
@@ -109,6 +116,9 @@ for (const viewport of VIEWPORTS) {
         }
         await route.fallback()
       })
+
+      await page.goto('/', { waitUntil: 'domcontentloaded' })
+      await expect(page.getByTestId('roll-stage')).toBeVisible()
 
       const die = page.getByRole('button', { name: `Roll the d${DIE}`, exact: true })
       await expect(die).toBeVisible()
@@ -208,9 +218,11 @@ for (const viewport of VIEWPORTS) {
       expect(patchBodies[0]?.issue_id).toBe(ISSUE_ID)
       expect(patchBodies[0]?.rating).toBeGreaterThan(0)
 
-      // Give any wrongly scheduled invalidation a chance to start.
+      // The changed pool version allows exactly one eligible-pool read.
+      // Die-state and issue cards must not read again.
+      await expect.poll(() => eligibleReads).toBe(2)
       await page.waitForTimeout(750)
-      expect(followUps).toEqual([])
+      expect(followUps).toEqual(['GET /api/v2/roll/eligible-issue-ids'])
 
       // The stage is still mounted and matches the rated issue.
       await expect(page.getByTestId('roll-rate-stage')).toBeVisible()

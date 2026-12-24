@@ -2,140 +2,55 @@
  * #7512 — rating save and mark read hydrate the query cache from the mutation
  * response instead of refetching the resources the response already carries.
  *
- * Each test mounts active observers for the affected keys. Their query
- * functions count follow-up GETs: a complete response must leave every count
- * at zero, while a partial response must still fall back to invalidation.
+ * Every case starts from an older cached pool version, as a real save does.
+ * Observations count follow-up GETs: the hydrated keys stay at zero, while a
+ * changed pool version, a retry or a partial response still reads the pool.
  */
-import { type ReactNode } from 'react'
-import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { act, renderHook } from '../test/renderWithQueryClient'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useComicIssueActions } from '../hooks/useComicIssueActions'
-import { useRate } from '../hooks/useRate'
-import { applyRatedThreadCache } from '../query/cacheEffects'
-import { applyCommittedRollDie, invalidateRollResourcesAfterSnooze } from '../query/rollCacheEffects'
 import { queryKeys } from '../query/queryKeys'
-import { issueCardsApi, type IssueReadRateResponse } from '../services/issueCardsApi'
+import { readRollSnoozes } from '../services/api-roll'
+import { issueCardsApi, type IssueCard, type IssueReadRateResponse } from '../services/issueCardsApi'
 import { adaptNativeV2Rate } from '../services/adaptNativeV2Rate'
 import type { EligibleIssueIdsResponse } from '../services/rollResourcesApi'
-import type { CacheEffectsApi, ProtectedRollMutationApi } from '../services/apiTypes'
+import type { ProtectedRollMutationApi } from '../services/apiTypes'
 import type { RatePayload, RateResponsePayload } from '../types'
 import { cast } from '../utils/cast'
+import {
+  ISSUE_ID,
+  OTHER_ISSUE_ID,
+  OTHER_THREAD_ID,
+  OLD_POOL_VERSION,
+  POOL_VERSION,
+  READ_AT,
+  THREAD_ID,
+  clearSnoozeCookie,
+  completeResponse,
+  dieState,
+  issueCard,
+  observe,
+  observeAffectedKeys,
+  oldDieState,
+  poolFor,
+  rateHook,
+  unreadCard,
+  unsubscribeAll,
+  wrapperFor,
+} from '../test/rollHydration7512Fixtures'
 
-const ISSUE_ID = 31
-const THREAD_ID = 7
-const POOL_VERSION = 42
-const READ_AT = '2026-12-24T05:00:00Z'
-
-const issueCard = {
-  issue_id: ISSUE_ID,
-  issue_number: '5',
-  thread_id: THREAD_ID,
-  thread_title: 'Saga',
-  status: 'read',
-  rating: 4,
-  read_at: READ_AT,
-  has_confirmed_identity: false,
-  mapping_state: 'none',
-  comicvine_issue_id: null,
-  cover_image_url: null,
-}
-
-const dieState = {
-  die: 8,
-  ladder: [2, 4, 6, 8, 10, 12, 20],
-  default_die: 6,
-  last_roll: null,
-}
-
-const eligiblePool: EligibleIssueIdsResponse = {
-  die: 8,
-  issue_ids: [ISSUE_ID],
-  thread_ids: [THREAD_ID],
-  pool_reason: 'ready',
-  graph_status: 'ok',
-  pool_version: POOL_VERSION,
-  face_plan: {
-    die: 8,
-    comic_count: 1,
-    requires_roll: false,
-    resolving_faces: [1],
-    faces: [{ number: 1, kind: 'comic', thread_id: THREAD_ID, issue_id: ISSUE_ID }],
-  },
-}
-
-function completeResponse(): IssueReadRateResponse {
-  return cast<IssueReadRateResponse>({
-    die_after: 8,
-    die_state: dieState,
-    pool_version: POOL_VERSION,
-    final_rating: 4,
-    issue: issueCard,
-    last_read: {
-      issue_id: ISSUE_ID,
-      issue_number: '5',
-      thread_id: THREAD_ID,
-      thread_title: 'Saga',
-      read_at: READ_AT,
-      cover_url: null,
-    },
-    rating_event_created: true,
-    read_event_created: true,
-    replayed: false,
-    thread: {
-      thread_id: THREAD_ID,
-      issues_remaining: 2,
-      status: 'active',
-      last_rating: 4,
-      reading_progress: '5/12',
-      next_unread_issue_id: 32,
-    },
-  })
-}
-
-function wrapperFor(client: QueryClient) {
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  }
-}
-
-/** Observe one key whose settled cache holds `data`; count any refetch. */
-function observe<T>(client: QueryClient, queryKey: readonly unknown[], data: T) {
-  client.setQueryData(queryKey, data)
-  const queryFn = vi.fn(async () => data)
-  const observer = new QueryObserver(client, {
-    queryKey,
-    queryFn,
-    staleTime: Infinity,
-  })
-  const unsubscribe = observer.subscribe(() => undefined)
-  return { queryFn, unsubscribe }
-}
-
-function observeAffectedKeys(client: QueryClient) {
-  return {
-    dieState: observe(client, queryKeys.roll.dieState(), dieState),
-    issueCards: observe(client, queryKeys.issueCards.list([ISSUE_ID]), [issueCard]),
-    rollCards: observe(client, queryKeys.roll.issueCards([ISSUE_ID]), { items: [issueCard] }),
-    lastRead: observe(client, queryKeys.roll.lastRead(), null),
-    eligible: observe(client, queryKeys.roll.eligibleIssueIdsAll(), eligiblePool),
-  }
-}
-
-function expectNoFollowUpReads(observed: ReturnType<typeof observeAffectedKeys>) {
-  expect(observed.dieState.queryFn).not.toHaveBeenCalled()
-  expect(observed.issueCards.queryFn).not.toHaveBeenCalled()
-  expect(observed.rollCards.queryFn).not.toHaveBeenCalled()
-  expect(observed.lastRead.queryFn).not.toHaveBeenCalled()
-  expect(observed.eligible.queryFn).not.toHaveBeenCalled()
-}
+beforeEach(() => {
+  clearSnoozeCookie()
+})
 
 afterEach(() => {
+  clearSnoozeCookie()
   vi.restoreAllMocks()
 })
 
 describe('issue read/rate response hydration (#7512)', () => {
-  it('mark read hydrates die state, the issue card, last read and keeps a current pool without follow-up GETs', async () => {
+  it('mark read hydrates die state, the issue card and last read; only the changed pool version reads again', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const observed = observeAffectedKeys(client)
     const response = completeResponse()
@@ -149,7 +64,11 @@ describe('issue read/rate response hydration (#7512)', () => {
     })
 
     expect(patch).toHaveBeenCalledTimes(1)
-    expectNoFollowUpReads(observed)
+    expect(observed.dieState.queryFn).not.toHaveBeenCalled()
+    expect(observed.issueCards.queryFn).not.toHaveBeenCalled()
+    expect(observed.rollCards.queryFn).not.toHaveBeenCalled()
+    expect(observed.lastRead.queryFn).not.toHaveBeenCalled()
+    expect(observed.eligible.queryFn).toHaveBeenCalledTimes(1)
     expect(client.getQueryData(queryKeys.roll.dieState())).toEqual(dieState)
     expect(client.getQueryData(queryKeys.issueCards.list([ISSUE_ID]))).toEqual([issueCard])
     expect(client.getQueryData(queryKeys.roll.issueCards([ISSUE_ID]))).toEqual({ items: [issueCard] })
@@ -157,29 +76,16 @@ describe('issue read/rate response hydration (#7512)', () => {
     expect(cachedRate?.roll_reconciliation?.last_read?.issue_id).toBe(ISSUE_ID)
     expect(cachedRate?.roll_reconciliation?.last_read?.read_at).toBe(READ_AT)
     expect(cachedRate?.last_rating).toBe(4)
-    expect(client.getQueryData(queryKeys.roll.eligibleIssueIdsAll())).toEqual(eligiblePool)
-    observed.dieState.unsubscribe()
-    observed.issueCards.unsubscribe()
-    observed.rollCards.unsubscribe()
-    observed.lastRead.unsubscribe()
-    observed.eligible.unsubscribe()
+    expect(client.getQueryData(queryKeys.roll.eligibleIssueIdsAll())).toEqual(poolFor(POOL_VERSION))
+    unsubscribeAll(observed)
   })
 
-  it('Roll rating save hydrates the scoped Roll resources without follow-up GETs', async () => {
+  it('Roll rating save hydrates the scoped Roll resources; only the changed pool version reads again', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const observed = observeAffectedKeys(client)
     const rateResponse = adaptNativeV2Rate(completeResponse())
     const rate = vi.fn<ProtectedRollMutationApi['rate']>().mockResolvedValue(rateResponse)
-    const protectedApi: ProtectedRollMutationApi = { rate, snooze: vi.fn() }
-    const cacheEffects = {
-      applyRatedThreadCache: vi.fn(applyRatedThreadCache),
-      applyCommittedRollDie: vi.fn(applyCommittedRollDie),
-      invalidateRollResourcesAfterSnooze,
-    } satisfies CacheEffectsApi
-    const { result } = renderHook(
-      () => useRate({ protectedApi, cacheEffects, queryClientInstance: client }),
-      { wrapper: wrapperFor(client) },
-    )
+    const { result } = rateHook(client, rate)
 
     await act(async () => {
       const payload: RatePayload = { thread_id: THREAD_ID, rating: 4, issue_id: ISSUE_ID, source: 'roll_offer' }
@@ -187,16 +93,72 @@ describe('issue read/rate response hydration (#7512)', () => {
     })
 
     expect(rate).toHaveBeenCalledTimes(1)
-    expectNoFollowUpReads(observed)
+    expect(observed.dieState.queryFn).not.toHaveBeenCalled()
+    expect(observed.issueCards.queryFn).not.toHaveBeenCalled()
+    expect(observed.rollCards.queryFn).not.toHaveBeenCalled()
+    expect(observed.lastRead.queryFn).not.toHaveBeenCalled()
+    expect(observed.eligible.queryFn).toHaveBeenCalledTimes(1)
     expect(client.getQueryData(queryKeys.roll.dieState())).toEqual(dieState)
     expect(client.getQueryData(queryKeys.roll.issueCards([ISSUE_ID]))).toEqual({ items: [issueCard] })
     const cachedRate = client.getQueryData<RateResponsePayload>(queryKeys.roll.lastRead())
     expect(cachedRate?.roll_reconciliation?.last_read?.read_at).toBe(READ_AT)
-    observed.dieState.unsubscribe()
-    observed.issueCards.unsubscribe()
-    observed.rollCards.unsubscribe()
-    observed.lastRead.unsubscribe()
-    observed.eligible.unsubscribe()
+    expect(client.getQueryData(queryKeys.roll.eligibleIssueIdsAll())).toEqual(poolFor(POOL_VERSION))
+    unsubscribeAll(observed)
+  })
+
+  it('writes a low-rating snooze before the pool refresh so the snoozed series leaves the pool', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const eligibleKey = queryKeys.roll.eligibleIssueIdsAll()
+    client.setQueryData(eligibleKey, poolFor(OLD_POOL_VERSION, [
+      [THREAD_ID, ISSUE_ID],
+      [OTHER_THREAD_ID, OTHER_ISSUE_ID],
+    ]))
+    const eligibleFn = vi.fn(async () => {
+      const snoozes = readRollSnoozes()
+      const pairs: Array<[number, number]> = [
+        [THREAD_ID, ISSUE_ID],
+        [OTHER_THREAD_ID, OTHER_ISSUE_ID],
+      ]
+      return poolFor(POOL_VERSION, pairs.filter(([threadId]) => !snoozes.includes(threadId)))
+    })
+    const eligibleObserver = new QueryObserver(client, {
+      queryKey: eligibleKey,
+      queryFn: eligibleFn,
+      staleTime: Infinity,
+    })
+    const unsubscribeEligible = eligibleObserver.subscribe(() => undefined)
+    const other = {
+      dieState: observe(client, queryKeys.roll.dieState(), oldDieState, dieState),
+      issueCards: observe(client, queryKeys.issueCards.list([ISSUE_ID]), [unreadCard], [issueCard]),
+      rollCards: observe(client, queryKeys.roll.issueCards([ISSUE_ID]), { items: [unreadCard] }, { items: [issueCard] }),
+      lastRead: observe(client, queryKeys.roll.lastRead(), null),
+    }
+    const rateResponse = adaptNativeV2Rate(completeResponse(0.5))
+    const rate = vi.fn<ProtectedRollMutationApi['rate']>().mockResolvedValue(rateResponse)
+    const { result } = rateHook(client, rate)
+
+    await act(async () => {
+      const payload: RatePayload = {
+        thread_id: THREAD_ID,
+        rating: 0.5,
+        issue_id: ISSUE_ID,
+        source: 'roll_offer',
+      }
+      await expect(result.current.mutate(payload)).resolves.toMatchObject({ refreshed: true })
+    })
+
+    expect(readRollSnoozes()).toContain(THREAD_ID)
+    expect(eligibleFn).toHaveBeenCalledTimes(1)
+    expect(other.dieState.queryFn).not.toHaveBeenCalled()
+    expect(other.issueCards.queryFn).not.toHaveBeenCalled()
+    expect(other.rollCards.queryFn).not.toHaveBeenCalled()
+    expect(other.lastRead.queryFn).not.toHaveBeenCalled()
+    const pool = client.getQueryData<EligibleIssueIdsResponse>(eligibleKey)
+    expect(pool?.thread_ids).toEqual([OTHER_THREAD_ID])
+    expect(pool?.issue_ids).toEqual([OTHER_ISSUE_ID])
+    expect(pool?.pool_version).toBe(POOL_VERSION)
+    unsubscribeEligible()
+    unsubscribeAll(other)
   })
 
   it('falls back to invalidation when the response omits the new resources', async () => {
@@ -231,10 +193,6 @@ describe('issue read/rate response hydration (#7512)', () => {
     expect(observed.eligible.queryFn).toHaveBeenCalled()
     expect(observed.lastRead.queryFn).toHaveBeenCalled()
     expect(observed.issueCards.queryFn).not.toHaveBeenCalled()
-    observed.dieState.unsubscribe()
-    observed.issueCards.unsubscribe()
-    observed.rollCards.unsubscribe()
-    observed.lastRead.unsubscribe()
-    observed.eligible.unsubscribe()
+    unsubscribeAll(observed)
   })
 })
