@@ -115,11 +115,13 @@ pub async fn list_release_sources(
         .query(
             r#"
             SELECT f.id, f.append_list_id, f.thread_id,
-                   f.external_identity_id, ei.external_id, ei.metadata_json,
+                   f.external_identity_id, ei.external_id,
+                   cv.name, cv.publisher_name, cv.start_year, cv.issue_count,
                    f.enabled, f.last_synced_at::text
             FROM thread_release_follows f
             JOIN threads t ON t.id = f.thread_id
             JOIN external_identities ei ON ei.id = f.external_identity_id
+            LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id
             WHERE f.append_list_id = $1 AND t.user_id = $2
             ORDER BY f.created_at, f.id
             "#,
@@ -130,9 +132,8 @@ pub async fn list_release_sources(
     let sources = rows
         .iter()
         .map(|row| {
-            let metadata: Option<serde_json::Value> = row.get(5);
             let (provider_title, provider_publisher, provider_start_year, provider_issue_count) =
-                provider_fields(metadata.as_ref());
+                provider_fields(row.get(5), row.get(6), row.get(7), row.get(8));
             ReadingListReleaseSource {
                 source_id: row.get(0),
                 list_id: row.get(1),
@@ -143,8 +144,8 @@ pub async fn list_release_sources(
                 provider_publisher,
                 provider_start_year,
                 provider_issue_count,
-                enabled: row.get(6),
-                last_synced_at: row.get(7),
+                enabled: row.get(9),
+                last_synced_at: row.get(10),
             }
         })
         .collect();
@@ -204,9 +205,11 @@ pub async fn create_release_source(
     let mapping = tx
         .query_opt(
             r#"
-            SELECT ei.external_id, ei.metadata_json
+            SELECT ei.external_id,
+                   cv.name, cv.publisher_name, cv.start_year, cv.issue_count
             FROM thread_external_series_mappings tesm
             JOIN external_identities ei ON ei.id = tesm.external_identity_id
+            LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id
             WHERE tesm.thread_id = $1
               AND tesm.external_identity_id = $2
               AND tesm.status = 'confirmed'
@@ -221,7 +224,6 @@ pub async fn create_release_source(
             unprocessable("Provider volume must be a confirmed mapping for the thread")
         })?;
     let provider_volume_id: String = mapping.get(0);
-    let metadata: Option<serde_json::Value> = mapping.get(1);
 
     let row = tx
         .query_one(
@@ -246,7 +248,7 @@ pub async fn create_release_source(
     tx.commit().await.map_err(db::query_error)?;
 
     let (provider_title, provider_publisher, provider_start_year, provider_issue_count) =
-        provider_fields(metadata.as_ref());
+        provider_fields(mapping.get(1), mapping.get(2), mapping.get(3), mapping.get(4));
     Ok((
         StatusCode::CREATED,
         Json(ReadingListReleaseSource {
@@ -283,11 +285,13 @@ pub async fn update_release_source(
         .query_opt(
             r#"
             SELECT f.id, f.append_list_id, f.thread_id,
-                   f.external_identity_id, ei.external_id, ei.metadata_json,
+                   f.external_identity_id, ei.external_id,
+                   cv.name, cv.publisher_name, cv.start_year, cv.issue_count,
                    f.last_synced_at::text
             FROM thread_release_follows f
             JOIN threads t ON t.id = f.thread_id
             JOIN external_identities ei ON ei.id = f.external_identity_id
+            LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id
             WHERE f.id = $1 AND t.user_id = $2
             FOR UPDATE OF f
             "#,
@@ -328,9 +332,8 @@ pub async fn update_release_source(
     .map_err(db::query_error)?;
     tx.commit().await.map_err(db::query_error)?;
 
-    let metadata: Option<serde_json::Value> = source.get(5);
     let (provider_title, provider_publisher, provider_start_year, provider_issue_count) =
-        provider_fields(metadata.as_ref());
+        provider_fields(source.get(5), source.get(6), source.get(7), source.get(8));
     Ok(Json(ReadingListReleaseSource {
         source_id,
         list_id: source.get(1),
@@ -342,7 +345,7 @@ pub async fn update_release_source(
         provider_start_year,
         provider_issue_count,
         enabled: payload.enabled,
-        last_synced_at: source.get(6),
+        last_synced_at: source.get(9),
     }))
 }
 
@@ -387,7 +390,8 @@ pub async fn list_release_candidates(
             r#"
             SELECT DISTINCT ON (t.id, tesm.external_identity_id)
                    t.id, t.title, tesm.external_identity_id,
-                   ei.external_id, ei.metadata_json
+                   ei.external_id,
+                   cv.name, cv.publisher_name, cv.start_year, cv.issue_count
             FROM custom_cbl_entries e
             JOIN issues i ON i.id = e.issue_id
             JOIN threads t ON t.id = i.thread_id AND t.user_id = $2
@@ -397,6 +401,7 @@ pub async fn list_release_candidates(
               ON ei.id = tesm.external_identity_id
              AND ei.provider = 'comicvine'
              AND ei.entity_type = 'series'
+            LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id
             WHERE e.list_id = $1
               AND NOT EXISTS (
                 SELECT 1 FROM thread_release_follows f
@@ -412,9 +417,8 @@ pub async fn list_release_candidates(
     let candidates = rows
         .iter()
         .map(|row| {
-            let metadata: Option<serde_json::Value> = row.get(4);
             let (provider_title, provider_publisher, provider_start_year, provider_issue_count) =
-                provider_fields(metadata.as_ref());
+                provider_fields(row.get(4), row.get(5), row.get(6), row.get(7));
             ReadingListReleaseCandidate {
                 thread_id: row.get(0),
                 thread_title: row.get(1),
