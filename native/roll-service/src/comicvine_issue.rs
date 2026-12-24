@@ -76,14 +76,12 @@ WITH auth AS (
            -- Issue-level publisher is not represented in typed tables (only
            -- volume-level publisher_name is), so the exact issue's own
            -- publisher falls back to the archived provider payload.
-           // metadata-json-archive-read: issue-level publisher has no typed
+           -- metadata-json-archive-read: issue-level publisher has no typed
            -- column; only volume-level publisher_name is typed.
            NULLIF(CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'publisher')='object'
              THEN ei.metadata_json::jsonb->'publisher'->>'name'
              ELSE ei.metadata_json::jsonb->>'publisher' END, '')
          ) AS publisher
-         -- metadata-json-archive-read: issue-level publisher has no typed
-         -- column; only volume-level publisher_name is typed.
   FROM issue_external_identity_mappings iem
   JOIN external_identities ei ON ei.id=iem.external_identity_id
   JOIN owned ON owned.id=iem.issue_id
