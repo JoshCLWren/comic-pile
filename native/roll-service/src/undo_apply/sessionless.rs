@@ -14,9 +14,8 @@ const EVENT_OWNER_SQL: &str = "SELECT 1 FROM events WHERE id = $1 AND user_id = 
 
 /// Apply the thread-scoped half of one delta payload.
 ///
-/// Queue preimages and every captured thread state are restored with the same
-/// bounded set-based reads the session route used. The blocked flags are derived
-/// from the restored order instead: the saved ones may predate later changes. Session-only
+/// Queue/blocked preimages and every captured thread state are restored with
+/// the same bounded set-based reads the session route used. Session-only
 /// fields (bandwidth/intent) are deliberately not part of this path.
 pub(super) async fn apply_thread_states(
     tx: &tokio_postgres::Transaction<'_>,
@@ -42,6 +41,23 @@ pub(super) async fn apply_thread_states(
                 tx.execute(
                     "UPDATE threads SET queue_position = $1 WHERE id = $2 AND user_id = $3",
                     &[&pos, &tid, &user_id],
+                )
+                .await
+                .map_err(db::query_error)?;
+            }
+        }
+    }
+
+    // Handle blocked state changes
+    if let Some(blocked_changes) = thread_states
+        .get(BLOCKED_CHANGES_KEY)
+        .and_then(|v| v.as_object())
+    {
+        for (thread_id_str, old_value) in blocked_changes {
+            if let (Ok(tid), Some(blocked)) = (thread_id_str.parse::<i32>(), old_value.as_bool()) {
+                tx.execute(
+                    "UPDATE threads SET is_blocked = $1 WHERE id = $2 AND user_id = $3",
+                    &[&blocked, &tid, &user_id],
                 )
                 .await
                 .map_err(db::query_error)?;
@@ -93,7 +109,7 @@ pub(super) async fn apply_thread_states(
         }
     }
 
-    crate::blocked_state::refresh_blocked_threads(tx, user_id).await
+    Ok(())
 }
 
 /// Clear issue references on the corrected event for counter-only threads.
