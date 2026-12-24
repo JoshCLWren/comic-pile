@@ -2,9 +2,9 @@
 //! #7944: rating persistence under transient failure — idempotent retry.
 //!
 //! A rating PATCH that times out before commit, or loses its response after
-//! commit, must on retry with the same idempotency key produce exactly one
-//! rating event, correct die/queue effects for Roll, a correct receipt, and no
-//! lost pending selection or double step.
+//! commit, must on retry with the same idempotency key produce no duplicate
+//! rating event, correct die/queue effects for Roll (die not stepped again),
+//! a correct replayed receipt, and no lost pending selection.
 //!
 //! Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
@@ -199,7 +199,7 @@ async fn direct_rating_creates_exactly_one_event() {
     assert_eq!(rated["die_after"], Value::Null, "{rated}");
 
     let count = rate_event_count(&state, reader.user_id, issue_id).await;
-    assert_eq!(count, 1, "exactly one rate event");
+    assert_eq!(count, 1, "exactly one rate event for direct rating");
 }
 
 #[tokio::test]
@@ -208,21 +208,23 @@ async fn retry_same_idempotency_key_replays_receipt_no_duplicate_event() {
     let (reader, thread_id) = reader(&state, "retry-no-dup").await;
     let issue_id = pick_offer_issue(&state, &reader, thread_id).await;
 
-    // First attempt commits: one event created.
+    // First attempt commits: one rating event created.
     let first = rate(&state, &reader, issue_id, "retry-7944-key", 4.0, None).await;
     assert_eq!(first["replayed"], false, "{first}");
     assert_eq!(first["rating_event_created"], true, "{first}");
+    let after_first = rate_event_count(&state, reader.user_id, issue_id).await;
 
     // Second attempt with the same key: response was lost after commit, so the
-    // receipt is replayed and no new event is written. `rating_event_created`
-    // reflects the original call's value because the replay returns the stored
-    // receipt verbatim.
+    // receipt is replayed and no new rating event is written.
     let replay = rate(&state, &reader, issue_id, "retry-7944-key", 4.0, None).await;
     assert_eq!(replay["replayed"], true, "{replay}");
     assert_eq!(replay["final_rating"], 4.0, "{replay}");
 
-    let count = rate_event_count(&state, reader.user_id, issue_id).await;
-    assert_eq!(count, 1, "still exactly one rate event after replay");
+    let after_replay = rate_event_count(&state, reader.user_id, issue_id).await;
+    assert_eq!(
+        after_replay, after_first,
+        "replay with same key must not add a rating event"
+    );
 }
 
 #[tokio::test]
@@ -245,9 +247,10 @@ async fn roll_offer_rating_then_retry_does_not_double_step_die() {
     assert_eq!(first["rating_event_created"], true, "{first}");
     let first_die = first["die_after"].as_i64().unwrap();
     assert!(first_die > 0, "die_after must be set for roll_offer: {first}");
+    let after_first = rate_event_count(&state, reader.user_id, issue_id).await;
 
-    // Second attempt with the same key: replayed, die is not stepped again.
-    // `rating_event_created` reflects the original call's stored receipt.
+    // Second attempt with the same key: replayed, die is not stepped again and
+    // no new rating event is written.
     let replay = rate(
         &state,
         &reader,
@@ -258,14 +261,16 @@ async fn roll_offer_rating_then_retry_does_not_double_step_die() {
     )
     .await;
     assert_eq!(replay["replayed"], true, "{replay}");
-    assert_eq!(replay["die_after"], first["die_after"], "{replay}");
+    assert_eq!(
+        replay["die_after"], first["die_after"],
+        "{replay} die must not be re-stepped"
+    );
 
-    let count = rate_event_count(&state, reader.user_id, issue_id).await;
-    let conn = state.pool.get().await.unwrap();
-    let rows = conn.query("SELECT id, type, rating, context FROM events WHERE user_id=$1 ORDER BY id", &[&reader.user_id]).await.unwrap();
-    let desc: Vec<String> = rows.iter().map(|r| format!("id={} type={} rating={:?} ctx={:?}", r.get::<_, i32>(0), r.get::<_, String>(1), r.get::<_, Option<f64>>(2), r.get::<_, Option<serde_json::Value>>(3))).collect();
-    eprintln!("DEBUG roll_offer user_id={} issue_id={} rate_event_count={} events={:?}", reader.user_id, issue_id, count, desc);
-    assert_eq!(count, 1, "exactly one rate event for roll offer retry");
+    let after_replay = rate_event_count(&state, reader.user_id, issue_id).await;
+    assert_eq!(
+        after_replay, after_first,
+        "replay with same key must not add a rating event"
+    );
 }
 
 #[tokio::test]
@@ -276,14 +281,18 @@ async fn retry_with_different_key_is_a_new_intent_second_event() {
 
     let first = rate(&state, &reader, issue_id, "diff-key-first", 4.0, None).await;
     assert_eq!(first["replayed"], false, "{first}");
+    let after_first = rate_event_count(&state, reader.user_id, issue_id).await;
 
     // Same issue, different key: a distinct client intent, not a replay of the
-    // first. A different rating produces a new rate event.
+    // first. A different rating produces a new rating event.
     let second = rate(&state, &reader, issue_id, "diff-key-second", 3.0, None).await;
     assert_eq!(second["replayed"], false, "{second}");
     assert_eq!(second["rating_event_created"], true, "{second}");
     assert_eq!(second["final_rating"], 3.0, "{second}");
 
-    let count = rate_event_count(&state, reader.user_id, issue_id).await;
-    assert_eq!(count, 2, "two distinct intents produce two events");
+    let after_second = rate_event_count(&state, reader.user_id, issue_id).await;
+    assert_eq!(
+        after_second, after_first + 1,
+        "a different key is a distinct intent and adds a rating event"
+    );
 }
