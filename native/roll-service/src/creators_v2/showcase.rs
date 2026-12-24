@@ -159,10 +159,7 @@ async fn load_covers(
         return Ok(HashMap::new());
     }
     let connection = checkout(state).await?;
-    // #7875: read the typed column filled at import (#7577), not the archive
-    // `metadata_json`. A LEFT JOIN keeps the elected mapping the same when its
-    // identity has no typed row.
-    let cover = issue_cover::typed_cover_sql("cv.cover_image_url");
+    let cover = issue_cover::cover_sql("x.metadata_json");
     let sql = format!(
         "SELECT i.id::bigint, mapping.cover_url
          FROM issues i
@@ -171,7 +168,6 @@ async fn load_covers(
              SELECT {cover} AS cover_url
              FROM issue_external_identity_mappings m
              JOIN external_identities x ON x.id = m.external_identity_id
-             LEFT JOIN comicvine_issues cv ON cv.external_identity_id = x.id
              WHERE m.issue_id = i.id
                AND x.entity_type = 'issue'
                AND m.status = 'confirmed'

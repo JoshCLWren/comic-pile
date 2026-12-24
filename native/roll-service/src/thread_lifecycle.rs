@@ -1638,9 +1638,29 @@ fn title_similarity(proposed: &str, existing: &str) -> f64 {
     proposed_tokens.intersection(&existing_tokens).count() as f64 / union as f64
 }
 
+fn coerce_publication_year(value: Option<&Value>) -> Option<i32> {
+    let year = match value? {
+        Value::Bool(_) => return None,
+        Value::Number(number) => number.as_i64()?,
+        Value::String(text) => {
+            let trimmed = text.trim();
+            if trimmed.len() == 4 && trimmed.chars().all(|c| c.is_ascii_digit()) {
+                trimmed.parse::<i64>().ok()?
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    (1000..=9999).contains(&year).then_some(year as i32)
+}
+
 /// Mirror `publication_year_from_metadata` (`(19|20)\d{2}` in cover/store date).
-fn publication_year_from_dates(dates: [Option<&str>; 2]) -> Option<i32> {
-    for text in dates.into_iter().flatten() {
+fn publication_year_from_metadata(metadata: &serde_json::Map<String, Value>) -> Option<i32> {
+    for field in ["cover_date", "store_date"] {
+        let Some(text) = metadata.get(field).and_then(Value::as_str) else {
+            continue;
+        };
         let chars: Vec<char> = text.chars().collect();
         for window in chars.windows(4) {
             if window.iter().all(char::is_ascii_digit) {
@@ -1828,21 +1848,14 @@ pub async fn check_potential_duplicates(
     );
 
     let ids: Vec<i32> = candidates.iter().map(|(thread, _)| thread.id).collect();
-    let mut series: HashMap<i32, (Option<i64>, Option<i32>)> = HashMap::new();
+    let mut series: HashMap<i32, (Option<i64>, Value)> = HashMap::new();
     let mut unread: HashMap<i32, i32> = HashMap::new();
     if !ids.is_empty() {
-        // metadata-json-archive-read: cover_date and store_date of a series payload have no
-        // comicvine_volumes column; they are the fallback when start_year is absent.
         let rows = connection
             .query(
-                "SELECT m.thread_id, e.external_id, v.start_year,
-                        CASE WHEN json_typeof(e.metadata_json->'cover_date') = 'string'
-                             THEN e.metadata_json->>'cover_date' END,
-                        CASE WHEN json_typeof(e.metadata_json->'store_date') = 'string'
-                             THEN e.metadata_json->>'store_date' END
+                "SELECT m.thread_id, e.external_id, e.metadata_json
                  FROM thread_external_series_mappings m
                  JOIN external_identities e ON e.id = m.external_identity_id
-                 LEFT JOIN comicvine_volumes v ON v.external_identity_id = e.id
                  JOIN threads t ON t.id = m.thread_id
                  WHERE t.user_id = $1 AND t.id = ANY($2::int[])
                    AND m.status = 'confirmed'
@@ -1862,15 +1875,8 @@ pub async fn check_potential_duplicates(
                 && external_id.chars().all(|c| c.is_ascii_digit()))
             .then(|| external_id.parse::<i64>().ok())
             .flatten();
-            let cover_date: Option<String> = row.get(3);
-            let store_date: Option<String> = row.get(4);
-            let start_year = row
-                .get::<_, Option<i32>>(2)
-                .filter(|year| (1000..=9999).contains(year))
-                .or_else(|| {
-                    publication_year_from_dates([cover_date.as_deref(), store_date.as_deref()])
-                });
-            series.insert(thread_id, (volume_id, start_year));
+            let metadata: Option<Value> = row.get(2);
+            series.insert(thread_id, (volume_id, metadata.unwrap_or(Value::Null)));
         }
         let tracked: Vec<i32> = candidates
             .iter()
@@ -1895,8 +1901,14 @@ pub async fn check_potential_duplicates(
     let matches = candidates
         .into_iter()
         .map(|(thread, match_type)| {
-            let (volume_id, start_year) =
-                series.get(&thread.id).copied().unwrap_or((None, None));
+            let (volume_id, metadata) = series
+                .get(&thread.id)
+                .cloned()
+                .unwrap_or((None, Value::Null));
+            let empty = serde_json::Map::new();
+            let metadata = metadata.as_object().unwrap_or(&empty);
+            let start_year = coerce_publication_year(metadata.get("start_year"))
+                .or_else(|| publication_year_from_metadata(metadata));
             PotentialDuplicateMatch {
                 thread_id: thread.id,
                 title: thread.title.clone(),
@@ -2205,13 +2217,15 @@ mod tests {
     }
 
     #[test]
-    fn publication_year_falls_back_to_the_first_dated_payload_field() {
+    fn publication_year_prefers_start_year_then_dates() {
+        assert_eq!(coerce_publication_year(Some(&json!("1999"))), Some(1999));
+        assert_eq!(coerce_publication_year(Some(&json!(true))), None);
+        assert_eq!(coerce_publication_year(Some(&json!(999))), None);
+        let metadata = json!({"cover_date": "x 2011-05-01", "store_date": "1990"});
         assert_eq!(
-            publication_year_from_dates([Some("x 2011-05-01"), Some("1990")]),
+            publication_year_from_metadata(metadata.as_object().unwrap()),
             Some(2011)
         );
-        assert_eq!(publication_year_from_dates([None, Some("1990")]), Some(1990));
-        assert_eq!(publication_year_from_dates([Some("unknown"), None]), None);
     }
 
     #[test]

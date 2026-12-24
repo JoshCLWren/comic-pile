@@ -111,16 +111,8 @@ enforced_prerequisites AS (
                AND (d.note IS NULL
                     OR (d.note NOT LIKE '{LEGACY_CBL_NOTE_PREFIX}%'
                         AND d.note NOT LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%'))))
-      -- #7887: one indexed lookup per edge end. The former
-      -- `EXISTS (source) OR EXISTS (target)` form had no index path and
-      -- scanned every dependency row.
-      AND d.id IN (
-          SELECT ds.id FROM owned_issues i
-          JOIN dependencies ds ON ds.source_issue_id = i.id
-          UNION
-          SELECT dt.id FROM owned_issues i
-          JOIN dependencies dt ON dt.target_issue_id = i.id
-      )
+      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
+        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
     LIMIT {prerequisites_probe}
 ),
 volume_evidence AS (
@@ -423,5 +415,3 @@ mod tests;
 mod provider_release_gate_tests;
 #[cfg(test)]
 mod release_gate_tests;
-#[cfg(test)]
-mod index_path_tests;

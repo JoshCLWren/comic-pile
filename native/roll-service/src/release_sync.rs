@@ -417,26 +417,16 @@ async fn stored_issue_identity(
     Ok(row.map(|row| (row.get(0), row.get(1))))
 }
 
-/// Reading-order check state for one source (#7800). `eager` sources load the
-/// library before their first change. A later source skips that load while
-/// the previous check saw no ordering problem: any problem then is new.
-struct GraphGuard {
-    eager: bool,
-    changed: bool,
-    before: Option<crate::option_inputs::OptionInputs>,
-}
-
-/// Mark this source's first change. A source that changes nothing never calls
-/// this, so it costs no library load.
+/// Load the library as it was before this source's first change. A source that
+/// changes nothing never calls this, so it costs no library load.
 async fn remember_graph(
     tx: &deadpool_postgres::Transaction<'_>,
     user_id: i32,
-    guard: &mut GraphGuard,
+    before_graph: &mut Option<crate::option_inputs::OptionInputs>,
 ) -> Result<(), ApiError> {
-    guard.changed = true;
-    if guard.eager && guard.before.is_none() {
+    if before_graph.is_none() {
         let user = AuthenticatedUser::from_id(user_id);
-        guard.before = Some(crate::option_inputs::load_inputs_in_transaction(tx, user).await?);
+        *before_graph = Some(crate::option_inputs::load_inputs_in_transaction(tx, user).await?);
     }
     Ok(())
 }
@@ -769,7 +759,7 @@ async fn extend_adopted_issues_to_subscribed_lists(
     thread_id: i32,
     external_identity_id: i32,
     issue_ids: &[i32],
-    before_graph: &mut GraphGuard,
+    before_graph: &mut Option<crate::option_inputs::OptionInputs>,
 ) -> Result<(), ApiError> {
     if issue_ids.is_empty() {
         return Ok(());
@@ -1115,8 +1105,6 @@ async fn sync_released_issues_for_user_until(
     }
 
     let mut groups = volume_groups.into_iter();
-    // Whether the last committed reading-order check saw no problem (#7800).
-    let mut library_clean = false;
     'volumes: while let Some((volume_id, sources)) = groups.next() {
         let roster = if let Some(ref mocks) = mock_rosters {
             let fail_key = format!("_fail_{volume_id}");
@@ -1187,9 +1175,6 @@ async fn sync_released_issues_for_user_until(
             // Details are fetched after the commit, never inside the
             // transaction; a rolled-back source hydrates nothing.
             let mut newly_adopted: Vec<(i32, String)> = Vec::new();
-            let eager_graph = !library_clean;
-            // 0: no check ran, 1: check started or failed, 2: check saw no problem.
-            let graph_seen = std::sync::atomic::AtomicU8::new(0);
 
             let source_result: Option<SourceTxOutcome> = within_deadline(deadline, async {
                 // Serialize with every authored Reading List/dependency/issue
@@ -1276,7 +1261,7 @@ async fn sync_released_issues_for_user_until(
                 if tx_exclusions.excludes_source(source.thread_id, volume_id) {
                     return Ok((0, 0, 0, 0, 0, 0, 0, 0, true, true));
                 }
-                let mut before_graph = GraphGuard { eager: eager_graph, changed: false, before: None };
+                let mut before_graph = None;
 
                 let mut source_issues_checked: i64 = 0;
                 let mut source_future_skips: i64 = 0;
@@ -1448,25 +1433,26 @@ async fn sync_released_issues_for_user_until(
                     .await?;
                 }
 
-                if before_graph.changed {
-                    graph_seen.store(1, std::sync::atomic::Ordering::Relaxed);
+                let order_changed = before_graph.is_some();
+                if order_changed {
                     // Validate the actual before/after graph: a newly introduced
                     // cycle rejects and rolls back this source, while an unrelated
                     // historical cycle already present does not veto the sync.
                     // Identity-mapping updates can change volume-exclusion
                     // evidence even when no issue is created or appended.
-                    match crate::reading_graph::write_guard::validate_transition_from(
+                    if let Err(error) = crate::reading_graph::write_guard::validate_transition(
                         &tx,
                         AuthenticatedUser::from_id(user_id),
-                        before_graph.before,
+                        before_graph,
                     )
                     .await
                     {
-                        Ok(clean) => graph_seen.store(if clean { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed),
-                        Err(ApiError::Conflict(msg)) => {
-                            return Err(ApiError::Unprocessable(format!("cycle validation failed: {msg}")));
-                        }
-                        Err(other) => return Err(other),
+                        return Err(match error {
+                            ApiError::Conflict(msg) => ApiError::Unprocessable(format!(
+                                "cycle validation failed: {msg}"
+                            )),
+                            other => other,
+                        });
                     }
                 }
 
@@ -1539,10 +1525,6 @@ async fn sync_released_issues_for_user_until(
                         continue;
                     }
                     tx.commit().await.map_err(db::query_error)?;
-                    match graph_seen.load(std::sync::atomic::Ordering::Relaxed) {
-                        0 => {}
-                        seen => library_clean = seen == 2,
-                    }
                     report.successful_sources += 1;
                     // One provider call per issue this source just added, in
                     // the same request that made the append durable. A
@@ -1581,9 +1563,6 @@ async fn sync_released_issues_for_user_until(
                     // Any other error fails only this source; the rest of the
                     // owner's sources still run (#7405).
                     tx.rollback().await.map_err(db::query_error)?;
-                    if graph_seen.load(std::sync::atomic::Ordering::Relaxed) != 0 {
-                        library_clean = false;
-                    }
                     let message = match error {
                         ApiError::Unprocessable(msg) => msg,
                         other => other.detail().to_string(),
@@ -1604,11 +1583,12 @@ async fn sync_released_issues_for_user_until(
     Ok(report)
 }
 
-/// Release sync schemas and the bearer security scheme. The two user-facing
-/// operations are registered from their handlers in
-/// `release_subscriptions::contract_routes`, so they are not listed here (#6765).
 #[derive(utoipa::OpenApi)]
 #[openapi(
+    paths(
+        get_sync_status,
+        sync_released_issues_endpoint,
+    ),
     components(schemas(SyncRequest, SyncResponse, SyncReport, SourceSyncFailure, SyncStatusSource, SyncStatusResponse, ReleaseSyncRun)),
     modifiers(&ReleaseSyncSecurityAddon)
 )]
