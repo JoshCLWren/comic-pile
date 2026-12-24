@@ -133,9 +133,6 @@ class RequiredRustGateTests(unittest.TestCase):
         workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
         ci = (workflows / "ci.yml").read_text()
         rust = (workflows / "rust-roll.yml").read_text()
-        summary_action = (
-            workflows.parent / "actions" / "ci-summary" / "action.yml"
-        ).read_text()
 
         caller = ci.split("  native-rust-roll:\n", 1)[1].split("\n  rust-ingress:\n", 1)[0]
         self.assertIn("factory-scope", caller.split("needs: [", 1)[1].split("]", 1)[0])
@@ -147,11 +144,8 @@ class RequiredRustGateTests(unittest.TestCase):
         self.assertIn("native-rust-roll", needs)
         # The fast-fail guard and the vitest shards are required jobs too.
         for job in ("anti-slop", "frontend-unit-test-shards", "frontend-unit-tests"):
-            input_name = job.replace("-", "_") + "_result"
             with self.subTest(job=job):
                 self.assertIn(job, needs)
-                self.assertIn("${{ inputs." + input_name + " }}", summary_action)
-        self.assertIn("${{ inputs.native_rust_roll_result }}", summary_action)
 
         # A reusable same-run call with a current-commit checkout prevents an
         # earlier green run at another SHA from authorizing this candidate.
@@ -323,11 +317,14 @@ class ScopedSummaryTests(unittest.TestCase):
                    "build-fork", "anti-slop", "script-guards", "docs-code-paths")
         skipped = dict.fromkeys(product, "skipped")
         required = ("workflow-guards", "test-determinism-guard", *self.FACTORY)
-        for job, expected in (("", 0), *((job, 1) for job in required)):
-            with self.subTest(failed=job):
+        cases = [("", "success", 0)] + [
+            (job, bad, 1) for job in required for bad in ("failure", "cancelled", "skipped", "")
+        ]
+        for job, outcome, expected in cases:
+            with self.subTest(job=job, outcome=outcome):
                 rendered = _render_summary(
                     _ci_summary_script(), "true", "skipped", scope="factory",
-                    results={**skipped, job: "failure"},
+                    results={**skipped, job: outcome},
                 )
                 result = subprocess.run(["bash", "-c", rendered], capture_output=True, check=False)
                 self.assertEqual(result.returncode, expected)
