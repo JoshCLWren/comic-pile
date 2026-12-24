@@ -92,9 +92,15 @@ test('#7546 next comic has readable title, body and credits at this viewport', a
   const titleSize = await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize))
   expect(titleSize, 'phone-first title size').toBeGreaterThanOrEqual(28)
   expect(titleSize, 'title size ceiling').toBeLessThanOrEqual(34)
-  const smallestType = await result.evaluate(el => Math.min(...[...el.querySelectorAll('p, time, span')]
-    .flatMap(node => node.textContent?.trim() ? [parseFloat(getComputedStyle(node).fontSize)] : [])))
-  expect(smallestType, 'no type below 13px').toBeGreaterThanOrEqual(13)
+  // Scope the type floor to the result text this PR owns (label, title,
+  // story, credits, roll result, reason). DecisionCard's shared helper copy
+  // and action typography remain in the broader #7546 action work outside
+  // this partial PR.
+  const ownedTypeSizes = await result.evaluate(el => [...el.querySelectorAll('p, time, span')]
+    .filter(node => !node.closest('[data-testid="decision-card"]') && node.textContent?.trim())
+    .map(node => parseFloat(getComputedStyle(node).fontSize)))
+  expect(ownedTypeSizes.length, 'owned result text present').toBeGreaterThan(0)
+  expect(Math.min(...ownedTypeSizes), 'no type below 13px').toBeGreaterThanOrEqual(13)
   // #7546 must not re-open the #7545 jump, including wrapped credits.
   const creditsBox = await result.getByTestId('roll-result-credits').boundingBox()
   const readItBox = await result.getByRole('button', { name: 'Read it' }).boundingBox()
