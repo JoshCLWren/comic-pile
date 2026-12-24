@@ -174,6 +174,7 @@ pub(super) async fn persist(
 mod tests {
     use super::*;
     use crate::reading_graph::write_guard::shared_catalog::test_fixtures;
+    use std::sync::{Arc, Mutex};
 
     #[tokio::test]
     async fn a_provider_refresh_rolls_back_shared_metadata_on_another_readers_cycle() {
@@ -223,5 +224,97 @@ mod tests {
         assert_eq!(applied.outcome, Outcome::NoCredits);
         let volume: String = conn.query_one(stored_volume, &[]).await.unwrap().get(0);
         assert_eq!(volume, "9002");
+    }
+
+    /// Thread-local log capture so the persisted refusal can be asserted on
+    /// the actual emitted lines without leaking payload data.
+    #[derive(Clone, Default)]
+    struct LogBuffer(Arc<Mutex<Vec<u8>>>);
+
+    impl LogBuffer {
+        fn text(&self) -> String {
+            String::from_utf8(self.0.lock().unwrap().clone()).expect("log lines are utf8")
+        }
+    }
+
+    impl std::io::Write for LogBuffer {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn capture_logs() -> (LogBuffer, tracing::subscriber::DefaultGuard) {
+        let buffer = LogBuffer::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(buffer.clone())
+            .with_ansi(false)
+            .with_max_level(tracing::Level::DEBUG)
+            .finish();
+        (buffer.clone(), tracing::subscriber::set_default(subscriber))
+    }
+
+    /// #8012: a graph-guard refusal logs the ComicVine id and error details,
+    /// is marked refused, and rolls back the shared metadata write.
+    #[tokio::test]
+    async fn graph_guard_refusal_logs_comicvine_id_and_is_refused() {
+        let state = crate::test_support::test_state(2)
+            .await
+            .expect("disposable PostgreSQL");
+        let _guard = crate::test_support::reset_for_test(&state).await;
+        let conn = db::checkout(&state).await.unwrap();
+        test_fixtures::seed_cross_reader_volume_cycle(&conn).await;
+        conn.execute(
+            "INSERT INTO issue_external_identity_mappings
+                (issue_id,external_identity_id,status,confidence,created_at,updated_at,evidence_json)
+             VALUES (201,111,'confirmed',1.0,NOW(),NOW(),'{}'::json)",
+            &[],
+        )
+        .await
+        .unwrap();
+        let target = Target {
+            user_id: 2,
+            issue_id: 201,
+            identity_id: 111,
+            external_id: "2021".into(),
+        };
+        let patch = (
+            serde_json::json!({"volume": {"id": 9002}}),
+            false,
+            None,
+            None,
+        );
+
+        let (logs, _log_guard) = capture_logs();
+        let rejected = persist(&state, target, patch).await;
+        drop(_log_guard);
+        let logged = logs.text();
+
+        assert_eq!(rejected.outcome, Outcome::PersistFailed);
+        assert!(
+            rejected.refused,
+            "graph-guard refusal must be marked refused"
+        );
+        assert!(
+            logged.contains("comicvine_id") && logged.contains("2021"),
+            "log must name the ComicVine id: {logged}"
+        );
+        assert!(
+            logged.contains("inline_identity_graph_guard"),
+            "log must name the guard context: {logged}"
+        );
+        let volume: String = conn
+            .query_one(
+                "SELECT metadata_json #>> '{volume,id}' FROM external_identities WHERE id = 111",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(volume, "9001", "the shared metadata write must roll back");
     }
 }
