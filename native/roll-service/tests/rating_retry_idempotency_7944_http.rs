@@ -337,6 +337,7 @@ async fn failed_before_commit_then_same_key_retry_commits_once() {
     fixture
         .proxy
         .arm(Fault::SeverStatement("INSERT INTO events"));
+    let fired = fixture.proxy.trigger_waiter();
     let (status, failed) = fixture
         .send(
             "PATCH",
@@ -345,7 +346,7 @@ async fn failed_before_commit_then_same_key_retry_commits_once() {
             Some(&body),
         )
         .await;
-    fixture.proxy.wait_triggered().await;
+    FaultProxy::wait_triggered(fired).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failed}");
     assert_eq!(fixture.db_counts(key).await, (0, 0, 0));
 
@@ -411,6 +412,7 @@ async fn response_lost_after_commit_replays_receipt_without_double_step() {
     let body = rating_body(key, 9.0);
 
     fixture.proxy.arm(Fault::LoseCommitResponse);
+    let fired = fixture.proxy.trigger_waiter();
     let (status, failed) = fixture
         .send(
             "PATCH",
@@ -419,7 +421,7 @@ async fn response_lost_after_commit_replays_receipt_without_double_step() {
             Some(&body),
         )
         .await;
-    fixture.proxy.wait_triggered().await;
+    FaultProxy::wait_triggered(fired).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failed}");
     // The commit was durable even though the client never saw it.
     assert_eq!(fixture.db_counts(key).await, (1, 1, 1));
@@ -510,8 +512,14 @@ async fn concurrent_cold_wake_attributes_phases_and_returns_structured_failure()
         "wake-affinity",
         None,
     ));
-    let _ = fixture.proxy.wait_hold_started().await;
-    let (auth, rate, ambient, affinity) = tokio::join!(auth, rate, ambient, affinity);
+    let holds = fixture.proxy.hold_waiter();
+    let (_, auth, rate, ambient, affinity) = tokio::join!(
+        FaultProxy::wait_hold_started(holds),
+        auth,
+        rate,
+        ambient,
+        affinity
+    );
     let rate_response = rate.expect("rating router call");
     let rate_status = rate_response.status();
     let rate_bytes = to_bytes(rate_response.into_body(), 16 * 1024 * 1024)

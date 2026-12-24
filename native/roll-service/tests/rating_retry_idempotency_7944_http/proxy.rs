@@ -7,7 +7,10 @@
 //! when it fires, so retries are driven by observed faults rather than sleeps.
 
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 use tokio::{
