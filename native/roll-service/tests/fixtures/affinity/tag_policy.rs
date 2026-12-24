@@ -84,8 +84,12 @@ async fn tag_policy_dedupes_proven_identities_and_excludes_administrative() {
         }),
     )
     .await;
-    // The typed ComicVine entity elects one name for id 9001 from the
-    // archived arrays; the seeded sources elect "Logan", so the tag names it.
+    // The alternate-name variant keeps "Wolverine" in `characters` and
+    // "Logan" in `character_credits`, but the typed ComicVine tables
+    // store one canonical name per entity (the normalize rule keeps
+    // the lexicographically first name, here "Logan"), so the proven
+    // tag that dedupes against the typed character feature must be
+    // named after that canonical name.
     let character_tag = make_tag(&conn, "character:logan", "global", None).await;
     let creator_tag = make_tag(&conn, "creator:writer:writer one", "global", None).await;
     let physical_tag = make_tag(&conn, "physical:floppy", "global", None).await;
