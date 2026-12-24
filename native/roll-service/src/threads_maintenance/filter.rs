@@ -70,7 +70,7 @@ impl QueueBrowseFilter {
         match self {
             Self::All | Self::Upcoming | Self::Blocked | Self::Ready => "FALSE".to_string(),
             Self::Unmapped => "NOT confirmed.has_confirmed_identity".to_string(),
-            Self::MissingCover => "confirmed.cover_url IS NULL".to_string(),
+            Self::MissingCover => "ic.cover_url IS NULL".to_string(),
         }
     }
 
@@ -92,7 +92,7 @@ impl QueueBrowseFilter {
             )
         };
         match self {
-            Self::All | Self::Upcoming => blocked,
+            Self::All | Self::Upcoming | Self::Blocked => blocked,
             Self::Ready => format!("{blocked} AND t.id = ANY({candidates_param}::int[])"),
             Self::Unmapped | Self::MissingCover => {
                 let predicate = match self {
@@ -107,10 +107,9 @@ impl QueueBrowseFilter {
                      WHERE i.thread_id = t.id \
                        AND i.merged_into_issue_id IS NULL \
                        AND {predicate})",
-                    super::sql::confirmed_issue_lateral("i")
+                    super::cover::confirmed_issue_lateral("i")
                 )
             }
-            Self::Blocked => blocked,
         }
     }
 }
