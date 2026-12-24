@@ -36,8 +36,8 @@ const MAX_OFFER_KEY: usize = 100;
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RollOfferRequest {
-    /// Browser timezone retained for wire compatibility; offers no longer
-    /// initialize or persist a session (#4350), so it is not stored.
+    /// Browser timezone; a named snooze expires at its next local midnight
+    /// in this zone (#7903). Offers persist no session (#4350).
     #[serde(default)]
     pub timezone: Option<String>,
     /// Threads this browser has temporarily snoozed (cookie authority only).
@@ -449,6 +449,13 @@ pub async fn offer(
             .await?
         );
         snooze_event_id = Some(mutation.event_id);
+        crate::thread_snoozes::record_snooze(
+            &tx,
+            user.id(),
+            previous,
+            request.timezone.as_deref(),
+        )
+        .await?;
         die = mutation.die_after;
         excluded.insert(previous);
         snoozed_thread_id = Some(previous);
