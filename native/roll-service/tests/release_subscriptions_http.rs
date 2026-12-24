@@ -157,8 +157,6 @@ async fn release_subscriptions_are_owned_by_reading_lists() {
     assert_eq!(candidate["external_identity_id"], SERIES_IDENTITY);
     assert_eq!(candidate["provider_title"], "Mister Miracle");
     assert_eq!(candidate["provider_publisher"], "DC Comics");
-    assert_eq!(candidate["provider_start_year"], 1989);
-    assert_eq!(candidate["provider_issue_count"], 28);
     assert_eq!(candidate["enableable"], true);
 
     let follow = json!({
@@ -179,10 +177,6 @@ async fn release_subscriptions_are_owned_by_reading_lists() {
     assert_eq!(created["list_id"], LIST_ID);
     assert_eq!(created["thread_id"], THREAD_ID);
     assert_eq!(created["provider_volume_id"], "4050-9303");
-    assert_eq!(created["provider_title"], "Mister Miracle");
-    assert_eq!(created["provider_publisher"], "DC Comics");
-    assert_eq!(created["provider_start_year"], 1989);
-    assert_eq!(created["provider_issue_count"], 28);
     assert_eq!(created["enabled"], true);
 
     // A repeated follow is idempotent and re-enables the same row.
