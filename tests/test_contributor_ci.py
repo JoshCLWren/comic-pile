@@ -362,24 +362,27 @@ def test_every_ci_runner_job_has_an_explicit_timeout() -> None:
         assert isinstance(timeout, int) and timeout > 0, name
 
 
-def test_rust_test_archive_compiles_once_through_sccache() -> None:
-    """Only the one archive build compiles through sccache, degrading safely.
+def test_rust_test_shards_route_compilation_through_sccache() -> None:
+    """Only the nextest shard job compiles through sccache, degrading safely.
 
-    Shards no longer compile: they run the prebuilt nextest archive, so the
-    archive build is the only Rust test job that compiles and the only one
-    carrying the sccache wrapper. Clippy and the release build keep compiling
-    unwrapped. The wrapper env is set only when the sccache setup step
-    succeeded, so a cache/tooling failure degrades to a plain compile instead
-    of failing the required Rust gate; sccache's GitHub-Actions backend keys
-    entries by its own compile-unit hashing inside GitHub's branch-scoped
-    cache, so no action-level cache key can serve stale artifacts across
-    unrelated changes.
+    The shard executions share this one job definition (matrix), so
+    scoping to ``rust-test`` covers exactly them: clippy and the release
+    build keep compiling unwrapped. The wrapper env is set only when the
+    sccache setup step succeeded, so a cache/tooling failure degrades to
+    a plain compile instead of failing the required Rust gate; sccache's
+    GitHub-Actions backend keys entries by its own compile-unit hashing
+    inside GitHub's branch-scoped cache, so no action-level cache key can
+    serve stale artifacts across unrelated changes.
     """
     workflow = _workflow(RUST_WORKFLOW)
     jobs = workflow["jobs"]
-    build_job = jobs["rust-build-test-archive"]
-    commands = _run_commands(build_job)
-    steps = _steps(build_job)
+    shard_job = jobs["rust-test"]
+    commands = _run_commands(shard_job)
+    shard_count_match = re.search(r"--shard-count\s+(\d+)", commands)
+    assert shard_count_match is not None
+    shard_count = int(shard_count_match.group(1))
+    assert shard_job["strategy"]["matrix"]["shard"] == list(range(1, shard_count + 1))
+    steps = _steps(shard_job)
     setups = [
         step
         for step in steps
@@ -396,63 +399,10 @@ def test_rust_test_archive_compiles_once_through_sccache() -> None:
     assert "RUSTC_WRAPPER" not in workflow_env
     assert "SCCACHE_GHA_ENABLED" not in workflow_env
     for name, job in jobs.items():
-        if name == "rust-build-test-archive":
+        if name == "rust-test":
             continue
         assert "sccache" not in str(job).lower(), name
         assert "RUSTC_WRAPPER" not in str(job), name
-
-
-def test_rust_test_shards_run_the_shared_archive() -> None:
-    """Shards consume one build's archive and never compile the workspace.
-
-    The archive build is unconditional, so a failed build fails the required
-    Rust gate instead of being skipped past. The shard matrix matches the
-    shard count the assignment uses, and the build's completeness check makes
-    a dropped test a hard failure rather than a silent gap.
-    """
-    jobs = _workflow(RUST_WORKFLOW)["jobs"]
-    build_job = jobs["rust-build-test-archive"]
-    assert "if" not in build_job
-    build_commands = _run_commands(build_job)
-    assert "cargo nextest archive --workspace --locked --all-targets" in build_commands
-    archive_step = next(
-        step for step in _steps(build_job) if step.get("name") == "Build the nextest test archive"
-    )
-    archive_command = str(archive_step["run"])
-    assert re.search(r"^\s*cargo nextest archive [^\n]* --zstd-long(?:\s|$)", archive_command, re.M)
-    assert "DISCOVERED_TEST_NAMES" in build_commands
-    assert '"$assigned_count" != "$DISCOVERED_TEST_NAMES"' in build_commands
-    # A literal diff, not only count equality: the assigned list must equal
-    # the discovered list the old per-shard workflow ran.
-    assert (
-        'diff -u "$RUNNER_TEMP/discovered-tests.sorted.txt" '
-        '"$RUNNER_TEMP/all-shard-tests.sorted.txt"' in build_commands
-    )
-    # The archive is shipped to every shard: keep its payload to the test
-    # binaries' code and symbols instead of debug info, and do not re-deflate
-    # an already zstd-compressed archive on upload.
-    build_env = build_job.get("env") or {}
-    assert build_env.get("CARGO_PROFILE_DEV_DEBUG") == "0"
-    assert build_env.get("CARGO_PROFILE_TEST_DEBUG") == "0"
-    upload = next(
-        step for step in _steps(build_job) if "upload-artifact" in str(step.get("uses", ""))
-    )
-    assert upload["with"]["compression-level"] == 0
-    assert "${{ runner.temp }}/discovered-tests.sorted.txt" in upload["with"]["path"]
-
-    shard_job = jobs["rust-test"]
-    assert shard_job["needs"] == ["rust-build-test-archive"]
-    commands = _run_commands(shard_job)
-    shard_count_match = re.search(r"--shard-count\s+(\d+)", commands)
-    assert shard_count_match is not None
-    shard_count = int(shard_count_match.group(1))
-    assert shard_job["strategy"]["matrix"]["shard"] == list(range(1, shard_count + 1))
-    assert "cargo nextest list" not in commands
-    assert "--workspace" not in commands
-    assert "cargo nextest run --archive-file" in commands
-    assert "actions/download-artifact" in str(_steps(shard_job))
-    uses = [str(step.get("uses", "")) for step in _steps(shard_job)]
-    assert not any("rust-cache" in use or "sccache-action" in use for use in uses)
 
 
 def test_contributor_ci_guards_are_executed_by_ci() -> None:
