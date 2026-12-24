@@ -43,18 +43,19 @@ WITH owned_mappings AS MATERIALIZED (
   JOIN threads t ON t.id=i.thread_id AND t.user_id=$1
   WHERE iem.status='confirmed'
 ), page_arcs AS (
-  SELECT a.comicvine_id::int AS arc_id, a.name, a.site_url
-  FROM comicvine_entities a
-  WHERE a.kind='story_arc' AND a.comicvine_id IN (
-    SELECT ie.comicvine_id
+  -- Start from the reader's own arc links, not the whole arc catalog.
+  SELECT owned.comicvine_id::int AS arc_id, a.name, a.site_url
+  FROM (
+    SELECT DISTINCT ie.comicvine_id
     FROM owned_mappings m
     JOIN comicvine_issue_entities ie
       ON ie.issue_external_identity_id=m.identity_id AND ie.kind='story_arc'
     WHERE ie.comicvine_id <= 999999999
       AND ($2::int IS NULL OR ie.comicvine_id = $2::int)
       AND ($3::int IS NULL OR ie.comicvine_id > $3::int)
-  )
-  ORDER BY a.comicvine_id LIMIT $4::int
+    ORDER BY ie.comicvine_id LIMIT $4::int
+  ) owned
+  JOIN comicvine_entities a ON a.kind='story_arc' AND a.comicvine_id=owned.comicvine_id
 ), provider_members AS MATERIALIZED (
   SELECT p.arc_id, ei.id AS identity_id, ei.external_id, ei.external_url,
          ci.site_url, ci.issue_number, ci.name, ci.cover_date,
