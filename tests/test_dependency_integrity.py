@@ -352,11 +352,9 @@ class DependencyIntegrityGuardTests(unittest.TestCase):
         self.assertIn(
             "workflow_guards_result: ${{ needs.workflow-guards.result }}", summary
         )
-        self.assertGreaterEqual(
-            summary_action.count('"${{ inputs.workflow_guards_result }}"'), 2
-        )
+        # Required for every scope, the factory fast path included.
         self.assertIn(
-            '[ "${{ inputs.workflow_guards_result }}" != "success" ]',
+            'require "Workflow guards" "${{ inputs.workflow_guards_result }}"',
             summary_action,
         )
 
