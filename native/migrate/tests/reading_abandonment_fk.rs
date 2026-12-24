@@ -180,12 +180,11 @@ async fn owned_abandonment_references_cascade_without_orphaning() {
             ))
             .await
             .unwrap_err();
-        assert_eq!(err.code(), Some(&SqlState::FOREIGN_KEY_VIOLATION));
-    }
-    let err = client
-        .batch_execute(
-            "INSERT INTO public.reading_abandonment_targets(id,operation_id,thread_id,issue_id,scope) VALUES (9,1,10,97,'issue')",
-        )
+        assert_eq!(
+            err.code(),
+            Some(&SqlState::FOREIGN_KEY_VIOLATION),
+            "unexpected error for dangling {col}={bad}: {err:?}"
+        );
         .await
         .unwrap_err();
     assert_eq!(err.code(), Some(&SqlState::FOREIGN_KEY_VIOLATION));
