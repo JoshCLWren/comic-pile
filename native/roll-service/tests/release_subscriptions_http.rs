@@ -76,12 +76,6 @@ async fn setup() -> (
                 '{{"name":"Mister Miracle","publisher":{{"name":"DC Comics"}},"start_year":1989,"count_of_issues":28}}'::json,
                 NOW(), NOW());
 
-        INSERT INTO comicvine_volumes
-          (external_identity_id, comicvine_id, name, start_year,
-           publisher_comicvine_id, publisher_name, issue_count, image_url, site_url)
-        VALUES ({SERIES_IDENTITY}, 9303, 'Mister Miracle', 1989,
-                NULL, 'DC Comics', 28, NULL, NULL);
-
         INSERT INTO thread_external_series_mappings
           (thread_id, external_identity_id, status, created_at, updated_at)
         VALUES ({THREAD_ID}, {SERIES_IDENTITY}, 'confirmed', NOW(), NOW());

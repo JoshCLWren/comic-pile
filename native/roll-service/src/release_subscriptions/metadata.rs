@@ -27,6 +27,9 @@ pub(super) fn provider_fields(
 }
 
 #[cfg(test)]
+mod parity_tests;
+
+#[cfg(test)]
 mod tests {
     use super::provider_fields;
 
