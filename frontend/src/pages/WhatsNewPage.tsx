@@ -206,6 +206,7 @@ export default function WhatsNewPage() {
       title="What's new"
       description="Recent improvements, fixes, and new ways to manage your reading pile."
       contentClassName="max-w-3xl"
+      textOnWall
     >
 
       {loading && (
@@ -215,7 +216,7 @@ export default function WhatsNewPage() {
       )}
 
       {!loading && visibleReleases.length === 0 && !error && !hasMore && (
-        <p className="cover-wall-backing w-fit px-1 text-sm text-[var(--theme-text-muted)]">No release notes have been published yet.</p>
+        <p className="text-sm text-[var(--theme-text-muted)]">No release notes have been published yet.</p>
       )}
 
       {error && (
