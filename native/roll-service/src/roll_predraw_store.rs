@@ -212,9 +212,28 @@ mod tests {
     async fn seed_user(state: &AppState, user_id: i32) {
         let connection = crate::db::checkout(state).await.expect("seed connection");
         connection
-            .execute("INSERT INTO users (id, username) VALUES ($1, $2)", &[&user_id, &"reader"])
+            .execute(
+                "INSERT INTO users (id, username) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
+                &[&user_id, &"reader"],
+            )
             .await
             .expect("seed user");
+        connection
+            .execute(
+                "INSERT INTO threads (id, user_id, title, format, issues_remaining, queue_position, status) \
+                 VALUES ($1, $2, $3, 'comic', 1, 1, 'active') ON CONFLICT (id) DO NOTHING",
+                &[&11_i32, &user_id, &"Thread 11"],
+            )
+            .await
+            .expect("seed thread");
+        connection
+            .execute(
+                "INSERT INTO issues (id, thread_id, issue_number, status, created_at, \"position\") \
+                 VALUES ($1, $2, $3, 'active', CURRENT_TIMESTAMP, 1) ON CONFLICT (id) DO NOTHING",
+                &[&21_i32, &11_i32, &"1"],
+            )
+            .await
+            .expect("seed issue");
         drop(connection);
     }
 
