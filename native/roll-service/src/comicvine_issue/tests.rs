@@ -515,17 +515,21 @@ fn expected_intelligence_fields(raw: &Value, needs_repair: bool) -> Value {
 
 #[tokio::test]
 async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
-    let state = crate::test_support::test_state(1)
+    let url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
+        .expect("RUST_ROLL_TEST_DATABASE_URL is required for database-backed tests");
+    let (mut client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
         .await
-        .expect("disposable PostgreSQL required");
-    let _guard = crate::test_support::reset_for_test(&state).await;
-    let conn = db::checkout(&state).await.expect("test connection");
+        .expect("disposable PostgreSQL");
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
 
     let username = "parity-reader";
     let jti = "parity-jti";
     let epoch = i64::MAX;
 
-    conn.execute("INSERT INTO users (id, username) VALUES (1, $1)", &[&username])
+    client
+        .execute("INSERT INTO users (id, username) VALUES (1, $1)", &[&username])
         .await
         .expect("seed parity reader");
 
@@ -537,69 +541,69 @@ async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
         let volume_id = (40 + index) as i64;
         let external_id = format!("9{index:04}");
 
-        let conn = db::checkout(&state).await.expect("test connection");
-
-        conn.execute(
-            "INSERT INTO threads (id, user_id, title, status, issues_remaining, \
-             total_issues, queue_position) VALUES ($1, 1, $2, 'active', 1, 1, 1)",
-            &[&thread_id, &format!("Thread {index}")],
-        )
-        .await
-        .expect("seed parity thread");
-        conn.execute(
-            "INSERT INTO issues (id, thread_id, issue_number, status, position, \
-             created_at) VALUES ($1, $2, $3, 'unread', 1, NOW())",
-            &[&issue_id, &thread_id, &"3"],
-        )
-        .await
-        .expect("seed parity issue");
+        client
+            .execute(
+                "INSERT INTO threads (id, user_id, title, status, issues_remaining, \
+                 total_issues, queue_position) VALUES ($1, 1, $2, 'active', 1, 1, 1)",
+                &[&thread_id, &format!("Thread {index}")],
+            )
+            .await
+            .expect("seed parity thread");
+        client
+            .execute(
+                "INSERT INTO issues (id, thread_id, issue_number, status, position, \
+                 created_at) VALUES ($1, $2, $3, 'unread', 1, NOW())",
+                &[&issue_id, &thread_id, &"3"],
+            )
+            .await
+            .expect("seed parity issue");
         // Inserting the issue identity runs the normalize trigger, which fills
         // comicvine_issues (and comicvine_issue_entities) from this metadata.
-        conn.execute(
-            "INSERT INTO external_identities \
-             (id, provider, entity_type, external_id, metadata_json, \
-              created_at, updated_at, provider_updated_at) \
-             VALUES ($1, 'comicvine', 'issue', $4, $5, NOW(), NOW(), NULL)",
-            &[&identity_id, &external_id, raw],
-        )
-        .await
-        .expect("seed parity identity");
-        conn.execute(
-            "INSERT INTO issue_external_identity_mappings \
-             (issue_id, external_identity_id, status, confidence, evidence_json, \
-              created_at, updated_at) \
-             VALUES ($1, $2, 'confirmed', 0.9, '{}'::json, NOW(), NOW())",
-            &[&issue_id, &identity_id],
-        )
-        .await
-        .expect("seed parity mapping");
+        client
+            .execute(
+                "INSERT INTO external_identities \
+                 (id, provider, entity_type, external_id, metadata_json, \
+                  created_at, updated_at, provider_updated_at) \
+                 VALUES ($1, 'comicvine', 'issue', $4, $5, NOW(), NOW(), NULL)",
+                &[&identity_id, &external_id, raw],
+            )
+            .await
+            .expect("seed parity identity");
+        client
+            .execute(
+                "INSERT INTO issue_external_identity_mappings \
+                 (issue_id, external_identity_id, status, confidence, evidence_json, \
+                  created_at, updated_at) \
+                 VALUES ($1, $2, 'confirmed', 0.9, '{}'::json, NOW(), NOW())",
+                &[&issue_id, &identity_id],
+            )
+            .await
+            .expect("seed parity mapping");
         // The issue's provider volume is represented by a typed volume row.
-        conn.execute(
-            "INSERT INTO external_identities \
-             (id, provider, entity_type, external_id, metadata_json, \
-              created_at, updated_at) \
-             VALUES ($1, 'comicvine', 'series', $4, '{}'::jsonb, NOW(), NOW())",
-            &[&series_identity_id, &volume_id.to_string()],
-        )
-        .await
-        .expect("seed parity series identity");
-        conn.execute(
-            "UPDATE comicvine_volumes SET name = $1, publisher_name = $2 \
-             WHERE comicvine_id = $3",
-            &[&format!("Volume {volume_id}"), &"Parity Publisher", &volume_id],
-        )
-        .await
-        .expect("seed typed volume");
+        client
+            .execute(
+                "INSERT INTO external_identities \
+                 (id, provider, entity_type, external_id, metadata_json, \
+                  created_at, updated_at) \
+                 VALUES ($1, 'comicvine', 'series', $4, '{}'::jsonb, NOW(), NOW())",
+                &[&series_identity_id, &volume_id.to_string()],
+            )
+            .await
+            .expect("seed parity series identity");
+        client
+            .execute(
+                "UPDATE comicvine_volumes SET name = $1, publisher_name = $2 \
+                 WHERE comicvine_id = $3",
+                &[&format!("Volume {volume_id}"), &"Parity Publisher", &volume_id],
+            )
+            .await
+            .expect("seed typed volume");
 
-        let row = db::query_one_optional(
-            &state,
-            conn,
-            CORE_READ_SQL,
-            &[&username, &jti, &epoch, &issue_id],
-        )
-        .await
-        .expect("read row")
-        .expect("mapped row present");
+        let row = client
+            .query_opt(CORE_READ_SQL, &[&username, &jti, &epoch, &issue_id])
+            .await
+            .expect("read row")
+            .expect("mapped row present");
         let payload: String = row.try_get(0).expect("payload text");
         let snapshot: Snapshot = serde_json::from_str(&payload).expect("snapshot json");
         let mapped = snapshot.mapped.expect("mapped present");
