@@ -495,15 +495,13 @@ async fn volume_labels_by_thread(
     let rows = db
         .query(
             r#"
-            SELECT t.id, e.metadata_json::jsonb->>'name' as name
+            SELECT t.id, v.name
             FROM threads t
             JOIN thread_external_series_mappings m ON m.thread_id = t.id
-            JOIN external_identities e ON e.id = m.external_identity_id
+            JOIN comicvine_volumes v ON v.external_identity_id = m.external_identity_id
             WHERE t.id = ANY($1)
               AND t.user_id = $2
               AND m.status = 'confirmed'
-              AND e.provider = 'comicvine'
-              AND e.entity_type = 'series'
             "#,
             &[&thread_ids.iter().copied().collect::<Vec<_>>(), &user_id],
         )
