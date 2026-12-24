@@ -210,8 +210,8 @@ describe('CreatorDetailPage', () => {
     )
     await renderAt('creator:7')
 
-    expect(screen.getByText(/The real counts may be higher/)).toBeInTheDocument()
-    expect(screen.getByText(/This list is incomplete because some rated issues/)).toBeInTheDocument()
+    expect(screen.getByText(/lower bounds, not exhaustive totals/)).toBeInTheDocument()
+    expect(screen.getByText(/Partial list: some rated issues/)).toBeInTheDocument()
   })
 
   it('shows not-found behavior for invalid keys without fetching', async () => {
@@ -319,7 +319,7 @@ describe('CreatorDetailPage', () => {
     serveState({ seriesGroupsComplete: false })
     await renderAt('creator:7')
 
-    expect(screen.getByText(/Showing the most-rated series first/)).toBeInTheDocument()
+    expect(screen.getByText(/Partial list: showing the most-rated series first/)).toBeInTheDocument()
   })
 
   it('flags read-but-unrated coverage as partial when metadata is incomplete', async () => {
@@ -328,8 +328,8 @@ describe('CreatorDetailPage', () => {
     )
     await renderAt('creator:7')
 
-    expect(screen.getByRole('note')).toHaveTextContent(/results for comics read but not rated are incomplete/)
-    expect(screen.getByText(/This list is incomplete because some read issues are still missing creator info/)).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(/Read-but-unrated results are partial/)
+    expect(screen.getByText(/Partial list: some read issues are still missing creator metadata/)).toBeInTheDocument()
   })
 
   it('retains loaded content and offers retry after a load-more failure', async () => {
@@ -417,7 +417,7 @@ describe('CreatorDetailPage rating distribution', () => {
 
     await renderAt('creator:7')
 
-    expect(screen.getAllByRole('note').map((n) => n.textContent).join(' ')).toContain('This chart shows only rated issues with confirmed creator info')
+    expect(screen.getAllByRole('note').map((n) => n.textContent).join(' ')).toContain('Distribution reflects only')
   })
 })
 
@@ -558,7 +558,7 @@ describe('CreatorDetailPage highlights (#3092)', () => {
     await renderAt('creator:7')
 
     expect(screen.getByRole('note')).toHaveTextContent(
-      '2 series with rated work are not compared because creator info is incomplete',
+      '2 series with rated work are not compared because creator metadata is still incomplete',
     )
   })
 
@@ -617,14 +617,14 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
 
     expect(
       screen.getByText(
-        'Some series have enough rated issues, but we cannot compare them yet because creator info is incomplete.',
+        'Series with enough rated issues are not compared yet because creator metadata is still incomplete.',
       ),
     ).toBeInTheDocument()
     // The thin-sample copy would contradict the three rated issues the page
     // shows for that series.
     expect(screen.queryByText(/Not enough rated issues/)).not.toBeInTheDocument()
     expect(screen.getByRole('note')).toHaveTextContent(
-      '1 series with rated work is not compared because creator info is incomplete',
+      '1 series with rated work is not compared because creator metadata is still incomplete',
     )
   })
 
@@ -646,7 +646,7 @@ describe('CreatorDetailPage highlights reasons and issue lists (#3946)', () => {
       ),
     ).toBeInTheDocument()
     expect(
-      screen.queryByText(/cannot compare them yet because creator info is incomplete/),
+      screen.queryByText(/not compared yet because creator metadata is still incomplete/),
     ).not.toBeInTheDocument()
   })
 
