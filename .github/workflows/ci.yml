@@ -50,9 +50,6 @@ jobs:
     outputs:
       fast_only: ${{ steps.paths.outputs.fast_only }}
       scope: ${{ steps.paths.outputs.scope }}
-      factory: ${{ steps.paths.outputs.factory }}
-      frontend: ${{ steps.paths.outputs.frontend }}
-      rust: ${{ steps.paths.outputs.rust }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,7 +60,7 @@ jobs:
   factory-fast-contracts:
     name: Factory-only Python syntax and contracts
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.factory != 'false'
+    if: needs.factory-scope.outputs.fast_only == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -82,18 +79,18 @@ jobs:
   # the CI Summary verdict directly.
   native-rust-roll:
     needs: [factory-scope, anti-slop, script-guards, workflow-guards]
-    # Path-scoped: a diff that provably leaves the server alone cannot change
-    # Rust behaviour, so the lint/shard/release suite is scope-skipped. An
-    # absent or unknown scope fails open to running it.
-    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.rust != 'false'
+    # Path-scoped: a provably frontend-only or docs-only diff cannot change
+    # Rust behaviour, so the lint/shard/release suite is scope-skipped. Any
+    # other scope (including an absent/unknown one) fails open to running it.
+    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.scope == 'full' || needs.factory-scope.outputs.scope == 'rust_only')
     uses: ./.github/workflows/rust-roll.yml
 
   rust-ingress:
     needs: [factory-scope]
-    # Kept for website diffs: it still proves the committed API snapshot and
-    # validates vercel.json. Only a diff that touches neither the server nor
-    # the website skips it.
-    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.rust != 'false' || needs.factory-scope.outputs.frontend != 'false')
+    # Kept for frontend-only diffs: it still proves the committed API
+    # snapshot and validates vercel.json. Only a docs-only diff (which
+    # changes neither Rust nor the snapshot) skips it.
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only'
     name: Rust-default API ingress (static catch-all)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -160,7 +157,7 @@ jobs:
       - uses: ./.github/actions/script-guards
   build:
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.rust != 'false' || needs.factory-scope.outputs.frontend != 'false') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     name: Build Docker Image
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -183,7 +180,7 @@ jobs:
   build-fork:
     name: Build Fork Docker Image
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.rust != 'false' || needs.factory-scope.outputs.frontend != 'false') && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'docs_only' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -199,7 +196,7 @@ jobs:
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
     needs: [factory-scope, build, build-fork]
-    if: always() && needs.factory-scope.outputs.frontend != 'false' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 15
     env:
       PATH: "/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin"
@@ -216,7 +213,7 @@ jobs:
     # wait on the Docker image build. Fork PRs run the same steps on the
     # unprivileged runner (no registry credentials involved).
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.frontend != 'false'
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -232,7 +229,7 @@ jobs:
     # the Docker image build. Fork PRs run the same steps unprivileged.
     # The same locked environment then runs every collected Python test.
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.frontend != 'false'
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -247,7 +244,7 @@ jobs:
     container:
       image: ${{ needs.build.outputs.image-ref || 'python:3.14-slim' }}
     needs: [factory-scope, build, build-fork]
-    if: always() && needs.factory-scope.outputs.frontend != 'false' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -276,7 +273,7 @@ jobs:
     # skips (and fails the summary) and missing reports still fail here.
     runs-on: ubuntu-latest
     needs: [factory-scope, build, build-fork, frontend-unit-test-shards]
-    if: always() && needs.factory-scope.outputs.frontend != 'false' && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
+    if: always() && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only' && needs.frontend-unit-test-shards.result == 'success' && (needs.build.result == 'success' || needs.build-fork.result == 'success')
     timeout-minutes: 10
     steps:
       - name: Check out repository
@@ -299,7 +296,7 @@ jobs:
     # ingress artifact, or job output, so build and rust-ingress gate it
     # through CI Summary only, not through the needs graph.
     needs: [factory-scope]
-    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.frontend != 'false'
+    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.scope != 'rust_only' && needs.factory-scope.outputs.scope != 'docs_only'
     # The audit run also executes the inventory P0 regression scope against
     # the same stack (see run_ui_audit.sh), so allow the extra browser time.
     timeout-minutes: 30
@@ -320,7 +317,7 @@ jobs:
   # database, then re-running it is idempotent.
   production-runtime-migrations:
     needs: [factory-scope, anti-slop, script-guards, workflow-guards]
-    if: needs.factory-scope.outputs.fast_only != 'true' && needs.factory-scope.outputs.rust != 'false'
+    if: needs.factory-scope.outputs.fast_only != 'true' && (needs.factory-scope.outputs.scope == 'full' || needs.factory-scope.outputs.scope == 'rust_only')
     name: Production Runtime Migrations & Migration Health
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -407,9 +404,6 @@ jobs:
         with:
           fast_only: ${{ needs.factory-scope.outputs.fast_only }}
           scope: ${{ needs.factory-scope.outputs.scope }}
-          factory: ${{ needs.factory-scope.outputs.factory }}
-          frontend: ${{ needs.factory-scope.outputs.frontend }}
-          rust: ${{ needs.factory-scope.outputs.rust }}
           factory_scope_result: ${{ needs.factory-scope.result }}
           factory_fast_contracts_result: ${{ needs.factory-fast-contracts.result }}
           anti_slop_result: ${{ needs.anti-slop.result }}

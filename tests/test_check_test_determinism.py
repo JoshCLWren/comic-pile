@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.util
 import io
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,14 +17,6 @@ assert SPEC and SPEC.loader
 guard = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = guard
 SPEC.loader.exec_module(guard)
-
-# The scope tests own the helpers that render and run the real CI Summary shell.
-SCOPE_TESTS_SPEC = importlib.util.spec_from_file_location(
-    "ci_scope_tests", ROOT / "scripts" / "test_factory_ci_scope.py"
-)
-assert SCOPE_TESTS_SPEC and SCOPE_TESTS_SPEC.loader
-scope_tests = importlib.util.module_from_spec(SCOPE_TESTS_SPEC)
-SCOPE_TESTS_SPEC.loader.exec_module(scope_tests)
 
 Entry = guard.AllowEntry
 
@@ -284,6 +275,9 @@ class TestDeterminismGuardTests(unittest.TestCase):
         action = (
             ROOT / ".github" / "actions" / "test-determinism-guard" / "action.yml"
         ).read_text(encoding="utf-8")
+        summary_action = (
+            ROOT / ".github" / "actions" / "ci-summary" / "action.yml"
+        ).read_text(encoding="utf-8")
         summary = workflow.split("  check-all-jobs:\n", 1)[1]
         needs_line = next(line for line in summary.splitlines() if "needs:" in line)
 
@@ -292,6 +286,13 @@ class TestDeterminismGuardTests(unittest.TestCase):
         self.assertIn(
             "test_determinism_guard_result: ${{ needs.test-determinism-guard.result }}",
             summary,
+        )
+        self.assertIn(
+            '"${{ inputs.test_determinism_guard_result }}"', summary_action
+        )
+        self.assertIn(
+            '[ "${{ inputs.test_determinism_guard_result }}" != "success" ]',
+            summary_action,
         )
         self.assertIn("python3 scripts/check_test_determinism.py\n", action)
         self.assertIn('git archive "$HEAD_SHA"', action)
@@ -303,23 +304,6 @@ class TestDeterminismGuardTests(unittest.TestCase):
             "python3 -m unittest discover -s tests -p test_check_test_determinism.py",
             action,
         )
-
-    def test_ci_summary_fails_without_a_green_guard(self) -> None:
-        """The real CI Summary shell needs this guard, on the factory path too."""
-        script = scope_tests._ci_summary_script()
-        for fast_only, scope in (("false", "full"), ("false", "rust"), ("true", "factory")):
-            for result, expected in (
-                ("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1),
-            ):
-                with self.subTest(scope=scope, result=result):
-                    rendered = scope_tests._render_summary(
-                        script, fast_only, "success", scope=scope,
-                        results={"test-determinism-guard": result},
-                    )
-                    summary = subprocess.run(
-                        ["bash", "-c", rendered], capture_output=True, text=True, check=False,
-                    )
-                    self.assertEqual(summary.returncode, expected, summary.stdout)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AmbientCoverGallery } from '../components/AmbientCoverGallery'
 import { RollStage } from '../pages/RollPage/components/RollStage'
 import { queryKeys } from '../query/queryKeys'
-import { AmbientWallProvider } from '../contexts/AmbientWallContext'
 import api from '../services/api'
 import type {
   CreatorShowcaseIssue,
@@ -18,11 +17,6 @@ import { installNetworkLedger, type NetworkLedger } from '../test/network-budget
 const originalAdapter = api.defaults.adapter
 let ledger: NetworkLedger
 let queryClient: QueryClient
-
-/** The shell reads the reader's own covers once; none of them is a creator's. */
-const SHELL_POOL = {
-  'GET /api/v2/ambientCovers': () => ({ data: { items: [], next_page_token: null } }),
-}
 
 const COVERAGE = {
   rated_issues_total: 12,
@@ -88,13 +82,8 @@ function makeShowcase(scenes: CreatorShowcaseScene[]): CreatorShowcaseResponse {
   return { scenes, fallback: { issues: [] }, seed: 1, next_page_token: null }
 }
 
-/** The signed-in shell, which owns the wall the showcase supplies with art. */
-function QueryWrapper({ children, ownerId = 7 }: { children: ReactNode; ownerId?: number }) {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <AmbientWallProvider ownerId={ownerId}>{children}</AmbientWallProvider>
-    </QueryClientProvider>
-  )
+function QueryWrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
 function renderWall(
@@ -134,7 +123,7 @@ const SCENE_C = makeScene('creator:c', 'Creator C', 6, 300)
 describe('CreatorShowcaseWall interactions (#7225)', () => {
   beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    ledger = installNetworkLedger(api, { handlers: SHELL_POOL })
+    ledger = installNetworkLedger(api)
     mockMatchMedia((query) => query === '(min-width: 768px)')
     setVisibility('visible')
     class DeliveringResizeObserver implements ResizeObserver {
@@ -334,7 +323,7 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     expect(screen.getByRole('group', { name: 'Creator A' })).toBeInTheDocument()
 
     rerender(
-      <QueryWrapper ownerId={8}>
+      <QueryWrapper>
         <MemoryRouter>
           <AmbientCoverGallery
             variant="wall"
@@ -355,6 +344,6 @@ describe('CreatorShowcaseWall interactions (#7225)', () => {
     expect(screen.queryByTestId('creator-showcase-meta')).toBeNull()
     expect(screen.queryByRole('group')).toBeNull()
     expect(screen.queryByTestId('ambient-cover-tile')).toBeNull()
-    expect(screen.getByTestId('ambient-cover-canvas')).toHaveAttribute('data-state', 'empty')
+    expect(screen.queryByTestId('ambient-cover-canvas')).toBeNull()
   })
 })
