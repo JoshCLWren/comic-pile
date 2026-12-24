@@ -345,7 +345,7 @@ mod tests {
         upsert_default(&state, 7, "main").await;
         upsert_default(&state, 7, "queue").await;
 
-        let connection = crate::db::checkout(&state).await.expect("arm connection");
+        let mut connection = crate::db::checkout(&state).await.expect("arm connection");
         super::arm(&mut connection, 7, "queue").await.expect("arm");
         drop(connection);
 
@@ -371,7 +371,7 @@ mod tests {
         seed_user(&state, 7).await;
 
         upsert_default(&state, 7, "main").await;
-        let connection = crate::db::checkout(&state).await.expect("arm connection");
+        let mut connection = crate::db::checkout(&state).await.expect("arm connection");
         super::arm(&mut connection, 7, "main").await.expect("arm");
         drop(connection);
 
@@ -399,7 +399,7 @@ mod tests {
         seed_user(&state, 7).await;
 
         upsert_default(&state, 7, "main").await;
-        let connection = crate::db::checkout(&state).await.expect("arm connection");
+        let mut connection = crate::db::checkout(&state).await.expect("arm connection");
         super::arm(&mut connection, 7, "main").await.expect("arm");
         drop(connection);
 
