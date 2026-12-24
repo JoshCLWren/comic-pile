@@ -247,13 +247,10 @@ fn external_id_candidates(key: &str) -> Vec<String> {
 }
 
 /// A stored publication year from provider metadata, when valid.
-fn metadata_year(metadata: &Value) -> Option<i32> {
-    let object = metadata.as_object()?;
-    ["start_year", "year", "volume_year"]
-        .iter()
-        .filter_map(|field| object.get(*field)?.as_i64())
-        .find(|value| (1000..=9999).contains(value))
-        .and_then(|value| i32::try_from(value).ok())
+/// Publication year of a volume. The typed `start_year` column is the single
+/// source. A value outside 1000..=9999 counts as no year.
+fn valid_year(start_year: Option<i32>) -> Option<i32> {
+    start_year.filter(|year| (1000..=9999).contains(year))
 }
 
 async fn load_volume_years<E: crate::issue_identity::DbExec>(
@@ -271,9 +268,10 @@ async fn load_volume_years<E: crate::issue_identity::DbExec>(
     }
     let rows = tx
         .run_query(
-            "SELECT external_id, metadata_json::text FROM external_identities \
-             WHERE provider = 'comicvine' AND entity_type = 'series' \
-               AND external_id = ANY($1::text[]) ORDER BY id",
+            "SELECT e.external_id, v.start_year FROM external_identities e \
+             JOIN comicvine_volumes v ON v.external_identity_id = e.id \
+             WHERE e.provider = 'comicvine' AND e.entity_type = 'series' \
+               AND e.external_id = ANY($1::text[]) ORDER BY e.id",
             &[&spellings],
         )
         .await
@@ -281,17 +279,14 @@ async fn load_volume_years<E: crate::issue_identity::DbExec>(
     let mut years = HashMap::new();
     for row in rows {
         let external_id: String = row.get(0);
-        let metadata: Option<String> = row.get(1);
+        let start_year: Option<i32> = row.get(1);
         let Some(key) = canonical_volume_key("comicvine", &external_id) else {
             continue;
         };
         if !keys.contains(&key) {
             continue;
         }
-        let metadata = metadata
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .unwrap_or(Value::Null);
-        if let Some(year) = metadata_year(&metadata) {
+        if let Some(year) = valid_year(start_year) {
             years.insert(key, year);
         }
     }
@@ -766,6 +761,8 @@ fn cycle_errors(
 }
 
 mod source_update;
+#[cfg(test)]
+mod volume_years_tests;
 use source_update::SourceUpdate;
 
 /// Everything read from the database for one preview, from one snapshot.
@@ -1252,16 +1249,10 @@ mod tests {
             vec!["4050-42".to_string(), "42".to_string()]
         );
         assert!(external_id_candidates("gcd:42").is_empty());
-        assert_eq!(
-            metadata_year(&serde_json::json!({"year": 1999})),
-            Some(1999)
-        );
-        assert_eq!(metadata_year(&serde_json::json!({"year": 12})), None);
-        assert_eq!(metadata_year(&serde_json::json!({"year": true})), None);
-        assert_eq!(
-            metadata_year(&serde_json::json!({"year": 5, "volume_year": 2001})),
-            Some(2001)
-        );
+        assert_eq!(valid_year(Some(1999)), Some(1999));
+        assert_eq!(valid_year(Some(12)), None);
+        assert_eq!(valid_year(Some(10_000)), None);
+        assert_eq!(valid_year(None), None);
     }
 
     /// A short preview selection must not reconcile every row in a long source
