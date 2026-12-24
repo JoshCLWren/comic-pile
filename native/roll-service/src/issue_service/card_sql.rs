@@ -39,7 +39,7 @@ fn project(owner: &str, predicate: &str) -> String {
              JOIN external_identities x ON x.id=m.external_identity_id
              WHERE m.issue_id=i.id AND x.entity_type='issue'
                AND m.status<>'rejected'
-               AND lower(x.provider) IN ('comicvine', 'comic_vine')
+               AND x.provider = 'comicvine'
              ORDER BY (m.status='confirmed') DESC, m.confidence DESC NULLS LAST,
                       m.updated_at DESC, m.id DESC
              LIMIT 1
