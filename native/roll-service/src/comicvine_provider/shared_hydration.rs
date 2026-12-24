@@ -144,6 +144,7 @@ pub(crate) async fn persist(
         tracing::warn!(
             comicvine_id = %external_id,
             error_kind = crate::error_kind(&error),
+            error_detail = %error.detail(),
             "inline identity graph guard refused the persist"
         );
         return MetadataHydration {
@@ -314,6 +315,10 @@ mod tests {
         assert!(
             logged.contains("inline_identity_graph_guard"),
             "log must name the guard context: {logged}"
+        );
+        assert!(
+            logged.contains("error_detail"),
+            "log must include the error detail: {logged}"
         );
         let volume: String = conn
             .query_one(
