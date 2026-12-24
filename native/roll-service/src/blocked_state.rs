@@ -6,7 +6,10 @@
 //! removed prerequisite with nothing upstream no longer blocks.
 
 use crate::{
-    auth::AuthenticatedUser, db, option_inputs, reading_constraints::ValidatedReadingInputs,
+    auth::AuthenticatedUser,
+    db, option_inputs,
+    reading_constraints::ValidatedReadingInputs,
+    request_phase::{evaluated, timed, Phase},
     ApiError,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -49,7 +52,7 @@ async fn canonical_blocked_thread_ids(
     user_id: i32,
 ) -> Result<Vec<i32>, ApiError> {
     let validated = load_validated(tx, user_id).await?;
-    blocked_thread_ids(&validated)
+    evaluated(|| blocked_thread_ids(&validated))
 }
 
 async fn load_validated(
@@ -59,8 +62,9 @@ async fn load_validated(
     let user = AuthenticatedUser::from_id(user_id);
     // Only the datasets that feed the blocked answer: no roll tags, release
     // gates, or per-issue provider-date lookup on every read-state write.
-    let inputs = load_blocking_inputs_in_transaction(tx, user).await?;
-    validate_blocking_inputs(inputs)
+    let snapshot = load_blocking_inputs_in_transaction(tx, user);
+    let inputs = timed(Phase::Snapshot, snapshot).await?;
+    evaluated(|| validate_blocking_inputs(inputs))
 }
 
 fn validate_blocking_inputs(
@@ -316,7 +320,8 @@ pub(crate) async fn refresh_blocked_from(
     user_id: i32,
     validated: &ValidatedReadingInputs,
 ) -> Result<(), ApiError> {
-    write_blocked_threads(tx, user_id, &blocked_thread_ids(validated)?).await
+    let blocked = evaluated(|| blocked_thread_ids(validated))?;
+    write_blocked_threads(tx, user_id, &blocked).await
 }
 
 async fn write_blocked_threads(

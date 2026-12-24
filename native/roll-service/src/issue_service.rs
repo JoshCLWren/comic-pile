@@ -8,12 +8,14 @@ use crate::{
     auth::AuthenticatedUser,
     db,
     dice_mutation::{self, DiceCommand},
-    dice_state, option_inputs, queue, roll_exclusions, ApiError,
+    dice_state, option_inputs, queue,
+    request_phase::{evaluated, timed, Phase},
+    roll_exclusions, ApiError,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use tokio_postgres::Transaction;
+use tokio_postgres::{types::ToSql, Transaction};
 
 /// Upper bound for one visible issue-card group. Keeps the set request bounded
 /// instead of degenerating into a per-card or whole-library lookup.
@@ -379,8 +381,11 @@ async fn apply_roll_offer_effects(
         // roll pool, so the next roll does not immediately repeat it. A reader
         // who placed this series by hand keeps that placement (#3638).
         let excluded = effective_roll_exclusions(tx, user).await?;
-        let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
-        let eligible = eligible_thread_ids(&option_inputs::validated_contained(inputs.clone())?)?;
+        let snapshot = option_inputs::load_inputs_in_transaction(tx, user);
+        let inputs = timed(Phase::Snapshot, snapshot).await?;
+        let eligible = evaluated(|| {
+            eligible_thread_ids(&option_inputs::validated_contained(inputs.clone())?)
+        })?;
         *placement = Some(inputs);
         if let Some(rank) = queue::safe_position_rank(
             tx,
@@ -556,14 +561,13 @@ pub(crate) async fn persist(
     // Queue lock first, then row locks — one global order with every queue writer
     // (thread_lifecycle / Python oracle). Prevents deadlock with issue read-state
     // writers that race on the same thread/queue.
-    queue::lock_queue(tx, user.id()).await?;
+    timed(Phase::Lock, queue::lock_queue(tx, user.id())).await?;
     // This must be the first DB statement, consistent with the Rust dice writer.
-    tx.query_one(
-        "SELECT pg_advisory_xact_lock($1::bigint)",
-        &[&(user.id() as i64)],
-    )
-    .await
-    .map_err(db::query_error)?;
+    let lock_params: [&(dyn ToSql + Sync); 1] = [&i64::from(user.id())];
+    let reader_lock = tx.query_one("SELECT pg_advisory_xact_lock($1::bigint)", &lock_params);
+    timed(Phase::Lock, reader_lock)
+        .await
+        .map_err(db::query_error)?;
 
     let requested_alias = match &request.issue_number_alias {
         Some(Some(value)) => {
@@ -588,8 +592,9 @@ pub(crate) async fn persist(
     // progress writers must not escape the ownership check. The manual-placement
     // flag rides along on the already-locked row: a below-threshold Roll rating
     // must not demote a placement the reader chose by hand (#3638).
-    let owner = tx
-        .query_opt(
+    let owner = timed(
+        Phase::Lock,
+        tx.query_opt(
             "SELECT t.id, t.queue_position_is_manual,
                     t.issues_remaining, t.last_rating, t.last_activity_at::text,
                     t.total_issues, t.next_unread_issue_id, t.reading_progress,
@@ -598,10 +603,11 @@ pub(crate) async fn persist(
              JOIN issues i ON i.thread_id=t.id
              WHERE i.id=$1 AND t.user_id=$2 FOR UPDATE OF t,i",
             &[&issue_id, &user.id()],
-        )
-        .await
-        .map_err(db::query_error)?
-        .ok_or_else(|| ApiError::NotFound("Issue not found".into()))?;
+        ),
+    )
+    .await
+    .map_err(db::query_error)?
+    .ok_or_else(|| ApiError::NotFound("Issue not found".into()))?;
     let thread_id: i32 = owner.get(0);
     let placement_is_manual: bool = owner.get(1);
     let thread_pre_state = json!({
@@ -836,7 +842,9 @@ pub(crate) async fn persist(
             &[&thread_id, &status_changed, &remaining, &next_id, &rating_for_thread],
         ).await.map_err(db::query_error)?;
         placement_blockers = placement
-            .map(|inputs| crate::blocked_state::placement_blockers(inputs, thread_id, &updated))
+            .map(|inputs| {
+                evaluated(|| crate::blocked_state::placement_blockers(inputs, thread_id, &updated))
+            })
             .transpose()?;
     }
 

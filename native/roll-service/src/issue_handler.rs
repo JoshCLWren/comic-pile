@@ -7,6 +7,7 @@ use crate::{
     issue_service::{
         self, IssueCardsRequest, IssueCardsResponse, IssueReadRateRequest, IssueReadRateResponse,
     },
+    request_phase::{timed, Phase},
     ApiError, AppState,
 };
 use axum::{
@@ -26,15 +27,17 @@ pub async fn read_rate_issue(
     issue_service::validate(&request)?;
     let mut pending = Pending::new(db::checkout(&state).await?);
     let result = {
-        let tx = pending
+        let begin = pending
             .connection()
             .build_transaction()
             .isolation_level(IsolationLevel::ReadCommitted)
-            .start()
+            .start();
+        let tx = timed(Phase::Sql, begin).await.map_err(db::query_error)?;
+        let write = issue_service::persist(&tx, user, issue_id, &request);
+        let receipt = timed(Phase::Sql, write).await?;
+        timed(Phase::Commit, tx.commit())
             .await
             .map_err(db::query_error)?;
-        let receipt = issue_service::persist(&tx, user, issue_id, &request).await?;
-        tx.commit().await.map_err(db::query_error)?;
         receipt
     };
     pending.release();

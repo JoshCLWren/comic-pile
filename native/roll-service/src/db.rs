@@ -1,5 +1,9 @@
 //! Bounded database reads. All reading-domain lookups require verified ownership.
-use crate::{auth::AuthenticatedUser, ApiError, AppState};
+use crate::{
+    auth::AuthenticatedUser,
+    request_phase::{timed, Phase},
+    ApiError, AppState,
+};
 use axum::http::StatusCode;
 use deadpool_postgres::{Object, PoolError, TimeoutType};
 use std::time::{Duration, Instant};
@@ -299,7 +303,7 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
         if attempt_timeout.is_zero() {
             return Err(DbPhaseError::Deadline);
         }
-        let connection = match acquire(state, attempt_timeout).await {
+        let connection = match timed(Phase::Acquire, acquire(state, attempt_timeout)).await {
             Ok(connection) => connection,
             Err(error) => {
                 let class = error.class();
@@ -319,7 +323,7 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
                 continue;
             }
         };
-        match probe(state, connection, attempt_timeout).await {
+        match timed(Phase::Probe, probe(state, connection, attempt_timeout)).await {
             Ok(connection) => return Ok(connection),
             Err(error) => {
                 let class = error.class();
@@ -423,6 +427,17 @@ async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, 
     }
 }
 
+/// Discards a connection that PostgreSQL may still be using for a dropped query.
+struct Pending(Option<Object>);
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Some(connection) = self.0.take() {
+            drop(Object::take(connection));
+        }
+    }
+}
+
 /// Prove a checked-out connection can carry a statement.
 ///
 /// Dropping the probe future (timeout or outer request cancellation) discards
@@ -433,14 +448,6 @@ async fn probe(
     connection: Object,
     attempt_timeout: Duration,
 ) -> Result<Object, DbPhaseError> {
-    struct Pending(Option<Object>);
-    impl Drop for Pending {
-        fn drop(&mut self) {
-            if let Some(connection) = self.0.take() {
-                drop(Object::take(connection));
-            }
-        }
-    }
     let mut pending = Pending(Some(connection));
     // The probe shares the same per-attempt slice as acquisition so a hung
     // socket cannot push recovery past the reserved final slice (#6039 / F1).
@@ -598,18 +605,11 @@ pub(crate) async fn query_one_optional(
     // Dropping a query future does not cancel PostgreSQL work. Discard the
     // physical connection on timeout or outer request cancellation instead of
     // returning a busy connection to the pool.
-    struct Pending(Option<Object>);
-    impl Drop for Pending {
-        fn drop(&mut self) {
-            if let Some(connection) = self.0.take() {
-                drop(Object::take(connection));
-            }
-        }
-    }
     let mut pending = Pending(Some(connection));
     #[allow(clippy::unwrap_used)]
     let deref = pending.0.as_ref().unwrap();
-    let result = tokio::time::timeout(db_budget(state), deref.query_opt(sql, params)).await;
+    let query = timed(Phase::Sql, deref.query_opt(sql, params));
+    let result = tokio::time::timeout(db_budget(state), query).await;
     match result {
         Err(e) => {
             tracing::debug!(
