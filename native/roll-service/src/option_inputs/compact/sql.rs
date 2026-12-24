@@ -37,12 +37,12 @@ pub(crate) fn compact_snapshot_ctes() -> String {
     SELECT (now() AT TIME ZONE 'America/Chicago')::date AS today
 ),
 owned_threads AS MATERIALIZED (
-    SELECT id, status, queue_position, catalog_series_id
+    SELECT id, status, queue_position
     FROM threads WHERE user_id = (SELECT user_id FROM me)
     LIMIT {threads_probe}
 ),
 owned_issues AS MATERIALIZED (
-    SELECT i.id, i.thread_id, i.position, i.status, i.on_sale_date, i.catalog_issue_id
+    SELECT i.id, i.thread_id, i.position, i.status, i.on_sale_date
     FROM issues i JOIN owned_threads t ON t.id = i.thread_id
     WHERE i.merged_into_issue_id IS NULL
     LIMIT {issues_probe}
@@ -100,7 +100,8 @@ volume_evidence AS MATERIALIZED (
         UNION ALL
         SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
         FROM owned_threads t
-        JOIN catalog_series s ON s.id = t.catalog_series_id
+        JOIN threads th ON th.id = t.id
+        JOIN catalog_series s ON s.id = th.catalog_series_id
         JOIN external_identities e ON e.id = s.canonical_external_identity_id
     ) v
     LIMIT {evidence_probe}
@@ -124,7 +125,8 @@ issue_volume_rows AS MATERIALIZED (
         UNION
         SELECT i.id AS issue_id, e.provider, e.external_id
         FROM owned_issues i
-        JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
+        JOIN issues ii ON ii.id = i.id
+        JOIN catalog_issues ci ON ci.id = ii.catalog_issue_id
         JOIN catalog_series s ON s.id = ci.catalog_series_id
         JOIN external_identities e ON e.id = s.canonical_external_identity_id
         WHERE EXISTS (SELECT 1 FROM excluded_volume_keys)
@@ -262,14 +264,14 @@ snapshot AS (
                 SELECT i.thread_id FROM overlap_rows o
                 JOIN owned_entries e ON e.list_id = o.list_id
                 JOIN owned_issues i ON i.id = e.issue_id)), '[]'::jsonb),
-        'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o)) FROM overlap_rows o), '[]'::jsonb),
-        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x)) FROM exclusion_rows x),
+        'overlaps', COALESCE((SELECT jsonb_agg(jsonb_build_array(o.list_id, o.continuing_provider, o.continuing_external_id, o.waiting_provider, o.waiting_external_id)) FROM overlap_rows o), '[]'::jsonb),
+        'exclusions', COALESCE((SELECT jsonb_agg(jsonb_build_array(x.issue_id, x.thread_id, x.provider, x.external_volume_id)) FROM exclusion_rows x),
             '[]'::jsonb),
         'issue_volumes', COALESCE((SELECT jsonb_agg(jsonb_build_array(
                 issue_id, provider, external_id)) FROM issue_volume_rows), '[]'::jsonb),
         'release_dates', COALESCE((SELECT jsonb_agg(jsonb_build_array(
                 id, reader_date, provider_date)) FROM release_dates), '[]'::jsonb),
-        'roll_tag_filter', (SELECT to_jsonb(f) FROM roll_tag_filter_row f),
+        'roll_tag_filter', (SELECT jsonb_build_array(f.include_mode, f.include_tag_ids, f.exclude_tag_ids) FROM roll_tag_filter_row f),
         'tag_hits', COALESCE((SELECT jsonb_agg(jsonb_build_array(
                 target_type, target_id, tag_id)) FROM tag_hits), '[]'::jsonb),
         'snapshot_counts', jsonb_build_object(
