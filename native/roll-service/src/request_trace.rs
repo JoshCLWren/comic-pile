@@ -78,19 +78,19 @@ tokio::task_local! {
 pub(crate) async fn scope<T>(
     request_id: Option<Arc<str>>,
     future: impl Future<Output = T>,
-) -> (T, Value) {
+) -> (T, Arc<str>, Value) {
     if let Ok(context) = CONTEXT.try_with(Arc::clone) {
-        return (future.await, context.phases_json());
+        return (future.await, Arc::clone(&context.request_id), context.phases_json());
     }
     let request_id =
         request_id.unwrap_or_else(|| Arc::from(uuid::Uuid::new_v4().to_string()));
     let context = Arc::new(Context {
-        request_id,
+        request_id: Arc::clone(&request_id),
         started: Instant::now(),
         phases: Mutex::new(Vec::new()),
     });
     let result = CONTEXT.scope(context.clone(), future).await;
-    (result, context.phases_json())
+    (result, request_id, context.phases_json())
 }
 
 /// Exact request ID already installed for this in-flight request.
