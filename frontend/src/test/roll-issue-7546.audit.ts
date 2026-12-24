@@ -69,8 +69,7 @@ test('#7546 next comic has readable title, body and credits at this viewport', a
   expect(titleSize, 'phone-first title size').toBeGreaterThanOrEqual(28)
   expect(titleSize, 'title size ceiling').toBeLessThanOrEqual(34)
   const smallestType = await result.evaluate(el => Math.min(...[...el.querySelectorAll('p, time, span')]
-    .filter(node => node.textContent?.trim())
-    .map(node => parseFloat(getComputedStyle(node).fontSize))))
+    .flatMap(node => node.textContent?.trim() ? [parseFloat(getComputedStyle(node).fontSize)] : [])))
   expect(smallestType, 'no type below 13px').toBeGreaterThanOrEqual(13)
   // #7546 must not re-open the #7545 jump: the credits line keeps its 20px slot.
   const creditsBox = await result.getByTestId('roll-result-credits').boundingBox()
