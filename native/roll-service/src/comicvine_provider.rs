@@ -459,7 +459,9 @@ pub(crate) enum Exchange {
     Payload(Value),
     /// HTTP 420/429 throttle with the raw `Retry-After` header, if any. The
     /// provider-supplied delay is preserved by the caller, never discarded.
-    Throttled { retry_after: Option<String> },
+    /// `status` distinguishes the two throttle codes so a refusal can be
+    /// reported with the status the provider actually sent (#8021).
+    Throttled { retry_after: Option<String>, status: u16 },
     /// Any other non-success HTTP status. The body is never read or logged.
     HttpStatus { status: u16 },
 }
@@ -618,6 +620,7 @@ async fn provider_exchange_inner(
                     .get("retry-after")
                     .and_then(|h| h.to_str().ok())
                     .map(str::to_owned),
+                status: status.as_u16(),
             });
         }
         if !status.is_success() {
