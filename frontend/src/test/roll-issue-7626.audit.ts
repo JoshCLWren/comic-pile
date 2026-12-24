@@ -3,13 +3,13 @@
  *
  * Two named defects: a loading pool rendered as "0 comics / Roll disabled",
  * and a result line that mixed the old face with the new live die while a
- * rating saved. The audit keeps 2 s of latency on `eligible-issue-ids` and
- * `die-state`, records every status/result text the page paints, and then
+ * rating saved. The audit holds `eligible-issue-ids` and `die-state`
+ * behind a gate the test releases, records every status/result text the
+ * page paints, and then
  * restores a pending roll under a different live die. It must never paint
  * "0 comics", must keep the Roll die enabled while the reads are in flight,
  * and the result line must keep the die that produced its face.
  */
-import { setTimeout as delayResponse } from 'node:timers/promises'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { DICE, installFixtures } from './rollStageFixtures'
@@ -18,8 +18,6 @@ const VIEWPORTS = [
   { name: 'phone-390x844', width: 390, height: 844 },
   { name: 'desktop-1440x900', width: 1440, height: 900 },
 ] as const
-
-const LATENCY_MS = 2000
 
 interface RecordedState {
   /** Test phase the sample was painted in, set from the driver. */
@@ -79,24 +77,44 @@ async function recorded(page: Page): Promise<RecordedState[]> {
 }
 
 /**
- * Hold both scoped pool reads for 2 s while `latency.on`, and serve the die
- * from one mutable value so a later read can move it under an open result.
+ * Hold both scoped pool reads behind a gate while `latency.on`, and serve
+ * the die from one mutable value so a later read can move it under an open
+ * result. The test releases each held round explicitly (#7759): a mocked
+ * response is released by the test, never by a real sleep, so a slow
+ * runner cannot let the reads land before the held state is asserted.
+ * Releasing frees the whole round, including a read that arrives just
+ * after the release; `arm` starts holding the next round.
  */
 async function installLatency(
   page: Page,
   latency: { on: boolean },
   servedDie: { value: number },
-): Promise<void> {
+): Promise<{ arm: () => void; release: () => void }> {
+  let releaseRound: () => void = () => undefined
+  let held: Promise<void> | null = new Promise<void>((resolve) => {
+    releaseRound = resolve
+  })
+  const arm = () => {
+    held = new Promise<void>((resolve) => {
+      releaseRound = resolve
+    })
+  }
+  const release = () => {
+    const releaseHeld = releaseRound
+    held = null
+    releaseHeld()
+  }
   await page.route('**/api/v2/roll/eligible-issue-ids', async (route) => {
-    if (latency.on) await delayResponse(LATENCY_MS)
+    if (latency.on && held) await held
     return route.fallback()
   })
   await page.route('**/api/v2/roll/die-state', async (route) => {
-    if (latency.on) await delayResponse(LATENCY_MS)
+    if (latency.on && held) await held
     return route.fulfill({
       json: { die: servedDie.value, default_die: 6, ladder: [...DICE], last_roll: null },
     })
   })
+  return { arm, release }
 }
 
 for (const viewport of VIEWPORTS) {
@@ -105,21 +123,26 @@ for (const viewport of VIEWPORTS) {
     const servedDie = { value: 20 }
     await installRecorder(page)
     await installFixtures(page, servedDie, { eligibleCount: 5 })
-    await installLatency(page, latency, servedDie)
+    const gate = await installLatency(page, latency, servedDie)
     await page.setViewportSize(viewport)
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
     // First load with both scoped reads held: a loading surface until the
     // real count arrives, never a zero.
     await setPhase(page, 'first-load')
+    // Both reads are held: the die is already on screen and actionable
+    // before the count can arrive, and no zero was painted meanwhile.
+    await expect(page.locator('#main-die-3d')).toBeVisible()
+    gate.release()
     await expect(page.getByTestId('roll-status-line')).toContainText('5 comics in the pool', {
-      timeout: LATENCY_MS + 15_000,
+      timeout: 15_000,
     })
     await expect(page.locator('#main-die-3d')).toBeEnabled()
 
     // A committed die write refetches both reads. While they are held the die
     // stays actionable and the line keeps the last named count.
     await setPhase(page, 'refetch')
+    gate.arm()
     const eligibleRequest = page.waitForRequest((request) =>
       request.url().includes('/roll/eligible-issue-ids'),
     )
@@ -128,11 +151,13 @@ for (const viewport of VIEWPORTS) {
     // The fixture reads this value when the delayed request finally answers.
     servedDie.value = 12
     await eligibleRequest
-    await page.waitForTimeout(300)
+    // The refetch is held at the gate, so the updating state must paint
+    // and stay until the test releases it: wait for that state itself.
+    await expect(page.getByTestId('roll-status-updating')).toBeVisible()
     await expect(page.locator('#main-die-3d')).toBeEnabled()
     await expect(page.getByTestId('roll-status-line')).toContainText('5 comics in the pool')
-    await expect(page.getByTestId('roll-status-updating')).toBeVisible()
-    await expect(page.getByTestId('roll-status-updating')).toBeHidden({ timeout: LATENCY_MS + 15_000 })
+    gate.release()
+    await expect(page.getByTestId('roll-status-updating')).toBeHidden({ timeout: 15_000 })
 
     // Roll at d12, then restore the pending result under a d20 live die: the
     // dying roll's face and die must stay one object.

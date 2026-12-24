@@ -221,6 +221,24 @@ class TestDeterminismGuardTests(unittest.TestCase):
         )
         self.assertEqual(guard.collect_hits(root), [])
 
+    def test_audit_wait_for_timeout_caught(self) -> None:
+        """A fixed sleep in a screen test must fail the guard (#7759)."""
+        root = self.temporary_root()
+        relative = "frontend/src/test/sleepy.audit.ts"
+        write(
+            root / relative,
+            "await page.waitForTimeout(500)\n"
+            "// waitForTimeout( in prose is not a hit\n",
+        )
+        hits = guard.collect_hits(root)
+        self.assertEqual(
+            [(hit.line, hit.pattern) for hit in hits],
+            [(1, guard.FE_WAITFORTIMEOUT)],
+        )
+        failures = self.failures_for(root)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("non-allowlisted fe-waitfortimeout", failures[0])
+
     def test_comment_mentions_pass(self) -> None:
         """Prose mentioning a banned call is not a hit."""
         root = self.temporary_root()
