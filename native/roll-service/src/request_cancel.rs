@@ -107,16 +107,18 @@ pub(crate) fn pre_recycle(
 pub(crate) struct Cancellable<F: Future> {
     inner: Pin<Box<F>>,
     request: u64,
+    request_id: std::sync::Arc<str>,
     route: String,
     started: Instant,
     done: bool,
 }
 
 impl<F: Future> Cancellable<F> {
-    pub(crate) fn new(route: String, future: F) -> Self {
+    pub(crate) fn new(route: String, request_id: std::sync::Arc<str>, future: F) -> Self {
         Self {
             inner: Box::pin(future),
             request: NEXT_REQUEST.fetch_add(1, Ordering::Relaxed),
+            request_id,
             route,
             started: Instant::now(),
             done: false,
@@ -144,7 +146,12 @@ impl<F: Future> Drop for Cancellable<F> {
     // connections here, so none of them is back in the pool yet.
     fn drop(&mut self) {
         if !self.done {
-            abort(self.request, &self.route, self.started.elapsed());
+            abort(
+                self.request,
+                &self.request_id,
+                &self.route,
+                self.started.elapsed(),
+            );
         }
     }
 }
@@ -154,7 +161,7 @@ fn release(request: u64) {
     registry().owners.retain(|_, (owner, _)| *owner != request);
 }
 
-fn abort(request: u64, route: &str, elapsed: Duration) {
+fn abort(request: u64, request_id: &str, route: &str, elapsed: Duration) {
     let tokens = {
         let mut registry = registry();
         let now = Instant::now();
@@ -177,9 +184,11 @@ fn abort(request: u64, route: &str, elapsed: Duration) {
         tokens
     };
     tracing::warn!(
+        request_id,
         route,
         elapsed_ms = elapsed.as_millis() as u64,
         cancelled_connections = tokens.len(),
+        db_phases = %crate::request_trace::phases_json(),
         "request cancelled"
     );
     if tokens.is_empty() {
@@ -207,7 +216,7 @@ mod tests {
 
     #[tokio::test]
     async fn completed_request_releases_its_owner_entries() {
-        let future = Cancellable::new("/test".into(), async { 7 });
+        let future = Cancellable::new("/test".into(), "test-request".into(), async { 7 });
         let request = future.request;
         assert_eq!(future.await, 7);
         assert!(registry()
@@ -218,7 +227,11 @@ mod tests {
 
     #[tokio::test]
     async fn request_identity_is_visible_inside_the_future() {
-        let seen = Cancellable::new("/test".into(), async { REQUEST.try_with(|id| *id).ok() });
+        let seen = Cancellable::new(
+            "/test".into(),
+            "test-request".into(),
+            async { REQUEST.try_with(|id| *id).ok() },
+        );
         let request = seen.request;
         assert_eq!(seen.await, Some(request));
         assert!(REQUEST.try_with(|id| *id).is_err());

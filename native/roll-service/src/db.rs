@@ -163,6 +163,8 @@ pub(crate) fn request_deadline_error() -> ApiError {
 /// one, and handler statements keep their existing classification in
 /// [`query_error_for`].
 pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
+    let _phase = crate::request_trace::phase("checkout");
+    let request_id = crate::request_trace::request_id_or("standalone");
     if !state.connection_recovery {
         return acquire(state, db_budget(state))
             .await
@@ -179,6 +181,7 @@ pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
             // The outer budget is a single warning-level exhaustion event, not
             // a per-request debug breadcrumb (#6039 / A17).
             tracing::warn!(
+                %request_id,
                 operation = "database.checkout",
                 stage = "checkout",
                 class = DbFailureClass::Deadline.as_str(),
@@ -246,8 +249,10 @@ fn warn_recovery(
     } else {
         remaining.as_millis() as u64
     };
+    let request_id = crate::request_trace::request_id_or("standalone");
     if exhausted {
         tracing::warn!(
+            %request_id,
             operation = "database.checkout",
             stage,
             class = class.as_str(),
@@ -259,6 +264,7 @@ fn warn_recovery(
         );
     } else {
         tracing::warn!(
+            %request_id,
             operation = "database.checkout",
             stage,
             class = class.as_str(),
@@ -433,6 +439,7 @@ async fn probe(
     connection: Object,
     attempt_timeout: Duration,
 ) -> Result<Object, DbPhaseError> {
+    let _phase = crate::request_trace::phase("probe");
     struct Pending(Option<Object>);
     impl Drop for Pending {
         fn drop(&mut self) {

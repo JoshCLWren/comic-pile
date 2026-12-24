@@ -62,7 +62,14 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         .and_then(|value| value.to_str().ok())
         .filter(|value| !value.is_empty())
         .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
-    let (response, snapshot) = crate::db::snapshot_cost::measure(next.run(request)).await;
+    let ((response, snapshot), phases) = crate::request_trace::scope(
+        Some(std::sync::Arc::from(request_id.as_str())),
+        crate::db::snapshot_cost::measure(next.run(request)),
+    )
+    .await;
+    // One exact identity from this completion record back through every
+    // checkout, probe, lock, snapshot, SQL and commit phase (#7944).
+    let request_id = crate::request_trace::request_id_or("unknown");
     tracing::info!(
         %request_id,
         %method,
@@ -71,6 +78,7 @@ pub(crate) async fn log_completion(request: Request, next: Next) -> Response {
         elapsed_ms = started.elapsed().as_millis() as u64,
         db_snapshot_result_bytes = snapshot.result_bytes,
         db_snapshot_queries = snapshot.queries,
+        db_phases = %phases,
         "request completed"
     );
     if snapshot.result_bytes > 100_000 {
