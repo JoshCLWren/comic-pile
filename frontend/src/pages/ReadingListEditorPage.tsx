@@ -172,12 +172,12 @@ function ReadingListEditorPageContent() {
   }
 
   if (!valid) {
-    return <p role="alert">Reading List not found.</p>
+    return <p role="alert" className="cover-wall-backing w-fit px-1">Reading List not found.</p>
   }
 
   return (
     <div className="space-y-4 p-3 md:p-4">
-      <Link to="/reading-lists" className="text-sm font-bold text-[var(--theme-text-primary)] underline">All Reading Lists</Link>
+      <Link to="/reading-lists" className="cover-wall-backing w-fit px-1 text-sm font-bold text-[var(--theme-text-primary)] underline">All Reading Lists</Link>
       <h1 className="cover-wall-backing w-fit text-2xl font-bold text-[var(--theme-text-primary)]">Edit Reading List</h1>
       {listQuery.data && readActionLabel && (
         <section
