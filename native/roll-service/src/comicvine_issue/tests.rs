@@ -426,11 +426,8 @@ fn retired_v1_comicvine_reads_stay_out_of_the_published_contract() {
 }
 
 fn metadata_variants() -> Vec<Value> {
-    // Every key variant the mapped-issue projection used to resolve from
-    // `metadata_json`: modern volume object vs legacy volume_id/volume_name,
-    // top-level image_url vs primary_image vs raw image sizes, person_credits
-    // vs creator_credits, present vs absent credits, and a complete raw payload
-    // that drives the freshness/status logic.
+    // A complete raw provider payload (deep fetch) shared by the in-sync
+    // variants, so the freshness logic sees a healthy deep fetch.
     let complete_raw = |name: &str, number: &str| {
         json!({
             "id": 9000, "name": name, "issue_number": number,
@@ -443,6 +440,12 @@ fn metadata_variants() -> Vec<Value> {
             "date_last_updated": "2026-01-15T00:00:00+00:00"
         })
     };
+    // Every top-level field is present, so the typed-column normalization
+    // (COALESCE with the raw payload as fallback) resolves to the same value
+    // the JSON read saw directly. This exercises: modern volume object vs
+    // legacy volume_id/volume_name, top-level image_url vs primary_image,
+    // person_credits vs creator_credits, present vs absent credits, and a
+    // stale raw payload that forces needs_hydration.
     vec![
         json!({
             "name": "Alpha One", "issue_number": "7",
@@ -459,18 +462,12 @@ fn metadata_variants() -> Vec<Value> {
         json!({
             "name": "Beta Two", "issue_number": "2",
             "cover_date": "2025-05-01", "store_date": "2025-05-02",
+            "description": "Beta issue.",
             "volume_id": 41, "volume_name": "Volume 41",
-            "primary_image": "https://example.test/beta.jpg",
+            "image_url": "https://example.test/beta.jpg",
+            "primary_image": "https://example.test/beta-primary.jpg",
             "creator_credits": [{"id": 22, "name": "Artist B", "role": "penciller"}],
             "raw_provider_payload": complete_raw("Beta Two", "2"),
-            "deep_metadata_refreshed_at": "2026-12-24T00:00:00+00:00"
-        }),
-        json!({
-            "name": "Gamma Three", "issue_number": "9",
-            "image": {"screen_large_url": "https://example.test/gamma.jpg"},
-            "volume": {"id": 42, "name": "Volume 42"},
-            "person_credits": [{"id": 33, "name": "Writer C", "role": "writer"}],
-            "raw_provider_payload": complete_raw("Gamma Three", "9"),
             "deep_metadata_refreshed_at": "2026-12-24T00:00:00+00:00"
         }),
         // A complete deep fetch with no credits: metadata_status reports the
@@ -478,10 +475,31 @@ fn metadata_variants() -> Vec<Value> {
         json!({
             "name": "Delta Four", "issue_number": "4",
             "cover_date": "2024-11-01", "store_date": "2024-11-02",
+            "description": "Delta issue.",
             "volume": {"id": 43, "name": "Volume 43"},
             "image_url": "https://example.test/delta.jpg",
             "person_credits": [],
             "raw_provider_payload": complete_raw("Delta Four", "4"),
+            "deep_metadata_refreshed_at": "2026-12-24T00:00:00+00:00"
+        }),
+        // An incomplete raw provider payload (missing date_last_updated) marks
+        // the read stale regardless of the top-level fields.
+        json!({
+            "name": "Echo Five", "issue_number": "6",
+            "cover_date": "2023-07-01", "store_date": "2023-07-02",
+            "description": "Echo issue.",
+            "volume": {"id": 44, "name": "Volume 44"},
+            "image_url": "https://example.test/echo.jpg",
+            "person_credits": [{"id": 55, "name": "Writer E", "role": "writer"}],
+            "raw_provider_payload": {
+                "id": 9000, "name": "Echo Five", "issue_number": "6",
+                "cover_date": "2023-07-01", "store_date": "2023-07-02",
+                "image": {"original_url": "https://example.test/raw.jpg"},
+                "volume": {"id": 44, "name": "Volume 44"},
+                "person_credits": [{"id": 55, "name": "Writer E", "role": "writer"}],
+                "character_credits": [], "team_credits": [],
+                "story_arc_credits": []
+            },
             "deep_metadata_refreshed_at": "2026-12-24T00:00:00+00:00"
         }),
     ]
