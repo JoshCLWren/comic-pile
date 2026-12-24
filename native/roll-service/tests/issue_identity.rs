@@ -481,9 +481,9 @@ async fn reading_list_candidates_reports_gaps_and_ranks() {
         WHERE ei.provider = 'comicvine' AND ei.entity_type = 'issue' AND ei.external_id = '{ISSUE_ID}';
         INSERT INTO custom_cbl_lists (id, user_id, name, description, mode, created_at, updated_at, overlap_decisions_updated_at)
         VALUES (910, {user_id}, 'My List', NULL, 'loose', NOW(), NOW(), NOW());
-        INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
-        VALUES (9101, 910, 9101, 0, NOW(), false, '[]'::json, 'none', false),
-               (9102, 910, 9102, 1, NOW(), false, '[]'::json, 'none', false);
+        INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, gate, skipped)
+        VALUES (9101, 910, 9101, 0, NOW(), 'none', false),
+               (9102, 910, 9102, 1, NOW(), 'none', false);
         "#
     ))
     .await
@@ -3331,9 +3331,8 @@ async fn adoption_commit_revised_selection_keeps_manual_history_issue_4022() {
     .unwrap();
     conn.execute(
         "INSERT INTO custom_cbl_entries
-           (list_id, issue_id, position, created_at, is_checkpoint,
-            checkpoint_target_issue_ids, gate, skipped)
-         VALUES ($1, 40221, 99, NOW(), false, '[]'::json, 'none', false)",
+           (list_id, issue_id, position, created_at, gate, skipped)
+         VALUES ($1, 40221, 99, NOW(), 'none', false)",
         &[&list_id],
     )
     .await

@@ -5,7 +5,7 @@ import CblReplaceReviewPanel from '../components/CblReplaceReviewPanel'
 import { after, before } from './fixtures/cblReplacePanelFixture'
 
 describe('CblReplaceReviewPanel feedback and preservation', () => {
-  it('discloses that kept issues preserve waits, checkpoints, skips and manual additions', () => {
+  it('discloses that kept issues preserve waits, skips and manual additions', () => {
     render(
       <CblReplaceReviewPanel
         listName="Starman into JSA"
@@ -19,7 +19,7 @@ describe('CblReplaceReviewPanel feedback and preservation', () => {
     )
 
     expect(screen.getByTestId('cbl-replace-preserved')).toHaveTextContent(
-      'Kept issues keep their waits, checkpoints, skips and your manual additions.',
+      'Kept issues keep their waits, skips and your manual additions.',
     )
   })
 

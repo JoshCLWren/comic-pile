@@ -41,10 +41,8 @@ pub struct ReadingListEntry {
     pub series_name: String,
     pub issue_number: String,
     pub status: String,
-    pub is_checkpoint: bool,
     pub gate: String,
     pub skipped: bool,
-    pub checkpoint_target_issue_ids: Vec<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -103,10 +101,8 @@ pub struct ReadingListReaderEntry {
     pub series_name: String,
     pub issue_number: String,
     pub status: String,
-    pub is_checkpoint: bool,
     pub gate: String,
     pub skipped: bool,
-    pub checkpoint_target_issue_ids: Vec<i32>,
     pub availability: String,
     pub explanation: Option<ReadingListBlockerExplanation>,
 }
@@ -129,6 +125,8 @@ pub struct ReadingListWrite {
     pub issue_ids: Vec<i32>,
     #[serde(default)]
     pub entry_intents: Option<BTreeMap<i32, ReadingListEntryIntent>>,
+    /// One-release compatibility (#7596): accepted from an open old browser
+    /// tab and ignored; never persisted. Remove next release.
     #[serde(default)]
     pub checkpoint_issue_ids: Option<Vec<i32>>,
     #[serde(default)]
@@ -197,8 +195,7 @@ pub(crate) async fn load_entries(
     let rows = tx
         .query(
             "SELECT e.id, e.position, e.issue_id, i.thread_id, t.title, i.issue_number,
-                    i.status, e.is_checkpoint, e.gate, e.skipped,
-                    e.checkpoint_target_issue_ids::text
+                    i.status, e.gate, e.skipped
              FROM custom_cbl_entries e
              JOIN issues i ON i.id=e.issue_id
              JOIN threads t ON t.id=i.thread_id
@@ -218,13 +215,8 @@ pub(crate) async fn load_entries(
             series_name: row.get(4),
             issue_number: row.get(5),
             status: row.get(6),
-            is_checkpoint: row.get(7),
-            gate: row.get(8),
-            skipped: row.get(9),
-            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(
-                &row.get::<_, String>(10),
-            )
-            .unwrap_or_default(),
+            gate: row.get(7),
+            skipped: row.get(8),
         })
         .collect())
 }
@@ -422,12 +414,6 @@ pub async fn create_reading_list(
         .await
         .map_err(db::query_error)?;
     let list_id: i32 = row.get(0);
-    let checkpoints: BTreeSet<i32> = request
-        .checkpoint_issue_ids
-        .clone()
-        .unwrap_or_default()
-        .into_iter()
-        .collect();
     for (position, issue_id) in request.issue_ids.iter().enumerate() {
         let intent = request
             .entry_intents
@@ -439,32 +425,11 @@ pub async fn create_reading_list(
             return Err(ApiError::BadRequest("Invalid gate".to_string()));
         }
         let skipped = intent.is_some_and(|value| value.skipped);
-        let targets = request
-            .checkpoint_targets
-            .as_ref()
-            .and_then(|targets| targets.get(issue_id))
-            .cloned()
-            .unwrap_or_default();
         tx.execute(
             "INSERT INTO custom_cbl_entries
-               (list_id, issue_id, position, created_at, is_checkpoint,
-                checkpoint_target_issue_ids, gate, skipped)
-             VALUES ($1,$2,$3,NOW(),$4,$5::text::json,$6,$7)",
-            &[
-                &list_id,
-                issue_id,
-                &(position as i32),
-                &checkpoints.contains(issue_id),
-                &serde_json::to_string(&targets).map_err(|e| {
-                    tracing::debug!(
-                        error_kind = crate::error_kind(&e),
-                        "preserved underlying error before mapping"
-                    );
-                    ApiError::Internal("Invalid checkpoint".to_string())
-                })?,
-                &gate,
-                &skipped,
-            ],
+               (list_id, issue_id, position, created_at, gate, skipped)
+             VALUES ($1,$2,$3,NOW(),$4,$5)",
+            &[&list_id, issue_id, &(position as i32), &gate, &skipped],
         )
         .await
         .map_err(db::query_error)?;
@@ -717,8 +682,8 @@ fn confirmed_changes_match(
 /// Replace an owned Reading List's metadata and entries.
 ///
 /// Replaces only this owner's list. Requires an exact structured acknowledgment
-/// when the persistent predecessor constraints change. A cycle/invalid-target
-/// error leaves all rows as they were because the transaction never commits.
+/// when the persistent predecessor constraints change. A cycle error leaves
+/// all rows as they were because the transaction never commits.
 #[utoipa::path(
     put,
     path = "/api/v2/reading-lists/{list_id}",
@@ -730,7 +695,7 @@ fn confirmed_changes_match(
         (status = 401, description = "Not authenticated"),
         (status = 404, description = "Reading List not found"),
         (status = 409, description = "Stale version or unacknowledged predecessor changes"),
-        (status = 422, description = "Invalid Issue, checkpoint or projected graph, including a structured reading_list_cycle path")
+        (status = 422, description = "Invalid Issue or projected graph, including a structured reading_list_cycle path")
     ),
     security(("HTTPBearer" = []))
 )]
@@ -794,22 +759,6 @@ pub async fn update_reading_list(
     if owned != unique {
         return Err(ApiError::NotFound("Issue not found".into()));
     }
-    let checkpoints: BTreeSet<i32> = request
-        .checkpoint_issue_ids
-        .as_ref()
-        .map(|ids| ids.iter().copied().collect())
-        .unwrap_or_else(|| {
-            old_entries
-                .iter()
-                .filter(|entry| entry.is_checkpoint)
-                .map(|entry| entry.issue_id)
-                .collect()
-        });
-    if !checkpoints.is_subset(&unique) {
-        return Err(ApiError::Unprocessable(
-            "custom_cbl_invalid_checkpoint_targets".to_string(),
-        ));
-    }
     tx.execute(
         "UPDATE custom_cbl_lists
          SET name=$3,description=$4,mode=$5,updated_at=NOW()
@@ -842,54 +791,11 @@ pub async fn update_reading_list(
             .map(|entry| entry.skipped)
             .or_else(|| old.map(|entry| entry.skipped))
             .unwrap_or(false);
-        let targets: Vec<i32> = match request.checkpoint_targets.as_ref() {
-            Some(requested) => requested.get(issue_id).cloned().unwrap_or_default(),
-            None => {
-                if checkpoints.contains(issue_id) {
-                    old.map(|entry| {
-                        entry
-                            .checkpoint_target_issue_ids
-                            .iter()
-                            .copied()
-                            .filter(|target| unique.contains(target))
-                            .collect()
-                    })
-                    .unwrap_or_else(|| {
-                        request
-                            .issue_ids
-                            .get(position + 1)
-                            .copied()
-                            .into_iter()
-                            .collect()
-                    })
-                } else {
-                    vec![]
-                }
-            }
-        };
-        let valid: BTreeSet<i32> = targets.iter().copied().collect();
-        if targets.len() != valid.len()
-            || !valid.is_subset(&unique)
-            || valid.contains(issue_id)
-            || (!checkpoints.contains(issue_id) && !targets.is_empty())
-        {
-            return Err(ApiError::Unprocessable(
-                "custom_cbl_invalid_checkpoint_targets".to_string(),
-            ));
-        }
-        let targets_json = serde_json::to_string(&targets).map_err(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            ApiError::Internal("Invalid checkpoint".into())
-        })?;
         tx.execute(
             "INSERT INTO custom_cbl_entries
-             (list_id,issue_id,position,created_at,is_checkpoint,checkpoint_target_issue_ids,gate,skipped)
-             VALUES ($1,$2,$3,NOW(),$4,$5::text::json,$6,$7)",
-            &[&list_id, issue_id, &(position as i32), &(!targets.is_empty()),
-              &targets_json, &gate, &skipped],
+             (list_id,issue_id,position,created_at,gate,skipped)
+             VALUES ($1,$2,$3,NOW(),$4,$5)",
+            &[&list_id, issue_id, &(position as i32), &gate, &skipped],
         ).await.map_err(db::query_error)?;
     }
 
@@ -997,8 +903,7 @@ async fn load_entries_conn(
     let rows = conn
         .query(
             "SELECT e.id, e.position, e.issue_id, i.thread_id, t.title, i.issue_number,
-                    i.status, e.is_checkpoint, e.gate, e.skipped,
-                    e.checkpoint_target_issue_ids::text
+                    i.status, e.gate, e.skipped
              FROM custom_cbl_entries e
              JOIN issues i ON i.id=e.issue_id
              JOIN threads t ON t.id=i.thread_id
@@ -1018,13 +923,8 @@ async fn load_entries_conn(
             series_name: row.get(4),
             issue_number: row.get(5),
             status: row.get(6),
-            is_checkpoint: row.get(7),
-            gate: row.get(8),
-            skipped: row.get(9),
-            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(
-                &row.get::<_, String>(10),
-            )
-            .unwrap_or_default(),
+            gate: row.get(7),
+            skipped: row.get(8),
         })
         .collect())
 }

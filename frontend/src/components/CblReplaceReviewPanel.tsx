@@ -171,7 +171,7 @@ export function CblReplaceReviewPanel({
           data-testid="cbl-replace-preserved"
           className="text-xs text-[var(--theme-text-muted)]"
         >
-          Kept issues keep their waits, checkpoints, skips and your manual additions.
+          Kept issues keep their waits, skips and your manual additions.
         </p>
       </header>
 

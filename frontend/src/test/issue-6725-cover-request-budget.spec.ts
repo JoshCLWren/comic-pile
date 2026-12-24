@@ -50,9 +50,7 @@ function entry(issueId: number, position: number, listId: number) {
     status: 'unread',
     gate: 'none',
     skipped: false,
-    is_checkpoint: false,
     availability: 'available',
-    checkpoint_target_issue_ids: [],
     list_id: listId,
   }
 }

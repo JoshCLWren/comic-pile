@@ -191,8 +191,8 @@ pub async fn seed_owned_list(
              (issue_id, external_identity_id, status, evidence_source, evidence_json, created_at, updated_at) \
              VALUES ({issue_id}, {identity_id}, 'confirmed', 'test', '{{}}'::json, NOW(), NOW());\n\
              INSERT INTO custom_cbl_entries \
-             (list_id, issue_id, position, created_at, is_checkpoint, gate, skipped) \
-             VALUES ({list_id}, {issue_id}, {index}, NOW(), false, 'none', false);\n"
+             (list_id, issue_id, position, created_at, gate, skipped) \
+             VALUES ({list_id}, {issue_id}, {index}, NOW(), 'none', false);\n"
         ));
     }
     let conn = state.pool.get().await.unwrap();

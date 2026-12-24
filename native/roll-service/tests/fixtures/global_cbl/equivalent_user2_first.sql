@@ -87,24 +87,24 @@ VALUES
   (629013, 628903, 628981, 629003, 'fixture-source-revision-1', 'custom-content-hash', NOW(), NOW());
 
 INSERT INTO public.custom_cbl_entries
-  (id, list_id, issue_id, "position", created_at, is_checkpoint, checkpoint_target_issue_ids, gate, skipped)
+  (id, list_id, issue_id, "position", created_at, gate, skipped)
 VALUES
   -- User 2 sequence inserted before user 1; personal skip is not authored state.
-  (629022, 629002, 628940, 1, NOW(), FALSE, '[]'::json, 'none', TRUE),
-  (629023, 629002, 628941, 2, NOW(), TRUE, '[628940]'::json, 'after_previous', FALSE),
-  (629024, 629002, 628942, 3, NOW(), FALSE, '[]'::json, 'hold', FALSE),
-  (629025, 629002, 628943, 4, NOW(), FALSE, '[]'::json, 'none', FALSE),
+  (629022, 629002, 628940, 1, NOW(), 'none', TRUE),
+  (629023, 629002, 628941, 2, NOW(), 'after_previous', FALSE),
+  (629024, 629002, 628942, 3, NOW(), 'hold', FALSE),
+  (629025, 629002, 628943, 4, NOW(), 'none', FALSE),
   -- User 1 is authoritative, same identity-level sequence and rules.
-  (629021, 629001, 628930, 1, NOW(), FALSE, '[]'::json, 'none', FALSE),
-  (629026, 629001, 628931, 2, NOW(), TRUE, '[628930]'::json, 'after_previous', FALSE),
-  (629027, 629001, 628932, 3, NOW(), FALSE, '[]'::json, 'hold', FALSE),
-  (629028, 629001, 628933, 4, NOW(), FALSE, '[]'::json, 'none', FALSE),
+  (629021, 629001, 628930, 1, NOW(), 'none', FALSE),
+  (629026, 629001, 628931, 2, NOW(), 'after_previous', FALSE),
+  (629027, 629001, 628932, 3, NOW(), 'hold', FALSE),
+  (629028, 629001, 628933, 4, NOW(), 'none', FALSE),
   -- Same source identity, but a genuinely different adaptation: reversed order,
-  -- different mode, checkpoint and gate. It must remain its own definition.
-  (629031, 629003, 628952, 1, NOW(), FALSE, '[]'::json, 'none', FALSE),
-  (629032, 629003, 628951, 2, NOW(), TRUE, '[628952]'::json, 'hold', FALSE),
-  (629033, 629003, 628950, 3, NOW(), FALSE, '[]'::json, 'after_previous', FALSE),
-  (629034, 629003, 628953, 4, NOW(), FALSE, '[]'::json, 'none', FALSE),
+  -- different mode and gate. It must remain its own definition.
+  (629031, 629003, 628952, 1, NOW(), 'none', FALSE),
+  (629032, 629003, 628951, 2, NOW(), 'hold', FALSE),
+  (629033, 629003, 628950, 3, NOW(), 'after_previous', FALSE),
+  (629034, 629003, 628953, 4, NOW(), 'none', FALSE),
   -- Same display title does not mean same authored definition.
-  (629041, 629004, 628940, 1, NOW(), FALSE, '[]'::json, 'none', FALSE),
-  (629051, 629005, 628952, 1, NOW(), FALSE, '[]'::json, 'hold', FALSE);
+  (629041, 629004, 628940, 1, NOW(), 'none', FALSE),
+  (629051, 629005, 628952, 1, NOW(), 'hold', FALSE);

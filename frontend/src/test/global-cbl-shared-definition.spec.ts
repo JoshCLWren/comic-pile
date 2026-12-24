@@ -93,7 +93,6 @@ function listEntries(listId: number): string {
   return fixtureSql(`
     SELECT COALESCE(json_agg(json_build_object(
       'issue_id',c.issue_id,'position',c.position,'skipped',c.skipped,'gate',c.gate,
-      'is_checkpoint',c.is_checkpoint,'checkpoint_target_issue_ids',c.checkpoint_target_issue_ids,
       'status',i.status,'has_read_at',(i.read_at IS NOT NULL)
     ) ORDER BY c.position,c.id),'[]'::json)::text
     FROM custom_cbl_entries c JOIN issues i ON i.id=c.issue_id WHERE c.list_id=${listId};`)

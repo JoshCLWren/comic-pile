@@ -25,7 +25,7 @@ function renderAt(path: string) {
 const ownedList12: CustomCBL = {
   id: 12, name: 'Fixture list twelve', description: '', mode: 'loose', issue_count: 1, updated_at: 'v1', created_at: 'v1', user_id: 1,
   // SAFETY: Type assertion is safe for test data
-  entries: [{ id: 22, position: 0, issue_id: 55, thread_id: 6, series_name: 'Mapped', issue_number: '9', status: 'read', gate: 'none', skipped: false, checkpoint_target_issue_ids: [] as number[] }],
+  entries: [{ id: 22, position: 0, issue_id: 55, thread_id: 6, series_name: 'Mapped', issue_number: '9', status: 'read', gate: 'none', skipped: false }],
 }
 
 describe('ReadingListEditorPage', () => {
@@ -87,13 +87,13 @@ const shared: SharedDefinition = {
   }],
   entries: [111, 222].map((external_issue_identity_id, position) => ({
     id: position + 1, position, external_issue_identity_id, my_issue_id: position === 1 ? 55 : undefined,
-    gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [],
+    gate: 'hold', 
   })),
 }
 const list: CustomCBL = {
   id: 7, name: shared.name, description: null, mode: 'loose', issue_count: 1, updated_at: 'v1', created_at: 'v1', user_id: 1,
   // SAFETY: Type assertion is safe for test data
-  entries: [{ id: 22, position: 1, issue_id: 55, thread_id: 6, series_name: 'Mapped', issue_number: '9', status: 'read', gate: 'hold', skipped: true, checkpoint_target_issue_ids: [] as number[] }],
+  entries: [{ id: 22, position: 1, issue_id: 55, thread_id: 6, series_name: 'Mapped', issue_number: '9', status: 'read', gate: 'hold', skipped: true }],
 }
 
 function Editor({ personal = list }: { personal?: CustomCBL }) {
@@ -160,7 +160,7 @@ describe('shared participation', () => {
     setup({ ...shared, is_authority: false })
     const order = await screen.findByRole('list', { name: 'Shared order' })
     expect(order.children[0]).toHaveTextContent('Unresolved: Lost #8')
-    expect(order.children[1]).toHaveTextContent('Mapped #9 · read · Skipped · Gate: hold · Checkpoint')
+    expect(order.children[1]).toHaveTextContent('Mapped #9 · read · Skipped · Gate: hold')
     expect(screen.getByLabelText('Skip Mapped #9')).toBeChecked()
     expect(screen.queryByText('Save shared definition')).not.toBeInTheDocument()
   })
@@ -185,8 +185,8 @@ describe('shared participation', () => {
       content_hash: 'hash', revision_sha: 'source-rev', expected_updated_at: list.updated_at,
       before: [], omitted_manual_issue_ids: [], unresolved_count: 0, adoption_entries: [], overlap_decisions: {},
       after: [
-        { issue_id: 56, external_issue_identity_id: 444, position: 0, series_name: 'New source', issue_number: '10', gate: 'none', skipped: false, is_checkpoint: false },
-        { issue_id: 55, external_issue_identity_id: 222, position: 1, series_name: 'Mapped', issue_number: '9', gate: 'hold', skipped: false, is_checkpoint: false },
+        { issue_id: 56, external_issue_identity_id: 444, position: 0, series_name: 'New source', issue_number: '10', gate: 'none', skipped: false },
+        { issue_id: 55, external_issue_identity_id: 222, position: 1, series_name: 'Mapped', issue_number: '9', gate: 'hold', skipped: false },
       ],
     }
     const edit = vi.spyOn(customCBLApi, 'editDefinition').mockResolvedValue({ definition: template, propagated_adoption_count: 0 })
@@ -259,8 +259,6 @@ describe('shared participation', () => {
         ...list, mode: 'strict', updated_at: 'v2',
         entries: list.entries.map((entry) => ({
           ...entry,
-          is_checkpoint: entry.is_checkpoint ?? false,
-          checkpoint_target_issue_ids: entry.checkpoint_target_issue_ids ?? [],
         })),
       })
     const authored = vi.spyOn(customCBLApi, 'editDefinition')
@@ -298,14 +296,14 @@ describe('shared participation', () => {
     fireEvent.click(screen.getByText('Save shared definition'))
     expect(await screen.findByRole('alert')).toHaveTextContent(/permission/)
     expect(edit).toHaveBeenCalledWith(42, { expected_revision: 'r1', name: 'Revised', mode: 'loose', description: undefined,
-      entries: [222, 111].map(external_issue_identity_id => ({ external_issue_identity_id, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] })) })
+      entries: [222, 111].map(external_issue_identity_id => ({ external_issue_identity_id, gate: 'hold' })) })
     expect(screen.getByLabelText('Name')).toHaveValue('Revised')
   })
 
   it('keeps draft and shows exact issue-ID before/after diff on HTTP 409 before fresh consent', async () => {
     const latest: SharedDefinition = { ...shared, revision: 'r2', entries: [
-      { id: 1, position: 0, external_issue_identity_id: 333, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] },
-      { id: 2, position: 1, external_issue_identity_id: 222, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] },
+      { id: 1, position: 0, external_issue_identity_id: 333, gate: 'hold' },
+      { id: 2, position: 1, external_issue_identity_id: 222, gate: 'hold' },
     ] }
     const edit = vi.spyOn(customCBLApi, 'editDefinition').mockRejectedValue({ response: { status: 409 } })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, refetchInterval: false } } })
@@ -329,7 +327,7 @@ describe('shared participation', () => {
     expect(alert).toHaveTextContent('333, 222')
     expect(screen.getByRole('list', { name: 'Predecessor diff' })).toHaveTextContent(/before issue ID 222/)
     expect(edit).toHaveBeenCalledWith(42, { expected_revision: 'r1', name: 'Revised', mode: 'loose', description: undefined,
-      entries: [222, 111].map(external_issue_identity_id => ({ external_issue_identity_id, gate: 'hold', is_checkpoint: true, checkpoint_target_issue_ids: [] })) })
+      entries: [222, 111].map(external_issue_identity_id => ({ external_issue_identity_id, gate: 'hold' })) })
     expect(screen.getByLabelText('Name')).toHaveValue('Revised')
     expect(screen.getByText('Save shared definition')).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: /reviewed the diff and consent to reapply/i }))

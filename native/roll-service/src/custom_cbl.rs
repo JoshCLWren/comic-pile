@@ -43,10 +43,8 @@ pub struct CustomCBLEntryResponse {
     pub series_name: String,
     pub issue_number: String,
     pub status: String,
-    pub is_checkpoint: bool,
     pub gate: String,
     pub skipped: bool,
-    pub checkpoint_target_issue_ids: Vec<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -108,6 +106,8 @@ pub struct CustomCBLWrite {
     pub issue_ids: Vec<i32>,
     #[serde(default)]
     pub entry_intents: Option<BTreeMap<i32, CustomCBLEntryIntent>>,
+    /// One-release compatibility (#7596): accepted from an open old browser
+    /// tab and ignored; never persisted. Remove next release.
     #[serde(default)]
     pub checkpoint_issue_ids: Option<Vec<i32>>,
     #[serde(default)]
@@ -448,88 +448,6 @@ fn confirmed_changes_match(
 }
 
 #[allow(dead_code)]
-fn normalize_checkpoint_targets(
-    issue_ids: &[i32],
-    checkpoint_issue_ids: Option<&Vec<i32>>,
-    checkpoint_targets: Option<&BTreeMap<i32, Vec<i32>>>,
-    previous_entries: &[CustomCBLEntryResponse],
-) -> Result<BTreeMap<i32, Vec<i32>>, ApiError> {
-    let membership: BTreeSet<i32> = issue_ids.iter().copied().collect();
-    let checkpoint_set: BTreeSet<i32> = checkpoint_issue_ids
-        .map(|ids| ids.iter().copied().collect())
-        .unwrap_or_default();
-    if !checkpoint_set.is_subset(&membership) {
-        return Err(invalid_checkpoint_targets());
-    }
-
-    let mut targets = if let Some(requested) = checkpoint_targets {
-        requested.clone()
-    } else {
-        let mut preserved = BTreeMap::new();
-        for (index, entry) in previous_entries.iter().enumerate() {
-            let entry_targets = if !entry.checkpoint_target_issue_ids.is_empty() {
-                entry.checkpoint_target_issue_ids.clone()
-            } else if entry.is_checkpoint {
-                previous_entries
-                    .get(index + 1)
-                    .map(|next| vec![next.issue_id])
-                    .unwrap_or_default()
-            } else {
-                Vec::new()
-            };
-            let filtered: Vec<i32> = entry_targets
-                .into_iter()
-                .filter(|target| membership.contains(target))
-                .collect();
-            if membership.contains(&entry.issue_id)
-                && match checkpoint_issue_ids {
-                    Some(_) => checkpoint_set.contains(&entry.issue_id),
-                    None => true,
-                }
-                && !filtered.is_empty()
-            {
-                preserved.insert(entry.issue_id, filtered);
-            }
-        }
-        preserved
-    };
-
-    if checkpoint_targets.is_none() {
-        for (position, source) in issue_ids.iter().enumerate() {
-            if checkpoint_set.contains(source) && !targets.contains_key(source) {
-                let default_target = issue_ids
-                    .get(position + 1)
-                    .copied()
-                    .into_iter()
-                    .collect::<Vec<_>>();
-                targets.insert(*source, default_target);
-            }
-        }
-    }
-
-    targets.retain(|_, values| !values.is_empty());
-    for (source, values) in &targets {
-        let unique: BTreeSet<i32> = values.iter().copied().collect();
-        if !membership.contains(source)
-            || unique.len() != values.len()
-            || unique.contains(source)
-            || !unique.is_subset(&membership)
-        {
-            return Err(invalid_checkpoint_targets());
-        }
-    }
-    Ok(targets)
-}
-
-#[allow(dead_code)]
-fn invalid_checkpoint_targets() -> ApiError {
-    ApiError::structured(
-        StatusCode::UNPROCESSABLE_ENTITY,
-        json!({"code": "custom_cbl_invalid_checkpoint_targets"}),
-    )
-}
-
-#[allow(dead_code)]
 fn issue_not_owned(issue_ids: &[i32], owned: &BTreeSet<i32>) -> ApiError {
     let missing: Vec<i32> = issue_ids
         .iter()
@@ -549,8 +467,7 @@ async fn load_list_entries_for_export(
     let rows = tx
         .query(
             "SELECT e.id, e.position, e.issue_id, i.thread_id, t.title, i.issue_number,
-                    i.status, e.is_checkpoint, e.gate, e.skipped,
-                    e.checkpoint_target_issue_ids::text
+                    i.status, e.gate, e.skipped
              FROM custom_cbl_entries e
              JOIN issues i ON i.id=e.issue_id
              JOIN threads t ON t.id=i.thread_id
@@ -570,13 +487,8 @@ async fn load_list_entries_for_export(
             series_name: row.get(4),
             issue_number: row.get(5),
             status: row.get(6),
-            is_checkpoint: row.get(7),
-            gate: row.get(8),
-            skipped: row.get(9),
-            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(
-                &row.get::<_, String>(10),
-            )
-            .unwrap_or_default(),
+            gate: row.get(7),
+            skipped: row.get(8),
         })
         .collect())
 }
@@ -1171,8 +1083,7 @@ async fn load_entries_conn(
     let rows = conn
         .query(
             "SELECT e.id, e.position, e.issue_id, i.thread_id, t.title, i.issue_number,
-                    i.status, e.is_checkpoint, e.gate, e.skipped,
-                    e.checkpoint_target_issue_ids::text
+                    i.status, e.gate, e.skipped
              FROM custom_cbl_entries e
              JOIN issues i ON i.id=e.issue_id
              JOIN threads t ON t.id=i.thread_id
@@ -1192,13 +1103,8 @@ async fn load_entries_conn(
             series_name: row.get(4),
             issue_number: row.get(5),
             status: row.get(6),
-            is_checkpoint: row.get(7),
-            gate: row.get(8),
-            skipped: row.get(9),
-            checkpoint_target_issue_ids: serde_json::from_str::<Vec<i32>>(
-                &row.get::<_, String>(10),
-            )
-            .unwrap_or_default(),
+            gate: row.get(7),
+            skipped: row.get(8),
         })
         .collect())
 }

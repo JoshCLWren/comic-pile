@@ -130,11 +130,11 @@ async fn seed_catalog_and_fixture(state: &Arc<AppState>, user_id: i32) {
         INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at)
         VALUES (100, {user_id}, 'My Mister Miracle Run', 'loose', NOW(), NOW());
 
-        INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, is_checkpoint, gate, skipped)
+        INSERT INTO custom_cbl_entries (id, list_id, issue_id, position, created_at, gate, skipped)
         VALUES
-          (1, 100, 910201, 0, NOW(), false, 'none', false),
-          (2, 100, 910202, 1, NOW(), false, 'none', false),
-          (3, 100, 910203, 2, NOW(), false, 'none', false);
+          (1, 100, 910201, 0, NOW(), 'none', false),
+          (2, 100, 910202, 1, NOW(), 'none', false),
+          (3, 100, 910203, 2, NOW(), 'none', false);
 
         -- Another user's list (for 404 test)
         INSERT INTO users (id, username, is_admin, created_at)
