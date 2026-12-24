@@ -232,6 +232,17 @@ async fn roll_offer_rating_then_retry_does_not_double_step_die() {
     let issue_id = pick_offer_issue(&state, &reader, thread_id).await;
 
     // First attempt: Roll offer completion steps the die once.
+    {
+        let conn = state.pool.get().await.unwrap();
+        let rows = conn
+            .query(
+                "SELECT id, type, context FROM events WHERE user_id=$1 ORDER BY id",
+                &[&reader.user_id],
+            )
+            .await
+            .unwrap();
+        eprintln!("DEBUG events before first rate: {:?}", rows);
+    }
     let first = rate(
         &state,
         &reader,
@@ -241,6 +252,7 @@ async fn roll_offer_rating_then_retry_does_not_double_step_die() {
         Some("roll_offer"),
     )
     .await;
+    eprintln!("DEBUG first rate response: {:?}", first);
     assert_eq!(first["replayed"], false, "{first}");
     assert_eq!(first["rating_event_created"], true, "{first}");
     let first_die = first["die_after"].as_i64().unwrap();
