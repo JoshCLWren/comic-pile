@@ -8,6 +8,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
 
+// The only metadata_json reads that remain in this file are raw-payload
+// freshness reads (raw_provider_payload completeness, date_last_updated,
+// deep_metadata_refreshed_at, and the credited creator arrays) plus the
+// issue-level publisher fallback, none of which typed tables represent.
+// metadata-json-archive-read: raw_provider_payload drives deep-fetch
+// completeness and date_last_updated freshness.
+// metadata-json-archive-read: person_credits / creator_credits drive the
+// no-credits metadata status and the mapped issue's creators.
+// metadata-json-archive-read: deep_metadata_refreshed_at drives freshness.
+// metadata-json-archive-read: issue-level publisher has no typed column
+// (typed tables carry volume-level publisher_name only).
 macro_rules! metadata_ctes {
     () => { r#"
 WITH auth AS (
@@ -21,37 +32,63 @@ WITH auth AS (
   SELECT i.id, i.thread_id FROM issues i JOIN threads t ON t.id=i.thread_id
   JOIN me ON me.user_id=t.user_id WHERE i.id=$4 LIMIT 1
 ), mapped AS MATERIALIZED (
-  SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json::jsonb AS metadata,
-         ei.provider_updated_at, ei.updated_at,
-         -- Canonical publisher comes from the owned thread's confirmed series
-         -- identity, but only when that series is the exact issue's provider
-         -- volume: a corrected issue from another run keeps its own series
-         -- name and must not inherit an unrelated thread publisher. The issue
-         -- metadata fallback is a sibling of that lookup, not nested inside
-         -- it, so an issue-only mapping still resolves a publisher.
+  SELECT ei.id AS external_identity_id,
+         ei.external_id,
+         ei.external_url,
+         ei.provider_updated_at,
+         ei.updated_at,
+         -- The payload fields below come from the typed tables filled at import
+         -- (#7577): comicvine_issues (issue metadata and cover), and
+         -- comicvine_volumes (volume id/name and volume-level publisher). The
+         -- archive reads that remain (raw_provider_payload, credited creators,
+         -- deep_metadata_refreshed_at, and the issue's own publisher below) are
+         -- all marked metadata-json-archive-read and limited to raw-payload
+         -- freshness / the issue-level publisher that typed tables do not carry.
+         jsonb_build_object(
+           'name', cv.name,
+           'issue_number', cv.issue_number,
+           'cover_date', to_char(cv.cover_date, 'YYYY-MM-DD'),
+           'store_date', to_char(cv.store_date, 'YYYY-MM-DD'),
+           'description', cv.description,
+           'volume', jsonb_build_object('id', cvv.comicvine_id, 'name', cvv.name),
+           'image_url', cv.cover_image_url,
+           'site_detail_url', cv.site_url,
+           'deep_metadata_refreshed_at', ei.metadata_json::jsonb ->> 'deep_metadata_refreshed_at',
+           'raw_provider_payload', ei.metadata_json::jsonb -> 'raw_provider_payload',
+           'person_credits', ei.metadata_json::jsonb -> 'person_credits',
+           'creator_credits', ei.metadata_json::jsonb -> 'creator_credits'
+         ) AS metadata,
          COALESCE(
            (
-             SELECT NULLIF(CASE WHEN jsonb_typeof(series.metadata_json::jsonb->'publisher')='object'
-               THEN series.metadata_json::jsonb->'publisher'->>'name'
-               ELSE series.metadata_json::jsonb->>'publisher' END, '')
+             -- Canonical publisher from the owned thread's confirmed series
+             -- identity, but only when that series is the exact issue's
+             -- provider volume: volume-level publisher_name comes from the
+             -- typed comicvine_volumes row filled at import.
+             SELECT NULLIF(cvv2.publisher_name, '')
              FROM thread_external_series_mappings sm
-             JOIN external_identities series ON series.id=sm.external_identity_id
+             JOIN comicvine_volumes cvv2 ON cvv2.external_identity_id = sm.external_identity_id
              WHERE sm.thread_id=(SELECT thread_id FROM owned)
                AND sm.status='confirmed'
-               AND series.provider='comicvine' AND series.entity_type='series'
-               AND series.external_id=(
-                 CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'volume')='object'
-                   THEN ei.metadata_json::jsonb->'volume'->>'id' END)
-             ORDER BY sm.confidence DESC NULLS LAST, series.id
+               AND cvv2.comicvine_id = cv.volume_comicvine_id
+             ORDER BY sm.confidence DESC NULLS LAST, sm.id
              LIMIT 1
            ),
+           -- Issue-level publisher is not represented in typed tables (only
+           -- volume-level publisher_name is), so the exact issue's own
+           -- publisher falls back to the archived provider payload.
+           // metadata-json-archive-read: issue-level publisher has no typed
+           -- column; only volume-level publisher_name is typed.
            NULLIF(CASE WHEN jsonb_typeof(ei.metadata_json::jsonb->'publisher')='object'
              THEN ei.metadata_json::jsonb->'publisher'->>'name'
              ELSE ei.metadata_json::jsonb->>'publisher' END, '')
          ) AS publisher
+         -- metadata-json-archive-read: issue-level publisher has no typed
+         -- column; only volume-level publisher_name is typed.
   FROM issue_external_identity_mappings iem
   JOIN external_identities ei ON ei.id=iem.external_identity_id
   JOIN owned ON owned.id=iem.issue_id
+  LEFT JOIN comicvine_issues cv ON cv.external_identity_id=ei.id
+  LEFT JOIN comicvine_volumes cvv ON cvv.comicvine_id=cv.volume_comicvine_id
   WHERE iem.status='confirmed' AND ei.provider='comicvine' AND ei.entity_type='issue'
   ORDER BY iem.confidence DESC NULLS LAST, ei.id LIMIT 1
 ), freshness AS (
