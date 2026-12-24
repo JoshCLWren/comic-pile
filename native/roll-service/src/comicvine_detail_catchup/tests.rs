@@ -6,7 +6,6 @@ use crate::outbound::RecordingFakeOutbound;
 use bytes::Bytes;
 use http::{HeaderMap, StatusCode};
 use serde_json::{json, Value};
-use std::time::Duration;
 
 fn fake(state: &AppState) -> &RecordingFakeOutbound {
     state.recording_fake().expect("recording provider")
@@ -250,20 +249,28 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
         Bytes::from(payload.to_string()),
     );
 
-    // Directly hydrate issue 1 (user 2): the graph guard should refuse because
-    // user 1's reading graph has a cycle on the shared identity.
-    let hydration = comicvine_provider::hydrate_confirmed_identity_inline_for(
+    // Directly persist issue 1 (user 2) like the shared_hydration test does:
+    // the graph guard should refuse because user 1's reading graph has a cycle
+    // on the shared identity.
+    use crate::comicvine_provider::shared_hydration::{persist, Target};
+    let rejected = persist(
         &state,
-        2,
-        1,
-        Some("2021"),
-        Duration::from_secs(8),
-        "TESTKEY123",
-        false,
+        Target {
+            user_id: 2,
+            issue_id: 1,
+            identity_id: 111,
+            external_id: "2021".to_string(),
+        },
+        (
+            serde_json::json!({"volume": {"id": 9002}}),
+            false,
+            None,
+            None,
+        ),
     )
     .await;
 
-    eprintln!("DEBUG hydration: outcome={:?} refused={}", hydration.outcome, hydration.refused);
-    assert_eq!(hydration.outcome, MetadataHydrationOutcome::PersistFailed);
-    assert!(hydration.refused, "graph-guard refusal must be marked refused");
+    eprintln!("DEBUG persist: outcome={:?} refused={}", rejected.outcome, rejected.refused);
+    assert_eq!(rejected.outcome, MetadataHydrationOutcome::PersistFailed);
+    assert!(rejected.refused, "graph-guard refusal must be marked refused");
 }
