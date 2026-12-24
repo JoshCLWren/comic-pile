@@ -139,6 +139,7 @@ def test_overlapping_recoveries_cancel_instead_of_queueing() -> None:
 def test_custom_recovery_windows_cannot_reuse_or_save_the_default_watermark(
     tmp_path: Path,
 ) -> None:
+    """Custom recovery windows neither restore nor save the default watermark."""
     restore = _step("recover", "Restore the last completed recovery for this deploy")
     save = _step("recover", "Record the completed recovery for this deploy")
     gateway = "steps.recovery_window.outputs.default == 'true'"
