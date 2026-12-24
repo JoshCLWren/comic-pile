@@ -1,11 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Parity regressions for the reader-first creator reads (#7579). The scoped
-//! summaries path reads the reader's own confirmed identities and their typed
-//! ComicVine credits; the full-library path runs the same typed query without
-//! the reader-first candidate scope. These tests seed every supported
-//! credit-key shape, string ids and comma-joined roles for two readers, check
-//! that the scoped path and the full-library path agree, and assert the counts
-//! the retired JSON parser produced, so the JSON version stays the oracle.
+//! summaries path parses credits only for the reader's own confirmed
+//! identities. These tests seed every supported credit-key shape, string ids
+//! and comma-joined roles for two readers, and check that the scoped path and
+//! the full-library path agree and that the other reader changes nothing.
 //! Requires `RUST_ROLL_TEST_DATABASE_URL` and hard-fails without it.
 
 use axum::{
@@ -71,13 +69,6 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32) -> i32 
     .get(0)
 }
 
-/// A numeric ComicVine id unique to one reader and slot. The typed
-/// ComicVine tables are filled from it by the normalize trigger (#7577), so
-/// this parity test reads the same rows production reads (#7579).
-fn comicvine_id(user_id: i32, slot: i32) -> String {
-    (7_000_000_000_i64 + i64::from(user_id) * 100 + i64::from(slot)).to_string()
-}
-
 /// Maps `issue_id` to a new ComicVine identity whose `metadata_json` is
 /// `metadata` exactly, so each credit-key shape can be seeded as stored.
 async fn identity(conn: &Conn, issue_id: i32, external_id: &str, metadata: Value, status: &str) {
@@ -130,7 +121,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         canonical,
-        &comicvine_id(user_id, 1),
+        &format!("cv-{tag}-1"),
         json!({"creator_credits": [credit(json!(300), "Integer Id", "writer")]}),
         "confirmed",
     )
@@ -141,7 +132,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         person,
-        &comicvine_id(user_id, 2),
+        &format!("cv-{tag}-2"),
         json!({"person_credits": [credit(json!("301"), "String Id", "writer, penciller")]}),
         "confirmed",
     )
@@ -152,7 +143,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         raw,
-        &comicvine_id(user_id, 3),
+        &format!("cv-{tag}-3"),
         json!({
             "creator_credits": [],
             "raw_provider_payload": {
@@ -167,7 +158,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         invalid,
-        &comicvine_id(user_id, 4),
+        &format!("cv-{tag}-4"),
         json!({"creator_credits": [{"name": "No Id", "role": "writer"}]}),
         "confirmed",
     )
@@ -178,7 +169,7 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         candidate,
-        &comicvine_id(user_id, 5),
+        &format!("cv-{tag}-5"),
         json!({"creator_credits": [credit(json!(300), "Integer Id", "writer")]}),
         "candidate",
     )
@@ -192,57 +183,12 @@ async fn seed_reader(conn: &Conn, user_id: i32, tag: &str) {
     identity(
         conn,
         raw_only,
-        &comicvine_id(user_id, 7),
+        &format!("cv-{tag}-7"),
         json!({"raw_provider_payload": {"person_credits": [credit(json!(303), "Raw Only", "writer")]}}),
         "confirmed",
     )
     .await;
     rate(conn, user_id, second, raw_only, 4.5).await;
-}
-
-/// A ComicVine person credit with no role stays one typed row with a NULL
-/// role after `comicvine_normalize`. Analytics keeps that credit: it counts
-/// as creator metadata and the creator still summarizes, with no roles.
-/// Decoding the grouped roles must not panic on the missing role.
-#[tokio::test]
-async fn reader_first_roleless_person_credit_is_kept_for_analytics() {
-    let (state, token, csrf, user_id, _guard) = setup_user("crv2-7579-roleless").await;
-    let conn = state.pool.get().await.unwrap();
-    let main = thread(&conn, user_id, "Roleless").await;
-    let roleless = issue(&conn, main, "1", 1).await;
-    identity(
-        &conn,
-        roleless,
-        &comicvine_id(user_id, 11),
-        json!({"creator_credits": [{"id": 304, "name": "No Role"}]}),
-        "confirmed",
-    )
-    .await;
-
-    let (status, list) = send(&state, "/api/v2/creators", &token, &csrf).await;
-    assert_eq!(status, StatusCode::OK, "{list:?}");
-    let coverage = &list["coverage"];
-    assert_eq!(coverage["read_unrated_issues_total"], 1, "{coverage:?}");
-    assert_eq!(
-        coverage["read_unrated_issues_with_creator_metadata"], 1,
-        "{coverage:?}"
-    );
-    // No headline role, so the creator is not listed, but the summary keeps
-    // the unrated issue attribution.
-    assert_eq!(list["total"], 0, "{list:?}");
-
-    let (status, summaries) = send(
-        &state,
-        "/api/v2/creators/summaries?keys=creator:304",
-        &token,
-        &csrf,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{summaries:?}");
-    let summary = &summaries["summaries"]["creator:304"];
-    assert_eq!(summary["normalized_roles"], json!([]), "{summaries:?}");
-    assert_eq!(summary["read_unrated_count"], 1, "{summaries:?}");
-    assert_eq!(summary["ratings_count"], 0, "{summaries:?}");
 }
 
 /// A second reader whose identities credit the same creators on many more
@@ -254,7 +200,7 @@ async fn seed_other_reader(conn: &Conn, user_id: i32) {
         identity(
             conn,
             id,
-            &comicvine_id(user_id, n),
+            &format!("cv-other-{n}"),
             json!({"creator_credits": [
                 credit(json!(300), "Integer Id", "writer"),
                 credit(json!(303), "Raw Only", "inker")
@@ -287,9 +233,7 @@ async fn reader_first_coverage_matches_full_library_for_every_credit_shape() {
     .await;
     assert_eq!(status, StatusCode::OK, "{summaries:?}");
 
-    // Scoped (reader-first typed SQL) and full-library (unscoped typed SQL)
-    // coverage agree, and the explicit counts below are the retired JSON
-    // parser's expected output, which keeps it the parity oracle.
+    // Scoped (reader-first SQL) and full-library (Rust) coverage agree.
     assert_eq!(summaries["coverage"], list["coverage"]);
     let coverage = &list["coverage"];
     // Rated: canonical, person, invalid, candidate, raw_only. Only the three

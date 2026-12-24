@@ -14,9 +14,6 @@ use tower::ServiceExt;
 #[path = "ambient_cover_pool_http/traversal.rs"]
 mod traversal;
 
-#[path = "ambient_cover_pool_http/typed_cover.rs"]
-mod typed_cover;
-
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

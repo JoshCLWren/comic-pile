@@ -14,9 +14,9 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
-import { gateRollOffers } from './gatedRollOffers'
 
 const OFFER_DELAY_MS = 2000
+const IDENTITY_B_DELAY_MS = 1600
 const VIEWPORTS = [
   { name: 'phone-390x844', width: 390, height: 844 },
   { name: 'desktop-1440x900', width: 1440, height: 900 },
@@ -105,7 +105,18 @@ async function installAuditMonitor(page: Page): Promise<void> {
 
 for (const viewport of VIEWPORTS) {
   test(`#7519 Roll Again binds the result screen and save to the new offer at ${viewport.name}`, async ({ page }) => {
-    await page.clock.install()
+    // Hold every offer for 2 s, then fall back to the deterministic fixture.
+    await page.route('**/api/v2/roll/offer', async (route) => {
+      if (route.request().method() === 'POST') {
+        await new Promise<void>((resolve) => setTimeout(resolve, OFFER_DELAY_MS))
+      }
+      await route.fallback()
+    })
+    // Hold B's identity so a stale A identity would stay visible under B's title.
+    await page.route('**/api/v2/comicvine/issues/20/identity', async (route) => {
+      await new Promise<void>((resolve) => setTimeout(resolve, IDENTITY_B_DELAY_MS))
+      await route.fallback()
+    })
     await openRollPage(page, viewport, { value: 6 }, {
       offers: [
         {
@@ -134,22 +145,8 @@ for (const viewport of VIEWPORTS) {
       },
     })
 
-    const [firstOffer, reroll] = await gateRollOffers(page, 2)
-    // Hold B's identity until the test has inspected the new title with no stale identity.
-    let releaseIdentity!: () => void
-    const identityGate = new Promise<void>(resolve => { releaseIdentity = resolve })
-    await page.route('**/api/v2/comicvine/issues/20/identity', async route => {
-      await identityGate
-      await route.fallback()
-    })
     // Roll A: Daredevil #174 with ComicVine #21508.
-    try {
-      await page.locator('#main-die-3d').click()
-      await firstOffer.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
-    } finally {
-      firstOffer.release()
-    }
+    await page.locator('#main-die-3d').click()
     await expect(page.getByTestId('comic-header-title')).toContainText('Daredevil', { timeout: 15000 })
     await page.getByRole('button', { name: 'Manage', exact: true }).click()
     await expect(page.getByRole('menuitem', { name: 'ComicVine #21508' })).toBeVisible()
@@ -161,73 +158,65 @@ for (const viewport of VIEWPORTS) {
     await expect(page.getByTestId('save-and-continue')).toBeEnabled()
     await installAuditMonitor(page)
 
-    // Keep B's offer pending until all old-result assertions have run.
-    try {
-      await page.getByTestId('reroll-offer').click()
-      await reroll.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
-      // While the 2 s offer is in flight: the old result is hidden and inert,
-      // and neither Save nor the mapping controls can be clicked.
-      await expect(page.getByTestId('roll-rate-stage')).toBeHidden()
-      const pending = await page.evaluate(() => {
-        const stage = document.querySelector('[data-testid="roll-rate-stage"]')
-        const save = document.querySelector('[data-testid="save-and-continue"]')
-        const saveRect = save?.getBoundingClientRect()
-        const saveHit = saveRect != null && saveRect.width > 0 && saveRect.height > 0
-          ? document.elementFromPoint(saveRect.x + saveRect.width / 2, saveRect.y + saveRect.height / 2)
-          : null
-        const mappingControls = Array.from(
-          document.querySelectorAll('[data-testid="comic-header-controls"] button, [data-testid="comic-header-controls"] a'),
-        )
-        const mappingClickable = mappingControls.some((control) => {
-          const rect = control.getBoundingClientRect()
-          if (rect.width <= 0 || rect.height <= 0 || control.closest('[inert]') != null) return false
-          const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-          return hit != null && (hit === control || control.contains(hit))
-        })
-        return {
-          stageHidden: stage?.hasAttribute('hidden') ?? false,
-          stageInert: stage?.hasAttribute('inert') ?? false,
-          saveRect: saveRect == null ? null : { width: saveRect.width, height: saveRect.height },
-          saveClickable: saveHit != null && save != null && (saveHit === save || save.contains(saveHit)),
-          mappingClickable,
-          patches: window.__roll7519?.patches ?? [],
-          title: document.querySelector('[data-testid="comic-header-title"]')?.textContent ?? '',
-        }
+    const rerollRequest = page.waitForRequest((request) =>
+      request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/roll/offer',
+    )
+    await page.getByTestId('reroll-offer').click()
+    await rerollRequest
+
+    // While the 2 s offer is in flight: the old result is hidden and inert,
+    // and neither Save nor the mapping controls can be clicked.
+    await expect(page.getByTestId('roll-rate-stage')).toBeHidden()
+    const pending = await page.evaluate(() => {
+      const stage = document.querySelector('[data-testid="roll-rate-stage"]')
+      const save = document.querySelector('[data-testid="save-and-continue"]')
+      const saveRect = save?.getBoundingClientRect()
+      const saveHit = saveRect != null && saveRect.width > 0 && saveRect.height > 0
+        ? document.elementFromPoint(saveRect.x + saveRect.width / 2, saveRect.y + saveRect.height / 2)
+        : null
+      const mappingControls = Array.from(
+        document.querySelectorAll('[data-testid="comic-header-controls"] button, [data-testid="comic-header-controls"] a'),
+      )
+      const mappingClickable = mappingControls.some((control) => {
+        const rect = control.getBoundingClientRect()
+        if (rect.width <= 0 || rect.height <= 0 || control.closest('[inert]') != null) return false
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+        return hit != null && (hit === control || control.contains(hit))
       })
-      expect(pending.stageHidden).toBe(true)
-      expect(pending.stageInert).toBe(true)
-      expect(pending.saveClickable).toBe(false)
-      expect(pending.mappingClickable).toBe(false)
-      expect(pending.saveRect?.width ?? 0).toBe(0)
-      expect(pending.saveRect?.height ?? 0).toBe(0)
-      expect(pending.patches).toEqual([])
-      expect(pending.title).toContain('Daredevil')
+      return {
+        stageHidden: stage?.hasAttribute('hidden') ?? false,
+        stageInert: stage?.hasAttribute('inert') ?? false,
+        saveRect: saveRect == null ? null : { width: saveRect.width, height: saveRect.height },
+        saveClickable: saveHit != null && save != null && (saveHit === save || save.contains(saveHit)),
+        mappingClickable,
+        patches: window.__roll7519?.patches ?? [],
+        title: document.querySelector('[data-testid="comic-header-title"]')?.textContent ?? '',
+      }
+    })
+    expect(pending.stageHidden).toBe(true)
+    expect(pending.stageInert).toBe(true)
+    expect(pending.saveClickable).toBe(false)
+    expect(pending.mappingClickable).toBe(false)
+    expect(pending.saveRect?.width ?? 0).toBe(0)
+    expect(pending.saveRect?.height ?? 0).toBe(0)
+    expect(pending.patches).toEqual([])
+    expect(pending.title).toContain('Daredevil')
 
-    } finally {
-      reroll.release()
-    }
-
-    try {
-      // B arrives: right away the title is Void Rivals and the header must not
-      // still carry A's ComicVine id.
-      await expect(page.getByTestId('comic-header-title')).toContainText('Void Rivals', { timeout: 15000 })
-      await expect(page.getByTestId('roll-rate-stage')).toBeVisible()
-      await expect(page.getByTestId('roll-rate-stage')).not.toHaveAttribute('inert')
-      const arrived = await page.evaluate(() => {
-        const view = document.querySelector('[data-testid="rating-view-top"]')
-        return {
-          title: document.querySelector('[data-testid="comic-header-title"]')?.textContent ?? '',
-          text: view?.textContent ?? '',
-        }
-      })
-      expect(arrived.title).toContain('Void Rivals')
-      expect(arrived.text).not.toContain('COMICVINE #21508')
-      expect(arrived.text).not.toContain('Daredevil')
-
-    } finally {
-      releaseIdentity()
-    }
+    // B arrives: right away the title is Void Rivals and the header must not
+    // still carry A's ComicVine id.
+    await expect(page.getByTestId('comic-header-title')).toContainText('Void Rivals', { timeout: 15000 })
+    await expect(page.getByTestId('roll-rate-stage')).toBeVisible()
+    await expect(page.getByTestId('roll-rate-stage')).not.toHaveAttribute('inert')
+    const arrived = await page.evaluate(() => {
+      const view = document.querySelector('[data-testid="rating-view-top"]')
+      return {
+        title: document.querySelector('[data-testid="comic-header-title"]')?.textContent ?? '',
+        text: view?.textContent ?? '',
+      }
+    })
+    expect(arrived.title).toContain('Void Rivals')
+    expect(arrived.text).not.toContain('COMICVINE #21508')
+    expect(arrived.text).not.toContain('Daredevil')
 
     // B's own identity renders once its held read answers.
     await page.getByRole('button', { name: 'Manage', exact: true }).click()
