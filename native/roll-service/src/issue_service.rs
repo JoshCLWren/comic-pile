@@ -379,7 +379,9 @@ async fn apply_roll_offer_effects(
         // roll pool, so the next roll does not immediately repeat it. A reader
         // who placed this series by hand keeps that placement (#3638).
         let excluded = effective_roll_exclusions(tx, user).await?;
-        let inputs = option_inputs::load_inputs_in_transaction(tx, user).await?;
+        // #7944: placement needs the same eligible frontier as Roll, not the
+        // full library JSON projection (2.5 MB on the production library).
+        let inputs = option_inputs::compact::load_inputs_contained_in_transaction(tx, user).await?;
         let eligible = eligible_thread_ids(&option_inputs::validated_contained(inputs.clone())?)?;
         *placement = Some(inputs);
         if let Some(rank) = queue::safe_position_rank(
@@ -556,14 +558,17 @@ pub(crate) async fn persist(
     // Queue lock first, then row locks — one global order with every queue writer
     // (thread_lifecycle / Python oracle). Prevents deadlock with issue read-state
     // writers that race on the same thread/queue.
-    queue::lock_queue(tx, user.id()).await?;
-    // This must be the first DB statement, consistent with the Rust dice writer.
-    tx.query_one(
-        "SELECT pg_advisory_xact_lock($1::bigint)",
-        &[&(user.id() as i64)],
-    )
-    .await
-    .map_err(db::query_error)?;
+    {
+        let _lock_phase = crate::request_trace::phase("lock");
+        queue::lock_queue(tx, user.id()).await?;
+        // This must be the first DB statement, consistent with the Rust dice writer.
+        tx.query_one(
+            "SELECT pg_advisory_xact_lock($1::bigint)",
+            &[&(user.id() as i64)],
+        )
+        .await
+        .map_err(db::query_error)?;
+    }
 
     let requested_alias = match &request.issue_number_alias {
         Some(Some(value)) => {
@@ -840,10 +845,13 @@ pub(crate) async fn persist(
             .transpose()?;
     }
 
-    if let Some(validated) = placement_blockers {
-        refresh_blocked_from(tx, user.id(), &validated).await?;
-    } else {
-        refresh_blocked_threads(tx, user.id()).await?;
+    {
+        let _snapshot_phase = crate::request_trace::phase("snapshot");
+        if let Some(validated) = placement_blockers {
+            refresh_blocked_from(tx, user.id(), &validated).await?;
+        } else {
+            refresh_blocked_threads(tx, user.id()).await?;
+        }
     }
 
     // An already-read issue with a new rating must create correction history.

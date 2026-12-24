@@ -689,11 +689,13 @@ pub(crate) fn failure_status(sqlstate: Option<&str>, transport: bool) -> StatusC
 pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Error) -> ApiError {
     let sqlstate = error.as_db_error().map(|e| e.code().code());
     let transport = is_transport_failure(&error);
+    let request_id = crate::request_trace::request_id_or("standalone");
     match failure_status(sqlstate, transport) {
         StatusCode::SERVICE_UNAVAILABLE => {
             // Transport failures have no SQLSTATE; the cause is an OS/TLS
             // condition, never reader data.
             tracing::warn!(
+                %request_id,
                 operation,
                 sqlstate = sqlstate.unwrap_or("none"),
                 transport,
@@ -704,6 +706,7 @@ pub(crate) fn query_error_for(operation: &'static str, error: tokio_postgres::Er
         }
         _ => {
             tracing::error!(
+                %request_id,
                 operation,
                 sqlstate = sqlstate.unwrap_or("none"),
                 "database statement failed"

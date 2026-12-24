@@ -58,7 +58,12 @@ pub(crate) async fn load_contained(
     let row = db::query_one_optional(state, connection, snapshot_sql(), &[&user.id()])
         .await?
         .ok_or_else(invalid)?;
-    decode_contained(&row)
+    let encoded = db::snapshot_cost::read_projection(&row)?;
+    let snapshot = serde_json::from_str(&encoded).map_err(|error| {
+        tracing::error!(%error, "Invalid compact reading snapshot");
+        invalid()
+    })?;
+    super::validated_contained(assemble_compact(snapshot)?)
 }
 
 /// [`load_contained`] on the caller's transaction, for a writer that already
@@ -67,12 +72,31 @@ pub(crate) async fn load_contained_in_transaction(
     transaction: &tokio_postgres::Transaction<'_>,
     user: AuthenticatedUser,
 ) -> Result<ValidatedReadingInputs, ApiError> {
+    let inputs = load_inputs_contained_in_transaction(transaction, user).await?;
+    super::validated_contained(inputs)
+}
+
+/// Assemble the compact snapshot's [`OptionInputs`] inside a write transaction.
+///
+/// Writers that need the raw rows (for example the rating placement's
+/// projected-frontier blocker check) use this instead of the full library
+/// projection; the same assembly and evaluator stay authoritative (#7785,
+/// #7944).
+pub(crate) async fn load_inputs_contained_in_transaction(
+    transaction: &tokio_postgres::Transaction<'_>,
+    user: AuthenticatedUser,
+) -> Result<OptionInputs, ApiError> {
     let row = transaction
         .query_opt(snapshot_sql(), &[&user.id()])
         .await
         .map_err(db::query_error)?
         .ok_or_else(invalid)?;
-    decode_contained(&row)
+    let encoded = db::snapshot_cost::read_projection(&row)?;
+    let snapshot = serde_json::from_str(&encoded).map_err(|error| {
+        tracing::error!(%error, "Invalid compact reading snapshot");
+        invalid()
+    })?;
+    assemble_compact(snapshot)
 }
 
 fn snapshot_sql() -> &'static str {
@@ -83,15 +107,6 @@ fn snapshot_sql() -> &'static str {
             compact_snapshot_ctes()
         )
     })
-}
-
-fn decode_contained(row: &tokio_postgres::Row) -> Result<ValidatedReadingInputs, ApiError> {
-    let encoded = db::snapshot_cost::read_projection(row)?;
-    let snapshot = serde_json::from_str(&encoded).map_err(|error| {
-        tracing::error!(%error, "Invalid compact reading snapshot");
-        invalid()
-    })?;
-    super::validated_contained(assemble_compact(snapshot)?)
 }
 
 fn invalid() -> ApiError {
