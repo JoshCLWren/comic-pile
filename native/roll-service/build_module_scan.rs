@@ -35,7 +35,7 @@ const PUB_CRATE_MODULES: &[&str] = &[
 ];
 
 /// Modules that are private at the crate root.
-const PRIVATE_MODULES: &[&str] = &["preview_validation", "request_timeout"];
+const PRIVATE_MODULES: &[&str] = &["preview_validation", "request_timeout", "request_trace"];
 
 /// Files under `src/` that are not crate-root modules: submodule files
 /// pulled in with `#[path]` by their parent (declaring them at the root

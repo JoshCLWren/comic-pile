@@ -241,25 +241,37 @@ async fn bound_request(
     // Dropping the request (client gone, or deadline reached) cancels the
     // PostgreSQL statements it still runs (#7621).
     let route = request.uri().path().to_owned();
-    let handler = request_cancel::Cancellable::new(
-        route.clone(),
-        REQUEST_DEADLINE.scope(deadline, next.run(request)),
-    );
-    tokio::time::timeout(timeout, handler)
-        .await
-        .unwrap_or_else(|e| {
-            tracing::debug!(
-                error_kind = crate::error_kind(&e),
-                "preserved underlying error before mapping"
-            );
-            tracing::warn!(
-                route,
-                elapsed_ms = started.elapsed().as_millis() as u64,
-                timeout_ms = timeout.as_millis() as u64,
-                "request deadline exceeded"
-            );
-            ApiError::RequestTimeout.into_response()
-        })
+    let header_id = request
+        .headers()
+        .get("x-vercel-id")
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty())
+        .map(|value| std::sync::Arc::from(value.to_owned()));
+    let (outcome, _) = request_trace::scope(header_id, async {
+        let handler = request_cancel::Cancellable::new(
+            route.clone(),
+            request_trace::request_id_or("unknown"),
+            REQUEST_DEADLINE.scope(deadline, next.run(request)),
+        );
+        tokio::time::timeout(timeout, handler).await
+    })
+    .await;
+    outcome.unwrap_or_else(|e| {
+        tracing::debug!(
+            error_kind = crate::error_kind(&e),
+            "preserved underlying error before mapping"
+        );
+        let request_id = request_trace::request_id_or("unknown");
+        tracing::warn!(
+            %request_id,
+            route,
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            timeout_ms = timeout.as_millis() as u64,
+            db_phases = %request_trace::phases_json(),
+            "request deadline exceeded"
+        );
+        ApiError::RequestTimeout.into_response()
+    })
 }
 
 /// Replace Rust's default panic hook in production with a payload-free signal.
