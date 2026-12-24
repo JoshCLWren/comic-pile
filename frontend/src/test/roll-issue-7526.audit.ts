@@ -1,14 +1,13 @@
 /**
  * Roll screen audit: an unhydrated roll shows the quiet empty creator line and
  * makes no `metadata:refresh` request (#7635). The offer delay is measured in
- * the page with performance.now() at the XHR lifecycle so the timing assertion
+ * the page with performance.now()/PerformanceObserver so the timing assertion
  * describes what the reader saw instead of how busy the runner was.
  */
 import { expect, type Page } from '@playwright/test'
 import type { ComicVineIssueIntelligence } from '../services/api-comicvine'
 import { test } from './fixtures'
 import { installFixtures } from './rollTransitionFixtures'
-import { gateRollOffers } from './gatedRollOffers'
 
 const VIEWPORTS = [
   { name: 'phone', width: 390, height: 844 },
@@ -64,6 +63,11 @@ async function installAuditRoutes(page: Page): Promise<{ refreshes: string[] }> 
     new RegExp(`/api/v2/issues/${ISSUE_ID}/comicvine(?:\\?.*)?$`),
     (route) => route.fulfill({ json: intelligence() }),
   )
+  await page.route('**/api/v2/roll/offer', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, OFFER_DELAY_MS))
+    // Keep the shared fixture's deterministic offer response.
+    await route.fallback()
+  })
   return { refreshes }
 }
 
@@ -73,20 +77,15 @@ async function startMarking(page: Page): Promise<void> {
     const marks: Marks = { offer: null, skeletonSeen: false, forbiddenText: [] }
     window.__rollQuietDetails = marks
 
-    const open = XMLHttpRequest.prototype.open
-    XMLHttpRequest.prototype.open = function (
-      this: XMLHttpRequest,
-      ...args: [method: string, url: string | URL, async?: boolean, username?: string | null, password?: string | null]
-    ): void {
-      if (String(args[1]).includes('/api/v2/roll/offer')) {
-        let start = 0
-        this.addEventListener('loadstart', () => { start = performance.now() }, { once: true })
-        this.addEventListener('loadend', () => {
-          marks.offer = { start, end: performance.now() }
-        }, { once: true })
+    new PerformanceObserver((list) => {
+      // SAFETY: this observer is registered for type: 'resource' only, so every
+      // entry is a PerformanceResourceTiming and responseEnd is present.
+      for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
+        if (entry.name.includes('/api/v2/roll/offer')) {
+          marks.offer = { start: entry.startTime, end: entry.responseEnd }
+        }
       }
-      open.call(this, args[0], args[1], args[2] ?? true, args[3], args[4])
-    }
+    }).observe({ type: 'resource', buffered: true })
 
     const sample = () => {
       if (document.querySelector('[data-testid="creator-status-hydrating"]')) {
@@ -107,21 +106,13 @@ async function startMarking(page: Page): Promise<void> {
 
 for (const viewport of VIEWPORTS) {
   test(`quiet unhydrated creator state without a provider call at ${viewport.name}`, async ({ page }) => {
-    await page.clock.install()
     await installFixtures(page, { die: 6, winner: 1 })
     const { refreshes } = await installAuditRoutes(page)
-    const [offer] = await gateRollOffers(page)
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
     await startMarking(page)
-    try {
-      await page.getByTestId('main-die-3d').click()
-      await offer.requested
-      await page.clock.runFor(OFFER_DELAY_MS)
-    } finally {
-      offer.release()
-    }
+    await page.getByTestId('main-die-3d').click()
     await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 20_000 })
 
     // One quiet line, no skeleton and no internal loading copy.
