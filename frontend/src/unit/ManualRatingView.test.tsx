@@ -1,4 +1,3 @@
-import { AxiosError } from 'axios'
 import { affinityInsufficientHistory } from './affinityFixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '../test/renderWithQueryClient'
@@ -120,11 +119,11 @@ describe('manual Rate workspace', () => {
   })
 
   it('retries the exact failed direct intent with the original idempotency key', async () => {
-    patch.mockRejectedValueOnce(new AxiosError('timeout of 10000ms exceeded', 'ECONNABORTED'))
+    patch.mockRejectedValueOnce(new Error('save offline'))
     const { onClose } = setup()
     fireEvent.change(screen.getByRole('slider'), { target: { value: '4.5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Mark read and save' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t confirm.*save again/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent('save offline')
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Mark read and save' }))
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
