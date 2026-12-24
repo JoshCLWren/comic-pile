@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures'
 import { FIXTURE_COVER_URL, openRollPage } from './rollStageFixtures'
 
-test('probe 7546 type sizes', async ({ page }) => {
+test('probe 7546 whole screen below floor', async ({ page }) => {
   const viewport = page.viewportSize()
   if (!viewport) throw new Error('no viewport')
   await openRollPage(page, viewport, { value: 6 }, {
@@ -20,19 +20,18 @@ test('probe 7546 type sizes', async ({ page }) => {
   await die.click()
   const result = page.getByRole('region', { name: 'Your next comic' })
   await expect(result.getByRole('button', { name: 'Read it' })).toBeEnabled({ timeout: 30000 })
-  const dump = await result.evaluate(el => [...el.querySelectorAll('p, time, span, h2, button')]
+  // Radar under 13px across the main content, excluding the nav/die-shell chrome.
+  const small = await page.evaluate(() => [...document.querySelectorAll('main *, [role="main"] *')]
     .flatMap(node => {
-      const t = node.textContent?.trim()
-      if (!t) return []
-      const cs = getComputedStyle(node)
-      return [{ tag: node.tagName, cls: (node.className || '').toString().slice(0, 120), size: cs.fontSize, lh: cs.lineHeight, text: t.slice(0, 40) }]
+      if (!(node instanceof HTMLElement)) return []
+      const own = [...node.childNodes].some(n => n.nodeType === 3 && n.textContent?.trim())
+      if (!own) return []
+      const size = parseFloat(getComputedStyle(node).fontSize)
+      if (size >= 13) return []
+      const r = node.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0) return []
+      return [{ tag: node.tagName, size, cls: node.className.toString().slice(0, 100),
+        text: (node.textContent || '').trim().slice(0, 50) }]
     }))
-  const boxes = await result.evaluate(el => {
-    const c = el.querySelector('[data-testid="roll-result-credits"]')
-    const kids = c ? [...c.children].map(k => ({ tag: k.tagName, h: k.getBoundingClientRect().height, fs: getComputedStyle(k).fontSize, lh: getComputedStyle(k).lineHeight, text: (k.textContent || '').slice(0, 20) })) : []
-    return { credits: c?.getBoundingClientRect().height, lh: c ? getComputedStyle(c).lineHeight : null, fs: c ? getComputedStyle(c).fontSize : null, kids }
-  })
-  console.log('VIEWPORT', JSON.stringify(viewport))
-  console.log('BOXES', JSON.stringify(boxes, null, 1))
-  console.log('DUMP', JSON.stringify(dump, null, 1))
+  console.log('SMALL', JSON.stringify({ viewport, small }, null, 1))
 })
