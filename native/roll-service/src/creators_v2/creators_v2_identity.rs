@@ -18,8 +18,8 @@
 //! changed.
 
 use super::{
-    creator_credits::CV_PERSON_CREDITS, query_error, CreatorCredit, CreatorSummaryCoverage,
-    OwnedIssue,
+    creator_credits::{CV_CREDIT_ARRAYS, CV_METADATA_FOR_IDENTITY},
+    query_error, CreatorCredit, CreatorSummaryCoverage, OwnedIssue, CV_CREDIT_VALID,
 };
 use crate::ApiError;
 use chrono::{DateTime, Utc};
@@ -44,42 +44,6 @@ impl IdentityDedupe {
     }
 }
 
-/// Identity-group election for the live library (see `load_dedupe`).
-pub(super) const DEDUPE: &str = "WITH live AS (
-                   SELECT i.id::bigint AS id, i.catalog_issue_id
-                   FROM issues i JOIN threads t ON t.id = i.thread_id
-                   WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
-                         AND ($2::bigint[] IS NULL OR i.id::bigint = ANY($2::bigint[]))),
-               identity_evidence AS (
-                   SELECT m.issue_id::bigint AS issue_id,
-                          m.external_identity_id::bigint AS identity_id
-                   FROM issue_external_identity_mappings m
-                   JOIN external_identities e ON e.id = m.external_identity_id
-                   JOIN live l ON l.id = m.issue_id
-                   WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
-                         AND e.entity_type = 'issue'
-                   UNION ALL
-                   -- #7630: the shared catalog is the same ComicVine issue
-                   -- evidence as a direct mapping. A release-adopted copy may
-                   -- carry only issues.catalog_issue_id, so grouping on direct
-                   -- mappings alone listed one comic twice.
-                   SELECT l.id, ci.canonical_external_identity_id::bigint
-                   FROM live l
-                   JOIN catalog_issues ci ON ci.id = l.catalog_issue_id
-                   JOIN external_identities e ON e.id = ci.canonical_external_identity_id
-                   WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'),
-               identity AS (
-                   SELECT issue_id, MIN(identity_id) AS identity_id
-                   FROM identity_evidence
-                   GROUP BY issue_id),
-               groups AS (
-                   SELECT l.id, COALESCE(i.identity_id, -l.id) AS grp
-                   FROM live l LEFT JOIN identity i ON i.issue_id = l.id),
-               canonical AS (
-                   SELECT grp, MIN(id) AS canonical_id FROM groups GROUP BY grp)
-               SELECT g.id, c.canonical_id
-               FROM groups g JOIN canonical c ON c.grp = g.grp";
-
 /// Elect one canonical issue per confirmed ComicVine identity among the live
 /// owned issues in scope. An issue joins its group through either a confirmed
 /// direct mapping or the shared catalog link (`issues.catalog_issue_id` ->
@@ -96,8 +60,43 @@ pub(crate) async fn load_dedupe<C>(
 where
     C: tokio_postgres::GenericClient + Sync,
 {
+    let sql = "WITH live AS (
+                   SELECT i.id::bigint AS id
+                   FROM issues i JOIN threads t ON t.id = i.thread_id
+                   WHERE t.user_id = $1 AND i.merged_into_issue_id IS NULL
+                         AND ($2::bigint[] IS NULL OR i.id::bigint = ANY($2::bigint[]))),
+               identity_evidence AS (
+                   SELECT m.issue_id::bigint AS issue_id,
+                          m.external_identity_id::bigint AS identity_id
+                   FROM issue_external_identity_mappings m
+                   JOIN external_identities e ON e.id = m.external_identity_id
+                   JOIN live l ON l.id = m.issue_id::bigint
+                   WHERE m.status = 'confirmed' AND e.provider = 'comicvine'
+                         AND e.entity_type = 'issue'
+                   UNION ALL
+                   -- #7630: the shared catalog is the same ComicVine issue
+                   -- evidence as a direct mapping. A release-adopted copy may
+                   -- carry only issues.catalog_issue_id, so grouping on direct
+                   -- mappings alone listed one comic twice.
+                   SELECT i.id::bigint, ci.canonical_external_identity_id::bigint
+                   FROM issues i
+                   JOIN live l ON l.id = i.id::bigint
+                   JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
+                   JOIN external_identities e ON e.id = ci.canonical_external_identity_id
+                   WHERE e.provider = 'comicvine' AND e.entity_type = 'issue'),
+               identity AS (
+                   SELECT issue_id, MIN(identity_id) AS identity_id
+                   FROM identity_evidence
+                   GROUP BY issue_id),
+               groups AS (
+                   SELECT l.id, COALESCE(i.identity_id, -l.id) AS grp
+                   FROM live l LEFT JOIN identity i ON i.issue_id = l.id),
+               canonical AS (
+                   SELECT grp, MIN(id) AS canonical_id FROM groups GROUP BY grp)
+               SELECT g.id, c.canonical_id
+               FROM groups g JOIN canonical c ON c.grp = g.grp";
     let rows = connection
-        .query(DEDUPE, &[&user_id, &issue_filter])
+        .query(sql, &[&user_id, &issue_filter])
         .await
         .map_err(query_error)?;
     let mut canonical_by_issue = HashMap::new();
@@ -202,9 +201,15 @@ pub(crate) fn apply(
         .collect();
 }
 
-/// The coverage statement behind a creator-filtered load.
-pub(super) fn coverage_sql() -> String {
-    format!(
+/// Library-wide coverage totals used as scoped-request denominators. Rating,
+/// ComicVine-credit and manual-credit evidence is collected per identity group
+/// before the canonical row is counted, so a duplicated comic contributes one
+/// issue with the union of its copies' evidence. This mirrors `apply` exactly.
+pub(crate) async fn load_coverage(
+    connection: &deadpool_postgres::Object,
+    user_id: i32,
+) -> Result<CreatorSummaryCoverage, ApiError> {
+    let sql = format!(
         "WITH live AS (
               SELECT i.id::bigint AS id, i.status,
                      t.id AS thread_id,
@@ -247,8 +252,8 @@ pub(super) fn coverage_sql() -> String {
               FROM events ev JOIN groups g ON g.id = ev.issue_id
               WHERE ev.type = 'rate' AND ev.rating IS NOT NULL
                     AND ev.context->>'undone_by_snapshot_id' IS NULL),
-          -- #7579: the reader's own confirmed identities first, then their
-          -- typed ComicVine creator credits. No provider JSON is parsed.
+          -- #7579: the reader's own confirmed identities first, so credit
+          -- parsing never touches another reader's mappings.
           reader_identities AS MATERIALIZED (
               SELECT DISTINCT g.grp, m.external_identity_id
               FROM groups g
@@ -257,7 +262,10 @@ pub(super) fn coverage_sql() -> String {
           cv_groups AS (
               SELECT DISTINCT r.grp
               FROM reader_identities r
-              {CV_PERSON_CREDITS}),
+              {CV_METADATA_FOR_IDENTITY}
+              WHERE EXISTS (
+                  SELECT 1 FROM jsonb_array_elements({CV_CREDIT_ARRAYS}) c
+                  WHERE {CV_CREDIT_VALID})),
           manual_groups AS (
               SELECT DISTINCT g.grp FROM groups g
               JOIN public.thread_manual_credits mc ON mc.thread_id = g.thread_id),
@@ -277,18 +285,7 @@ pub(super) fn coverage_sql() -> String {
                  count(*) FILTER (WHERE status = 'unread'),
                  count(*) FILTER (WHERE status = 'unread' AND has_meta)
           FROM classified"
-    )
-}
-
-/// Library-wide coverage totals used as scoped-request denominators. Rating,
-/// ComicVine-credit and manual-credit evidence is collected per identity group
-/// before the canonical row is counted, so a duplicated comic contributes one
-/// issue with the union of its copies' evidence. This mirrors `apply` exactly.
-pub(crate) async fn load_coverage(
-    connection: &deadpool_postgres::Object,
-    user_id: i32,
-) -> Result<CreatorSummaryCoverage, ApiError> {
-    let sql = coverage_sql();
+    );
     let row = connection
         .query_one(sql.as_str(), &[&user_id])
         .await

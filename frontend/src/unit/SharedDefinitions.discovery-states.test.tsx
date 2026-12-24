@@ -39,6 +39,8 @@ describe('SharedDefinitions discovery states (#7355)', () => {
     )
     renderDefinitions()
 
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+
     expect(await screen.findByRole('status')).toHaveTextContent('Loading shared lists…')
     expect(screen.queryByText('No shared lists yet.')).not.toBeInTheDocument()
   })
@@ -51,6 +53,8 @@ describe('SharedDefinitions discovery states (#7355)', () => {
     const include = vi.fn()
     renderDefinitions({ discoveryQuery: 'Omega', onIncludeMine: include })
 
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+
     expect(await screen.findByText('No matching shared lists.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Include my lists' }))
     expect(include).toHaveBeenCalledTimes(1)
@@ -62,6 +66,8 @@ describe('SharedDefinitions discovery states (#7355)', () => {
       next_page_token: null,
     })
     renderDefinitions({ includeMine: true, discoveryQuery: 'Omega', onIncludeMine: vi.fn() })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
 
     expect(
       await screen.findByText(
