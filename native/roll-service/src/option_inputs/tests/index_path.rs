@@ -3,12 +3,14 @@
 use super::super::{frontier_diagnostics_statement, preauthenticated_statement};
 use crate::{
     db,
-    test_support::{index_path::assert_index_path, test_state},
+    test_support::{index_path::assert_index_path, reset_for_test, test_state},
 };
 
 #[tokio::test]
 async fn offer_input_readers_have_index_paths() {
     let state = test_state(1).await.expect("local test database");
+    // Another test truncating mid-EXPLAIN deadlocks, so share the fixture lock.
+    let _guard = reset_for_test(&state).await;
     let mut client = db::checkout(&state).await.expect("test connection");
     let user = 1i32;
     for (name, sql) in [

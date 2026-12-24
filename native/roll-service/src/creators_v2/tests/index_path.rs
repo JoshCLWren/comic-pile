@@ -5,13 +5,18 @@ use super::super::{creator_credits::READER_CREDITS, creators_v2_identity, librar
 use super::super::library_load::{LIBRARY_ISSUES, LIBRARY_RATINGS};
 use crate::{
     db,
-    test_support::{index_path::assert_index_path, test_state},
+    test_support::{index_path::assert_index_path, reset_for_test, test_state},
 };
 use tokio_postgres::types::ToSql;
+
+/// Name, SQL, binds, guarded relations.
+type Statement<'a> = (&'a str, &'a str, &'a [&'a (dyn ToSql + Sync)], &'a [&'a str]);
 
 #[tokio::test]
 async fn creator_summary_readers_have_index_paths() {
     let state = test_state(1).await.expect("local test database");
+    // Another test truncating mid-EXPLAIN deadlocks, so share the fixture lock.
+    let _guard = reset_for_test(&state).await;
     let mut client = db::checkout(&state).await.expect("test connection");
     let user = 1i32;
     let creators = vec![117106i64, 40985];
@@ -20,7 +25,7 @@ async fn creator_summary_readers_have_index_paths() {
     let characters = false;
     let coverage = creators_v2_identity::coverage_sql();
     let candidates = candidate_identity_threads_sql();
-    let statements: [(&str, &str, &[&(dyn ToSql + Sync)], &[&str]); 8] = [
+    let statements: [Statement; 8] = [
         (
             "coverage",
             &coverage,
