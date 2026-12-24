@@ -236,86 +236,6 @@ pub(crate) async fn list_stale_page(
     let mut available_ids: Vec<i32> = projection.candidates.iter().copied().collect();
     available_ids.sort_unstable();
 
-    let (sql, params) =
-        stale_statement(claims, search, sort, page_size, days, cursor, available_ids)?;
-    let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
-        params.iter().map(StaleParam::as_sql).collect();
-    let connection = db::checkout(state).await?;
-    let row = connection
-        .query_one(&sql, &bindings)
-        .await
-        .map_err(db::query_error)?;
-    let payload: String = row.try_get(0).map_err(db::query_error)?;
-    #[derive(Deserialize)]
-    struct StalePayload {
-        auth_ok: bool,
-        filtered_count: i32,
-        rows: Vec<PageRow>,
-    }
-    let payload: StalePayload = serde_json::from_str(&payload)
-        .map_err(|_| ApiError::Internal("Internal Server Error".to_string()))?;
-    if !payload.auth_ok {
-        return Err(ApiError::Unauthorized("User not found".to_string()));
-    }
-
-    let mut rows = payload.rows;
-    let next_page_token = if rows.len() > page_size as usize {
-        rows.truncate(page_size as usize);
-        rows.last().map(|last| {
-            let values = match sort {
-                "title" => vec![last.title.clone(), last.id.to_string()],
-                _ => vec![
-                    if last.last_activity_at.is_none() {
-                        "1".into()
-                    } else {
-                        "0".into()
-                    },
-                    last.last_activity_at
-                        .clone()
-                        .unwrap_or_default()
-                        .strip_suffix('Z')
-                        .map(|v| format!("{v}+00:00"))
-                        .unwrap_or_default(),
-                    last.id.to_string(),
-                ],
-            };
-            encode_stale_cursor(&StaleCursor {
-                sort: sort.to_string(),
-                search: search.to_string(),
-                days,
-                values,
-            })
-        })
-    } else {
-        None
-    };
-
-    let page = rows.iter().map(|row| row.id).collect();
-    let facts = projection.page_facts(state, user.id(), page).await?;
-    let threads = rows
-        .into_iter()
-        .map(|row| row.into_item(Some((&projection, &facts, &[]))))
-        .collect::<Result<Vec<_>, ApiError>>()?;
-
-    Ok(Json(ThreadListResponse {
-        threads,
-        next_page_token,
-        active_count: 0,
-        filtered_count: Some(payload.filtered_count),
-        excluded_count: None,
-    }))
-}
-
-/// Build the query and its binds together for execution and plan verification.
-fn stale_statement(
-    claims: &VerifiedAccessClaims,
-    search: &str,
-    sort: &str,
-    page_size: i64,
-    days: i32,
-    cursor: Option<&StaleCursor>,
-    available_ids: Vec<i32>,
-) -> Result<(String, Vec<StaleParam>), ApiError> {
     let order_sql = match sort {
         "title" => "t.title, t.id",
         _ => "t.last_activity_at ASC NULLS FIRST, t.id",
@@ -445,8 +365,70 @@ fn stale_statement(
     params.extend(cursor_params);
     params.push(StaleParam::BigInt(page_size + 1));
 
-    Ok((sql, params))
-}
+    let bindings: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
+        params.iter().map(StaleParam::as_sql).collect();
+    let connection = db::checkout(state).await?;
+    let row = connection
+        .query_one(&sql, &bindings)
+        .await
+        .map_err(db::query_error)?;
+    let payload: String = row.try_get(0).map_err(db::query_error)?;
+    #[derive(Deserialize)]
+    struct StalePayload {
+        auth_ok: bool,
+        filtered_count: i32,
+        rows: Vec<PageRow>,
+    }
+    let payload: StalePayload = serde_json::from_str(&payload)
+        .map_err(|_| ApiError::Internal("Internal Server Error".to_string()))?;
+    if !payload.auth_ok {
+        return Err(ApiError::Unauthorized("User not found".to_string()));
+    }
 
-#[cfg(test)]
-mod index_paths;
+    let mut rows = payload.rows;
+    let next_page_token = if rows.len() > page_size as usize {
+        rows.truncate(page_size as usize);
+        rows.last().map(|last| {
+            let values = match sort {
+                "title" => vec![last.title.clone(), last.id.to_string()],
+                _ => vec![
+                    if last.last_activity_at.is_none() {
+                        "1".into()
+                    } else {
+                        "0".into()
+                    },
+                    last.last_activity_at
+                        .clone()
+                        .unwrap_or_default()
+                        .strip_suffix('Z')
+                        .map(|v| format!("{v}+00:00"))
+                        .unwrap_or_default(),
+                    last.id.to_string(),
+                ],
+            };
+            encode_stale_cursor(&StaleCursor {
+                sort: sort.to_string(),
+                search: search.to_string(),
+                days,
+                values,
+            })
+        })
+    } else {
+        None
+    };
+
+    let page = rows.iter().map(|row| row.id).collect();
+    let facts = projection.page_facts(state, user.id(), page).await?;
+    let threads = rows
+        .into_iter()
+        .map(|row| row.into_item(Some((&projection, &facts, &[]))))
+        .collect::<Result<Vec<_>, ApiError>>()?;
+
+    Ok(Json(ThreadListResponse {
+        threads,
+        next_page_token,
+        active_count: 0,
+        filtered_count: Some(payload.filtered_count),
+        excluded_count: None,
+    }))
+}

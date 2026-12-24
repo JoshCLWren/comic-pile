@@ -97,7 +97,7 @@ export default function CreatorDetailCollections({
           </p>
           {!seriesGroupsComplete && (
             <p className="mt-1 text-xs" style={{ color: 'var(--theme-text-muted)' }}>
-              Showing the most-rated series first. The real counts may be higher.
+              Partial list: showing the most-rated series first. Counts shown are lower bounds.
             </p>
           )}
           <ul className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -121,7 +121,7 @@ export default function CreatorDetailCollections({
           </p>
           {ratingsPartial && (
             <p className="mt-1 text-xs" style={{ color: 'var(--theme-text-muted)' }}>
-              This list is incomplete because some rated issues are still missing creator info.
+              Partial list: some rated issues are still missing creator metadata.
             </p>
           )}
           {ratedIssues.length > 0 ? (
@@ -143,7 +143,7 @@ export default function CreatorDetailCollections({
           </SectionHeading>
           {upcomingPartial && (
             <p className="mt-1 text-xs" style={{ color: 'var(--theme-text-muted)' }}>
-              Only unread issues already in your ComicPile are shown; some are still missing creator info, so this list is incomplete.
+              Partial list: only unread issues already in your ComicPile are shown, and some are still missing creator metadata.
             </p>
           )}
           {upcomingIssues.length > 0 ? (
@@ -163,7 +163,7 @@ export default function CreatorDetailCollections({
           </SectionHeading>
           {readUnratedPartial && (
             <p className="mt-1 text-xs" style={{ color: 'var(--theme-text-muted)' }}>
-              This list is incomplete because some read issues are still missing creator info.
+              Partial list: some read issues are still missing creator metadata.
             </p>
           )}
           <IssueList rows={readUnratedIssues} cardsByIssue={cardsByIssue} status="read" showRating={false} />
