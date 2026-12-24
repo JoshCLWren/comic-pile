@@ -353,17 +353,3 @@ pub(crate) async fn refresh_blocked_threads(
     let blocked = canonical_blocked_thread_ids(tx, user_id).await?;
     write_blocked_threads(tx, user_id, &blocked).await
 }
-
-/// Refresh the flags and return the eligible Thread ids from the same load.
-///
-/// For writers whose response also needs eligibility. It reads the full
-/// snapshot, because eligibility depends on release dates and the blocked
-/// answer alone does not.
-pub(crate) async fn refresh_blocked_and_eligible(
-    tx: &Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<HashSet<i32>, ApiError> {
-    let validated = option_inputs::load_validated_contained_in_transaction(tx, user).await?;
-    refresh_blocked_from(tx, user.id(), &validated).await?;
-    crate::queue::evaluated_eligible_ids(&validated)
-}
