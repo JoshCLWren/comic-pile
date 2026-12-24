@@ -1012,6 +1012,9 @@ mod tests {
     use axum::http::StatusCode;
     use utoipa::OpenApi;
 
+    #[path = "cover_parity_tests.rs"]
+    mod cover_parity_tests;
+
     fn request(status: Option<&str>, rating: Option<f64>) -> IssueReadRateRequest {
         IssueReadRateRequest {
             status: status.map(str::to_owned),
