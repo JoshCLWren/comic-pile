@@ -286,7 +286,7 @@ export default function ThreadDetailView() {
             View thread information
           </p>
         </header>
-        <div className="text-center text-[var(--theme-text-dim)]">
+        <div className="cover-wall-backing text-center text-[var(--theme-text-dim)]">
           {threadError ? getApiErrorDetail(threadError) : 'Thread not found'}
         </div>
       </div>
@@ -381,7 +381,7 @@ export default function ThreadDetailView() {
         </div>
 
         {deepLinkNotice && (
-          <p role="status" className="text-sm text-[var(--theme-text-muted)]">
+          <p role="status" className="cover-wall-backing text-sm text-[var(--theme-text-muted)]">
             {deepLinkNotice}
           </p>
         )}
