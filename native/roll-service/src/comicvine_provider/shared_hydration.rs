@@ -59,7 +59,7 @@ pub(super) async fn persist(
         Ok(shared) => shared,
         Err(_) => return MetadataHydration::of(Outcome::PersistFailed),
     };
-    // metadata-json-archive-read: merge cached credits against the current archive under its row lock,
+    // Read the row's *current* metadata at write time, under its row lock,
     // and recheck the still-confirmed mapping. A late result for identity A
     // cannot be written after a remap to B, and a concurrent metadata write
     // cannot be clobbered by the snapshot captured before the provider call.
