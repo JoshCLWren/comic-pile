@@ -205,9 +205,11 @@ pub async fn create_release_source(
     let mapping = tx
         .query_opt(
             r#"
-            SELECT ei.external_id, ei.metadata_json
+            SELECT ei.external_id,
+                   cv.name, cv.publisher_name, cv.start_year, cv.issue_count
             FROM thread_external_series_mappings tesm
             JOIN external_identities ei ON ei.id = tesm.external_identity_id
+            LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id
             WHERE tesm.thread_id = $1
               AND tesm.external_identity_id = $2
               AND tesm.status = 'confirmed'
@@ -222,7 +224,6 @@ pub async fn create_release_source(
             unprocessable("Provider volume must be a confirmed mapping for the thread")
         })?;
     let provider_volume_id: String = mapping.get(0);
-    let metadata: Option<serde_json::Value> = mapping.get(1);
 
     let row = tx
         .query_one(
@@ -247,7 +248,7 @@ pub async fn create_release_source(
     tx.commit().await.map_err(db::query_error)?;
 
     let (provider_title, provider_publisher, provider_start_year, provider_issue_count) =
-        provider_fields(metadata.as_ref());
+        provider_fields(mapping.get(1), mapping.get(2), mapping.get(3), mapping.get(4));
     Ok((
         StatusCode::CREATED,
         Json(ReadingListReleaseSource {
@@ -284,11 +285,13 @@ pub async fn update_release_source(
         .query_opt(
             r#"
             SELECT f.id, f.append_list_id, f.thread_id,
-                   f.external_identity_id, ei.external_id, ei.metadata_json,
+                   f.external_identity_id, ei.external_id,
+                   cv.name, cv.publisher_name, cv.start_year, cv.issue_count,
                    f.last_synced_at::text
             FROM thread_release_follows f
             JOIN threads t ON t.id = f.thread_id
             JOIN external_identities ei ON ei.id = f.external_identity_id
+            LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id
             WHERE f.id = $1 AND t.user_id = $2
             FOR UPDATE OF f
             "#,
@@ -329,9 +332,8 @@ pub async fn update_release_source(
     .map_err(db::query_error)?;
     tx.commit().await.map_err(db::query_error)?;
 
-    let metadata: Option<serde_json::Value> = source.get(5);
     let (provider_title, provider_publisher, provider_start_year, provider_issue_count) =
-        provider_fields(metadata.as_ref());
+        provider_fields(source.get(5), source.get(6), source.get(7), source.get(8));
     Ok(Json(ReadingListReleaseSource {
         source_id,
         list_id: source.get(1),
@@ -343,7 +345,7 @@ pub async fn update_release_source(
         provider_start_year,
         provider_issue_count,
         enabled: payload.enabled,
-        last_synced_at: source.get(6),
+        last_synced_at: source.get(9),
     }))
 }
 
