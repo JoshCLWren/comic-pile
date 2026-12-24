@@ -178,7 +178,7 @@ function QueueControlsInner({
           ))}
         </div>
         <div
-          className="flex items-center gap-1"
+          className="flex flex-wrap items-center gap-1"
           role="group"
           aria-label="Filter comics"
           data-testid="queue-browse-filter"

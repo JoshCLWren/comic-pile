@@ -297,6 +297,14 @@ describe('QueueControls', () => {
     expect(baseProps.onBrowseFilterChange).toHaveBeenLastCalledWith('ready')
   })
 
+  it('wraps the browse filters so Ready to read fits on a phone (#7828)', () => {
+    render(<QueueControls {...baseProps} />)
+
+    const group = screen.getByRole('group', { name: 'Filter comics' })
+    expect(group).toHaveClass('flex-wrap')
+    expect(screen.getByRole('button', { name: 'Ready to read' })).toBeInTheDocument()
+  })
+
   it('shows the Removed count in the More menu and opens it in one pick (#7726)', async () => {
     const user = userEvent.setup()
     const onOpenRemoved = vi.fn()

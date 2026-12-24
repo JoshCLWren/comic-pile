@@ -47,6 +47,21 @@ async fn set_created_day(ctx: &Ctx, thread_id: i32, day: i32) {
         .unwrap();
 }
 
+async fn exclude_issue(ctx: &Ctx, issue_id: i32) {
+    ctx.state
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO collection_exclusions (user_id, issue_id, created_at) \
+             VALUES ($1, $2, NOW())",
+            &[&ctx.user_id, &issue_id],
+        )
+        .await
+        .unwrap();
+}
+
 fn titles(body: &Value) -> Vec<String> {
     body["threads"]
         .as_array()
@@ -81,13 +96,20 @@ async fn boundary_states(ctx: &Ctx, ids: &[i32]) -> Vec<String> {
         .collect()
 }
 
-/// Five queued series: two blocked by a live reader prerequisite, three ready.
+/// Six queued series: two blocked by a live reader prerequisite, three ready,
+/// and one active series whose only unread issue is excluded so it has no next
+/// issue and belongs in neither reading-order filter.
 async fn seed_fixture(ctx: &Ctx) -> (Vec<i32>, Vec<i32>) {
     let blocked_alpha = insert_thread(ctx, ctx.user_id, "Blocked Alpha", "active", 1).await;
     let blocked_needle = insert_thread(ctx, ctx.user_id, "Blocked Needle", "active", 2).await;
     let ready_alpha = insert_thread(ctx, ctx.user_id, "Ready Alpha", "active", 3).await;
     let ready_needle = insert_thread(ctx, ctx.user_id, "Ready Needle", "active", 4).await;
     let blocker = insert_thread(ctx, ctx.user_id, "Blocker Base", "active", 5).await;
+    let stranded = insert_thread(ctx, ctx.user_id, "Stranded Series", "active", 6).await;
+    let stranded_issue = insert_issue(ctx, stranded, 1, "unread").await;
+    set_next_unread(ctx, stranded, stranded_issue).await;
+    exclude_issue(ctx, stranded_issue).await;
+    set_created_day(ctx, stranded, 6).await;
 
     let blocker_issue = insert_issue(ctx, blocker, 1, "unread").await;
     set_next_unread(ctx, blocker, blocker_issue).await;
@@ -129,7 +151,7 @@ async fn blocked_rows_show_the_blocked_mark_and_ready_rows_do_not() {
     assert_eq!(status, StatusCode::OK, "{blocked:?}");
     assert_eq!(titles(&blocked), vec!["Blocked Alpha", "Blocked Needle"]);
     assert_eq!(blocked["filtered_count"].as_i64(), Some(2), "{blocked:?}");
-    assert_eq!(blocked["active_count"].as_i64(), Some(5), "{blocked:?}");
+    assert_eq!(blocked["active_count"].as_i64(), Some(6), "{blocked:?}");
     assert_eq!(blocked_ids, ids(&blocked));
     for row in blocked["threads"].as_array().unwrap() {
         assert_eq!(
@@ -151,7 +173,7 @@ async fn blocked_rows_show_the_blocked_mark_and_ready_rows_do_not() {
         vec!["Ready Alpha", "Ready Needle", "Blocker Base"]
     );
     assert_eq!(ready["filtered_count"].as_i64(), Some(3), "{ready:?}");
-    assert_eq!(ready["active_count"].as_i64(), Some(5), "{ready:?}");
+    assert_eq!(ready["active_count"].as_i64(), Some(6), "{ready:?}");
     assert_eq!(ready_ids, ids(&ready));
     for row in ready["threads"].as_array().unwrap() {
         assert_eq!(
@@ -179,6 +201,41 @@ async fn blocked_rows_show_the_blocked_mark_and_ready_rows_do_not() {
         assert!(
             !roll_threads.contains(id),
             "blocked thread {id} must not be eligible to Roll"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn series_without_a_next_issue_is_in_neither_filter() {
+    let ctx = setup("browse-blocked-ready-stranded").await;
+    seed_fixture(&ctx).await;
+
+    let (status, all) = get(&ctx, "/api/v2/threads?browse=all&search=stranded").await;
+    assert_eq!(status, StatusCode::OK, "{all:?}");
+    assert_eq!(titles(&all), vec!["Stranded Series"]);
+    let stranded_ids = ids(&all);
+    assert_eq!(stranded_ids.len(), 1);
+    assert_eq!(
+        boundary_states(&ctx, &stranded_ids).await,
+        vec!["complete"],
+        "the excluded unread issue leaves the series without a next issue"
+    );
+
+    for browse in ["blocked", "ready"] {
+        let (status, body) = get(
+            &ctx,
+            &format!("/api/v2/threads?browse={browse}&search=stranded"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{browse}: {body:?}");
+        assert!(
+            titles(&body).is_empty(),
+            "{browse} must not list a series with no next issue: {body:?}"
+        );
+        assert_eq!(
+            body["filtered_count"].as_i64(),
+            Some(0),
+            "{browse}: {body:?}"
         );
     }
 }

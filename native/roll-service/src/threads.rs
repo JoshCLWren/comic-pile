@@ -1159,12 +1159,19 @@ pub(crate) async fn query_page(
         }
         _ => Vec::new(),
     };
+    // Only the blocked browse filter selects on this set. It excludes series
+    // without a next issue, which belong in neither Blocked nor Ready.
+    let blocked_thread_ids: Vec<i32> = match (browse, projection) {
+        (QueueBrowseFilter::Blocked, Some(projection)) => projection.blocked_thread_ids.clone(),
+        _ => Vec::new(),
+    };
     let owner = page_statement::PageOwner {
         claims,
         expected_epoch,
         preauthenticated,
         candidates,
         upcoming_thread_ids,
+        blocked_thread_ids,
     };
     let (sql, params) =
         page_statement::prepare(owner, search, sort, page_size, cursor, status, browse);
@@ -1597,7 +1604,15 @@ mod tests {
     fn active_queue_rows_ranks_and_totals_share_one_membership_predicate() {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("position", &blocked);
-        let sql = build_threads_sql("active", &order, "", &blocked, QueueBrowseFilter::All, "$8");
+        let sql = build_threads_sql(
+            "active",
+            &order,
+            "",
+            &blocked,
+            QueueBrowseFilter::All,
+            "$8",
+            "$9",
+        );
 
         let ranked = cte_body(&sql, "ranked");
         let page = cte_body(&sql, "page");
@@ -1635,7 +1650,15 @@ mod tests {
         let blocked = blocked_order_expr("$7");
         let order = order_expression("created", &blocked);
         for status in ["completed", "excluded"] {
-            let sql = build_threads_sql(status, &order, "", &blocked, QueueBrowseFilter::All, "$8");
+            let sql = build_threads_sql(
+                status,
+                &order,
+                "",
+                &blocked,
+                QueueBrowseFilter::All,
+                "$8",
+                "$9",
+            );
             let ranked = cte_body(&sql, "ranked");
             let page = cte_body(&sql, "page");
             assert!(

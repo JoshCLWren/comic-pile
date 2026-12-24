@@ -17,8 +17,10 @@ pub enum QueueBrowseFilter {
     /// frontier. The thread-id predicate is supplied by the reading projection
     /// so it shares the canonical Chicago as-of day and exclusion rules.
     Upcoming,
-    /// Queued series that are not eligible to read now, using the same
-    /// evaluated reading-order candidates as the blocked mark and Roll.
+    /// Queued series that have a next issue and are not eligible to read
+    /// now, using the same evaluated reading-order candidates as the blocked
+    /// mark and Roll. A series with no next issue is in neither this filter
+    /// nor [`Self::Ready`].
     Blocked,
     /// Queued series that are eligible to read now.
     Ready,
@@ -75,12 +77,14 @@ impl QueueBrowseFilter {
     /// Row and filtered-count predicate shared by the page statement. The
     /// reading-order tokens select on `candidates_param`, the same evaluated
     /// eligible-thread array that ranks blocked rows, so the filter cannot
-    /// disagree with the blocked mark or Roll.
-    pub(crate) fn page_filter(self, candidates_param: &str) -> String {
+    /// disagree with the blocked mark or Roll. `blocked_param` is the queued
+    /// series that have a next issue and are not candidates, so a series with
+    /// no next issue belongs to neither filter.
+    pub(crate) fn page_filter(self, candidates_param: &str, blocked_param: &str) -> String {
         match self {
             Self::All | Self::Upcoming => return String::new(),
             Self::Blocked => {
-                return format!("AND NOT (t.id = ANY({candidates_param}::int[]))");
+                return format!("AND t.id = ANY({blocked_param}::int[])");
             }
             Self::Ready => return format!("AND t.id = ANY({candidates_param}::int[])"),
             Self::Unmapped | Self::MissingCover => {}
@@ -140,6 +144,7 @@ mod tests {
             "false",
             QueueBrowseFilter::Blocked,
             "$8",
+            "$9",
         );
         let ready = build_threads_sql(
             "active",
@@ -148,12 +153,11 @@ mod tests {
             "false",
             QueueBrowseFilter::Ready,
             "$8",
+            "$9",
         );
         // Rows and the authoritative filtered count share one predicate.
-        assert_eq!(
-            blocked.matches("AND NOT (t.id = ANY($7::int[]))").count(),
-            2
-        );
+        assert_eq!(blocked.matches("AND t.id = ANY($9::int[])").count(), 2);
+        assert!(!blocked.contains("t.id = ANY($7::int[])"));
         assert_eq!(ready.matches("AND t.id = ANY($7::int[])").count(), 2);
         // Reading-order filters are not maintenance defects: no affected rows.
         for sql in [&blocked, &ready] {
@@ -171,7 +175,9 @@ mod tests {
             "false",
             QueueBrowseFilter::All,
             "$8",
+            "$9",
         );
         assert!(!all.contains("t.id = ANY($7::int[])"));
+        assert!(!all.contains("t.id = ANY($9::int[])"));
     }
 }
