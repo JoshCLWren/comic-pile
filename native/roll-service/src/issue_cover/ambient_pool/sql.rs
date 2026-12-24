@@ -9,7 +9,9 @@ use std::sync::LazyLock;
 /// repeats a reference while distinct art remains. The keyset predicate keeps
 /// pagination stable and bounded without per-issue reads.
 pub(super) static COVER_POOL_SQL: LazyLock<String> = LazyLock::new(|| {
-    let cover = crate::issue_cover::cover_sql("ei.metadata_json");
+    // #7877: read the typed column filled at import (#7577). The archive
+    // `metadata_json` is not read here.
+    let cover = crate::issue_cover::typed_cover_sql("cv.cover_image_url");
     format!(
         r#"
 WITH owned AS (
@@ -31,6 +33,7 @@ cover_candidates AS (
   JOIN external_identities ei
     ON ei.id = iem.external_identity_id
    AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+  JOIN comicvine_issues cv ON cv.external_identity_id = ei.id
 ),
 cover_rows AS (
   -- Rank usable art first, then pick one row per issue. An issue whose
@@ -85,6 +88,14 @@ mod tests {
         assert!(
             sql.contains("ei.entity_type = 'issue'"),
             "wrong entity type"
+        );
+        assert!(
+            sql.contains("cv.cover_image_url"),
+            "typed cover column missing"
+        );
+        assert!(
+            !sql.contains("metadata_json"),
+            "archive JSON read in the cover pool"
         );
         let usable = sql
             .find("WHERE image_url IS NOT NULL")
