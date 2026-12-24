@@ -390,7 +390,8 @@ pub async fn list_release_candidates(
             r#"
             SELECT DISTINCT ON (t.id, tesm.external_identity_id)
                    t.id, t.title, tesm.external_identity_id,
-                   ei.external_id, ei.metadata_json
+                   ei.external_id,
+                   cv.name, cv.publisher_name, cv.start_year, cv.issue_count
             FROM custom_cbl_entries e
             JOIN issues i ON i.id = e.issue_id
             JOIN threads t ON t.id = i.thread_id AND t.user_id = $2
@@ -400,6 +401,7 @@ pub async fn list_release_candidates(
               ON ei.id = tesm.external_identity_id
              AND ei.provider = 'comicvine'
              AND ei.entity_type = 'series'
+            LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id
             WHERE e.list_id = $1
               AND NOT EXISTS (
                 SELECT 1 FROM thread_release_follows f
@@ -415,9 +417,8 @@ pub async fn list_release_candidates(
     let candidates = rows
         .iter()
         .map(|row| {
-            let metadata: Option<serde_json::Value> = row.get(4);
             let (provider_title, provider_publisher, provider_start_year, provider_issue_count) =
-                provider_fields(metadata.as_ref());
+                provider_fields(row.get(4), row.get(5), row.get(6), row.get(7));
             ReadingListReleaseCandidate {
                 thread_id: row.get(0),
                 thread_title: row.get(1),
