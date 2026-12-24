@@ -261,10 +261,10 @@ async fn roll_offer_rating_then_retry_does_not_double_step_die() {
     assert_eq!(replay["die_after"], first["die_after"], "{replay}");
 
     let count = rate_event_count(&state, reader.user_id, issue_id).await;
-    eprintln!("DEBUG roll_offer user_id={} issue_id={} rate_event_count={}", reader.user_id, issue_id, count);
     let conn = state.pool.get().await.unwrap();
     let rows = conn.query("SELECT id, type, rating, context FROM events WHERE user_id=$1 ORDER BY id", &[&reader.user_id]).await.unwrap();
-    eprintln!("DEBUG roll_offer all events for user: {:?}", rows);
+    let desc: Vec<String> = rows.iter().map(|r| format!("id={} type={} rating={:?} ctx={:?}", r.get::<_, i32>(0), r.get::<_, String>(1), r.get::<_, Option<f64>>(2), r.get::<_, Option<serde_json::Value>>(3))).collect();
+    eprintln!("DEBUG roll_offer user_id={} issue_id={} rate_event_count={} events={:?}", reader.user_id, issue_id, count, desc);
     assert_eq!(count, 1, "exactly one rate event for roll offer retry");
 }
 
