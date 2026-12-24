@@ -224,31 +224,6 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
     .await
     .expect("seed shared identity with a cyclic reader");
 
-    // One canned provider answer: the fetch reaches persist, where the graph
-    // guard refuses the save.
-    let payload = serde_json::json!({
-        "status_code": 1,
-        "results": {
-            "id": 2021,
-            "name": "Catch Up",
-            "issue_number": "1",
-            "cover_date": "1988-03-01",
-            "store_date": "1988-03-24",
-            "image": {"medium_url": "https://img.example/medium.jpg"},
-            "volume": {"id": 9001, "name": "Hellblazer"},
-            "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
-            "character_credits": [],
-            "team_credits": [],
-            "story_arc_credits": [],
-            "date_last_updated": "2026-11-01 17:33:53"
-        }
-    });
-    fake(&state).push_ok(
-        StatusCode::OK,
-        HeaderMap::new(),
-        Bytes::from(payload.to_string()),
-    );
-
     // Directly persist issue 1 (user 2) like the shared_hydration test does:
     // the graph guard should refuse because user 1's reading graph has a cycle
     // on the shared identity.
