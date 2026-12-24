@@ -288,6 +288,7 @@ pub async fn apply_correction(
     let mut connection = db::checkout(&state).await?;
     let tx = connection.transaction().await.map_err(db::query_error)?;
     owned_issue(&tx, user.id(), issue_id).await?;
+    // metadata-json-archive-read: arbitrary field correction requires raw provider payload
     let provider_value = tx
         .query_opt(
             "SELECT json_typeof(e.metadata_json) = 'object', (e.metadata_json -> $2)::text \
