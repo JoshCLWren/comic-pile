@@ -144,11 +144,11 @@ async fn seed_series_volume(state: &Arc<AppState>, thread_id: i32, volume_id: &s
 async fn seed_mapped_issue(
     state: &Arc<AppState>,
     thread_id: i32,
-    user_id: i32,
     number: &str,
     volume_id: &str,
     position: i32,
 ) -> i32 {
+    let issue_id = seed_issue(state, thread_id, number, position).await;
     let pool = state.pool.get().await.unwrap();
     let identity_id: i32 = pool
         .query_one(
@@ -156,12 +156,14 @@ async fn seed_mapped_issue(
             (provider, entity_type, external_id, metadata_json, created_at, updated_at)
          VALUES ('comicvine', 'issue', $1, json_build_object('volume_id', $2::text), NOW(), NOW())
          RETURNING id",
-            &[&format!("6242-{number}-{user_id}-{thread_id}"), &volume_id],
+            &[
+                &format!("4000-{}", 1_000_000_000_000_i64 + i64::from(issue_id)),
+                &volume_id,
+            ],
         )
         .await
         .unwrap()
         .get(0);
-    let issue_id = seed_issue(state, thread_id, number, position).await;
     pool.execute(
         "INSERT INTO issue_external_identity_mappings
             (issue_id, external_identity_id, status, evidence_json, created_at, updated_at)
@@ -183,7 +185,7 @@ async fn accepted_alias_only_preview_and_create_are_source_preserving_noops() {
     seed_issue(&state, thread_id, "1", 1).await;
     seed_series_volume(&state, thread_id, "1001").await;
     let mapped_thread = seed_thread(&state, user_id, "Mapped series 101").await;
-    seed_mapped_issue(&state, mapped_thread, user_id, "101", "1001", 1).await;
+    seed_mapped_issue(&state, mapped_thread, "101", "1001", 1).await;
 
     let preview = router(state.clone())
         .oneshot(authed(
@@ -247,7 +249,7 @@ async fn mapped_issue_in_unrelated_series_does_not_block_create() {
 
     let alpha_flight = seed_thread(&state, user_id, "Alpha Flight (1983)").await;
     seed_series_volume(&state, alpha_flight, "2001").await;
-    seed_mapped_issue(&state, alpha_flight, user_id, "50", "2001", 1).await;
+    seed_mapped_issue(&state, alpha_flight, "50", "2001", 1).await;
 
     let preview = router(state.clone())
         .oneshot(authed(
@@ -293,9 +295,9 @@ async fn same_comic_alias_is_detected_from_existing_issue_volume_evidence() {
     let (state, token, csrf, user_id, _guard) = setup_user("issue-6242-same-comic").await;
     let thread_id = seed_thread(&state, user_id, "Daredevil (Vol. 1)").await;
     seed_issue(&state, thread_id, "1", 1).await;
-    seed_mapped_issue(&state, thread_id, user_id, "233", "3001", 2).await;
+    seed_mapped_issue(&state, thread_id, "233", "3001", 2).await;
     let other = seed_thread(&state, user_id, "Daredevil (Vol. 1) duplicates").await;
-    seed_mapped_issue(&state, other, user_id, "234", "3001", 1).await;
+    seed_mapped_issue(&state, other, "234", "3001", 1).await;
 
     let preview = router(state.clone())
         .oneshot(authed(
@@ -357,7 +359,7 @@ async fn preview_offers_alias_for_same_comic_mapped_issue_and_requires_acceptanc
     seed_issue(&state, thread_id, "1", 1).await;
     seed_series_volume(&state, thread_id, "1001").await;
     let mapped_thread = seed_thread(&state, user_id, "Mapped series 101").await;
-    let mapped_issue_id = seed_mapped_issue(&state, mapped_thread, user_id, "101", "1001", 1).await;
+    let mapped_issue_id = seed_mapped_issue(&state, mapped_thread, "101", "1001", 1).await;
 
     let preview = router(state.clone())
         .oneshot(authed(
@@ -419,4 +421,72 @@ async fn preview_offers_alias_for_same_comic_mapped_issue_and_requires_acceptanc
     assert_eq!(accepted_body["issues"].as_array().unwrap().len(), 1);
     assert_eq!(accepted_body["issues"][0]["issue_number"], "102");
     assert_eq!(issue_order(&state, thread_id).await, vec!["1", "102"]);
+}
+
+#[tokio::test]
+async fn alias_preview_uses_both_typed_volumes_for_flat_and_nested_provider_keys() {
+    let (state, token, csrf, user, _guard) = setup_user("alias-typed-volume").await;
+    let target = seed_thread(&state, user, "Target").await;
+    let other = seed_thread(&state, user, "Candidate").await;
+    let first = seed_mapped_issue(&state, target, "1", "3001", 1).await;
+    let second = seed_mapped_issue(&state, other, "2", "3001", 1).await;
+
+    // The importer also accepts volume.id. Exercise its real normalization trigger.
+    state.pool.get().await.unwrap().execute(
+        "UPDATE external_identities SET metadata_json = json_build_object('volume', json_build_object('id', 3001))
+         WHERE id=(SELECT external_identity_id FROM issue_external_identity_mappings WHERE issue_id=$1)",
+        &[&second],
+    ).await.unwrap();
+    let preview = || async {
+        let response = router(state.clone())
+            .oneshot(authed(
+                "POST",
+                &format!("/api/v2/threads/{target}/issues/preview"),
+                &token,
+                &csrf,
+                json!({"issue_range":"2"}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 256 * 1024).await.unwrap())
+                .unwrap();
+        body["alias_offers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|offer| offer["existing_issue_id"].clone())
+            .collect::<Vec<_>>()
+    };
+    // Flat and nested archive keys denote the same volume, as on the legacy path.
+    assert_eq!(preview().await, vec![json!(second)]);
+    // Change only typed evidence. The two transitions distinguish a remaining
+    // archive read on either side even though both original payloads still match.
+    let change = "UPDATE comicvine_issues SET volume_comicvine_id=3002 WHERE external_identity_id=(
+        SELECT external_identity_id FROM issue_external_identity_mappings WHERE issue_id=$1)";
+    assert_eq!(
+        state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .execute(change, &[&first])
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(preview().await.is_empty());
+    assert_eq!(
+        state
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .execute(change, &[&second])
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(preview().await, vec![json!(second)]);
 }
