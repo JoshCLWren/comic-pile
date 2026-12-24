@@ -585,7 +585,7 @@ async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
                 "INSERT INTO external_identities \
                  (id, provider, entity_type, external_id, metadata_json, \
                   created_at, updated_at) \
-                 VALUES ($1, 'comicvine', 'series', $4, '{}'::jsonb, NOW(), NOW())",
+                 VALUES ($1, 'comicvine', 'series', $2, '{}'::jsonb, NOW(), NOW())",
                 &[&series_identity_id, &volume_id.to_string()],
             )
             .await
