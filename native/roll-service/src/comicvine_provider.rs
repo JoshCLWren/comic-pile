@@ -186,10 +186,16 @@ pub enum MetadataHydrationOutcome {
 }
 
 /// Outcome plus the provider-requested delay before another explicit Retry.
+///
+/// `refused` marks a persist that a guard refused (for example another
+/// reader's graph cycle). The refusal is correct and final for as long as the
+/// guarding condition holds, so the daily catch-up must not rotate a refused
+/// identity back into the candidate set every night.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct MetadataHydration {
     pub outcome: MetadataHydrationOutcome,
     pub retry_after_seconds: Option<u32>,
+    pub(crate) refused: bool,
 }
 
 impl MetadataHydration {
@@ -197,6 +203,7 @@ impl MetadataHydration {
         Self {
             outcome,
             retry_after_seconds: None,
+            refused: false,
         }
     }
 
@@ -226,7 +233,11 @@ impl From<&ProviderFailure> for MetadataHydration {
             },
             ProviderFailure::Timeout => Self::of(MetadataHydrationOutcome::Timeout),
             ProviderFailure::InvalidResponse => Self::of(MetadataHydrationOutcome::InvalidResponse),
-            ProviderFailure::PersistFailed => Self::of(MetadataHydrationOutcome::PersistFailed),
+            ProviderFailure::PersistFailed => Self {
+                outcome: MetadataHydrationOutcome::PersistFailed,
+                retry_after_seconds: None,
+                refused: false,
+            },
         }
     }
 }
