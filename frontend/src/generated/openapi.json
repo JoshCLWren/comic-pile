@@ -9586,7 +9586,7 @@
             "type": "array"
           },
           "image_url": {
-            "description": "Provider CDN URL copied verbatim; `null` when the issue has no safe cover.",
+            "description": "Provider CDN URL copied verbatim; `null` when metadata has no cover.",
             "type": [
               "string",
               "null"
@@ -9604,7 +9604,7 @@
             "type": "integer"
           },
           "publisher": {
-            "description": "Publisher persisted on the ComicVine volume matching this issue's\nconfirmed typed volume id; `null` when that evidence is unconfirmed,\nmissing or blank.",
+            "description": "Publisher persisted on the ComicVine volume matching this issue's\nconfirmed provider volume id; `null` when that evidence is unconfirmed,\nmissing, malformed or contradictory.",
             "type": [
               "string",
               "null"

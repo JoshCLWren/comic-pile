@@ -39,10 +39,7 @@ pub struct ThreadReleaseFollow {
 struct ConfirmedSeries {
     external_identity_id: i32,
     provider_volume_id: String,
-    provider_title: Option<String>,
-    provider_publisher: Option<String>,
-    provider_start_year: Option<i32>,
-    provider_issue_count: Option<i32>,
+    metadata: Option<serde_json::Value>,
 }
 
 async fn require_owned_thread<C: deadpool_postgres::GenericClient + Sync>(
@@ -68,11 +65,9 @@ async fn confirmed_series<C: deadpool_postgres::GenericClient + Sync>(
 ) -> Result<Vec<ConfirmedSeries>, ApiError> {
     let rows = client
         .query(
-            "SELECT ei.id, ei.external_id, \
-                    cv.name, cv.publisher_name, cv.start_year, cv.issue_count \
+            "SELECT ei.id, ei.external_id, ei.metadata_json \
              FROM thread_external_series_mappings tesm \
              JOIN external_identities ei ON ei.id = tesm.external_identity_id \
-             LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id \
              WHERE tesm.thread_id = $1 AND tesm.status = 'confirmed' \
                AND ei.provider = 'comicvine' AND ei.entity_type = 'series' \
              ORDER BY ei.id",
@@ -85,10 +80,7 @@ async fn confirmed_series<C: deadpool_postgres::GenericClient + Sync>(
         .map(|row| ConfirmedSeries {
             external_identity_id: row.get(0),
             provider_volume_id: row.get(1),
-            provider_title: row.get(2),
-            provider_publisher: row.get(3),
-            provider_start_year: row.get(4),
-            provider_issue_count: row.get(5),
+            metadata: row.get(2),
         })
         .collect())
 }
@@ -100,12 +92,10 @@ async fn read_follow<C: deadpool_postgres::GenericClient + Sync>(
     let series = confirmed_series(client, thread_id).await?;
     let follow = client
         .query_opt(
-            "SELECT f.id, f.external_identity_id, ei.external_id, \
-                    cv.name, cv.publisher_name, cv.start_year, cv.issue_count, \
+            "SELECT f.id, f.external_identity_id, ei.external_id, ei.metadata_json, \
                     f.enabled, f.append_list_id, f.last_synced_at::text \
              FROM thread_release_follows f \
              JOIN external_identities ei ON ei.id = f.external_identity_id \
-             LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id \
              WHERE f.thread_id = $1 ORDER BY f.id LIMIT 1",
             &[&thread_id],
         )
@@ -114,8 +104,8 @@ async fn read_follow<C: deadpool_postgres::GenericClient + Sync>(
     let eligible = series.len() == 1;
     Ok(match follow {
         Some(row) => {
-            let (provider_title, _, _, provider_issue_count) =
-                provider_fields(row.get(3), row.get(4), row.get(5), row.get(6));
+            let metadata: Option<serde_json::Value> = row.get(3);
+            let (provider_title, _, _, provider_issue_count) = provider_fields(metadata.as_ref());
             ThreadReleaseFollow {
                 thread_id,
                 eligible,
@@ -125,22 +115,15 @@ async fn read_follow<C: deadpool_postgres::GenericClient + Sync>(
                 provider_volume_id: Some(row.get(2)),
                 provider_title,
                 provider_issue_count,
-                enabled: row.get(7),
-                append_list_id: row.get(8),
-                last_synced_at: row.get(9),
+                enabled: row.get(4),
+                append_list_id: row.get(5),
+                last_synced_at: row.get(6),
             }
         }
         None => {
             let only = if eligible { series.first() } else { None };
-            let (provider_title, _, _, provider_issue_count) = match only {
-                Some(s) => provider_fields(
-                    s.provider_title.as_deref(),
-                    s.provider_publisher.as_deref(),
-                    s.provider_start_year,
-                    s.provider_issue_count,
-                ),
-                None => (None, None, None, None),
-            };
+            let (provider_title, _, _, provider_issue_count) =
+                provider_fields(only.and_then(|s| s.metadata.as_ref()));
             ThreadReleaseFollow {
                 thread_id,
                 eligible,
