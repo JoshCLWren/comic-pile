@@ -162,7 +162,7 @@ async fn fixture(timeout_ms: u64) -> Fixture {
     drop(conn);
 
     let proxy = FaultProxy::start(authority(&url)).await;
-    let proxied = state(&redirect(&url, &proxy.address.to_string()), 1, timeout_ms);
+    let proxied = state(&redirect(&url, &proxy.address.to_string()), 2, timeout_ms);
     Fixture {
         direct,
         proxied,
@@ -332,7 +332,7 @@ async fn failed_before_commit_then_same_key_retry_commits_once() {
         .await;
     assert_eq!(status, StatusCode::OK, "{offer}");
     let issue_id = offer["issue_id"].as_i64().expect("offered issue") as i32;
-    let body = rating_body(key, 7.0);
+    let body = rating_body(key, 4.5);
 
     fixture
         .proxy
@@ -360,7 +360,7 @@ async fn failed_before_commit_then_same_key_retry_commits_once() {
         .await;
     assert_eq!(status, StatusCode::OK, "{receipt}");
     assert_eq!(receipt["replayed"], false);
-    assert_eq!(receipt["final_rating"], 7.0);
+    assert_eq!(receipt["final_rating"], 4.5);
     assert!(receipt["die_after"].is_number());
     assert_eq!(fixture.db_counts(key).await, (1, 1, 1));
 
@@ -374,7 +374,7 @@ async fn failed_before_commit_then_same_key_retry_commits_once() {
     assert_eq!(saved.len(), 1);
     let saved_receipt: Value =
         serde_json::from_str(saved[0]["receipt"].as_str().expect("stored receipt")).unwrap();
-    assert_eq!(saved_receipt["final_rating"], 7.0);
+    assert_eq!(saved_receipt["final_rating"], 4.5);
     assert_eq!(saved_receipt["die_after"], receipt["die_after"]);
     // The consumed roll offer is retired by the single completion event.
     let pending = fixture
@@ -409,7 +409,7 @@ async fn response_lost_after_commit_replays_receipt_without_double_step() {
         .await;
     assert_eq!(status, StatusCode::OK, "{offer}");
     let issue_id = offer["issue_id"].as_i64().expect("offered issue") as i32;
-    let body = rating_body(key, 9.0);
+    let body = rating_body(key, 5.0);
 
     fixture.proxy.arm(Fault::LoseCommitResponse);
     let before = fixture.proxy.triggered_count();
