@@ -130,6 +130,17 @@ pub struct ThreadProgress {
     pub last_rating: Option<f64>,
 }
 
+/// The reader's Roll last-read record, carried by a rating/read response (#7512).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
+pub struct RollLastRead {
+    pub issue_id: i32,
+    pub issue_number: String,
+    pub thread_id: i32,
+    pub thread_title: String,
+    pub read_at: Option<String>,
+    pub cover_url: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 pub struct IssueReadRateResponse {
     pub issue: IssueCard,
@@ -140,6 +151,27 @@ pub struct IssueReadRateResponse {
     pub final_rating: Option<f64>,
     /// Die after this rating, when source is "roll_offer". Null for "direct" source.
     pub die_after: Option<i32>,
+    /// Current logical die and last roll after this write, as the GET returns it (#7512).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub die_state: Option<crate::roll_resources::RollDieStateResponse>,
+    /// Reader's Roll pool version after this write, when the write committed alone (#7512).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool_version: Option<i64>,
+    /// The issue this write read, in Roll last-read shape. Present when the issue is read (#7512).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_read: Option<RollLastRead>,
+}
+
+/// Fill the last-read projection from the updated issue card.
+pub(crate) fn attach_last_read(response: &mut IssueReadRateResponse) {
+    response.last_read = response.issue.read_at.as_ref().map(|read_at| RollLastRead {
+        issue_id: response.issue.issue_id,
+        issue_number: response.issue.issue_number.clone(),
+        thread_id: response.issue.thread_id,
+        thread_title: response.issue.thread_title.clone(),
+        read_at: Some(read_at.clone()),
+        cover_url: response.issue.cover_image_url.clone(),
+    });
 }
 
 fn invalid(message: &'static str) -> ApiError {
@@ -899,6 +931,9 @@ pub(crate) async fn persist(
         replayed: false,
         final_rating,
         die_after,
+        die_state: None,
+        pool_version: None,
+        last_read: None,
     };
     let mut saved = context;
     saved["issue_command_receipt"] = serde_json::to_value(&result).map_err(|e| {
@@ -949,7 +984,10 @@ pub(crate) async fn persist(
         IssueCardsRequest,
         IssueCardsResponse,
         IssueCard,
-        ThreadProgress
+        ThreadProgress,
+        RollLastRead,
+        crate::roll_resources::RollDieStateResponse,
+        crate::roll_resources::RollLastRoll
     )),
     modifiers(&IssueSecurityAddon)
 )]

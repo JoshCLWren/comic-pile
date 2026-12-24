@@ -71,6 +71,22 @@ pub async fn roll_pool_version(
     row.try_get(0).map_err(db::query_error)
 }
 
+/// Pool version visible inside a transaction before it commits.
+pub async fn roll_pool_version_in_transaction(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: i32,
+) -> Result<i64, ApiError> {
+    let row = tx
+        .query_one(
+            "SELECT COALESCE((SELECT version FROM roll_pool_versions WHERE user_id = $1), 0) \
+             + COALESCE((SELECT version FROM roll_pool_catalog_version), 0)",
+            &[&user_id],
+        )
+        .await
+        .map_err(db::query_error)?;
+    row.try_get(0).map_err(db::query_error)
+}
+
 /// The deploy the response came from. A new deploy can change the answer for
 /// the same data, so it is part of the validator.
 fn build_id() -> &'static str {

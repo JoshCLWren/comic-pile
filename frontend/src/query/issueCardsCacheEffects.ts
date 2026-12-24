@@ -1,8 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { Thread } from '../types'
 import type { IssueCard, IssueReadRateResponse } from '../services/issueCardsApi'
+import type { EligibleIssueIdsResponse } from '../services/rollResourcesApi'
+import { adaptNativeV2Rate } from '../services/adaptNativeV2Rate'
 import { queryKeys } from './queryKeys'
 import { invalidateAfterReaderProgress } from './readingProgressCacheEffects'
+import { hydrateRollDieState } from './rollCacheEffects'
 
 /**
  * Issue-card cache effects (#6897/#7422). Kept beside queryKeys.ts /
@@ -34,6 +37,41 @@ function replaceCachedCard(client: QueryClient, updated: IssueCard): void {
   }
 }
 
+/** Replace one card in every cached Roll card batch that already holds it. */
+function replaceRollCachedCard(client: QueryClient, updated: IssueCard): void {
+  for (const [key, value] of client.getQueriesData<{ items: IssueCard[] }>({ queryKey: queryKeys.roll.issueCardsAll() })) {
+    if (!value || !Array.isArray(value.items)) continue
+    const index = value.items.findIndex((card) => card.issue_id === updated.issue_id)
+    if (index === -1) continue
+    const items = value.items.slice()
+    items[index] = updated
+    client.setQueryData(key, { ...value, items })
+  }
+}
+
+/**
+ * Write the updated issue card from a mutation response into every cached card
+ * projection that already holds it (#7512). In-flight reads for those lists
+ * are cancelled first so they cannot overwrite the committed card.
+ */
+export async function hydrateIssueCards(client: QueryClient, updated: IssueCard): Promise<void> {
+  await client.cancelQueries({
+    predicate: (query) => {
+      const [scope, kind, ids] = query.queryKey
+      if (!Array.isArray(ids)) return false
+      if (scope === queryKeys.issueCards.all[0] && kind === 'list') {
+        return ids.includes(updated.issue_id)
+      }
+      if (scope === queryKeys.roll.all[0] && kind === 'issue-cards') {
+        return ids.includes(updated.issue_id)
+      }
+      return false
+    },
+  })
+  replaceCachedCard(client, updated)
+  replaceRollCachedCard(client, updated)
+}
+
 /**
  * Reconcile every cache a direct issue read/rate touches (#4444).
  * The confirmed card replaces the stale card in place, so duplicated
@@ -51,7 +89,20 @@ export async function applyIssueCardMutation(
   client: QueryClient,
   response: IssueReadRateResponse,
 ): Promise<void> {
-  replaceCachedCard(client, response.issue)
+  const adapted = adaptNativeV2Rate(response)
+  const dieState = response.die_state ?? null
+  const lastRead = response.last_read ? adapted : null
+  await hydrateIssueCards(client, response.issue)
+  if (dieState) await hydrateRollDieState(client, dieState)
+  if (lastRead) {
+    await client.cancelQueries({ queryKey: queryKeys.roll.lastRead(), exact: true })
+    client.setQueryData(queryKeys.roll.lastRead(), adapted)
+  }
+  const cachedPool = client.getQueryData<EligibleIssueIdsResponse>(
+    queryKeys.roll.eligibleIssueIdsAll(),
+  )
+  const poolIsCurrent = response.pool_version != null
+    && cachedPool?.pool_version === response.pool_version
   const progress = response.thread
   const mergeProgress = (cached: Thread | undefined): Thread | undefined => {
     if (!cached) return undefined
@@ -74,7 +125,15 @@ export async function applyIssueCardMutation(
     client.setQueryData<Thread>(queryKeys.thread.summary(progress.thread_id), mergeProgress(cachedSummary))
   }
   await Promise.all([
-    invalidateAfterReaderProgress(client, { resetQueuePages: response.rating_event_created }),
+    invalidateAfterReaderProgress(client, {
+      resetQueuePages: response.rating_event_created,
+      hydrated: {
+        issueCards: true,
+        dieState: dieState != null,
+        lastRead: lastRead != null,
+        eligibleIssueIds: poolIsCurrent,
+      },
+    }),
     // CBL adoption previews render the read label,
     // progress and Next Up from their own parent queries, which none of the
     // reader-progress prefixes above cover. Refresh them so a direct read on

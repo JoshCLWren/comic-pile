@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { DieStateResponse } from '../services/rollResourcesApi'
+import type { DieStateResponse, EligibleIssueIdsResponse } from '../services/rollResourcesApi'
 import { DICE_LADDER } from '../components/diceLadder'
 import { queryKeys } from './queryKeys'
 
@@ -8,6 +8,73 @@ import { queryKeys } from './queryKeys'
  * cacheEffects.ts so Roll changes edit only this file; behaviour, keys and
  * invalidation scope are unchanged.
  */
+
+/**
+ * Seed the cached die-state from a mutation response that carries the full
+ * projection (#7512). Cancel an in-flight read first so it cannot overwrite
+ * the committed state with a pre-write answer.
+ */
+export async function hydrateRollDieState(
+  client: QueryClient,
+  dieState: DieStateResponse,
+): Promise<void> {
+  await client.cancelQueries({ queryKey: queryKeys.roll.dieState(), exact: true })
+  client.setQueryData(queryKeys.roll.dieState(), dieState)
+}
+
+/** The resources a rating/read response may carry to avoid follow-up GETs (#7512). */
+export type RollScopedMutationHydration = {
+  die_state?: DieStateResponse | null
+  pool_version?: number | null
+  issue?: { issue_id: number } | null
+  last_read?: unknown | null
+}
+
+/**
+ * Refresh only the scoped Roll resources a rating/read response did not carry.
+ *
+ * A complete response seeds die-state, the updated issue card and last-read
+ * through the cache effects, so this only refreshes what is still missing and
+ * falls back to the existing invalidation for partial responses. When the
+ * response names the same pool version as the cached eligible pool, that pool
+ * is still current and no eligible GET runs.
+ */
+export async function refreshRollScopedResourcesAfterMutation(
+  client: QueryClient,
+  result: RollScopedMutationHydration,
+): Promise<void> {
+  const hasDieState = result.die_state != null
+  const hasIssue = result.issue != null
+  const hasLastRead = result.last_read != null
+  const cachedPool = client.getQueryData<EligibleIssueIdsResponse>(
+    queryKeys.roll.eligibleIssueIdsAll(),
+  )
+  const poolIsCurrent = result.pool_version != null
+    && cachedPool?.pool_version === result.pool_version
+
+  const tasks: Promise<unknown>[] = []
+  if (!hasDieState) {
+    tasks.push(client.invalidateQueries(
+      { queryKey: queryKeys.roll.dieState(), exact: true },
+      { throwOnError: true },
+    ))
+  }
+  if (poolIsCurrent) {
+    await client.cancelQueries({ queryKey: queryKeys.roll.eligibleIssueIdsAll() })
+  } else {
+    tasks.push(client.invalidateQueries(
+      { queryKey: queryKeys.roll.eligibleIssueIdsAll() },
+      { throwOnError: true },
+    ))
+  }
+  if (!hasLastRead) {
+    tasks.push(client.invalidateQueries({ queryKey: queryKeys.roll.lastRead(), exact: true }))
+  }
+  if (!hasIssue) {
+    tasks.push(client.invalidateQueries({ queryKey: queryKeys.roll.issueCardsAll() }))
+  }
+  await Promise.all(tasks)
+}
 
 /**
  * Publish the committed logical die a successful Roll write returned.

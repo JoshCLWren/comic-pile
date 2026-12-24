@@ -8,8 +8,8 @@ import type { RatePayload, RateResponsePayload } from '../types'
 import {
   isAuthenticationMutationFailure,
   recoverProtectedRollMutation,
-  refetchRollScopedResources,
 } from './rollMutationReconciliation'
+import { refreshRollScopedResourcesAfterMutation } from '../query/rollCacheEffects'
 import { addRollSnooze } from '../services/api-roll'
 import { useLikedPreference } from './useLikedThreshold'
 import { preferencesApi } from '../services/api-preferences'
@@ -109,7 +109,9 @@ export function useRate(deps: RateDeps = {}) {
       }
 
       try {
-        await refetchRollScopedResources(client)
+        // #7512: the response already seeded die-state, the updated card and
+        // last-read; refresh only the resources it did not carry.
+        await refreshRollScopedResourcesAfterMutation(client, result)
         return { rate: result, refreshed: true }
       } catch (reconciliationError: unknown) {
         console.error(
