@@ -9,7 +9,7 @@
 -- `source` becomes `event_source`, because `source` alone is too generic.
 -- docs/event-context-key-inventory.md lists every context key read.
 --
--- Each statement is re-runnable.
+-- Each statement is re-runnable. COMMENT ON replaces the comment in place.
 ALTER TABLE public.events
     ADD COLUMN IF NOT EXISTS dice_command_key text,
     ADD COLUMN IF NOT EXISTS issue_command_key text,
@@ -50,3 +50,9 @@ CREATE INDEX IF NOT EXISTS ix_events_undone_by_snapshot_id
 CREATE INDEX IF NOT EXISTS ix_events_undo_of_issue_read_operation
     ON public.events USING btree (undo_of_issue_read_operation)
     WHERE undo_of_issue_read_operation IS NOT NULL;
+
+-- undone_by_snapshot_id keeps the id of the undo snapshot that removed the
+-- event. Undo deletes that snapshot right after it applies, and expired
+-- snapshots are purged, so a foreign key would clear the marker (SET NULL) or
+-- block the delete. #7602 owns the decision on this column.
+COMMENT ON COLUMN public.events.undone_by_snapshot_id IS 'legacy: #7602';
