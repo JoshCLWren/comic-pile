@@ -529,6 +529,17 @@ async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
     let epoch = i64::MAX;
 
     client
+        .execute(
+            "TRUNCATE users, threads, issues, external_identities, \
+             issue_external_identity_mappings, comicvine_issues, \
+             comicvine_volumes, comicvine_issue_entities, comicvine_entities \
+             CASCADE",
+            &[],
+        )
+        .await
+        .expect("truncate parity tables");
+
+    client
         .execute("INSERT INTO users (id, username) VALUES (1, $1)", &[&username])
         .await
         .expect("seed parity reader");
