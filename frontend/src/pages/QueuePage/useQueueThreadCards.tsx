@@ -70,8 +70,13 @@ export function useQueueThreadCards({
   const blockedIssueIds = useMemo(
     () =>
       activeThreads.flatMap((thread) => {
-        const recoveryIssue = boundaryRecoveryIssue(boundaryData?.threads[thread.id])
-        return recoveryIssue ? [recoveryIssue.issue_id] : []
+        const boundary = boundaryData?.threads[thread.id]
+        const recoveryIssue = boundaryRecoveryIssue(boundary)
+        if (boundary?.state !== 'blocked') return []
+        return [
+          ...(recoveryIssue ? [recoveryIssue.issue_id] : []),
+          ...boundary.blockers.flatMap((blocker) => blocker.waiting_on?.map((issue) => issue.issue_id) ?? []),
+        ]
       }),
     [activeThreads, boundaryData],
   )
@@ -125,6 +130,7 @@ export function useQueueThreadCards({
           blockingDependencies={blockingDependencies}
           readingBoundary={readingBoundary}
           boundaryPending={boundaryPending}
+          boundaryCardsByIssue={blockedCardsByIssue}
           isDragOver={isDragOver}
           snoozeLabel={snoozeLabel}
           snoozeDisabled={snoozeDisabled}
