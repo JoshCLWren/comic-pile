@@ -16,6 +16,8 @@ use tower::ServiceExt;
 mod effective_tags;
 #[path = "fixtures/affinity/feature_groups.rs"]
 mod feature_groups;
+#[path = "fixtures/affinity/identity_support.rs"]
+mod identity_support;
 #[path = "fixtures/affinity/semantic_provider_metadata.rs"]
 mod semantic_provider_metadata;
 #[path = "fixtures/affinity/tag_backtest.rs"]
@@ -24,6 +26,8 @@ mod tag_backtest;
 mod tag_policy;
 #[path = "fixtures/affinity/wolverine_65.rs"]
 mod wolverine_65;
+
+pub(crate) use identity_support::metadata_identity;
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -88,26 +92,6 @@ async fn issue(conn: &Conn, thread_id: i32, number: &str, position: i32, status:
     .await
     .unwrap()
     .get(0)
-}
-
-async fn metadata_identity(conn: &Conn, issue_id: i32, external_id: &str, metadata: Value) -> i32 {
-    let identity: i32 = conn
-        .query_one(
-            "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, \
-             created_at, updated_at) VALUES ('comicvine', 'issue', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &metadata],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, \
-         created_at, updated_at, evidence_json) VALUES ($1, $2, 'confirmed', NOW(), NOW(), '{}'::json)",
-        &[&issue_id, &identity],
-    )
-    .await
-    .unwrap();
-    identity
 }
 
 async fn credit_identity(conn: &Conn, issue_id: i32, external_id: &str, credits: Value) -> i32 {
