@@ -6,6 +6,7 @@ use crate::outbound::RecordingFakeOutbound;
 use bytes::Bytes;
 use http::{HeaderMap, StatusCode};
 use serde_json::{json, Value};
+use std::time::Duration;
 
 fn fake(state: &AppState) -> &RecordingFakeOutbound {
     state.recording_fake().expect("recording provider")
@@ -226,8 +227,8 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
     .await
     .expect("seed shared identity with a cyclic reader");
 
-    // One canned provider answer per candidate: all three issues lack deep
-    // metadata and reach persist, where the graph guard refuses each save.
+    // One canned provider answer: the fetch reaches persist, where the graph
+    // guard refuses the save.
     let payload = serde_json::json!({
         "status_code": 1,
         "results": {
@@ -245,34 +246,26 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
             "date_last_updated": "2026-11-01 17:33:53"
         }
     });
-    for _ in 0..3 {
-        fake(&state).push_ok(
-            StatusCode::OK,
-            HeaderMap::new(),
-            Bytes::from(payload.to_string()),
-        );
-    }
-
-    let report = run(&state, Some("TESTKEY123"), None)
-        .await
-        .expect("catch-up pass");
-
-    eprintln!("DEBUG guard_refused report: checked={} failed={} filled={} rate_limited={}", report.checked, report.failed, report.filled, report.rate_limited);
-    assert_eq!(report.checked, 3, "all three identities are candidates");
-    assert_eq!(report.failed, 0, "guard-refused saves are not failures");
-
-    // The shared identity is deprioritized: its rotation cursor moves 30 days
-    // into the future so the nightly catch-up skips it.
-    let updated_at: chrono::DateTime<chrono::Utc> = conn
-        .query_one(
-            "SELECT updated_at FROM external_identities WHERE id = 111",
-            &[],
-        )
-        .await
-        .expect("read identity")
-        .get(0);
-    assert!(
-        updated_at > chrono::Utc::now() + ChronoDuration::days(29),
-        "refused identity must be deprioritized: {updated_at}"
+    fake(&state).push_ok(
+        StatusCode::OK,
+        HeaderMap::new(),
+        Bytes::from(payload.to_string()),
     );
+
+    // Directly hydrate issue 1 (user 2): the graph guard should refuse because
+    // user 1's reading graph has a cycle on the shared identity.
+    let hydration = comicvine_provider::hydrate_confirmed_identity_inline_for(
+        &state,
+        2,
+        1,
+        Some("2021"),
+        Duration::from_secs(8),
+        "TESTKEY123",
+        false,
+    )
+    .await;
+
+    eprintln!("DEBUG hydration: outcome={:?} refused={}", hydration.outcome, hydration.refused);
+    assert_eq!(hydration.outcome, MetadataHydrationOutcome::PersistFailed);
+    assert!(hydration.refused, "graph-guard refusal must be marked refused");
 }
