@@ -81,28 +81,37 @@ impl QueueBrowseFilter {
     /// series that have a next issue and are not candidates, so a series with
     /// no next issue belongs to neither filter.
     pub(crate) fn page_filter(self, candidates_param: &str, blocked_param: &str) -> String {
-        match self {
-            Self::All | Self::Upcoming => return String::new(),
-            Self::Blocked => {
-                return format!("AND t.id = ANY({blocked_param}::int[])");
-            }
-            Self::Ready => return format!("AND t.id = ANY({candidates_param}::int[])"),
-            Self::Unmapped | Self::MissingCover => {}
-        }
-        let predicate = match self {
-            Self::Unmapped => "NOT confirmed.has_confirmed_identity",
-            Self::MissingCover => "confirmed.cover_url IS NULL",
-            Self::All | Self::Upcoming | Self::Blocked | Self::Ready => unreachable!(),
+        let blocked = if self == Self::Blocked {
+            format!("AND t.id = ANY({blocked_param}::int[])")
+        } else {
+            // Every other query still binds the parameter as a no-op so the
+            // shared statement always has a consumer for the placeholder.
+            format!(
+                "AND (cardinality({blocked_param}::int[]) = 0 \
+                 OR t.id = ANY({blocked_param}::int[]))"
+            )
         };
-        format!(
-            "AND EXISTS ( \
-                 SELECT 1 FROM issues i \
-                 LEFT JOIN LATERAL ({}) confirmed ON true \
-                 WHERE i.thread_id = t.id \
-                   AND i.merged_into_issue_id IS NULL \
-                   AND {predicate})",
-            super::sql::confirmed_issue_lateral("i")
-        )
+        match self {
+            Self::All | Self::Upcoming => blocked,
+            Self::Ready => format!("{blocked} AND t.id = ANY({candidates_param}::int[])"),
+            Self::Unmapped | Self::MissingCover => {
+                let predicate = match self {
+                    Self::Unmapped => "NOT confirmed.has_confirmed_identity",
+                    Self::MissingCover => "confirmed.cover_url IS NULL",
+                    Self::All | Self::Upcoming | Self::Blocked | Self::Ready => unreachable!(),
+                };
+                format!(
+                    "{blocked} AND EXISTS ( \
+                     SELECT 1 FROM issues i \
+                     LEFT JOIN LATERAL ({}) confirmed ON true \
+                     WHERE i.thread_id = t.id \
+                       AND i.merged_into_issue_id IS NULL \
+                       AND {predicate})",
+                    super::sql::confirmed_issue_lateral("i")
+                )
+            }
+            Self::Blocked => blocked,
+        }
     }
 }
 
@@ -157,8 +166,15 @@ mod tests {
         );
         // Rows and the authoritative filtered count share one predicate.
         assert_eq!(blocked.matches("AND t.id = ANY($9::int[])").count(), 2);
+        assert!(!blocked.contains("cardinality($9::int[])"));
         assert!(!blocked.contains("t.id = ANY($7::int[])"));
         assert_eq!(ready.matches("AND t.id = ANY($7::int[])").count(), 2);
+        assert_eq!(
+            ready
+                .matches("AND (cardinality($9::int[]) = 0 OR t.id = ANY($9::int[]))")
+                .count(),
+            2
+        );
         // Reading-order filters are not maintenance defects: no affected rows.
         for sql in [&blocked, &ready] {
             assert!(sql.contains("WHERE FALSE AND mi.issue_rank <= 50"));
@@ -178,6 +194,11 @@ mod tests {
             "$9",
         );
         assert!(!all.contains("t.id = ANY($7::int[])"));
-        assert!(!all.contains("t.id = ANY($9::int[])"));
+        // The blocked set is still consumed as a no-op in every other query.
+        assert_eq!(
+            all.matches("AND (cardinality($9::int[]) = 0 OR t.id = ANY($9::int[]))")
+                .count(),
+            2
+        );
     }
 }

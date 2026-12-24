@@ -31,6 +31,8 @@ pub(super) fn prepare(
     let (cursor_sql, cursor_bindings) = cursor_clause(sort, cursor);
     // The upcoming and blocked thread ids are appended after the cursor
     // bindings, so the existing cursor placeholders keep their positions.
+    // Every statement binds both arrays; filters that do not use a set apply
+    // the empty array as a no-op.
     let upcoming_param = format!("${}", 8 + cursor_bindings.len());
     let blocked_param = format!("${}", 9 + cursor_bindings.len());
     let sql = build_threads_sql(

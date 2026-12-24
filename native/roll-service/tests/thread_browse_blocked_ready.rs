@@ -292,8 +292,13 @@ async fn blocked_and_ready_combine_with_search_sort_and_paging() {
                 .as_deref()
                 .map(|value| format!("&page_token={value}"))
                 .unwrap_or_default();
+            let search_param = if search.is_empty() {
+                String::new()
+            } else {
+                format!("&search={search}")
+            };
             let path = format!(
-                "/api/v2/threads?browse={browse}&search={search}&sort={sort}&page_size=1{cursor}"
+                "/api/v2/threads?browse={browse}{search_param}&sort={sort}&page_size=1{cursor}"
             );
             let (status, body) = get(&ctx, &path).await;
             assert_eq!(status, StatusCode::OK, "{sort}/{browse}: {body:?}");
