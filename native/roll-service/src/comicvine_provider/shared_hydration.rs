@@ -136,12 +136,21 @@ pub(super) async fn persist(
             return MetadataHydration::of(Outcome::PersistFailed);
         }
     };
-    if shared.validate(&tx, before).await.is_err() {
+    if let Err(error) = shared.validate(&tx, before).await {
         log_provider_failure(
             "inline_identity_graph_guard",
             ProviderFailure::PersistFailed,
         );
-        return MetadataHydration::of(Outcome::PersistFailed);
+        tracing::warn!(
+            comicvine_id = %external_id,
+            error_kind = crate::error_kind(&error),
+            "inline identity graph guard refused the persist"
+        );
+        return MetadataHydration {
+            outcome: Outcome::PersistFailed,
+            retry_after_seconds: None,
+            refused: true,
+        };
     }
     if let Err(err) = tx.commit().await {
         log_provider_failure("inline_identity_persist", ProviderFailure::PersistFailed);
