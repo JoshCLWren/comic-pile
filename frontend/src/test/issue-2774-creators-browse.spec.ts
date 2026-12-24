@@ -342,7 +342,7 @@ test.describe('Issue #2774: creators browse page', () => {
     }))
 
     await page.goto('/creators', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByText(/This list is incomplete because some rated issues are still missing creator info/)).toBeVisible({
+    await expect(page.getByText(/Partial list: some rated issues are still missing creator metadata/)).toBeVisible({
       timeout: 20000,
     })
   })
