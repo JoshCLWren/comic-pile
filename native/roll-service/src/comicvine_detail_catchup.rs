@@ -100,8 +100,20 @@ pub(crate) async fn run(
             }
             MetadataHydrationOutcome::ProviderNotConfigured => break,
             _ => {
-                report.failed += 1;
-                touch_considered(state, identity_id).await;
+                if hydration.outcome == MetadataHydrationOutcome::PersistFailed && hydration.refused {
+                    // A guard-refused save is correct and final for as long as
+                    // the guarding condition holds. Deprioritize the identity in
+                    // the candidate rotation instead of touching it back for a
+                    // nightly retry, and do not count it as a failure.
+                    let _ = db::checkout(state).await.and_then(|conn| conn.execute(
+                        "UPDATE external_identities SET updated_at = now() + interval '30 days'
+                         WHERE id = $1",
+                        &[&identity_id],
+                    )).await;
+                } else {
+                    report.failed += 1;
+                    touch_considered(state, identity_id).await;
+                }
             }
         }
     }
