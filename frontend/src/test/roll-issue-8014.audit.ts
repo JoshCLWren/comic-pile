@@ -195,15 +195,24 @@ for (const source of ['first', 'generic'] as const) {
 }
 
 test('#8014 Roll stays readable and usable over near-white and near-black covers', async ({ page }) => {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme })
+  // Both palettes in both modes: the wash and the text backing are theme
+  // colours, so a look the audit never paints could hide unreadable text.
+  const looks = (['light', 'dark'] as const).flatMap(mode =>
+    (['night-shift', 'newsprint'] as const).map(palette => ({ mode, palette })))
+  for (const look of looks) {
+    await page.emulateMedia({ colorScheme: look.mode })
+    await page.addInitScript(
+      value => localStorage.setItem('comic-pile-appearance:v1', value),
+      JSON.stringify({ version: 1, ...look }),
+    )
     await open(page)
-    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', colorScheme)
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-mode', look.mode)
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-palette', look.palette)
     await expect(page.getByTestId('creator-showcase-meta')).toContainText('First Creator')
-    await expectOneWall(page, 'first', colorScheme)
+    await expectOneWall(page, 'first', `${look.palette} ${look.mode}`)
     const lines = await measureTextContrast(page, 'main')
     expect(lines.map(line => line.text)).toEqual(expect.arrayContaining(['Candidates', 'Browse the pool']))
-    expect(hardToRead(lines), `${colorScheme}: text on the wall`).toEqual([])
+    expect(hardToRead(lines), `${look.palette} ${look.mode}: text on the wall`).toEqual([])
   }
 
   const wall = page.getByTestId('app-cover-wall')
@@ -215,6 +224,12 @@ test('#8014 Roll stays readable and usable over near-white and near-black covers
   await expect(page.getByTestId('roll-candidates-dialog')).toBeHidden()
   await page.getByTestId('main-die-3d').focus()
   await expect(page.getByTestId('main-die-3d')).toBeFocused()
+
+  // A reload paints the same one wall with its credit, never the pool under
+  // a creator's name or a second wall while the creator decodes.
+  await page.reload()
+  await expect(page.getByTestId('creator-showcase-meta')).toContainText('First Creator')
+  await expectOneWall(page, 'first', 'after reload')
 
   await page.setViewportSize({ width: 320, height: 844 })
   // A stage this narrow has no room for the creator's credit, so the reader's own covers return.
