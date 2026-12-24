@@ -133,7 +133,7 @@ async fn showcase_duplicate_identity_mapping_counts_one_canonical_issue() {
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, \
              metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'issue', 'cv-duplicate', $1, NOW(), NOW()) RETURNING id",
+             VALUES ('comicvine', 'issue', '920001', $1, NOW(), NOW()) RETURNING id",
             &[&json!({
                 "creator_credits": json!([writer(100, "Dup Writer")]),
                 "cover_image_url": "https://img/dup-canonical.jpg",
