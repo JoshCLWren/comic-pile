@@ -1524,6 +1524,7 @@ mod tests {
                 MetadataHydration {
                     outcome: MetadataHydrationOutcome::RateLimited,
                     retry_after_seconds: Some(120),
+                    refused: false,
                 },
             ),
             (
