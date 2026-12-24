@@ -273,11 +273,26 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
         Bytes::from(payload.to_string()),
     );
 
+    // Sanity-check what hydrate_confirmed_identity_inline_for returns directly.
+    let direct = comicvine_provider::hydrate_confirmed_identity_inline_for(
+        &state,
+        2,
+        1,
+        Some("2021"),
+        StdDuration::from_secs(8),
+        "TESTKEY123",
+        false,
+    )
+    .await;
+    eprintln!("DEBUG direct hydrate: outcome={:?} refused={}", direct.outcome, direct.refused);
+
     // Now go through the full catch-up path: run() must not count the
     // guard-refused save as a failure and must deprioritize the identity.
     let report = run(&state, Some("TESTKEY123"), None)
         .await
         .expect("catch-up pass");
+
+    eprintln!("DEBUG run: checked={} failed={} filled={} rate_limited={}", report.checked, report.failed, report.filled, report.rate_limited);
 
     assert_eq!(report.failed, 0, "guard-refused saves are not failures");
 
