@@ -1341,7 +1341,11 @@ async fn sync_released_issues_for_user_until(
                             let stored = stored_issue_identity(&tx, &issue_id_str, ext_url.as_deref(), &metadata).await?;
                             // Roster metadata holds nothing reading order uses;
                             // only a new identity mapping can change it.
-                            if existing_by_identity.is_none() {
+                            // Only load the graph if we need it: when there are new
+                            // issues to create or when extending adopted issues.
+                            // Skipping here avoids loading the whole library for
+                            // series with no changes (#7800).
+                            if existing_by_identity.is_none() && (!to_create.is_empty() || !adopted_for_extension.is_empty()) {
                                 remember_graph(&tx, user_id, &mut before_graph).await?;
                             }
                             let identity_id = match stored {
