@@ -1,5 +1,10 @@
 //! The Reading List reader: one list with canonical availability.
 use super::*;
+use crate::reading_constraints::Blocker;
+use reading_blocker_projection::DescribedBlockerGate;
+
+mod order_projection;
+use order_projection::{next_required_issue, ListPositions};
 
 /// Read an owned Reading List in reader order with availability.
 #[utoipa::path(
@@ -37,19 +42,35 @@ pub async fn read_reading_list(
         .map(|issue| (issue.id, issue.thread_id))
         .collect();
     let excluded = &inputs.excluded_issue_ids;
-    let (labels, list_names) = load_blocker_names(
-        &state,
-        user.id(),
-        entries
-            .iter()
-            .filter(|entry| entry.status != "read" && !excluded.contains(&entry.issue_id))
-            .filter_map(|entry| {
-                evaluated
-                    .get(&entry.thread_id)
-                    .filter(|state| state.next_issue_id == Some(entry.issue_id))
-            }),
-    )
-    .await?;
+    let positions: ListPositions = inputs
+        .lists
+        .iter()
+        .flat_map(|list| {
+            list.entries
+                .iter()
+                .enumerate()
+                .map(move |(rank, entry)| ((list.list_id, entry.issue_id), rank))
+        })
+        .collect();
+    // Project each displayed frontier once and reuse its bounded explanations
+    // for both name loading and serialization.
+    let blocker_gates: BTreeMap<i32, Vec<DescribedBlockerGate>> = entries
+        .iter()
+        .filter(|entry| entry.status != "read" && !excluded.contains(&entry.issue_id))
+        .filter_map(|entry| {
+            evaluated
+                .get(&entry.thread_id)
+                .filter(|state| state.next_issue_id == Some(entry.issue_id))
+                .map(|state| {
+                    (
+                        entry.thread_id,
+                        reader_blocker_gates(&state.blockers, &positions),
+                    )
+                })
+        })
+        .collect();
+    let (labels, list_names) =
+        load_blocker_names(&state, user.id(), blocker_gates.values().flatten()).await?;
 
     let mut projected = vec![];
     for entry in entries {
@@ -71,9 +92,7 @@ pub async fn read_reading_list(
                 .into();
                 let mut reasons = vec![];
                 let mut dependencies = vec![];
-                for gate in
-                    reading_blocker_projection::describe_blocker_gates(state.blockers.clone())
-                {
+                for gate in blocker_gates.get(&entry.thread_id).into_iter().flatten() {
                     let origin = match gate.blocker.kind.as_str() {
                         "prerequisite" => {
                             if gate.blocker.origin.as_deref() == Some("reader") {
@@ -99,7 +118,7 @@ pub async fn read_reading_list(
                             format!("{label} in {list}")
                         }
                     };
-                    for issue_id in gate.described_issue_ids {
+                    for &issue_id in &gate.described_issue_ids {
                         let (series, number) = labels
                             .get(&issue_id)
                             .cloned()
@@ -153,6 +172,37 @@ pub async fn read_reading_list(
     }))
 }
 
+/// Keep the authoritative eligibility result intact. Only this reader's
+/// explanation is compressed: strict-order and hold gates name the first
+/// unmet issue in their own list order, not a repeated unread prefix.
+/// Other gates retain their existing details. Shared deduplication still
+/// avoids describing the same issue twice.
+fn reader_blocker_gates(
+    blockers: &[Blocker],
+    positions: &ListPositions,
+) -> Vec<DescribedBlockerGate> {
+    let projected = blockers
+        .iter()
+        .map(|blocker| {
+            let first = if matches!(blocker.kind.as_str(), "strict_order" | "hold") {
+                blocker.list_id.and_then(|list_id| {
+                    next_required_issue(list_id, &blocker.waiting_on_issue_ids, positions)
+                })
+            } else {
+                None
+            };
+            match first {
+                Some(issue_id) => Blocker {
+                    waiting_on_issue_ids: vec![issue_id],
+                    ..blocker.clone()
+                },
+                None => blocker.clone(),
+            }
+        })
+        .collect();
+    reading_blocker_projection::describe_blocker_gates(projected)
+}
+
 /// Series title and issue number by issue id, and list name by list id.
 type BlockerNames = (BTreeMap<i32, (String, String)>, BTreeMap<i32, String>);
 
@@ -161,15 +211,13 @@ type BlockerNames = (BTreeMap<i32, (String, String)>, BTreeMap<i32, String>);
 async fn load_blocker_names<'a>(
     state: &AppState,
     user_id: i32,
-    frontiers: impl Iterator<Item = &'a crate::reading_constraints::ThreadEligibility>,
+    gates: impl Iterator<Item = &'a DescribedBlockerGate>,
 ) -> Result<BlockerNames, ApiError> {
     let mut issue_ids = BTreeSet::new();
     let mut list_ids = BTreeSet::new();
-    for frontier in frontiers {
-        for gate in reading_blocker_projection::describe_blocker_gates(frontier.blockers.clone()) {
-            issue_ids.extend(gate.described_issue_ids);
-            list_ids.extend(gate.blocker.list_id);
-        }
+    for gate in gates {
+        issue_ids.extend(gate.described_issue_ids.iter().copied());
+        list_ids.extend(gate.blocker.list_id);
     }
     if issue_ids.is_empty() && list_ids.is_empty() {
         return Ok(Default::default());
