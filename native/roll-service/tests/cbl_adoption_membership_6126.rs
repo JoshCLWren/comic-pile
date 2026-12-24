@@ -43,6 +43,7 @@ async fn register_and_login(state: &Arc<AppState>, username: &str) -> (String, S
     (token, csrf)
 }
 
+/// Use the normal request deadline; a timeout must fail this test.
 async fn authed_json(
     state: &Arc<AppState>,
     method: &str,
