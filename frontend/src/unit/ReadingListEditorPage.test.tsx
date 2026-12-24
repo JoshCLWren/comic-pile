@@ -392,7 +392,7 @@ describe('shared participation', () => {
 })
 
 describe('Reading List discovery', () => {
-  it('searches both catalogs on submit and links a stable source and adoption without writes', async () => {
+  it('searches each browse view and links a stable source and adoption without writes', async () => {
     const sources = await import('../services/api-cbl-sources')
     const browse = vi.spyOn(sources.cblSourcesApi, 'browse').mockImplementation(async (options = {}) => ({
       scope: options.query ? 'search' : 'folder', folder: '', query: options.query || null,
@@ -418,9 +418,9 @@ describe('Reading List discovery', () => {
     const input = await screen.findByLabelText('Search reading lists')
     fireEvent.change(input, { target: { value: ' Omega ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    // The shared panel starts collapsed (#7355 / A2): reveal it before reading
-    // the catalog-backed source link and adoption.
-    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+    await screen.findByRole('button', { name: /Omega fork/ })
+    expect(catalog).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Browse shared orders' }))
     expect(await screen.findByRole('link', { name: 'Omega fork' })).toHaveAttribute('href', '/reading-lists?view=discover&q=Omega&list=91')
     expect(await screen.findByRole('link', { name: 'Open my list' })).toHaveAttribute('href', '/reading-lists/7')
     expect(browse).toHaveBeenLastCalledWith({ folder: '', query: 'Omega', page: 1, pageSize: 50 })

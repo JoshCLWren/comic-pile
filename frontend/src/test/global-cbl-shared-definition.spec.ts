@@ -468,7 +468,7 @@ test('two synthetic readers share global CBL definitions with independent person
     await other.goto('/reading-lists')
     await other.getByRole('link', { name: 'Discover', exact: true }).click()
     await other.getByLabel('Include my lists').check()
-    await other.getByRole('button', { name: 'Show shared lists' }).click()
+    await other.getByRole('button', { name: 'Browse shared orders' }).click()
     const card = other.getByRole('article', { name: `${customName} revised` })
     await expect(card.getByRole('button', { name: 'Preview' })).toBeVisible()
     await expect(card.getByRole('link', { name: 'Open my list' })).toHaveCount(0)

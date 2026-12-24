@@ -6,6 +6,9 @@
 //! availability from the same canonical Rust eligibility snapshot Roll and
 //! Queue use, so a persisted cycle cannot make this page fail globally.
 
+mod reader;
+pub use reader::read_reading_list;
+
 use crate::{
     auth::AuthenticatedUser, db, option_inputs, reading_blocker_projection,
     reading_constraints::ValidatedReadingInputs, reading_eligibility, ApiError, AppState,
@@ -311,7 +314,7 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
             update_reading_list,
             delete_reading_list
         ))
-        .routes(utoipa_axum::routes!(read_reading_list))
+        .routes(utoipa_axum::routes!(reader::read_reading_list))
         .routes(utoipa_axum::routes!(
             crate::global_cbl::api::get_reading_list_shared_definition
         ))
@@ -891,162 +894,6 @@ pub async fn delete_reading_list(
     }
     tx.commit().await.map_err(db::query_error)?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// Read an owned Reading List in reader order with availability.
-#[utoipa::path(
-    get,
-    path = "/api/v2/reading-lists/{list_id}/reader",
-    tag = "reading-lists",
-    params(("list_id" = i32, Path, description = "Owned Reading List identifier")),
-    responses(
-        (status = 200, description = "Reader with canonical availability", body = ReadingListReader),
-        (status = 401, description = "Not authenticated"),
-        (status = 404, description = "Reading List not found"),
-        (status = 503, description = "Database temporarily unavailable")
-    ),
-    security(("HTTPBearer" = []))
-)]
-pub async fn read_reading_list(
-    State(state): State<Arc<AppState>>,
-    user: AuthenticatedUser,
-    Path(list_id): Path<i32>,
-) -> Result<Json<ReadingListReader>, ApiError> {
-    let conn = db::checkout(&state).await?;
-    let Some(row) = query_list_row(&conn, list_id, user.id()).await? else {
-        return Err(ApiError::NotFound("Reading List not found".to_string()));
-    };
-    let entries = load_entries_conn(&conn, list_id).await?;
-    drop(conn);
-
-    let validated = option_inputs::load_option_inputs_contained(&state, user).await?;
-    let evaluated = reading_eligibility::evaluate(&validated)?;
-    let inputs = validated.inputs();
-    let titles: BTreeMap<i32, String> = inputs
-        .core
-        .threads
-        .iter()
-        .map(|thread| (thread.id, thread.title.clone()))
-        .collect();
-    let numbers: BTreeMap<i32, String> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|issue| (issue.id, issue.issue_number.clone()))
-        .collect();
-    let thread_of: BTreeMap<i32, i32> = inputs
-        .core
-        .issues
-        .iter()
-        .map(|issue| (issue.id, issue.thread_id))
-        .collect();
-    let list_names: BTreeMap<i32, String> = inputs
-        .lists
-        .iter()
-        .map(|list| (list.list_id, list.name.clone()))
-        .collect();
-    let excluded = &inputs.excluded_issue_ids;
-
-    let mut projected = vec![];
-    for entry in entries {
-        let availability;
-        let mut explanation = None;
-        if entry.status == "read" {
-            availability = "read".into();
-        } else if excluded.contains(&entry.issue_id) {
-            availability = "excluded".into();
-        } else if let Some(state) = evaluated.get(&entry.thread_id) {
-            if entry.issue_id != state.next_issue_id.unwrap_or_default() {
-                availability = "later".into();
-            } else {
-                availability = if state.eligible {
-                    "available"
-                } else {
-                    "blocked"
-                }
-                .into();
-                let mut reasons = vec![];
-                let mut dependencies = vec![];
-                for gate in
-                    reading_blocker_projection::describe_blocker_gates(state.blockers.clone())
-                {
-                    let origin = match gate.blocker.kind.as_str() {
-                        "prerequisite" => {
-                            if gate.blocker.origin.as_deref() == Some("reader") {
-                                "Reader prerequisite".to_string()
-                            } else {
-                                "Converted prerequisite".to_string()
-                            }
-                        }
-                        kind => {
-                            let label = match kind {
-                                "strict_order" => "Strict order",
-                                "hold" => "Hold",
-                                "after_previous" => "Wait for previous",
-                                "reading_cycle" => "Reading constraint cycle",
-                                other => other,
-                            };
-                            let list = gate
-                                .blocker
-                                .list_id
-                                .and_then(|id| list_names.get(&id))
-                                .map(String::as_str)
-                                .unwrap_or("Reading List");
-                            format!("{label} in {list}")
-                        }
-                    };
-                    for issue_id in gate.described_issue_ids {
-                        let series = thread_of
-                            .get(&issue_id)
-                            .and_then(|id| titles.get(id))
-                            .cloned()
-                            .unwrap_or_else(|| "Required series".to_string());
-                        let number = numbers.get(&issue_id).cloned().unwrap_or_default();
-                        let label = format!("{origin}: waiting on {series} #{number}");
-                        reasons.push(label.clone());
-                        dependencies.push(ReadingListDependency {
-                            thread_id: *thread_of.get(&issue_id).unwrap_or(&0),
-                            thread_title: series,
-                            issue_number: number,
-                            label,
-                            issue_id: Some(issue_id),
-                            list_id: gate.blocker.list_id,
-                        });
-                    }
-                }
-                if state.next_issue_id.is_none() {
-                    reasons.push("No available unread issue".to_string());
-                }
-                explanation = Some(ReadingListBlockerExplanation {
-                    is_blocked: !state.eligible,
-                    blocking_reasons: reasons,
-                    blocking_dependencies: dependencies,
-                });
-            }
-        } else {
-            availability = "inactive".into();
-        }
-        projected.push(ReadingListReaderEntry {
-            id: entry.id,
-            position: entry.position,
-            issue_id: entry.issue_id,
-            thread_id: entry.thread_id,
-            series_name: entry.series_name,
-            issue_number: entry.issue_number,
-            status: entry.status,
-            gate: entry.gate,
-            skipped: entry.skipped,
-            availability,
-            explanation,
-        });
-    }
-    Ok(Json(ReadingListReader {
-        catalog_name: row.get(12),
-        list_id: row.get(0),
-        name: row.get(1),
-        mode: row.get(3),
-        entries: projected,
-    }))
 }
 
 async fn load_entries_conn(
