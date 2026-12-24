@@ -384,3 +384,59 @@ async fn deleting_the_only_overlap_decision_updates_the_flags() {
     )
     .await;
 }
+
+/// A strict list that makes SECOND wait for FIRST.
+async fn ordered(prefix: &str) -> Ctx {
+    let ctx = seeded(prefix).await;
+    let order = Some(list([FIRST, SECOND]));
+    write_leaves(&ctx, "POST", "/api/v2/reading-lists", order, &[SECOND]).await;
+    ctx
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn completing_and_requeueing_an_untracked_series_updates_the_flags() {
+    let ctx = ordered("flagsupdate").await;
+    // Only a series without tracked issues changes status through this route.
+    exec(&ctx.state, "UPDATE threads SET total_issues = NULL").await;
+    let uri = format!("/api/v2/threads/{SECOND}");
+    for (remaining, status, blocked) in [(0, "completed", vec![]), (1, "active", vec![SECOND])] {
+        let body = Some(json!({"issues_remaining": remaining}));
+        let updated = write_leaves(&ctx, "PATCH", &uri, body, &blocked).await;
+        assert_eq!(updated["status"], status);
+        assert_eq!(updated["is_blocked"], !blocked.is_empty(), "{updated}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reactivating_a_series_updates_the_flags() {
+    let ctx = ordered("flagsreactivate").await;
+    exec(
+        &ctx.state,
+        &format!("UPDATE threads SET status = 'completed', queue_position = 0 WHERE id = {SECOND}"),
+    )
+    .await;
+    let uri = format!("/api/v2/threads/{SECOND}:reactivate");
+    let body = Some(json!({"issues_to_add": 1}));
+    let reactivated = write_leaves(&ctx, "POST", &uri, body, &[SECOND]).await;
+    assert_eq!(reactivated["is_blocked"], true, "{reactivated}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn undoing_a_rating_updates_the_flags() {
+    let ctx = ordered("flagsundo").await;
+    // Reading the first issue completes its series and unblocks the second.
+    let body = json!({"status": "read", "rating": 4.0, "idempotency_key": "flags-undo-1"});
+    let uri = format!("/api/v2/issues/{FIRST}");
+    let (status, rated) = send(
+        &ctx.state,
+        authed("PATCH", &uri, &ctx.token, &ctx.csrf, Some(body)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rated}");
+    let snapshots = "SELECT max(id)::text FROM snapshots WHERE snapshot_kind = 'delta'";
+    let snapshot = texts(&ctx.state, snapshots).await.remove(0);
+    // The order changed after the rating, so the flags saved with it are stale.
+    exec(&ctx.state, "DELETE FROM custom_cbl_entries").await;
+    let uri = format!("/api/v2/undo/snapshots/{snapshot}/restore");
+    write_leaves(&ctx, "POST", &uri, None, &[]).await;
+}
