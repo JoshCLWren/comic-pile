@@ -180,3 +180,98 @@ async fn a_throttled_fetch_leaves_the_row_for_the_next_run_to_fill() {
     let stored = stored_metadata(&conn).await;
     assert!(stored["deep_metadata_refreshed_at"].is_string(), "the retry fills the row");
 }
+
+/// #8012: a save refused by the shared-reader graph guard is deprioritized
+/// instead of counted as a failure and retried every night. The identity's
+/// rotation cursor moves 30 days into the future so the nightly catch-up skips
+/// it until the guarding condition changes.
+#[tokio::test]
+async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
+    use chrono::Duration as ChronoDuration;
+
+    let state = crate::test_support::test_state(2)
+        .await
+        .expect("disposable PostgreSQL");
+    let _guard = crate::test_support::reset_for_test(&state).await;
+    let conn = db::checkout(&state).await.expect("assert connection");
+
+    // User 2 owns issue 1 confirmed to comicvine external_id "2021".
+    // User 1 shares the same identity and has a reading-constraint cycle.
+    conn.batch_execute(
+        "INSERT INTO users (id, username, is_admin, created_at) \
+         VALUES (1, 'cyclic-reader', false, now()),(2, 'catchup-owner', false, now()); \
+         INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at) \
+            VALUES (11, 1, 'Cyclic reader A', 1, 1, 'active', NOW()), \
+                   (12, 1, 'Cyclic reader B', 1, 2, 'active', NOW()), \
+                   (21, 2, 'Owned', 1, 1, 'active', NOW()); \
+         INSERT INTO issues (id, thread_id, issue_number, position, status, created_at) \
+            VALUES (101, 11, '1', 1, 'unread', NOW()), \
+                   (102, 12, '1', 1, 'unread', NOW()), \
+                   (1, 21, '1', 1, 'unread', NOW()); \
+         INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+            VALUES (111, 'comicvine', 'issue', '2021', '{\"volume\":{\"id\":9001}}'::json, NOW(), NOW()); \
+         INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, confidence, created_at, updated_at, evidence_json) \
+            VALUES (101, 111, 'confirmed', 1.0, NOW(), NOW(), '{}'::json), \
+                   (102, 111, 'confirmed', 1.0, NOW(), NOW(), '{}'::json), \
+                   (1, 111, 'confirmed', 1.0, NOW(), NOW(), '{}'::json); \
+         INSERT INTO collection_exclusions (user_id, provider, external_volume_id, created_at) \
+            VALUES (1, 'comicvine', '9001', NOW()); \
+         INSERT INTO custom_cbl_lists (id, user_id, name, mode, created_at, updated_at) \
+            VALUES (13, 1, 'Private reader order', 'strict', NOW(), NOW()); \
+         INSERT INTO custom_cbl_entries (list_id, issue_id, position, created_at) \
+            VALUES (13, 101, 0, NOW()), (13, 102, 1, NOW()); \
+         INSERT INTO dependencies (source_issue_id, target_issue_id, origin, created_at) \
+            VALUES (102, 101, 'reader', NOW());",
+    )
+    .await
+    .expect("seed shared identity with a cyclic reader");
+
+    // One canned provider answer per candidate: all three issues lack deep
+    // metadata and reach persist, where the graph guard refuses each save.
+    let payload = serde_json::json!({
+        "status_code": 1,
+        "results": {
+            "id": 2021,
+            "name": "Catch Up",
+            "issue_number": "1",
+            "cover_date": "1988-03-01",
+            "store_date": "1988-03-24",
+            "image": {"medium_url": "https://img.example/medium.jpg"},
+            "volume": {"id": 9001, "name": "Hellblazer"},
+            "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
+            "character_credits": [],
+            "team_credits": [],
+            "story_arc_credits": [],
+            "date_last_updated": "2026-11-01 17:33:53"
+        }
+    });
+    for _ in 0..3 {
+        fake(state).push_ok(
+            StatusCode::OK,
+            HeaderMap::new(),
+            Bytes::from(payload.to_string()),
+        );
+    }
+
+    let report = run(&state, Some("TESTKEY123"), None)
+        .await
+        .expect("catch-up pass");
+
+    assert_eq!(report.checked, 3, "all three identities are candidates");
+    assert_eq!(report.failed, 0, "guard-refused saves are not failures");
+
+    // The shared identity is deprioritized: its rotation cursor moves 30 days
+    // into the future so the nightly catch-up skips it.
+    let updated_at: chrono::DateTime<chrono::Utc> = conn
+        .query_one(
+            "SELECT updated_at FROM external_identities WHERE id = 111",
+            &[],
+        )
+        .await
+        .expect("read identity")
+        .get(0);
+    assert!(
+        updated_at > chrono::Utc::now() + ChronoDuration::days(29),
+        "refused identity must be deprioritized: {updated_at}"
+    );
+}
