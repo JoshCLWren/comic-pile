@@ -100,14 +100,9 @@ async fn purge_keeps_only_unexpired_delta_evidence() {
         .find(|(_, name, _)| name.ends_with("__purge_expired_snapshots"))
         .map(|(version, _, _)| *version)
         .expect("the #7588 purge migration exists");
-    let constraint_version = migrations
-        .iter()
-        .find(|(_, name, _)| name.ends_with("__snapshots_snapshot_kind_notnull"))
-        .map(|(version, _, _)| *version)
-        .expect("the #7914 owner and kind migration exists");
     let prior: Vec<Migration> = migrations
         .iter()
-        .filter(|(version, _, _)| *version != purge_version && *version != constraint_version)
+        .filter(|(version, _, _)| *version != purge_version)
         .map(|(_, name, sql)| Migration::unapplied(name, sql).unwrap())
         .collect();
     let all: Vec<Migration> = migrations
@@ -125,16 +120,15 @@ async fn purge_keeps_only_unexpired_delta_evidence() {
     // by kind even when their expiry is still in the future.
     client
         .batch_execute(
-            "INSERT INTO public.users (id, username) VALUES (758800, 'purge-owner');
-             INSERT INTO public.snapshots
-                 (id, user_id, created_at, expires_at, snapshot_kind, schema_version)
+            "INSERT INTO public.snapshots
+                 (id, created_at, expires_at, snapshot_kind, schema_version)
              VALUES
-                 (758801, 758800, NOW() - interval '100 days', NOW() - interval '1 day', 'session_start', 1),
-                 (758802, 758800, NOW(), NOW() + interval '90 days', 'session_start', 1),
-                 (758803, 758800, NOW() - interval '100 days', NOW() - interval '1 day', 'legacy_full', 1),
-                 (758804, 758800, NOW(), NOW() + interval '90 days', 'legacy_full', 1),
-                 (758805, 758800, NOW() - interval '100 days', NOW() - interval '1 day', 'delta', 2),
-                 (758806, 758800, NOW(), NOW() + interval '90 days', 'delta', 2);",
+                 (758801, NOW() - interval '100 days', NOW() - interval '1 day', 'session_start', 1),
+                 (758802, NOW(), NOW() + interval '90 days', 'session_start', 1),
+                 (758803, NOW() - interval '100 days', NOW() - interval '1 day', 'legacy_full', 1),
+                 (758804, NOW(), NOW() + interval '90 days', 'legacy_full', 1),
+                 (758805, NOW() - interval '100 days', NOW() - interval '1 day', 'delta', 2),
+                 (758806, NOW(), NOW() + interval '90 days', 'delta', 2);",
         )
         .await
         .unwrap();
@@ -148,8 +142,8 @@ async fn purge_keeps_only_unexpired_delta_evidence() {
             .iter()
             .map(|migration| migration.version())
             .collect::<Vec<_>>(),
-        vec![purge_version, constraint_version],
-        "purge precedes the new owner and kind constraints"
+        vec![purge_version],
+        "only the purge migration is pending"
     );
 
     let rows = client

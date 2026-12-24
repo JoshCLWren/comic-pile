@@ -14,9 +14,6 @@ use serde_json::{json, Value};
 use std::{collections::HashMap, sync::Arc};
 use tokio_postgres::Client;
 use tower::ServiceExt;
-#[path = "support/comicvine_fixture_id.rs"]
-mod comicvine_fixture_id;
-use comicvine_fixture_id::comicvine_fixture_id;
 
 fn unique_suffix() -> u128 {
     std::time::SystemTime::now()
@@ -114,9 +111,7 @@ async fn issue(conn: &Client, thread_id: i32, number: &str, status: &str, positi
     .get(0)
 }
 
-async fn issue_identity(conn: &Client, label: &str, metadata: Value) -> i32 {
-    // Numeric ids, as in production, so the import fills the typed row (#7879).
-    let external_id = comicvine_fixture_id(label);
+async fn issue_identity(conn: &Client, external_id: &str, metadata: Value) -> i32 {
     conn.query_one(
         "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
          VALUES ('comicvine', 'issue', $1, $2, now(), now()) RETURNING id",
@@ -244,9 +239,7 @@ async fn search_projects_only_verified_publisher_and_cover_year_per_issue() {
     .await;
     mapping(&conn, no_publisher, no_publisher_identity, "confirmed").await;
 
-    // 5: with two volume keys, the typed import keeps `volume_id`, the same
-    // volume the Queue reads (#7879). Production holds no such pair. The year
-    // is independent.
+    // 5: contradictory volume keys never pick one; the year is independent.
     let contradictory = issue(&conn, thread_id, "5", "unread", 5).await;
     let contradictory_identity = issue_identity(
         &conn,
@@ -345,10 +338,7 @@ async fn search_projects_only_verified_publisher_and_cover_year_per_issue() {
     assert_eq!(display(mixed), (Some("Image Comics".into()), Some(2004)));
     assert_eq!(display(bad_date), (Some("Marvel".into()), None));
     assert_eq!(display(no_publisher), (None, Some(1999)));
-    assert_eq!(
-        display(contradictory),
-        (Some("Contradiction A".into()), Some(2001))
-    );
+    assert_eq!(display(contradictory), (None, Some(2001)));
     assert_eq!(display(empty), (None, None));
     assert_eq!(display(candidate), (None, None));
     // Publisher resolves independently; impossible dates do not yield a year.
@@ -364,6 +354,7 @@ async fn search_projects_only_verified_publisher_and_cover_year_per_issue() {
             "Wrong Publisher",
             "Thread Candidate",
             "Issue Candidate",
+            "Contradiction A",
             "Contradiction B",
         ] {
             assert_ne!(item["publisher"], forbidden, "{item:?}");

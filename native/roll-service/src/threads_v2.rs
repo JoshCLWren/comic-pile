@@ -162,14 +162,14 @@ async fn reactivate_thread(
         thread_lifecycle::to_i32(&mut check, &["body", "issues_to_add"], issues_to_add);
     check.finish(raw_body)?;
 
-    let (id, eligible) = thread_lifecycle::reactivate_once(
+    let id = thread_lifecycle::reactivate_once(
         state,
         user,
         thread_id.unwrap_or_default(),
         issues_to_add.unwrap_or_default(),
     )
     .await?;
-    thread_lifecycle::respond_thread(state, user, id, StatusCode::OK, Some(eligible)).await
+    thread_lifecycle::respond_thread(state, user, id, StatusCode::OK).await
 }
 
 /// Domain OpenAPI surface for the `:reactivate` custom method.
