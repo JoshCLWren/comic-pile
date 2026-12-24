@@ -74,11 +74,16 @@ async function installTimeline(page: Page): Promise<void> {
 }
 
 /** Hold the offer for 2 s with a result view, and hang every other route once `hang.on` is set. */
-async function installOfferOnlyNetwork(page: Page, hang: { on: boolean }): Promise<void> {
+async function installOfferOnlyNetwork(page: Page, hang: { on: boolean }) {
+  let arrived!: () => void
+  let release!: () => void
+  const requested = new Promise<void>(resolve => { arrived = resolve })
+  const released = new Promise<void>(resolve => { release = resolve })
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/roll/offer')) {
-      await new Promise((resolve) => setTimeout(resolve, OFFER_DELAY_MS))
+      arrived()
+      await released
       return route.fulfill({ json: {
         thread_id: 1, result: 1, title: 'Stage Comic 1', issues_remaining: 2, queue_position: 1,
         die_size: 6, offset: 0, snoozed_count: 0, snoozed_thread_id: null, issue_id: 10,
@@ -91,23 +96,39 @@ async function installOfferOnlyNetwork(page: Page, hang: { on: boolean }): Promi
     if (hang.on) return
     return route.fallback()
   })
+  return { requested, release }
 }
 
 for (const viewport of VIEWPORTS) {
   test(`#7511 result renders from the offer alone at ${viewport.name}`, async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
     const hang = { on: false }
     await installTimeline(page)
-    await installOfferOnlyNetwork(page, hang)
+    const offer = await installOfferOnlyNetwork(page, hang)
     await openRollPage(page, viewport)
     // The die enables only after the pool reads answer, so hang the other
     // routes only once it is ready to roll.
     const die = page.locator('#main-die-3d')
     await expect(die).toBeEnabled({ timeout: 15_000 })
+    // Freeze browser time at a fixed instant: runner scheduling does not
+    // count toward either the mock response hold or the animation budget.
+    await page.clock.pauseAt(new Date('2026-01-01T00:10:00Z'))
     hang.on = true
-    await die.click()
-
     const reason = page.getByTestId('roll-result-reason')
-    await expect(reason).toBeVisible({ timeout: OFFER_DELAY_MS + 10_000 })
+    try {
+      await die.click()
+      await offer.requested
+      await page.clock.runFor(OFFER_DELAY_MS)
+      await expect(reason).toHaveCount(0)
+      offer.release()
+      // Only advance the animation clock once the actual XHR has answered.
+      await expect.poll(() => page.evaluate(() => window.__roll7511?.offerDoneAt ?? null)).not.toBeNull()
+      await page.clock.runFor(THROW_BUDGET_MS)
+      await expect(reason).toBeVisible({ timeout: OFFER_DELAY_MS + 10_000 })
+    } finally {
+      offer.release()
+      await page.clock.resume()
+    }
     await expect(reason).toHaveText(RESULT_VIEW.reason)
     await expect(page.getByTestId('comic-header-title').first()).toContainText('Stage Comic 1')
     await expect(page.getByTestId('comic-story-title').first()).toHaveText(RESULT_VIEW.story_title)

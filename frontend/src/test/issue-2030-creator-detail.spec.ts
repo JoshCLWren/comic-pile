@@ -114,7 +114,7 @@ test.describe('Issue #2030: creator detail route', () => {
     await expect(page.getByRole('heading', { name: /Rated/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Upcoming in ComicPile/ })).toBeVisible()
     // Partial upcoming coverage is disclosed as a lower bound.
-    await expect(page.getByText(/lower bounds, not exhaustive totals/)).toBeVisible()
+    await expect(page.getByText(/The real counts may be higher/)).toBeVisible()
 
     // Role cards show credited issue count and rated sample size
     await expect(page.getByText(/writer/).first()).toBeVisible()
