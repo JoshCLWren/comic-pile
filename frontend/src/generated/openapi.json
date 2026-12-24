@@ -16311,26 +16311,6 @@
             "description": "False for the neutral state, when no Roll face is constrained.",
             "type": "boolean"
           },
-          "die_state": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollDieStateResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "eligible_issue_ids": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollEligibleIssueIdsResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "exclude_tags": {
             "description": "Visible exclude tags in canonical tag order. Exclusion wins over\ninclusion when both match.",
             "items": {
@@ -16348,23 +16328,6 @@
               "$ref": "#/components/schemas/Tag"
             },
             "type": "array"
-          },
-          "pool_version": {
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "snoozed_thread_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
           }
         },
         "required": [
@@ -30028,17 +29991,6 @@
       "put": {
         "description": "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
         "operationId": "put_tag_filters",
-        "parameters": [
-          {
-            "description": "Browser-owned temporary snoozed thread identifiers, comma separated.",
-            "in": "query",
-            "name": "snoozed",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
