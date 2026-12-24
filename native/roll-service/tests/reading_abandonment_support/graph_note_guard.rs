@@ -190,7 +190,7 @@ async fn comicvine_remap_and_remove_cannot_unhide_conflicting_orders() {
     let conn = ctx.state.pool.get().await.unwrap();
     let identity: i32 = conn.query_one(
         "INSERT INTO external_identities (provider,entity_type,external_id,metadata_json,created_at,updated_at)
-         VALUES ('comicvine','issue','812361','{\"volume_id\":\"4050-81236\"}'::json,NOW(),NOW())
+         VALUES ('comicvine','issue','812361','{\"volume_id\":\"81236\"}'::json,NOW(),NOW())
          RETURNING id",&[],
     ).await.unwrap().get(0);
     conn.execute(
@@ -270,7 +270,7 @@ async fn identity_removal_without_a_new_cycle_keeps_seeded_order() {
     let identity: i32 = conn
         .query_one(
             "INSERT INTO external_identities (provider,entity_type,external_id,metadata_json,created_at,updated_at)
-             VALUES ('comicvine','issue','812361','{\"volume_id\":\"4050-81236\"}'::json,NOW(),NOW())
+             VALUES ('comicvine','issue','812361','{\"volume_id\":\"81236\"}'::json,NOW(),NOW())
              RETURNING id",
             &[],
         )
