@@ -169,7 +169,7 @@ pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
             .map_err(DbPhaseError::api);
     }
     let started = Instant::now();
-    tokio::time::timeout(db_budget(state), recover(state))
+    let result = tokio::time::timeout(db_budget(state), recover(state))
         .await
         .unwrap_or_else(|e| {
             tracing::debug!(
@@ -188,8 +188,29 @@ pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
                 "database checkout exhausted the shared request budget"
             );
             Err(DbPhaseError::Deadline)
-        })
-        .map_err(DbPhaseError::api)
+        });
+    match &result {
+        Ok(_) => {
+            tracing::info!(
+                request_id = %crate::request_id(),
+                operation = "database.checkout",
+                stage = "checkout",
+                elapsed_ms = started.elapsed().as_millis() as u64,
+                "database checkout acquired a connection"
+            );
+        }
+        Err(e) => {
+            tracing::debug!(
+                request_id = %crate::request_id(),
+                operation = "database.checkout",
+                stage = "checkout",
+                elapsed_ms = started.elapsed().as_millis() as u64,
+                error_kind = crate::error_kind(e),
+                "database checkout failed"
+            );
+        }
+    }
+    result.map_err(DbPhaseError::api)
 }
 
 /// A timeout is transient only while the shared request budget still has room.
