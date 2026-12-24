@@ -273,11 +273,12 @@ async fn retry_with_different_key_is_a_new_intent_second_event() {
     let first = rate(&state, &reader, issue_id, "diff-key-first", 4.0, None).await;
     assert_eq!(first["replayed"], false, "{first}");
 
-    // Same issue, same payload, but a different key: a distinct client intent,
-    // not a replay of the first.
-    let second = rate(&state, &reader, issue_id, "diff-key-second", 4.0, None).await;
+    // Same issue, different key: a distinct client intent, not a replay of the
+    // first. A different rating produces a new rate event.
+    let second = rate(&state, &reader, issue_id, "diff-key-second", 3.0, None).await;
     assert_eq!(second["replayed"], false, "{second}");
     assert_eq!(second["rating_event_created"], true, "{second}");
+    assert_eq!(second["final_rating"], 3.0, "{second}");
 
     let count = rate_event_count(&state, reader.user_id, issue_id).await;
     assert_eq!(count, 2, "two distinct intents produce two events");
