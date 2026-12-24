@@ -24,7 +24,10 @@ pub(super) enum Fault {
     /// Let COMMIT complete on the server, then drop its response and close.
     LoseCommitResponse,
     /// Hold up to `count` new connections for `delay` before dialing upstream.
-    HoldConnections { delay: Duration, count: usize },
+    HoldConnections {
+        delay: Duration,
+        count: usize,
+    },
 }
 
 pub(super) struct FaultProxy {
@@ -57,14 +60,7 @@ impl FaultProxy {
                     Arc::clone(&server_holds),
                 );
                 tokio::spawn(async move {
-                    forward(
-                        client,
-                        &upstream,
-                        fault,
-                        triggered,
-                        holds_started,
-                    )
-                    .await;
+                    forward(client, &upstream, fault, triggered, holds_started).await;
                 });
             }
         });

@@ -43,7 +43,10 @@ struct Capture(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Capture {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().expect("capture lock").extend_from_slice(bytes);
+        self.0
+            .lock()
+            .expect("capture lock")
+            .extend_from_slice(bytes);
         Ok(bytes.len())
     }
     fn flush(&mut self) -> io::Result<()> {
@@ -157,7 +160,7 @@ async fn fixture(timeout_ms: u64) -> Fixture {
     .expect("seed entries");
     drop(conn);
 
-    let proxy = FaultProxy::start(super::proxy::authority(&url)).await;
+    let proxy = FaultProxy::start(authority(&url)).await;
     let proxied = state(&redirect(&url, &proxy.address.to_string()), 1, timeout_ms);
     Fixture {
         direct,
@@ -237,7 +240,10 @@ impl Fixture {
         let bytes = to_bytes(response.into_body(), 16 * 1024 * 1024)
             .await
             .expect("response body");
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     async fn db_counts(&self, key: &str) -> (i64, i64, i64) {
@@ -253,8 +259,9 @@ impl Fixture {
             .get(0);
         let ratings: i64 = conn
             .query_one(
-                "SELECT count(*) FROM events WHERE user_id = $1 AND type = 'rate'",
-                &[&self.user_id],
+                "SELECT count(*) FROM events WHERE user_id = $1 AND type = 'rate' \
+                 AND context->>'issue_command_key' = $2",
+                &[&self.user_id, &key],
             )
             .await
             .expect("count rating events")
@@ -262,7 +269,7 @@ impl Fixture {
         let dice: i64 = conn
             .query_one(
                 "SELECT count(*) FROM events WHERE user_id = $1 \
-                 AND context->>'source' = 'roll_rating'",
+                 AND context->>'dice_command' LIKE '%roll_rating%'",
                 &[&self.user_id],
             )
             .await
@@ -272,7 +279,11 @@ impl Fixture {
         (events, ratings, dice)
     }
 
-    async fn columns(&self, sql: &str, params: &[&(dyn tokio_postgres::ToSql + Sync)]) -> Vec<Value> {
+    async fn columns(
+        &self,
+        sql: &str,
+        params: &[&(dyn tokio_postgres::ToSql + Sync)],
+    ) -> Vec<Value> {
         let conn = self.direct.pool.get().await.expect("inspection connection");
         let rows = conn.query(sql, params).await.expect("inspect database");
         drop(conn);
@@ -281,7 +292,10 @@ impl Fixture {
                 let mut out = serde_json::Map::new();
                 for (i, column) in row.columns().iter().enumerate() {
                     let value: Option<String> = row.try_get(i).ok();
-                    out.insert(column.name().to_string(), value.map_or(Value::Null, Value::String));
+                    out.insert(
+                        column.name().to_string(),
+                        value.map_or(Value::Null, Value::String),
+                    );
                 }
                 Value::Object(out)
             })
@@ -289,13 +303,12 @@ impl Fixture {
     }
 }
 
-fn rating_body(key: &str, issue_id: i32, rating: f64) -> Value {
+fn rating_body(key: &str, rating: f64) -> Value {
     json!({
         "status": "read",
         "rating": rating,
         "source": "roll_offer",
         "idempotency_key": key,
-        "issue_id": issue_id,
     })
 }
 
@@ -307,24 +320,41 @@ async fn failed_before_commit_then_same_key_retry_commits_once() {
     let fixture = fixture(3000).await;
     let key = "7944-before-commit-key";
     let (status, offer) = fixture
-        .send("POST", "/api/v2/roll/offer", "offer-before", Some(&json!({
-            "idempotency_key": "7944-offer-before"
-        })))
+        .send(
+            "POST",
+            "/api/v2/roll/offer",
+            "offer-before",
+            Some(&json!({
+                "idempotency_key": "7944-offer-before"
+            })),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{offer}");
     let issue_id = offer["issue_id"].as_i64().expect("offered issue") as i32;
-    let body = rating_body(key, issue_id, 7.0);
+    let body = rating_body(key, 7.0);
 
-    fixture.proxy.arm(Fault::SeverStatement("INSERT INTO events"));
+    fixture
+        .proxy
+        .arm(Fault::SeverStatement("INSERT INTO events"));
     let (status, failed) = fixture
-        .send("PATCH", &format!("/api/v2/issues/{issue_id}"), "rate-fail", Some(&body))
+        .send(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            "rate-fail",
+            Some(&body),
+        )
         .await;
     fixture.proxy.wait_triggered().await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failed}");
     assert_eq!(fixture.db_counts(key).await, (0, 0, 0));
 
     let (status, receipt) = fixture
-        .send("PATCH", &format!("/api/v2/issues/{issue_id}"), "rate-retry", Some(&body))
+        .send(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            "rate-retry",
+            Some(&body),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{receipt}");
     assert_eq!(receipt["replayed"], false);
@@ -346,10 +376,15 @@ async fn failed_before_commit_then_same_key_retry_commits_once() {
     assert_eq!(saved_receipt["die_after"], receipt["die_after"]);
     // The consumed roll offer is retired by the single completion event.
     let pending = fixture
-        .send("POST", "/api/v2/roll/offer", "offer-after", Some(&json!({
-            "idempotency_key": "7944-offer-after",
-            "expected_pending_thread_id": offer["thread_id"],
-        })))
+        .send(
+            "POST",
+            "/api/v2/roll/offer",
+            "offer-after",
+            Some(&json!({
+                "idempotency_key": "7944-offer-after",
+                "expected_pending_thread_id": offer["thread_id"],
+            })),
+        )
         .await;
     assert_ne!(pending.1["thread_id"], offer["thread_id"]);
 }
@@ -361,17 +396,27 @@ async fn response_lost_after_commit_replays_receipt_without_double_step() {
     let fixture = fixture(3000).await;
     let key = "7944-lost-response-key";
     let (status, offer) = fixture
-        .send("POST", "/api/v2/roll/offer", "offer-lost", Some(&json!({
-            "idempotency_key": "7944-offer-lost"
-        })))
+        .send(
+            "POST",
+            "/api/v2/roll/offer",
+            "offer-lost",
+            Some(&json!({
+                "idempotency_key": "7944-offer-lost"
+            })),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{offer}");
     let issue_id = offer["issue_id"].as_i64().expect("offered issue") as i32;
-    let body = rating_body(key, issue_id, 9.0);
+    let body = rating_body(key, 9.0);
 
     fixture.proxy.arm(Fault::LoseCommitResponse);
     let (status, failed) = fixture
-        .send("PATCH", &format!("/api/v2/issues/{issue_id}"), "rate-lost", Some(&body))
+        .send(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            "rate-lost",
+            Some(&body),
+        )
         .await;
     fixture.proxy.wait_triggered().await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failed}");
@@ -379,18 +424,39 @@ async fn response_lost_after_commit_replays_receipt_without_double_step() {
     assert_eq!(fixture.db_counts(key).await, (1, 1, 1));
 
     let (status, replay) = fixture
-        .send("PATCH", &format!("/api/v2/issues/{issue_id}"), "rate-replay", Some(&body))
+        .send(
+            "PATCH",
+            &format!("/api/v2/issues/{issue_id}"),
+            "rate-replay",
+            Some(&body),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{replay}");
     assert_eq!(replay["replayed"], true);
     assert_eq!(replay["final_rating"], 9.0);
-    assert_eq!(replay["die_after"], failed.get("die_after").or(Some(&Value::Null)));
+    assert!(replay["die_after"].is_number());
+    let saved = fixture
+        .columns(
+            "SELECT context->>'issue_command_receipt'::text AS receipt FROM events \
+             WHERE user_id = $1 AND context->>'issue_command_key' = $2",
+            &[&fixture.user_id, &key],
+        )
+        .await;
+    assert_eq!(saved.len(), 1, "{failed}");
+    let stored_receipt: Value =
+        serde_json::from_str(saved[0]["receipt"].as_str().expect("stored receipt")).unwrap();
+    assert_eq!(replay["die_after"], stored_receipt["die_after"]);
     assert_eq!(fixture.db_counts(key).await, (1, 1, 1));
     let pending = fixture
-        .send("POST", "/api/v2/roll/offer", "offer-replay", Some(&json!({
-            "idempotency_key": "7944-offer-replay",
-            "expected_pending_thread_id": offer["thread_id"],
-        })))
+        .send(
+            "POST",
+            "/api/v2/roll/offer",
+            "offer-replay",
+            Some(&json!({
+                "idempotency_key": "7944-offer-replay",
+                "expected_pending_thread_id": offer["thread_id"],
+            })),
+        )
         .await;
     assert_ne!(pending.1["thread_id"], offer["thread_id"]);
 }
@@ -405,13 +471,18 @@ async fn concurrent_cold_wake_attributes_phases_and_returns_structured_failure()
     let capture = Capture::default();
     let _guard = capture.subscribe();
     let (status, offer) = fixture
-        .send("POST", "/api/v2/roll/offer", "offer-wake", Some(&json!({
-            "idempotency_key": "7944-offer-wake"
-        })))
+        .send(
+            "POST",
+            "/api/v2/roll/offer",
+            "offer-wake",
+            Some(&json!({
+                "idempotency_key": "7944-offer-wake"
+            })),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{offer}");
     let issue_id = offer["issue_id"].as_i64().expect("offered issue") as i32;
-    let body = rating_body("7944-wake-key", issue_id, 5.0);
+    let body = rating_body("7944-wake-key", 5.0);
 
     // Hold new connections for 450 ms: every concurrent request sees the same
     // bounded wake-up delay, well inside the 1,200 ms server budget.
@@ -420,19 +491,18 @@ async fn concurrent_cold_wake_attributes_phases_and_returns_structured_failure()
         count: 8,
     });
     let app = fixture.app();
-    let auth = app.clone().oneshot(fixture.request("GET", "/api/v2/auth/me", "wake-auth", None));
+    let auth = app
+        .clone()
+        .oneshot(fixture.request("GET", "/api/v2/auth/me", "wake-auth", None));
     let rate = app.clone().oneshot(fixture.request(
         "PATCH",
         &format!("/api/v2/issues/{issue_id}"),
         "wake-rate",
         Some(&body),
     ));
-    let ambient = app.clone().oneshot(fixture.request(
-        "GET",
-        "/api/v2/ambientCovers",
-        "wake-ambient",
-        None,
-    ));
+    let ambient =
+        app.clone()
+            .oneshot(fixture.request("GET", "/api/v2/ambientCovers", "wake-ambient", None));
     let affinity = app.oneshot(fixture.request(
         "GET",
         &format!("/api/v2/issues/{issue_id}/affinity"),
@@ -470,7 +540,10 @@ async fn concurrent_cold_wake_attributes_phases_and_returns_structured_failure()
         .map(|phase| phase["phase"].as_str().unwrap())
         .collect();
     for required in ["checkout", "lock", "snapshot", "sql", "commit"] {
-        assert!(names.contains(&required), "missing phase {required}: {names:?}");
+        assert!(
+            names.contains(&required),
+            "missing phase {required}: {names:?}"
+        );
     }
     for phase in phases {
         assert!(phase["elapsed_ms"].is_u64(), "{phase}");
