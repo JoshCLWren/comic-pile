@@ -115,11 +115,13 @@ pub async fn list_release_sources(
         .query(
             r#"
             SELECT f.id, f.append_list_id, f.thread_id,
-                   f.external_identity_id, ei.external_id, ei.metadata_json,
+                   f.external_identity_id, ei.external_id,
+                   cv.name, cv.publisher_name, cv.start_year, cv.issue_count,
                    f.enabled, f.last_synced_at::text
             FROM thread_release_follows f
             JOIN threads t ON t.id = f.thread_id
             JOIN external_identities ei ON ei.id = f.external_identity_id
+            LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id
             WHERE f.append_list_id = $1 AND t.user_id = $2
             ORDER BY f.created_at, f.id
             "#,
@@ -130,9 +132,8 @@ pub async fn list_release_sources(
     let sources = rows
         .iter()
         .map(|row| {
-            let metadata: Option<serde_json::Value> = row.get(5);
             let (provider_title, provider_publisher, provider_start_year, provider_issue_count) =
-                provider_fields(metadata.as_ref());
+                provider_fields(row.get(5), row.get(6), row.get(7), row.get(8));
             ReadingListReleaseSource {
                 source_id: row.get(0),
                 list_id: row.get(1),
@@ -143,8 +144,8 @@ pub async fn list_release_sources(
                 provider_publisher,
                 provider_start_year,
                 provider_issue_count,
-                enabled: row.get(6),
-                last_synced_at: row.get(7),
+                enabled: row.get(9),
+                last_synced_at: row.get(10),
             }
         })
         .collect();
