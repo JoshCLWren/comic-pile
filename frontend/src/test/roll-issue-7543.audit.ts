@@ -28,7 +28,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { openRollPage } from './rollStageFixtures'
-import { gateRollOffers } from './gatedRollOffers'
 
 const OFFER_DELAY_MS = 2000
 
@@ -38,23 +37,32 @@ const VIEWPORTS = [
 ] as const
 
 /**
+ * Hold the first offer for 2 s, then answer from the fixtures. Same route
+ * fallback idiom as the #7494 audit's `delayRerollOffer`.
+ */
+async function delayRollOffer(page: Page): Promise<{ offers: number }> {
+  const state = { offers: 0 }
+  await page.route('**/api/v2/roll/offer', async (route) => {
+    state.offers += 1
+    if (state.offers === 1) await new Promise((resolve) => setTimeout(resolve, OFFER_DELAY_MS))
+    return route.fallback()
+  })
+  return state
+}
+
+/**
  * Roll once and return how long the result took, measured inside the page.
  * The die button renders before its lazy renderer mounts, so wait for the
  * renderer surface and the loaded candidate count before pressing (#6853).
  */
-async function rollOnce(page: Page, offer: Awaited<ReturnType<typeof gateRollOffers>>[number]): Promise<number> {
+async function rollOnce(page: Page): Promise<number> {
   await expect(page.locator('.dice-3d[data-motion]')).toBeVisible()
   await expect(page.getByTestId('roll-candidates-trigger')).toContainText('Candidates (6)')
   const startedAt = await page.evaluate(() => performance.now())
-  try {
-    await page.getByTestId('main-die-3d').click()
-    await offer.requested
-    // The fixture cannot answer until the test has observed the pending state.
-    await expect(page.getByTestId('main-die-3d')).toHaveAttribute('aria-busy', 'true')
-    await page.clock.runFor(OFFER_DELAY_MS)
-  } finally {
-    offer.release()
-  }
+  await page.getByTestId('main-die-3d').click()
+  // The injected hold keeps the roll in flight: the die is busy until the
+  // offer answers.
+  await expect(page.getByTestId('main-die-3d')).toHaveAttribute('aria-busy', 'true')
   await page.getByRole('button', { name: 'Read it' }).click()
   await expect(page.getByTestId('rating-pillars-grid')).toBeVisible({ timeout: 30_000 })
   return page.evaluate((start) => performance.now() - start, startedAt)
@@ -66,17 +74,10 @@ async function focusedItemText(page: Page): Promise<string> {
 
 for (const viewport of VIEWPORTS) {
   test(`#7543 result actions stay explained and grouped at ${viewport.name}`, async ({ page }) => {
-    await page.clock.install()
+    const offers = await delayRollOffer(page)
     await openRollPage(page, viewport)
-    const [offer] = await gateRollOffers(page)
-    const offers: string[] = []
-    page.on('request', request => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/roll/offer') {
-        offers.push(request.url())
-      }
-    })
-    const elapsedMs = await rollOnce(page, offer)
-    expect(offers).toHaveLength(1)
+    const elapsedMs = await rollOnce(page)
+    expect(offers.offers).toBe(1)
     // The injected 2 s really elapsed: measured in-page, not on the runner.
     expect(elapsedMs).toBeGreaterThanOrEqual(OFFER_DELAY_MS)
 

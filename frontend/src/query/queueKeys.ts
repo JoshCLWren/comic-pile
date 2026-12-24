@@ -1,9 +1,8 @@
 import { normalizedSearch } from './keyNormalization'
-import type { QueueBrowseFilter } from '../types/threadQueue'
 
 export type QueueSort = 'position' | 'alphabetical' | 'created'
 
-export type QueueBrowseKey = QueueBrowseFilter
+export type QueueBrowseKey = 'all' | 'unmapped' | 'missing_cover' | 'upcoming'
 
 export interface QueuePageKeyOptions {
   search?: string
