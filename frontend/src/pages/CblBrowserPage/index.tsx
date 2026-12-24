@@ -62,7 +62,6 @@ export default function CblBrowserPage() {
   // "Include my lists" is off by default and lives in the URL so Back/Forward
   // and search links keep the same ownership filter (#7355).
   const includeMine = discover && searchParams.get('include') === 'mine'
-  const sharedOrders = discover && deepLinkedListId === null && searchParams.get('orders') === 'shared'
 
   const browserState = useCblBrowserState(submittedQuery, deepLinkedListId)
   const {
@@ -80,7 +79,6 @@ export default function CblBrowserPage() {
     queryKey: queryKeys.cblSources.browse(folder, submittedQuery, page, pageToken),
     queryFn: () =>
       cblSourcesApi.browse({ folder, query: submittedQuery, page, pageSize: PAGE_SIZE, pageToken }),
-    enabled: !sharedOrders,
     placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 15 * 60 * 1000, // 15 minutes
@@ -91,7 +89,7 @@ export default function CblBrowserPage() {
   // A legacy page-only request resolves through the server's bounded keyset
   // walk and can land on a different page; adopt the served page in the URL so
   // Previous/Next step from the page actually shown instead of the stale one.
-  const servedPage = !sharedOrders && browsePage && !browseQuery.isPlaceholderData ? browsePage.page : null
+  const servedPage = browsePage && !browseQuery.isPlaceholderData ? browsePage.page : null
   useEffect(() => {
     if (servedPage === null || servedPage === page) return
     setSearchParams(
@@ -221,7 +219,7 @@ export default function CblBrowserPage() {
     openSource,
   } = cblBrowseActions({
     state: browserState,
-    discover, sharedOrders,
+    discover,
     folder,
     submittedQuery,
     page, pageToken,
@@ -319,10 +317,7 @@ export default function CblBrowserPage() {
         </button>
       </form>
       {discover && <IncludeMineToggle checked={includeMine} disabled={isCommitting} onChange={toggleIncludeMine} />}
-      {discover && deepLinkedListId === null && <button type="button" className="min-h-11 rounded-lg border border-[var(--theme-border)] px-3 text-sm font-bold" disabled={isCommitting}
-        onClick={() => setSearchParams(current => { const next = new URLSearchParams(current); if (sharedOrders) next.delete('orders'); else next.set('orders', 'shared'); return next })}>
-        {sharedOrders ? 'Browse catalog folders' : 'Browse shared orders'}
-      </button>}
+      {discover && !deepLinkedListId && <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine)} sources={browsePage?.items ?? []} includeMine={includeMine} onIncludeMine={() => toggleIncludeMine(true)} embedded />}
 
       {deepLinkedListId !== null ? (
         <div className="space-y-4">
@@ -414,11 +409,6 @@ export default function CblBrowserPage() {
                 })}
           />
         </div>
-      ) : sharedOrders ? (
-        <>
-          {submittedQuery && <div className="flex items-center gap-2 text-sm"><span>Searching shared orders for “{submittedQuery}”.</span><button type="button" className="min-h-11 underline" onClick={clearSearch}>Clear search</button></div>}
-          <SharedDefinitions discoveryQuery={submittedQuery} position={browseHref(folder, submittedQuery, page, true, includeMine, pageToken)} sources={browsePage?.items ?? []} includeMine={includeMine} onIncludeMine={() => toggleIncludeMine(true)} embedded />
-        </>
       ) : (
         <CblBrowseResults
           folder={folder}

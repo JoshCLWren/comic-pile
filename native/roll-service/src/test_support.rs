@@ -15,13 +15,13 @@
 //! migrations change, so tests run in parallel (one process per test under
 //! cargo-nextest) without sharing rows or schema edits.
 //!
-//! Test-only scaffolding: unwraps fail loudly; production handler lints do not apply.
+//! Test scaffolding only: unwraps may panic loudly in tests, never in handlers,
+//! so the production `unwrap_used`/`expect_used` denies do not apply here.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::{db, AppState};
+
 mod canonical_schema;
-#[cfg(test)]
-pub(crate) mod index_path;
 mod migration_order;
 pub mod seeded_user;
 

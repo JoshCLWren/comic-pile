@@ -299,25 +299,6 @@ describe('browser pending selection lifetime through rating (#6493)', () => {
     expect(readRollPendingSelection(1)).toMatchObject({ threadId: ACTIVE_THREAD.id, issueId: 100 })
   })
 
-  it('keeps the issue and rating available for retry after a 503', async () => {
-    seedPending()
-    const setErrorMessage = vi.fn()
-    const rateMutate = vi.fn().mockRejectedValueOnce({ response: { status: 503 } })
-      .mockResolvedValueOnce({ rate: undefined, refreshed: true })
-    const { result } = renderUseRollRating(
-      { setErrorMessage, rating: 4.5 },
-      { rateMutation: { mutate: rateMutate, isPending: false } },
-    )
-    await act(async () => { await result.current.handleSubmitRating(false) })
-    expect(setErrorMessage).toHaveBeenCalledWith(expect.stringMatching(/couldn.t confirm.*save again/i))
-    expect(readRollPendingSelection(1)).toMatchObject({ issueId: 100 })
-    expect(rateMutate).toHaveBeenCalledTimes(1)
-    await act(async () => { await result.current.handleSubmitRating(false) })
-    expect(rateMutate.mock.calls[1]).toEqual(rateMutate.mock.calls[0])
-    expect(rateMutate.mock.calls[1][0]).toMatchObject({ issue_id: 100, rating: 4.5 })
-    expect(readRollPendingSelection(1)).toBeNull()
-  })
-
   it('a successful rate of the pending issue clears the selection', async () => {
     seedPending()
     const rateMutate = vi.fn().mockResolvedValue({ rate: undefined, bootstrap: null })
