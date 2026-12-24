@@ -337,7 +337,7 @@ async fn failed_before_commit_then_same_key_retry_commits_once() {
     fixture
         .proxy
         .arm(Fault::SeverStatement("INSERT INTO events"));
-    let fired = fixture.proxy.trigger_waiter();
+    let before = fixture.proxy.triggered_count();
     let (status, failed) = fixture
         .send(
             "PATCH",
@@ -346,7 +346,7 @@ async fn failed_before_commit_then_same_key_retry_commits_once() {
             Some(&body),
         )
         .await;
-    FaultProxy::wait_triggered(fired).await;
+    fixture.proxy.wait_triggered_after(before).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failed}");
     assert_eq!(fixture.db_counts(key).await, (0, 0, 0));
 
@@ -412,7 +412,7 @@ async fn response_lost_after_commit_replays_receipt_without_double_step() {
     let body = rating_body(key, 9.0);
 
     fixture.proxy.arm(Fault::LoseCommitResponse);
-    let fired = fixture.proxy.trigger_waiter();
+    let before = fixture.proxy.triggered_count();
     let (status, failed) = fixture
         .send(
             "PATCH",
@@ -421,7 +421,7 @@ async fn response_lost_after_commit_replays_receipt_without_double_step() {
             Some(&body),
         )
         .await;
-    FaultProxy::wait_triggered(fired).await;
+    fixture.proxy.wait_triggered_after(before).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failed}");
     // The commit was durable even though the client never saw it.
     assert_eq!(fixture.db_counts(key).await, (1, 1, 1));
@@ -512,9 +512,9 @@ async fn concurrent_cold_wake_attributes_phases_and_returns_structured_failure()
         "wake-affinity",
         None,
     ));
-    let holds = fixture.proxy.hold_waiter();
+    let holds_before = fixture.proxy.holds_started_count();
     let (_, auth, rate, ambient, affinity) = tokio::join!(
-        FaultProxy::wait_hold_started(holds),
+        fixture.proxy.wait_hold_started_after(holds_before),
         auth,
         rate,
         ambient,

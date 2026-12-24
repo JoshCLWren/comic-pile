@@ -33,11 +33,40 @@ pub(super) enum Fault {
     },
 }
 
+#[derive(Clone, Default)]
+struct Signal {
+    count: Arc<AtomicUsize>,
+    notify: Arc<Notify>,
+}
+
+impl Signal {
+    fn fire(&self) {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    fn count(&self) -> usize {
+        self.count.load(Ordering::SeqCst)
+    }
+
+    async fn wait_after(&self, before: usize) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            if self.count() > before {
+                return;
+            }
+            tokio::time::timeout_at(deadline, self.notify.notified())
+                .await
+                .expect("armed fault fired");
+        }
+    }
+}
+
 pub(super) struct FaultProxy {
     pub address: std::net::SocketAddr,
     fault: Arc<Mutex<Fault>>,
-    triggered: Arc<Notify>,
-    holds_started: Arc<Notify>,
+    triggered: Signal,
+    holds_started: Signal,
 }
 
 impl FaultProxy {
@@ -47,20 +76,17 @@ impl FaultProxy {
             .expect("bind fault proxy");
         let address = listener.local_addr().expect("fault proxy address");
         let fault = Arc::new(Mutex::new(Fault::None));
-        let triggered = Arc::new(Notify::new());
-        let holds_started = Arc::new(Notify::new());
-        let (server_fault, server_triggered, server_holds) = (
-            Arc::clone(&fault),
-            Arc::clone(&triggered),
-            Arc::clone(&holds_started),
-        );
+        let triggered = Signal::default();
+        let holds_started = Signal::default();
+        let (server_fault, server_triggered, server_holds) =
+            (Arc::clone(&fault), triggered.clone(), holds_started.clone());
         tokio::spawn(async move {
             while let Ok((client, _)) = listener.accept().await {
                 let upstream = upstream.clone();
                 let (fault, triggered, holds_started) = (
                     Arc::clone(&server_fault),
-                    Arc::clone(&server_triggered),
-                    Arc::clone(&server_holds),
+                    server_triggered.clone(),
+                    server_holds.clone(),
                 );
                 tokio::spawn(async move {
                     forward(client, &upstream, fault, triggered, holds_started).await;
@@ -79,30 +105,20 @@ impl FaultProxy {
         *self.fault.lock().expect("fault lock") = fault;
     }
 
-    /// Register a waiter *before* dispatching the request: the fault can fire
-    /// before the caller reaches the await.
-    pub(super) fn trigger_waiter(&self) -> tokio::sync::futures::Notified<'_> {
-        let waiter = self.triggered.notified();
-        waiter.enable();
-        waiter
+    pub(super) fn triggered_count(&self) -> usize {
+        self.triggered.count()
     }
 
-    pub(super) fn hold_waiter(&self) -> tokio::sync::futures::Notified<'_> {
-        let waiter = self.holds_started.notified();
-        waiter.enable();
-        waiter
+    pub(super) async fn wait_triggered_after(&self, before: usize) {
+        self.triggered.wait_after(before).await;
     }
 
-    pub(super) async fn wait_triggered(waiter: tokio::sync::futures::Notified<'_>) {
-        tokio::time::timeout(Duration::from_secs(10), waiter)
-            .await
-            .expect("armed fault fired");
+    pub(super) fn holds_started_count(&self) -> usize {
+        self.holds_started.count()
     }
 
-    pub(super) async fn wait_hold_started(waiter: tokio::sync::futures::Notified<'_>) {
-        tokio::time::timeout(Duration::from_secs(10), waiter)
-            .await
-            .expect("cold wake hold started");
+    pub(super) async fn wait_hold_started_after(&self, before: usize) {
+        self.holds_started.wait_after(before).await;
     }
 }
 
@@ -120,28 +136,25 @@ async fn forward(
     client: TcpStream,
     upstream: &str,
     fault: Arc<Mutex<Fault>>,
-    triggered: Arc<Notify>,
-    holds_started: Arc<Notify>,
+    triggered: Signal,
+    holds_started: Signal,
 ) {
-    match peek_fault(&fault) {
-        Fault::HoldConnections { delay, .. } => {
-            {
-                let mut guard = fault.lock().expect("fault lock");
-                if let Fault::HoldConnections { count: left, .. } = *guard {
-                    if left <= 1 {
-                        *guard = Fault::None;
-                    } else {
-                        *guard = Fault::HoldConnections {
-                            delay,
-                            count: left - 1,
-                        };
+    if let Fault::HoldConnections { delay, .. } = peek_fault(&fault) {
+        {
+            let mut guard = fault.lock().expect("fault lock");
+            if let Fault::HoldConnections { count: left, .. } = *guard {
+                *guard = if left <= 1 {
+                    Fault::None
+                } else {
+                    Fault::HoldConnections {
+                        delay,
+                        count: left - 1,
                     }
-                }
+                };
             }
-            holds_started.notify_waiters();
-            tokio::time::sleep(delay).await;
         }
-        _ => {}
+        holds_started.fire();
+        tokio::time::sleep(delay).await;
     }
     let Ok(server) = TcpStream::connect(upstream).await else {
         return;
@@ -149,7 +162,7 @@ async fn forward(
     let (mut client_read, mut client_write) = client.into_split();
     let (mut server_read, mut server_write) = server.into_split();
     let c2s_fault = Arc::clone(&fault);
-    let c2s_triggered = Arc::clone(&triggered);
+    let c2s_triggered = triggered.clone();
     let client_to_server = async {
         let mut buffer = [0u8; 16 * 1024];
         let mut tail = Vec::new();
@@ -165,10 +178,10 @@ async fn forward(
             }
             if let Fault::SeverStatement(marker) = take_fault(&c2s_fault) {
                 if tail.windows(marker.len()).any(|w| w == marker.as_bytes()) {
-                    c2s_triggered.notify_waiters();
+                    c2s_triggered.fire();
                     return;
                 }
-                // Fault belonged to another statement: restore it for the next one.
+                // Fault belonged to another connection's statement: restore it.
                 *c2s_fault.lock().expect("fault lock") = Fault::SeverStatement(marker);
             }
             if server_write.write_all(&buffer[..read]).await.is_err() {
@@ -177,7 +190,7 @@ async fn forward(
         }
     };
     let s2c_fault = Arc::clone(&fault);
-    let s2c_triggered = Arc::clone(&triggered);
+    let s2c_triggered = triggered;
     let server_to_client = async {
         let mut buffer = [0u8; 16 * 1024];
         let mut tail = Vec::new();
@@ -195,7 +208,7 @@ async fn forward(
                 && tail.windows(b"COMMIT\0".len()).any(|w| w == b"COMMIT\0")
             {
                 take_fault(&s2c_fault);
-                s2c_triggered.notify_waiters();
+                s2c_triggered.fire();
                 return;
             }
             if client_write.write_all(&buffer[..read]).await.is_err() {
