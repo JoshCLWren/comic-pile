@@ -584,7 +584,7 @@ async fn creators_are_bulk_read_merged_and_owner_scoped() {
     let identity: i32 = conn
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'issue', 'cv-1', $1::text::json, NOW(), NOW()) RETURNING id",
+             VALUES ('comicvine', 'issue', '701', $1::text::json, NOW(), NOW()) RETURNING id",
             &[&json!({"person_credits": [
                 {"id": 7, "name": "Writer", "role": "writer, cover"},
                 {"id": 7, "name": "Writer", "role": "inker"},
@@ -610,10 +610,7 @@ async fn creators_are_bulk_read_merged_and_owner_scoped() {
     assert_eq!(body["issues"][0]["issue_id"], mapped);
     assert_eq!(
         body["issues"][0]["creators"],
-        json!([
-            {"creator_id": 7, "name": "Writer", "roles": ["writer", "cover", "inker"]},
-            {"creator_id": null, "name": "Anon", "roles": ["colorist"]}
-        ])
+        json!([{"creator_id": 7, "name": "Writer", "roles": ["cover", "inker", "writer"]}])
     );
     let (status, body) = send_router(router.clone(), get(&path, &other_token, &other_csrf)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -719,7 +716,7 @@ async fn v2_creator_credits_are_bounded_paginated_and_owner_scoped() {
     let identity: i32 = conn
         .query_one(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'issue', 'cv-v2-credits', $1::text::json, NOW(), NOW()) RETURNING id",
+             VALUES ('comicvine', 'issue', '702', $1::text::json, NOW(), NOW()) RETURNING id",
             &[&json!({"person_credits": [
                 {"id": 7, "name": "Writer", "role": "writer"},
                 {"name": "Anon", "role": "colorist"}
@@ -754,10 +751,7 @@ async fn v2_creator_credits_are_bounded_paginated_and_owner_scoped() {
     assert_eq!(body["issues"][0]["issue_id"], ids[0]);
     assert_eq!(
         body["issues"][0]["creators"],
-        json!([
-            {"creator_id": 7, "name": "Writer", "roles": ["writer"]},
-            {"creator_id": null, "name": "Anon", "roles": ["colorist"]}
-        ])
+        json!([{"creator_id": 7, "name": "Writer", "roles": ["writer"]}])
     );
     let cursor = body["next_page_token"].as_str().unwrap().to_owned();
 

@@ -1,4 +1,4 @@
-//! Strict-order reader explanations: name the earliest actual unmet entry.
+//! Ordered reader explanations: name the earliest actual unmet entry.
 use std::collections::HashMap;
 
 pub(super) type ListPositions = HashMap<(i32, i32), usize>;
