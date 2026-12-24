@@ -361,7 +361,7 @@ pub fn build_threads_sql(
         .replace("{cursor}", cursor_sql)
         .replace("{blocked}", blocked)
         .replace("{queue_membership}", queue_membership_clause(status))
-        .replace("{browse_filter}", &browse.page_filter())
+        .replace("{browse_filter}", &browse.page_filter("$7"))
         .replace(
             "{upcoming_filter}",
             &upcoming_filter(browse, upcoming_param),

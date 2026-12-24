@@ -18178,7 +18178,9 @@
           "all",
           "unmapped",
           "missing_cover",
-          "upcoming"
+          "upcoming",
+          "blocked",
+          "ready"
         ],
         "type": "string"
       },
@@ -31650,7 +31652,7 @@
             }
           },
           {
-            "description": "all, unmapped, missing_cover, or upcoming Queue browse filter",
+            "description": "all, unmapped, missing_cover, upcoming, blocked, or ready Queue browse filter",
             "in": "query",
             "name": "browse",
             "required": false,

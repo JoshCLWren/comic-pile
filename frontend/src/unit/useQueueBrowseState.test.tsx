@@ -68,6 +68,18 @@ describe('useQueueBrowseState', () => {
     expect(second.result.current.browseFilter).toBe('upcoming')
   })
 
+  it.each(['blocked', 'ready'] as const)(
+    'restores the %s filter after remount',
+    (filter) => {
+      const first = renderHook(() => useQueueBrowseState())
+      act(() => first.result.current.setBrowseFilter(filter))
+      first.unmount()
+
+      const second = renderHook(() => useQueueBrowseState())
+      expect(second.result.current.browseFilter).toBe(filter)
+    },
+  )
+
   it('falls back to all for an unknown stored filter', () => {
     sessionStorage.setItem('comic-pile:queue-browse-filter', 'bogus')
     const { result } = renderHook(() => useQueueBrowseState())

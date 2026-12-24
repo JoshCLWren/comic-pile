@@ -19,6 +19,8 @@ async fn queue_reads_stay_within_the_read_once_budget() {
     for uri in [
         format!("/api/v2/threads?page_token={token}"),
         "/api/v2/threads?browse=upcoming".to_string(),
+        "/api/v2/threads?browse=blocked".to_string(),
+        "/api/v2/threads?browse=ready".to_string(),
         "/api/v2/threads?collection=stale".to_string(),
         format!("/api/v2/threads/{thread_id}"),
     ] {

@@ -289,6 +289,12 @@ describe('QueueControls', () => {
 
     await user.click(screen.getByRole('button', { name: 'Upcoming' }))
     expect(baseProps.onBrowseFilterChange).toHaveBeenLastCalledWith('upcoming')
+
+    await user.click(screen.getByRole('button', { name: 'Blocked' }))
+    expect(baseProps.onBrowseFilterChange).toHaveBeenLastCalledWith('blocked')
+
+    await user.click(screen.getByRole('button', { name: 'Ready to read' }))
+    expect(baseProps.onBrowseFilterChange).toHaveBeenLastCalledWith('ready')
   })
 
   it('shows the Removed count in the More menu and opens it in one pick (#7726)', async () => {

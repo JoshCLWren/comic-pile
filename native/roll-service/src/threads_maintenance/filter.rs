@@ -1,8 +1,12 @@
-//! Queue maintenance filter tokens and their issue-level SQL predicates (#6204).
+//! Queue browser filter tokens and their SQL predicates (#6204, #7828).
+//!
+//! Maintenance filters select issues by mapping and cover state. Reading-order
+//! filters (`upcoming`, `blocked`, `ready`) select series by the canonical
+//! evaluated reading order, never the stored `is_blocked` column.
 
 use crate::ApiError;
 
-/// Issue-level maintenance browse selection for the Queue collection.
+/// Browse selection for the Queue collection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum QueueBrowseFilter {
     #[default]
@@ -13,6 +17,11 @@ pub enum QueueBrowseFilter {
     /// frontier. The thread-id predicate is supplied by the reading projection
     /// so it shares the canonical Chicago as-of day and exclusion rules.
     Upcoming,
+    /// Queued series that are not eligible to read now, using the same
+    /// evaluated reading-order candidates as the blocked mark and Roll.
+    Blocked,
+    /// Queued series that are eligible to read now.
+    Ready,
 }
 
 impl QueueBrowseFilter {
@@ -23,8 +32,11 @@ impl QueueBrowseFilter {
             Some("unmapped") => Ok(Self::Unmapped),
             Some("missing_cover") => Ok(Self::MissingCover),
             Some("upcoming") => Ok(Self::Upcoming),
+            Some("blocked") => Ok(Self::Blocked),
+            Some("ready") => Ok(Self::Ready),
             Some(_) => Err(ApiError::Unprocessable(
-                "browse must be one of: all, unmapped, missing_cover, upcoming".to_string(),
+                "browse must be one of: all, unmapped, missing_cover, upcoming, blocked, ready"
+                    .to_string(),
             )),
         }
     }
@@ -36,12 +48,14 @@ impl QueueBrowseFilter {
             Self::Unmapped => "unmapped",
             Self::MissingCover => "missing_cover",
             Self::Upcoming => "upcoming",
+            Self::Blocked => "blocked",
+            Self::Ready => "ready",
         }
     }
 
     pub(crate) fn predicate(self, alias: &str) -> String {
         match self {
-            Self::All | Self::Upcoming => "FALSE".to_string(),
+            Self::All | Self::Upcoming | Self::Blocked | Self::Ready => "FALSE".to_string(),
             Self::Unmapped => format!("NOT {alias}.has_confirmed_identity"),
             Self::MissingCover => format!("{alias}.cover_url IS NULL"),
         }
@@ -52,20 +66,29 @@ impl QueueBrowseFilter {
     /// `mi` alias yet, so this mirrors `predicate` against its source columns.
     pub(crate) fn source_predicate(self) -> String {
         match self {
-            Self::All | Self::Upcoming => "FALSE".to_string(),
+            Self::All | Self::Upcoming | Self::Blocked | Self::Ready => "FALSE".to_string(),
             Self::Unmapped => "NOT confirmed.has_confirmed_identity".to_string(),
             Self::MissingCover => "confirmed.cover_url IS NULL".to_string(),
         }
     }
 
-    pub(crate) fn page_filter(self) -> String {
-        if matches!(self, Self::All | Self::Upcoming) {
-            return String::new();
+    /// Row and filtered-count predicate shared by the page statement. The
+    /// reading-order tokens select on `candidates_param`, the same evaluated
+    /// eligible-thread array that ranks blocked rows, so the filter cannot
+    /// disagree with the blocked mark or Roll.
+    pub(crate) fn page_filter(self, candidates_param: &str) -> String {
+        match self {
+            Self::All | Self::Upcoming => return String::new(),
+            Self::Blocked => {
+                return format!("AND NOT (t.id = ANY({candidates_param}::int[]))");
+            }
+            Self::Ready => return format!("AND t.id = ANY({candidates_param}::int[])"),
+            Self::Unmapped | Self::MissingCover => {}
         }
         let predicate = match self {
-            Self::All | Self::Upcoming => unreachable!(),
             Self::Unmapped => "NOT confirmed.has_confirmed_identity",
             Self::MissingCover => "confirmed.cover_url IS NULL",
+            Self::All | Self::Upcoming | Self::Blocked | Self::Ready => unreachable!(),
         };
         format!(
             "AND EXISTS ( \
@@ -81,6 +104,7 @@ impl QueueBrowseFilter {
 
 #[cfg(test)]
 mod tests {
+    use super::super::sql::build_threads_sql;
     use super::*;
 
     #[test]
@@ -89,23 +113,65 @@ mod tests {
             QueueBrowseFilter::parse(None).unwrap(),
             QueueBrowseFilter::All
         );
-        assert_eq!(
-            QueueBrowseFilter::parse(Some("unmapped")).unwrap(),
-            QueueBrowseFilter::Unmapped
-        );
-        assert_eq!(
-            QueueBrowseFilter::parse(Some("missing_cover")).unwrap(),
-            QueueBrowseFilter::MissingCover
-        );
-        assert_eq!(
-            QueueBrowseFilter::parse(Some("upcoming")).unwrap(),
-            QueueBrowseFilter::Upcoming
-        );
+        for (raw, expected) in [
+            ("unmapped", QueueBrowseFilter::Unmapped),
+            ("missing_cover", QueueBrowseFilter::MissingCover),
+            ("upcoming", QueueBrowseFilter::Upcoming),
+            ("blocked", QueueBrowseFilter::Blocked),
+            ("ready", QueueBrowseFilter::Ready),
+        ] {
+            assert_eq!(QueueBrowseFilter::parse(Some(raw)).unwrap(), expected);
+            assert_eq!(expected.as_str(), raw);
+        }
         assert_eq!(
             QueueBrowseFilter::parse(Some("missing"))
                 .unwrap_err()
                 .detail(),
-            "browse must be one of: all, unmapped, missing_cover, upcoming"
+            "browse must be one of: all, unmapped, missing_cover, upcoming, blocked, ready"
         );
+    }
+
+    #[test]
+    fn blocked_and_ready_filters_select_on_the_evaluated_candidates() {
+        let blocked = build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            QueueBrowseFilter::Blocked,
+            "$8",
+        );
+        let ready = build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            QueueBrowseFilter::Ready,
+            "$8",
+        );
+        // Rows and the authoritative filtered count share one predicate.
+        assert_eq!(
+            blocked.matches("AND NOT (t.id = ANY($7::int[]))").count(),
+            2
+        );
+        assert_eq!(ready.matches("AND t.id = ANY($7::int[])").count(), 2);
+        // Reading-order filters are not maintenance defects: no affected rows.
+        for sql in [&blocked, &ready] {
+            assert!(sql.contains("WHERE FALSE AND mi.issue_rank <= 50"));
+            assert!(!sql.contains("{browse_filter}"));
+        }
+    }
+
+    #[test]
+    fn other_filters_do_not_add_the_reading_order_predicate() {
+        let all = build_threads_sql(
+            "active",
+            "t.title, t.id",
+            "",
+            "false",
+            QueueBrowseFilter::All,
+            "$8",
+        );
+        assert!(!all.contains("t.id = ANY($7::int[])"));
     }
 }

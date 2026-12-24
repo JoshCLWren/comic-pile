@@ -11,6 +11,8 @@ const BROWSE_FILTERS: readonly { value: QueueBrowseFilter; label: string }[] = [
   { value: 'unmapped', label: 'Unmapped' },
   { value: 'missing_cover', label: 'Missing covers' },
   { value: 'upcoming', label: 'Upcoming' },
+  { value: 'blocked', label: 'Blocked' },
+  { value: 'ready', label: 'Ready to read' },
 ]
 
 interface QueueControlsProps {

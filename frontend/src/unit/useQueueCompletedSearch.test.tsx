@@ -210,6 +210,20 @@ describe('useQueueCompletedSearch', () => {
     expect(upcoming.result.current.excludedMatches).toEqual([])
   })
 
+  it('does not list completed or removed series under blocked or ready filters', async () => {
+    servedCompleted = [thread(9, 'Completed Saga')]
+    servedExcluded = [thread(10, 'Removed Saga')]
+
+    for (const browse of ['blocked', 'ready'] as const) {
+      const { result } = renderHook(() => useQueueCompletedSearch('', browse), {
+        wrapper: createWrapper(),
+      })
+      await waitFor(() => expect(result.current.isSearching).toBe(false))
+      expect(result.current.completedMatches).toEqual([])
+      expect(result.current.excludedMatches).toEqual([])
+    }
+  })
+
   it('matches an excluded series that carries an upcoming projection', async () => {
     servedExcluded = [
       thread(4, 'Removed Upcoming', { upcoming: upcoming(2) }),

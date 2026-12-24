@@ -223,7 +223,7 @@ pub struct ThreadListQuery {
     pub order_by: Option<String>,
     pub page_size: Option<i64>,
     pub page_token: Option<String>,
-    /// Queue browse filter: `all`, `unmapped`, `missing_cover`, or `upcoming`.
+    /// Queue browse filter: `all`, `unmapped`, `missing_cover`, `upcoming`, `blocked`, or `ready`.
     pub browse: Option<String>,
     /// Collection selector: `active` (default), `completed`, `excluded`, or `stale`.
     pub collection: Option<String>,
@@ -422,7 +422,7 @@ fn validated_page_size(page_size: Option<i64>) -> Result<i64, ApiError> {
         ("order_by" = Option<ThreadSortParam>, Query, description = "Alias of sort (legacy parameter name)"),
         ("collection" = Option<ThreadCollectionParam>, Query, description = "active (default), completed, excluded, or stale"),
         ("days" = Option<i64>, Query, description = "Stale horizon in days (collection=stale only; 1-3650, default 30)"),
-        ("browse" = Option<ThreadBrowseParam>, Query, description = "all, unmapped, missing_cover, or upcoming Queue browse filter"),
+        ("browse" = Option<ThreadBrowseParam>, Query, description = "all, unmapped, missing_cover, upcoming, blocked, or ready Queue browse filter"),
         ("page_size" = Option<i64>, Query, description = "1-200 rows per page (default 50)"),
         ("page_token" = Option<String>, Query, description = "Opaque continuation cursor")
     ),
