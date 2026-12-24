@@ -145,7 +145,8 @@ WHERE t.user_id = {stranger};
 INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
 VALUES ('comicvine', 'series', '555', '{{"publisher": {{"name": "Large Pub"}}}}'::json, now(), now());
 INSERT INTO external_identities (provider, entity_type, external_id, metadata_json, created_at, updated_at)
-SELECT 'comicvine', 'issue', 'large-7729-' || i.id,
+-- Numeric ids, as in production, so the import fills the typed rows (#7879).
+SELECT 'comicvine', 'issue', (772900000000 + i.id)::text,
        json_build_object(
          'person_credits', json_build_array(
              json_build_object('id', '7001', 'name', 'Shared Writer'),
@@ -162,7 +163,7 @@ WHERE t.user_id IN ({owner}, {stranger}) AND i.position % 2 = 0;
 INSERT INTO issue_external_identity_mappings
     (issue_id, external_identity_id, status, confidence, evidence_json, created_at, updated_at)
 SELECT i.id, e.id, 'confirmed', 0.9, '{{}}'::json, now(), now()
-FROM issues i JOIN external_identities e ON e.external_id = 'large-7729-' || i.id;
+FROM issues i JOIN external_identities e ON e.external_id = (772900000000 + i.id)::text;
 "#,
         owner = owner,
         stranger = stranger,
