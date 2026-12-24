@@ -76,37 +76,6 @@ pub(super) fn normalize_manual_role(role: &str) -> Option<String> {
     })
 }
 
-/// The reader's manual credit rows, in position order per thread.
-pub(super) const MANUAL_CREDIT_ROWS: &str = "SELECT mc.thread_id::bigint, mc.name, mc.role
-             FROM public.thread_manual_credits mc
-             JOIN public.threads t ON t.id = mc.thread_id
-             WHERE t.user_id = $1
-                   AND ($2::bigint[] IS NULL OR mc.thread_id = ANY($2::bigint[]))
-             ORDER BY mc.thread_id, mc.\"position\"";
-
-/// Manual credit names per owned thread, matched to creator ids in Rust.
-pub(super) const MANUAL_CREDIT_NAMES: &str = "SELECT DISTINCT t.id::bigint, mc.name
-             FROM public.thread_manual_credits mc
-             JOIN public.threads t ON t.id = mc.thread_id
-             WHERE t.user_id = $1";
-
-/// Owned threads with a confirmed identity crediting a wanted ComicVine person.
-pub(super) fn candidate_identity_threads_sql() -> String {
-    format!(
-        "WITH reader_identities AS MATERIALIZED (
-             SELECT DISTINCT i.thread_id::bigint AS thread_id, m.external_identity_id
-             FROM issues i
-             JOIN threads t ON t.id = i.thread_id
-             JOIN issue_external_identity_mappings m ON m.issue_id = i.id
-             WHERE t.user_id = $1 AND m.status = 'confirmed'
-                   AND i.merged_into_issue_id IS NULL)
-         SELECT DISTINCT r.thread_id
-         FROM reader_identities r
-         {CV_PERSON_CREDITS}
-         WHERE ce.comicvine_id = ANY($2::bigint[])"
-    )
-}
-
 /// Load the reader-owned `thread_manual_credits` rows, per thread, in
 /// `position` order. Soft-deleted threads never reach this read; ownership is
 /// enforced through `threads.user_id`.
@@ -120,7 +89,12 @@ where
 {
     let rows = connection
         .query(
-            MANUAL_CREDIT_ROWS,
+            "SELECT mc.thread_id::bigint, mc.name, mc.role
+             FROM public.thread_manual_credits mc
+             JOIN public.threads t ON t.id = mc.thread_id
+             WHERE t.user_id = $1
+                   AND ($2::bigint[] IS NULL OR mc.thread_id = ANY($2::bigint[]))
+             ORDER BY mc.thread_id, mc.\"position\"",
             &[&user_id, &thread_ids.map(<[i64]>::to_vec)],
         )
         .await
@@ -189,6 +163,15 @@ pub(super) enum LibraryScope {
     Creators(Vec<i64>),
 }
 
+/// SQL predicate (over a jsonb element `c`) mirroring `extract_credits`
+/// validity: an object with a string name that is non-blank after trimming and
+/// an id that coerces to an integer (JSON integer or all-digit string).
+pub(super) const CV_CREDIT_VALID: &str = r#"jsonb_typeof(c) = 'object'
+    AND jsonb_typeof(c->'name') = 'string'
+    AND btrim(c->>'name', E' \t\r\n') <> ''
+    AND ((jsonb_typeof(c->'id') = 'number' AND c->>'id' ~ '^-?[0-9]{1,18}$')
+         OR (jsonb_typeof(c->'id') = 'string' AND c->>'id' ~ '^[0-9]{1,18}$'))"#;
+
 /// Thread ids that may carry credits for `creator_ids`: threads with a
 /// confirmed ComicVine credit for one of them (filtered in SQL) plus threads
 /// whose manual credits resolve to one of them.
@@ -197,8 +180,23 @@ pub(super) async fn candidate_threads(
     user_id: i32,
     creator_ids: &[i64],
 ) -> Result<Vec<i64>, ApiError> {
-    let wanted: Vec<i64> = creator_ids.to_vec();
-    let sql = candidate_identity_threads_sql();
+    let wanted: Vec<String> = creator_ids.iter().map(|id| id.to_string()).collect();
+    let sql = format!(
+        "WITH reader_identities AS MATERIALIZED (
+             SELECT DISTINCT i.thread_id::bigint AS thread_id, m.external_identity_id
+             FROM issues i
+             JOIN threads t ON t.id = i.thread_id
+             JOIN issue_external_identity_mappings m ON m.issue_id = i.id
+             WHERE t.user_id = $1 AND m.status = 'confirmed'
+                   AND i.merged_into_issue_id IS NULL)
+         SELECT DISTINCT r.thread_id
+         FROM reader_identities r
+         {CV_METADATA_FOR_IDENTITY}
+         WHERE EXISTS (
+             SELECT 1 FROM jsonb_array_elements({CV_CREDIT_ARRAYS}) c
+             WHERE {CV_CREDIT_VALID}
+                   AND COALESCE(NULLIF(ltrim(c->>'id', '0'), ''), '0') = ANY($2::text[]))"
+    );
     let mut threads: BTreeSet<i64> = connection
         .query(sql.as_str(), &[&user_id, &wanted])
         .await
@@ -209,7 +207,10 @@ pub(super) async fn candidate_threads(
     let wanted_set: HashSet<i64> = creator_ids.iter().copied().collect();
     for row in connection
         .query(
-            MANUAL_CREDIT_NAMES,
+            "SELECT DISTINCT t.id::bigint, mc.name
+             FROM public.thread_manual_credits mc
+             JOIN public.threads t ON t.id = mc.thread_id
+             WHERE t.user_id = $1",
             &[&user_id],
         )
         .await

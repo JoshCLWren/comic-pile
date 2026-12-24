@@ -3,10 +3,6 @@
 
 use super::*;
 
-#[path = "../support/comicvine_fixture_id.rs"]
-mod comicvine_fixture_id;
-pub(super) use comicvine_fixture_id::comicvine_fixture_id;
-
 pub(super) async fn setup(prefix: &str) -> Ctx {
     let url = comicpile_roll_service::test_support::database_url().await;
     let state = Arc::new(test_support::test_app_state(

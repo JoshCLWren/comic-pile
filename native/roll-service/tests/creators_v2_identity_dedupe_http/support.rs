@@ -131,18 +131,6 @@ pub(super) async fn link_catalog(conn: &Conn, issue_id: i32, catalog_issue_id: i
     .unwrap();
 }
 
-/// Stable numeric ComicVine id for a readable fixture label. The typed
-/// ComicVine tables are keyed by the numeric provider id (#7577), so fixtures
-/// keep their descriptive labels but insert ids production could hold.
-pub(super) fn comicvine_external_id(label: &str) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in label.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    (hash % 9_000_000_000 + 1_000_000_000).to_string()
-}
-
 /// One ComicVine issue identity credited to the same writer in every copy.
 pub(super) async fn identity(conn: &Conn, external_id: &str) -> i32 {
     let credits = json!([{"id": 42534, "name": "Todd Dezago", "role": "writer"}]);
@@ -150,7 +138,6 @@ pub(super) async fn identity(conn: &Conn, external_id: &str) -> i32 {
 }
 
 pub(super) async fn identity_with_credits(conn: &Conn, external_id: &str, credits: Value) -> i32 {
-    let external_id = comicvine_external_id(external_id);
     conn.query_one(
         "INSERT INTO external_identities \
          (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
@@ -163,7 +150,6 @@ pub(super) async fn identity_with_credits(conn: &Conn, external_id: &str, credit
 }
 
 pub(super) async fn series_identity(conn: &Conn, external_id: &str) -> i32 {
-    let external_id = comicvine_external_id(external_id);
     conn.query_one(
         "INSERT INTO external_identities \
          (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
@@ -176,39 +162,18 @@ pub(super) async fn series_identity(conn: &Conn, external_id: &str) -> i32 {
 }
 
 /// Series-level identity with a creator credit: it keeps a thread on the
-/// creator's page without claiming a comic identity. Creator credits are read
-/// from the typed ComicVine tables (#7579), so the credit is seeded there for
-/// this identity; the archived JSON carries the same shape.
+/// creator's page without claiming a comic identity.
 pub(super) async fn series_identity_with_credits(conn: &Conn, external_id: &str) -> i32 {
-    let external_id = comicvine_external_id(external_id);
     let credits = json!([{"id": 42534, "name": "Todd Dezago", "role": "writer"}]);
-    let identity: i32 = conn
-        .query_one(
-            "INSERT INTO external_identities \
-             (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
-             VALUES ('comicvine', 'series', $1, $2, NOW(), NOW()) RETURNING id",
-            &[&external_id, &json!({"creator_credits": credits})],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    conn.execute(
-        "INSERT INTO comicvine_entities (kind, comicvine_id, name) \
-         VALUES ('person', 42534, 'Todd Dezago') \
-         ON CONFLICT (kind, comicvine_id) DO NOTHING",
-        &[],
+    conn.query_one(
+        "INSERT INTO external_identities \
+         (provider, entity_type, external_id, metadata_json, created_at, updated_at) \
+         VALUES ('comicvine', 'series', $1, $2, NOW(), NOW()) RETURNING id",
+        &[&external_id, &json!({"creator_credits": credits})],
     )
     .await
-    .unwrap();
-    conn.execute(
-        "INSERT INTO comicvine_issue_entities \
-         (issue_external_identity_id, kind, comicvine_id, role) \
-         VALUES ($1, 'person', 42534, 'writer') ON CONFLICT DO NOTHING",
-        &[&identity],
-    )
-    .await
-    .unwrap();
-    identity
+    .unwrap()
+    .get(0)
 }
 
 pub(super) async fn map_identity(conn: &Conn, issue_id: i32, identity_id: i32) {

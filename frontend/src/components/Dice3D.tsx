@@ -182,11 +182,7 @@ export default function Dice3D({
     // has the stage to cross (#7522).
     const canvas = renderer.domElement;
     const applySize = () => {
-      if (!container.clientWidth || !container.clientHeight) {
-        // The stage left the screen with the die on it; the shell's wall did not (#8014).
-        wallRef.current.reset();
-        return;
-      }
+      if (!container.clientWidth || !container.clientHeight) return;
       const view = readDiceStage(container, throwRef.current !== null || dieViewRef.current !== null || stageWideRef.current);
       // Re-resolve the pixel ratio on resize (zoom / display moves change it
       // alongside the CSS size) so the buffer and viewport stay pinned together.
@@ -529,10 +525,7 @@ export default function Dice3D({
         const landing = landingRef.current
         const target = getSettledFaceRotation(landing.face, sides, numberNormalsRef.current, faceFramesRef.current)
         if (reduced) {
-          // The pending throw enlarged the canvas even without a camera view.
-          throwRef.current = null
           resetView()
-          syncSizeRef.current?.()
           // Capture the old pose in this frame: WebGL need not preserve its drawing buffer.
           const renderer = rendererRef.current
           if (renderer && sceneRef.current && camera) {
@@ -544,6 +537,7 @@ export default function Dice3D({
           currentMesh.position.set(home.x, home.y, home.z)
           settledTokenRef.current = landing.token
           landingRef.current = null
+          throwRef.current = null
           setSettledFace(landing.face)
           setSettledIdentity(landing.identity)
           setPhase('settled')
