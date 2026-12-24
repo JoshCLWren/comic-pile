@@ -248,31 +248,36 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
     assert_eq!(rejected.outcome, MetadataHydrationOutcome::PersistFailed);
     assert!(rejected.refused, "graph-guard refusal must be marked refused");
 
+    // Push a provider response so the catch-up path reaches `persist` (which
+    // the graph guard refuses) instead of failing on the provider call.
+    let payload = serde_json::json!({
+        "status_code": 1,
+        "results": {
+            "id": 2021,
+            "name": "Catch Up",
+            "issue_number": "1",
+            "cover_date": "1988-03-01",
+            "store_date": "1988-03-24",
+            "image": {"medium_url": "https://img.example/medium.jpg"},
+            "volume": {"id": 9001, "name": "Hellblazer"},
+            "person_credits": [{"id": 1, "name": "Writer", "role": "writer"}],
+            "character_credits": [],
+            "team_credits": [],
+            "story_arc_credits": [],
+            "date_last_updated": "2026-11-01 17:33:53"
+        }
+    });
+    fake(&state).push_ok(
+        StatusCode::OK,
+        HeaderMap::new(),
+        Bytes::from(payload.to_string()),
+    );
+
     // Now go through the full catch-up path: run() must not count the
     // guard-refused save as a failure and must deprioritize the identity.
     let report = run(&state, Some("TESTKEY123"), None)
         .await
         .expect("catch-up pass");
-
-    eprintln!("DEBUG run: checked={} failed={} filled={} rate_limited={}", report.checked, report.failed, report.filled, report.rate_limited);
-
-    // Debug: check what candidates the query would return
-    let candidate_rows: Vec<(i32, i32, i32, String)> = conn
-        .query(
-            "SELECT t.user_id, i.id, e.id, e.external_id FROM external_identities e \
-             JOIN issue_external_identity_mappings m ON m.external_identity_id = e.id AND m.status = 'confirmed' \
-             JOIN issues i ON i.id = m.issue_id AND i.merged_into_issue_id IS NULL \
-             JOIN threads t ON t.id = i.thread_id \
-             WHERE e.provider = 'comicvine' AND e.entity_type = 'issue' \
-               AND (e.metadata_json->>'deep_metadata_refreshed_at' IS NULL OR e.metadata_json->'raw_provider_payload' IS NULL)",
-            &[],
-        )
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3)))
-        .collect();
-    eprintln!("DEBUG candidates: {:?}", candidate_rows);
 
     assert_eq!(report.failed, 0, "guard-refused saves are not failures");
 
