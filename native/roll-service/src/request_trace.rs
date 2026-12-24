@@ -21,8 +21,6 @@ pub(crate) struct Phase {
     pub phase: &'static str,
     pub elapsed_ms: u64,
     pub offset_ms: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub detail: Option<&'static str>,
 }
 
 #[derive(Debug)]
@@ -33,7 +31,7 @@ struct Context {
 }
 
 impl Context {
-    fn record(&self, phase: &'static str, elapsed: Duration, detail: Option<&'static str>) {
+    fn record(&self, phase: &'static str, elapsed: Duration) {
         let mut phases = self
             .phases
             .lock()
@@ -46,7 +44,6 @@ impl Context {
                 .elapsed()
                 .saturating_sub(elapsed)
                 .as_millis() as u64,
-            detail,
         });
     }
 
@@ -57,9 +54,7 @@ impl Context {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .iter()
                 .cloned()
-                .map(|phase| {
-                    serde_json::to_value(phase).unwrap_or_else(|_| Value::Null)
-                })
+                .map(|phase| serde_json::to_value(phase).unwrap_or_else(|_| Value::Null))
                 .collect(),
         )
     }
@@ -73,17 +68,20 @@ tokio::task_local! {
 ///
 /// A nested scope (direct router call behind the Vercel ingress) keeps the
 /// existing request ID rather than minting a second one, so every log line in
-/// one request shares one exact identity. Returns the accumulated phases for
-/// the outer boundary that emits the completion record.
+/// one request shares one exact identity. Returns the identity and accumulated
+/// phases for the outer boundary that emits the completion record.
 pub(crate) async fn scope<T>(
     request_id: Option<Arc<str>>,
     future: impl Future<Output = T>,
 ) -> (T, Arc<str>, Value) {
     if let Ok(context) = CONTEXT.try_with(Arc::clone) {
-        return (future.await, Arc::clone(&context.request_id), context.phases_json());
+        return (
+            future.await,
+            Arc::clone(&context.request_id),
+            context.phases_json(),
+        );
     }
-    let request_id =
-        request_id.unwrap_or_else(|| Arc::from(uuid::Uuid::new_v4().to_string()));
+    let request_id = request_id.unwrap_or_else(|| Arc::from(uuid::Uuid::new_v4().to_string()));
     let context = Arc::new(Context {
         request_id: Arc::clone(&request_id),
         started: Instant::now(),
@@ -110,8 +108,8 @@ pub(crate) fn phases_json() -> Value {
         .unwrap_or_else(|_| Value::Array(Vec::new()))
 }
 
-fn record(phase: &'static str, elapsed: Duration, detail: Option<&'static str>) {
-    let _ = CONTEXT.try_with(|context| context.record(phase, elapsed, detail));
+fn record(phase: &'static str, elapsed: Duration) {
+    let _ = CONTEXT.try_with(|context| context.record(phase, elapsed));
 }
 
 /// Time one phase until the guard drops, including early `?` returns and
@@ -119,33 +117,26 @@ fn record(phase: &'static str, elapsed: Duration, detail: Option<&'static str>) 
 pub(crate) struct PhaseGuard {
     phase: &'static str,
     started: Instant,
-    detail: Option<&'static str>,
 }
 
 pub(crate) fn phase(phase: &'static str) -> PhaseGuard {
     PhaseGuard {
         phase,
         started: Instant::now(),
-        detail: None,
     }
 }
 
 impl Drop for PhaseGuard {
     fn drop(&mut self) {
-        record(self.phase, self.started.elapsed(), self.detail);
+        record(self.phase, self.started.elapsed());
     }
 }
 
-/// Time one async phase with an optional stable detail label.
-pub(crate) async fn timed<T>(
-    phase: &'static str,
-    detail: Option<&'static str>,
-    future: impl Future<Output = T>,
-) -> T {
+/// Time one async phase, including early `?` returns and cancellation.
+pub(crate) async fn timed<T>(phase: &'static str, future: impl Future<Output = T>) -> T {
     let _guard = PhaseGuard {
         phase,
         started: Instant::now(),
-        detail,
     };
     future.await
 }
@@ -159,13 +150,15 @@ mod tests {
         let first = scope(Some(Arc::from("alpha")), async {
             let _guard = phase("lock");
             tokio::task::yield_now().await;
-            timed("sql", None, async { request_id() }).await
+            timed("sql", async { request_id() }).await
         });
         let second = scope(Some(Arc::from("beta")), async {
-            timed("commit", None, async { request_id() }).await
+            timed("commit", async { request_id() }).await
         });
-        let ((first_id, first_phases), (second_id, second_phases)) =
-            tokio::join!(first, second);
+        let (
+            (first_id, _, first_phases),
+            (second_id, _, second_phases),
+        ) = tokio::join!(first, second);
         assert_eq!(first_id.as_deref(), Some("alpha"));
         assert_eq!(second_id.as_deref(), Some("beta"));
         assert_eq!(first_phases.as_array().unwrap().len(), 2);

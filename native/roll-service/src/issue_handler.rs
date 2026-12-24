@@ -24,9 +24,9 @@ pub async fn read_rate_issue(
     Json(request): Json<IssueReadRateRequest>,
 ) -> Result<Json<IssueReadRateResponse>, ApiError> {
     issue_service::validate(&request)?;
-    let _sql_phase = crate::request_trace::phase("sql");
     let mut pending = Pending::new(db::checkout(&state).await?);
     let result = {
+        let _sql_phase = crate::request_trace::phase("sql");
         let tx = pending
             .connection()
             .build_transaction()
@@ -35,8 +35,9 @@ pub async fn read_rate_issue(
             .await
             .map_err(db::query_error)?;
         let receipt = issue_service::persist(&tx, user, issue_id, &request).await?;
-        let _commit_phase = crate::request_trace::phase("commit");
-        tx.commit().await.map_err(db::query_error)?;
+        crate::request_trace::timed("commit", tx.commit())
+            .await
+            .map_err(db::query_error)?;
         receipt
     };
     pending.release();

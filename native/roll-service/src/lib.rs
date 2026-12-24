@@ -247,10 +247,11 @@ async fn bound_request(
         .and_then(|value| value.to_str().ok())
         .filter(|value| !value.is_empty())
         .map(|value| std::sync::Arc::from(value.to_owned()));
-    let (outcome, _) = request_trace::scope(header_id, async {
+    let (outcome, request_id, phases) = request_trace::scope(header_id, async {
+        let request_id = request_trace::request_id_or("unknown");
         let handler = request_cancel::Cancellable::new(
             route.clone(),
-            request_trace::request_id_or("unknown"),
+            std::sync::Arc::clone(&request_id),
             REQUEST_DEADLINE.scope(deadline, next.run(request)),
         );
         tokio::time::timeout(timeout, handler).await
@@ -261,13 +262,12 @@ async fn bound_request(
             error_kind = crate::error_kind(&e),
             "preserved underlying error before mapping"
         );
-        let request_id = request_trace::request_id_or("unknown");
         tracing::warn!(
             %request_id,
             route,
             elapsed_ms = started.elapsed().as_millis() as u64,
             timeout_ms = timeout.as_millis() as u64,
-            db_phases = %request_trace::phases_json(),
+            db_phases = %phases,
             "request deadline exceeded"
         );
         ApiError::RequestTimeout.into_response()
