@@ -45,10 +45,10 @@
 #![forbid(unsafe_code)]
 use crate::{
     auth::AuthenticatedUser,
+    blocked_state::refresh_blocked_and_eligible,
     db,
     dice_api::Pending,
     option_inputs, queue,
-    reading_constraints::ValidatedReadingInputs,
     thread_validation::{
         coerce_bool, int_field, parse_body, path_int, query_pairs, query_value, require_object,
         str_field, Bounds, Check, IntOutcome, LifecycleError, StrRules,
@@ -385,21 +385,7 @@ async fn evaluated_eligible(
     state: &AppState,
     user: AuthenticatedUser,
 ) -> Result<HashSet<i32>, ApiError> {
-    queue::evaluated_eligible_ids(&canonical_eligibility_inputs(state, user).await?)
-}
-
-/// Canonical reading-list inputs for the automatic-Roll authority paths.
-///
-/// The evaluated graph is the only execution model: the snapshot is resolved
-/// unconditionally, so stored
-/// `threads.is_blocked` is never consulted as permission. The loader checks
-/// out its own pooled connection; callers resolve it before opening a write
-/// transaction and never nest two checkouts.
-async fn canonical_eligibility_inputs(
-    state: &AppState,
-    user: AuthenticatedUser,
-) -> Result<ValidatedReadingInputs, ApiError> {
-    option_inputs::load_option_inputs_contained(state, user).await
+    queue::evaluated_eligible_ids(&option_inputs::load_option_inputs_contained(state, user).await?)
 }
 
 /// Default stale horizon for the v2 `collection=stale` filtered read.
@@ -499,13 +485,20 @@ async fn load_views(
 }
 
 /// Read one committed thread back as the Python `ThreadResponse`.
+///
+/// A writer that already evaluated eligibility passes it as `eligible`, so the
+/// request loads the library once.
 pub(crate) async fn respond_thread(
     state: &AppState,
     user: AuthenticatedUser,
     thread_id: i32,
     status: StatusCode,
+    eligible: Option<HashSet<i32>>,
 ) -> HandlerResult {
-    let eligible = evaluated_eligible(state, user).await?;
+    let eligible = match eligible {
+        Some(eligible) => eligible,
+        None => evaluated_eligible(state, user).await?,
+    };
     let connection = db::checkout(state).await?;
     let mut views = load_views(&**connection, user.id(), &[thread_id], &eligible).await?;
     let view = views.pop().ok_or_else(|| not_found(thread_id.into()))?;
@@ -858,7 +851,7 @@ pub async fn create_thread(
         DEADLOCK_RETRY_BASE_DELAY_MS,
         create_once(&state, user, &input)
     )?;
-    respond_thread(&state, user, id, StatusCode::CREATED).await
+    respond_thread(&state, user, id, StatusCode::CREATED, None).await
 }
 
 /// `POST /api/v2/threads` — AIP-133 standard Create for the reader threads
@@ -900,7 +893,7 @@ pub async fn create_thread_v2(
         DEADLOCK_RETRY_BASE_DELAY_MS,
         create_once(&state, user, &input)
     )?;
-    let mut response = respond_thread(&state, user, id, StatusCode::CREATED).await?;
+    let mut response = respond_thread(&state, user, id, StatusCode::CREATED, None).await?;
     if let Ok(location) = header::HeaderValue::from_str(&format!("/api/v2/threads/{id}")) {
         response.headers_mut().insert(header::LOCATION, location);
     }
@@ -1210,6 +1203,7 @@ fn check_precondition(
     .into())
 }
 
+/// Returns the eligible Thread ids when the update changed the series' status.
 async fn update_once(
     state: &AppState,
     user: AuthenticatedUser,
@@ -1217,7 +1211,7 @@ async fn update_once(
     input: &UpdateInput,
     expected: Option<&PatchPrecondition>,
     lock_queue: bool,
-) -> Result<(), LifecycleError> {
+) -> Result<Option<HashSet<i32>>, LifecycleError> {
     with_tx!(state, tx, db::tx_error, {
         // Take the queue lock before the row lock when this writer can touch the
         // active queue (including every v2 patch), matching every other queue
@@ -1232,6 +1226,7 @@ async fn update_once(
             check_precondition(&thread, expected)?;
         }
 
+        let mut status_changed = false;
         // Python applies the legacy issues_remaining transition in-place (and may
         // flush status before computing an append position) instead of rewriting the
         // whole row from a stale snapshot.
@@ -1280,6 +1275,7 @@ async fn update_once(
                 if renormalize_after {
                     renormalize(&tx, user.id()).await?;
                 }
+                status_changed = status != thread.status;
             }
         }
 
@@ -1324,7 +1320,10 @@ async fn update_once(
             .await
             .map_err(db::tx_error)?;
         }
-        Ok(())
+        if status_changed {
+            return Ok(Some(refresh_blocked_and_eligible(&tx, user).await?));
+        }
+        Ok(None)
     })
 }
 
@@ -1346,7 +1345,7 @@ pub async fn update_thread(
     let (input, raw_body) = parse_update(&mut check, parsed_body)?;
     check.finish(raw_body)?;
     let thread_id = thread_id.unwrap_or_default();
-    update_once(
+    let eligible = update_once(
         &state,
         user,
         thread_id,
@@ -1355,7 +1354,7 @@ pub async fn update_thread(
         input.issues_remaining.is_some(),
     )
     .await?;
-    respond_thread(&state, user, thread_id as i32, StatusCode::OK).await
+    respond_thread(&state, user, thread_id as i32, StatusCode::OK, eligible).await
 }
 
 // ---------------------------------------------------------------------------
@@ -1401,8 +1400,8 @@ pub async fn patch_thread(
     let (input, expected) = parse_patch(&mut check, parsed_body)?;
     check.finish(raw_body)?;
     let thread_id = thread_id.unwrap_or_default();
-    update_once(&state, user, thread_id, &input, expected.as_ref(), true).await?;
-    respond_thread(&state, user, thread_id as i32, StatusCode::OK).await
+    let eligible = update_once(&state, user, thread_id, &input, expected.as_ref(), true).await?;
+    respond_thread(&state, user, thread_id as i32, StatusCode::OK, eligible).await
 }
 
 // ---------------------------------------------------------------------------
@@ -1421,7 +1420,7 @@ pub(crate) async fn reactivate_once(
     user: AuthenticatedUser,
     thread_id: i32,
     issues_to_add: i32,
-) -> Result<i32, LifecycleError> {
+) -> Result<(i32, HashSet<i32>), LifecycleError> {
     let user_id = user.id();
     with_tx!(state, tx, db::tx_error, {
         acquire_queue_lock(&tx, user_id).await?;
@@ -1514,7 +1513,7 @@ pub(crate) async fn reactivate_once(
         .await
         .map_err(db::tx_error)?;
         renormalize(&tx, user_id).await?;
-        Ok(thread.id)
+        Ok((thread.id, refresh_blocked_and_eligible(&tx, user).await?))
     })
 }
 
@@ -1576,7 +1575,7 @@ pub async fn backdate_thread_for_testing(
         .map_err(db::tx_error)?;
         Ok(thread.id)
     })?;
-    respond_thread(&state, user, updated_id, StatusCode::OK).await
+    respond_thread(&state, user, updated_id, StatusCode::OK, None).await
 }
 
 // ---------------------------------------------------------------------------
@@ -1639,29 +1638,9 @@ fn title_similarity(proposed: &str, existing: &str) -> f64 {
     proposed_tokens.intersection(&existing_tokens).count() as f64 / union as f64
 }
 
-fn coerce_publication_year(value: Option<&Value>) -> Option<i32> {
-    let year = match value? {
-        Value::Bool(_) => return None,
-        Value::Number(number) => number.as_i64()?,
-        Value::String(text) => {
-            let trimmed = text.trim();
-            if trimmed.len() == 4 && trimmed.chars().all(|c| c.is_ascii_digit()) {
-                trimmed.parse::<i64>().ok()?
-            } else {
-                return None;
-            }
-        }
-        _ => return None,
-    };
-    (1000..=9999).contains(&year).then_some(year as i32)
-}
-
 /// Mirror `publication_year_from_metadata` (`(19|20)\d{2}` in cover/store date).
-fn publication_year_from_metadata(metadata: &serde_json::Map<String, Value>) -> Option<i32> {
-    for field in ["cover_date", "store_date"] {
-        let Some(text) = metadata.get(field).and_then(Value::as_str) else {
-            continue;
-        };
+fn publication_year_from_dates(dates: [Option<&str>; 2]) -> Option<i32> {
+    for text in dates.into_iter().flatten() {
         let chars: Vec<char> = text.chars().collect();
         for window in chars.windows(4) {
             if window.iter().all(char::is_ascii_digit) {
@@ -1849,14 +1828,21 @@ pub async fn check_potential_duplicates(
     );
 
     let ids: Vec<i32> = candidates.iter().map(|(thread, _)| thread.id).collect();
-    let mut series: HashMap<i32, (Option<i64>, Value)> = HashMap::new();
+    let mut series: HashMap<i32, (Option<i64>, Option<i32>)> = HashMap::new();
     let mut unread: HashMap<i32, i32> = HashMap::new();
     if !ids.is_empty() {
+        // metadata-json-archive-read: cover_date and store_date of a series payload have no
+        // comicvine_volumes column; they are the fallback when start_year is absent.
         let rows = connection
             .query(
-                "SELECT m.thread_id, e.external_id, e.metadata_json
+                "SELECT m.thread_id, e.external_id, v.start_year,
+                        CASE WHEN json_typeof(e.metadata_json->'cover_date') = 'string'
+                             THEN e.metadata_json->>'cover_date' END,
+                        CASE WHEN json_typeof(e.metadata_json->'store_date') = 'string'
+                             THEN e.metadata_json->>'store_date' END
                  FROM thread_external_series_mappings m
                  JOIN external_identities e ON e.id = m.external_identity_id
+                 LEFT JOIN comicvine_volumes v ON v.external_identity_id = e.id
                  JOIN threads t ON t.id = m.thread_id
                  WHERE t.user_id = $1 AND t.id = ANY($2::int[])
                    AND m.status = 'confirmed'
@@ -1876,8 +1862,15 @@ pub async fn check_potential_duplicates(
                 && external_id.chars().all(|c| c.is_ascii_digit()))
             .then(|| external_id.parse::<i64>().ok())
             .flatten();
-            let metadata: Option<Value> = row.get(2);
-            series.insert(thread_id, (volume_id, metadata.unwrap_or(Value::Null)));
+            let cover_date: Option<String> = row.get(3);
+            let store_date: Option<String> = row.get(4);
+            let start_year = row
+                .get::<_, Option<i32>>(2)
+                .filter(|year| (1000..=9999).contains(year))
+                .or_else(|| {
+                    publication_year_from_dates([cover_date.as_deref(), store_date.as_deref()])
+                });
+            series.insert(thread_id, (volume_id, start_year));
         }
         let tracked: Vec<i32> = candidates
             .iter()
@@ -1902,14 +1895,8 @@ pub async fn check_potential_duplicates(
     let matches = candidates
         .into_iter()
         .map(|(thread, match_type)| {
-            let (volume_id, metadata) = series
-                .get(&thread.id)
-                .cloned()
-                .unwrap_or((None, Value::Null));
-            let empty = serde_json::Map::new();
-            let metadata = metadata.as_object().unwrap_or(&empty);
-            let start_year = coerce_publication_year(metadata.get("start_year"))
-                .or_else(|| publication_year_from_metadata(metadata));
+            let (volume_id, start_year) =
+                series.get(&thread.id).copied().unwrap_or((None, None));
             PotentialDuplicateMatch {
                 thread_id: thread.id,
                 title: thread.title.clone(),
@@ -2218,15 +2205,13 @@ mod tests {
     }
 
     #[test]
-    fn publication_year_prefers_start_year_then_dates() {
-        assert_eq!(coerce_publication_year(Some(&json!("1999"))), Some(1999));
-        assert_eq!(coerce_publication_year(Some(&json!(true))), None);
-        assert_eq!(coerce_publication_year(Some(&json!(999))), None);
-        let metadata = json!({"cover_date": "x 2011-05-01", "store_date": "1990"});
+    fn publication_year_falls_back_to_the_first_dated_payload_field() {
         assert_eq!(
-            publication_year_from_metadata(metadata.as_object().unwrap()),
+            publication_year_from_dates([Some("x 2011-05-01"), Some("1990")]),
             Some(2011)
         );
+        assert_eq!(publication_year_from_dates([None, Some("1990")]), Some(1990));
+        assert_eq!(publication_year_from_dates([Some("unknown"), None]), None);
     }
 
     #[test]
