@@ -21,6 +21,10 @@ export function NextComic({ thread, coverUrl, children }: {
   const writers = [...new Set(credits.filter(c => /^(writer|script)$/i.test(c.role)).map(c => c.name))]
   const artists = [...new Set(credits.filter(c => /^(artist|pencill?er|pencils)$/i.test(c.role)).map(c => c.name))]
   const reason = thread.explanation ?? view?.reason
+  /** No credit line to show and its metadata read is still in flight. */
+  const awaitingCredits = writers.length === 0 && artists.length === 0 && !date && metadataLoading
+  /** #7546: inline credits stay on the 20px line the #7545 slot reserves. */
+  const creditLeading = '[&>p]:leading-5 [&>time]:leading-5'
   const rolled = thread.last_rolled_result != null && thread.last_rolled_die_size != null
     ? `Rolled ${thread.last_rolled_result} of d${thread.last_rolled_die_size}` : null
   return (
@@ -35,15 +39,19 @@ export function NextComic({ thread, coverUrl, children }: {
         </div>
         {/* #7545: fixed slots for the story title and credits while the
             issue's own metadata read is in flight. Heights match the
-            loaded one-line treatments (text-xl = h-7, text-base/5 = h-5) so
-            the actions below do not move when metadata lands. */}
+            loaded one-line treatments (text-xl = h-7, text-base = h-5) so
+            the actions below do not move when metadata lands. The credits
+            slot keeps its h-5 box and every inline credit keeps leading-5
+            (#7546), because the inherited text-base line-height would
+            otherwise grow the slot from 20px to 24px and push the actions
+            down when the read lands. */}
         {story ? <p data-testid="comic-story-title" className="text-xl font-semibold">{story}</p>
           : metadataLoading && <div data-testid="roll-result-story-skeleton" aria-hidden="true" className="h-7 w-3/5 max-w-72 rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />}
-        <div data-testid="roll-result-credits" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base/5">
+        <div data-testid="roll-result-credits" className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base ${creditLeading}${awaitingCredits ? ' h-5' : ''}`}>
           {writers.length > 0 && <p>Writer: {writers.join(', ')}</p>}
           {artists.length > 0 && <p>Artist: {artists.join(', ')}</p>}
           {date && <time dateTime={date} title={date}>{date.slice(0, 4)}</time>}
-          {writers.length === 0 && artists.length === 0 && !date && metadataLoading && (
+          {awaitingCredits && (
             <span data-testid="roll-result-credits-skeleton" aria-hidden="true" className="block h-5 w-56 max-w-full self-center rounded bg-[var(--theme-bg-hover)] motion-safe:animate-pulse" />
           )}
         </div>
