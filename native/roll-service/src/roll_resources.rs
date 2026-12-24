@@ -324,7 +324,7 @@ async fn load_eligible_payload(
 /// The hints are exclusion hints only: they can remove a thread from the
 /// reported pool and can never add one, grant an issue, or change an
 /// owner-scoped reading constraint.
-fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
+pub(crate) fn parse_snoozed(raw: Option<&str>) -> Result<HashSet<i32>, ApiError> {
     let Some(raw) = raw else {
         return Ok(HashSet::new());
     };
@@ -465,13 +465,7 @@ pub async fn die_state(
     State(state): State<Arc<AppState>>,
     claims: VerifiedAccessClaims,
 ) -> Result<Json<RollDieStateResponse>, ApiError> {
-    let payload = load_die_payload(&state, &claims).await?;
-    Ok(Json(RollDieStateResponse {
-        die: dice_state::projected_die(payload.die_after),
-        ladder: dice_state::DICE_LADDER.to_vec(),
-        default_die: dice_state::DEFAULT_DIE,
-        last_roll: payload.last_roll.map(RollLastRoll::from),
-    }))
+    Ok(Json(mutation_projection::die_projection(&state, &claims).await?))
 }
 
 /// Read the ordered eligible issue identifiers for the current die.
@@ -505,32 +499,8 @@ pub async fn eligible_issue_ids(
     {
         return Ok(unchanged);
     }
-    let payload = load_eligible_payload(&state, &claims).await?;
-    let user_id = payload.user_id.ok_or_else(invalid_projection)?;
-    let (Some(version), Some(as_of)) = (payload.pool_version, payload.as_of.as_deref()) else {
-        return Err(invalid_projection());
-    };
-    let etag = pool_version::etag(version, as_of, &snoozed);
-    let inputs = option_inputs::compact::assemble_compact(payload.snapshot)?;
-    let selection = select_pool(inputs, payload.die_after, &snoozed)?;
-    // Deep Cut (#6790) and Finish Him! (#6795) rank the same bounded pool the
-    // offer will rank: each is one owner-scoped statement over at most `die`
-    // threads, issued only when the die has a vacancy it could fill.
-    //
-    // A reader with special faces off (#7528, the default) gets no ranked
-    // targets, so the face plan sends comic faces only, as the offer draws.
-    let (pool, die) = (&selection.pool, selection.die);
-    if !special_faces::enabled(&state, user_id).await? {
-        return pool_version::ok_response(eligible_response(selection, None, None, version), &etag);
-    }
-    let deep_cut = crate::roll_faces::deep_cut::resolve(&state, user_id, pool, die).await?;
-    let finish_him =
-        crate::roll_faces::finish_him::resolve(&state, user_id, pool, die, deep_cut.is_some())
-            .await?;
-    pool_version::ok_response(
-        eligible_response(selection, deep_cut, finish_him, version),
-        &etag,
-    )
+    let (projection, etag) = mutation_projection::eligible_projection(&state, &claims, &snoozed).await?;
+    pool_version::ok_response(projection, &etag)
 }
 
 /// The documented operations in this module, registered from their handlers
@@ -542,6 +512,7 @@ pub(crate) fn contract_routes() -> utoipa_axum::router::OpenApiRouter<Arc<AppSta
 }
 
 pub mod pool_version;
+pub(crate) mod mutation_projection;
 mod special_faces;
 
 #[cfg(test)]
