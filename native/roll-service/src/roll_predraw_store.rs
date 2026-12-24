@@ -115,7 +115,7 @@ pub(crate) async fn get(
         .query_opt(GET_SQL, &[&user_id, &branch])
         .await
         .map_err(db::query_error)?;
-    Ok(row.map(row_to_predraw))
+    Ok(row.map(|row| row_to_predraw(&row)))
 }
 
 /// Mark one branch armed for a reader and delete that reader's other branches.
@@ -123,7 +123,7 @@ pub(crate) async fn get(
 /// The sibling deletion is a single statement. Both statements run in one
 /// transaction so a reader never briefly has two armed pre-draws.
 pub(crate) async fn arm(
-    conn: &impl GenericClient,
+    conn: &mut impl GenericClient,
     user_id: i32,
     branch: &str,
 ) -> Result<(), ApiError> {
@@ -162,7 +162,7 @@ pub(crate) async fn take_armed(
         .query_opt(TAKE_ARMED_SQL, &[&user_id, &branch])
         .await
         .map_err(db::query_error)?;
-    Ok(row.map(row_to_predraw))
+    Ok(row.map(|row| row_to_predraw(&row)))
 }
 
 /// Remove every pre-draw for one reader. Returns the number of rows deleted.
@@ -346,7 +346,7 @@ mod tests {
         upsert_default(&state, 7, "queue").await;
 
         let connection = crate::db::checkout(&state).await.expect("arm connection");
-        super::arm(&connection, 7, "queue").await.expect("arm");
+        super::arm(&mut connection, 7, "queue").await.expect("arm");
         drop(connection);
 
         // The armed branch survives and is armed.
@@ -372,7 +372,7 @@ mod tests {
 
         upsert_default(&state, 7, "main").await;
         let connection = crate::db::checkout(&state).await.expect("arm connection");
-        super::arm(&connection, 7, "main").await.expect("arm");
+        super::arm(&mut connection, 7, "main").await.expect("arm");
         drop(connection);
 
         let connection = crate::db::checkout(&state).await.expect("take connection");
@@ -400,7 +400,7 @@ mod tests {
 
         upsert_default(&state, 7, "main").await;
         let connection = crate::db::checkout(&state).await.expect("arm connection");
-        super::arm(&connection, 7, "main").await.expect("arm");
+        super::arm(&mut connection, 7, "main").await.expect("arm");
         drop(connection);
 
         // Two concurrent callers against two separate connections; exactly one
