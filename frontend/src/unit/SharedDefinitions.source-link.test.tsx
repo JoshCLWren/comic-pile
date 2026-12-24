@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '../test/renderWithQueryClient'
+import { render, screen } from '../test/renderWithQueryClient'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SharedDefinitions } from '../components/readingLists/SharedDefinitions'
@@ -79,7 +79,7 @@ describe('SharedDefinitions source link titles', () => {
 })
 
 describe('SharedDefinitions embedded Discover open state (#7355 / A2)', () => {
-  it('starts collapsed in embedded mode and opens only on request', async () => {
+  it('renders the chosen shared-orders browse view without a collapsible panel', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     vi.spyOn(customCBLApi, 'definitions').mockResolvedValue({ definitions: [definition()], next_page_token: null })
     render(
@@ -94,14 +94,8 @@ describe('SharedDefinitions embedded Discover open state (#7355 / A2)', () => {
       </QueryClientProvider>,
     )
 
-    // Collapsed by default even with a discovery query: no action row, button
-    // offers to show the panel (#7355 / A2).
-    expect(screen.getByRole('button', { name: 'Show shared lists' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument()
-
-    // The reader requests it: the panel expands and the preview action appears.
-    fireEvent.click(screen.getByRole('button', { name: 'Show shared lists' }))
+    expect(screen.queryByRole('button', { name: 'Show shared lists' })).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Preview' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hide shared lists' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hide shared lists' })).not.toBeInTheDocument()
   })
 })
