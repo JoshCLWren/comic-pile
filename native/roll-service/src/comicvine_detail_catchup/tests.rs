@@ -275,6 +275,14 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
         );
     }
 
+    // Debug: inspect the stored metadata that confirmed_identity_for_issue would read.
+    let stored: Option<String> = conn
+        .query_opt("SELECT metadata_json::text FROM external_identities WHERE id = 111", &[])
+        .await
+        .unwrap()
+        .and_then(|row| Some(row.get::<_, String>(0)));
+    eprintln!("DEBUG stored metadata_json for id=111: {:?}", stored);
+
     // Now go through the full catch-up path: run() must not count the
     // guard-refused save as a failure and must deprioritize the identity.
     let report = run(&state, Some("TESTKEY123"), None)
