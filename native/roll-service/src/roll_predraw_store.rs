@@ -137,32 +137,30 @@ pub(crate) async fn get<C: GenericClient>(
 }
 
 /// Arm one branch for one reader: set `armed` on it and delete the sibling
-/// branches, both in one transaction so the reader has exactly one armed row
+/// branches, both in one statement so the reader has exactly one armed row
 /// at a time.
 ///
 /// Sibling branches are deleted because their `source_offer` is no longer
-/// reachable once one branch is taken.
+/// reachable once one branch is taken. The data-modifying CTE makes this
+/// atomic: both the update and the delete commit together, or neither does.
 pub(crate) async fn arm<C: GenericClient>(
     client: &C,
     user_id: i64,
     branch: &str,
 ) -> Result<(), ApiError> {
-    let tx = client.transaction().await.map_err(db::query_error)?;
-    tx.execute(
-        "UPDATE roll_predraws SET armed = true \
-         WHERE user_id = $1::bigint AND branch = $2::text",
-        &[&user_id, &branch],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.execute(
-        "DELETE FROM roll_predraws \
-         WHERE user_id = $1::bigint AND branch <> $2::text",
-        &[&user_id, &branch],
-    )
-    .await
-    .map_err(db::query_error)?;
-    tx.commit().await.map_err(db::query_error)?;
+    client
+        .execute(
+            "WITH armed AS ( \
+                 UPDATE roll_predraws SET armed = true \
+                 WHERE user_id = $1::bigint AND branch = $2::text \
+                 RETURNING user_id, branch \
+             ) \
+             DELETE FROM roll_predraws \
+             WHERE user_id = $1::bigint AND branch <> $2::text",
+            &[&user_id, &branch],
+        )
+        .await
+        .map_err(db::query_error)?;
     Ok(())
 }
 
