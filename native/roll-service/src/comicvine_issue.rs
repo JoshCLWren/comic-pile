@@ -246,37 +246,42 @@ const READ_SQL: &str = concat!(
        AND ie2.issue_external_identity_id <> m.external_identity_id) AS total
   FROM arc_refs a
 ), character_refs AS (
-  SELECT entity_id, reference, ordinality FROM (
-    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
-           (ref.value->>'id')::bigint AS entity_id,
-           ref.value AS reference, ref.ordinality
-    FROM mapped m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'character_credits',m.metadata->'characters'))='array'
-      THEN COALESCE(m.metadata->'character_credits',m.metadata->'characters')
-      ELSE '[]'::jsonb END
-    ) WITH ORDINALITY AS ref(value, ordinality)
-    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
-    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
-  ) distinct_refs
-  ORDER BY ordinality LIMIT 10
+  SELECT ie.comicvine_id AS entity_id,
+         jsonb_build_object(
+           'id', ie.comicvine_id,
+           'name', ent.name,
+           'site_detail_url', ent.site_url
+         ) AS reference
+  FROM mapped m
+  JOIN comicvine_issue_entities ie ON ie.issue_external_identity_id = m.external_identity_id
+    AND ie.kind = 'character'
+  JOIN comicvine_entities ent ON ent.kind = 'character' AND ent.comicvine_id = ie.comicvine_id
+  ORDER BY ie.comicvine_id
+  LIMIT 10
 ), character_related AS (
-  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
-         e.metadata_json::jsonb AS metadata
+  SELECT a.entity_id,
+         ei.id AS identity_id,
+         ei.external_id,
+         ei.external_url,
+         jsonb_build_object(
+           'name', cv.name,
+           'issue_number', cv.issue_number,
+           'cover_date', to_char(cv.cover_date, 'YYYY-MM-DD'),
+           'store_date', to_char(cv.store_date, 'YYYY-MM-DD'),
+           'description', cv.description,
+           'volume', jsonb_build_object('id', cvv.comicvine_id, 'name', cvv.name),
+           'site_detail_url', cv.site_url
+         ) AS metadata
   FROM character_refs a
   CROSS JOIN mapped m
-  JOIN LATERAL (
-    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
-    FROM external_identities ei
-    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-      AND ei.external_id<>m.external_id AND (
-        ei.metadata_json::jsonb @> jsonb_build_object('character_credits',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-        OR ei.metadata_json::jsonb @> jsonb_build_object('characters',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-      )
-    ORDER BY ei.external_id, ei.id LIMIT 60
-  ) e ON true
+  JOIN comicvine_issue_entities ie ON ie.kind = 'character' AND ie.comicvine_id = a.entity_id
+    AND ie.issue_external_identity_id <> m.external_identity_id
+  JOIN external_identities ei ON ei.id = ie.issue_external_identity_id
+    AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+  LEFT JOIN comicvine_issues cv ON cv.external_identity_id = ei.id
+  LEFT JOIN comicvine_volumes cvv ON cvv.comicvine_id = cv.volume_comicvine_id
+  ORDER BY ei.external_id, ei.id
+  LIMIT 60
 ), character_related_projected AS (
   SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
     COALESCE((
@@ -293,49 +298,49 @@ const READ_SQL: &str = concat!(
   FROM character_related r
 ), character_totals AS (
   SELECT a.entity_id,
-    (SELECT count(DISTINCT ei.external_id)::int
-     FROM external_identities ei
+    (SELECT count(DISTINCT ie2.issue_external_identity_id)::int
+     FROM comicvine_issue_entities ie2
      CROSS JOIN mapped m
-     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-       AND ei.external_id<>m.external_id AND (
-         ei.metadata_json::jsonb @> jsonb_build_object('character_credits',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-         OR ei.metadata_json::jsonb @> jsonb_build_object('characters',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-       )) AS total
+     WHERE ie2.kind = 'character' AND ie2.comicvine_id = a.entity_id
+       AND ie2.issue_external_identity_id <> m.external_identity_id) AS total
   FROM character_refs a
 ), team_refs AS (
-  SELECT entity_id, reference, ordinality FROM (
-    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
-           (ref.value->>'id')::bigint AS entity_id,
-           ref.value AS reference, ref.ordinality
-    FROM mapped m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'team_credits',m.metadata->'teams'))='array'
-      THEN COALESCE(m.metadata->'team_credits',m.metadata->'teams')
-      ELSE '[]'::jsonb END
-    ) WITH ORDINALITY AS ref(value, ordinality)
-    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
-    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
-  ) distinct_refs
-  ORDER BY ordinality LIMIT 10
+  SELECT ie.comicvine_id AS entity_id,
+         jsonb_build_object(
+           'id', ie.comicvine_id,
+           'name', ent.name,
+           'site_detail_url', ent.site_url
+         ) AS reference
+  FROM mapped m
+  JOIN comicvine_issue_entities ie ON ie.issue_external_identity_id = m.external_identity_id
+    AND ie.kind = 'team'
+  JOIN comicvine_entities ent ON ent.kind = 'team' AND ent.comicvine_id = ie.comicvine_id
+  ORDER BY ie.comicvine_id
+  LIMIT 10
 ), team_related AS (
-  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
-         e.metadata_json::jsonb AS metadata
+  SELECT a.entity_id,
+         ei.id AS identity_id,
+         ei.external_id,
+         ei.external_url,
+         jsonb_build_object(
+           'name', cv.name,
+           'issue_number', cv.issue_number,
+           'cover_date', to_char(cv.cover_date, 'YYYY-MM-DD'),
+           'store_date', to_char(cv.store_date, 'YYYY-MM-DD'),
+           'description', cv.description,
+           'volume', jsonb_build_object('id', cvv.comicvine_id, 'name', cvv.name),
+           'site_detail_url', cv.site_url
+         ) AS metadata
   FROM team_refs a
   CROSS JOIN mapped m
-  JOIN LATERAL (
-    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
-    FROM external_identities ei
-    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-      AND ei.external_id<>m.external_id AND (
-        ei.metadata_json::jsonb @> jsonb_build_object('team_credits',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-        OR ei.metadata_json::jsonb @> jsonb_build_object('teams',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-      )
-    ORDER BY ei.external_id, ei.id LIMIT 60
-  ) e ON true
+  JOIN comicvine_issue_entities ie ON ie.kind = 'team' AND ie.comicvine_id = a.entity_id
+    AND ie.issue_external_identity_id <> m.external_identity_id
+  JOIN external_identities ei ON ei.id = ie.issue_external_identity_id
+    AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+  LEFT JOIN comicvine_issues cv ON cv.external_identity_id = ei.id
+  LEFT JOIN comicvine_volumes cvv ON cvv.comicvine_id = cv.volume_comicvine_id
+  ORDER BY ei.external_id, ei.id
+  LIMIT 60
 ), team_related_projected AS (
   SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
     COALESCE((
@@ -352,49 +357,50 @@ const READ_SQL: &str = concat!(
   FROM team_related r
 ), team_totals AS (
   SELECT a.entity_id,
-    (SELECT count(DISTINCT ei.external_id)::int
-     FROM external_identities ei
+    (SELECT count(DISTINCT ie2.issue_external_identity_id)::int
+     FROM comicvine_issue_entities ie2
      CROSS JOIN mapped m
-     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-       AND ei.external_id<>m.external_id AND (
-         ei.metadata_json::jsonb @> jsonb_build_object('team_credits',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-         OR ei.metadata_json::jsonb @> jsonb_build_object('teams',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-       )) AS total
+     WHERE ie2.kind = 'team' AND ie2.comicvine_id = a.entity_id
+       AND ie2.issue_external_identity_id <> m.external_identity_id) AS total
   FROM team_refs a
 ), creator_refs AS (
-  SELECT entity_id, reference, ordinality FROM (
-    SELECT DISTINCT ON ((ref.value->>'id')::bigint)
-           (ref.value->>'id')::bigint AS entity_id,
-           ref.value AS reference, ref.ordinality
-    FROM mapped m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'creator_credits',m.metadata->'person_credits'))='array'
-      THEN COALESCE(m.metadata->'creator_credits',m.metadata->'person_credits')
-      ELSE '[]'::jsonb END
-    ) WITH ORDINALITY AS ref(value, ordinality)
-    WHERE (ref.value->>'id') ~ '^[0-9]{1,18}$'
-    ORDER BY (ref.value->>'id')::bigint, ref.ordinality
-  ) distinct_refs
-  ORDER BY ordinality LIMIT 10
+  SELECT ie.comicvine_id AS entity_id,
+         jsonb_build_object(
+           'id', ie.comicvine_id,
+           'name', ent.name,
+           'site_detail_url', ent.site_url
+         ) AS reference
+  FROM mapped m
+  JOIN comicvine_issue_entities ie ON ie.issue_external_identity_id = m.external_identity_id
+    AND ie.kind = 'person'
+  JOIN comicvine_entities ent ON ent.kind = 'person' AND ent.comicvine_id = ie.comicvine_id
+  GROUP BY ie.comicvine_id, ent.name, ent.site_url
+  ORDER BY ie.comicvine_id
+  LIMIT 10
 ), creator_related AS (
-  SELECT a.entity_id, e.id AS identity_id, e.external_id, e.external_url,
-         e.metadata_json::jsonb AS metadata
+  SELECT a.entity_id,
+         ei.id AS identity_id,
+         ei.external_id,
+         ei.external_url,
+         jsonb_build_object(
+           'name', cv.name,
+           'issue_number', cv.issue_number,
+           'cover_date', to_char(cv.cover_date, 'YYYY-MM-DD'),
+           'store_date', to_char(cv.store_date, 'YYYY-MM-DD'),
+           'description', cv.description,
+           'volume', jsonb_build_object('id', cvv.comicvine_id, 'name', cvv.name),
+           'site_detail_url', cv.site_url
+         ) AS metadata
   FROM creator_refs a
   CROSS JOIN mapped m
-  JOIN LATERAL (
-    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
-    FROM external_identities ei
-    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-      AND ei.external_id<>m.external_id AND (
-        ei.metadata_json::jsonb @> jsonb_build_object('creator_credits',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-        OR ei.metadata_json::jsonb @> jsonb_build_object('person_credits',
-          jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-      )
-    ORDER BY ei.external_id, ei.id LIMIT 60
-  ) e ON true
+  JOIN comicvine_issue_entities ie ON ie.kind = 'person' AND ie.comicvine_id = a.entity_id
+    AND ie.issue_external_identity_id <> m.external_identity_id
+  JOIN external_identities ei ON ei.id = ie.issue_external_identity_id
+    AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+  LEFT JOIN comicvine_issues cv ON cv.external_identity_id = ei.id
+  LEFT JOIN comicvine_volumes cvv ON cvv.comicvine_id = cv.volume_comicvine_id
+  ORDER BY ei.external_id, ei.id
+  LIMIT 60
 ), creator_related_projected AS (
   SELECT r.entity_id, r.external_id, r.external_url, r.metadata,
     COALESCE((
@@ -411,16 +417,11 @@ const READ_SQL: &str = concat!(
   FROM creator_related r
 ), creator_totals AS (
   SELECT a.entity_id,
-    (SELECT count(DISTINCT ei.external_id)::int
-     FROM external_identities ei
+    (SELECT count(DISTINCT ie2.issue_external_identity_id)::int
+     FROM comicvine_issue_entities ie2
      CROSS JOIN mapped m
-     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-       AND ei.external_id<>m.external_id AND (
-         ei.metadata_json::jsonb @> jsonb_build_object('creator_credits',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-         OR ei.metadata_json::jsonb @> jsonb_build_object('person_credits',
-           jsonb_build_array(jsonb_build_object('id',a.entity_id)))
-       )) AS total
+     WHERE ie2.kind = 'person' AND ie2.comicvine_id = a.entity_id
+       AND ie2.issue_external_identity_id <> m.external_identity_id) AS total
   FROM creator_refs a
 )
 SELECT jsonb_build_object(
