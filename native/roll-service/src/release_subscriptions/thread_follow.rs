@@ -39,7 +39,10 @@ pub struct ThreadReleaseFollow {
 struct ConfirmedSeries {
     external_identity_id: i32,
     provider_volume_id: String,
-    metadata: Option<serde_json::Value>,
+    provider_title: Option<String>,
+    provider_publisher: Option<String>,
+    provider_start_year: Option<i32>,
+    provider_issue_count: Option<i32>,
 }
 
 async fn require_owned_thread<C: deadpool_postgres::GenericClient + Sync>(
@@ -65,9 +68,11 @@ async fn confirmed_series<C: deadpool_postgres::GenericClient + Sync>(
 ) -> Result<Vec<ConfirmedSeries>, ApiError> {
     let rows = client
         .query(
-            "SELECT ei.id, ei.external_id, ei.metadata_json \
+            "SELECT ei.id, ei.external_id, \
+                    cv.name, cv.publisher_name, cv.start_year, cv.issue_count \
              FROM thread_external_series_mappings tesm \
              JOIN external_identities ei ON ei.id = tesm.external_identity_id \
+             LEFT JOIN comicvine_volumes cv ON cv.external_identity_id = ei.id \
              WHERE tesm.thread_id = $1 AND tesm.status = 'confirmed' \
                AND ei.provider = 'comicvine' AND ei.entity_type = 'series' \
              ORDER BY ei.id",
@@ -80,7 +85,10 @@ async fn confirmed_series<C: deadpool_postgres::GenericClient + Sync>(
         .map(|row| ConfirmedSeries {
             external_identity_id: row.get(0),
             provider_volume_id: row.get(1),
-            metadata: row.get(2),
+            provider_title: row.get(2),
+            provider_publisher: row.get(3),
+            provider_start_year: row.get(4),
+            provider_issue_count: row.get(5),
         })
         .collect())
 }
