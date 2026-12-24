@@ -245,7 +245,7 @@ describe('CreatorComparisonPage', () => {
       '/glossary#small-sample',
     )
     expect(screen.queryByText(/Affected:/)).not.toBeInTheDocument()
-    expect(screen.getByRole('note')).toHaveTextContent('Counts shown are lower bounds.')
+    expect(screen.getByRole('note')).toHaveTextContent('The real counts may be higher.')
   })
 
   it('labels unread work truthfully and drills into the supporting issues', async () => {
@@ -324,8 +324,8 @@ describe('CreatorComparisonPage', () => {
     const note = screen.getByRole('note')
     expect(note).toHaveTextContent('7 of 9 rated issues')
     expect(note).toHaveTextContent('4 of 5 unread issues')
-    expect(note).toHaveTextContent('Counts shown are lower bounds.')
-    expect(note).toHaveTextContent(/cannot be attributed to any creator/)
+    expect(note).toHaveTextContent('The real counts may be higher.')
+    expect(note).toHaveTextContent(/cannot be counted toward any creator/)
   })
 
   it('quantifies partial read-without-rating coverage as a lower bound', async () => {
@@ -349,7 +349,7 @@ describe('CreatorComparisonPage', () => {
 
     const note = screen.getByRole('note')
     expect(note).toHaveTextContent('2 of 3 read issues with no stored rating')
-    expect(note).toHaveTextContent('Counts shown are lower bounds.')
+    expect(note).toHaveTextContent('The real counts may be higher.')
   })
 
   it('truncates a large read-without-rating drilldown with a bounded sample', async () => {
