@@ -1583,12 +1583,11 @@ async fn sync_released_issues_for_user_until(
     Ok(report)
 }
 
+/// Release sync schemas and the bearer security scheme. The two user-facing
+/// operations are registered from their handlers in
+/// `release_subscriptions::contract_routes`, so they are not listed here (#6765).
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(
-        get_sync_status,
-        sync_released_issues_endpoint,
-    ),
     components(schemas(SyncRequest, SyncResponse, SyncReport, SourceSyncFailure, SyncStatusSource, SyncStatusResponse, ReleaseSyncRun)),
     modifiers(&ReleaseSyncSecurityAddon)
 )]
