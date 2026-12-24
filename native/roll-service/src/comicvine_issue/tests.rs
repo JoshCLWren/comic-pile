@@ -17,14 +17,17 @@ fn default_metadata_query_has_no_related_issue_scans() {
     assert!(CORE_READ_SQL.contains("JOIN me ON me.user_id=t.user_id"));
     assert!(CORE_READ_SQL.contains("'metadata',metadata, 'needs_repair',needs_repair"));
     assert!(CORE_READ_SQL.contains("'publisher',publisher"));
-    // Issue identity plus the owned thread's confirmed series identity for
-    // the canonical publisher; there is still no per-related-issue scan.
-    assert_eq!(CORE_READ_SQL.matches("JOIN external_identities").count(), 2);
+    // The mapped issue identity comes from the confirmed mapping; the canonical
+    // publisher comes from the owned thread's confirmed series identity only
+    // when that series is the exact issue's provider volume. There is still no
+    // per-related-issue scan in the default (no-related) read.
+    assert_eq!(CORE_READ_SQL.matches("JOIN external_identities").count(), 1);
     assert!(CORE_READ_SQL.contains("thread_external_series_mappings"));
     // The thread series lookup only applies to the exact issue's provider
-    // volume; a corrected issue from another run keeps its own series.
-    assert!(CORE_READ_SQL.contains("series.external_id=("));
-    assert!(CORE_READ_SQL.contains("ei.metadata_json::jsonb->'volume'->>'id'"));
+    // volume: volume-level publisher_name comes from the typed
+    // comicvine_volumes row, matched on the issue's typed volume_comicvine_id.
+    assert!(CORE_READ_SQL.contains("cvv2.comicvine_id = cv.volume_comicvine_id"));
+    assert!(CORE_READ_SQL.contains("cvv2.publisher_name"));
     // The issue publisher fallback is a sibling of the series lookup (after
     // its closing subquery), so an issue-only mapping still resolves it.
     let series_lookup = CORE_READ_SQL
@@ -37,6 +40,9 @@ fn default_metadata_query_has_no_related_issue_scans() {
         issue_fallback > series_lookup,
         "the issue publisher fallback must not be nested inside the series lookup"
     );
+    // The mapped payload is sourced from the typed tables filled at import.
+    assert!(CORE_READ_SQL.contains("LEFT JOIN comicvine_issues cv"));
+    assert!(CORE_READ_SQL.contains("LEFT JOIN comicvine_volumes cvv"));
     assert!(!CORE_READ_SQL.contains("LATERAL"));
     assert!(!CORE_READ_SQL.contains("count(DISTINCT"));
     assert!(READ_SQL.contains("JOIN LATERAL"));
@@ -231,9 +237,11 @@ fn related_discovery_groups_are_owner_scoped_and_bounded() {
         READ_SQL.matches("JOIN me ON me.user_id=t.user_id").count() >= 4,
         "story arcs and character/team/creator discovery must all be owner-scoped"
     );
-    // Bounded queries.
-    assert!(READ_SQL.contains("ORDER BY ordinality LIMIT 10"));
-    assert!(READ_SQL.contains("ORDER BY ei.external_id, ei.id LIMIT 60"));
+    // Bounded queries: each entity-ref group is capped at 10 and each related
+    // issue scan at 60, sourced from the typed comicvine_issue_entities index.
+    assert_eq!(READ_SQL.matches("LIMIT 10").count(), 4);
+    assert_eq!(READ_SQL.matches("LIMIT 60").count(), 4);
+    assert!(READ_SQL.contains("ORDER BY ie.comicvine_id"));
 }
 
 #[test]
