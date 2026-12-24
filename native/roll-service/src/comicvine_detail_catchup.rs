@@ -105,7 +105,7 @@ pub(crate) async fn run(
                     // the guarding condition holds. Deprioritize the identity in
                     // the candidate rotation instead of touching it back for a
                     // nightly retry, and do not count it as a failure.
-                    if let Ok(mut conn) = db::checkout(state).await {
+                    if let Ok(conn) = db::checkout(state).await {
                         let _ = conn.execute(
                             "UPDATE external_identities SET updated_at = now() + interval '30 days'
                              WHERE id = $1",
