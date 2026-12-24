@@ -239,16 +239,11 @@ const READ_SQL: &str = concat!(
   FROM related r
 ), arc_totals AS (
   SELECT a.arc_id,
-    (SELECT count(DISTINCT ei.external_id)::int
-     FROM external_identities ei
+    (SELECT count(DISTINCT ie2.issue_external_identity_id)::int
+     FROM comicvine_issue_entities ie2
      CROSS JOIN mapped m
-     WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-       AND ei.external_id<>m.external_id AND (
-         ei.metadata_json::jsonb @> jsonb_build_object('story_arc_credits',
-           jsonb_build_array(jsonb_build_object('id',a.arc_id)))
-         OR ei.metadata_json::jsonb @> jsonb_build_object('story_arcs',
-           jsonb_build_array(jsonb_build_object('id',a.arc_id)))
-       )) AS total
+     WHERE ie2.kind = 'story_arc' AND ie2.comicvine_id = a.arc_id
+       AND ie2.issue_external_identity_id <> m.external_identity_id) AS total
   FROM arc_refs a
 ), character_refs AS (
   SELECT entity_id, reference, ordinality FROM (
