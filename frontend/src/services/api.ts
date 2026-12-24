@@ -8,6 +8,7 @@ import type { AuthTokens } from '../types'
 import { clearSessionHint, getCookieValue, hasSessionHint } from './authCookies'
 import type { HttpClient, ApiRequestConfig } from './httpClient'
 import { setDefaultHttpClient } from './httpClient'
+import { API_REQUEST_TIMEOUT_MS } from './apiRequestTimeout'
 
 export interface ApiClient extends Omit<AxiosInstance, 'request' | 'get' | 'delete' | 'head' | 'post' | 'put' | 'patch'> {
   request<T = unknown, D = unknown>(config: ApiRequestConfig<D>): Promise<T>
@@ -463,7 +464,7 @@ function createRawApiInstance(): ApiClientTransport {
   // response interceptor that unwraps `.data`, which is the payload contract.
   return axios.create({
     baseURL: '/api',
-    timeout: 10000,
+    timeout: API_REQUEST_TIMEOUT_MS,
   }) as ApiClientTransport
 }
 
