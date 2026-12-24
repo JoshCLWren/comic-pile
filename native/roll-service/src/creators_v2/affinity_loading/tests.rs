@@ -158,11 +158,11 @@ async fn creator_loading_maps_history_and_target_to_disposable_postgres() {
                  (9033, 9306, '5', 'unread', NOW(), 1),
                  (9402, 9401, '1', 'read', NOW(), 1);
              INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
-                 (9501, 'comicvine', 'issue', 'cv-9028', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
-                 (9502, 'comicvine', 'issue', 'cv-9029', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
-                 (9503, 'comicvine', 'issue', 'cv-9030', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
-                 (9504, 'comicvine', 'issue', 'cv-target', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"},{\"id\":300,\"name\":\"Cover Artist\",\"role\":\"cover\"}]}'::jsonb, NOW(), NOW()),
-                 (9505, 'comicvine', 'issue', 'cv-9402', '{\"creator_credits\":[{\"id\":999,\"name\":\"Other Writer\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
+                 (9501, 'comicvine', 'issue', '99001', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
+                 (9502, 'comicvine', 'issue', '99002', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
+                 (9503, 'comicvine', 'issue', '99003', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW()),
+                 (9504, 'comicvine', 'issue', '99004', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"},{\"id\":300,\"name\":\"Cover Artist\",\"role\":\"cover\"}]}'::jsonb, NOW(), NOW()),
+                 (9505, 'comicvine', 'issue', '99005', '{\"creator_credits\":[{\"id\":999,\"name\":\"Other Writer\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
              INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at, evidence_json) VALUES
                  (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json),
                  (9029, 9502, 'confirmed', NOW(), NOW(), '{}'::json),
@@ -264,7 +264,7 @@ async fn affinity_loader_jit_setting_does_not_leak_to_the_pool() {
                  (9028, 9305, '1', 'read', NOW(), 1),
                  (9032, 9305, '2', 'unread', NOW(), 2);
              INSERT INTO external_identities (id, provider, entity_type, external_id, metadata_json, created_at, updated_at) VALUES
-                 (9501, 'comicvine', 'issue', 'cv-9028', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
+                 (9501, 'comicvine', 'issue', '99001', '{\"creator_credits\":[{\"id\":100,\"name\":\"Writer One\",\"role\":\"writer\"}]}'::jsonb, NOW(), NOW());
              INSERT INTO issue_external_identity_mappings (issue_id, external_identity_id, status, created_at, updated_at, evidence_json)
              VALUES (9028, 9501, 'confirmed', NOW(), NOW(), '{}'::json);
              INSERT INTO events (type, timestamp, thread_id, issue_id, rating, user_id) VALUES
