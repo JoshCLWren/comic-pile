@@ -90,6 +90,30 @@ def test_compare_api_lists_changed_paths() -> None:
     ]
 
 
+def test_compare_api_keeps_previous_filename_of_renamed_migrations() -> None:
+    """A migration renamed out of the prefix still fails closed to plan/up."""
+    payload = _compare(
+        [
+            {
+                "filename": "docs/archived-migration.md",
+                "previous_filename": MIGRATION,
+                "status": "renamed",
+            }
+        ]
+    )
+
+    paths = scope.changed_paths_between(
+        "JoshCLWren/comic-pile", LIVE, DEPLOY, request_json=lambda url: payload
+    )
+    assert paths == ["docs/archived-migration.md", MIGRATION]
+    assert (
+        scope.decide_migration_scope(
+            live_revision=LIVE, deploy_revision=DEPLOY, changed_paths=paths
+        ).migrate
+        is True
+    )
+
+
 def test_compare_api_identical_revision_is_empty() -> None:
     """An identical comparison is a conclusive empty diff."""
     assert (
