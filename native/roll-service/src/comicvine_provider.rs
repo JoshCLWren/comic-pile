@@ -879,27 +879,25 @@ fn provider_newer_than_deep_fetch(metadata: &Value) -> bool {
 /// newer than the deep fetch is always stale; complete rows use 30 days;
 /// empty-credit rows use 7 days. Malformed/absent timestamps are stale.
 pub(crate) fn needs_provider_fetch(metadata: &Value, now: chrono::DateTime<chrono::Utc>) -> bool {
-    let result = if !has_complete_provider_payload(metadata) {
-        true
-    } else if provider_newer_than_deep_fetch(metadata) {
-        true
-    } else {
-        let Some(fetched_at) = metadata["deep_metadata_refreshed_at"]
-            .as_str()
-            .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
-        else {
-            return true;
-        };
-        let age = now.signed_duration_since(fetched_at);
-        let window = if cached_has_credits(metadata) {
-            chrono::Duration::days(COMPLETE_FRESH_DAYS)
-        } else {
-            chrono::Duration::days(EMPTY_CREDIT_RECHECK_DAYS)
-        };
-        age >= window
+    if !has_complete_provider_payload(metadata) {
+        return true;
+    }
+    if provider_newer_than_deep_fetch(metadata) {
+        return true;
+    }
+    let Some(fetched_at) = metadata["deep_metadata_refreshed_at"]
+        .as_str()
+        .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
+    else {
+        return true;
     };
-    eprintln!("DEBUG needs_provider_fetch: metadata={metadata} result={result}");
-    result
+    let age = now.signed_duration_since(fetched_at);
+    let window = if cached_has_credits(metadata) {
+        chrono::Duration::days(COMPLETE_FRESH_DAYS)
+    } else {
+        chrono::Duration::days(EMPTY_CREDIT_RECHECK_DAYS)
+    };
+    age >= window
 }
 
 /// Resolve the currently confirmed ComicVine issue identity for an owned issue.
