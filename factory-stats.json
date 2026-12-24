@@ -12761,7 +12761,7 @@
       "window": "7d"
     }
   ],
-  "generated_at": "2026-12-24T07:38:47+00:00",
+  "generated_at": "2026-12-24T07:52:07+00:00",
   "models": [
     {
       "health": {
@@ -52187,7 +52187,7 @@
   },
   "counts_generated_at": "2026-12-24T07:01:27.190851+00:00",
   "model_exclusions": {
-    "generated_at": "2026-12-24T07:38:49Z",
+    "generated_at": "2026-12-24T07:52:08Z",
     "sources": {
       "@credit_pool": [
         "deepseek"
@@ -52222,14 +52222,13 @@
         "z-ai/glm-5.3"
       ],
       "opencode-free": [
-        "flint-v1.1-free",
         "muse-ember-1.1-free",
         "opencode-go/muse-ember-1.1-free"
       ]
     }
   },
   "model_availability": {
-    "generated_at": "2026-12-24T07:38:50.479773+00:00",
+    "generated_at": "2026-12-24T07:52:09.842661+00:00",
     "schema_version": 1,
     "sources": {
       "anyapi": {
@@ -52303,12 +52302,6 @@
         }
       },
       "opencode-free": {
-        "flint-v1.1-free": {
-          "available_after": "2026-12-24T07:41:55+00:00",
-          "basis": "header",
-          "outcome": "provider_throttle",
-          "status": "cooling"
-        },
         "opencode-go/muse-ember-1.1-free": {
           "available_after": null,
           "basis": "http-410",
@@ -52333,7 +52326,7 @@
     }
   },
   "db_usage": {
-    "checked_at": "2026-12-24T07:38:50.631939+00:00",
+    "checked_at": "2026-12-24T07:52:10.013368+00:00",
     "in_use": false,
     "label": "local store",
     "reasons": [
@@ -52342,7 +52335,7 @@
     "status": "not_configured"
   },
   "schema": {
-    "checked_at": "2026-12-24T07:38:51+00:00",
+    "checked_at": "2026-12-24T07:52:10+00:00",
     "code_version": 11,
     "last_upgrade": {
       "at": "2026-12-24T06:03:40+00:00",
@@ -52552,14 +52545,14 @@
     "stored_version": 11
   },
   "crashes": {
-    "generated_at": "2026-12-24T07:38:52Z",
+    "generated_at": "2026-12-24T07:52:11Z",
     "groups": [
       {
-        "count": 371,
+        "count": 347,
         "exception_type": "GitHubCallError",
         "fatal": false,
         "fingerprint": "be922c8d26f2",
-        "first_at": "2026-12-23T07:39:54Z",
+        "first_at": "2026-12-23T08:27:36Z",
         "function": "_run",
         "kind": "item",
         "last_at": "2026-12-24T06:45:17Z",
@@ -52932,7 +52925,7 @@
   },
   "ready": {
     "cycles": [],
-    "generated_at": "2026-12-24T07:37:25+00:00",
+    "generated_at": "2026-12-24T07:50:50+00:00",
     "items": [
       {
         "action": "review",
@@ -52944,37 +52937,19 @@
         "title": "Affinity (predicted rating): scoped indexed query over shared characters/teams/creators, not the whole library (4-9 s to"
       },
       {
-        "action": "inspect",
-        "lane": 3,
-        "priority": 4,
-        "rank": 2,
-        "stage": "",
-        "target": "pr:8000",
-        "title": "Roll snapshot: read store date and volume from comicvine_issues (removes ~900 ms per roll)"
-      },
-      {
-        "action": "inspect",
-        "lane": 3,
-        "priority": 3,
-        "rank": 3,
-        "stage": "",
-        "target": "pr:8003",
-        "title": "Events: require an owner on every event (user_id NOT NULL)"
-      },
-      {
         "action": "review-findings",
         "lane": 3,
-        "priority": 2,
-        "rank": 4,
+        "priority": 1,
+        "rank": 2,
         "stage": "factory:changes-requested",
-        "target": "pr:7998",
-        "title": "Hydrate Roll cache from issue rating and read responses (#7512)"
+        "target": "pr:7963",
+        "title": "Show Queue prerequisite covers without extra per-row requests"
       },
       {
         "action": "review-findings",
         "lane": 3,
         "priority": 0,
-        "rank": 5,
+        "rank": 3,
         "stage": "factory:changes-requested",
         "target": "pr:7965",
         "title": "Apply the approved readable type scale to Your next comic"
@@ -52983,19 +52958,19 @@
         "action": "review-findings",
         "lane": 3,
         "priority": 0,
-        "rank": 6,
+        "rank": 4,
         "stage": "factory:changes-requested",
         "target": "pr:7969",
         "title": "Add validated foreign keys for local collection exclusion targets"
       },
       {
-        "action": "review-findings",
+        "action": "review",
         "lane": 3,
         "priority": 0,
-        "rank": 7,
-        "stage": "factory:changes-requested",
-        "target": "pr:7995",
-        "title": "Skip the before library load for later series in the nightly release check"
+        "rank": 5,
+        "stage": "factory:review",
+        "target": "pr:7994",
+        "title": "Scope release recovery watermarks to the default discovery window"
       }
     ]
   },
