@@ -173,8 +173,8 @@ pub async fn read_reading_list(
 }
 
 /// Keep the authoritative eligibility result intact. Only this reader's
-/// explanation is compressed: a strict gate needs to name the first unmet
-/// issue in its own order, not repeat its entire preceding unread prefix.
+/// explanation is compressed: strict-order and hold gates name the first
+/// unmet issue in their own list order, not a repeated unread prefix.
 /// Other gates retain their existing details. Shared deduplication still
 /// avoids describing the same issue twice.
 fn reader_blocker_gates(
@@ -184,7 +184,7 @@ fn reader_blocker_gates(
     let projected = blockers
         .iter()
         .map(|blocker| {
-            let first = if blocker.kind == "strict_order" {
+            let first = if matches!(blocker.kind.as_str(), "strict_order" | "hold") {
                 blocker.list_id.and_then(|list_id| {
                     next_required_issue(list_id, &blocker.waiting_on_issue_ids, positions)
                 })
