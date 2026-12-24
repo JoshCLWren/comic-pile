@@ -216,10 +216,29 @@ tokio::task_local! {
     pub(crate) static REQUEST_DEADLINE: Instant;
 }
 
+tokio::task_local! {
+    /// Request ID of the in-flight HTTP request, attributed to every database
+    /// phase log (checkout/probe, lock, snapshot, SQL, commit) so a slow
+    /// request's 10s can be traced to the exact request that spent it (#7944).
+    ///
+    /// Installed once by [`bound_request`] from the `x-vercel-id` header (or a
+    /// generated UUID). Task-locals are request-scoped, so concurrent requests
+    /// never share an ID.
+    pub(crate) static REQUEST_ID: Option<String>;
+}
+
 /// Deadline of the current request, when this future runs inside the request
 /// task installed by [`bound_request`]. Never panics when absent.
 pub(crate) fn request_deadline() -> Option<Instant> {
     REQUEST_DEADLINE.try_with(|deadline| *deadline).ok()
+}
+
+/// Request ID of the current request, when installed by [`bound_request`].
+/// Never panics when absent; callers fall back to `"unbound"`.
+pub(crate) fn request_id() -> String {
+    REQUEST_ID
+        .try_with(|id| id.clone())
+        .unwrap_or_else(|_| "unbound".to_string())
 }
 
 async fn bound_request(
@@ -238,12 +257,25 @@ async fn bound_request(
         Some(deadline) => deadline,
         None => started,
     };
+    // The request ID attributes every database phase (checkout/probe, lock,
+    // snapshot, SQL, commit) to the exact request that spent the 10s (#7944).
+    // Reuse the ingress request ID when present; otherwise mint one so logs are
+    // still attributable.
+    let request_id = request
+        .headers()
+        .get("x-vercel-id")
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
+    let route = request.uri().path().to_owned();
     // Dropping the request (client gone, or deadline reached) cancels the
     // PostgreSQL statements it still runs (#7621).
-    let route = request.uri().path().to_owned();
     let handler = request_cancel::Cancellable::new(
         route.clone(),
-        REQUEST_DEADLINE.scope(deadline, next.run(request)),
+        REQUEST_DEADLINE.scope(
+            deadline,
+            REQUEST_ID.scope(Some(request_id.clone()), next.run(request)),
+        ),
     );
     tokio::time::timeout(timeout, handler)
         .await
@@ -253,6 +285,7 @@ async fn bound_request(
                 "preserved underlying error before mapping"
             );
             tracing::warn!(
+                %request_id,
                 route,
                 elapsed_ms = started.elapsed().as_millis() as u64,
                 timeout_ms = timeout.as_millis() as u64,
