@@ -1142,9 +1142,9 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     assert_eq!(dead_info["is_blocked"], false);
     assert_eq!(dead_info["blocking_dependencies"], json!([]));
 
-    // The reader shares availability but names the next required issue rather
-    // than repeating the complete strict prefix (#7939). The detail endpoint
-    // above still proves every earlier unread entry remains a blocker.
+    // The Reading List reader shares both availability and the exact blocker
+    // projection. Killing Ground and Black Goddess stay blocked; Wild Hunt
+    // remains read and later issues in an already represented Thread stay later.
     let (status, reader) = send(
         &state,
         get(
@@ -1173,21 +1173,21 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
     let king_reader = reader_entry(king[0]);
     assert_eq!(king_reader["availability"], "blocked");
     assert_eq!(king_reader["explanation"]["is_blocked"], true);
-    let required = king_info["blocking_dependencies"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|dependency| dependency["issue_id"] == dead_2)
-        .unwrap();
-    let mut reader_required = required.clone();
-    reader_required["list_id"] = json!(list_id);
     assert_eq!(
         king_reader["explanation"]["blocking_reasons"],
-        json!([required["label"]])
+        king_info["blocking_reasons"]
     );
+    let mut reader_dependencies = king_reader["explanation"]["blocking_dependencies"]
+        .as_array()
+        .unwrap()
+        .clone();
+    for dependency in &mut reader_dependencies {
+        assert_eq!(dependency["list_id"], json!(list_id), "{dependency:?}");
+        dependency.as_object_mut().unwrap().remove("list_id");
+    }
     assert_eq!(
-        king_reader["explanation"]["blocking_dependencies"],
-        json!([reader_required])
+        Value::Array(reader_dependencies),
+        king_info["blocking_dependencies"]
     );
 
     // A different, loose List can contain the same blocked issue. Its recovery
@@ -1225,10 +1225,17 @@ async fn julix_strict_order_is_shared_by_roll_queue_reader_and_explanations() {
         .find(|entry| entry["issue_id"] == json!(king[0]))
         .unwrap();
     assert_eq!(loose_entry["availability"], "blocked");
-    assert_eq!(
-        loose_entry["explanation"]["blocking_dependencies"],
-        json!([reader_required])
-    );
+    let loose_dependencies = loose_entry["explanation"]["blocking_dependencies"]
+        .as_array()
+        .unwrap();
+    assert!(!loose_dependencies.is_empty(), "{loose_entry:?}");
+    for dependency in loose_dependencies {
+        assert_eq!(dependency["list_id"], json!(list_id), "{dependency:?}");
+        assert!(dependency["label"]
+            .as_str()
+            .unwrap()
+            .starts_with("Strict order in Mignolaverse — Julix Comics (Unread)"));
+    }
     let available: Vec<i64> = reader_entries
         .iter()
         .filter(|entry| entry["availability"] == "available")
