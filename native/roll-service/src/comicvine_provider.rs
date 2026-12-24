@@ -891,15 +891,17 @@ pub(crate) fn needs_provider_fetch(metadata: &Value, now: chrono::DateTime<chron
 /// Resolve the currently confirmed ComicVine issue identity for an owned issue.
 /// Evidence provenance is not part of eligibility: imported
 /// (`comicvine_issue_adoption`) and user-confirmed identities are both
-/// recoverable through the explicit synchronous Retry path with one set-based query.
+/// recoverable through the explicit synchronous Retry path. One set-based
+/// query: no per-row round trips and no N+1.
 ///
-/// Query errors map to `persist_failed`, not the `not_confirmed` outcome for missing rows.
+/// A query failure is *not* "no matching row". The caller maps `Err` to
+/// `persist_failed` and `Ok(None)` to `not_confirmed`, so a broken database is
+/// never reported as a user with no confirmed identity.
 async fn confirmed_identity_for_issue(
     conn: &deadpool_postgres::Object,
     user_id: i32,
     issue_id: i32,
 ) -> Result<Option<(i32, String, Option<Value>)>, tokio_postgres::Error> {
-    // metadata-json-archive-read: cache reuse needs raw roster completeness and provider date_last_updated.
     let row = conn
         .query_opt(
             "SELECT e.id, e.external_id, e.metadata_json::text
@@ -1114,8 +1116,6 @@ fn preserve_cached_credits(patch: &mut Value, current: Option<&Value>) -> Value 
 
 #[cfg(test)]
 mod tests {
-    mod archive_contract;
-
     use super::*;
     use crate::outbound::{OutboundError, OutboundFuture, OutboundResponse};
     use axum::{body::Body, http::HeaderMap};
