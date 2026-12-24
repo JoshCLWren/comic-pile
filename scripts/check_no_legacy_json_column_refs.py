@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when retired JSON columns are still referenced outside migrations (#7662).
+"""Fail when retired JSON columns are still referenced outside migrations (#7662, #7656).
 
 The #7662 contract retires these legacy columns:
   - reading_abandonment_operations.preview
@@ -8,6 +8,10 @@ The #7662 contract retires these legacy columns:
   - issue_duplicate_reconciliations.undo_snapshot
   - release_sync_runs.failures
   - release_sync_runs.user_failures
+
+The #7656 contract retires these legacy columns of the snapshots table:
+  - snapshots.thread_states
+  - snapshots.session_state
 
 Rust SQL lives in string literals, so a hit is a literal that names both a
 table and one of its retired columns. That catches spellings such as
@@ -37,6 +41,7 @@ LEGACY_COLUMNS: dict[str, tuple[str, ...]] = {
     "delivery_records": ("metadata_json",),
     "issue_duplicate_reconciliations": ("details", "undo_snapshot"),
     "release_sync_runs": ("failures", "user_failures"),
+    "snapshots": ("thread_states", "session_state"),
 }
 
 # References that sit far from their SQL statement (Rust parameter lists and
