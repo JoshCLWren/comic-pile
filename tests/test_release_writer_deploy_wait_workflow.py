@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -128,3 +129,45 @@ def test_overlapping_recoveries_cancel_instead_of_queueing() -> None:
     concurrency = _workflow()["jobs"]["recover"]["concurrency"]
     assert concurrency["group"] == "release-writer-recovery"
     assert concurrency["cancel-in-progress"] is True
+
+
+def test_custom_recovery_windows_cannot_reuse_or_save_the_default_watermark(
+    tmp_path: Path,
+) -> None:
+    restore = _step("recover", "Restore the last completed recovery for this deploy")
+    save = _step("recover", "Record the completed recovery for this deploy")
+    gateway = "steps.recovery_window.outputs.default == 'true'"
+    assert gateway in str(restore["if"])
+    assert gateway in str(save["if"])
+    window = _step("recover", "Determine default recovery window")
+    assert window["env"] == {
+        "LOOKBACK_HOURS": "${{ inputs.lookback_hours || '72' }}",
+        "SINCE": "${{ inputs.since || '' }}",
+    }
+    select = _step("recover", "Select oldest missing deployed source")
+    for key in ("LOOKBACK_HOURS", "SINCE"):
+        assert window["env"][key] == select["env"][key]
+    steps = [step.get("id") for step in _steps("recover")]
+    assert steps.index(window["id"]) < steps.index("recovery_watermark")
+    assert "steps.recovery_watermark.outputs.cache-hit != 'true'" in str(select["if"])
+
+    output = tmp_path / "window-output"
+    for hours, since, is_default in (
+        ("72", "", "true"),
+        ("24", "", "false"),
+        ("168", "", "false"),
+        ("72", "2026-12-01T00:00:00Z", "false"),
+        ("72", "invalid", "false"),
+        ("0", "", "false"),
+    ):
+        output.write_text("", encoding="utf-8")
+        subprocess.run(
+            ["bash", "-c", window["run"]],
+            check=True,
+            env={
+                "LOOKBACK_HOURS": hours,
+                "SINCE": since,
+                "GITHUB_OUTPUT": str(output),
+            },
+        )
+        assert output.read_text(encoding="utf-8") == f"default={is_default}\n"

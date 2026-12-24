@@ -8,10 +8,10 @@ name: Release writer
 # workflow_run on Deploy Production recovers the oldest deployed source with
 # no ledger row (issue #5752) and reuses the merge-time candidate. A bounded
 # schedule runs the same recovery in case a deploy event is missed (#7436).
-# Recovery reads the release ledger at most once per deployed revision
-# (#7623): one read-only connection answers selection and coverage, a
-# completed all-covered recovery leaves a watermark that suppresses the read
-# for the same deployed revision, and overlapping recoveries cancel.
+# Default-window recovery reads the release ledger at most once per deployed
+# revision (#7623): one read-only connection answers selection and coverage, a
+# completed all-covered default recovery suppresses duplicate default scans,
+# and overlapping recoveries cancel. Explicit custom windows remain reachable.
 # There is no per-PR dispatch fan-out on merge: factory merges dispatching
 # before deployment only burned model generations whose persistence then
 # failed the deployed-before-publish gate.
@@ -102,11 +102,10 @@ jobs:
           python-version: "3.14"
       - name: Install Neon client
         run: python -m pip install 'psycopg[binary]>=3.2,<4'
-      # #7623: a completed recovery leaves a watermark keyed by the deployed
-      # revision. The same revision never needs a second ledger read: the
-      # bounded window it covers cannot change until production moves. A
-      # miss (new deploy, evicted cache, unknown revision) falls back to the
-      # read below, so the watermark can only remove work, never a check.
+      # #7623: a completed default-window recovery leaves a watermark keyed by
+      # deployed revision. Explicit custom windows may reach different sources
+      # and must neither restore nor populate the default-window watermark.
+      # A miss (new deploy, evicted cache, unknown revision) reads the ledger.
       - name: Resolve the deployed revision for the recovery watermark
         id: deployed_revision
         shell: bash
@@ -123,11 +122,26 @@ jobs:
           else
             echo "Deployed revision unavailable; recovery reads the ledger (fail open)."
           fi
+      - name: Determine default recovery window
+        id: recovery_window
+        shell: bash
+        env:
+          LOOKBACK_HOURS: ${{ inputs.lookback_hours || '72' }}
+          SINCE: ${{ inputs.since || '' }}
+        run: |
+          set -Eeuo pipefail
+          if [[ "$LOOKBACK_HOURS" == '72' && -z "$SINCE" ]]; then
+            echo 'default=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'default=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: Create the recovery watermark directory
         run: mkdir -p "$RUNNER_TEMP/release-recovery-watermark"
       - name: Restore the last completed recovery for this deploy
         id: recovery_watermark
-        if: steps.deployed_revision.outputs.sha != ''
+        if: >-
+          steps.recovery_window.outputs.default == 'true' &&
+          steps.deployed_revision.outputs.sha != ''
         continue-on-error: true
         uses: actions/cache/restore@v6
         with:
@@ -184,11 +198,12 @@ jobs:
             --repository "$GITHUB_REPOSITORY" "${window_args[@]}" \
             --summary-markdown "$RUNNER_TEMP/release-coverage.md"
       - name: Record the completed recovery for this deploy
-        # Only a recovery that proved nothing is missing may suppress a later
-        # read for the same deployed revision. A dispatch leaves no watermark,
-        # so the next sweep still confirms the writer published.
+        # Only a default-window recovery that proved nothing is missing may
+        # suppress later default reads. Custom windows cannot poison that proof.
+        # A dispatch leaves no watermark; a later sweep confirms publication.
         if: >-
           success() &&
+          steps.recovery_window.outputs.default == 'true' &&
           steps.select.outputs.needed == 'false' &&
           steps.deployed_revision.outputs.sha != '' &&
           steps.recovery_watermark.outputs.cache-hit != 'true'
