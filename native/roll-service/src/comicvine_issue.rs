@@ -44,19 +44,21 @@ WITH auth AS (
          -- deep_metadata_refreshed_at, and the issue's own publisher below) are
          -- all marked metadata-json-archive-read and limited to raw-payload
          -- freshness / the issue-level publisher that typed tables do not carry.
-         jsonb_build_object(
-           'name', cv.name,
-           'issue_number', cv.issue_number,
-           'cover_date', to_char(cv.cover_date, 'YYYY-MM-DD'),
-           'store_date', to_char(cv.store_date, 'YYYY-MM-DD'),
-           'description', cv.description,
-           'volume', jsonb_build_object('id', cvv.comicvine_id, 'name', cvv.name),
-           'image_url', cv.cover_image_url,
-           'site_detail_url', cv.site_url,
-           'deep_metadata_refreshed_at', ei.metadata_json::jsonb ->> 'deep_metadata_refreshed_at',
-           'raw_provider_payload', ei.metadata_json::jsonb -> 'raw_provider_payload',
-           'person_credits', ei.metadata_json::jsonb -> 'person_credits',
-           'creator_credits', ei.metadata_json::jsonb -> 'creator_credits'
+         jsonb_strip_nulls(
+             jsonb_build_object(
+               'name', cv.name,
+               'issue_number', cv.issue_number,
+               'cover_date', to_char(cv.cover_date, 'YYYY-MM-DD'),
+               'store_date', to_char(cv.store_date, 'YYYY-MM-DD'),
+               'description', cv.description,
+               'volume', jsonb_build_object('id', cvv.comicvine_id, 'name', cvv.name),
+               'image_url', cv.cover_image_url,
+               'site_detail_url', cv.site_url,
+               'deep_metadata_refreshed_at', ei.metadata_json::jsonb ->> 'deep_metadata_refreshed_at',
+               'raw_provider_payload', ei.metadata_json::jsonb -> 'raw_provider_payload',
+               'person_credits', ei.metadata_json::jsonb -> 'person_credits',
+               'creator_credits', ei.metadata_json::jsonb -> 'creator_credits'
+             )
          ) AS metadata,
          COALESCE(
            (
