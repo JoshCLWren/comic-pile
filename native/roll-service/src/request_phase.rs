@@ -71,7 +71,7 @@ pub(crate) async fn measure<T>(request: impl Future<Output = T>) -> (T, PhaseTim
 }
 
 /// Records on drop, so `?` returns and a cancelled request still count.
-struct Running {
+pub(crate) struct Running {
     phase: Phase,
     started: Instant,
     /// Time already attributed when this phase began. Anything added since
@@ -103,9 +103,14 @@ impl Drop for Running {
     }
 }
 
+/// Hold a phase timer until the returned guard is dropped.
+pub(crate) fn hold(phase: Phase) -> Running {
+    Running::start(phase)
+}
+
 /// Time `work` as `phase`. Outside a measured request this only runs `work`.
 pub(crate) async fn timed<T>(phase: Phase, work: impl Future<Output = T>) -> T {
-    let _running = Running::start(phase);
+    let _running = hold(phase);
     work.await
 }
 

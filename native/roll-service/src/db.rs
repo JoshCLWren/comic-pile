@@ -168,9 +168,7 @@ pub(crate) fn request_deadline_error() -> ApiError {
 /// [`query_error_for`].
 pub async fn checkout(state: &AppState) -> Result<Object, ApiError> {
     if !state.connection_recovery {
-        return acquire(state, db_budget(state))
-            .await
-            .map_err(DbPhaseError::api);
+        return acquire(state, db_budget(state)).await.map_err(DbPhaseError::api);
     }
     let started = Instant::now();
     tokio::time::timeout(db_budget(state), recover(state))
@@ -303,7 +301,7 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
         if attempt_timeout.is_zero() {
             return Err(DbPhaseError::Deadline);
         }
-        let connection = match timed(Phase::Acquire, acquire(state, attempt_timeout)).await {
+        let connection = match acquire(state, attempt_timeout).await {
             Ok(connection) => connection,
             Err(error) => {
                 let class = error.class();
@@ -323,7 +321,7 @@ async fn recover(state: &AppState) -> Result<Object, DbPhaseError> {
                 continue;
             }
         };
-        match timed(Phase::Probe, probe(state, connection, attempt_timeout)).await {
+        match probe(state, connection, attempt_timeout).await {
             Ok(connection) => return Ok(connection),
             Err(error) => {
                 let class = error.class();
@@ -385,6 +383,7 @@ fn classify_pool_error(error: PoolError) -> DbPhaseError {
 /// retry decision runs (#6039 / F1). Tests inject faults at this same seam so
 /// the rating-incident regression is deterministic (#6039 / A24).
 async fn acquire(state: &AppState, attempt_timeout: Duration) -> Result<Object, DbPhaseError> {
+    let _phase = crate::request_phase::hold(Phase::Acquire);
     #[cfg(test)]
     let injected = test_faults::next_acquire();
     // `db_budget` keeps the phase capped by the remaining shared request
@@ -448,6 +447,7 @@ async fn probe(
     connection: Object,
     attempt_timeout: Duration,
 ) -> Result<Object, DbPhaseError> {
+    let _phase = crate::request_phase::hold(Phase::Probe);
     let mut pending = Pending(Some(connection));
     // The probe shares the same per-attempt slice as acquisition so a hung
     // socket cannot push recovery past the reserved final slice (#6039 / F1).
