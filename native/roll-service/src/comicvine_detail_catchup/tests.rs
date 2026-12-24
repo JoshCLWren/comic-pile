@@ -280,7 +280,7 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
         2,
         1,
         Some("2021"),
-        Duration::from_secs(8),
+        StdDuration::from_secs(8),
         "TESTKEY123",
         false,
     )
