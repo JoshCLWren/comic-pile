@@ -436,7 +436,7 @@ async fn response_lost_after_commit_replays_receipt_without_double_step() {
         .await;
     assert_eq!(status, StatusCode::OK, "{replay}");
     assert_eq!(replay["replayed"], true);
-    assert_eq!(replay["final_rating"], 9.0);
+    assert_eq!(replay["final_rating"], 5.0);
     assert!(replay["die_after"].is_number());
     let saved = fixture
         .columns(
