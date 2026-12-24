@@ -22,6 +22,8 @@ const HIDE_TEXT = `*, *::before, *::after {
 /** Measures every enabled text line of `selector` that is on screen now. */
 export async function measureTextContrast(page: Page, selector: string): Promise<TextContrast[]> {
   const lines = await page.evaluate(rootSelector => {
+    const bars = Array.from(document.querySelectorAll('nav'))
+      .filter(nav => getComputedStyle(nav).position === 'fixed')
     const found: { text: string; color: string; opacity: number; needed: number; box: number[] }[] = []
     for (const root of document.querySelectorAll(rootSelector)) {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -51,9 +53,11 @@ export async function measureTextContrast(page: Page, selector: string): Promise
         for (const line of range.getClientRects()) {
           const box = [Math.max(line.left, left), Math.max(line.top, top), Math.min(line.right, right), Math.min(line.bottom, bottom)]
           if (box[2] - box[0] < 2 || box[3] - box[1] < 2) continue
-          // Text scrolled under fixed navigation is not being read.
-          const cover = document.elementFromPoint((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
-          if (cover?.closest('nav') && !cover.closest('nav')?.contains(element)) continue
+          // Text scrolled partly or wholly under fixed navigation is not being read.
+          if (bars.some(bar => {
+            const edge = bar.getBoundingClientRect()
+            return !bar.contains(element) && box[0] < edge.right && box[2] > edge.left && box[1] < edge.bottom && box[3] > edge.top
+          })) continue
           found.push({ text: text.slice(0, 60), color: style.color, opacity, needed: large ? 3 : 4.5, box })
         }
       }
