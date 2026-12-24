@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! #7598 reading abandonment foreign keys. Operations, targets and entries
-/// name owned ids; deleting the subject cascades so an abandonment whose list,
+//! name owned ids; deleting the subject cascades so an abandonment whose list,
 //! anchor issue, target thread/issue or entry is gone is removed with it.
 
 #[path = "support/local_server.rs"]
@@ -64,8 +64,8 @@ async fn seed(client: &Client) {
 
         INSERT INTO public.reading_abandonment_operations
             (id,user_id,list_id,mode,anchor_issue_id,scope_hash,queue_exclusion_group_id)
-        VALUES (1,1,1,'branch','op1-hash','11',5),
-               (2,2,2,'whole_list','op2-hash',NULL,NULL);
+        VALUES (1,1,1,'branch',11,'op1-hash',5),
+               (2,2,2,'whole_list',NULL,'op2-hash',NULL);
 
         INSERT INTO public.reading_abandonment_targets
             (id,operation_id,thread_id,issue_id,scope,collection_exclusion_id)
