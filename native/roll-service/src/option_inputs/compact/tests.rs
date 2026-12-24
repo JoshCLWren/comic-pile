@@ -135,9 +135,9 @@ fn write_library(sql: &mut String, user: i32, rng: &mut StdRng) {
         for position in positions {
             let id = next;
             next += 1;
-            let status = if rng.random_bool(0.02) {
-                "paused"
-            } else if rng.random_bool(read_share) {
+            // A few issues stay unread whatever the share. The draw order keeps
+            // the seeded libraries covering every shape asserted below.
+            let status = if !rng.random_bool(0.02) && rng.random_bool(read_share) {
                 "read"
             } else {
                 "unread"
@@ -320,6 +320,7 @@ async fn compact_and_full_snapshots_give_the_same_answers() {
     for user in 1..=LIBRARIES {
         write_library(&mut sql, user, &mut rng);
     }
+    queue_facts::write_two_issue_library(&mut sql, LIBRARIES + 1);
     db::checkout(&state)
         .await
         .expect("connection")
@@ -356,6 +357,9 @@ async fn compact_and_full_snapshots_give_the_same_answers() {
                 seen.insert("refused".into());
             }
         }
+    }
+    if queue_facts::assert_series_waits_on_itself(&state, LIBRARIES + 1).await {
+        seen.insert("own series order".into());
     }
     // The comparison proves nothing about a shape the generator never built.
     for shape in [
