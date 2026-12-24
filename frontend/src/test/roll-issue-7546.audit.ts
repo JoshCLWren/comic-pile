@@ -97,8 +97,12 @@ test('#7546 next comic has readable title, body and credits at this viewport', a
   // and action typography remain in the broader #7546 action work outside
   // this partial PR.
   const ownedTypeSizes = await result.evaluate(el => [...el.querySelectorAll('p, time, span')]
-    .filter(node => !node.closest('[data-testid="decision-card"]') && node.textContent?.trim())
-    .map(node => parseFloat(getComputedStyle(node).fontSize)))
+    .flatMap(node => {
+      if (!node.closest('[data-testid="decision-card"]') && node.textContent?.trim()) {
+        return parseFloat(getComputedStyle(node).fontSize)
+      }
+      return []
+    }))
   expect(ownedTypeSizes.length, 'owned result text present').toBeGreaterThan(0)
   expect(Math.min(...ownedTypeSizes), 'no type below 13px').toBeGreaterThanOrEqual(13)
   // #7546 must not re-open the #7545 jump, including wrapped credits.
