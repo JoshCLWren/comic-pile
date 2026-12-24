@@ -17,6 +17,9 @@ use comicpile_roll_service::router;
 use serde_json::{json, Value};
 use series_mapping_support as support;
 use tower::ServiceExt;
+#[path = "support/comicvine_fixture_id.rs"]
+mod comicvine_fixture_id;
+use comicvine_fixture_id::comicvine_fixture_id;
 
 async fn get_json(ctx: &support::Ctx, uri: &str) -> (StatusCode, Value) {
     let response = router(ctx.state.clone())
@@ -73,7 +76,7 @@ async fn confirm_identity(
             "INSERT INTO external_identities (provider, entity_type, external_id, metadata_json,
                                               created_at, updated_at)
              VALUES ($1, 'issue', $2, $3, NOW(), NOW()) RETURNING id",
-            &[&provider, &external_id, &metadata],
+            &[&provider, &comicvine_fixture_id(external_id), &metadata],
         )
         .await
         .unwrap()
@@ -306,8 +309,10 @@ async fn retired_annual_and_misplaced_mapped_issue_are_not_counted() {
                 "UPDATE external_identities SET metadata_json = $2
                  WHERE provider = 'comicvine' AND external_id = $1",
                 &[
-                    &"active-health-1",
-                    &json!({"issue_number":"1","volume":{"name":"Retired Health"}}),
+                    &comicvine_fixture_id("active-health-1"),
+                    // Complete roster fields, as a ComicVine import stores
+                    // them: the typed row needs the volume id (#7878).
+                    &json!({"issue_number":"1","volume":{"id":4050,"name":"Retired Health"}}),
                 ],
             )
             .await
