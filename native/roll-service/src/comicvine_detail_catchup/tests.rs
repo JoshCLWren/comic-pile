@@ -7,6 +7,7 @@ use bytes::Bytes;
 use http::{HeaderMap, StatusCode};
 use serde_json::{json, Value};
 use chrono::Duration as ChronoDuration;
+use std::time::Duration as StdDuration;
 
 fn fake(state: &AppState) -> &RecordingFakeOutbound {
     state.recording_fake().expect("recording provider")
@@ -272,6 +273,19 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
         HeaderMap::new(),
         Bytes::from(payload.to_string()),
     );
+
+    // Also test hydrate_confirmed_identity_inline_for directly to see its outcome
+    let hydration = comicvine_provider::hydrate_confirmed_identity_inline_for(
+        &state,
+        2,
+        1,
+        Some("2021"),
+        Duration::from_secs(8),
+        "TESTKEY123",
+        false,
+    )
+    .await;
+    eprintln!("DEBUG hydrate: outcome={:?} refused={}", hydration.outcome, hydration.refused);
 
     let report = run(&state, Some("TESTKEY123"), None)
         .await
