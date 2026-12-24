@@ -110,6 +110,7 @@ def test_compare_api_identical_revision_is_empty() -> None:
         _compare([], status="behind"),
         {"status": "ahead", "files": [{"filename": f"f{index}"} for index in range(300)]},
         {"status": "ahead", "files": [{"path": "no-filename"}]},
+        {"status": "ahead", "files": [{"filename": "docs/a.md", "previous_filename": 42}]},
         {"status": "ahead"},
         [],
     ],
