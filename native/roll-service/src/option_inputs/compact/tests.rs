@@ -109,7 +109,8 @@ fn write_library(sql: &mut String, user: i32, rng: &mut StdRng) {
         "INSERT INTO users (id, username, created_at) VALUES ({user}, 'reader-{user}', NOW());"
     );
     let (mut issues, mut next) = (vec![], base);
-    for n in 0..rng.random_range(0..8) {
+    let series = rng.random_range(0..8);
+    for n in 0..series {
         let thread = base + n;
         let status = ["active", "active", "active", "active", "completed", "excluded"]
             [rng.random_range(0..6)];
@@ -171,8 +172,10 @@ fn write_library(sql: &mut String, user: i32, rng: &mut StdRng) {
     }
     let pick = |rng: &mut StdRng| issues[rng.random_range(0..issues.len())];
     // A third of the libraries have no links at all, so trimming is exercised.
+    let mut lists = 0;
     if rng.random_bool(0.67) {
-        for n in 0..rng.random_range(0..4) {
+        lists = rng.random_range(0..4);
+        for n in 0..lists {
             let list = base + n;
             let mode = ["strict", "strict", "loose", "unordered"][rng.random_range(0..4)];
             let _ = writeln!(
@@ -252,12 +255,38 @@ fn write_library(sql: &mut String, user: i32, rng: &mut StdRng) {
             ("Thread", base + rng.random_range(0..4)),
             ("ReadingList", base + rng.random_range(0..3)),
         ] {
+            // Deleting a series or list leaves its legacy assignment behind, but a
+            // new one for a missing row is refused. Assign to a short-lived target
+            // so the library still holds those orphans.
+            let gone = match kind {
+                "Thread" if target >= base + series => Some((
+                    "threads",
+                    format!(
+                        "INSERT INTO threads (id, user_id, title, issues_remaining, queue_position, status, created_at)
+                         VALUES ({target}, {user}, 'Gone', 0, 0, 'completed', NOW());"
+                    ),
+                )),
+                "ReadingList" if target >= base + lists => Some((
+                    "custom_cbl_lists",
+                    format!(
+                        "INSERT INTO custom_cbl_lists (id, user_id, name, created_at, updated_at, mode)
+                         VALUES ({target}, {user}, 'Gone', NOW(), NOW(), 'loose');"
+                    ),
+                )),
+                _ => None,
+            };
+            if let Some((_, create)) = &gone {
+                let _ = writeln!(sql, "{create}");
+            }
             let _ = writeln!(
                 sql,
                 "INSERT INTO tag_assignments (tag_id, target_type, target_id, created_at)
                  VALUES ({}, '{kind}', {target}, NOW());",
                 rng.random_range(1..3)
             );
+            if let Some((table, _)) = gone {
+                let _ = writeln!(sql, "DELETE FROM {table} WHERE id = {target};");
+            }
         }
         let (include, exclude) = [("{1}", "{}"), ("{1,2}", "{}"), ("{}", "{2}"), ("{1}", "{2}")]
             [rng.random_range(0..4)];
