@@ -982,7 +982,10 @@ pub async fn search_custom_cbl_issues(
             tokens.push(normalized);
         }
         let patterns: Vec<String> = tokens.iter().map(|token| format!("%{token}%")).collect();
-        let cover = crate::issue_cover::cover_sql("x.metadata_json");
+        // #7876: read the typed column filled at import (#7577), not the
+        // archive `metadata_json`. A LEFT JOIN keeps the elected mapping the
+        // same when its identity has no typed row.
+        let cover = crate::issue_cover::typed_cover_sql("cv.cover_image_url");
         let mut query = format!(
             "SELECT i.id, i.thread_id, t.title, i.issue_number, i.status,
                 mapping.cover_url
@@ -994,6 +997,7 @@ pub async fn search_custom_cbl_issues(
                      ELSE NULL END AS cover_url
                  FROM issue_external_identity_mappings m
                  JOIN external_identities x ON x.id=m.external_identity_id
+                 LEFT JOIN comicvine_issues cv ON cv.external_identity_id=x.id
                  WHERE m.issue_id=i.id AND x.entity_type='issue'
                    AND m.status<>'rejected'
                    AND lower(x.provider) IN ('comicvine', 'comic_vine')

@@ -132,8 +132,9 @@ def changed_paths_between(
             call time so tests and callers can substitute it.
 
     Returns:
-        The changed paths, or ``None`` when the answer is not conclusive
-        (diverged revisions, a truncated file list, or an API failure).
+        The changed paths, including the previous path of renamed files, or
+        ``None`` when the answer is not conclusive (diverged revisions, a
+        truncated file list, or an API failure).
     """
     loader = _github_request if request_json is None else request_json
     owner, name = _repository_parts(repository)
@@ -159,6 +160,14 @@ def changed_paths_between(
         if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
             return None
         paths.append(item["filename"])
+        # git diff -- <migrations prefix> counts a rename out of the directory
+        # as a change; the compare API reports only the destination filename
+        # unless previous_filename is also considered.
+        previous = item.get("previous_filename")
+        if previous is not None:
+            if not isinstance(previous, str):
+                return None
+            paths.append(previous)
     return paths
 
 
