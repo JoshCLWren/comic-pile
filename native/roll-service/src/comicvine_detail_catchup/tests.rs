@@ -224,13 +224,11 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
     .await
     .expect("seed shared identity with a cyclic reader");
 
-    // Directly persist issue 1 (user 2) like the shared_hydration test does:
-    // the graph guard should refuse because user 1's reading graph has a cycle
-    // on the shared identity.
-    use crate::comicvine_provider::shared_hydration::{persist, Target};
-    let rejected = persist(
+    // Directly persist issue 1 (user 2): the graph guard should refuse because
+    // user 1's reading graph has a cycle on the shared identity.
+    let rejected = crate::comicvine_provider::shared_hydration::persist(
         &state,
-        Target {
+        crate::comicvine_provider::shared_hydration::Target {
             user_id: 2,
             issue_id: 1,
             identity_id: 111,

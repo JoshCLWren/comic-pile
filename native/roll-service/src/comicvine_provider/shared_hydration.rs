@@ -8,14 +8,14 @@ use crate::{
 };
 use serde_json::Value;
 
-pub(super) struct Target {
-    pub(super) user_id: i32,
-    pub(super) issue_id: i32,
-    pub(super) identity_id: i32,
-    pub(super) external_id: String,
+pub(crate) struct Target {
+    pub(crate) user_id: i32,
+    pub(crate) issue_id: i32,
+    pub(crate) identity_id: i32,
+    pub(crate) external_id: String,
 }
 
-pub(super) async fn persist(
+pub(crate) async fn persist(
     state: &AppState,
     target: Target,
     normalized: (Value, bool, Option<String>, Option<String>),

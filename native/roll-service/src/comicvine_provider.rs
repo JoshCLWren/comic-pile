@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::{sync::Arc, time::Duration};
 
-mod shared_hydration;
+pub(crate) mod shared_hydration;
 
 const HOST: &str = "comicvine.gamespot.com";
 const MAX_BODY: usize = 2_000_000;
