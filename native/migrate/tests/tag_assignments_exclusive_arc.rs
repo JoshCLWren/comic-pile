@@ -106,8 +106,16 @@ async fn backfill_mirror_constraints_and_cascades() {
     let db = comicvine::Scratch::create().await;
     let mut client = db.client().await;
     client.batch_execute(BEFORE).await.unwrap();
-    // Validate both a truly absent target and a case-mismatched wire kind.
-    for (kind, target) in [("Issue", 404), ("issue", 10), ("ReadingList", 404)] {
+    // Validate a truly absent target, a case-mismatched wire kind, and a
+    // historical kind already present before the migration: the backfill
+    // must raise for all of them, even though new historical-kind writes
+    // after the migration stay legacy-only (covered in AFTER).
+    for (kind, target) in [
+        ("Issue", 404),
+        ("issue", 10),
+        ("ReadingList", 404),
+        ("ContinuityPlan", 10),
+    ] {
         let tx = client.transaction().await.unwrap();
         tx.execute(
             "INSERT INTO public.tag_assignments VALUES (404,1,$1,$2,now())",
