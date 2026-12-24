@@ -234,7 +234,7 @@ async function readStripGeometry(page: Page): Promise<StripGeometry> {
       summaryTop: summary ? summary.top : null,
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
-      notice: document.body.textContent?.includes('Counts shown are lower bounds') ?? false,
+      notice: document.body.textContent?.includes('The real counts may be higher') ?? false,
       coverNames: Array.from(
         document.querySelectorAll('[data-testid="creator-cover-strip-cover"] img'),
       ).map((img) => img.getAttribute('alt') ?? ''),
@@ -312,7 +312,7 @@ test.describe('Issue #6329: creator summary covers keep their artwork proportion
 
     // The long summary text and the partial-metadata notices are present, so
     // this is the exact hostile layout from the report.
-    await expect(page.getByText(/Counts shown are lower bounds/)).toBeVisible()
+    await expect(page.getByText(/The real counts may be higher/)).toBeVisible()
 
     const g = await readStripGeometry(page)
     expect(g.notice, 'partial-metadata notices render beside the strip').toBe(true)

@@ -36,6 +36,8 @@ const TRIES_PER_FRAME = 20
 const MAX_TRIES = 1200
 /** Plans matched to the winning face per frame. */
 const AIMS_PER_FRAME = 5
+/** How far up the winning face must point: 1 is flat on top. */
+const WINNER_UP = 0.99
 /** A die stops a little crooked; this much still reads as upright. */
 const CROOKED = 0.26
 /** Share of the roll after which the die must still have an edge to tip over. */
@@ -143,15 +145,13 @@ function handOf(view: DieView, reach: number, low: number): RotationVector {
 const HAND = handOf(AT_TABLE, HOLD_DISTANCE, HOLD_LOW)
 
 /** Close in on the resting die, but never show past the edge of the wall. */
-function viewOfRest(rest: { x: number; y: number }, table: { x: number; y: number }, sides: number): DieView {
-  // A four-sided die shows its face on the side, not on top.
-  const tilt = sides === 4 ? LEAN : CLOSE_LEAN
+function viewOfRest(rest: { x: number; y: number }, table: { x: number; y: number }): DieView {
   const half = Math.atan(table.y / ABOVE.distance)
   const reach = CLOSE_DISTANCE * Math.sin(half)
-  const [low, high] = [reach / Math.cos(tilt - half) - table.y, table.y - reach / Math.cos(tilt + half)]
+  const [low, high] = [reach / Math.cos(CLOSE_LEAN - half) - table.y, table.y - reach / Math.cos(CLOSE_LEAN + half)]
   const wide = Math.max(0, table.x * (1 - (CLOSE_DISTANCE / ABOVE.distance) * 1.15))
   return {
-    tilt, distance: CLOSE_DISTANCE,
+    tilt: CLOSE_LEAN, distance: CLOSE_DISTANCE,
     x: Math.max(-wide, Math.min(wide, rest.x)),
     y: low > high ? (low + high) / 2 : Math.max(low, Math.min(high, rest.y)),
   }
@@ -313,7 +313,7 @@ export class DieThrow {
     const next = frames[Math.min(frames.length - 1, index + 1)]
     const part = Math.min(1, since / STEP_MS - index)
     const last = frames[frames.length - 1].position
-    const close = viewOfRest(last, this.setup.table, this.setup.faces.size)
+    const close = viewOfRest(last, this.setup.table)
     return {
       position: mixVector(frames[index].position, next.position, part),
       rotation: slerp(frames[index].rotation, next.rotation, part),
@@ -373,18 +373,16 @@ export class DieThrow {
     const { faces, plans: { solid }, table } = this.setup
     const hand = HAND
     // How far the best resting pose still is from the reader's view of the face.
-    const lean = faces.size === 4 ? 0.71 : LEAN
-    const lowest = faces.size === 4 ? 0.2 : 0.99
     const wanted = quaternionMultiply(turn('x', LEAN), shown)
     const choices: Array<{ release: RollBody; cost: number }> = []
     for (const { frames, release } of rolls) {
       const rest = frames[frames.length - 1]
       for (const swap of solid.turns) {
         const ends = quaternionMultiply(rest.rotation, swap)
-        if (faceHeight(ends, shown) < lowest) continue
+        if (faceHeight(ends, shown) < WINNER_UP) continue
         for (let step = 0; step < 48; step += 1) {
           const heading = turn('z', (step * Math.PI) / 24)
-          const off = quaternionAngleBetween(quaternionMultiply(heading, ends), wanted) - lean
+          const off = quaternionAngleBetween(quaternionMultiply(heading, ends), wanted) - LEAN
           if (off > slack) continue
           const place = ({ position }: DiePose) => {
             const moved = rotateVector(heading, { x: position.x - hand.x, y: position.y - hand.y, z: 0 })
@@ -392,7 +390,7 @@ export class DieThrow {
           }
           const end = place(rest)
           if (Math.abs(end.x) > table.x * 0.4 || end.y < -1 || end.y > table.y * 0.42) continue
-          if (!isInView({ ...end, z: rest.position.z }, viewOfRest(end, table, faces.size), table, 0.95)) continue
+          if (!isInView({ ...end, z: rest.position.z }, viewOfRest(end, table), table, 0.95)) continue
           const outside = frames.some((frame, at) => {
             if (at % 6 !== 0) return false
             const { x, y } = place(frame)
@@ -418,7 +416,7 @@ export class DieThrow {
       const real = roll(release, solid)
       if (!real || !isCleanRoll(real, faces.size)) continue
       const stopped = real.frames[real.frames.length - 1].rotation
-      if (faceHeight(stopped, shown) >= lowest && quaternionAngleBetween(stopped, wanted) < lean + slack + 0.1) return real
+      if (faceHeight(stopped, shown) >= WINNER_UP && quaternionAngleBetween(stopped, wanted) < LEAN + slack + 0.1) return real
     }
     return null
   }
