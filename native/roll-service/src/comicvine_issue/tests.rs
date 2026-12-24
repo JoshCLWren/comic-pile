@@ -593,7 +593,7 @@ async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
 
         let row = db::query_one_optional(
             &state,
-            conn.clone(),
+            conn,
             CORE_READ_SQL,
             &[&username, &jti, &epoch, &issue_id],
         )
@@ -607,7 +607,6 @@ async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
 
         let wire = serde_json::to_value(response(
             mapped,
-            vec![],
             vec![],
             vec![],
             vec![],
