@@ -174,8 +174,8 @@ impl TryFrom<Vec<Value>> for RollFilterIssueTagHitRow {
             ));
         }
         Ok(Self {
-            issue_id: v[0].as_i64().ok_or("issue_id")? as i32,
-            tag_id: v[1].as_i64().ok_or("tag_id")? as i32,
+            issue_id: i32_field(&v[0], "issue_id")?,
+            tag_id: i32_field(&v[1], "tag_id")?,
         })
     }
 }
