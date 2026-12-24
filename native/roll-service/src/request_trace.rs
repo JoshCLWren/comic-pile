@@ -169,8 +169,9 @@ mod tests {
         assert_eq!(first_id.as_deref(), Some("alpha"));
         assert_eq!(second_id.as_deref(), Some("beta"));
         assert_eq!(first_phases.as_array().unwrap().len(), 2);
-        assert_eq!(first_phases[0]["phase"], "lock");
-        assert_eq!(first_phases[1]["phase"], "sql");
+        // Inner phases complete (and record) before their enclosing phase.
+        assert_eq!(first_phases[0]["phase"], "sql");
+        assert_eq!(first_phases[1]["phase"], "lock");
         assert_eq!(second_phases.as_array().unwrap().len(), 1);
         assert_eq!(second_phases[0]["phase"], "commit");
         assert!(request_id().is_none());
