@@ -517,7 +517,7 @@ fn expected_intelligence_fields(raw: &Value, needs_repair: bool) -> Value {
 async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
     let url = std::env::var("RUST_ROLL_TEST_DATABASE_URL")
         .expect("RUST_ROLL_TEST_DATABASE_URL is required for database-backed tests");
-    let (mut client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+    let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
         .await
         .expect("disposable PostgreSQL");
     tokio::spawn(async move {
@@ -564,7 +564,7 @@ async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
                 "INSERT INTO external_identities \
                  (id, provider, entity_type, external_id, metadata_json, \
                   created_at, updated_at, provider_updated_at) \
-                 VALUES ($1, 'comicvine', 'issue', $4, $5, NOW(), NOW(), NULL)",
+                 VALUES ($1, 'comicvine', 'issue', $2, $3, NOW(), NOW(), NULL)",
                 &[&identity_id, &external_id, raw],
             )
             .await
