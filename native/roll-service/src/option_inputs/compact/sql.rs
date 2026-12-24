@@ -65,8 +65,15 @@ enforced_prerequisites AS MATERIALIZED (
                AND (d.note IS NULL
                     OR (d.note NOT LIKE '{LEGACY_CBL_NOTE_PREFIX}%'
                         AND d.note NOT LIKE '{LEGACY_CANONICAL_NOTE_PREFIX}%'))))
-      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
-        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
+      -- #7887/#7944: one indexed lookup per edge end, so the rating path
+      -- never sequential-scans `dependencies` during a cold wake.
+      AND d.id IN (
+          SELECT ds.id FROM owned_issues i
+          JOIN dependencies ds ON ds.source_issue_id = i.id
+          UNION
+          SELECT dt.id FROM owned_issues i
+          JOIN dependencies dt ON dt.target_issue_id = i.id
+      )
     LIMIT {prerequisites_probe}
 ),
 overlap_rows AS MATERIALIZED (

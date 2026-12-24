@@ -51,6 +51,7 @@ struct Answer {
     frontiers: Vec<(i32, i32, bool, Option<String>)>,
     pool_reason: String,
     graph_status: String,
+    blocked: Option<Vec<i32>>,
 }
 
 fn answer(inputs: OptionInputs) -> Option<Answer> {
@@ -74,6 +75,9 @@ fn answer(inputs: OptionInputs) -> Option<Answer> {
         graph_status: ReadingGraphStatus::of(validated.inputs(), Some(&validated))
             .as_str()
             .to_string(),
+        // #7944: the compact snapshot also drives persisted `is_blocked`
+        // refreshes on every rating and read-state write.
+        blocked: crate::blocked_state::blocked_thread_ids(&validated).ok(),
         eligible: candidates
             .into_iter()
             .map(|c| (c.thread_id, c.issue_id, c.queue_position))

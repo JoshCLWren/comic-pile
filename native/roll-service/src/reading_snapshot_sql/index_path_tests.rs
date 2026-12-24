@@ -37,6 +37,13 @@ fn snapshot_statement() -> String {
     )
 }
 
+fn compact_statement() -> String {
+    format!(
+        "WITH me AS (SELECT $1::int AS user_id),\n{}\nSELECT value::text FROM snapshot",
+        crate::option_inputs::compact::compact_snapshot_ctes()
+    )
+}
+
 #[tokio::test]
 async fn snapshot_reader_has_an_index_path_for_every_guarded_table() {
     let state = test_support::test_state(1)
@@ -48,6 +55,11 @@ async fn snapshot_reader_has_an_index_path_for_every_guarded_table() {
     assert_index_path(&mut conn, &snapshot_statement(), &[&owner], GUARDED)
         .await
         .expect("owner-scoped snapshot reader");
+    // #7944: the rating path now uses the compact snapshot, so it needs the
+    // same indexed dependency predicate.
+    assert_index_path(&mut conn, &compact_statement(), &[&owner], GUARDED)
+        .await
+        .expect("owner-scoped compact snapshot reader");
     // The pre-#7887 dependency predicate fails the same guard.
     let error = assert_index_path(&mut conn, &pre_change_statement(), &[&owner], GUARDED)
         .await

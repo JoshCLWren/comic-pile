@@ -9,7 +9,6 @@ use crate::{
     auth::AuthenticatedUser, db, option_inputs, reading_constraints::ValidatedReadingInputs,
     ApiError,
 };
-use std::sync::OnceLock;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use tokio_postgres::Transaction;
 
@@ -49,19 +48,10 @@ async fn canonical_blocked_thread_ids(
     tx: &Transaction<'_>,
     user_id: i32,
 ) -> Result<Vec<i32>, ApiError> {
-    let validated = load_validated(tx, user_id).await?;
-    blocked_thread_ids(&validated)
-}
-
-async fn load_validated(
-    tx: &Transaction<'_>,
-    user_id: i32,
-) -> Result<ValidatedReadingInputs, ApiError> {
     let user = AuthenticatedUser::from_id(user_id);
-    // Only the datasets that feed the blocked answer: no roll tags, release
-    // gates, or per-issue provider-date lookup on every read-state write.
-    let inputs = load_blocking_inputs_in_transaction(tx, user).await?;
-    validate_blocking_inputs(inputs)
+    let validated =
+        option_inputs::compact::load_contained_in_transaction(tx, user).await?;
+    blocked_thread_ids(&validated)
 }
 
 fn validate_blocking_inputs(
@@ -117,175 +107,6 @@ pub(crate) fn blocked_thread_ids(validated: &ValidatedReadingInputs) -> Result<V
     Ok(blocked)
 }
 
-/// Narrow snapshot for recomputing the blocked answer (#7755, #7616).
-///
-/// Reads only the datasets the blocking evaluator consumes. Roll tag filters,
-/// tag hits, release-day context and per-issue provider-date lookups are left
-/// out, so a read-state write does not ship the whole library snapshot.
-fn blocking_statement() -> &'static str {
-    static SQL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    SQL.get_or_init(|| {
-        use crate::reading_constraints::{
-            MAX_SNAPSHOT_ENTRIES, MAX_SNAPSHOT_EVIDENCE, MAX_SNAPSHOT_EXCLUSIONS,
-            MAX_SNAPSHOT_ISSUES, MAX_SNAPSHOT_ISSUE_VOLUMES, MAX_SNAPSHOT_LISTS,
-            MAX_SNAPSHOT_OVERLAPS, MAX_SNAPSHOT_PREREQUISITES, MAX_SNAPSHOT_THREADS,
-        };
-        let (threads_probe, issues_probe, lists_probe, entries_probe) = (
-            MAX_SNAPSHOT_THREADS.saturating_add(1),
-            MAX_SNAPSHOT_ISSUES.saturating_add(1),
-            MAX_SNAPSHOT_LISTS.saturating_add(1),
-            MAX_SNAPSHOT_ENTRIES.saturating_add(1),
-        );
-        let (prerequisites_probe, evidence_probe, overlaps_probe) = (
-            MAX_SNAPSHOT_PREREQUISITES.saturating_add(1),
-            MAX_SNAPSHOT_EVIDENCE.saturating_add(1),
-            MAX_SNAPSHOT_OVERLAPS.saturating_add(1),
-        );
-        let (exclusions_probe, issue_volumes_probe) = (
-            MAX_SNAPSHOT_EXCLUSIONS.saturating_add(1),
-            MAX_SNAPSHOT_ISSUE_VOLUMES.saturating_add(1),
-        );
-        format!(
-            r#"WITH me AS (SELECT $1::int AS user_id),
-owned_threads AS MATERIALIZED (
-    SELECT id, status, title, next_unread_issue_id, is_blocked, queue_position, catalog_series_id
-    FROM threads WHERE user_id = (SELECT user_id FROM me)
-    LIMIT {threads_probe}
-),
-owned_issues AS MATERIALIZED (
-    SELECT i.id, i.thread_id, i.position, i.status, i.issue_number,
-           i.catalog_issue_id,
-           NULL::text AS on_sale_date, NULL::text AS provider_on_sale_date
-    FROM issues i JOIN owned_threads t ON t.id = i.thread_id
-    WHERE i.merged_into_issue_id IS NULL
-    LIMIT {issues_probe}
-),
-owned_lists AS (
-    SELECT l.id, l.mode AS mode, COALESCE(d.name, l.name) AS name
-    FROM custom_cbl_lists l
-    LEFT JOIN global_cbl_definition_adoptions a
-           ON a.custom_cbl_list_id = l.id AND a.user_id = (SELECT user_id FROM me)
-    LEFT JOIN global_cbl_definitions d ON d.id = a.definition_id
-    WHERE l.user_id = (SELECT user_id FROM me)
-    LIMIT {lists_probe}
-),
-owned_entries AS (
-    SELECT e.id, e.list_id, e.issue_id, e.gate, e.skipped, e.position
-    FROM custom_cbl_entries e
-    JOIN owned_lists l ON l.id = e.list_id
-    LIMIT {entries_probe}
-),
-enforced_prerequisites AS (
-    SELECT d.id, d.source_issue_id, d.target_issue_id,
-           d.origin, d.classification, d.provenance
-    FROM dependencies d
-    WHERE (d.origin = 'reader'
-           OR (d.origin IS NULL
-               AND (d.note IS NULL
-                    OR (d.note NOT LIKE 'cbl-order:%' AND d.note NOT LIKE 'canonical:rule:%'))))
-      AND (EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.source_issue_id)
-        OR EXISTS (SELECT 1 FROM owned_issues i WHERE i.id = d.target_issue_id))
-    LIMIT {prerequisites_probe}
-),
-volume_evidence AS (
-    SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
-    FROM owned_threads t
-    JOIN thread_external_series_mappings m ON m.thread_id = t.id
-    JOIN external_identities e ON e.id = m.external_identity_id
-    WHERE m.status = 'confirmed'
-    UNION ALL
-    SELECT t.id AS thread_id, e.provider, e.external_id, e.entity_type
-    FROM owned_threads t
-    JOIN catalog_series s ON s.id = t.catalog_series_id
-    JOIN external_identities e ON e.id = s.canonical_external_identity_id
-    LIMIT {evidence_probe}
-),
-overlap_rows AS (
-    SELECT d.id, d.list_id, c.provider AS continuing_provider,
-           c.external_id AS continuing_external_id,
-           w.provider AS waiting_provider, w.external_id AS waiting_external_id
-    FROM custom_cbl_overlap_decisions d
-    JOIN external_identities c ON c.id = d.continuing_external_identity_id
-    JOIN external_identities w ON w.id = d.waiting_external_identity_id
-    JOIN owned_lists l ON l.id = d.list_id
-    WHERE d.user_id = (SELECT user_id FROM me)
-    LIMIT {overlaps_probe}
-),
-exclusion_rows AS (
-    SELECT issue_id, thread_id, provider, external_volume_id
-    FROM collection_exclusions WHERE user_id = (SELECT user_id FROM me)
-    LIMIT {exclusions_probe}
-),
-issue_volume_rows AS (
-    SELECT i.id AS issue_id, ei.provider, evidence.external_id
-    FROM owned_issues i
-    JOIN issue_external_identity_mappings ieim
-      ON ieim.issue_id = i.id AND ieim.status = 'confirmed'
-    JOIN external_identities ei ON ei.id = ieim.external_identity_id
-    CROSS JOIN LATERAL (VALUES
-        (CASE WHEN ei.entity_type = 'series' THEN ei.external_id ELSE NULL END),
-        (COALESCE(NULLIF(ei.metadata_json->>'volume_id', ''),
-                  NULLIF(ei.metadata_json->'volume'->>'id', '')))
-    ) evidence(external_id)
-    WHERE evidence.external_id IS NOT NULL
-    UNION
-    SELECT DISTINCT i.id AS issue_id, ei.provider, ei.external_id
-    FROM owned_issues i
-    JOIN thread_external_series_mappings tesm ON tesm.thread_id = i.thread_id AND tesm.status = 'confirmed'
-    JOIN external_identities ei ON ei.id = tesm.external_identity_id
-    WHERE ei.entity_type = 'series'
-    UNION
-    SELECT i.id AS issue_id, e.provider, e.external_id
-    FROM owned_issues i
-    JOIN catalog_issues ci ON ci.id = i.catalog_issue_id
-    JOIN catalog_series s ON s.id = ci.catalog_series_id
-    JOIN external_identities e ON e.id = s.canonical_external_identity_id
-    LIMIT {issue_volumes_probe}
-),
-blocking AS (
-    SELECT jsonb_build_object(
-        'threads', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)
-                             FROM (SELECT * FROM owned_threads ORDER BY id) t), '[]'::jsonb),
-        'issues', COALESCE((SELECT jsonb_agg(to_jsonb(i) ORDER BY i.thread_id, i.position, i.id)
-                            FROM (SELECT * FROM owned_issues ORDER BY thread_id, position, id) i), '[]'::jsonb),
-        'lists', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id)
-                           FROM (SELECT * FROM owned_lists ORDER BY id) l), '[]'::jsonb),
-        'entries', COALESCE((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.list_id, e.position, e.id)
-                             FROM (SELECT * FROM owned_entries ORDER BY list_id, position, id) e), '[]'::jsonb),
-        'prerequisites', COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id)
-                                  FROM (SELECT * FROM enforced_prerequisites ORDER BY id) p), '[]'::jsonb),
-        'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.thread_id, v.provider, v.external_id, v.entity_type)
-                             FROM (SELECT * FROM volume_evidence ORDER BY thread_id, provider, external_id, entity_type) v), '[]'::jsonb),
-        'overlaps', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id)
-                             FROM (SELECT * FROM overlap_rows ORDER BY id) o), '[]'::jsonb),
-        'exclusions', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.issue_id, x.thread_id, x.provider, x.external_volume_id)
-                               FROM (SELECT * FROM exclusion_rows ORDER BY issue_id, thread_id, provider, external_volume_id) x), '[]'::jsonb),
-        'issue_volumes', COALESCE((SELECT jsonb_agg(to_jsonb(v) ORDER BY v.issue_id, v.provider, v.external_id)
-                                  FROM (SELECT * FROM issue_volume_rows ORDER BY issue_id, provider, external_id) v), '[]'::jsonb)
-    ) AS value
-)
-SELECT value::text FROM blocking"#
-        )
-    })
-}
-
-/// Load only the blocking inputs inside an existing write transaction.
-pub(crate) async fn load_blocking_inputs_in_transaction(
-    transaction: &Transaction<'_>,
-    user: AuthenticatedUser,
-) -> Result<option_inputs::OptionInputs, ApiError> {
-    let row = transaction
-        .query_one(blocking_statement(), &[&user.id()])
-        .await
-        .map_err(db::query_error)?;
-    let encoded = db::snapshot_cost::read_projection(&row)?;
-    let snapshot: option_inputs::SnapshotRows =
-        serde_json::from_str(&encoded).map_err(|error| {
-            tracing::error!(%error, "Invalid blocking snapshot response");
-            ApiError::Internal("Invalid reading snapshot".to_string())
-        })?;
-    option_inputs::assemble_snapshot(snapshot)
-}
 
 /// Placement loaded the graph after the issue write, but before its thread's
 /// tracking update. Project the exact fields returned by that UPDATE before
