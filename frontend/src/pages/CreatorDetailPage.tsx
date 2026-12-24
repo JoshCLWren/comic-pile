@@ -128,7 +128,7 @@ export default function CreatorDetailPage() {
   )
 
   return (
-    <div className="cover-wall-backing mx-auto w-full max-w-5xl px-4 py-4 md:px-6">
+    <div className="mx-auto w-full max-w-5xl px-4 md:px-6">
       <Breadcrumbs
         items={[{ label: 'Creators', to: creatorsReturnUrl }, { label: 'Creator' }]}
       />
@@ -198,11 +198,11 @@ export default function CreatorDetailPage() {
           {(ratingsPartial || upcomingPartial || readUnratedPartial) && (
             <p className="mt-3 text-xs" style={{ color: 'var(--theme-text-muted)' }} role="note">
               {[
-                ratingsPartial ? 'Some rated issues are still missing creator info, so rated results are incomplete.' : null,
-                upcomingPartial ? 'Some unread issues are still missing creator info, so upcoming results are incomplete.' : null,
-                readUnratedPartial ? 'Some read issues are still missing creator info, so results for comics read but not rated are incomplete.' : null,
+                ratingsPartial ? 'Rated results are partial: some rated issues are still missing creator metadata.' : null,
+                upcomingPartial ? 'Upcoming results are partial: some unread issues are still missing creator metadata.' : null,
+                readUnratedPartial ? 'Read-but-unrated results are partial: some read issues are still missing creator metadata.' : null,
               ].filter(Boolean).join(' ')}
-              {' '}The real counts may be higher.
+              {' '}Counts shown are lower bounds, not exhaustive totals.
             </p>
           )}
           <p className="mt-3 text-xs" style={{ color: 'var(--theme-text-muted)' }}>

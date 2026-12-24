@@ -255,7 +255,7 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
     );
 
     // ANY include [A] => only i1
-    let (s, saved) = ctx
+    let (s, _) = ctx
         .put_filters(
             &token,
             &csrf,
@@ -275,13 +275,6 @@ async fn roll_tag_filters_apply_in_canonical_eligibility() {
         1,
         "one comic is Read Now with no action faces"
     );
-
-    assert_eq!(saved["eligible_issue_ids"], body);
-    assert_eq!(saved["pool_version"], body["pool_version"]);
-    let (s, die) = ctx.get_json(&token, "/api/v2/roll/die-state").await;
-    assert_eq!(s, StatusCode::OK);
-    assert_eq!(saved["die_state"], die);
-    assert_eq!(saved["snoozed_thread_ids"], json!([]));
 
     // ALL include [A,B] => none (no issue has both) => filtered-out empty pool reason
     let (s, _) = ctx

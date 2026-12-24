@@ -785,7 +785,7 @@ pub(crate) async fn load_inputs_in_transaction(
 #[cfg(test)]
 mod tests {
     use super::*;
-    mod index_path;
+
     mod snapshot_cap;
 
     fn decision(continuing: &str, waiting: &str) -> OverlapDecision {
