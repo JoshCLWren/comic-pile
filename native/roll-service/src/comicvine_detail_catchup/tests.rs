@@ -188,8 +188,6 @@ async fn a_throttled_fetch_leaves_the_row_for_the_next_run_to_fill() {
 /// it until the guarding condition changes.
 #[tokio::test]
 async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
-    use chrono::Duration as ChronoDuration;
-
     let state = crate::test_support::test_state(2)
         .await
         .expect("disposable PostgreSQL");
