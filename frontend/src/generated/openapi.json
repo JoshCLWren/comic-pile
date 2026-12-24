@@ -9586,7 +9586,7 @@
             "type": "array"
           },
           "image_url": {
-            "description": "Provider CDN URL copied verbatim; `null` when the issue has no safe cover.",
+            "description": "Provider CDN URL copied verbatim; `null` when metadata has no cover.",
             "type": [
               "string",
               "null"
@@ -9604,7 +9604,7 @@
             "type": "integer"
           },
           "publisher": {
-            "description": "Publisher persisted on the ComicVine volume matching this issue's\nconfirmed typed volume id; `null` when that evidence is unconfirmed,\nmissing or blank.",
+            "description": "Publisher persisted on the ComicVine volume matching this issue's\nconfirmed provider volume id; `null` when that evidence is unconfirmed,\nmissing, malformed or contradictory.",
             "type": [
               "string",
               "null"
@@ -16311,26 +16311,6 @@
             "description": "False for the neutral state, when no Roll face is constrained.",
             "type": "boolean"
           },
-          "die_state": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollDieStateResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "eligible_issue_ids": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RollEligibleIssueIdsResponse"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "exclude_tags": {
             "description": "Visible exclude tags in canonical tag order. Exclusion wins over\ninclusion when both match.",
             "items": {
@@ -16348,23 +16328,6 @@
               "$ref": "#/components/schemas/Tag"
             },
             "type": "array"
-          },
-          "pool_version": {
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "snoozed_thread_ids": {
-            "items": {
-              "format": "int32",
-              "type": "integer"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
           }
         },
         "required": [
@@ -18172,26 +18135,6 @@
         ],
         "type": "object"
       },
-      "ThreadBrowseParam": {
-        "description": "Queue browse filter tokens for `GET /api/v2/threads`.",
-        "enum": [
-          "all",
-          "unmapped",
-          "missing_cover",
-          "upcoming"
-        ],
-        "type": "string"
-      },
-      "ThreadCollectionParam": {
-        "description": "Collection selector tokens for `GET /api/v2/threads`.",
-        "enum": [
-          "active",
-          "completed",
-          "excluded",
-          "stale"
-        ],
-        "type": "string"
-      },
       "ThreadConnectedResponse": {
         "description": "Python `ThreadConnectedResponse`.",
         "properties": {
@@ -19249,15 +19192,6 @@
         ],
         "title": "ThreadResponse",
         "type": "object"
-      },
-      "ThreadSortParam": {
-        "description": "Sort tokens accepted by the threads collection read.",
-        "enum": [
-          "position",
-          "title",
-          "created"
-        ],
-        "type": "string"
       },
       "ThreadSummary": {
         "description": "One narrow thread summary: id, title and representative cover only.",
@@ -21016,7 +20950,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Serve `GET /api/v1/threads/{thread_id}/dependency-order-check`.",
+        "summary": "Documentation-only operation for the dependency order check.",
         "tags": [
           "dependencies"
         ]
@@ -30028,17 +29962,6 @@
       "put": {
         "description": "Replace the reader's persistent Roll include/exclude tag constraint. Inclusion is ANY or ALL and exclusion always wins.",
         "operationId": "put_tag_filters",
-        "parameters": [
-          {
-            "description": "Browser-owned temporary snoozed thread identifiers, comma separated.",
-            "in": "query",
-            "name": "snoozed",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -31618,7 +31541,7 @@
             "name": "sort",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ThreadSortParam"
+              "type": "string"
             }
           },
           {
@@ -31627,7 +31550,7 @@
             "name": "order_by",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ThreadSortParam"
+              "type": "string"
             }
           },
           {
@@ -31636,7 +31559,7 @@
             "name": "collection",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ThreadCollectionParam"
+              "type": "string"
             }
           },
           {
@@ -31655,7 +31578,7 @@
             "name": "browse",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ThreadBrowseParam"
+              "type": "string"
             }
           },
           {

@@ -76,9 +76,3 @@ Investigate repeated request latency or pool timeouts. The pool is bounded by
 `RUST_ROLL_POOL_TIMEOUT_MS` (default 2000) and a per-request timeout of
 `RUST_ROLL_REQUEST_TIMEOUT_MS` (default 10000). A timeout always warrants
 investigation; raising a bound is not a fix for a slow query.
-
-The browser waits 2 s longer than the default request deadline
-(`API_REQUEST_TIMEOUT_MS` in `frontend/src/services/apiRequestTimeout.ts`).
-This margin lets the structured 503 reach the reader before the browser stops
-the request. If you raise `RUST_ROLL_REQUEST_TIMEOUT_MS`, raise the browser
-timeout too, so the browser still waits longer than the server (#7944).

@@ -351,10 +351,8 @@ export function createRollTagFiltersApi(client: HttpClient) {
   return {
     get: (): Promise<RollTagFiltersResponse> =>
       typedOperation(client, 'get', '/api/v2/roll/tagFilters', {}),
-    save: (update: RollTagFiltersUpdate): Promise<RollTagFiltersResponse> => {
-      const snoozed = readRollSnoozes().join(',')
-      return typedOperation(client, 'put', '/api/v2/roll/tagFilters', snoozed ? { body: update, query: { snoozed } } : { body: update })
-    },
+    save: (update: RollTagFiltersUpdate): Promise<RollTagFiltersResponse> =>
+      typedOperation(client, 'put', '/api/v2/roll/tagFilters', { body: update }),
   }
 }
 
