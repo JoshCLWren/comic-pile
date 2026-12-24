@@ -76,14 +76,28 @@ impl FaultProxy {
         *self.fault.lock().expect("fault lock") = fault;
     }
 
-    pub(super) async fn wait_triggered(&self) {
-        tokio::time::timeout(Duration::from_secs(10), self.triggered.notified())
+    /// Register a waiter *before* dispatching the request: the fault can fire
+    /// before the caller reaches the await.
+    pub(super) fn trigger_waiter(&self) -> tokio::sync::futures::Notified<'_> {
+        let waiter = self.triggered.notified();
+        waiter.enable();
+        waiter
+    }
+
+    pub(super) fn hold_waiter(&self) -> tokio::sync::futures::Notified<'_> {
+        let waiter = self.holds_started.notified();
+        waiter.enable();
+        waiter
+    }
+
+    pub(super) async fn wait_triggered(waiter: tokio::sync::futures::Notified<'_>) {
+        tokio::time::timeout(Duration::from_secs(10), waiter)
             .await
             .expect("armed fault fired");
     }
 
-    pub(super) async fn wait_hold_started(&self) {
-        tokio::time::timeout(Duration::from_secs(10), self.holds_started.notified())
+    pub(super) async fn wait_hold_started(waiter: tokio::sync::futures::Notified<'_>) {
+        tokio::time::timeout(Duration::from_secs(10), waiter)
             .await
             .expect("cold wake hold started");
     }
