@@ -187,37 +187,42 @@ SELECT jsonb_build_object(
 const READ_SQL: &str = concat!(
     metadata_ctes!(),
     r#", arc_refs AS (
-  SELECT arc_id, reference, ordinality FROM (
-    SELECT DISTINCT ON ((arc.value->>'id')::int)
-           (arc.value->>'id')::int AS arc_id,
-           arc.value AS reference, arc.ordinality
-    FROM mapped m
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(COALESCE(m.metadata->'story_arc_credits',m.metadata->'story_arcs'))='array'
-      THEN COALESCE(m.metadata->'story_arc_credits',m.metadata->'story_arcs')
-      ELSE '[]'::jsonb END
-    ) WITH ORDINALITY AS arc(value, ordinality)
-    WHERE (arc.value->>'id') ~ '^[0-9]{1,9}$'
-    ORDER BY (arc.value->>'id')::int, arc.ordinality
-  ) distinct_arcs
-  ORDER BY ordinality LIMIT 10
+  SELECT ie.comicvine_id::int AS arc_id,
+         jsonb_build_object(
+           'id', ie.comicvine_id,
+           'name', ent.name,
+           'site_detail_url', ent.site_url
+         ) AS reference
+  FROM mapped m
+  JOIN comicvine_issue_entities ie ON ie.issue_external_identity_id = m.external_identity_id
+    AND ie.kind = 'story_arc'
+  JOIN comicvine_entities ent ON ent.kind = 'story_arc' AND ent.comicvine_id = ie.comicvine_id
+  ORDER BY ie.comicvine_id
+  LIMIT 10
 ), related AS (
-  SELECT a.arc_id, e.id AS identity_id, e.external_id, e.external_url,
-         e.metadata_json::jsonb AS metadata
+  SELECT a.arc_id,
+         ei.id AS identity_id,
+         ei.external_id,
+         ei.external_url,
+         jsonb_build_object(
+           'name', cv.name,
+           'issue_number', cv.issue_number,
+           'cover_date', to_char(cv.cover_date, 'YYYY-MM-DD'),
+           'store_date', to_char(cv.store_date, 'YYYY-MM-DD'),
+           'description', cv.description,
+           'volume', jsonb_build_object('id', cvv.comicvine_id, 'name', cvv.name),
+           'site_detail_url', cv.site_url
+         ) AS metadata
   FROM arc_refs a
   CROSS JOIN mapped m
-  JOIN LATERAL (
-    SELECT ei.id, ei.external_id, ei.external_url, ei.metadata_json
-    FROM external_identities ei
-    WHERE ei.provider='comicvine' AND ei.entity_type='issue'
-      AND ei.external_id<>m.external_id AND (
-        ei.metadata_json::jsonb @> jsonb_build_object('story_arc_credits',
-          jsonb_build_array(jsonb_build_object('id',a.arc_id)))
-        OR ei.metadata_json::jsonb @> jsonb_build_object('story_arcs',
-          jsonb_build_array(jsonb_build_object('id',a.arc_id)))
-      )
-    ORDER BY ei.external_id, ei.id LIMIT 60
-  ) e ON true
+  JOIN comicvine_issue_entities ie ON ie.kind = 'story_arc' AND ie.comicvine_id = a.arc_id
+    AND ie.issue_external_identity_id <> m.external_identity_id
+  JOIN external_identities ei ON ei.id = ie.issue_external_identity_id
+    AND ei.provider = 'comicvine' AND ei.entity_type = 'issue'
+  LEFT JOIN comicvine_issues cv ON cv.external_identity_id = ei.id
+  LEFT JOIN comicvine_volumes cvv ON cvv.comicvine_id = cv.volume_comicvine_id
+  ORDER BY ei.external_id, ei.id
+  LIMIT 60
 ), related_projected AS (
   SELECT r.arc_id, r.external_id, r.external_url, r.metadata,
     COALESCE((
