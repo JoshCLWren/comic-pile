@@ -407,8 +407,6 @@ mod tests {
         // consumes the single armed row.
         let conn_a = crate::db::checkout(&state).await.expect("conn a");
         let conn_b = crate::db::checkout(&state).await.expect("conn b");
-        let state_a = state.clone();
-        let state_b = state.clone();
         let (a, b) = tokio::join!(
             async move { super::take_armed(&conn_a, 7, "main").await },
             async move { super::take_armed(&conn_b, 7, "main").await },
@@ -417,8 +415,6 @@ mod tests {
         let b = b.expect("take b");
         let got = [a.is_some(), b.is_some()];
         assert_eq!(got.iter().filter(|&&v| v).count(), 1, "exactly one caller takes the row");
-        drop(conn_a);
-        drop(conn_b);
     }
 
     #[tokio::test]
