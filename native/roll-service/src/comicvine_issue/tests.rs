@@ -424,3 +424,206 @@ fn retired_v1_comicvine_reads_stay_out_of_the_published_contract() {
         .paths
         .contains_key("/api/v2/comicvine/series/{comicvine_volume_id}/import-status"));
 }
+
+fn metadata_variants() -> Vec<Value> {
+    // Every key variant the mapped-issue projection used to resolve from
+    // `metadata_json`: modern volume object vs legacy volume_id/volume_name,
+    // top-level image_url vs primary_image vs raw image sizes, person_credits
+    // vs creator_credits, present vs absent credits, and a complete raw payload
+    // that drives the freshness/status logic.
+    let complete_raw = |name: &str, number: &str| {
+        json!({
+            "id": 9000, "name": name, "issue_number": number,
+            "cover_date": "2026-01-15", "store_date": "2026-01-16",
+            "image": {"original_url": "https://example.test/raw.jpg"},
+            "volume": {"id": 40, "name": "Volume 40"},
+            "person_credits": [{"id": 11, "name": "Writer A", "role": "writer"}],
+            "character_credits": [], "team_credits": [],
+            "story_arc_credits": [],
+            "date_last_updated": "2026-01-15T00:00:00+00:00"
+        })
+    };
+    vec![
+        json!({
+            "name": "Alpha One", "issue_number": "7",
+            "cover_date": "2026-01-15", "store_date": "2026-01-16",
+            "description": "The <b>first</b> issue.",
+            "volume": {"id": 40, "name": "Volume 40"},
+            "image_url": "https://example.test/cover.jpg",
+            "site_detail_url": "https://comicvine.example/alpha/1",
+            "publisher": {"name": "Alpha Pub"},
+            "person_credits": [{"id": 11, "name": "Writer A", "role": "writer"}],
+            "raw_provider_payload": complete_raw("Alpha One", "7"),
+            "deep_metadata_refreshed_at": "2026-12-24T00:00:00+00:00"
+        }),
+        json!({
+            "name": "Beta Two", "issue_number": "2",
+            "cover_date": "2025-05-01", "store_date": "2025-05-02",
+            "volume_id": 41, "volume_name": "Volume 41",
+            "primary_image": "https://example.test/beta.jpg",
+            "creator_credits": [{"id": 22, "name": "Artist B", "role": "penciller"}],
+            "raw_provider_payload": complete_raw("Beta Two", "2"),
+            "deep_metadata_refreshed_at": "2026-12-24T00:00:00+00:00"
+        }),
+        json!({
+            "name": "Gamma Three", "issue_number": "9",
+            "image": {"screen_large_url": "https://example.test/gamma.jpg"},
+            "volume": {"id": 42, "name": "Volume 42"},
+            "person_credits": [{"id": 33, "name": "Writer C", "role": "writer"}],
+            "raw_provider_payload": complete_raw("Gamma Three", "9"),
+            "deep_metadata_refreshed_at": "2026-12-24T00:00:00+00:00"
+        }),
+        // A complete deep fetch with no credits: metadata_status reports the
+        // no-credits state instead of "complete".
+        json!({
+            "name": "Delta Four", "issue_number": "4",
+            "cover_date": "2024-11-01", "store_date": "2024-11-02",
+            "volume": {"id": 43, "name": "Volume 43"},
+            "image_url": "https://example.test/delta.jpg",
+            "person_credits": [],
+            "raw_provider_payload": complete_raw("Delta Four", "4"),
+            "deep_metadata_refreshed_at": "2026-12-24T00:00:00+00:00"
+        }),
+    ]
+}
+
+/// What the JSON-version read produced for the mapped issue, computed from the
+/// raw provider payload with the same extraction functions `response()` uses.
+fn expected_intelligence_fields(raw: &Value, needs_repair: bool) -> Value {
+    let mapped = Mapped {
+        external_id: "x".into(),
+        external_url: None,
+        publisher: None,
+        metadata: raw.clone(),
+        needs_repair,
+    };
+    let (series_id, series_name) = series(&raw);
+    let (metadata_status, _) = status(&mapped);
+    json!({
+        "series_id": series_id,
+        "series_name": series_name,
+        "issue_number": as_string(&raw["issue_number"]),
+        "name": as_string(&raw["name"]),
+        "description": plain_text(&raw["description"]),
+        "image_url": image(&raw),
+        "cover_date": as_string(&raw["cover_date"]),
+        "store_date": as_string(&raw["store_date"]),
+        "creators": creators(&raw),
+        "metadata_status": metadata_status,
+    })
+}
+
+#[tokio::test]
+async fn typed_intelligence_matches_json_output_for_every_metadata_variant() {
+    let state = crate::test_support::test_state(1)
+        .await
+        .expect("disposable PostgreSQL required");
+    let _guard = crate::test_support::reset_for_test(&state).await;
+    let conn = db::checkout(&state).await.expect("test connection");
+
+    let username = "parity-reader";
+    let jti = "parity-jti";
+    let epoch = i64::MAX;
+
+    conn.execute("INSERT INTO users (id, username) VALUES (1, $1)", &[&username])
+        .await
+        .expect("seed parity reader");
+
+    for (index, raw) in metadata_variants().iter().enumerate() {
+        let issue_id = (1000 + index) as i32;
+        let thread_id = (100 + index) as i32;
+        let identity_id = (2000 + index) as i32;
+        let series_identity_id = (3000 + index) as i32;
+        let volume_id = (40 + index) as i64;
+        let external_id = format!("9{index:04}");
+
+        conn.execute(
+            "INSERT INTO threads (id, user_id, title, status, issues_remaining, \
+             total_issues, queue_position) VALUES ($1, 1, $2, 'active', 1, 1, 1)",
+            &[&thread_id, &format!("Thread {index}")],
+        )
+        .await
+        .expect("seed parity thread");
+        conn.execute(
+            "INSERT INTO issues (id, thread_id, issue_number, status, position, \
+             created_at) VALUES ($1, $2, $3, 'unread', 1, NOW())",
+            &[&issue_id, &thread_id, &"3"],
+        )
+        .await
+        .expect("seed parity issue");
+        // Inserting the issue identity runs the normalize trigger, which fills
+        // comicvine_issues (and comicvine_issue_entities) from this metadata.
+        conn.execute(
+            "INSERT INTO external_identities \
+             (id, provider, entity_type, external_id, metadata_json, \
+              created_at, updated_at, provider_updated_at) \
+             VALUES ($1, 'comicvine', 'issue', $4, $5, NOW(), NOW(), NULL)",
+            &[&identity_id, &external_id, raw],
+        )
+        .await
+        .expect("seed parity identity");
+        conn.execute(
+            "INSERT INTO issue_external_identity_mappings \
+             (issue_id, external_identity_id, status, confidence, evidence_json, \
+              created_at, updated_at) \
+             VALUES ($1, $2, 'confirmed', 0.9, '{}'::json, NOW(), NOW())",
+            &[&issue_id, &identity_id],
+        )
+        .await
+        .expect("seed parity mapping");
+        // The issue's provider volume is represented by a typed volume row.
+        conn.execute(
+            "INSERT INTO external_identities \
+             (id, provider, entity_type, external_id, metadata_json, \
+              created_at, updated_at) \
+             VALUES ($1, 'comicvine', 'series', $4, '{}'::jsonb, NOW(), NOW())",
+            &[&series_identity_id, &volume_id.to_string()],
+        )
+        .await
+        .expect("seed parity series identity");
+        conn.execute(
+            "UPDATE comicvine_volumes SET name = $1, publisher_name = $2 \
+             WHERE comicvine_id = $3",
+            &[&format!("Volume {volume_id}"), &"Parity Publisher", &volume_id],
+        )
+        .await
+        .expect("seed typed volume");
+
+        let row = db::query_one_optional(
+            &state,
+            conn.clone(),
+            CORE_READ_SQL,
+            &[&username, &jti, &epoch, &issue_id],
+        )
+        .await
+        .expect("read row")
+        .expect("mapped row present");
+        let payload: String = row.try_get(0).expect("payload text");
+        let snapshot: Snapshot = serde_json::from_str(&payload).expect("snapshot json");
+        let mapped = snapshot.mapped.expect("mapped present");
+        let needs_repair = mapped.needs_repair;
+
+        let wire = serde_json::to_value(response(
+            mapped,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ))
+        .unwrap();
+
+        let expected = expected_intelligence_fields(raw, needs_repair);
+        for (field, expected_value) in expected.as_object().expect("expected object") {
+            assert_eq!(
+                wire[field],
+                *expected_value,
+                "variant {index} field {field}: raw={raw}"
+            );
+        }
+    }
+}
