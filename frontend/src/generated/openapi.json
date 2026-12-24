@@ -9965,6 +9965,15 @@
           "outcome": {
             "$ref": "#/components/schemas/MetadataHydrationOutcome"
           },
+          "provider_status": {
+            "description": "HTTP status ComicVine refused with (for example 420 or 429), when\nthis attempt reached the provider and it answered with an error.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "retry_after_seconds": {
             "format": "int32",
             "minimum": 0,
@@ -10008,6 +10017,15 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/MetadataHydrationOutcome"
+          },
+          "provider_status": {
+            "description": "HTTP status ComicVine refused with (for example 420 or 429), when\nthis attempt reached the provider and it answered with an error.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "refreshed": {
             "description": "`true` only when this attempt stored a truthful metadata state\n(`outcome` is `complete` or `no_credits`).",

@@ -250,9 +250,8 @@ impl ComicVineLimits {
         match self.admit(bucket, &cache_key, fresh, request_started_at) {
             Admission::Cached(value) | Admission::Denied(_, Some(value)) => return Ok(value),
             Admission::Denied(wait, None) => {
-                let failure = ProviderFailure::RateLimited {
-                    retry_after_seconds: wait,
-                };
+                // Local cooldown denial: no provider answer this attempt.
+                let failure = ProviderFailure::RateLimited { retry_after_seconds: wait, status: None };
                 log_provider_failure("comicvine_limits_admission", failure);
                 return Err(failure);
             }
@@ -279,13 +278,13 @@ impl ComicVineLimits {
             // Python `ComicVineClient`: 420 and 429 are throttles; any other
             // non-2xx status (403 included) is a plain provider error, now
             // classified by its safe HTTP-status category.
-            Exchange::Throttled { retry_after } => {
+            Exchange::Throttled { retry_after, status } => {
                 let retry_after = retry_after.and_then(|raw| parse_retry_after(&raw, Utc::now()));
                 match self.record_throttle(bucket, &cache_key, retry_after, Instant::now()) {
                     (_, Some(cached)) => return Ok(cached),
-                    (wait, None) => ProviderFailure::RateLimited {
-                        retry_after_seconds: wait,
-                    },
+                    (wait, None) => {
+                        ProviderFailure::RateLimited { retry_after_seconds: wait, status: Some(status) }
+                    }
                 }
             }
             Exchange::HttpStatus { status } => {

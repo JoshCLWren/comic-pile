@@ -138,7 +138,13 @@ pub(super) async fn hydrate_confirmed_identity_if_configured(
             user_id,
             issue_id,
             expected_external_id,
-            inline_hydration_budget(started.elapsed()),
+            // `force` is only the explicit metadata:refresh route, whose
+            // whole job is fetching; saves keep the 3s inline cap (#8021).
+            if force {
+                explicit_refresh_budget(started.elapsed())
+            } else {
+                inline_hydration_budget(started.elapsed())
+            },
             &api_key,
             force,
         )
@@ -442,5 +448,6 @@ pub async fn refresh_metadata(
         comicvine_issue_id,
         outcome: hydration.outcome,
         retry_after_seconds: hydration.retry_after_seconds,
+        provider_status: hydration.provider_status,
     }))
 }

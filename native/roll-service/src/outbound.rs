@@ -224,6 +224,11 @@ pub struct RecordedRequest {
 /// One queued canned answer for the recording fake.
 enum CannedResponse {
     Ready(Result<OutboundResponse, OutboundError>),
+    /// Answers only after the delay: a slow-but-alive provider (#8021).
+    Delayed {
+        delay: std::time::Duration,
+        response: OutboundResponse,
+    },
     /// Never resolves: simulates a provider that accepts the exchange but
     /// never answers, so only the per-exchange and caller-level deadlines can
     /// stop the wait.
@@ -263,6 +268,24 @@ impl RecordingFakeOutbound {
         lock(&self.canned).push_back(CannedResponse::Ready(Err(error)));
     }
 
+    /// Queue a successful answer that arrives only after `delay`.
+    pub fn push_delayed_ok(
+        &self,
+        delay: std::time::Duration,
+        status: http::StatusCode,
+        headers: http::HeaderMap,
+        body: Bytes,
+    ) {
+        lock(&self.canned).push_back(CannedResponse::Delayed {
+            delay,
+            response: OutboundResponse {
+                status,
+                headers,
+                body: Body::from(body),
+            },
+        });
+    }
+
     /// Queue an answer that never arrives, for slow-provider deadline tests.
     pub fn push_hang(&self) {
         lock(&self.canned).push_back(CannedResponse::Hang);
@@ -289,6 +312,10 @@ impl OutboundHttp for RecordingFakeOutbound {
             match canned {
                 Some(CannedResponse::Ready(Ok(response))) => Ok(response),
                 Some(CannedResponse::Ready(Err(error))) => Err(error),
+                Some(CannedResponse::Delayed { delay, response }) => {
+                    tokio::time::sleep(delay).await;
+                    Ok(response)
+                }
                 Some(CannedResponse::Hang) => std::future::pending().await,
                 None => Err(OutboundError::Send(
                     "recording fake outbound client never opens a socket".to_string(),

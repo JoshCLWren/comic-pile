@@ -15,7 +15,10 @@ use bytes::Bytes;
 use http_body_util::BodyExt;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 mod shared_hydration;
 
@@ -68,7 +71,12 @@ pub(crate) enum ProviderFailure {
     /// The provider failed without a usable payload; category says how.
     ProviderUnavailable(ProviderUnavailableCategory),
     /// The provider asked for a bounded backoff before retrying.
-    RateLimited { retry_after_seconds: u32 },
+    RateLimited {
+        retry_after_seconds: u32,
+        /// HTTP status the provider refused with (420/429), when this
+        /// attempt reached it; `None` for a local cooldown denial.
+        status: Option<u16>,
+    },
     /// The request exceeded the bounded provider deadline.
     Timeout,
     /// Missing, oversized or non-JSON provider payload.
@@ -118,9 +126,11 @@ pub(crate) fn log_provider_failure(context: &'static str, failure: ProviderFailu
         }
         ProviderFailure::RateLimited {
             retry_after_seconds,
+            status,
         } => tracing::warn!(
             comicvine_failure = failure.code(),
             retry_after_seconds,
+            comicvine_status = ?status,
             context,
             "comicvine provider rate limited"
         ),
@@ -190,6 +200,9 @@ pub enum MetadataHydrationOutcome {
 pub struct MetadataHydration {
     pub outcome: MetadataHydrationOutcome,
     pub retry_after_seconds: Option<u32>,
+    /// HTTP status ComicVine refused with (for example 420 or 429), when
+    /// this attempt reached the provider and it answered with an error.
+    pub provider_status: Option<u16>,
 }
 
 impl MetadataHydration {
@@ -197,6 +210,7 @@ impl MetadataHydration {
         Self {
             outcome,
             retry_after_seconds: None,
+            provider_status: None,
         }
     }
 
@@ -215,14 +229,21 @@ impl From<&ProviderFailure> for MetadataHydration {
             ProviderFailure::ProviderNotConfigured => {
                 Self::of(MetadataHydrationOutcome::ProviderNotConfigured)
             }
-            ProviderFailure::ProviderUnavailable(_) => {
-                Self::of(MetadataHydrationOutcome::ProviderUnavailable)
-            }
+            ProviderFailure::ProviderUnavailable(category) => Self {
+                outcome: MetadataHydrationOutcome::ProviderUnavailable,
+                retry_after_seconds: None,
+                provider_status: match category {
+                    ProviderUnavailableCategory::HttpStatus { status } => Some(*status),
+                    _ => None,
+                },
+            },
             ProviderFailure::RateLimited {
                 retry_after_seconds,
+                status,
             } => Self {
                 outcome: MetadataHydrationOutcome::RateLimited,
                 retry_after_seconds: Some(*retry_after_seconds),
+                provider_status: *status,
             },
             ProviderFailure::Timeout => Self::of(MetadataHydrationOutcome::Timeout),
             ProviderFailure::InvalidResponse => Self::of(MetadataHydrationOutcome::InvalidResponse),
@@ -459,7 +480,10 @@ pub(crate) enum Exchange {
     Payload(Value),
     /// HTTP 420/429 throttle with the raw `Retry-After` header, if any. The
     /// provider-supplied delay is preserved by the caller, never discarded.
-    Throttled { retry_after: Option<String> },
+    Throttled {
+        retry_after: Option<String>,
+        status: u16,
+    },
     /// Any other non-success HTTP status. The body is never read or logged.
     HttpStatus { status: u16 },
 }
@@ -478,26 +502,48 @@ fn repair_retry_after_seconds(raw: Option<&str>, now: chrono::DateTime<chrono::U
 /// throttle rules: 420/429 are throttles whose `Retry-After` is clamped to
 /// 60..=3600 s; any other non-2xx status (403 included) is a plain provider
 /// error. Success envelopes use the same status-code rule as the Python fetch.
+#[cfg(test)]
 pub(crate) async fn provider_response(
     outbound: &Arc<dyn OutboundHttp>,
     resource: &str,
     extra_query: &str,
     api_key: &str,
 ) -> Result<Value, ProviderFailure> {
+    provider_response_with_deadline(outbound, resource, extra_query, api_key, PROVIDER_TIMEOUT)
+        .await
+}
+
+/// One provider call under a caller-chosen deadline. The explicit refresh
+/// passes its remaining budget (#8021) so a slow-but-answering provider is
+/// not cut off by the default per-exchange timeout before the budget ends.
+pub(crate) async fn provider_response_with_deadline(
+    outbound: &Arc<dyn OutboundHttp>,
+    resource: &str,
+    extra_query: &str,
+    api_key: &str,
+    deadline: Duration,
+) -> Result<Value, ProviderFailure> {
     // Transport-level failures were already classified and logged by
     // `provider_exchange`; only the classes decided here are logged below.
-    let exchange = match provider_exchange(outbound, resource, extra_query, api_key).await {
+    let exchange =
+        match provider_exchange_with_timeout(outbound, resource, extra_query, api_key, deadline)
+            .await
+        {
         Ok(exchange) => exchange,
         Err(failure) => return Err(failure),
     };
     let failure = match exchange {
         Exchange::Payload(payload) if python_envelope_ok(&payload) => return Ok(payload),
         Exchange::Payload(payload) => envelope_failure(&payload),
-        Exchange::Throttled { retry_after } => ProviderFailure::RateLimited {
+        Exchange::Throttled {
+            retry_after,
+            status,
+        } => ProviderFailure::RateLimited {
             retry_after_seconds: repair_retry_after_seconds(
                 retry_after.as_deref(),
                 chrono::Utc::now(),
             ),
+            status: Some(status),
         },
         Exchange::HttpStatus { status } => {
             ProviderFailure::ProviderUnavailable(ProviderUnavailableCategory::HttpStatus { status })
@@ -613,6 +659,7 @@ async fn provider_exchange_inner(
             // Retain only the raw header; the caller bounds and records the
             // delay. Never log the credential-bearing URL, body or headers.
             return Ok(Exchange::Throttled {
+                status: status.as_u16(),
                 retry_after: response
                     .headers
                     .get("retry-after")
@@ -678,12 +725,14 @@ async fn provider_issue(
     outbound: &Arc<dyn OutboundHttp>,
     id: u32,
     api_key: &str,
+    deadline: Duration,
 ) -> Result<Value, ProviderFailure> {
-    provider_response(
+    provider_response_with_deadline(
         outbound,
         &format!("issue/4000-{id}"),
         &format!("&field_list={FIELDS}"),
         api_key,
+        deadline,
     )
     .await?
     .get("results")
@@ -980,7 +1029,8 @@ pub(crate) async fn hydrate_confirmed_identity_inline_for(
     if budget.is_zero() {
         return MetadataHydration::of(Outcome::Timeout);
     }
-    let run = async {
+    let hydration_started = Instant::now();
+    let run = async move {
         let conn = match db::checkout(state).await {
             Ok(c) => c,
             Err(err) => {
@@ -1043,14 +1093,18 @@ pub(crate) async fn hydrate_confirmed_identity_inline_for(
         // The provider call holds no pooled connection: it must not starve a
         // small pool nor sit inside a lock while the network is slow.
         drop(conn);
-        let provider_data = match provider_issue(&state.outbound, comicvine_id, api_key).await {
+        let remaining = budget.saturating_sub(hydration_started.elapsed());
+        let provider_data =
+            match provider_issue(&state.outbound, comicvine_id, api_key, remaining).await {
             Ok(value) => value,
             Err(error) => {
                 match &error {
                     ProviderFailure::RateLimited {
                         retry_after_seconds,
+                        status,
                     } => tracing::info!(
                         retry_after_seconds,
+                        provider_status = ?status,
                         "inline hydration throttled; retry is user-controlled"
                     ),
                     _ => log_provider_failure("inline_identity_hydration", error),
@@ -1115,6 +1169,7 @@ fn preserve_cached_credits(patch: &mut Value, current: Option<&Value>) -> Value 
 #[cfg(test)]
 mod tests {
     mod archive_contract;
+    mod refresh_outcomes;
 
     use super::*;
     use crate::outbound::{OutboundError, OutboundFuture, OutboundResponse};
@@ -1498,90 +1553,6 @@ mod tests {
             .await
             .expect("count confirmed")
             .get(0)
-    }
-
-    /// #5840: every failure class returns its own bounded, truthful outcome,
-    /// keeps the confirmed mapping, and never writes or erases stored metadata.
-    #[tokio::test]
-    async fn inline_hydration_failure_classes_are_distinct_and_preserve_state() {
-        let stored = json!({"creator_credits": [{"id": 9, "name": "Kept", "role": "writer"}]});
-        let budget = Duration::from_secs(5);
-        let cases: Vec<(&str, MetadataHydration)> = vec![
-            (
-                "throttle",
-                MetadataHydration {
-                    outcome: MetadataHydrationOutcome::RateLimited,
-                    retry_after_seconds: Some(120),
-                },
-            ),
-            (
-                "forbidden",
-                MetadataHydration::of(MetadataHydrationOutcome::ProviderUnavailable),
-            ),
-            (
-                "transport",
-                MetadataHydration::of(MetadataHydrationOutcome::ProviderUnavailable),
-            ),
-            (
-                "bad_envelope",
-                MetadataHydration::of(MetadataHydrationOutcome::ProviderUnavailable),
-            ),
-            (
-                "wrong_identity",
-                MetadataHydration::of(MetadataHydrationOutcome::InvalidResponse),
-            ),
-            (
-                "missing_results",
-                MetadataHydration::of(MetadataHydrationOutcome::InvalidResponse),
-            ),
-        ];
-        for (case, expected) in cases {
-            let Some(state) = crate::test_support::test_state(2).await else {
-                return;
-            };
-            let _guard = crate::test_support::reset_for_test(&state).await;
-            let identity_id = seed_confirmed_identity(&state, "4000-29319", &stored).await;
-            let fake = state.recording_fake().expect("recording provider");
-            match case {
-                "throttle" => {
-                    let mut headers = HeaderMap::new();
-                    headers.insert("retry-after", "120".parse().unwrap());
-                    fake.push_ok(StatusCode::TOO_MANY_REQUESTS, headers, Bytes::new());
-                }
-                "forbidden" => fake.push_ok(StatusCode::FORBIDDEN, HeaderMap::new(), Bytes::new()),
-                "transport" => fake.push_error(crate::outbound::OutboundError::Connect(
-                    "refused".to_owned(),
-                )),
-                "bad_envelope" => fake.push_ok(
-                    StatusCode::OK,
-                    HeaderMap::new(),
-                    Bytes::from(json!({"status_code": 100, "error": "Invalid API Key"}).to_string()),
-                ),
-                "wrong_identity" => fake.push_ok(
-                    StatusCode::OK,
-                    HeaderMap::new(),
-                    Bytes::from(
-                        json!({"status_code": 1, "results": deep_provider_result(777, "2026-11-01 17:33:53")})
-                            .to_string(),
-                    ),
-                ),
-                _ => fake.push_ok(
-                    StatusCode::OK,
-                    HeaderMap::new(),
-                    Bytes::from(json!({"status_code": 1}).to_string()),
-                ),
-            }
-            let result =
-                hydrate_confirmed_identity_inline(&state, 1, 1, budget, "TESTKEY123", true).await;
-            assert_eq!(result, expected, "{case}");
-            assert!(!result.is_terminal_success(), "{case}");
-            assert_eq!(confirmed_count(&state).await, 1, "{case}: mapping kept");
-            assert_eq!(
-                read_metadata(&state, identity_id).await,
-                stored,
-                "{case}: valid stored metadata is never overwritten by a failure"
-            );
-        }
     }
 
     /// #5840: a missing credential, an exhausted request budget and an issue
@@ -2479,7 +2450,8 @@ mod tests {
         assert_eq!(
             err,
             ProviderFailure::RateLimited {
-                retry_after_seconds: 120
+                retry_after_seconds: 120,
+                status: Some(420),
             }
         );
     }
@@ -2665,7 +2637,8 @@ mod tests {
         assert_eq!(ProviderUnavailableCategory::Transport.code(), "transport");
         assert_eq!(
             ProviderFailure::RateLimited {
-                retry_after_seconds: 120
+                retry_after_seconds: 120,
+                status: None,
             }
             .code(),
             "rate_limited"
@@ -2695,7 +2668,8 @@ mod tests {
         assert_eq!(
             err,
             ProviderFailure::RateLimited {
-                retry_after_seconds: 120
+                retry_after_seconds: 120,
+                status: Some(429),
             }
         );
         assert_eq!(fake.calls().len(), 1);
@@ -2719,6 +2693,7 @@ mod tests {
             .expect_err("429 must be rate limited");
         let ProviderFailure::RateLimited {
             retry_after_seconds,
+            ..
         } = err
         else {
             panic!("expected a bounded rate limit, got {err:?}");
