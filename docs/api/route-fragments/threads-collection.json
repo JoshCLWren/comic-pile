@@ -11,6 +11,7 @@
     "owning_issue": null,
     "consumers": [
       "frontend/src/services/api-dependencies.ts",
+      "frontend/src/services/api-dependency-groups.ts",
       "frontend/src/services/api-issues.ts",
       "frontend/src/services/api-migration.ts",
       "frontend/src/services/api-reading-orders.ts",

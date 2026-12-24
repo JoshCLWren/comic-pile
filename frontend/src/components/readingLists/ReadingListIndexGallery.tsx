@@ -6,7 +6,6 @@ import { queryKeys } from '../../query/queryKeys'
 import { useIssueCards, indexIssueCards } from '../../hooks/useIssueCards'
 import { ownedListTitle, readerDescription } from '../../utils/cblSourceDisplay'
 import { ReadingListCoverStrip } from './ReadingListCoverStrip'
-import DataSourceCredit, { comicVineSource } from '../DataSourceCredit'
 
 /**
  * Cover/progress hydration budget per page. The saved-list collection itself
@@ -242,7 +241,6 @@ export function ReadingListIndexGallery() {
               Next
             </button>
           </nav>
-          <DataSourceCredit className="mt-4" sources={[comicVineSource()]} />
         </>
       )}
     </section>
