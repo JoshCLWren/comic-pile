@@ -1,8 +1,8 @@
 /**
  * ROLL-TAG-FILTERS (#6512 under #5962): saved Roll tag filters constrain the
  * real Roll pool. An exclude filter removes the tagged series from the die
- * faces and from the roll, one save refetches die-state and eligible issue
- * ids exactly once each, and Clear restores the full pool. No route mocks:
+ * faces and from the roll, one save hydrates die-state and eligible issue
+ * ids without follow-up GETs, and Clear restores the full pool. No route mocks:
  * tagFilters, eligibility and the offer all run on the native service.
  */
 import { expect, type Page } from '@playwright/test'
@@ -79,7 +79,7 @@ test.describe('Roll tag filters', () => {
 
     const ledger = startRequestLedger(page)
     const saved = page.waitForResponse(
-      (response) => response.url().endsWith('/api/v2/roll/tagFilters') && response.request().method() === 'PUT',
+      (response) => new URL(response.url()).pathname.endsWith('/api/v2/roll/tagFilters') && response.request().method() === 'PUT',
     )
     await filters.getByRole('button', { name: 'Save tag filters' }).click()
     expect((await saved).ok()).toBeTruthy()
@@ -95,9 +95,9 @@ test.describe('Roll tag filters', () => {
     await expect(rollPoolThreadByTitle(page, keptA)).toBeVisible()
     await expect(rollPoolThreadByTitle(page, keptB)).toBeVisible()
     await closeRollCandidates(page)
-    // One save refetches each scoped Roll resource exactly once (request spy).
-    expect(ledger.count('GET', '/api/v2/roll/die-state')).toBe(1)
-    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids')).toBe(1)
+    // The successful save hydrates both scoped Roll resources (request spy).
+    expect(ledger.count('GET', '/api/v2/roll/die-state')).toBe(0)
+    expect(ledger.count('GET', '/api/v2/roll/eligible-issue-ids')).toBe(0)
 
     // Every roll under the saved filter lands on an unfiltered series.
     await page.locator('#main-die-3d').click()

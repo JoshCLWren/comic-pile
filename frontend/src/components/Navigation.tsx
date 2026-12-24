@@ -183,7 +183,9 @@ export default function Navigation({ onBugReportSubmit }: NavigationProps) {
     navigate('/login')
   }, [logout, navigate])
 
-  if (!authState || authState.status === 'unauthenticated' || authState.status === 'service_unavailable' || authState.status === 'network_error') return null
+  if (!authState || authState.status === 'unauthenticated') return null
+  const degraded = authState.status === 'service_unavailable' || authState.status === 'network_error'
+  if (degraded && !authState.user) return null
 
   const effectiveCollapsed = isTablet ? true : collapsed
 
