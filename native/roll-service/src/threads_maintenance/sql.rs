@@ -6,41 +6,8 @@
 //! in its scope matches the issue-level predicate, so a mapped next-unread
 //! issue never hides a read issue that still needs repair.
 
+use super::cover::{confirmed_identity_exists, cover_url_expression, TYPED_COVER_JOIN};
 use super::{QueueBrowseFilter, MAINTENANCE_ISSUE_LIMIT};
-
-/// Exact provider CDN cover expression for the confirmed ComicVine identity in
-/// scope. Delegates to the single authoritative projection in
-/// [`crate::issue_cover::cover_sql`] so the Queue, Roll candidates and issue
-/// cards agree instead of maintaining a second copy of the stored art paths
-/// (#6204, #6195). Only stored metadata is read; no image bytes or proxies are
-/// created.
-pub fn cover_url_expression() -> String {
-    crate::issue_cover::cover_sql("ei.metadata_json")
-}
-
-pub(crate) fn confirmed_issue_lateral(issue_alias: &str) -> String {
-    // Existence covers every confirmed provider mapping: with mixed-volume
-    // thread membership (#6345) a mapped issue is never reported as unmapped
-    // merely because its identity is not a ComicVine row. The cover still comes
-    // from the canonical ComicVine metadata projection, and both halves use the
-    // same mapping preference as the issue card.
-    format!(
-        "SELECT EXISTS( \
-             SELECT 1 FROM issue_external_identity_mappings confirmed_m \
-             WHERE confirmed_m.issue_id = {issue_alias}.id \
-               AND confirmed_m.status = 'confirmed') AS has_confirmed_identity, \
-         (SELECT {} \
-          FROM issue_external_identity_mappings m \
-          JOIN external_identities ei \
-            ON ei.id = m.external_identity_id \
-           AND ei.entity_type = 'issue' \
-           AND ei.provider = 'comicvine' \
-          WHERE m.issue_id = {issue_alias}.id AND m.status = 'confirmed' \
-          ORDER BY m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC \
-          LIMIT 1) AS cover_url",
-        cover_url_expression()
-    )
-}
 
 const THREADS_SQL_PREFIX: &str = r#"
 WITH auth AS (
@@ -111,19 +78,22 @@ health AS (
             -- (#6345/#6346), so the health indicator and the maintenance list
             -- can never disagree about whether an issue is mapped. Only the
             -- ComicVine identity feeds metadata_missing_count, because the
-            -- roster fields it checks are ComicVine-shaped.
+            -- roster fields it checks are ComicVine-shaped. The fields come
+            -- from the typed row the import fills (#7878): an identity with
+            -- no typed row, no issue number or no volume is missing metadata.
             SELECT i.id, i.thread_id,
                    count(m.issue_id) AS confirmed_count,
                    count(ei.id) FILTER (
-                       WHERE COALESCE(ei.metadata_json->>'issue_number', '') = ''
-                          OR COALESCE(ei.metadata_json->'volume'->>'name',
-                                      ei.metadata_json->>'volume_name', '') = ''
+                       WHERE cv.external_identity_id IS NULL
+                          OR cv.issue_number IS NULL
+                          OR cv.volume_comicvine_id IS NULL
                    ) AS metadata_missing_count
             FROM issues i
             LEFT JOIN issue_external_identity_mappings m
                    ON m.issue_id = i.id AND m.status = 'confirmed'
             LEFT JOIN external_identities ei
                    ON ei.id = m.external_identity_id AND ei.provider = 'comicvine'
+            LEFT JOIN comicvine_issues cv ON cv.external_identity_id = ei.id
             WHERE i.thread_id IN (SELECT id FROM page WHERE total_issues IS NOT NULL)
               AND i.merged_into_issue_id IS NULL
             GROUP BY i.id, i.thread_id
@@ -151,13 +121,16 @@ issue_cover AS (
         ON ei.id = m.external_identity_id
        AND ei.entity_type = 'issue'
        AND ei.provider = 'comicvine'
+    {typed_cover_join}
     ORDER BY i.id, m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC
 ),
+-- Each issue reuses its `issue_cover` row, so the cover is computed once per
+-- issue for both the series cover and the maintenance summary (#7878).
 maintenance_issue AS (
     SELECT i.id AS issue_id, i.thread_id, i.position, i.issue_number,
            i.status AS issue_status,
            confirmed.has_confirmed_identity,
-           confirmed.cover_url,
+           ic.cover_url,
            row_number() OVER (
                PARTITION BY i.thread_id
                ORDER BY CASE WHEN {affected_rank_predicate} THEN 0 ELSE 1 END,
@@ -165,7 +138,10 @@ maintenance_issue AS (
            ) AS issue_rank
     FROM page p
     JOIN issues i ON i.thread_id = p.id AND i.merged_into_issue_id IS NULL
-    LEFT JOIN LATERAL ({confirmed_issue_lateral}) confirmed ON true
+    LEFT JOIN issue_cover ic ON ic.issue_id = i.id
+    CROSS JOIN LATERAL (
+        SELECT {confirmed_identity_exists} AS has_confirmed_identity
+    ) confirmed
 ),
 maintenance AS (
     SELECT mi.thread_id,
@@ -266,10 +242,16 @@ SELECT json_build_object(
                   AND (tg.scope = 'global'
                        OR tg.owner_user_id = (SELECT user_id FROM me))
             ), '[]'::json),
+            -- The typed volume columns the import fills (#7878), in the
+            -- shape `series_metadata` reads. The archive JSON is not read.
             'series_documents', COALESCE((
-                SELECT json_agg(ei.metadata_json ORDER BY m.confidence DESC NULLS LAST, ei.id)
+                SELECT json_agg(json_build_object(
+                    'name', cv.name,
+                    'start_year', cv.start_year,
+                    'publisher', cv.publisher_name
+                ) ORDER BY m.confidence DESC NULLS LAST, cv.external_identity_id)
                 FROM thread_external_series_mappings m
-                JOIN external_identities ei ON ei.id = m.external_identity_id
+                JOIN comicvine_volumes cv ON cv.external_identity_id = m.external_identity_id
                 WHERE m.thread_id = p.id AND m.status = 'confirmed'
             ), '[]'::json),
             'series_publication', (
@@ -368,7 +350,8 @@ pub fn build_threads_sql(
         )
         .replace("{maintenance_predicate}", &browse.predicate("mi"))
         .replace("{affected_rank_predicate}", &browse.source_predicate())
-        .replace("{confirmed_issue_lateral}", &confirmed_issue_lateral("i"))
+        .replace("{confirmed_identity_exists}", &confirmed_identity_exists("i"))
+        .replace("{typed_cover_join}", TYPED_COVER_JOIN)
         .replace("{maintenance_limit}", &MAINTENANCE_ISSUE_LIMIT.to_string())
         .replace("{cover_url_expr}", &cover_url_expression())
         .replace("{activity_timestamp}", &iso_timestamp("p.last_activity_at"))
@@ -400,8 +383,10 @@ mod tests {
             QueueBrowseFilter::MissingCover,
             "$8",
         );
-        // The page, filtered count and maintenance summary share the issue-level predicate.
-        assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 3);
+        // The page and filtered count share the issue-level predicate. The
+        // maintenance summary reads the same cover from `issue_cover` (#7878).
+        assert_eq!(sql.matches("confirmed.cover_url IS NULL").count(), 2);
+        assert!(sql.contains("ORDER BY CASE WHEN ic.cover_url IS NULL THEN 0"));
         assert!(sql.contains("'affected_issues', m.affected_issues"));
         assert!(sql.contains("mi.cover_url IS NULL"));
         assert!(!sql.contains("{browse_filter}"));
@@ -479,7 +464,7 @@ mod tests {
             ),
             (
                 QueueBrowseFilter::MissingCover,
-                "confirmed.cover_url IS NULL",
+                "ic.cover_url IS NULL",
             ),
         ] {
             let sql = build_threads_sql("active", "t.title, t.id", "", "false", browse, "$8");

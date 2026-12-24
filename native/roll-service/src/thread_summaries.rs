@@ -109,6 +109,7 @@ issue_cover AS (
         ON ei.id = m.external_identity_id
        AND ei.entity_type = 'issue'
        AND ei.provider = 'comicvine'
+    {typed_cover_join}
     ORDER BY i.id, m.confidence DESC NULLS LAST, m.updated_at DESC, m.id DESC
 ),
 series_cover AS (
@@ -128,6 +129,10 @@ LEFT JOIN series_cover cov ON cov.thread_id = p.id
     .replace(
         "{cover_url_expr}",
         &crate::threads_maintenance::cover_url_expression(),
+    )
+    .replace(
+        "{typed_cover_join}",
+        crate::threads_maintenance::TYPED_COVER_JOIN,
     )
 }
 
