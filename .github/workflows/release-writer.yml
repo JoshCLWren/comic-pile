@@ -105,7 +105,8 @@ jobs:
       # #7623: a completed default-window recovery leaves a watermark keyed by
       # deployed revision. Explicit custom windows may reach different sources
       # and must neither restore nor populate the default-window watermark.
-      # A miss (new deploy, evicted cache, unknown revision) reads the ledger.
+      # A new namespace rejects pre-fix custom-window watermarks. A miss (new
+      # deploy, evicted cache, unknown revision) reads the ledger.
       - name: Resolve the deployed revision for the recovery watermark
         id: deployed_revision
         shell: bash
@@ -146,7 +147,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/release-recovery-watermark
-          key: release-recovery-watermark-${{ steps.deployed_revision.outputs.sha }}
+          key: release-recovery-watermark-default-v2-${{ steps.deployed_revision.outputs.sha }}
       - name: Select oldest missing deployed source
         id: select
         if: steps.recovery_watermark.outputs.cache-hit != 'true'
@@ -211,7 +212,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/release-recovery-watermark
-          key: release-recovery-watermark-${{ steps.deployed_revision.outputs.sha }}
+          key: release-recovery-watermark-default-v2-${{ steps.deployed_revision.outputs.sha }}
       - name: Dispatch exact-PR writer for the selected source
         id: dispatch
         shell: bash

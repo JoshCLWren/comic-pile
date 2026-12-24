@@ -114,11 +114,16 @@ def test_recovery_reads_the_ledger_once_per_deployed_revision() -> None:
 
     restore = _step("recover", "Restore the last completed recovery for this deploy")
     assert restore["with"]["key"] == (
-        "release-recovery-watermark-${{ steps.deployed_revision.outputs.sha }}"
+        "release-recovery-watermark-default-v2-${{ steps.deployed_revision.outputs.sha }}"
     )
     assert "steps.recovery_watermark.outputs.cache-hit != 'true'" in str(select["if"])
 
     save = _step("recover", "Record the completed recovery for this deploy")
+    assert save["with"]["key"] == restore["with"]["key"]
+    assert restore["with"]["key"] != (
+        "release-recovery-watermark-${{ steps.deployed_revision.outputs.sha }}"
+    )
+    assert "restore-keys" not in restore["with"]
     condition = " ".join(str(save["if"]).split())
     assert "steps.select.outputs.needed == 'false'" in condition
     assert "success()" in condition
