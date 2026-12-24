@@ -246,7 +246,7 @@ async fn a_guard_refused_save_is_deprioritized_not_retried_every_night() {
         }
     });
     for _ in 0..3 {
-        fake(state).push_ok(
+        fake(&state).push_ok(
             StatusCode::OK,
             HeaderMap::new(),
             Bytes::from(payload.to_string()),
